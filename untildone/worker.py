@@ -26,8 +26,13 @@ Example: {{"thought":"The script is missing.","tool":"write_file","path":"hello.
 
 # Reasoning is asked for as plain text for the same reason file content is: inside JSON, the first quote of quoted code
 # ends the thought. "The function returns `greet(name).lower() + " was all a 1.7B model could say about the bug it had found.
-QUESTION = ("The earlier tries failed. Do not act yet. Answer in one or two short sentences: "
-            "which line is wrong, and what must it be instead?")
+QUESTION = "Which line is wrong or what is missing, and what must it be instead?"
+
+# Each of these is a short prompt of its own. Inside the conversation about JSON actions, a 0.8B model wrote its next action
+# into config.json, and a 1.7B model copied its last wrong file; asked like this both got it right.
+WRITER = ("You write one file at a time. Reply with the complete content of the file you are asked for, in one ``` code block, "
+          "and nothing else.")
+FINDER = "You find mistakes. Answer in one or two short plain sentences. No code block, no JSON."
 
 BODY = {
     "write_file": "Now write the complete content of {path}: the whole file, not only the changed part.",
@@ -191,20 +196,22 @@ class Worker:
             return reply
 
     # ---- the brief: everything a fresh conversation needs, bounded ---------------------------------------------------
-    def brief(self, step):
+    def brief(self, step, way=""):
         def build(ledger, budget):
             steps = self.state["steps"]
             part = lambda share: int(budget * share)
             out = ["TASK\n" + clip(self.state["goal"], part(0.18), 0.3)]
-            if len(steps) > 1:
-                rows = [f"{'[x]' if s['status'] == 'done' else '[>]' if s is step else '[ ]'} {s['id']}. {s['text'].splitlines()[0][:110]}"
-                        for s in steps]
-                at = steps.index(step)
-                out.append("ALL STEPS\n" + "\n".join(rows[max(0, at - 6):at + 8]))
+            # Steps that come later are not shown: a small model starts on them and forgets the one it is in.
+            rows = [f"[x] {s['id']}. {s['text'].splitlines()[0][:110]}" for s in steps if s["status"] == "done"]
+            if rows:
+                out.append("ALREADY FINISHED (leave it as it is)\n" + "\n".join(rows[-8:]))
             out.append(f"YOUR STEP NOW ({step['id']})\n{clip(step['text'], part(0.12), 0.3)}\n"
                        f"CHECK: {step['check'] or 'none; use done when finished'}")
             if step["last_check"]:
                 out.append("CHECK OUTPUT NOW\n" + clip(step["last_check"], part(0.12)))
+            missing = [n for n in self.named(step) if not (self.space.root / n).exists()]
+            if missing:
+                out.append("STILL MISSING: " + ", ".join(missing))
             if self.state["notes"]:
                 out.append("NOTES\n" + clip("\n".join("- " + n for n in self.state["notes"][-15:]), part(0.08)))
             out.append("FILES\n" + clip(self.space.listing(30), part(0.07), 0.2))
@@ -215,10 +222,9 @@ class Worker:
                 out.append("EARLIER ATTEMPTS THAT DID NOT WORK\n" + clip("\n".join("- " + t for t in step["tried"][-4:]), part(0.08)))
             if ledger:
                 out.append("DONE SO FAR IN THIS ATTEMPT\n" + clip("\n".join(ledger[-20:]), part(0.09)))
-            if step["tried"] and not ledger:
-                out.append(QUESTION)
-            else:
-                out.append("Reply with your next action.")
+            if way == "command" and not ledger:
+                out.append("This time do it with one shell command (cp, mv, mkdir, grep, sed, python3 ...).")
+            out.append("Reply with your next action.")
             return "\n\n".join(out)
         return build
 
@@ -249,6 +255,28 @@ class Worker:
             out.append(f"--- {rel}{' (part of the check: cannot be changed)' if rel in self.space.protected else ''}\n{body}")
         return out
 
+    def seed(self, *parts):
+        """Different in every turn and every run, yet the same when a turn is repeated after a crash."""
+        return int(digest(self.state.get("seed", 0), *parts), 16) % 2**31
+
+    def named(self, step):
+        """The files the step itself talks about: those still missing, else those it may change."""
+        names = re.findall(r"[\w-]+(?:[./][\w-]+)*\.[A-Za-z]\w{0,7}\b", step["text"])
+        names = [n for n in dict.fromkeys(names) if n not in ("e.g", "i.e") and not self.unwritable(n)]
+        return [n for n in names if not (self.space.root / n).exists()] or names
+
+    def job(self, step, last):
+        """The user message of a prompt without conversation: files, what to do, how it fails now, one request."""
+        room = int((self.cfg["ctx"] - self.cfg["reply_tokens"] - 256) * 2.6)
+        files = "\n".join(self.sources(step, int(room * 0.5)))
+        out = ["TASK\n" + clip(self.state["goal"], int(room * 0.12), 0.3), "FILES\n" + (files or "(none yet)"),
+               "WHAT TO DO\n" + clip(step["text"], int(room * 0.12), 0.3)]
+        if self.state["notes"]:
+            out.insert(1, "NOTES\n" + clip("\n".join("- " + n for n in self.state["notes"][-15:]), int(room * 0.06)))
+        if step["check"]:
+            out.append(f"It is right when this command succeeds: {step['check']}\nNow it fails:\n{clip(step['last_check'], int(room * 0.1))}")
+        return "\n\n".join([*out, last])
+
     # ---- one attempt ------------------------------------------------------------------------------------------------
     def attempt(self, step):
         """Work on a step in a fresh conversation. Returns 'done' or the reason to start over."""
@@ -259,11 +287,13 @@ class Worker:
         long_files = self.space.long_files()
         tools = "\n".join(f"- {name}({', '.join(args.split())}): {what}" for name, (args, what) in actions.TOOLS.items()
                           if (name != "done" or not step["check"]) and (name != "edit_lines" or long_files))
-        talk = Conversation(SYSTEM.format(tools=tools), self.brief(step), cfg["ctx"], cfg["reply_tokens"])
+        # Retries do not only repeat, they change the way: the files the step names, a shell command, then anything goes.
+        way = ("named", "named", "command", "free")[step.get("fails", 0) % 4]
+        talk = Conversation(SYSTEM.format(tools=tools), self.brief(step, way), cfg["ctx"], cfg["reply_tokens"])
         # The first try acts at once. A retry first says in plain text what is wrong, in one bounded reply.
         thought = 240
         if step["tried"]:                      # not after a crash: then nothing has failed yet
-            talk.add([self.diagnose(step, talk.messages(), 0.4, step["attempts"]), "Now act on that. Reply with one JSON object for one tool."],
+            talk.add([self.diagnose(step, 0.4, step["attempts"]), "Now act on that. Reply with one JSON object for one tool."],
                      "said what is wrong")
         heat = min(1.0, cfg["temperature"] + 0.2 * ((step["attempts"] - 1) % 5))
         seen_states, seen_checks = {self.space.fingerprint()}, {digest(steady(step["last_check"]))}
@@ -278,10 +308,12 @@ class Worker:
             if packed:
                 self.store.log("compact", step=step["id"], **packed)
             allowed = self.offered(step, denied | (set() if long_files else {"edit_lines"}), idle, progress, acted)
+            if way == "command" and "run" in allowed:
+                allowed = ["run"]
             try:
-                paths = self.writable(step) if off_limits else None
+                paths = (self.named(step) if way == "named" else None) or (self.writable(step) if off_limits else None)
                 reply = self.ask(talk.messages(), actions.schema(allowed, thought, long_files, paths), min(1.2, heat + 0.25 * bad + 0.1 * min(idle, 4)),
-                                 int(digest(step["id"], step["attempts"], turn, bad), 16) % 2**31)
+                                 self.seed(step["id"], step["attempts"], turn, bad))
             except ContextOverflow as error:
                 talk.ratio = max(1.2, talk.ratio * 0.7)       # the estimate was too kind for this text
                 self.store.log("overflow", error=str(error)[:200], **(talk.compact(force=True) or {}))
@@ -316,7 +348,9 @@ class Worker:
                 if not refused:
                     said.append(BODY[action["tool"]].format(**action) + " Reply with one ``` code block and nothing else.")
                     start = "" if cfg["think"] else actions.opening(action["path"])
-                    reply = self.content(talk, said, start, min(1.2, heat + 0.1 * min(idle, 4)), int(digest(step["id"], step["attempts"], turn, "body"), 16) % 2**31)
+                    fresh = action["tool"] == "write_file"
+                    reply = self.written(step, action["path"], start, min(1.2, heat + 0.1 * min(idle, 4)), self.seed(step["id"], step["attempts"], turn, "body")) \
+                        if fresh else self.content(talk, said, start, min(1.2, heat + 0.1 * min(idle, 4)), self.seed(step["id"], step["attempts"], turn, "body"))
                     row["s"] = round(row["s"] + reply.seconds, 1)
                     row["tokens"] = (row["tokens"] or 0) + (reply.usage.get("completion_tokens") or 0)
                     row["cut"] = why = reply.cut or ("length" if reply.finish == "length" else "")
@@ -418,8 +452,18 @@ class Worker:
                 return f"{idle} turns without any new result"
         return f"{cfg['attempt_turns']} turns were not enough"
 
-    def diagnose(self, step, messages, temperature, seed):
+    def written(self, step, path, start, temperature, seed):
+        """The content of one file, from a prompt that holds nothing but the job."""
+        messages = [{"role": "system", "content": WRITER}, {"role": "user", "content": self.job(step, f"Write the complete content of {path}.")}]
+        try:
+            return self.ask(messages + [{"role": "assistant", "content": start}] * bool(start), None, temperature, seed)
+        except ContextOverflow as error:
+            self.store.log("overflow", error=str(error)[:200])
+            return Reply(finish="length")
+
+    def diagnose(self, step, temperature, seed):
         """One or two sentences on what is wrong, as plain text."""
+        messages = [{"role": "system", "content": FINDER}, {"role": "user", "content": self.job(step, QUESTION)}]
         try:
             reply = self.ask(messages, None, temperature, seed, tokens=140)
         except ContextOverflow:
@@ -502,12 +546,13 @@ class Worker:
         path = self.space.resolve(action["path"])
         first, kept, tried, failure = action["content"], None, {action["content"]}, step["last_check"]
         for n in range(self.cfg["versions"]):
-            heat, seed = (0.4, 0.8, 0.6, 1.0)[n % 4], int(digest(step["id"], step["turns"], "v", n), 16) % 2**31
-            build = self.brief(step)
-            fresh = Conversation(system, lambda *a, build=build: build(*a).replace("Reply with your next action.", QUESTION),
-                                 self.cfg["ctx"], self.cfg["reply_tokens"])
-            asked = BODY["write_file"].format(**action) + " Reply with one ``` code block and nothing else."
-            reply = self.content(fresh, [self.diagnose(step, fresh.messages(), heat, seed), asked], start, heat, seed)
+            heat, seed = (0.4, 0.8, 0.6, 1.0)[n % 4], self.seed(step["id"], step["turns"], "v", n)
+            if n % 2:                          # two ways to ask, because each model does better with a different one
+                reply = self.written(step, action["path"], start, heat, seed)
+            else:
+                fresh = Conversation(system, self.brief(step), self.cfg["ctx"], self.cfg["reply_tokens"])
+                asked = BODY["write_file"].format(**action) + " Reply with one ``` code block and nothing else."
+                reply = self.content(fresh, [self.diagnose(step, heat, seed), asked], start, heat, seed)
             text, partial = actions.body(reply.text, bool(reply.cut or reply.finish == "length"), start)
             text = actions.unescaped(action["path"], text)
             if partial or not text.strip() or text in tried or reply.cut == "repetition":
@@ -608,7 +653,13 @@ class Worker:
                     return self.close("incomplete")
                 self.store.save()
                 continue
-            if time.time() > cfg["deadline"] or (cfg["max_attempts"] and all(s["attempts"] >= cfg["max_attempts"] for s in open_steps)):
+            over = time.time() > cfg["deadline"]
+            passing = [s for s in open_steps if s["check"] and self.check(s)] if over else []
+            if passing:                           # the clock ran out between the work and its check
+                for step in passing:
+                    self.finish(step, "check")
+                continue
+            if over or (cfg["max_attempts"] and all(s["attempts"] >= cfg["max_attempts"] for s in open_steps)):
                 return self.close("incomplete")
             # In order, but a step that has used up its round waits while the others get theirs.
             step = min(open_steps, key=lambda s: (s["turns"] // cfg["round_turns"], s["id"]))
@@ -632,6 +683,7 @@ class Worker:
             edit = step.pop("last_edit", "")
             step["tried"] = (step["tried"] + [(f"this change was not enough: {edit}; " if edit else f"attempt {step['attempts']} ended because {outcome}; ")
                                               + f"the check then said: {last[:220]}"])[-6:]
+            step["fails"] = step.get("fails", 0) + 1
             step["status"] = "todo"
             if self.broken_by(step):          # what was finished comes back; new files of this step stay
                 files = self.space.back_to(self.snapshot(step), self.store.dir / "set-aside" / f"step{step['id']}-broke-turn{step['turns']}", new_files=False)

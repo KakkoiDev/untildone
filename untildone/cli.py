@@ -39,7 +39,7 @@ def parser():
     run.add_argument("--ctx", type=int, default=0, help="context window to use (default: the server's, at most 16384)")
     run.add_argument("--shell-prefix", default="", help="run the model's commands through this, e.g. a sandbox")
     run.add_argument("--turns", type=int, default=8, help="turns before a fresh conversation (default 8)")
-    run.add_argument("--stall-turns", type=int, default=5, help="turns without any new result before a fresh conversation (default 5)")
+    run.add_argument("--stall-turns", type=int, default=4, help="turns without any new result before a fresh conversation (default 4)")
     run.add_argument("--command-seconds", type=float, default=120, help="limit for one command")
     run.add_argument("--check-seconds", type=float, default=300, help="limit for one check")
     run.add_argument("--first-token-seconds", type=float, default=180, help="doubles each time it is hit")

@@ -14,6 +14,11 @@ from pathlib import Path
 
 SKIP = {".git", ".untildone", "node_modules", "__pycache__", ".pytest_cache", ".venv", "venv", ".mypy_cache",
         ".ruff_cache", "target", "dist", "build", ".DS_Store"}
+def unrooted(text):
+    """`/workspace/x` is a habit from training data, not a real path: read it as this folder."""
+    return text if Path("/workspace").exists() else re.sub(r"(?<![\w.~/-])/workspace(?=/|\s|$|[;&|\"')])", ".", text)
+
+
 LONG = 5000            # characters; a longer file is read in pages and edited by line
 TESTY = re.compile(r"(^|/)(tests?|specs?|check|verify)([^/]*$|/)|(_test|_spec|\.test|\.spec)\.\w+$", re.I)
 
@@ -142,7 +147,7 @@ class Workspace:
 
     # ---- doing ---------------------------------------------------------------------------------------------------
     def resolve(self, name):
-        name = name.strip().strip("`'\"")
+        name = unrooted(name.strip().strip("`'\""))
         path = Path(name)
         if path.is_absolute():
             try:
@@ -204,7 +209,7 @@ class Workspace:
         """Execute a file tool or command. Returns (ok, result text)."""
         tool = action["tool"]
         if tool == "run":
-            code, text = self.run(action["command"])
+            code, text = self.run(unrooted(action["command"]))
             return code == 0, f"exit {code}\n{text or '(no output)'}"
         try:
             path = self.resolve(action["path"])

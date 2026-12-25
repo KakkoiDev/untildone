@@ -3,6 +3,7 @@
 Run: python3 -m unittest discover -s tests   (standard library only, about 30 s)
 """
 import json
+import shutil
 import os
 import signal
 import subprocess
@@ -262,7 +263,7 @@ class Brief(Case):
 
     def test_after_touching_the_test_file_only_other_files_can_be_named(self):
         (self.root / "test_x.py").write_text("assert open('out.txt').read()\n")
-        self.go(lambda n, body: {"thought": "", "tool": "write_file", "path": "test_x.py"} if n < 1 else WRITE, check="python3 test_x.py", task="make out.txt")
+        self.go(lambda n, body: {"thought": "", "tool": "write_file", "path": "test_x.py"} if n < 1 else WRITE, check="python3 test_x.py", task="make the output")
         write = [o for o in self.model.requests[1]["response_format"]["json_schema"]["schema"]["anyOf"] if o["properties"]["tool"]["const"] == "write_file"][0]
         self.assertIn("a.txt", write["properties"]["path"]["enum"])
         self.assertNotIn("test_x.py", write["properties"]["path"]["enum"])
@@ -280,6 +281,31 @@ class Brief(Case):
         self.assertIn("The command `cat out.txt` printed:\nno", self.model.requests[1]["messages"][-1]["content"])
         from untildone.worker import searched
         self.assertEqual(searched("""test -f a && python3 -c "x=1; print(x)" | grep -q 2"""), ['python3 -c "x=1; print(x)"'])
+
+    def enum(self, request):
+        options = request["response_format"]["json_schema"]["schema"]["anyOf"]
+        return {o["properties"]["tool"]["const"]: o["properties"].get("path", {}).get("enum") for o in options}
+
+    def test_a_retry_changes_the_way(self):
+        """Named files first, then a shell command, then anything; and a step never sees the steps after it."""
+        (self.root / "TASK.md").write_text("Two\n## Steps\n1. Write out.txt using a.txt\n   check: `grep -q ok out.txt`\n2. Write later.txt\n   check: `test -s later.txt`\n")
+        self.go(lambda n, body: {"thought": "", "tool": "read_file", "path": "a.txt"}, "--turns", "1", "--attempts", "4",
+                task=str(self.root / "TASK.md"), check="")
+        first = [r for r in self.model.requests if "response_format" in r and "NOW (1)" in r["messages"][1]["content"]]
+        self.assertEqual(self.enum(first[0])["write_file"], ["out.txt"])
+        self.assertIn("STILL MISSING: out.txt", first[0]["messages"][1]["content"])
+        self.assertNotIn("later.txt", json.dumps([r["messages"] for r in first]))
+        self.assertEqual(list(self.enum(first[2])), ["run"])
+        self.assertIsNone(self.enum(first[3])["write_file"])
+
+    def test_two_runs_draw_differently(self):
+        seeds = []
+        for _ in range(2):
+            shutil.rmtree(self.root / ".untildone", ignore_errors=True)
+            (self.root / "out.txt").unlink(missing_ok=True)
+            self.go(lambda n, body: WRITE)
+            seeds.append(self.model.requests[0]["seed"])
+        self.assertNotEqual(*seeds)
 
     def test_a_silent_check_says_what_failed(self):
         self.go(lambda n, body: {**WRITE, "content": "no\n"} if n < 1 else WRITE, check="grep -q o out.txt && grep -q k out.txt")
@@ -368,6 +394,8 @@ class Parsing(unittest.TestCase):
             self.assertEqual(actions.body(reply, cut), want, reply)
 
     def test_an_action_is_never_saved_as_file_content(self):
+        self.assertEqual(actions.body('{"thought": "it exists now", "path": "show.py"}', False, "```json\n"), ("", False))
+        self.assertEqual(actions.body('{"name": "demo", "version": 3}', False, "```json\n"), ('{"name": "demo", "version": 3}\n', False))
         self.assertEqual(actions.body('{"tool": "write_file", "path": "a.py", "thought": "x"}', False, "```python\n"), ("", False))
 
     def test_the_opening_we_wrote_is_part_of_the_reply(self):
@@ -389,6 +417,13 @@ class Parsing(unittest.TestCase):
 
 
 class Files(Case):
+    def test_the_imagined_workspace_folder_is_this_folder(self):
+        from untildone.workspace import unrooted
+        space = Workspace(self.root)
+        self.assertEqual(space.resolve("/workspace/src/a.py"), space.resolve("src/a.py"))
+        self.assertEqual(space.act({"tool": "run", "command": "cd /workspace && cat /workspace/a.txt"})[0], True)
+        self.assertEqual(unrooted("ls my/workspace /workspaces"), "ls my/workspace /workspaces")
+
     def test_snapshot_undoes_everything_and_keeps_a_copy(self):
         space, snap, aside = Workspace(self.root), self.root / ".untildone/s", self.root / ".untildone/aside"
         (self.root / "d").mkdir()

@@ -10,7 +10,7 @@ import re
 import warnings
 
 TOOLS = {
-    "run": ("command", "run a shell command in the workspace"),
+    "run": ("command", "run a shell command in the current folder"),
     "read_file": ("path", "read a file"),
     "write_file": ("path", "create a file, or replace the whole file"),
     "edit_lines": ("path first last", "replace lines first..last of a long file (last = first - 1 inserts)"),
@@ -205,7 +205,8 @@ def body(text, cut=False, started=""):
     if started and not re.match(r"[^\n]{0,80}\n?[ \t]*```\w*\n", text):
         text = started + text
     value = _first_object(text)
-    if value and TOOLS.keys() & {value.get("tool"), value.get("name")}:
+    if value and (TOOLS.keys() & {str(value.get("tool")), str(value.get("name"))}
+                  or "thought" in value and value.keys() <= {"thought", "tool", "path", "command", "content", "name"}):
         return "", False                      # another action instead of the file: never save that as the file
     fences = list(re.finditer(r"^[ \t]*(`{3,}|~{3,})[^\n]*$", text, re.M))
     if fences:

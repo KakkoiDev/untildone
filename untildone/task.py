@@ -1,6 +1,7 @@
 """The assignment, and the state that outlives any conversation or process."""
 import json
 import os
+import random
 import re
 import time
 from pathlib import Path
@@ -64,6 +65,7 @@ class Store:
 
     def create(self, goal, steps, protect, config):
         self.state = {"goal": goal, "created": time.time(), "status": "running", "protect": protect, "config": config,
+                      "seed": random.randrange(2**31),
                       "turns": 0, "notes": [], "steps": []}
         for n, step in enumerate(steps, 1):
             self.add_step(n, step["text"], step.get("check", ""), "user" if step.get("check") else "")
