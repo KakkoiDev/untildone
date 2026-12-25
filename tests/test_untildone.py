@@ -527,6 +527,38 @@ class Stopping(Case):
         self.assertIn(self.killed_at(script, 2, "make out.txt say ok", "--effort", "6"), (4, 5))
         self.assertTrue((self.root / "out.txt").exists())
 
+    def test_a_script_that_starts_itself_is_stopped(self):
+        """Seen with a 0.8B: count_errors.sh ended with `bash count_errors.sh`, until the machine could not start anything any more."""
+        def script(n, body):
+            return {**WRITE, "path": "s.sh", "content": "echo no\nbash s.sh | cat\n" if n < 2 else "echo ok\n"}
+        started = time.time()
+        self.assertEqual(self.go(script, task="write s.sh that prints ok", check="bash s.sh | grep -q ok"), 0)
+        self.assertLess(time.time() - started, 40)
+        self.assertIn("Does a script start itself?", json.dumps([r["messages"] for r in self.model.requests]))
+
+    def test_the_last_round_of_checks_cannot_hold_up_the_end(self):
+        from untildone.worker import Worker
+        worker = Worker.__new__(Worker)
+        worker.cfg, worker.space, worker.store = {}, mock.MagicMock(), Store(self.root)
+        worker.store.dir.mkdir(exist_ok=True)
+        worker.state = worker.store.state = {"steps": [{"id": 1, "status": "settled", "check": "x", "check_from": "user"}], "protect": []}
+        (worker.store.dir / "skip").touch()
+        with mock.patch.object(Worker, "check", side_effect=AssertionError("not again")):
+            self.assertEqual(worker.run(), "finished")
+
+    def test_a_machine_without_room_for_a_process_is_waited_for(self):
+        from untildone import process
+        real, full, waits = subprocess.Popen, [BlockingIOError(11, "Resource temporarily unavailable")] * 3, []
+        def popen(*args, **kw):
+            if full:
+                raise full.pop()
+            return real(*args, **kw)
+        with mock.patch.object(process.subprocess, "Popen", popen):
+            done = process.start(["true"], waiting=lambda seconds, error: waits.append(seconds))
+            self.assertEqual((done.wait(), waits), (0, [1, 2, 4]))
+            with self.assertRaises(FileNotFoundError):       # that is not a matter of waiting
+                process.start(["no-such-program-x"])
+
     def test_a_request_that_always_breaks_the_server_is_not_sent_for_ever(self):
         from untildone.llm import ServerDown
         from untildone.worker import Worker

@@ -12,6 +12,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from . import process
+
 SKIP = {".git", ".untildone", "node_modules", "__pycache__", ".pytest_cache", ".venv", "venv", ".mypy_cache",
         ".ruff_cache", "target", "dist", "build", ".DS_Store"}
 def unrooted(text):
@@ -193,8 +195,14 @@ class Workspace:
             raise ValueError(f"use a file path inside the workspace, like src/app.py (got {name!r})")
         return full
 
+    def wait_for_room(self, seconds, _):
+        until = time.monotonic() + seconds
+        while time.monotonic() < until:
+            self.beat(15, "tool")
+            time.sleep(0.5)
+
     def run(self, command, timeout=None, explain=False):
-        """(exit code, output). Exit 124 = timed out. The whole process group dies with the command."""
+        """(exit code, output). Exit 124 = timed out, 125 = ran away. The whole process group dies with the command."""
         timeout = timeout or self.timeout
         env = {**os.environ, "CI": "1", "PAGER": "cat", "GIT_PAGER": "cat", "GIT_TERMINAL_PROMPT": "0", "TERM": "dumb",
                "PYTHONDONTWRITEBYTECODE": "1", "DEBIAN_FRONTEND": "noninteractive"}
@@ -203,23 +211,27 @@ class Workspace:
             env["UNTILDONE_REACHED"] = str(self.root / ".untildone" / "reached")
         with tempfile.TemporaryFile() as out:
             try:
-                proc = subprocess.Popen([*self.prefix, "bash", "-o", "pipefail", "-c", command], cwd=self.root, env=env,
-                                        stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+                proc = process.start([*self.prefix, "bash", "-o", "pipefail", "-c", command], 8, self.wait_for_room, cwd=self.root, env=env,
+                                     stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True, preexec_fn=process.small_files)
             except (OSError, ValueError) as error:       # ValueError: a NUL byte in the command
                 return 126, f"could not start: {error}"
             self.on_child(proc.pid)
-            started, code = time.monotonic(), None
+            started, code, wrong = time.monotonic(), None, ""
             try:
                 while code is None:
                     self.beat(15, "tool")
                     try:
-                        code = proc.wait(timeout=1)
+                        code = proc.wait(timeout=0.1 if time.monotonic() - started < 2 else 0.5)
                     except subprocess.TimeoutExpired:
-                        if time.monotonic() - started > timeout or os.fstat(out.fileno()).st_size > 50_000_000:
+                        wrong = process.runaway(proc.pid)
+                        if wrong:
+                            code = 125
+                        elif time.monotonic() - started > timeout or os.fstat(out.fileno()).st_size > 50_000_000:
                             code = 124
             finally:
                 try:                                       # also ends anything the command left in the background
-                    os.killpg(proc.pid, signal.SIGKILL)
+                    for _ in range(5):                     # more than once: new ones may start meanwhile
+                        os.killpg(proc.pid, signal.SIGKILL)
                 except (ProcessLookupError, PermissionError):
                     pass
                 proc.wait()
@@ -234,6 +246,8 @@ class Workspace:
                 data += out.read()
         # Long absolute paths cost tokens, and small models copy them (wrongly) into their next command.
         text = data.decode("utf-8", "replace").strip().replace(str(self.root) + "/", "")
+        if wrong:
+            text = f"{text[-1500:]}\n[stopped: {wrong}]"
         if code == 124:
             text += f"\n[stopped after {timeout:g}s: use commands that end by themselves; no servers, watchers or prompts]"
         return code, text

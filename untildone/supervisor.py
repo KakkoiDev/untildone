@@ -13,6 +13,7 @@ import sys
 import time
 
 from .llm import Client
+from .process import start
 from .task import read_json, write_json
 
 DONE, INCOMPLETE, FINISHED = 0, 2, 5
@@ -26,8 +27,8 @@ LAUNCH = ("import sys; sys.path[:] = [sys.argv[1], *(p for p in sys.path if p)];
 def stay_awake(platform=sys.platform):
     """A sleeping Mac works on nothing. caffeinate keeps it awake and ends together with this process."""
     if platform == "darwin" and shutil.which("caffeinate"):
-        subprocess.Popen(["caffeinate", "-i", "-s", "-w", str(os.getpid())], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, start_new_session=True)
+        start(["caffeinate", "-i", "-s", "-w", str(os.getpid())], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+              stderr=subprocess.DEVNULL, start_new_session=True)
         return True
     return False
 
@@ -81,17 +82,26 @@ class Supervisor:
             return                                # someone else's server is fine
         self.store.log("server_start", again=restart or bool(self.server))
         with open(self.store.dir / "server.log", "ab") as log:
-            self.server = subprocess.Popen(shlex.split(self.cfg["server_cmd"]), stdin=subprocess.DEVNULL, stdout=log,
-                                           stderr=log, start_new_session=True)
+            self.server = start(shlex.split(self.cfg["server_cmd"]), waiting=self.no_room, stdin=subprocess.DEVNULL, stdout=log,
+                                stderr=log, start_new_session=True)
         until = time.time() + self.cfg["server_wait"]
         while time.time() < until and self.server.poll() is None and not self.client.healthy():
             time.sleep(0.5)
 
-    def start_worker(self):
+    def expect_worker(self):
         write_json(self.beat_path, {"due": time.time() + 60, "note": "start", "child": None})
+
+    def no_room(self, seconds, error):
+        self.store.log("no_room", error=str(error), wait_s=seconds)
+        self.say(f"the machine cannot start another program now ({error}); trying again in {seconds}s")
+        time.sleep(seconds)
+        self.expect_worker()
+
+    def start_worker(self):
+        self.expect_worker()
         with open(self.store.dir / "worker.log", "ab") as log:
-            self.worker = subprocess.Popen([sys.executable, "-c", LAUNCH, os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "_work", str(self.store.dir.parent)],
-                                           stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+            self.worker = start([sys.executable, "-c", LAUNCH, os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "_work", str(self.store.dir.parent)],
+                                waiting=self.no_room, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
 
     def stop_worker(self):
         beat = read_json(self.beat_path, {})
@@ -138,12 +148,13 @@ class Supervisor:
                 then = now
                 self.store.log("worker_restart", why=why, n=self.restarts)
                 self.say(f"worker restarted: {why}")
-                if crashes > self.cfg["max_crashes"] * (2 if turns else 1):
+                alive = bool(steps and beat.get("pid"))          # it did start, so it is something in the work
+                if crashes > self.cfg["max_crashes"] * (2 if alive else 1):
                     # it cannot work here (a broken setup, a full disk), which waiting does not repair
                     self.store.log("gave_up", why=f"{crashes} crashes in a row without one turn")
                     self.say(f"giving up: the worker crashes before it can do anything; see {self.store.dir}/worker.log. The same command continues the work.")
                     return 3
-                if crashes == self.cfg["max_crashes"] and turns:       # perhaps it is this step: leave it, go on with the next
+                if crashes == self.cfg["max_crashes"] and alive:       # perhaps it is this step: leave it, go on with the next
                     (self.store.dir / "skip").touch()
                 if time.time() > self.cfg["deadline"] + 60:       # the worker keeps the time, unless it cannot start
                     state = read_json(self.store.path, {}) or {}

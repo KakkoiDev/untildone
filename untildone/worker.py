@@ -987,6 +987,9 @@ class Worker:
         skip = self.store.dir / "skip"
         if skip.exists():                         # the supervisor: the worker crashed on this step every time
             skip.unlink()
+            if all(s["status"] in ("done", "settled") for s in state["steps"]):       # all that was left is the last look at the checks
+                state["why"] = "the worker crashed on the last round of checks again and again, so that round was left out"
+                return self.close("finished")
             for step in sorted((s for s in state["steps"] if s["status"] not in ("done", "settled")), key=lambda s: s["status"] != "active")[:1]:
                 self.settle(step, "the worker crashed on it again and again")
         while True:

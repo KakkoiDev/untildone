@@ -181,7 +181,10 @@ direction from agentbox's reliability review.
 | Model or server stalls | Limits on the first token, on silence and on the whole reply. The server is restarted when it dies or keeps failing (`--server-cmd`) |
 | Worker crashes or freezes, the terminal is closed | It promises when it will next show life. A broken promise means kill and replace; the new one continues from `state.json` |
 | One step or request breaks it every time | A request that fails 8 times on a healthy server counts as an empty reply, so the next one differs. A step on which the worker crashes 8 times in a row is given up. An error inside the harness costs one attempt |
+| Killed before any attempt ends | Tries are counted before the work, not after it, for steps, plans and proposed checks alike |
 | A command hangs | No stdin, a time limit, and the whole process group is killed |
+| A command runs away | Stopped when it has more than 300 processes (a script that starts itself) or half of the memory, and no file it writes may pass 5 GB |
+| The machine is full | If no program can be started, it waits and tries again |
 | Broken tool calls | The schema prevents most. File content and reasoning are asked for as plain text outside the JSON, where a quote cannot cut them off. Otherwise the parser accepts the usual other shapes, and keeps the complete lines of a file that was cut off |
 | Long context | Messages only grow, so the server's cache stays valid. When full, they are rebuilt from facts: goal, step, check output, notes, changed files, one line per action, latest turns. No model call |
 | Stops too early | Only the check ends a step. All checks run again at the end, and a step that broke is reopened |

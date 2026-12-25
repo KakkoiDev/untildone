@@ -11,6 +11,7 @@ import sys
 import time
 from pathlib import Path
 
+from .process import start
 from .task import read_json, write_json
 
 RESULT = {0: "done, every check passed", 4: "finished, some steps without a check", 5: "finished, some checks do not pass"}
@@ -92,7 +93,7 @@ class Queue:
             self.update(row["id"], status="running")
             say(f"[{row['id']}] {' '.join(row['task'].split())[:80]}  in {row['dir']}")
             command = [sys.executable, "-m", "untildone", "run", row["task"], "--dir", row["dir"], "--hours", str(hours), *options]
-            started, process = time.time(), subprocess.Popen(command + (["--check", row["check"]] if row["check"] else []))
+            started, process = time.time(), start(command + (["--check", row["check"]] if row["check"] else []))
             try:
                 code = process.wait()
             except KeyboardInterrupt:
