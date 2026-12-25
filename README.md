@@ -234,6 +234,33 @@ The first version, with 4 minutes per run, against [pi](https://pi.dev) on the s
 
 One of these tasks (`config`) then had two checks that contradicted each other, for all three; it has been corrected since.
 
-Running now: tasks that untildone has never seen, against pi and [CLU](https://github.com/Continuous-Learning-Utility/clu)
-with the same time limit. Next: runs where the agent and the model server are killed on purpose. Not tested: Ollama, a real
-Mac, tasks that take a whole night.
+### Against pi and CLU, on tasks it had never seen
+
+Five other tasks (`words`, `cart`, `backup`, `page`, `fizz`), written before untildone was run on them. Two runs each, at most
+10 minutes per run, the same model server for everyone: 100 runs, untildone at commit `ff4fe53`,
+[CLU](https://github.com/Continuous-Learning-Utility/clu) at `c4132ce`.
+
+| Qwen3-1.7B | Every check passing | Said it was finished, but checks fail | Hit the 10 minutes | Median time |
+|---|---|---|---|---|
+| **untildone** | **10/10** | 0 | 0 | 36 s |
+| pi in a loop | 8/10 | 0 | 3 | 136 s |
+| CLU in a loop | 4/10 | 0 | 6 | 600 s |
+| pi | 4/10 | 6 | 0 | 80 s |
+| CLU | 2/10 | 6 | 0 | 126 s |
+
+| Qwen3.5-0.8B | Every check passing | Said it was finished, but checks fail | Hit the 10 minutes | Median time |
+|---|---|---|---|---|
+| pi in a loop | **8/10** | 0 | 2 | 289 s |
+| **untildone** | 5/10 | 0 | 5 | 560 s |
+| CLU in a loop | 3/10 | 0 | 7 | 600 s |
+| CLU | 2/10 | 8 | 0 | 114 s |
+| pi | 1/10 | 9 | 0 | 89 s |
+
+- With the 1.7B model untildone did best and was fastest. **With the 0.8B model it lost to pi in a loop.** The model rewrote the
+  wrong file again and again, and the time ran out before untildone moved on. It never said that it was finished.
+- "In a loop" is not how pi and CLU work by themselves: the test script starts them again until the checks of the task pass.
+- Ten runs per cell are few: a difference of one or two says nothing.
+
+Since then untildone lets the model write only the file that the failing check names. Running now: a third set of new tasks with
+that change, for all five. The rows are in `experiments/results/`; `experiments/summary.py` makes these tables. Next: runs where
+the agent and the model server are killed on purpose. Not tested: Ollama, a real Mac, tasks that take a whole night.
