@@ -188,7 +188,8 @@ class Stopping(Case):
         self.assertIn("incomplete: 0/1", self.out)
 
     def test_a_finished_step_that_breaks_later_is_reopened(self):
-        (self.root / "TASK.md").write_text("Two files\n## Steps\n1. a says one\n   check: `grep -q one a.txt`\n2. b says two\n   check: `grep -q two b.txt`\n")
+        # the first check is slow, so it is not watched after every change: the final round has to find it
+        (self.root / "TASK.md").write_text("Two files\n## Steps\n1. a says one\n   check: `sleep 3.1; grep -q one a.txt`\n2. b says two\n   check: `grep -q two b.txt`\n")
 
         def script(n, body):
             return [{**WRITE, "path": "a.txt", "content": "one\n"},
@@ -196,6 +197,29 @@ class Stopping(Case):
                     {**WRITE, "path": "a.txt", "content": "one\n"}][min(n, 2)]
         self.assertEqual(self.go(script, task=str(self.root / "TASK.md"), check=""), 0, )
         self.assertEqual([r["step"] for r in self.events("regressed")], [1])
+
+    def test_finished_work_that_a_later_step_destroys_comes_back(self):
+        (self.root / "TASK.md").write_text("x\n## Steps\n1. a says one\n   check: `grep -q one a.txt`\n2. b says two\n   check: `grep -q two b.txt`\n")
+
+        def script(n, body):
+            if "YOUR STEP NOW (1)" in body["messages"][1]["content"]:
+                return {**WRITE, "path": "a.txt", "content": "one\n"}
+            if "EARLIER ATTEMPTS" in body["messages"][1]["content"]:
+                return {**WRITE, "path": "b.txt", "content": "two\n"}
+            return {"thought": "", "tool": "run", "command": f"echo {n} > a.txt; echo {n} > c.txt"}
+        self.assertEqual(self.go(script, "--turns", "3", task=str(self.root / "TASK.md"), check=""), 0)
+        self.assertIn("BROKE finished work", json.dumps([r["messages"] for r in self.model.requests]))
+        self.assertEqual((self.root / "a.txt").read_text(), "one\n")
+        self.assertTrue(self.events("finished_work_restored"))
+        self.assertFalse(self.events("regressed"))
+
+    def test_other_versions_of_a_file_are_drawn_and_the_check_chooses(self):
+        def script(n, body):
+            if "response_format" in body:
+                return {"thought": "", "tool": "write_file", "path": "out.txt"}
+            return "```\n" + ("ok" if body["temperature"] > 0.7 else "no") + "\n```"
+        self.assertEqual(self.go(script), 0)
+        self.assertEqual([r["check"] for r in self.events("version")][-1], True)
 
     def test_contradicting_checks_are_reported_instead_of_fought_for_ever(self):
         (self.root / "TASK.md").write_text("x\n## Steps\n1. one\n   check: `grep -q one a.txt`\n2. two\n   check: `grep -q two a.txt`\n")
@@ -235,6 +259,21 @@ class Brief(Case):
     def test_the_first_message_shows_the_files(self):
         self.go(lambda n, body: WRITE)
         self.assertIn("--- a.txt\na\n", self.model.requests[0]["messages"][1]["content"])
+
+    def test_after_touching_the_test_file_only_other_files_can_be_named(self):
+        (self.root / "test_x.py").write_text("assert open('out.txt').read()\n")
+        self.go(lambda n, body: {"thought": "", "tool": "write_file", "path": "test_x.py"} if n < 1 else WRITE, check="python3 test_x.py", task="make out.txt")
+        write = [o for o in self.model.requests[1]["response_format"]["json_schema"]["schema"]["anyOf"] if o["properties"]["tool"]["const"] == "write_file"][0]
+        self.assertIn("a.txt", write["properties"]["path"]["enum"])
+        self.assertNotIn("test_x.py", write["properties"]["path"]["enum"])
+
+    def test_a_failed_assert_says_the_actual_value(self):
+        (self.root / "test_x.py").write_text("t = open('out.txt').read().strip()\nassert t.upper() == 'OK', 'should be OK'\n")
+        for check in ("python3 test_x.py", "python3 -c \"t = open('out.txt').read().strip(); assert t.upper() == 'OK'\""):
+            (self.root / "out.txt").unlink(missing_ok=True)
+            self.go(lambda n, body: {**WRITE, "content": "no\n"} if n < 1 else WRITE, check=check)
+            told = self.model.requests[1]["messages"][-1]["content"]
+            self.assertIn("ACTUAL VALUE: t.upper() is 'NO'\nEXPECTED VALUE: 'OK'", told)
 
     def test_a_silent_check_says_what_failed(self):
         self.go(lambda n, body: {**WRITE, "content": "no\n"} if n < 1 else WRITE, check="grep -q o out.txt && grep -q k out.txt")
@@ -322,6 +361,13 @@ class Parsing(unittest.TestCase):
                                  ("```markdown\n# A\n```bash\nls\n```\nend\n```", False, ("# A\n```bash\nls\n```\nend\n", False))):
             self.assertEqual(actions.body(reply, cut), want, reply)
 
+    def test_an_action_is_never_saved_as_file_content(self):
+        self.assertEqual(actions.body('{"tool": "write_file", "path": "a.py", "thought": "x"}', False, "```python\n"), ("", False))
+
+    def test_the_opening_we_wrote_is_part_of_the_reply(self):
+        for reply in ("x = 1\n```", "```python\nx = 1\n```", "Sure:\n```python\nx = 1\n```", "x = 1"):
+            self.assertEqual(actions.body(reply, False, "```python\n"), ("x = 1\n", False), reply)
+
     def test_repetition_leaves_normal_text_alone(self):
         self.assertTrue(repetition("I should check. " * 40))
         self.assertTrue(repetition("start " + "a" * 400))
@@ -337,6 +383,17 @@ class Parsing(unittest.TestCase):
 
 
 class Files(Case):
+    def test_snapshot_undoes_everything_and_keeps_a_copy(self):
+        space, snap, aside = Workspace(self.root), self.root / ".untildone/s", self.root / ".untildone/aside"
+        (self.root / "d").mkdir()
+        (self.root / "d/b.txt").write_text("b")
+        space.save(snap)
+        before = space.fingerprint()
+        space.run("echo x > a.txt; rm -r d; echo file > d; echo n > new.txt")
+        self.assertEqual(space.back_to(snap, aside), ["a.txt", "d", "d/b.txt", "new.txt"])
+        self.assertEqual(space.fingerprint(), before)
+        self.assertEqual((aside / "new.txt").read_text(), "n\n")
+
     def test_paths_stay_inside(self):
         space = Workspace(self.root)
         for name in ("../x", "/etc/passwd", ".untildone/state.json", ".", ""):

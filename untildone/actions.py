@@ -30,8 +30,9 @@ FIELDS = {"cmd": "command", "code": "content", "file": "path", "file_path": "pat
           "filepath": "path", "text": "content", "contents": "content", "start": "first", "end": "last", "note": "text", "script": "command"}
 
 
-def schema(allowed=None, thought=240, long_files=False):
-    """One object per tool. `allowed` narrows it: a tool left out cannot be sampled this turn. `thought`: room to reason."""
+def schema(allowed=None, thought=240, long_files=False, paths=None):
+    """One object per tool. `allowed` narrows it: a tool left out cannot be sampled this turn. `thought`: room to reason.
+    `paths`: the only files a write may name, after it tried one it must not touch."""
     options = []
     for tool, (args, _) in TOOLS.items():
         if allowed is not None and tool not in allowed:
@@ -39,6 +40,8 @@ def schema(allowed=None, thought=240, long_files=False):
         props = {"thought": {"type": "string", "maxLength": thought}, "tool": {"const": tool}}
         for arg in args.split():
             props[arg] = {"type": "integer"} if arg in NUMBERS else {"type": "string"} if arg != "path" else {"type": "string", "minLength": 1, "maxLength": 200}
+        if paths and tool in WRITES:
+            props["path"] = {"type": "string", "enum": paths}
         if tool == "read_file" and long_files:
             props["from_line"] = {"type": "integer"}
         options.append({"type": "object", "properties": props, "required": list(props), "additionalProperties": False})
@@ -184,9 +187,26 @@ def compiles(text):
         return False
 
 
-def body(text, cut=False):
-    """(content, partial) from the second reply: what is inside the outermost code block, else the whole text."""
+LANGUAGE = {"py": "python", "js": "javascript", "ts": "typescript", "sh": "bash", "md": "markdown", "yml": "yaml", "htm": "html", "txt": "text"}
+
+
+def opening(path):
+    """The code block the model's reply is started with, so the only way to go on is the file itself."""
+    kind = path.rsplit(".", 1)[-1].lower() if "." in path.rsplit("/", 1)[-1] else "text"
+    return f"```{LANGUAGE.get(kind, kind)}\n"
+
+
+def body(text, cut=False, started=""):
+    """(content, partial) from the second reply: what is inside the outermost code block, else the whole text.
+
+    `started` is the opening we wrote for the model. A server that ignores it returns a whole block of its own.
+    """
     text = re.sub(r"<think>.*?(</think>|$)", "", text or "", flags=re.S).strip("\n")
+    if started and not re.match(r"[^\n]{0,80}\n?[ \t]*```\w*\n", text):
+        text = started + text
+    value = _first_object(text)
+    if value and TOOLS.keys() & {value.get("tool"), value.get("name")}:
+        return "", False                      # another action instead of the file: never save that as the file
     fences = list(re.finditer(r"^[ \t]*(`{3,}|~{3,})[^\n]*$", text, re.M))
     if fences:
         start = fences[0].end() + 1

@@ -81,7 +81,7 @@ direction from agentbox's reliability review.
 | Stops too early | Only the check ends a step. All checks run again at the end, and a step that broke is reopened |
 | Never stops | The check runs after every change, so it stops on the turn that finishes the work |
 | Edits the test to pass | Test files used by a check are restored before it runs (`--protect` for others) |
-| One impossible step | After three attempts the other steps get their turn. Every second retry starts from the original files |
+| One impossible step | After 30 turns the other steps get their turn. After 16 turns without success it starts again from the original files |
 
 Everything that happened is in `.untildone/journal.jsonl`.
 

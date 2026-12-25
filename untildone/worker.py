@@ -2,12 +2,10 @@
 
 Terms: a *step* has a check. An *attempt* is one fresh conversation working on a step. A *turn* is one model reply.
 """
-import collections
 import hashlib
 import json
-import os
 import re
-import signal
+import shutil
 import time
 
 from . import actions
@@ -121,7 +119,7 @@ class Worker:
         if restored:
             self.store.log("protected_restored", files=restored)
         started = time.monotonic()
-        code, output = self.space.run(step["check"], timeout=self.cfg["check_timeout"])
+        code, output = self.space.run(step["check"], timeout=self.cfg["check_timeout"], explain=True)
         self.recheck_cost = time.monotonic() - started
         if code and not output and self.recheck_cost < 5:
             # `grep -q` and `test` fail without a word; the shell's trace shows which part failed and with what values
@@ -133,7 +131,10 @@ class Worker:
         return code == 0
 
     def finish(self, step, how):
-        step["status"] = "done"
+        step["status"], step["cost"] = "done", self.recheck_cost
+        shutil.rmtree(self.snapshot(step), ignore_errors=True)
+        for other in self.state["steps"]:
+            other.pop("saved", None)          # the finished work belongs in every later "as it was"
         self.store.log("step_done", step=step["id"], how=how, attempts=step["attempts"], turns=step["turns"])
         self.store.save()
 
@@ -239,7 +240,7 @@ class Worker:
         heat = min(1.0, cfg["temperature"] + 0.2 * ((step["attempts"] - 1) % 5))
         seen_states, seen_checks = {self.space.fingerprint()}, {digest(steady(step["last_check"]))}
         results, idle, strikes, bad, looks, denied = {}, 0, 0, 0, 0, set()
-        progress, acted = False, False
+        progress, acted, off_limits = False, False, False
         state_now = next(iter(seen_states))
 
         for turn in range(1, cfg["attempt_turns"] + 1):
@@ -250,7 +251,8 @@ class Worker:
                 self.store.log("compact", step=step["id"], **packed)
             allowed = self.offered(step, denied | (set() if long_files else {"edit_lines"}), idle, progress, acted)
             try:
-                reply = self.ask(talk.messages(), actions.schema(allowed, thought, long_files), min(1.2, heat + 0.25 * bad + 0.1 * min(idle, 4)),
+                paths = self.writable(step) if off_limits else None
+                reply = self.ask(talk.messages(), actions.schema(allowed, thought, long_files, paths), min(1.2, heat + 0.25 * bad + 0.1 * min(idle, 4)),
                                  int(digest(step["id"], step["attempts"], turn, bad), 16) % 2**31)
             except ContextOverflow as error:
                 talk.ratio = max(1.2, talk.ratio * 0.7)       # the estimate was too kind for this text
@@ -282,14 +284,15 @@ class Worker:
                 continue
             said = [json.dumps({k: v for k, v in action.items() if k != "partial"}, ensure_ascii=False)]
             if action["tool"] in actions.WRITES and "content" not in action:
-                refused = self.unwritable(action["path"])
+                refused = off_limits = self.unwritable(action["path"])
                 if not refused:
                     said.append(BODY[action["tool"]].format(**action) + " Reply with one ``` code block and nothing else.")
-                    reply = self.content(talk, said, min(1.2, heat + 0.1 * min(idle, 4)), int(digest(step["id"], step["attempts"], turn, "body"), 16) % 2**31)
+                    start = "" if cfg["think"] else actions.opening(action["path"])
+                    reply = self.content(talk, said, start, min(1.2, heat + 0.1 * min(idle, 4)), int(digest(step["id"], step["attempts"], turn, "body"), 16) % 2**31)
                     row["s"] = round(row["s"] + reply.seconds, 1)
                     row["tokens"] = (row["tokens"] or 0) + (reply.usage.get("completion_tokens") or 0)
                     row["cut"] = why = reply.cut or ("length" if reply.finish == "length" else "")
-                    text, partial = actions.body(reply.text, bool(why))
+                    text, partial = actions.body(reply.text, bool(why), start)
                     if why == "repetition" or not text.strip():
                         bad += 1
                         self.store.log("no_action", problem="no usable content", text=reply.text[-300:], **row)
@@ -303,7 +306,7 @@ class Worker:
                     action["content"] = ""
             bad, denied = 0, set()
 
-            tool, brief_call = action["tool"], self.describe(action)
+            tool, brief_call, again = action["tool"], self.describe(action), False
             key = digest(tool, action.get("content", ""), action.get("from_line", ""), *[action.get(a, "") for a in actions.TOOLS[tool][0].split()])
             if tool == "done":
                 ok, result = True, "The check decides."
@@ -313,6 +316,8 @@ class Worker:
                 if new:
                     self.state["notes"] = (self.state["notes"] + [fact])[-30:]
                 result = "Noted. Now act." if new else "Already noted. Now act."
+            elif results.get(key, ("",))[0] == state_now and tool == "write_file" and len(said) == 3 and step["check"] and self.recheck_cost < 10:
+                again, ok, result = True, True, "you wrote exactly the same content again, and it does not pass"
             elif results.get(key, ("",))[0] == state_now:
                 # Same call, same files: it would give the same answer. Refuse, show the answer, take the tool away.
                 strikes += 1
@@ -321,11 +326,11 @@ class Worker:
                 denied = {tool} if tool != "run" or strikes >= 2 else set()
                 self.store.log("repeat_refused", step=step["id"], call=brief_call, strikes=strikes)
             else:
-                rel = None
-                if tool in actions.WRITES:
-                    rel = self.remember_original(step, action["path"])
+                rel = None if off_limits or tool not in actions.WRITES else str(self.space.resolve(action["path"]).relative_to(self.space.root))
                 ok, result = self.space.act(action)
                 results[key] = (state_now, result)
+                if rel and ok and "(+):\n" in result:
+                    step["last_edit"] = f"in {rel}: " + clip(" / ".join(result.split("(+):\n")[1].split("\n")), 260)
                 if rel and ok:
                     step["touched"] = ([t for t in step.get("touched", []) if t != rel] + [rel])[-6:]
 
@@ -336,9 +341,23 @@ class Worker:
             looks = 0 if changed or tool in ("done", "note") else looks + 1
 
             passed = None
-            if step["check"] and (changed or tool == "done" or (tool == "run" and ok)):
+            if step["check"] and (changed or again or tool == "done" or (tool == "run" and ok)):
                 passed = self.check(step)
+                fails_the_old_way = passed is False and digest(steady(step["last_check"])) in seen_checks
+                if fails_the_old_way and tool == "write_file" and len(said) == 3 and self.recheck_cost < 10 and (again or step["attempts"] > 1 or turn > 1):
+                    rel = str(self.space.resolve(action["path"]).relative_to(self.space.root))
+                    text, passed = self.other_versions(step, talk, said, start, action, seen_checks)
+                    if text != action["content"]:
+                        said[2] = f"```\n{text}```"
+                        result = f"wrote {rel} ({len(text.splitlines())} lines)"
                 state_now = self.space.fingerprint()
+                changed = changed or state_now != state_before
+            broken = self.broken_by(step) if changed else []
+            if broken and passed:
+                # Done, but at the cost of something finished: not done. If that keeps happening the checks may contradict
+                # each other; then let it through, so that run() sees it and can say so.
+                step["clashes"] = step.get("clashes", 0) + 1
+                passed = step["clashes"] > 4
             self.store.log("turn", tool=tool, call=brief_call, ok=ok, changed=changed, check=passed, partial=bool(action.get("partial")), **row)
             if passed:
                 return "done"
@@ -356,6 +375,9 @@ class Worker:
             message = f"RESULT: {clip(result, int(talk.budget() * 0.2))}"
             if passed is False:
                 message += f"\n\nCHECK STILL FAILS ({step['check']}):\n{clip(step['last_check'], int(talk.budget() * 0.1))}"
+            if broken:
+                self.store.log("broke", step=step["id"], broken=[b["id"] for b in broken])
+                message += "\n\nWARNING: this BROKE finished work. Repair it: " + "; ".join(f"step {b['id']} ({clip(b['text'], 80)}), check: {clip(b['check'], 160)}" for b in broken)
             if looks >= 4:
                 denied |= {"read_file"}
                 message += "\n\nYou have looked enough. Change something now: write or edit a file, or run a command that does the work."
@@ -375,9 +397,15 @@ class Worker:
         except ValueError:
             return True
 
-    def content(self, talk, said, temperature, seed):
+    def writable(self, step):
+        """Files a write may name: the existing ones that are not part of the check, and those the step talks about."""
+        have = [str(p.relative_to(self.space.root)) for p in self.space.files(300)]
+        named = re.findall(r"[\w-]+(?:[./][\w-]+)*\.\w{1,8}\b", step["text"] + " " + step["check"])
+        return [p for p in dict.fromkeys([*named, *have]) if not self.unwritable(p)][:40] or None
+
+    def content(self, talk, said, start, temperature, seed):
         """The second half of a write: the file as plain text, no JSON around it."""
-        messages = talk.messages() + [{"role": ("assistant", "user")[n % 2], "content": text} for n, text in enumerate(said)]
+        messages = talk.messages() + [{"role": ("assistant", "user")[n % 2], "content": text} for n, text in enumerate(said + [start] * bool(start))]
         try:
             return self.ask(messages, None, temperature, seed)
         except ContextOverflow as error:
@@ -407,36 +435,51 @@ class Worker:
         main = action.get("command") or action.get("path") or action.get("text") or ""
         return f"{action['tool']} {' '.join(main.split())[:100]}".strip()
 
-    def remember_original(self, step, name):
-        """Keep a file's content from before this step touched it, so a hopeless mess can be undone."""
-        try:
-            path = self.space.resolve(name)
-        except ValueError:
-            return None
-        rel = str(path.relative_to(self.space.root))
-        originals = step.setdefault("originals", {})
-        if rel not in originals:
-            try:
-                originals[rel] = path.read_text("utf-8") if path.exists() else None
-            except (OSError, UnicodeError):
-                return rel
-        return rel
+    def snapshot(self, step):
+        return self.store.dir / "snapshot" / f"step{step['id']}"
 
     def start_clean(self, step):
-        """Every second retry begins from the files as they were: broken leftovers can trap a small model."""
-        saved = self.store.dir / "set-aside" / f"step{step['id']}-attempt{step['attempts']}"
-        for rel, body in step.get("originals", {}).items():
-            path = self.space.root / rel
-            if path.is_file():
-                (saved / rel).parent.mkdir(parents=True, exist_ok=True)
-                (saved / rel).write_bytes(path.read_bytes())
-            if body is None:
-                path.unlink(missing_ok=True)
-            else:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(body, "utf-8")
+        """After a while without success, begin again from the files as they were: broken leftovers can trap a small model."""
+        saved = self.store.dir / "set-aside" / f"step{step['id']}-turn{step['turns']}"
+        files = self.space.back_to(self.snapshot(step), saved)
         step["touched"] = []
-        self.store.log("start_clean", step=step["id"], files=list(step.get("originals", {})), kept_in=str(saved))
+        self.store.log("start_clean", step=step["id"], files=files[:20], kept_in=str(saved))
+
+    def broken_by(self, step):
+        """Finished steps whose checks fail now. Only the cheap ones are watched all the time; the end checks them all."""
+        out = []
+        for other in self.state["steps"]:
+            if other["status"] == "done" and other["check"] and other.get("cost", 0) < 3 and other is not step:
+                code, _ = self.space.run(other["check"], timeout=20)
+                if code:
+                    out.append(other)
+        return out
+
+    def other_versions(self, step, talk, said, start, action, seen_checks):
+        """The file just written fails its check. Draw other versions of the same file and let the check choose.
+
+        A small model asked again in a longer conversation repeats itself; the same question at a higher temperature gives
+        real alternatives, costs no context, and reuses the server's cache.
+        """
+        path = self.space.resolve(action["path"])
+        first, kept, tried = action["content"], None, {action["content"]}
+        for n in range(self.cfg["versions"]):
+            reply = self.content(talk, said[:2], start, 0.6 + 0.2 * n, int(digest(step["id"], step["turns"], "v", n), 16) % 2**31)
+            text, partial = actions.body(reply.text, bool(reply.cut or reply.finish == "length"), start)
+            text = actions.unescaped(action["path"], text)
+            if partial or not text.strip() or text in tried or reply.cut == "repetition":
+                continue
+            tried.add(text)
+            path.write_text(text, "utf-8")
+            passed = self.check(step)
+            self.store.log("version", step=step["id"], n=n + 1, path=action["path"], check=passed, s=round(reply.seconds, 1))
+            if passed:
+                return text, True
+            if kept is None and digest(steady(step["last_check"])) not in seen_checks:
+                kept = text                    # fails in a way not seen before: a better place to go on from
+        path.write_text(kept or first, "utf-8")
+        self.check(step)
+        return kept or first, False
 
     # ---- planning: only when the assignment has no steps or no checks ----------------------------------------------------
     def structured(self, prompt, schema, tries=5):
@@ -523,25 +566,34 @@ class Worker:
             if time.time() > cfg["deadline"] or (cfg["max_attempts"] and all(s["attempts"] >= cfg["max_attempts"] for s in open_steps)):
                 return self.close("incomplete")
             # In order, but a step that has used up its round waits while the others get theirs.
-            step = min(open_steps, key=lambda s: (s["attempts"] // cfg["round"], s["id"]))
+            step = min(open_steps, key=lambda s: (s["turns"] // cfg["round_turns"], s["id"]))
             if not step["check"] and step["check_from"] != "none":
                 self.make_check(step)
             if step["check"] and self.check(step):
                 self.finish(step, "already passing" if not step["turns"] else "check")
                 continue
-            if step["attempts"] and step["attempts"] % 2 == 0 and step.get("cleaned") != step["attempts"]:
-                step["cleaned"] = step["attempts"]
+            if step["turns"] - step.get("cleaned", 0) >= cfg["clean_turns"]:
+                step["cleaned"] = step["turns"]
                 self.start_clean(step)
                 self.check(step) if step["check"] else None
+            if step.get("saved") != step["id"]:
+                self.space.save(self.snapshot(step))
+                step["saved"] = step["id"]
             outcome = self.attempt(step)
             if outcome == "done":
                 self.finish(step, "check" if step["check"] else "model's word")
                 continue
             last = " | ".join(line for line in step["last_check"].splitlines()[-3:] if line.strip())
-            step["tried"] = (step["tried"] + [f"attempt {step['attempts']}: ended because {outcome}; the check said: {last[:220]}"])[-6:]
+            edit = step.pop("last_edit", "")
+            step["tried"] = (step["tried"] + [(f"this change was not enough: {edit}; " if edit else f"attempt {step['attempts']} ended because {outcome}; ")
+                                              + f"the check then said: {last[:220]}"])[-6:]
             step["status"] = "todo"
+            if self.broken_by(step):          # what was finished comes back; new files of this step stay
+                files = self.space.back_to(self.snapshot(step), self.store.dir / "set-aside" / f"step{step['id']}-broke-turn{step['turns']}", new_files=False)
+                self.store.log("finished_work_restored", step=step["id"], files=files[:20])
             self.store.log("attempt_over", step=step["id"], n=step["attempts"], why=outcome)
-            if step["check_from"] == "model" and step["attempts"] % cfg["round"] == 0:
+            if step["check_from"] == "model" and step["turns"] - step.get("check_turn", 0) >= cfg["round_turns"]:
+                step["check_turn"] = step["turns"]
                 step.setdefault("rejected_checks", []).append(step["check"])      # its own check may be the impossible part
                 step["check"], step["check_from"], step["last_check"] = "", "", ""
             self.store.save()

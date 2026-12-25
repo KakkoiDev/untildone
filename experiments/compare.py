@@ -8,7 +8,6 @@ python3 experiments/compare.py --url http://127.0.0.1:8101/v1 --out runs/x --arm
 """
 import argparse
 import json
-import os
 import subprocess
 import sys
 import time

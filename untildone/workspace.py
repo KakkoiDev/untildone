@@ -3,7 +3,9 @@ import difflib
 import fnmatch
 import hashlib
 import os
+import json
 import re
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -72,6 +74,47 @@ class Workspace:
         rows = [f"{p.relative_to(self.root)} ({p.stat().st_size} bytes)" for p in files[:limit] if p.exists()]
         return "\n".join(rows + ([f"... and {len(files) - limit} more"] if len(files) > limit else [])) or "(empty)"
 
+    # ---- snapshots -----------------------------------------------------------------------------------------------
+    def save(self, where, limit=200_000_000):
+        """A copy of the files as they are, taken when a step starts. Covers what shell commands change, too."""
+        shutil.rmtree(where, ignore_errors=True)
+        rows, total = {}, 0
+        for path in self.files():
+            rel, size = str(path.relative_to(self.root)), path.stat().st_size
+            total += size
+            rows[rel] = size <= 5_000_000 and total <= limit
+            if rows[rel]:
+                (where / "files" / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, where / "files" / rel)
+        where.mkdir(parents=True, exist_ok=True)
+        (where / "list.json").write_text(json.dumps(rows))           # written last: no list, no snapshot
+
+    def back_to(self, where, aside, new_files=True):
+        """Undo everything since the snapshot, keeping what is undone in `aside`. Returns the names."""
+        try:
+            rows = json.loads((where / "list.json").read_text())
+        except (OSError, ValueError):
+            return []
+        undone = []
+        now = {str(p.relative_to(self.root)): p for p in self.files()}
+        for rel in sorted(set(rows) | (set(now) if new_files and len(now) < 4000 else set())):
+            path, copy = self.root / rel, where / "files" / rel
+            if rel in rows and (not rows[rel] or (path.is_file() and path.read_bytes() == copy.read_bytes())):
+                continue
+            if path.is_file():
+                (aside / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(path, aside / rel)
+            if rel in rows:
+                if path.is_dir():
+                    shutil.move(path, aside / (rel + ".folder"))
+                for parent in reversed(path.relative_to(self.root).parents):
+                    if (self.root / parent).is_file():
+                        (self.root / parent).unlink()
+                path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(copy, path)
+            undone.append(rel)
+        return undone
+
     # ---- protected files -----------------------------------------------------------------------------------------
     def protect(self, checks, patterns):
         """Freeze the test files the checks use, and anything named by the user, so a check cannot be edited to pass."""
@@ -113,11 +156,13 @@ class Workspace:
             raise ValueError(f"use a file path inside the workspace, like src/app.py (got {name!r})")
         return full
 
-    def run(self, command, timeout=None):
+    def run(self, command, timeout=None, explain=False):
         """(exit code, output). Exit 124 = timed out. The whole process group dies with the command."""
         timeout = timeout or self.timeout
         env = {**os.environ, "CI": "1", "PAGER": "cat", "GIT_PAGER": "cat", "GIT_TERMINAL_PROMPT": "0", "TERM": "dumb",
                "PYTHONDONTWRITEBYTECODE": "1", "DEBIAN_FRONTEND": "noninteractive"}
+        if explain:
+            env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(Path(__file__).parent / "probe"), env.get("PYTHONPATH")]))
         with tempfile.TemporaryFile() as out:
             try:
                 proc = subprocess.Popen([*self.prefix, "bash", "-o", "pipefail", "-c", command], cwd=self.root, env=env,

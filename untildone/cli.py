@@ -2,7 +2,6 @@ import argparse
 import collections
 import os
 import shlex
-import sys
 import time
 from pathlib import Path
 
@@ -72,7 +71,8 @@ def report(store):
         ("replies cut (" + ", ".join(sorted(cuts)) + ")", sum(cuts.values())), ("compactions", count["compact"]),
         ("server errors waited out", count["server_error"] + count["no_first_token"]), ("worker restarts", count["worker_restart"]),
         ("server restarts", sum(r["event"] == "server_start" and r.get("again", False) for r in rows)),
-        ("check files restored", count["protected_restored"]), ("finished steps reopened", count["regressed"])) if n]
+        ("check files restored", count["protected_restored"]), ("finished steps reopened", count["regressed"]), ("finished work restored", count["finished_work_restored"]),
+        ("other versions of a file tried", count["version"])) if n]
     if state.get("why") and state["status"] == "incomplete":
         out.append("  " + state["why"])
     if saves:
@@ -120,7 +120,7 @@ def main(argv=None):
               "deadline": time.time() + args.hours * 3600, "max_attempts": args.attempts, "ctx": args.ctx, "shell_prefix": args.shell_prefix,
               "attempt_turns": args.turns, "stall_turns": args.stall_turns, "command_s": args.command_seconds, "check_timeout": args.check_seconds,
               "first_token_s": args.first_token_seconds, "idle_s": args.idle_seconds, "turn_s": args.turn_seconds, "think": args.think,
-              "constrain": not args.no_constrain, "temperature": 0.2, "round": 3, "poll": 1.0, "grace": 20, "max_crashes": 8, "server_wait": 300}
+              "constrain": not args.no_constrain, "temperature": 0.2, "round_turns": 30, "versions": 3, "clean_turns": 16, "poll": 1.0, "grace": 20, "max_crashes": 8, "server_wait": 300}
     if args.task:
         source = Path(args.task)
         is_file = source.is_file() if len(args.task) < 250 and "\n" not in args.task else False
