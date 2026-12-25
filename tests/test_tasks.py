@@ -21,5 +21,5 @@ class Tasks(unittest.TestCase):
                     for rel, body in [*files.items(), *(SOLUTIONS[name].items() if solved else [])]:
                         path = Path(folder) / rel
                         path.parent.mkdir(parents=True, exist_ok=True)
-                        path.write_text(body) if body is not None else path.unlink()
+                        path.write_text(body) if body is not None else path.rmdir() if path.is_dir() else path.unlink()
                     self.assertEqual(set(grade(folder, parse_markdown(text)[1])), {solved})

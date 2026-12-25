@@ -129,7 +129,8 @@ after an hour (`--slice`) goes to the back of the line and later continues where
 **The checks are the guarantee.** A weak check lets weak work through: asked for a script that counts lines, a 0.8B model
 wrote `count=3` and passed a check that only looked for a 3. Try more than one input, or check how it was done.
 
-**When is a step finished?** When its check passes. If it still does not after 30 turns (`--effort`) and the model has
+**When is a step finished?** When its check passes. If it still does not after 30 tries (`--effort`; a turn
+is a try, and so is another version of a file) and the model has
 produced something, the best version is kept, reported as not passing, and the work moves on. Without any result the
 harness keeps going. With `--strict` it never moves on before the check passes, which can take for ever. Without checks the model proposes its own; one
 that already passes, never ends or cannot run is rejected, and the report marks the rest as "the model wrote this check".
@@ -168,6 +169,7 @@ direction from agentbox's reliability review.
 |---|---|
 | Repeats an action | Same call with no file change since: refused with the earlier result, and the tool is removed from the next turn |
 | Goes round in circles | Progress is a workspace state or check output never seen before. Four turns without any: a fresh conversation, warmer sampling, and a list of what failed |
+| Works on the wrong file | When the check says which file lacks what, only that file can be written. A file that must be gone can only be removed, not rewritten |
 | Tries the same way again | Attempts take turns: the files the step names, a shell command only, then anything. When a file fails the old way, other versions of it are drawn and the check chooses |
 | Loses good work | How far the check got is measured. The version that got farthest is kept, and the next attempt starts from it. Finished steps that a later step breaks are restored |
 | Starts on a later step | Only finished steps and the current one are shown |
@@ -182,7 +184,7 @@ direction from agentbox's reliability review.
 | Stops too early | Only the check ends a step. All checks run again at the end, and a step that broke is reopened |
 | Never stops | The check runs after every change, so it stops on the turn that finishes the work |
 | Edits the test to pass | Test files used by a check are restored before it runs (`--protect` for others) |
-| One impossible step | After 30 turns the other steps get their turn. After 16 turns without getting farther it starts again from the original files |
+| One impossible step | After 30 tries its best version is kept and the work moves on. After 16 turns without getting farther it starts again from the original files |
 
 ## Logs
 

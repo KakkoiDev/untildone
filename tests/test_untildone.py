@@ -527,6 +527,28 @@ class Brief(Case):
         options = request["response_format"]["json_schema"]["schema"]["anyOf"]
         return {o["properties"]["tool"]["const"]: o["properties"].get("path", {}).get("enum") for o in options}
 
+    def test_a_file_that_must_go_can_only_be_removed(self):
+        # a 0.8B model "deleted" a file by writing new text into it, for ten minutes
+        def script(n, body):
+            return {"thought": "", "tool": "write_file", "path": "a.txt", "content": f"gone {n}"} if n < 2 else {"thought": "", "tool": "run", "command": "rm a.txt"}
+        self.assertEqual(self.go(script, task="Delete a.txt", check="test ! -e a.txt"), 0)
+        tools = [o["properties"]["tool"]["const"] for o in self.model.requests[0]["response_format"]["json_schema"]["schema"]["anyOf"]]
+        self.assertEqual(tools, ["run"])
+        self.assertEqual([r["tool"] for r in self.events("turn")], ["run"])
+
+    def test_the_file_the_check_names_is_the_one_to_write(self):
+        # a 0.8B model rewrote style.css again and again, while index.html was the file without the link
+        def script(n, body):
+            if "response_format" not in body:
+                return "```html\n<link href=style.css>\n```"
+            return {"thought": "", "tool": "write_file", "path": "index.html"}
+        (self.root / "index.html").write_text("<p>\n")
+        (self.root / "style.css").write_text("body {}\n")
+        self.assertEqual(self.go(script, task="Link style.css", check="grep -q body style.css && grep -q style.css index.html"), 0)
+        options = {o["properties"]["tool"]["const"]: o["properties"] for o in self.model.requests[0]["response_format"]["json_schema"]["schema"]["anyOf"]}
+        self.assertEqual(options["write_file"]["path"]["enum"], ["index.html"])
+        self.assertIn("The text style.css is missing in it", self.model.requests[1]["messages"][1]["content"])
+
     def test_a_retry_changes_the_way(self):
         """Named files first, then a shell command, then anything; and a step never sees the steps after it."""
         (self.root / "TASK.md").write_text("Two\n## Steps\n1. Write out.txt using a.txt\n   check: `grep -q ok out.txt`\n2. Write later.txt\n   check: `test -s later.txt`\n")
@@ -541,7 +563,7 @@ class Brief(Case):
 
     def test_after_writing_the_same_again_the_other_named_file_is_next(self):
         (self.root / "b.txt").write_text("b\n")
-        self.go(lambda n, body: {**WRITE, "path": "a.txt", "content": "a\n"} if n < 1 else {**WRITE, "path": "b.txt"}, task="fix a.txt and b.txt", check="grep -q ok b.txt")
+        self.go(lambda n, body: {**WRITE, "path": "a.txt", "content": "a\n"} if n < 1 else {**WRITE, "path": "b.txt"}, task="fix a.txt and b.txt", check='test "$(cat b.txt)" = ok')
         turns = [r for r in self.model.requests if "response_format" in r]
         self.assertEqual(self.enum(turns[0])["write_file"], ["a.txt", "b.txt"])
         self.assertEqual(self.enum(turns[1])["write_file"], ["b.txt"])
@@ -708,7 +730,10 @@ class Files(Case):
                             ("+ test -s logs/x", "logs/x must exist as a file with content. Now it does not exist."),
                             ("+ [ -f a.txt ]", "a.txt must exist as a file. Now it exists."), ("+ grep -q a b", ""),
                             ("+ grep -qi 'x y' a.txt", 'the file a.txt must contain the text "x y". Now it does not.')):
-            self.assertIn(words, plainly(line, self.root))
+            self.assertIn(words, plainly(line, self.root)[0])
+        self.assertEqual(plainly("+ test '!' -e a.txt", self.root)[1], {"gone": "a.txt"})
+        self.assertEqual(plainly("+ test '!' -e logs/x", self.root)[1], {})
+        self.assertEqual(plainly("+ grep -qi 'x y' a.txt", self.root)[1], {"file": "a.txt", "text": "x y"})
 
     def test_paths_stay_inside(self):
         space = Workspace(self.root)

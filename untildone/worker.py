@@ -95,7 +95,10 @@ def judge(space, command, seconds=30):
 
 
 def plainly(trace, root):
-    """The last `test` or `grep` of a shell trace in words: small models misread `test '!' -e x`, and a silent grep."""
+    """The last `test` or `grep` of a shell trace in words: small models misread `test '!' -e x`, and a silent grep.
+
+    Also what that says about the next action: {"gone": file} must be removed, or {"file": file, "text": what it lacks}.
+    """
     last = trace.splitlines()[-1] if trace.strip() else ""
     try:
         words = shlex.split(last.lstrip("+ "))
@@ -105,15 +108,16 @@ def plainly(trace, root):
     if words[:1] == ["grep"] and len(names) == 2 and not re.search(r"[\[\\*^$|]", names[0]):
         flags = "".join(w for w in words[1:] if w.startswith("-"))
         if "v" not in flags and "c" not in flags and (root / names[1]).is_file():
-            return f"\nIn words: the file {names[1]} must contain the text \"{names[0]}\". Now it does not."
+            return f"\nIn words: the file {names[1]} must contain the text \"{names[0]}\". Now it does not.", {"file": names[1], "text": names[0]}
     found = re.fullmatch(r"\+ (?:test|\[) ('!' |! )?-([efsd]) (\S+)(?: \])?", last)
     if not found:
-        return ""
+        return "", {}
     negated, kind, name = found.groups()
     path = root / name.strip("'")
+    aim = {"gone": name.strip("'")} if negated and kind in "ef" and path.is_file() else {}
     now = "does not exist" if not path.exists() else "exists, but it is a FOLDER" if path.is_dir() else "exists, but it is EMPTY" if not path.stat().st_size else "exists"
     must = {"e": "exist", "f": "exist as a file", "s": "exist as a file with content", "d": "exist as a folder"}[kind]
-    return f"\nIn words: {name} must {'NOT ' if negated else ''}{must}. Now it {now.replace(', but it is', ' and is') if negated else now}."
+    return f"\nIn words: {name} must {'NOT ' if negated else ''}{must}. Now it {now.replace(', but it is', ' and is') if negated else now}.", aim
 
 
 def searched(check):
@@ -208,11 +212,12 @@ class Worker:
         trace = ""
         if code and self.recheck_cost < 5 and (not output or "&&" in step["check"]):
             _, trace = self.space.run("set -x; " + step["check"], timeout=self.cfg["check_timeout"])
-        step["score"] = self.how_far(output, trace, reached)
+        step["score"], step["aim"] = self.how_far(output, trace, reached), {}
         if code and not output and trace:
             # `grep -q` and `test` fail without a word; the shell's trace shows which part failed and with what values
             output = "the check printed nothing; the last command below is the one that failed:\n" + "\n".join(trace.splitlines()[-8:])
-            output += plainly(trace, self.space.root)
+            words, step["aim"] = plainly(trace, self.space.root)
+            output += words
             for command in searched(step["check"])[:3]:
                 _, printed = self.space.run(command, timeout=self.cfg["check_timeout"], explain=True)
                 output += f"\nThe command `{command}` printed:\n{clip(printed, 500) or '(nothing)'}"
@@ -387,11 +392,14 @@ class Worker:
             if packed:
                 self.store.log("compact", step=step["id"], **packed)
             allowed = self.offered(step, denied | (set() if long_files else {"edit_lines"}), idle, progress, acted)
-            if way == "command" and "run" in allowed:
-                allowed = ["run"]
+            aim = step.get("aim") or {}
+            if (way == "command" or aim.get("gone")) and "run" in allowed:
+                allowed = ["run"]                 # writing to a file that must go is what a 0.8B model does for an hour
             try:
                 focus = self.named(step) if way == "named" else []
                 focus = [p for p in focus if p != same] or focus       # it had nothing new for that file: the next one
+                if aim.get("file") and not self.unwritable(aim["file"]):
+                    focus = [aim["file"]]                              # the check names the file that lacks something
                 paths = focus or (self.writable(step) if off_limits else None)
                 reply = self.ask(talk.messages(), actions.schema(allowed, thought, long_files, paths), min(1.2, heat + 0.25 * bad + 0.1 * min(idle, 4)),
                                  self.seed(step["id"], step["attempts"], turn, bad))
@@ -546,15 +554,23 @@ class Worker:
 
     def written(self, step, path, start, temperature, seed):
         """The content of one file, from a prompt that holds nothing but the job."""
-        messages = [{"role": "system", "content": WRITER}, {"role": "user", "content": self.job(step, f"Write the complete content of {path}.")}]
+        messages = [{"role": "system", "content": WRITER}, {"role": "user", "content": self.job(step, f"Write the complete content of {path}." + self.lacks(step, path))}]
         try:
             return self.ask(messages + [{"role": "assistant", "content": start}] * bool(start), None, temperature, seed)
         except ContextOverflow as error:
             self.store.log("overflow", error=str(error)[:200])
             return Reply(finish="length")
 
+    @staticmethod
+    def lacks(step, path):
+        aim = step.get("aim") or {}
+        return f" The text {aim['text']} is missing in it: put it in, exactly like that." if aim.get("file") == path else ""
+
     def diagnose(self, step, temperature, seed):
         """One or two sentences on what is wrong, as plain text."""
+        aim = step.get("aim") or {}
+        if aim.get("file"):                    # known for certain: a small model would only guess something else
+            return f"The file {aim['file']} does not contain the text {aim['text']}. It must be put in."
         messages = [{"role": "system", "content": FINDER}, {"role": "user", "content": self.job(step, QUESTION)}]
         try:
             reply = self.ask(messages, None, temperature, seed, tokens=140)
@@ -644,7 +660,7 @@ class Worker:
                 reply = self.written(step, action["path"], start, heat, seed)
             else:
                 fresh = Conversation(system, self.brief(step), self.cfg["ctx"], self.cfg["reply_tokens"])
-                asked = BODY["write_file"].format(**action) + " Reply with one ``` code block and nothing else."
+                asked = BODY["write_file"].format(**action) + self.lacks(step, action["path"]) + " Reply with one ``` code block and nothing else."
                 reply = self.content(fresh, [self.diagnose(step, heat, seed), asked], start, heat, seed)
             text, partial = actions.body(reply.text, bool(reply.cut or reply.finish == "length"), start)
             text = actions.unescaped(action["path"], text)
@@ -656,6 +672,7 @@ class Worker:
             if partial or not text.strip() or reply.cut == "repetition":
                 continue
             tried.add(text)
+            step["draws"] = step.get("draws", 0) + 1
             path.write_text(text, "utf-8")
             passed = self.check(step)
             self.store.log("version", step=step["id"], n=n + 1, path=action["path"], check=passed, s=round(reply.seconds, 1))
@@ -860,9 +877,9 @@ class Worker:
                     self.store.log("back_to_best", step=step["id"], files=files[:20], score=step["best"], was=step["score"])
                     self.check(step)
             self.store.log("attempt_over", step=step["id"], n=step["attempts"], why=outcome)
-            if cfg["effort"] and step["turns"] >= cfg["effort"] and self.produced(step):
+            if cfg["effort"] and step["turns"] + step.get("draws", 0) >= cfg["effort"] and self.produced(step):
                 if not step["check"] or not self.check(step):
-                    self.settle(step, f"{step['turns']} turns")
+                    self.settle(step, f"{step['turns']} turns, {step.get('draws', 0)} other versions")
                     continue
             if step["check_from"] == "model" and step["turns"] - step.get("check_turn", 0) >= cfg["round_turns"]:
                 step["check_turn"] = step["turns"]

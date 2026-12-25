@@ -131,3 +131,42 @@ FINAL = {
         ("Write play.py that prints fizz(n) for n from 1 to 6, one per line", "test $(python3 play.py | grep -c Fizz) -eq 2 && python3 play.py | grep -q 5"))),
 }
 TASKS.update(FINAL)
+
+# A third unseen set. The logs of the second were read to improve the harness, so that one has become tuning data as well.
+# Written after that change and before any model had seen it.
+CLOCK = """def to_minutes(text):
+    hours, minutes = text.split(".")
+    return int(hours) * 60 + minutes
+
+
+def later(a, b):
+    return a if to_minutes(a) < to_minutes(b) else b
+"""
+CLOCK_TEST = """from clock import to_minutes, later
+assert to_minutes("2:30") == 150, "to_minutes('2:30') should be 150"
+assert later("9:15", "10:05") == "10:05", "later('9:15', '10:05') should be '10:05'"
+print("ok")
+"""
+THIRD = {
+    "todo": ({"todo.json": '[{"task": "wash", "done": true}, {"task": "cook", "done": false}, {"task": "shop", "done": false}]\n'}, steps("Work with a list of things to do",
+        ("Write open.py that reads todo.json and prints the tasks that are not done, one per line", "python3 open.py | grep -q cook && python3 open.py | grep -q shop && ! python3 open.py | grep -q wash"),
+        ("Write stats.py that prints how many tasks todo.json has", "python3 stats.py | grep -qw 3"),
+        ("Write report.md with a heading and the names of the open tasks", "grep -q '^#' report.md && grep -qi cook report.md && grep -qi shop report.md"))),
+    "clock": ({"clock.py": CLOCK, "test_clock.py": CLOCK_TEST}, steps("Repair the clock module",
+        ("Fix clock.py so that test_clock.py passes", "python3 test_clock.py"),
+        ("Write now.py that uses clock.py to print how many minutes 3:20 is", "python3 now.py | grep -qw 200"))),
+    "tidy": ({"old/draft.txt": "draft\n", "old/final.txt": "final\n", "photo1.jpg": "x\n", "photo2.jpg": "y\n", "todo.txt": "buy milk\n"}, steps("Tidy up a folder",
+        ("Move the two .jpg files into a new folder photos", "test -s photos/photo1.jpg && test -s photos/photo2.jpg && test ! -e photo1.jpg && test ! -e photo2.jpg"),
+        ("Move old/final.txt to final.txt, then remove the folder old", "test -s final.txt && test ! -e old"),
+        ("Write index.txt that names every file in photos", "grep -q photo1.jpg index.txt && grep -q photo2.jpg index.txt"))),
+    "settings": ({"app.ini": "[app]\ncolor = blue\nsize = 10\ndebug = yes\n"}, steps("Change the settings of a program",
+        ("Change color to green in app.ini and keep the other settings", "grep -q 'green' app.ini && grep -q 'size = 10' app.ini && ! grep -q blue app.ini"),
+        ("Remove the debug line from app.ini", "! grep -q debug app.ini && grep -q 'size = 10' app.ini"),
+        ("Write read.py that reads app.ini and prints the color", "python3 read.py | grep -q green"))),
+    "table": ({"people.csv": "name,age\nAna,31\nBen,25\nCleo,40\n"}, steps("Make a table of people",
+        ("Write oldest.py that reads people.csv and prints the name of the oldest person", "python3 oldest.py | grep -q Cleo && ! python3 oldest.py | grep -q Ben"),
+        ("Write people.md with a Markdown table of everyone in people.csv", "test $(grep -c '|' people.md) -ge 4 && grep -q Ana people.md && grep -q 40 people.md"),
+        ("Add a person called Dan, aged 22, to people.csv", "grep -q 'Dan, *22' people.csv && grep -q 'Ana,31' people.csv"),
+        ("Write names.sh that prints only the names from people.csv", "bash names.sh | grep -q Ana && bash names.sh | grep -q Dan && ! bash names.sh | grep -q 31"))),
+}
+TASKS.update(THIRD)

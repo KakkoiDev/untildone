@@ -45,7 +45,7 @@ def parser():
     run.add_argument("--server-cmd", default="", help="start this model server, and restart it when it dies or gets sick")
     run.add_argument("--hours", type=float, default=0, help="time limit (default: none, it works until it is done)")
     run.add_argument("--attempts", type=int, default=0, help="stop after this many attempts per open step (default: no limit)")
-    run.add_argument("--effort", type=int, default=30, help="turns for one step; then its best version is kept, reported as not passing, and the work moves on (default 30)")
+    run.add_argument("--effort", type=int, default=30, help="tries for one step (turns, and other versions of a file); then its best version is kept, reported as not passing, and the work moves on (default 30)")
     run.add_argument("--strict", action="store_true", help="never move on: work on a step until its check passes")
     run.add_argument("--protect", action="append", default=[], help="file pattern the model may not change (repeatable)")
     run.add_argument("--ctx", type=int, default=0, help="context window to use (default: the server's, at most 16384)")
