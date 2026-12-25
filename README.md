@@ -45,7 +45,15 @@ You need Python 3.9 or newer, `bash` and `git`. macOS and Linux; on Windows use 
    untildone run TASK.md --model qwen3:1.7b
    ```
 
-Update with `pipx upgrade untildone`, remove with `pipx uninstall untildone`.
+If the shell does not find `untildone` afterwards, run `pipx ensurepath` and open a new terminal.
+
+Update:
+
+```bash
+pipx install --force git+https://github.com/KakkoiDev/untildone
+```
+
+Remove: `pipx uninstall untildone`.
 
 To change the code:
 

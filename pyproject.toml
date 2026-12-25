@@ -13,7 +13,4 @@ dependencies = []
 untildone = "untildone.cli:main"
 
 [tool.setuptools]
-packages = ["untildone"]
-
-[tool.setuptools.package-data]
-untildone = ["probe/*.py"]
+packages = ["untildone", "untildone.probe"]
