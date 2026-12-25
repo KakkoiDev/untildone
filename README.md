@@ -154,7 +154,7 @@ Each test is one way an unattended agent fails, run against a fake model that fa
 
 Five small tasks (2 to 4 steps), Qwen3.5-0.8B and Qwen3-1.7B on a 4-core CPU, two runs each: 20 runs.
 
-| Current version, no time limit | |
+| Commit `7c0f3d0`, no time limit | |
 |---|---|
 | Finished by itself, every step answered | **20/20** |
 | Every check passing | 18/20 |
