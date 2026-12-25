@@ -8,6 +8,7 @@ import re
 import shlex
 import shutil
 import time
+from pathlib import Path
 
 from . import actions
 from .llm import ContextOverflow, Reply, ServerDown
@@ -31,7 +32,7 @@ QUESTION = "Which line is wrong or what is missing, and what must it be instead?
 # Each of these is a short prompt of its own. Inside the conversation about JSON actions, a 0.8B model wrote its next action
 # into config.json, and a 1.7B model copied its last wrong file; asked like this both got it right.
 WRITER = ("You write one file at a time. Reply with the complete content of the file you are asked for, in one ``` code block, "
-          "and nothing else.")
+          "and nothing else. Keep it as short as the job allows.")
 FINDER = "You find mistakes. Answer in one or two short plain sentences. No code block, no JSON."
 
 BODY = {
@@ -62,8 +63,17 @@ def steady(text):
 
 
 def plainly(trace, root):
-    """The last `test` of a shell trace in words: small models misread `test '!' -e x`."""
+    """The last `test` or `grep` of a shell trace in words: small models misread `test '!' -e x`, and a silent grep."""
     last = trace.splitlines()[-1] if trace.strip() else ""
+    try:
+        words = shlex.split(last.lstrip("+ "))
+    except ValueError:
+        words = []
+    names = [w for w in words[1:] if not w.startswith("-")]
+    if words[:1] == ["grep"] and len(names) == 2 and not re.search(r"[\[\\*^$|]", names[0]):
+        flags = "".join(w for w in words[1:] if w.startswith("-"))
+        if "v" not in flags and "c" not in flags and (root / names[1]).is_file():
+            return f"\nIn words: the file {names[1]} must contain the text \"{names[0]}\". Now it does not."
     found = re.fullmatch(r"\+ (?:test|\[) ('!' |! )?-([efsd]) (\S+)(?: \])?", last)
     if not found:
         return ""
@@ -159,11 +169,16 @@ class Worker:
         if restored:
             self.store.log("protected_restored", files=restored)
         started = time.monotonic()
+        reached = self.store.dir / "reached"
+        reached.unlink(missing_ok=True)
         code, output = self.space.run(step["check"], timeout=self.cfg["check_timeout"], explain=True)
         self.recheck_cost = time.monotonic() - started
-        if code and not output and self.recheck_cost < 5:
-            # `grep -q` and `test` fail without a word; the shell's trace shows which part failed and with what values
+        trace = ""
+        if code and self.recheck_cost < 5 and (not output or "&&" in step["check"]):
             _, trace = self.space.run("set -x; " + step["check"], timeout=self.cfg["check_timeout"])
+        step["score"] = self.how_far(output, trace, reached)
+        if code and not output and trace:
+            # `grep -q` and `test` fail without a word; the shell's trace shows which part failed and with what values
             output = "the check printed nothing; the last command below is the one that failed:\n" + "\n".join(trace.splitlines()[-8:])
             output += plainly(trace, self.space.root)
             for command in searched(step["check"])[:3]:
@@ -174,9 +189,26 @@ class Worker:
             step["last_check"] += f"\n(note: {', '.join(restored)} belongs to the check; your change to it was undone)"
         return code == 0
 
+    def how_far(self, output, trace, reached):
+        """How far a failing check got: parts of the command, tests passed, line of the test script. More is closer.
+
+        Only places the model cannot write to count: a line number in its own file says nothing.
+        """
+        line = 0
+        try:
+            for row in reached.read_text().splitlines():
+                name, _, number = row.partition("\t")
+                path = Path(name) if name.startswith("/") else self.space.root / name
+                if name == "<string>" or path.is_relative_to(self.space.root) and str(path.relative_to(self.space.root)) in self.space.protected:
+                    line = int(number)
+        except (OSError, ValueError):
+            pass
+        return [len(re.findall(r"^\++ ", trace, re.M)), sum(int(n) for n in re.findall(r"\b(\d+) passed", output)), line]
+
     def finish(self, step, how):
         step["status"], step["cost"] = "done", self.recheck_cost
         shutil.rmtree(self.snapshot(step), ignore_errors=True)
+        shutil.rmtree(self.snapshot(step, "-best"), ignore_errors=True)
         for other in self.state["steps"]:
             other.pop("saved", None)          # the finished work belongs in every later "as it was"
         self.store.log("step_done", step=step["id"], how=how, attempts=step["attempts"], turns=step["turns"])
@@ -312,7 +344,7 @@ class Worker:
         heat = min(1.0, cfg["temperature"] + 0.2 * ((step["attempts"] - 1) % 5))
         seen_states, seen_checks = {self.space.fingerprint()}, {digest(steady(step["last_check"]))}
         results, idle, strikes, bad, looks, denied = {}, 0, 0, 0, 0, set()
-        progress, acted, off_limits = False, False, False
+        progress, acted, off_limits, same = False, False, False, ""
         state_now = next(iter(seen_states))
 
         for turn in range(1, cfg["attempt_turns"] + 1):
@@ -325,7 +357,9 @@ class Worker:
             if way == "command" and "run" in allowed:
                 allowed = ["run"]
             try:
-                paths = (self.named(step) if way == "named" else None) or (self.writable(step) if off_limits else None)
+                focus = self.named(step) if way == "named" else []
+                focus = [p for p in focus if p != same] or focus       # it had nothing new for that file: the next one
+                paths = focus or (self.writable(step) if off_limits else None)
                 reply = self.ask(talk.messages(), actions.schema(allowed, thought, long_files, paths), min(1.2, heat + 0.25 * bad + 0.1 * min(idle, 4)),
                                  self.seed(step["id"], step["attempts"], turn, bad))
             except ContextOverflow as error:
@@ -428,12 +462,19 @@ class Worker:
                         result = f"wrote {rel} ({len(text.splitlines())} lines)"
                 state_now = self.space.fingerprint()
                 changed = changed or state_now != state_before
+            same = action.get("path", "") if tool == "write_file" and not changed else ""
             broken = self.broken_by(step) if changed else []
             if broken and passed:
                 # Done, but at the cost of something finished: not done. If that keeps happening the checks may contradict
                 # each other; then let it through, so that run() sees it and can say so.
                 step["clashes"] = step.get("clashes", 0) + 1
                 passed = step["clashes"] > 4
+            farther = passed is False and not broken and changed and step["score"] > step["best"]
+            worse = passed is False and changed and step["score"] < step["best"]
+            if farther:
+                step["best"], step["cleaned"] = step["score"], step["turns"]
+                self.space.save(self.snapshot(step, "-best"))
+                self.store.log("farther", step=step["id"], score=step["score"])
             self.store.log("turn", tool=tool, call=brief_call, ok=ok, changed=changed, check=passed, partial=bool(action.get("partial")), **row)
             if passed:
                 return "done"
@@ -451,6 +492,8 @@ class Worker:
             message = f"RESULT: {clip(result, int(talk.budget() * 0.2))}"
             if passed is False:
                 message += f"\n\nCHECK STILL FAILS ({step['check']}):\n{clip(step['last_check'], int(talk.budget() * 0.1))}"
+                message += "\n\nThis got farther than before: keep it, and fix what is left." if farther else \
+                           "\n\nThis is WORSE than an earlier version: the check now stops sooner." if worse else ""
             if broken:
                 self.store.log("broke", step=step["id"], broken=[b["id"] for b in broken])
                 message += "\n\nWARNING: this BROKE finished work. Repair it: " + "; ".join(f"step {b['id']} ({clip(b['text'], 80)}), check: {clip(b['check'], 160)}" for b in broken)
@@ -531,14 +574,14 @@ class Worker:
         main = action.get("command") or action.get("path") or action.get("text") or ""
         return f"{action['tool']} {' '.join(main.split())[:100]}".strip()
 
-    def snapshot(self, step):
-        return self.store.dir / "snapshot" / f"step{step['id']}"
+    def snapshot(self, step, kind=""):
+        return self.store.dir / "snapshot" / f"step{step['id']}{kind}"
 
     def start_clean(self, step):
         """After a while without success, begin again from the files as they were: broken leftovers can trap a small model."""
         saved = self.store.dir / "set-aside" / f"step{step['id']}-turn{step['turns']}"
         files = self.space.back_to(self.snapshot(step), saved)
-        step["touched"] = []
+        step["touched"], step["best"] = [], None
         self.store.log("start_clean", step=step["id"], files=files[:20], kept_in=str(saved))
 
     def broken_by(self, step):
@@ -559,6 +602,7 @@ class Worker:
         """
         path = self.space.resolve(action["path"])
         first, kept, tried, failure = action["content"], None, {action["content"]}, step["last_check"]
+        best, doubles = step["score"], 0
         for n in range(self.cfg["versions"]):
             heat, seed = (0.4, 0.8, 0.6, 1.0)[n % 4], self.seed(step["id"], step["turns"], "v", n)
             if n % 2:                          # two ways to ask, because each model does better with a different one
@@ -569,7 +613,12 @@ class Worker:
                 reply = self.content(fresh, [self.diagnose(step, heat, seed), asked], start, heat, seed)
             text, partial = actions.body(reply.text, bool(reply.cut or reply.finish == "length"), start)
             text = actions.unescaped(action["path"], text)
-            if partial or not text.strip() or text in tried or reply.cut == "repetition":
+            if text in tried:
+                doubles += 1
+                if doubles == 2:
+                    break                      # it has no other idea; more draws would only cost time
+                continue
+            if partial or not text.strip() or reply.cut == "repetition":
                 continue
             tried.add(text)
             path.write_text(text, "utf-8")
@@ -577,7 +626,9 @@ class Worker:
             self.store.log("version", step=step["id"], n=n + 1, path=action["path"], check=passed, s=round(reply.seconds, 1))
             if passed:
                 return text, True
-            if kept is None and digest(steady(step["last_check"])) not in seen_checks:
+            if step["score"] > best:
+                kept, best = text, step["score"]
+            elif kept is None and step["score"] == best and digest(steady(step["last_check"])) not in seen_checks:
                 kept = text                    # fails in a way not seen before: a better place to go on from
             path.write_text(first, "utf-8")    # every draw answers the same question
             step["last_check"] = failure
@@ -655,16 +706,18 @@ class Worker:
             if not open_steps:
                 broken = [s for s in state["steps"] if s["check"] and not self.check(s)]
                 if not broken:
+                    state.pop("why", None)
                     return self.close("done")
                 for step in broken:               # a later step undid an earlier one
                     step["status"] = "todo"
                     step["regressed"] = step.get("regressed", 0) + 1
                     self.store.log("regressed", step=step["id"])
-                if max(s.get("regressed", 0) for s in broken) >= 5:
-                    # finished five times and broken again by the others each time: no amount of work satisfies both
+                if max(s.get("regressed", 0) for s in broken) >= 5 and not state.get("why"):
+                    # Finished five times and broken again by the others each time. Perhaps no amount of work satisfies both.
+                    # That is for a person to decide, so it is reported in the status, and the work goes on.
                     state["why"] = ("checks contradict each other: finishing the other steps keeps breaking step "
                                     + ", ".join(str(s["id"]) for s in broken))
-                    return self.close("incomplete")
+                    self.store.log("contradiction", why=state["why"])
                 self.store.save()
                 continue
             over = time.time() > cfg["deadline"]
@@ -686,6 +739,9 @@ class Worker:
                 step["cleaned"] = step["turns"]
                 self.start_clean(step)
                 self.check(step) if step["check"] else None
+            if not step.get("best"):
+                step["best"] = step.get("score") or [0, 0, 0]
+                shutil.rmtree(self.snapshot(step, "-best"), ignore_errors=True)
             if step.get("saved") != step["id"]:
                 self.space.save(self.snapshot(step))
                 step["saved"] = step["id"]
@@ -702,6 +758,12 @@ class Worker:
             if self.broken_by(step):          # what was finished comes back; new files of this step stay
                 files = self.space.back_to(self.snapshot(step), self.store.dir / "set-aside" / f"step{step['id']}-broke-turn{step['turns']}", new_files=False)
                 self.store.log("finished_work_restored", step=step["id"], files=files[:20])
+            if step["check"] and self.snapshot(step, "-best").exists():
+                self.check(step)
+                if step["score"] < step["best"]:       # the next attempt starts from the best there was, not from the last
+                    files = self.space.back_to(self.snapshot(step, "-best"), self.store.dir / "set-aside" / f"step{step['id']}-worse-turn{step['turns']}")
+                    self.store.log("back_to_best", step=step["id"], files=files[:20], score=step["best"], was=step["score"])
+                    self.check(step)
             self.store.log("attempt_over", step=step["id"], n=step["attempts"], why=outcome)
             if step["check_from"] == "model" and step["turns"] - step.get("check_turn", 0) >= cfg["round_turns"]:
                 step["check_turn"] = step["turns"]

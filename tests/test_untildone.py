@@ -125,6 +125,18 @@ class Stalls(Case):
         self.assertEqual(code, 0, self.out)
         self.assertGreaterEqual(len(self.events("worker_restart")), 1)
 
+    def test_closing_the_terminal_does_not_stop_the_work(self):
+        """SIGHUP to the whole session and a dead output, as when a terminal window closes. No time limit is set."""
+        def script(n, body):
+            time.sleep(0.5)
+            return LOOK if n < 5 else WRITE
+        proc = subprocess.Popen(self.command(BadModel(script), "--hours", "0"), cwd=HERE.parent, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+        time.sleep(2.5)
+        proc.stdout.close()
+        os.killpg(proc.pid, signal.SIGHUP)
+        self.assertEqual(proc.wait(60), 0)
+        self.assertEqual(json.loads((self.root / ".untildone/state.json").read_text())["config"]["deadline"], 1e12)
+
     def test_frozen_worker_is_replaced(self):
         """SIGSTOP: alive, but doing nothing. Only the broken promise in the heartbeat shows it."""
         model = BadModel(lambda n, body: ("hang",) if n < 1 else WRITE)
@@ -214,6 +226,21 @@ class Stopping(Case):
         self.assertTrue(self.events("finished_work_restored"))
         self.assertFalse(self.events("regressed"))
 
+    def test_the_next_attempt_starts_from_the_farthest_version(self):
+        (self.root / "test_x.py").write_text("t = open('out.txt').read()\nassert 'one' in t\nassert 'two' in t\nassert 'three' in t\n")
+        texts = ["one", "one two", "nothing", "one", "none at all"]
+
+        def script(n, body):
+            if "response_format" not in body:
+                return "```\nzero\n```"
+            if "EARLIER ATTEMPTS" in body["messages"][1]["content"]:
+                self.seen = body["messages"][1]["content"]
+                return {**WRITE, "content": "one two three\n"}
+            return {**WRITE, "content": texts[min(n, 4)] + "\n"}
+        self.assertEqual(self.go(script, "--turns", "5", check="python3 test_x.py", task="make the file right"), 0)
+        self.assertIn("--- out.txt\none two\n", self.seen)
+        self.assertEqual([r["score"][2] for r in self.events("farther")], [3, 4])
+
     def test_other_versions_of_a_file_are_drawn_and_the_check_chooses(self):
         def script(n, body):
             if "response_format" in body:
@@ -222,14 +249,18 @@ class Stopping(Case):
         self.assertEqual(self.go(script), 0)
         self.assertEqual([r["check"] for r in self.events("version")][-1], True)
 
-    def test_contradicting_checks_are_reported_instead_of_fought_for_ever(self):
+    def test_contradicting_checks_are_reported_while_the_work_goes_on(self):
         (self.root / "TASK.md").write_text("x\n## Steps\n1. one\n   check: `grep -q one a.txt`\n2. two\n   check: `grep -q two a.txt`\n")
 
         def script(n, body):
             word = "one" if "YOUR STEP NOW (1)" in body["messages"][1]["content"] else "two"
             return {**WRITE, "path": "a.txt", "content": word + "\n"}
-        self.assertEqual(self.go(script, task=str(self.root / "TASK.md"), check=""), 2)
+        self.assertEqual(self.go(script, "--hours", "0.007", task=str(self.root / "TASK.md"), check=""), 2)
         self.assertIn("contradict", self.out)
+        found = [r["event"] for r in self.events("contradiction") + self.events("turn")]
+        self.assertEqual(found.count("contradiction"), 1)
+        rows = [json.loads(line)["event"] for line in (self.root / ".untildone/journal.jsonl").read_text().splitlines()]
+        self.assertIn("turn", rows[rows.index("contradiction"):])
 
     def test_the_check_cannot_be_edited_to_pass(self):
         (self.root / "test_out.py").write_text("assert open('out.txt').read() == 'ok\\n'\n")
@@ -274,7 +305,7 @@ class Brief(Case):
             (self.root / "out.txt").unlink(missing_ok=True)
             self.go(lambda n, body: {**WRITE, "content": "no\n"} if n < 1 else WRITE, check=check)
             told = self.model.requests[1]["messages"][-1]["content"]
-            self.assertIn("ACTUAL VALUE: t.upper() is 'NO'\nEXPECTED VALUE: 'OK'", told)
+            self.assertIn("ACTUAL VALUE: t.upper() is 'NO'\nEXPECTED VALUE: 'OK'\nDIFFERENCE: ", told)
 
     def test_a_failed_grep_shows_what_the_command_printed(self):
         self.go(lambda n, body: {**WRITE, "content": "no\n"} if n < 1 else WRITE, check="cat out.txt | grep -q ok")
@@ -298,6 +329,13 @@ class Brief(Case):
         self.assertEqual(list(self.enum(first[2])), ["run"])
         self.assertIsNone(self.enum(first[3])["write_file"])
 
+    def test_after_writing_the_same_again_the_other_named_file_is_next(self):
+        (self.root / "b.txt").write_text("b\n")
+        self.go(lambda n, body: {**WRITE, "path": "a.txt", "content": "a\n"} if n < 1 else {**WRITE, "path": "b.txt"}, task="fix a.txt and b.txt", check="grep -q ok b.txt")
+        turns = [r for r in self.model.requests if "response_format" in r]
+        self.assertEqual(self.enum(turns[0])["write_file"], ["a.txt", "b.txt"])
+        self.assertEqual(self.enum(turns[1])["write_file"], ["b.txt"])
+
     def test_two_runs_draw_differently(self):
         seeds = []
         for _ in range(2):
@@ -306,6 +344,15 @@ class Brief(Case):
             self.go(lambda n, body: WRITE)
             seeds.append(self.model.requests[0]["seed"])
         self.assertNotEqual(*seeds)
+
+    def test_the_difference_of_two_strings_is_said_in_words(self):
+        code = (Path(__file__).parent.parent / "untildone/probe/sitecustomize.py").read_text().replace("sys.excepthook = _explain", "")
+        space = {}
+        exec(code, space)
+        for actual, wanted, words in (("Hello, Ana!", "Hello, Ana", "'!' at the end is too much"), ("hello, ana!", "HELLO, ANA!", "only this: all letters must be CAPITALS"),
+                                      ("HELLO, Ana", "HELLO, ANA!", "all letters must be CAPITALS; '!' is missing at the end"),
+                                      ("HiAna", "Hi, Ana", "', ' is missing after 'Hi'"), ("a  b", "a b", "only spaces or line breaks differ")):
+            self.assertEqual(space["_difference"](actual, wanted), words)
 
     def test_a_silent_check_says_what_failed(self):
         self.go(lambda n, body: {**WRITE, "content": "no\n"} if n < 1 else WRITE, check="grep -q o out.txt && grep -q k out.txt")
@@ -449,7 +496,8 @@ class Files(Case):
         (self.root / "logs/c.txt").mkdir(parents=True)
         for line, words in (("+ test '!' -e logs/c.txt", "logs/c.txt must NOT exist. Now it exists and is a FOLDER."),
                             ("+ test -s logs/x", "logs/x must exist as a file with content. Now it does not exist."),
-                            ("+ [ -f a.txt ]", "a.txt must exist as a file. Now it exists."), ("+ grep -q a b", "")):
+                            ("+ [ -f a.txt ]", "a.txt must exist as a file. Now it exists."), ("+ grep -q a b", ""),
+                            ("+ grep -qi 'x y' a.txt", 'the file a.txt must contain the text "x y". Now it does not.')):
             self.assertIn(words, plainly(line, self.root))
 
     def test_paths_stay_inside(self):

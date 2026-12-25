@@ -5,9 +5,36 @@ Plain Python shows only the line that failed. A tiny model cannot work out the v
 import sys
 
 
+def _difference(actual, wanted):
+    """What separates two strings, in words. A 0.8B model shown 'Hello, Ana!' and 'Hello, Ana' kept adding spaces."""
+    import difflib
+    case = "all letters must be CAPITALS" if wanted.isupper() else "all letters must be lower case" if wanted.islower() else "upper and lower case differ"
+    if actual.lower() == wanted.lower():
+        return "only this: " + case
+    if actual.split() == wanted.split():
+        return "only spaces or line breaks differ"
+    out = []
+    if wanted.isupper() and not actual.isupper() or wanted.islower() and not actual.islower():
+        out.append(case)                       # said once, instead of letter by letter
+        actual = actual.upper() if wanted.isupper() else actual.lower()
+    for kind, a, b, c, d in difflib.SequenceMatcher(None, actual, wanted, autojunk=False).get_opcodes():
+        at = "at the start" if a == 0 else "at the end" if b == len(actual) else f"after {actual[max(0, a - 12):a]!r}"
+        if kind == "delete":
+            out.append(f"{actual[a:b]!r} {at} is too much")
+        elif kind == "insert":
+            out.append(f"{wanted[c:d]!r} is missing {at}")
+        elif kind == "replace":
+            out.append(f"{actual[a:b]!r} {at} must be {wanted[c:d]!r}")
+    return "; ".join(out) if len(out) <= 3 else ""
+
+
 def _explain(kind, error, trace):
     sys.__excepthook__(kind, error, trace)
     try:
+        import os
+        if trace and os.environ.get("UNTILDONE_REACHED"):          # how far the script got, for the harness only
+            with open(os.environ["UNTILDONE_REACHED"], "a") as out:
+                out.write(f"{trace.tb_frame.f_code.co_filename}\t{trace.tb_lineno}\n")
         if not issubclass(kind, AssertionError):
             return
         import ast
@@ -26,12 +53,17 @@ def _explain(kind, error, trace):
             value = lambda node: eval(compile(ast.Expression(node), "<check>", "eval"), frame.f_globals, frame.f_locals)
             if value(test):
                 continue
+            found = []
             for node in [test.left, *test.comparators]:
                 if not isinstance(node, ast.Constant):
-                    print(f"ACTUAL VALUE: {ast.unparse(node)} is {value(node)!r}"[:400], file=sys.stderr)
+                    found.append(value(node))
+                    print(f"ACTUAL VALUE: {ast.unparse(node)} is {found[-1]!r}"[:400], file=sys.stderr)
             wanted = [n for n in test.comparators if isinstance(n, ast.Constant)]
             if wanted:
                 print(f"EXPECTED VALUE: {wanted[0].value!r}"[:400], file=sys.stderr)
+                if isinstance(test.ops[0], ast.Eq) and len(found) == 1 and isinstance(found[0], str) and isinstance(wanted[0].value, str):
+                    words = _difference(found[0][:2000], wanted[0].value[:2000])
+                    print(f"DIFFERENCE: {words}"[:400], file=sys.stderr) if words else None
             break
     except Exception:
         pass          # only ever an extra; the normal traceback is already printed

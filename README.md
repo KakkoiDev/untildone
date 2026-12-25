@@ -14,7 +14,7 @@ pip install -e .
 ```
 
 ```bash
-untildone run TASK.md --url http://127.0.0.1:11434/v1 --model qwen3:1.7b --hours 8
+untildone run TASK.md --url http://127.0.0.1:11434/v1 --model qwen3:1.7b
 ```
 
 `TASK.md` holds the goal, and steps with a check each:
@@ -74,7 +74,7 @@ direction from agentbox's reliability review.
 | Repeats text for ever | Detected while it streams; the connection is cut |
 | Thinks and does not act | Each reply is constrained to one tool call by a JSON schema. Thinking is off by default, and capped when on. `done` is not offered when there is a check, and `note` only after progress |
 | Model or server stalls | Limits on the first token, on silence and on the whole reply. The server is restarted when it dies or keeps failing (`--server-cmd`) |
-| Worker crashes or freezes | It promises when it will next show life. A broken promise means kill and replace; the new one continues from `state.json` |
+| Worker crashes or freezes, the terminal is closed | It promises when it will next show life. A broken promise means kill and replace; the new one continues from `state.json` |
 | A command hangs | No stdin, a time limit, and the whole process group is killed |
 | Broken tool calls | The schema prevents most. Otherwise the parser accepts the usual other shapes, and keeps the complete lines of a file that was cut off |
 | Long context | Messages only grow, so the server's cache stays valid. When full, they are rebuilt from facts: goal, step, check output, notes, changed files, one line per action, latest turns. No model call |

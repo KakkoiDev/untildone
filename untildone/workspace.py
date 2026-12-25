@@ -191,6 +191,7 @@ class Workspace:
                "PYTHONDONTWRITEBYTECODE": "1", "DEBIAN_FRONTEND": "noninteractive"}
         if explain:
             env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(Path(__file__).parent / "probe"), env.get("PYTHONPATH")]))
+            env["UNTILDONE_REACHED"] = str(self.root / ".untildone" / "reached")
         with tempfile.TemporaryFile() as out:
             try:
                 proc = subprocess.Popen([*self.prefix, "bash", "-o", "pipefail", "-c", command], cwd=self.root, env=env,

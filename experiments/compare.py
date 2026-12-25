@@ -50,7 +50,7 @@ def main():
     p.add_argument("--arms", default="pi,pi-loop,untildone")
     p.add_argument("--tasks", default=",".join(TASKS))
     p.add_argument("--reps", type=int, default=1)
-    p.add_argument("--seconds", type=float, default=300)
+    p.add_argument("--seconds", type=float, default=300, help="limit for one run; 0 = none for untildone")
     p.add_argument("--ctx", type=int, default=8192)
     p.add_argument("--pi", default="pi")
     p.add_argument("--extra", default="", help="more untildone options")

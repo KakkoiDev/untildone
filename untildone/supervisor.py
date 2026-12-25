@@ -95,6 +95,7 @@ class Supervisor:
             self.say("already running in this folder")
             return 3
         signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)      # closing the terminal is not a reason to stop
         awake = None
         if shutil.which("caffeinate"):            # macOS would otherwise sleep in the middle of the night
             awake = subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
@@ -124,11 +125,12 @@ class Supervisor:
                 turns_then = turns
                 self.store.log("worker_restart", why=why, n=self.restarts)
                 self.say(f"worker restarted: {why}")
-                if crashes > self.cfg["max_crashes"]:
-                    self.store.log("gave_up", why=f"{crashes} crashes without a single turn between them")
+                if crashes > self.cfg["max_crashes"] and not turns:
+                    # it has never worked here: a broken setup, which waiting does not repair
+                    self.store.log("gave_up", why=f"{crashes} crashes before the first turn")
                     self.say(f"giving up: the worker crashes before it can do anything; see {self.store.dir}/worker.log")
                     return 3
-                time.sleep(min(30, 0.5 * 2 ** min(crashes, 6)))
+                time.sleep(min(300, 0.5 * 2 ** min(crashes, 10)))
                 self.server_up()
                 self.start_worker()
         except KeyboardInterrupt:

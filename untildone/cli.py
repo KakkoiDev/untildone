@@ -33,8 +33,8 @@ def parser():
     run.add_argument("--url", default=os.environ.get("UNTILDONE_URL", "http://127.0.0.1:11434/v1"), help="OpenAI-compatible endpoint")
     run.add_argument("--model", default=os.environ.get("UNTILDONE_MODEL", ""), help="default: the server's first model")
     run.add_argument("--server-cmd", default="", help="start this model server, and restart it when it dies or gets sick")
-    run.add_argument("--hours", type=float, default=8, help="time limit (default 8)")
-    run.add_argument("--attempts", type=int, default=0, help="stop after this many attempts per open step (default: only the time limit)")
+    run.add_argument("--hours", type=float, default=0, help="time limit (default: none, it works until it is done)")
+    run.add_argument("--attempts", type=int, default=0, help="stop after this many attempts per open step (default: no limit)")
     run.add_argument("--protect", action="append", default=[], help="file pattern the model may not change (repeatable)")
     run.add_argument("--ctx", type=int, default=0, help="context window to use (default: the server's, at most 16384)")
     run.add_argument("--shell-prefix", default="", help="run the model's commands through this, e.g. a sandbox")
@@ -73,8 +73,8 @@ def report(store):
         ("server restarts", sum(r["event"] == "server_start" and r.get("again", False) for r in rows)),
         ("check files restored", count["protected_restored"]), ("finished steps reopened", count["regressed"]), ("finished work restored", count["finished_work_restored"]),
         ("other versions of a file tried", count["version"])) if n]
-    if state.get("why") and state["status"] == "incomplete":
-        out.append("  " + state["why"])
+    if state.get("why") and state["status"] != "done":
+        out.append("  WARNING, needs a look: " + state["why"])
     if saves:
         out.append("  the harness stepped in: " + "; ".join(saves))
     return "\n".join(out)
@@ -117,7 +117,7 @@ def main(argv=None):
     root.mkdir(parents=True, exist_ok=True)
     store = Store(root)
     config = {"url": args.url, "model": args.model, "api_key": os.environ.get("UNTILDONE_API_KEY", ""), "server_cmd": args.server_cmd,
-              "deadline": time.time() + args.hours * 3600, "max_attempts": args.attempts, "ctx": args.ctx, "shell_prefix": args.shell_prefix,
+              "deadline": time.time() + args.hours * 3600 if args.hours else 1e12, "max_attempts": args.attempts, "ctx": args.ctx, "shell_prefix": args.shell_prefix,
               "attempt_turns": args.turns, "stall_turns": args.stall_turns, "command_s": args.command_seconds, "check_timeout": args.check_seconds,
               "first_token_s": args.first_token_seconds, "idle_s": args.idle_seconds, "turn_s": args.turn_seconds, "think": args.think,
               "constrain": not args.no_constrain, "temperature": 0.2, "round_turns": 30, "versions": 3, "clean_turns": 16, "poll": 1.0, "grace": 20, "max_crashes": 8, "server_wait": 300}
@@ -150,7 +150,11 @@ def main(argv=None):
         os.chmod(store.path, 0o600)
     store.state["config"], store.state["status"] = config, "running"
     store.save()
-    say = (lambda *_: None) if args.quiet else lambda text: print(text, flush=True)
+    def say(text):
+        try:
+            args.quiet or print(text, flush=True)
+        except OSError:                            # the terminal was closed; the work goes on
+            pass
     code = Supervisor(store, config, say).run()
     store = Store(root)
     if code == 0 and any(s["check_from"] == "none" for s in store.state["steps"]):
