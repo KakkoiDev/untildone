@@ -256,11 +256,12 @@ Five other tasks (`words`, `cart`, `backup`, `page`, `fizz`), written before unt
 | CLU | 2/10 | 8 | 0 | 114 s |
 | pi | 1/10 | 9 | 0 | 89 s |
 
-- With the 1.7B model untildone did best and was fastest. **With the 0.8B model it lost to pi in a loop.** The model rewrote the
-  wrong file again and again, and the time ran out before untildone moved on. It never said that it was finished.
+- With the 1.7B model untildone did best and was fastest. **With the 0.8B model it lost to pi in a loop.** In all five
+  misses the time ran out before untildone moved on. In three of them the model kept rewriting the wrong file; in two it
+  kept making mistakes in the right one. It never said that it was finished.
 - "In a loop" is not how pi and CLU work by themselves: the test script starts them again until the checks of the task pass.
 - Ten runs per cell are few: a difference of one or two says nothing.
 
-Since then untildone lets the model write only the file that the failing check names. Running now: a third set of new tasks with
+Since then untildone lets the model write only the file that the failing check names, and moves on sooner. Running now: a third set of new tasks with
 that change, for all five. The rows are in `experiments/results/`; `experiments/summary.py` makes these tables. Next: runs where
 the agent and the model server are killed on purpose. Not tested: Ollama, a real Mac, tasks that take a whole night.
