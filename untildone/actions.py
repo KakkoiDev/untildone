@@ -1,41 +1,46 @@
 """What the model may do in a turn, and turning whatever it wrote into exactly one valid action.
 
 The schema is sent to the server, which constrains sampling to it: a turn cannot be prose, a plan or a broken call.
+File content is never part of the JSON: a small model forgets to escape a quote, the quote ends the string, and the file
+is silently cut there. The action names the file; the content follows as plain text in a second reply (`body`).
 `parse` is the second line of defence, for servers that ignore the schema and for replies cut off half way.
 """
 import json
 import re
+import warnings
 
 TOOLS = {
     "run": ("command", "run a shell command in the workspace"),
     "read_file": ("path", "read a file"),
-    "write_file": ("path content", "create or replace a whole file"),
-    "edit_file": ("path old new", "replace the exact text `old` (must occur once) with `new`"),
-    "append_file": ("path content", "add text to the end of a file"),
+    "write_file": ("path", "create a file, or replace the whole file"),
+    "edit_lines": ("path first last", "replace lines first..last of a long file (last = first - 1 inserts)"),
+    "append_file": ("path", "add text to the end of a file"),
     "note": ("text", "remember one fact for later; notes survive when old messages are dropped"),
     "done": ("", "say the step is finished; the check decides"),
 }
-WRITES = {"write_file", "edit_file", "append_file"}
+WRITES = {"write_file", "edit_lines", "append_file"}      # the content comes in a second reply
+NUMBERS = {"first", "last", "from_line"}
 ALIASES = {"bash": "run", "shell": "run", "sh": "run", "execute": "run", "exec": "run", "run_command": "run",
            "terminal": "run", "execute_bash": "run", "read": "read_file", "cat": "read_file", "open": "read_file",
            "view": "read_file", "view_file": "read_file", "write": "write_file", "create": "write_file",
-           "create_file": "write_file", "save_file": "write_file", "edit": "edit_file", "replace": "edit_file",
-           "str_replace": "edit_file", "append": "append_file", "remember": "note", "finish": "done",
+           "create_file": "write_file", "save_file": "write_file", "edit": "write_file", "edit_file": "write_file",
+           "replace_lines": "edit_lines", "append": "append_file", "remember": "note", "finish": "done",
            "complete": "done", "stop": "done", "submit": "done"}
 FIELDS = {"cmd": "command", "code": "content", "file": "path", "file_path": "path", "filename": "path",
-          "filepath": "path", "text": "content", "contents": "content", "old_string": "old", "new_string": "new",
-          "old_str": "old", "new_str": "new", "oldText": "old", "newText": "new", "note": "text", "script": "command"}
+          "filepath": "path", "text": "content", "contents": "content", "start": "first", "end": "last", "note": "text", "script": "command"}
 
 
-def schema(allowed=None):
-    """One object per tool. `allowed` narrows it: a tool left out cannot be sampled this turn."""
+def schema(allowed=None, thought=240, long_files=False):
+    """One object per tool. `allowed` narrows it: a tool left out cannot be sampled this turn. `thought`: room to reason."""
     options = []
     for tool, (args, _) in TOOLS.items():
         if allowed is not None and tool not in allowed:
             continue
-        props = {"thought": {"type": "string", "maxLength": 240}, "tool": {"const": tool}}
+        props = {"thought": {"type": "string", "maxLength": thought}, "tool": {"const": tool}}
         for arg in args.split():
-            props[arg] = {"type": "string"} if arg != "path" else {"type": "string", "minLength": 1, "maxLength": 200}
+            props[arg] = {"type": "integer"} if arg in NUMBERS else {"type": "string"} if arg != "path" else {"type": "string", "minLength": 1, "maxLength": 200}
+        if tool == "read_file" and long_files:
+            props["from_line"] = {"type": "integer"}
         options.append({"type": "object", "properties": props, "required": list(props), "additionalProperties": False})
     return {"anyOf": options}
 
@@ -121,7 +126,7 @@ def _normal(value):
         name = key if key in want else FIELDS.get(key, key)
         if tool == "note" and key in ("content", "text", "fact"):
             name = "text"
-        if name in want and name not in out:
+        if (name in want or name == "from_line" or (name == "content" and tool in WRITES)) and name not in out:
             out[name] = val if isinstance(val, str) else json.dumps(val)
     return out
 
@@ -145,14 +150,54 @@ def parse(text, cut=False):
     if missing:
         return None, f"{action['tool']} needs {', '.join(missing)}"
     if partial:
-        if action["tool"] not in ("write_file", "append_file"):
+        if action["tool"] not in ("write_file", "append_file") or "content" not in action:
             return None, f"the {action['tool']} call was cut off before it was complete"
         lines = action["content"].splitlines(keepends=True)
         if len(lines) < 4:
             return None, "the file content was cut off almost immediately"
         action["content"], action["partial"] = "".join(lines[:-1]), True
-    # A small model sometimes escapes twice, so the whole file arrives as one line holding literal \n.
-    body = action.get("content", "")
-    if "\n" not in body and body.count("\\n") >= 2:
-        action["content"] = body.replace("\\n", "\n").replace("\\t", "\t").replace('\\"', '"')
+    if "content" in action:
+        action["content"] = unescaped(action["path"], action["content"])
     return action, None
+
+
+def unescaped(path, text):
+    """Content that arrived escaped twice (one line full of literal \\n) gets its line breaks back.
+
+    For Python the compiler decides, so a legitimate "\\n" inside a string is never touched.
+    """
+    if "\\n" not in text:
+        return text
+    fixed = text.replace("\\n", "\n").replace("\\t", "\t").replace('\\"', '"')
+    if path.endswith(".py"):
+        return fixed if not compiles(text) and compiles(fixed) else text
+    return fixed if "\n" not in text.strip("\n") and text.count("\\n") >= 2 else text
+
+
+def compiles(text):
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            compile(text, "x", "exec")
+        return True
+    except (SyntaxError, ValueError):
+        return False
+
+
+def body(text, cut=False):
+    """(content, partial) from the second reply: what is inside the outermost code block, else the whole text."""
+    text = re.sub(r"<think>.*?(</think>|$)", "", text or "", flags=re.S).strip("\n")
+    fences = list(re.finditer(r"^[ \t]*(`{3,}|~{3,})[^\n]*$", text, re.M))
+    if fences:
+        start = fences[0].end() + 1
+        closed = len(fences) > 1
+        # a file may hold code blocks of its own (markdown): the last fence is the end only when the count is even
+        content = text[start:fences[-1].start()] if closed and (len(fences) % 2 == 0 or not cut) else text[start:]
+        cut = cut and not (closed and len(fences) % 2 == 0)
+    else:
+        content = text
+    if cut:
+        content = "".join(content.splitlines(keepends=True)[:-1])
+    if content and not content.endswith("\n"):
+        content += "\n"
+    return content, cut

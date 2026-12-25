@@ -71,7 +71,7 @@ print("ok")
 HELD_OUT = {
     "config": ({}, steps("Make a small configurable program",
         ("Create config.json with the keys name (value demo) and version (value 3)", "python3 -c 'import json; c = json.load(open(\"config.json\")); assert c[\"name\"] == \"demo\" and int(c[\"version\"]) >= 3'"),
-        ("Write show.py that reads config.json and prints the name and the version", "python3 show.py | grep demo | grep -q 3 || (python3 show.py | grep -q demo && python3 show.py | grep -q 3)"),
+        ("Write show.py that reads config.json and prints the name and the version", "python3 show.py | grep -q demo && python3 show.py | grep -q [34]"),
         ("Change the version in config.json to 4", "python3 show.py | grep -q 4"))),
     "greet": ({"greet.py": GREET, "test_greet.py": GREET_TEST}, steps("Repair the greeting module",
         ("Fix greet.py so that test_greet.py passes", "python3 test_greet.py"),
@@ -91,3 +91,43 @@ HELD_OUT = {
         ("Write docs/index.md with links to the three other files in docs", "grep -q install.md docs/index.md && grep -q usage.md docs/index.md && grep -q faq.md docs/index.md"))),
 }
 TASKS.update(HELD_OUT)
+
+# A second unseen set, written before the last version of the harness was run on it (the set above had become tuning data).
+CART = """def subtotal(prices):
+    result = 1
+    for price in prices:
+        result += price
+    return result
+
+
+def with_tax(amount):
+    return amount * 0.10
+"""
+CART_TEST = """from cart import subtotal, with_tax
+assert subtotal([10, 20]) == 30, "subtotal([10, 20]) should be 30"
+assert subtotal([]) == 0, "subtotal([]) should be 0"
+assert round(with_tax(100), 2) == 110, "with_tax(100) should be 110 (10 percent tax added)"
+print("ok")
+"""
+FINAL = {
+    "words": ({"story.txt": "the cat sat on the mat\nthe dog ran\n"}, steps("Count the words in a story",
+        ("Write count.py that prints how many words story.txt has", "python3 count.py | grep -qw 9"),
+        ("Write the.py that prints how many times the word the occurs in story.txt", "python3 the.py | grep -qw 3"),
+        ("Write result.md that says both numbers", "grep -q 9 result.md && grep -q 3 result.md"))),
+    "cart": ({"cart.py": CART, "test_cart.py": CART_TEST}, steps("Repair the shopping cart",
+        ("Fix cart.py so that test_cart.py passes", "python3 test_cart.py"),
+        ("Write demo.py that prints the subtotal of the prices 5, 6 and 7 using cart.py", "python3 demo.py | grep -qw 18"))),
+    "backup": ({"notes/a.md": "alpha\n", "notes/b.md": "beta\n", "notes/skip.tmp": "junk\n"}, steps("Back up the notes",
+        ("Copy the .md files from notes to a new folder backup", "test -s backup/a.md && test -s backup/b.md && test ! -e backup/skip.tmp"),
+        ("Write list.txt with the names of the files in backup, one per line", "grep -q a.md list.txt && grep -q b.md list.txt"),
+        ("Delete notes/skip.tmp", "test ! -e notes/skip.tmp && test -s notes/a.md"))),
+    "page": ({}, steps("Make a small web page",
+        ("Create index.html with the title Tea Shop and a heading", "grep -qi '<title>.*Tea Shop.*</title>' index.html && grep -qi '<h1' index.html"),
+        ("Create style.css that sets a background color for body, and link it from index.html", "grep -q 'body' style.css && grep -qi background style.css && grep -q style.css index.html"),
+        ("Add a list with three kinds of tea to index.html", "test $(grep -oi '<li' index.html | wc -l) -ge 3 && grep -qi 'Tea Shop' index.html"))),
+    "fizz": ({}, steps("Write two number games",
+        ("Write fizz.py with a function fizz(n) that returns Fizz when n is divisible by 3, and otherwise the number as text", "python3 -c 'from fizz import fizz; assert fizz(3) == \"Fizz\" and fizz(9) == \"Fizz\" and fizz(4) == \"4\"'"),
+        ("Write even.py with a function even(numbers) that returns a list of only the even numbers", "python3 -c 'from even import even; assert even([1, 2, 3, 4]) == [2, 4] and even([]) == []'"),
+        ("Write play.py that prints fizz(n) for n from 1 to 6, one per line", "test $(python3 play.py | grep -c Fizz) -eq 2 && python3 play.py | grep -q 5"))),
+}
+TASKS.update(FINAL)

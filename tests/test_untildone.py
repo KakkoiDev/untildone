@@ -240,11 +240,28 @@ class Brief(Case):
         self.go(lambda n, body: {**WRITE, "content": "no\n"} if n < 1 else WRITE, check="grep -q o out.txt && grep -q k out.txt")
         self.assertIn("+ grep -q k out.txt", self.model.requests[1]["messages"][-1]["content"])
 
-    def test_after_a_failed_edit_only_whole_file_tools_are_left(self):
-        self.go(lambda n, body: {"thought": "", "tool": "edit_file", "path": "a.txt", "old": "zz", "new": "y"} if n < 1 else WRITE)
-        offered = [o["properties"]["tool"]["const"] for o in self.model.requests[1]["response_format"]["json_schema"]["schema"]["anyOf"]]
-        self.assertNotIn("edit_file", offered)
-        self.assertIn("write_file", offered)
+    def test_file_content_is_asked_for_as_plain_text(self):
+        """Inside JSON one unescaped quote ends the string and cuts the file: 1.7B wrote `greet(name).lower() + `."""
+        code = 'def f():\n    return "a" + \'b\' + "\\n"\n'
+
+        def script(n, body):
+            return f"Here it is:\n```python\n{code}```\n" if "response_format" not in body else {"thought": "", "tool": "write_file", "path": "out.py"}
+        self.assertEqual(self.go(script, check="python3 -c 'import out; assert out.f() == \"ab\\n\"'"), 0, )
+        self.assertEqual((self.root / "out.py").read_text(), code)
+        options = self.model.requests[0]["response_format"]["json_schema"]["schema"]["anyOf"]
+        self.assertFalse([o for o in options if "content" in o["properties"]])
+        self.assertNotIn("edit_lines", [o["properties"]["tool"]["const"] for o in options])
+
+    def test_a_long_file_is_read_in_pages_and_edited_by_line(self):
+        (self.root / "big.txt").write_text("".join(f"line number {n} of the file\n" for n in range(1, 501)))
+
+        def script(n, body):
+            if "response_format" not in body:
+                return "```\nok here\n```"
+            return [{"thought": "", "tool": "read_file", "path": "big.txt", "from_line": 390},
+                    {"thought": "", "tool": "edit_lines", "path": "big.txt", "first": 400, "last": 401}][min(n, 1)]
+        self.assertEqual(self.go(script, check="grep -qx 'ok here' big.txt && test $(wc -l < big.txt) -eq 499"), 0)
+        self.assertIn("400| line number 400", self.model.requests[1]["messages"][-1]["content"])
 
 
 class Context(Case):
@@ -272,7 +289,7 @@ class Context(Case):
         """The server can reuse its cache only if the start of the prompt does not change."""
         talk = Conversation("s", lambda ledger, budget: "brief", 100_000, 1000)
         before = talk.messages()
-        talk.add("a", "b", "l")
+        talk.add(["a", "b"], "l")
         self.assertEqual(talk.messages()[:len(before)], before)
 
 
@@ -295,6 +312,16 @@ class Parsing(unittest.TestCase):
     def test_double_escaped_file(self):
         self.assertEqual(actions.parse(json.dumps({"tool": "write_file", "path": "a", "content": "a\\nb\\nc"}))[0]["content"], "a\nb\nc")
 
+    def test_literal_line_breaks_are_repaired_only_when_the_code_is_broken_without(self):
+        self.assertEqual(actions.unescaped("a.py", "def f():\\n    return 1"), "def f():\n    return 1")
+        self.assertEqual(actions.unescaped("a.py", 'print("a\\nb")\n'), 'print("a\\nb")\n')
+
+    def test_content_replies(self):
+        for reply, cut, want in (("```python\nx = 1\n```", False, ("x = 1\n", False)), ("x = 1", False, ("x = 1\n", False)),
+                                 ("Sure:\n```\n1\n2\nhal", True, ("1\n2\n", True)), ("```\n1\n```\nThis fi", True, ("1\n", False)),
+                                 ("```markdown\n# A\n```bash\nls\n```\nend\n```", False, ("# A\n```bash\nls\n```\nend\n", False))):
+            self.assertEqual(actions.body(reply, cut), want, reply)
+
     def test_repetition_leaves_normal_text_alone(self):
         self.assertTrue(repetition("I should check. " * 40))
         self.assertTrue(repetition("start " + "a" * 400))
@@ -316,10 +343,12 @@ class Files(Case):
             self.assertFalse(space.act({"tool": "write_file", "path": name, "content": "x"})[0], name)
         self.assertTrue(space.act({"tool": "write_file", "path": f"{self.root}/b/c.txt", "content": "x"})[0])
 
-    def test_failed_edit_changes_nothing_and_shows_the_file(self):
-        ok, text = Workspace(self.root).act({"tool": "edit_file", "path": "a.txt", "old": "zzz", "new": "b"})
-        self.assertFalse(ok)
-        self.assertIn("is now:\na\n", text)
+    def test_a_write_reports_what_it_really_changed(self):
+        space = Workspace(self.root)
+        (self.root / "b.py").write_text("def one(): pass\ndef two(): pass\n")
+        write = {"tool": "write_file", "path": "b.py", "content": "def one(): pass\n"}
+        self.assertIn("-def two(): pass", space.act(write)[1])
+        self.assertIn("NOTHING CHANGED", space.act(write)[1])
 
 
 if __name__ == "__main__":

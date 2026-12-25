@@ -1,4 +1,5 @@
 """Files and commands. Nothing here can block forever, escape the folder by accident, or change a protected check file."""
+import difflib
 import fnmatch
 import hashlib
 import os
@@ -11,6 +12,7 @@ from pathlib import Path
 
 SKIP = {".git", ".untildone", "node_modules", "__pycache__", ".pytest_cache", ".venv", "venv", ".mypy_cache",
         ".ruff_cache", "target", "dist", "build", ".DS_Store"}
+LONG = 5000            # characters; a longer file is read in pages and edited by line
 TESTY = re.compile(r"(^|/)(tests?|specs?|check|verify)([^/]*$|/)|(_test|_spec|\.test|\.spec)\.\w+$", re.I)
 
 
@@ -20,6 +22,17 @@ def clip(text, limit, keep_tail=0.6):
         return text
     tail = int(limit * keep_tail)
     return f"{text[:limit - tail]}\n... [{len(text) - limit} characters left out] ...\n{text[-tail:]}"
+
+
+def difference(before, after, limit=900):
+    """What a write really changed. Small models drop the rest of a file, or write it back unchanged, without noticing."""
+    if not before:
+        return ""
+    if before == after:
+        return ". NOTHING CHANGED: the file already had exactly this content"
+    rows = [r for r in difflib.unified_diff(before.splitlines(), after.splitlines(), lineterm="", n=0)
+            if r[:1] in "+-" and r[:3] not in ("---", "+++") and r[1:].strip()]
+    return "\nLines removed (-) and added (+):\n" + clip("\n".join(rows), limit) if rows else ""
 
 
 class Workspace:
@@ -136,7 +149,8 @@ class Workspace:
                 data += b"\n...\n" + out.read()
             else:
                 data += out.read()
-        text = data.decode("utf-8", "replace").strip()
+        # Long absolute paths cost tokens, and small models copy them (wrongly) into their next command.
+        text = data.decode("utf-8", "replace").strip().replace(str(self.root) + "/", "")
         if code == 124:
             text += f"\n[stopped after {timeout:g}s: use commands that end by themselves; no servers, watchers or prompts]"
         return code, text
@@ -156,36 +170,50 @@ class Workspace:
             if tool == "read_file":
                 if path.is_dir():
                     return True, "a folder with: " + ", ".join(sorted(p.name for p in path.iterdir())[:80])
-                return True, path.read_text("utf-8", "replace") or "(the file is empty)"
+                text = path.read_text("utf-8", "replace")
+                return True, self.numbered(text, int(action.get("from_line") or 1)) if len(text) > LONG else text or "(the file is empty)"
             if rel in self.protected:
                 return False, f"error: {rel} is part of the check and cannot be changed. Change the code it tests."
             if tool == "write_file":
                 path.parent.mkdir(parents=True, exist_ok=True)
+                before = path.read_text("utf-8", "replace") if path.is_file() else ""
                 path.write_text(action["content"], "utf-8")
-                return True, f"wrote {rel} ({len(action['content'].splitlines())} lines)" + self._partial(action)
+                return True, f"wrote {rel} ({len(action['content'].splitlines())} lines)" + self._partial(action) + difference(before, action["content"])
             if tool == "append_file":
                 path.parent.mkdir(parents=True, exist_ok=True)
                 body = path.read_text("utf-8", "replace") if path.exists() else ""
                 joint = "\n" if body and not body.endswith("\n") else ""
                 path.write_text(body + joint + action["content"], "utf-8")
                 return True, f"added {len(action['content'].splitlines())} lines to {rel}" + self._partial(action)
-            if tool == "edit_file":
-                body = path.read_text("utf-8", "replace")
-                old, new = action["old"], action["new"]
-                count = body.count(old) if old else 0
-                if old and old == new:
-                    return False, "error: `old` and `new` are the same, so nothing changed. `new` must be the corrected text."
-                if count == 1:
-                    path.write_text(body.replace(old, new), "utf-8")
-                    return True, f"edited {rel}"
-                why = "`old` is empty" if not old else f"`old` was found {count} times; it must match exactly once"
-                why += ". Use write_file with the whole corrected file instead" if len(body) < 6000 else ""
-                return False, f"error: {why}. Nothing changed. {rel} is now:\n{body}"
+            if tool == "edit_lines":
+                before = path.read_text("utf-8", "replace")
+                lines, first, last = before.splitlines(keepends=True), int(action["first"]), int(action["last"])
+                if not 1 <= first <= len(lines) + 1 or not first - 1 <= last <= len(lines):
+                    return False, f"error: {rel} has {len(lines)} lines; first and last must be inside. Nothing changed."
+                after = "".join(lines[:first - 1]) + action["content"] + "".join(lines[last:])
+                path.write_text(after, "utf-8")
+                return True, f"replaced lines {first}-{last} of {rel}" + difference(before, after)
         except FileNotFoundError:
             return False, f"error: {rel} does not exist. Create it with write_file, or use one of these files:\n{self.listing(25)}"
-        except (OSError, UnicodeError) as error:
+        except (OSError, ValueError) as error:
             return False, f"error: {error}"
         return False, f"error: unknown tool {tool}"
+
+    @staticmethod
+    def numbered(text, start, limit=4000):
+        """A page of a long file with line numbers, for edit_lines."""
+        lines, out, size = text.splitlines(), [], 0
+        start = min(max(1, start), len(lines))
+        for n, line in enumerate(lines[start - 1:], start):
+            size += len(line) + 6
+            if size > limit and out:
+                return "\n".join(out) + f"\n[{len(lines)} lines in all; continue with from_line={n}]"
+            out.append(f"{n}| {line[:400]}")
+        return "\n".join(out)
+
+    def long_files(self):
+        """Is there a text file too long to rewrite whole? Only then are the line tools worth their complexity."""
+        return any(LONG < p.stat().st_size < 1_000_000 and str(p.relative_to(self.root)) not in self.protected for p in self.files(500) if p.exists())
 
     @staticmethod
     def _partial(action):

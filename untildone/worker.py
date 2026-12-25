@@ -11,7 +11,7 @@ import signal
 import time
 
 from . import actions
-from .llm import ContextOverflow, ServerDown
+from .llm import ContextOverflow, Reply, ServerDown
 from .workspace import clip
 
 SYSTEM = """You are a worker that completes a task by acting. Each reply is ONE JSON object: a short thought, then one tool.
@@ -22,7 +22,14 @@ Rules:
 - The step is finished only when its CHECK command exits 0. It runs automatically after you change something.
 - When the check fails, read its output and fix the cause. Do not repeat an action that already failed.
 - Paths are relative to the workspace. Commands cannot ask questions and must end by themselves.
-Example: {{"thought":"The script is missing.","tool":"write_file","path":"hello.py","content":"print('hi')\\n"}}"""
+- To write a file, only name it: you are asked for its content in the next message.
+Example: {{"thought":"The script is missing.","tool":"write_file","path":"hello.py"}}"""
+
+BODY = {
+    "write_file": "Now write the complete content of {path}: the whole file, not only the changed part.",
+    "append_file": "Now write only the text to add at the end of {path}.",
+    "edit_lines": "Now write only the new text for lines {first} to {last} of {path}, without line numbers.",
+}
 
 NUDGE = {
     "first-token": "",
@@ -56,7 +63,7 @@ class Conversation:
         self.system, self.brief, self.ctx, self.reply = system, brief, ctx, reply
         self.ratio = 3.0                # characters per token; corrected by what the server reports
         self.ledger = []                # one line per action of this attempt
-        self.turns = []                 # (assistant text, result text)
+        self.turns = []                 # each: [assistant, user, (assistant, user)]
         self.head = None
         self.compactions = 0
 
@@ -64,8 +71,8 @@ class Conversation:
         if self.head is None:
             self.head = self.brief(self.ledger[:len(self.ledger) - len(self.turns)], self.budget())
         out = [{"role": "system", "content": self.system}, {"role": "user", "content": self.head}]
-        for said, result in self.turns:
-            out += [{"role": "assistant", "content": said}, {"role": "user", "content": result}]
+        for turn in self.turns:
+            out += [{"role": ("assistant", "user")[n % 2], "content": text} for n, text in enumerate(turn)]
         return out
 
     def budget(self):
@@ -75,8 +82,8 @@ class Conversation:
     def size(self):
         return sum(len(m["content"]) + 16 for m in self.messages())
 
-    def add(self, said, result, line):
-        self.turns.append((said, result))
+    def add(self, turn, line):
+        self.turns.append(turn)
         self.ledger.append(line)
 
     def learn(self, usage):
@@ -90,11 +97,11 @@ class Conversation:
             return None
         started, before = time.perf_counter(), self.size()
         room, keep = int(self.budget() * (0.12 if force else 0.3)), []
-        for said, result in reversed(self.turns):
-            cost = len(said) + len(result)
+        for turn in reversed(self.turns):
+            cost = sum(map(len, turn))
             if keep and cost > room:
                 break
-            keep.insert(0, (clip(said, 1200) if cost > room else said, clip(result, max(400, room))))
+            keep.insert(0, [clip(text, max(400, room // len(turn))) for text in turn] if cost > room else turn)
             room -= cost
         self.turns, self.head = keep, None
         self.compactions += 1
@@ -183,7 +190,8 @@ class Worker:
             if ledger:
                 out.append("DONE SO FAR IN THIS ATTEMPT\n" + clip("\n".join(ledger[-20:]), part(0.09)))
             if step["attempts"] >= 2 and not ledger:
-                out.append("The earlier attempts failed, so take a different and simpler approach this time.")
+                out.append("The earlier attempts failed. In your thought, first compare what the check expects with what the "
+                           "files do now, line by line, and name the exact line that is wrong. Then fix that line.")
             out.append("Reply with your next action.")
             return "\n\n".join(out)
         return build
@@ -222,13 +230,16 @@ class Worker:
         step["status"] = "active"
         self.store.save()
         self.store.log("attempt", step=step["id"], n=step["attempts"])
+        long_files = self.space.long_files()
         tools = "\n".join(f"- {name}({', '.join(args.split())}): {what}" for name, (args, what) in actions.TOOLS.items()
-                          if name != "done" or not step["check"])
+                          if (name != "done" or not step["check"]) and (name != "edit_lines" or long_files))
         talk = Conversation(SYSTEM.format(tools=tools), self.brief(step), cfg["ctx"], cfg["reply_tokens"])
+        # The first try acts at once. A retry gets room to reason about what is wrong, still inside one bounded action.
+        thought = 240 if step["attempts"] == 1 else 700
         heat = min(1.0, cfg["temperature"] + 0.2 * ((step["attempts"] - 1) % 5))
         seen_states, seen_checks = {self.space.fingerprint()}, {digest(steady(step["last_check"]))}
         results, idle, strikes, bad, looks, denied = {}, 0, 0, 0, 0, set()
-        progress, acted, edits_off = False, False, 0
+        progress, acted = False, False
         state_now = next(iter(seen_states))
 
         for turn in range(1, cfg["attempt_turns"] + 1):
@@ -237,10 +248,9 @@ class Worker:
             packed = talk.compact()
             if packed:
                 self.store.log("compact", step=step["id"], **packed)
-            edits_off = max(0, edits_off - 1)
-            allowed = self.offered(step, denied | ({"edit_file"} if edits_off else set()), idle, progress, acted)
+            allowed = self.offered(step, denied | (set() if long_files else {"edit_lines"}), idle, progress, acted)
             try:
-                reply = self.ask(talk.messages(), actions.schema(allowed), min(1.2, heat + 0.25 * bad),
+                reply = self.ask(talk.messages(), actions.schema(allowed, thought, long_files), min(1.2, heat + 0.25 * bad + 0.1 * min(idle, 4)),
                                  int(digest(step["id"], step["attempts"], turn, bad), 16) % 2**31)
             except ContextOverflow as error:
                 talk.ratio = max(1.2, talk.ratio * 0.7)       # the estimate was too kind for this text
@@ -268,12 +278,33 @@ class Worker:
                 message = NUDGE.get(why) or f"Nothing ran: {problem}. Reply with one JSON object for one tool."
                 if why != "stall":
                     # keep a stub, never the bad text: a small model copies what it sees itself say
-                    talk.add('{"thought":"(stopped)"}', message, f"turn {turn}: no action ({problem})")
+                    talk.add(['{"thought":"(stopped)"}', message], f"turn {turn}: no action ({problem})")
                 continue
+            said = [json.dumps({k: v for k, v in action.items() if k != "partial"}, ensure_ascii=False)]
+            if action["tool"] in actions.WRITES and "content" not in action:
+                refused = self.unwritable(action["path"])
+                if not refused:
+                    said.append(BODY[action["tool"]].format(**action) + " Reply with one ``` code block and nothing else.")
+                    reply = self.content(talk, said, min(1.2, heat + 0.1 * min(idle, 4)), int(digest(step["id"], step["attempts"], turn, "body"), 16) % 2**31)
+                    row["s"] = round(row["s"] + reply.seconds, 1)
+                    row["tokens"] = (row["tokens"] or 0) + (reply.usage.get("completion_tokens") or 0)
+                    row["cut"] = why = reply.cut or ("length" if reply.finish == "length" else "")
+                    text, partial = actions.body(reply.text, bool(why))
+                    if why == "repetition" or not text.strip():
+                        bad += 1
+                        self.store.log("no_action", problem="no usable content", text=reply.text[-300:], **row)
+                        talk.add([said[0], NUDGE.get(why) or "Nothing was written: the content was empty."], f"turn {turn}: no content for {action['path']}")
+                        if bad >= 4:
+                            return "no usable file content"
+                        continue
+                    action["content"], action["partial"] = actions.unescaped(action["path"], text), partial
+                    said.append(f"```\n{text}```")
+                else:
+                    action["content"] = ""
             bad, denied = 0, set()
 
             tool, brief_call = action["tool"], self.describe(action)
-            key = digest(tool, *[action.get(a, "") for a in actions.TOOLS[tool][0].split()])
+            key = digest(tool, action.get("content", ""), action.get("from_line", ""), *[action.get(a, "") for a in actions.TOOLS[tool][0].split()])
             if tool == "done":
                 ok, result = True, "The check decides."
             elif tool == "note":
@@ -295,8 +326,6 @@ class Worker:
                     rel = self.remember_original(step, action["path"])
                 ok, result = self.space.act(action)
                 results[key] = (state_now, result)
-                if tool == "edit_file" and not ok:
-                    edits_off = 2
                 if rel and ok:
                     step["touched"] = ([t for t in step.get("touched", []) if t != rel] + [rel])[-6:]
 
@@ -330,7 +359,7 @@ class Worker:
             if looks >= 4:
                 denied |= {"read_file"}
                 message += "\n\nYou have looked enough. Change something now: write or edit a file, or run a command that does the work."
-            talk.add(json.dumps({k: v for k, v in action.items() if k != "partial"}, ensure_ascii=False), message,
+            talk.add([*said, message],
                      f"turn {turn}: {brief_call} -> {'ok' if ok else 'failed'}: {' '.join(result.split())[:90]}")
             self.store.save()
             if strikes >= 4:
@@ -338,6 +367,24 @@ class Worker:
             if idle >= cfg["stall_turns"]:
                 return f"{idle} turns without any new result"
         return f"{cfg['attempt_turns']} turns were not enough"
+
+    def unwritable(self, name):
+        """Would this write be refused anyway? Then do not spend a reply on its content."""
+        try:
+            return str(self.space.resolve(name).relative_to(self.space.root)) in self.space.protected
+        except ValueError:
+            return True
+
+    def content(self, talk, said, temperature, seed):
+        """The second half of a write: the file as plain text, no JSON around it."""
+        messages = talk.messages() + [{"role": ("assistant", "user")[n % 2], "content": text} for n, text in enumerate(said)]
+        try:
+            return self.ask(messages, None, temperature, seed)
+        except ContextOverflow as error:
+            self.store.log("overflow", error=str(error)[:200])
+            talk.ratio = max(1.2, talk.ratio * 0.7)
+            talk.compact(force=True)
+            return Reply(finish="length")
 
     @staticmethod
     def offered(step, denied, idle, progress, acted):
