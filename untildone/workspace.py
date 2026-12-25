@@ -62,9 +62,22 @@ class Workspace:
                     return found
         return found
 
+    def folders(self, limit=2000):
+        """Every folder, as relative names. An empty one made by mistake is as much a leftover as a file."""
+        found = []
+        for folder, dirs, _ in os.walk(self.root):
+            dirs[:] = sorted(d for d in dirs if d not in SKIP and not d.endswith(".egg-info"))
+            found += [str((Path(folder) / d).relative_to(self.root)) for d in dirs]
+            if len(found) >= limit:
+                break
+        return found[:limit]
+
+    def empty_folders(self):
+        return [d for d in self.folders() if not any((self.root / d).iterdir())]
+
     def fingerprint(self):
         """The state of the work by content: rewriting a file with the same bytes is not progress."""
-        digest = hashlib.sha256()
+        digest = hashlib.sha256("\0".join(self.folders()).encode())
         for path in self.files():
             try:
                 stat = path.stat()
@@ -77,6 +90,7 @@ class Workspace:
     def listing(self, limit=40):
         files = self.files()
         rows = [f"{p.relative_to(self.root)} ({p.stat().st_size} bytes)" for p in files[:limit] if p.exists()]
+        rows += [f"{d}/ (an empty FOLDER, not a file)" for d in self.empty_folders()[:10]]
         return "\n".join(rows + ([f"... and {len(files) - limit} more"] if len(files) > limit else [])) or "(empty)"
 
     # ---- snapshots -----------------------------------------------------------------------------------------------
@@ -92,12 +106,13 @@ class Workspace:
                 (where / "files" / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, where / "files" / rel)
         where.mkdir(parents=True, exist_ok=True)
-        (where / "list.json").write_text(json.dumps(rows))           # written last: no list, no snapshot
+        (where / "list.json").write_text(json.dumps({"files": rows, "folders": self.folders()}))           # written last: no list, no snapshot
 
     def back_to(self, where, aside, new_files=True):
         """Undo everything since the snapshot, keeping what is undone in `aside`. Returns the names."""
         try:
-            rows = json.loads((where / "list.json").read_text())
+            saved = json.loads((where / "list.json").read_text())
+            rows, folders = saved["files"], saved["folders"]
         except (OSError, ValueError):
             return []
         undone = []
@@ -118,6 +133,14 @@ class Workspace:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(copy, path)
             undone.append(rel)
+        if new_files:
+            for rel in reversed(self.folders()):                      # deepest first; only empty ones can go
+                if rel not in folders and not any((self.root / rel).iterdir()):
+                    (self.root / rel).rmdir()
+                    undone.append(rel + "/")
+        for rel in folders:
+            if not (self.root / rel).exists():
+                (self.root / rel).mkdir(parents=True)
         return undone
 
     # ---- protected files -----------------------------------------------------------------------------------------

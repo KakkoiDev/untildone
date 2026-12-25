@@ -434,6 +434,23 @@ class Files(Case):
         self.assertEqual(space.back_to(snap, aside), ["a.txt", "d", "d/b.txt", "new.txt"])
         self.assertEqual(space.fingerprint(), before)
         self.assertEqual((aside / "new.txt").read_text(), "n\n")
+        # empty folders count too: `mkdir -p logs/c.txt` once made a step impossible for good
+        (self.root / "keep").mkdir()
+        space.save(snap)
+        before = space.fingerprint()
+        space.run("mkdir -p logs/c.txt; rmdir keep")
+        self.assertNotEqual(space.fingerprint(), before)
+        self.assertIn("logs/c.txt/ (an empty FOLDER", space.listing())
+        self.assertEqual(space.back_to(snap, aside), ["logs/c.txt/", "logs/"])
+        self.assertEqual(space.fingerprint(), before)
+
+    def test_a_silent_test_is_explained_in_words(self):
+        from untildone.worker import plainly
+        (self.root / "logs/c.txt").mkdir(parents=True)
+        for line, words in (("+ test '!' -e logs/c.txt", "logs/c.txt must NOT exist. Now it exists and is a FOLDER."),
+                            ("+ test -s logs/x", "logs/x must exist as a file with content. Now it does not exist."),
+                            ("+ [ -f a.txt ]", "a.txt must exist as a file. Now it exists."), ("+ grep -q a b", "")):
+            self.assertIn(words, plainly(line, self.root))
 
     def test_paths_stay_inside(self):
         space = Workspace(self.root)

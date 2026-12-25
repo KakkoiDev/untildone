@@ -61,6 +61,19 @@ def steady(text):
     return re.sub(r"\d{1,2}:\d{2}(:\d{2})?|\d+(\.\d+)?\s?(ms|s|seconds)\b|0x[0-9a-f]+|\d{6,}", "#", text)
 
 
+def plainly(trace, root):
+    """The last `test` of a shell trace in words: small models misread `test '!' -e x`."""
+    last = trace.splitlines()[-1] if trace.strip() else ""
+    found = re.fullmatch(r"\+ (?:test|\[) ('!' |! )?-([efsd]) (\S+)(?: \])?", last)
+    if not found:
+        return ""
+    negated, kind, name = found.groups()
+    path = root / name.strip("'")
+    now = "does not exist" if not path.exists() else "exists, but it is a FOLDER" if path.is_dir() else "exists, but it is EMPTY" if not path.stat().st_size else "exists"
+    must = {"e": "exist", "f": "exist as a file", "s": "exist as a file with content", "d": "exist as a folder"}[kind]
+    return f"\nIn words: {name} must {'NOT ' if negated else ''}{must}. Now it {now.replace(', but it is', ' and is') if negated else now}."
+
+
 def searched(check):
     """The commands whose output a check pipes into grep: their real output explains a silent failure best."""
     out = []
@@ -152,6 +165,7 @@ class Worker:
             # `grep -q` and `test` fail without a word; the shell's trace shows which part failed and with what values
             _, trace = self.space.run("set -x; " + step["check"], timeout=self.cfg["check_timeout"])
             output = "the check printed nothing; the last command below is the one that failed:\n" + "\n".join(trace.splitlines()[-8:])
+            output += plainly(trace, self.space.root)
             for command in searched(step["check"])[:3]:
                 _, printed = self.space.run(command, timeout=self.cfg["check_timeout"], explain=True)
                 output += f"\nThe command `{command}` printed:\n{clip(printed, 500) or '(nothing)'}"
