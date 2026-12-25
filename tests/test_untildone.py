@@ -272,6 +272,19 @@ class Stalls(Case):
 
 
 class Hesitation(Case):
+    def test_a_model_that_always_thinks_long_still_gets_to_act(self):
+        """Cutting every turn at the same length would stop it for ever."""
+        for inline in (False, True):
+            (self.root / "out.txt").unlink(missing_ok=True)
+            shutil.rmtree(self.root / ".untildone", ignore_errors=True)
+            self.assertEqual(self.go(lambda n, body: ("slow-thinker", 5000, WRITE, inline)), 0, self.out)
+            self.assertIn("thinking", {r["cut"] for r in self.events("no_action")})
+
+    def test_the_log_names_the_model(self):
+        self.go(lambda n, body: WRITE, "--model", "tiny-1")
+        self.assertEqual(self.events("worker_start")[0]["model"], "tiny-1")
+        self.assertIn("model tiny-1", self.out)
+
     def test_thinking_without_acting_is_cut(self):
         self.assertEqual(self.go(lambda n, body: ("think", 200_000) if n < 2 else WRITE), 0)
         self.assertEqual([r["cut"] for r in self.events("no_action")], ["thinking"] * 2)

@@ -59,6 +59,7 @@ class Client:
         self.model, self.api_key = model, api_key
         self.first_token_s, self.idle_s, self.turn_s = first_token_s, idle_s, turn_s
         self.think_chars, self.beat, self.extra = think_chars, beat, extra or {}
+        self.patience = max(think_chars, 400)      # grows for a model that thinks although it was told not to
 
     def _connect(self, timeout):
         cls = http.client.HTTPSConnection if self.url.scheme == "https" else http.client.HTTPConnection
@@ -119,8 +120,11 @@ class Client:
             return None
 
     def chat(self, messages, schema=None, max_tokens=1500, temperature=0.2, seed=0):
+        max_tokens += self.patience // 3 if self.patience > 400 else 0          # thinking must not use up the answer
         body = {"model": self.model, "messages": messages, "stream": True, "max_tokens": max_tokens,
                 "temperature": temperature, "seed": seed, "stream_options": {"include_usage": True}}
+        # llama-server ends the thought itself at this many tokens, and the model goes on to its answer. A cut only ends the turn.
+        body["reasoning_budget_tokens"] = self.think_chars // 5
         if not self.think_chars:        # each server reads the one it knows and ignores the other
             body["chat_template_kwargs"] = {"enable_thinking": False}
             body["reasoning_effort"] = "none"
@@ -192,14 +196,20 @@ class Client:
                     reply.text += text
                     reply.thinking += thinking
                     reply.finish = choice.get("finish_reason") or reply.finish
+                if reply.text.lstrip().startswith("<think>"):         # a server that does not separate the two
+                    inside, end, after = reply.text.partition("</think>")
+                    if end:
+                        reply.thinking, reply.text = inside, after
+                inside = len(reply.thinking) or len(reply.text) * reply.text.lstrip().startswith("<think>")
                 size = len(reply.text) + len(reply.thinking)
                 if size - checked >= 120:
                     checked = size
                     if repetition(reply.text or reply.thinking):
                         reply.cut = "repetition"
                         break
-                if len(reply.thinking) > max(self.think_chars, 400) and not reply.text:
+                if inside > self.patience and (not reply.text.strip() or not reply.thinking):
                     reply.cut = "thinking"
+                    self.patience = min(16000, self.patience * 2)     # endless thinking stays cut; long thinking gets to its answer
                     break
                 if seen and time.monotonic() - started > reply.first_token_s + self.turn_s:
                     reply.cut = "turn-time"

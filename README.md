@@ -115,7 +115,7 @@ direction from agentbox's reliability review.
 | Starts on a later step | Only finished steps and the current one are shown |
 | Cannot read the failure | A failed `assert` also shows the actual value and what differs; a silent `grep` or `test` is explained in words |
 | Repeats text for ever | Detected while it streams; the connection is cut |
-| Thinks and does not act | Each reply is constrained to one tool call by a JSON schema. Thinking is off by default, and capped when on. `done` is not offered when there is a check, and `note` only after progress |
+| Thinks and does not act | Each reply is constrained to one tool call by a JSON schema. Thinking is off by default. When on (`--think`), llama-server ends the thought at the limit and the model must answer; with other servers the turn is cut, and the limit doubles each time so that a slow thinker still gets to act. `done` is not offered when there is a check, and `note` only after progress |
 | Model or server stalls | Limits on the first token, on silence and on the whole reply. The server is restarted when it dies or keeps failing (`--server-cmd`) |
 | Worker crashes or freezes, the terminal is closed | It promises when it will next show life. A broken promise means kill and replace; the new one continues from `state.json` |
 | A command hangs | No stdin, a time limit, and the whole process group is killed |

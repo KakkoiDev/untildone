@@ -65,6 +65,14 @@ class BadModel:
                     if kind == "forever":
                         while True:
                             self.send(content=what[1])
+                    if kind == "slow-thinker":             # ("slow-thinker", chars, action, inline)
+                        thought = "".join(f"Option {i * 7919 % 9973}: maybe line {i}. " for i in range(what[1] // 25))[:what[1]]
+                        if what[3]:
+                            what = "<think>" + thought + "</think>" + json.dumps(what[2])
+                        else:
+                            for at in range(0, len(thought), 50):
+                                self.send(reasoning_content=thought[at:at + 50])
+                            what = json.dumps(what[2])
                     text = what[1] if kind == "cut" else what
                     for at in range(0, len(text), 40):
                         self.send(content=text[at:at + 40])

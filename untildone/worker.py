@@ -262,7 +262,7 @@ class Worker:
                     self.client.beat(wait + 10, "sick" if self.failures >= 3 else "wait")
                     time.sleep(0.5)
                 continue
-            self.store.transcript(messages, reply=reply.text, cut=reply.cut, temperature=round(temperature, 2), seed=seed)
+            self.store.transcript(messages, model=self.client.model, thinking=reply.thinking, reply=reply.text, cut=reply.cut, temperature=round(temperature, 2), seed=seed)
             if reply.cut == "first-token":
                 self.failures += 1
                 self.client.first_token_s = min(1800, self.client.first_token_s * 2)      # a slow machine, or a hang

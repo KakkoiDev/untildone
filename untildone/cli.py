@@ -6,6 +6,7 @@ import shlex
 import time
 from pathlib import Path
 
+from . import __version__
 from . import draft as tasks
 from .llm import Client
 from .supervisor import Heart, Supervisor
@@ -95,7 +96,7 @@ def report(store):
     state, rows = store.state, store.journal()
     count = collections.Counter(r["event"] for r in rows)
     cuts = collections.Counter(r["cut"] for r in rows if r.get("cut"))
-    out = [f"{state['status']}: {sum(s['status'] == 'done' for s in state['steps'])}/{len(state['steps'])} steps, {state['turns']} turns"]
+    out = [f"{state['status']}: {sum(s['status'] == 'done' for s in state['steps'])}/{len(state['steps'])} steps, {state['turns']} turns" + (f", model {state['model']}" if state.get("model") else "")]
     for s in state["steps"]:
         trust = {"user": "", "model": " (the model wrote this check)", "none": " (no check: only the model's word)", "": ""}[s["check_from"]]
         out.append(f"  [{ {'done': 'x', 'settled': '~'}.get(s['status'], ' ') }] {s['id']}. {s['text'].splitlines()[0][:90]}  "
@@ -137,6 +138,8 @@ def work(folder):
         heart.beat(cfg["first_token_s"] + 60, "start")
         cfg["ctx"] = min(client.context_size() or 8192, 16384)
     cfg["reply_tokens"] = min(2048, cfg["ctx"] // 4)
+    store.state["model"] = client.model
+    store.log("worker_start", model=client.model, url=cfg["url"], ctx=cfg["ctx"], think=cfg["think"], version=__version__)
     store.save()
     space = Workspace(folder, shlex.split(cfg["shell_prefix"]), cfg["command_s"], heart.beat, heart.on_child)
     return {"done": 0, "finished": 5}.get(Worker(store, space, client, cfg).run(), 2)
@@ -159,6 +162,8 @@ def story(root, full, last):
             print(f"===== {when}  ({r['kept']} earlier messages unchanged)")
             for m in r["new"]:
                 print(f"--- {m['role']}\n{m['content']}")
+            if r.get("thinking"):
+                print(f"--- THINKING\n{r['thinking']}")
             print(f"--- REPLY{' (cut: ' + r['cut'] + ')' if r['cut'] else ''}\n{r['reply']}\n")
         else:
             print(when, r.pop("event"), " ".join(f"{k}={' '.join(str(v).split())[:160]}" for k, v in r.items() if v not in ("", None, [])))
