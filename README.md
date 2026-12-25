@@ -8,26 +8,56 @@ stop it (Ctrl-C). With `--hours` it stops at the limit, says "not finished" and 
 
 Python 3.9+, standard library only. Works with any OpenAI-compatible server: Ollama, llama-server, LM Studio.
 
+## Install
+
+You need Python 3.9 or newer, `bash` and `git`. macOS and Linux; on Windows use WSL. There are no other dependencies.
+
+1. Get a model server. With [Ollama](https://ollama.com) installed and running:
+
+   ```bash
+   ollama pull qwen3:1.7b
+   ```
+
+2. Install untildone:
+
+   ```bash
+   pipx install git+https://github.com/KakkoiDev/untildone
+   ```
+
+   Without pipx, `uv tool install` or `pip install` with the same address does the same. Homebrew's Python refuses plain
+   `pip install`; use one of the other two there.
+
+3. Try it in an empty folder. `draft` writes a sample `TASK.md`, `check` tries its checks, `run` does the work:
+
+   ```bash
+   mkdir try-untildone && cd try-untildone
+   ```
+
+   ```bash
+   untildone draft
+   ```
+
+   ```bash
+   untildone check
+   ```
+
+   ```bash
+   untildone run TASK.md --model qwen3:1.7b
+   ```
+
+Update with `pipx upgrade untildone`, remove with `pipx uninstall untildone`.
+
+To change the code:
+
+```bash
+git clone https://github.com/KakkoiDev/untildone && cd untildone
+```
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -e .
+```
+
 ## Use
-
-You need Python 3.9 or newer, `bash`, and a running model server. macOS and Linux; on Windows use WSL.
-
-```bash
-pip install git+https://github.com/KakkoiDev/untildone
-```
-
-If pip refuses because the system manages Python (Homebrew does this), use `pipx install` or `uv tool install` with the same
-address. To change the code: clone the repository, and run `pip install -e .` in it inside a virtual environment.
-
-Start with this, in an empty folder:
-
-```bash
-untildone draft
-```
-
-```bash
-untildone check
-```
 
 ```bash
 untildone run TASK.md --model qwen3:1.7b
