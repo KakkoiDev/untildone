@@ -13,10 +13,13 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE)]
 from bad_model import BadModel  # noqa: E402
+import untildone.cli as cli
+import untildone.supervisor as sup
 from untildone import actions  # noqa: E402
 from untildone.llm import repetition  # noqa: E402
 from untildone.supervisor import stay_awake  # noqa: E402
@@ -139,7 +142,7 @@ class Line(Case):
             return WRITE if easy or "easy" in seen else {"thought": "", "tool": "run", "command": f"echo {n}"}
         model = BadModel(script)
         try:
-            code, out = self.queue("run", "--slice", "0.002", "--url", model.url, "--quiet")
+            code, out = self.queue("run", "--slice", "0.002", "--url", model.url, "--quiet", "--strict")
         finally:
             model.close()
         self.assertEqual(code, 0, out)
@@ -174,7 +177,6 @@ class Line(Case):
 
     def test_a_mac_is_kept_awake(self):
         """With a stand-in for caffeinate: this has not run on a real Mac."""
-        from unittest import mock
         fake = self.root / "caffeinate"
         fake.write_text(f"#!/bin/sh\necho \"$@\" > {self.root}/called\n")
         fake.chmod(0o755)
@@ -232,6 +234,11 @@ class Stalls(Case):
     def test_server_errors_and_dropped_connections(self):
         self.assertEqual(self.go(lambda n, body: [("http", 500), ("drop",), WRITE][min(n, 2)]), 0)
         self.assertEqual(len(self.events("server_error")), 2)
+
+    def test_replies_in_a_strange_shape(self):
+        self.assertEqual(self.go(lambda n, body: ("think", "x") if n > 9 else [["a", "list"], WRITE][min(n, 1)]), 0)
+        self.assertFalse(self.events("worker_restart"))
+        self.assertIn("not a chat reply", self.events("server_error")[0]["error"])
 
     def test_a_command_that_never_ends(self):
         script = lambda n, body: {"thought": "", "tool": "run", "command": "sleep 600 & cat; sleep 600"} if n < 1 else WRITE
@@ -451,11 +458,70 @@ class Stopping(Case):
         self.assertIn("[x] 2. Write two.txt", self.out)
         self.assertTrue((self.root / "one.txt").exists())
 
-    def test_without_any_answer_it_does_not_move_on(self):
-        """Looking around is not an answer, however long it takes."""
-        code = self.go(lambda n, body: WRITE if n > 25 else {"thought": "", "tool": "run", "command": f"echo {n}"}, "--effort", "5", task="Write out.txt")
-        self.assertEqual(code, 0)
-        self.assertFalse(self.events("settled"))
+    def test_without_any_answer_it_gives_up_in_the_end(self):
+        """Nothing goes on for ever: a step without any answer gets three times as long, and then the next one has its turn."""
+        (self.root / "TASK.md").write_text("# t\n## Steps\n- write c.txt\n  check: `test -s c.txt`\n- write b.txt\n  check: `test -s b.txt`\n")
+        def script(n, body):
+            return {**WRITE, "path": "b.txt"} if "YOUR STEP NOW (2" in body["messages"][1]["content"] else {"thought": "", "tool": "run", "command": f"echo {n}"}
+        self.assertEqual(self.go(script, "--effort", "5", task=str(self.root / "TASK.md"), check=""), 5)
+        self.assertEqual([r["empty"] for r in self.events("settled")], [True])
+        self.assertIn("[!] 1. write c.txt", self.out)
+        self.assertIn("[x] 2. write b.txt", self.out)
+
+    def test_endless_hesitation_ends(self):
+        self.assertEqual(self.go(lambda n, body: "Let me think about this first.", "--effort", "3"), 5)
+        self.assertEqual([r["empty"] for r in self.events("settled")], [True])
+
+    def test_a_step_that_crashes_the_worker_every_time_is_left(self):
+        (self.root / "TASK.md").write_text("# t\n## Steps\n- write c.txt\n  check: `test -s c.txt`\n- write b.txt\n  check: `test -s b.txt`\n")
+        def script(n, body):
+            if "YOUR STEP NOW (2" in body["messages"][1]["content"]:
+                return {**WRITE, "path": "b.txt"}
+            if n:
+                os.kill(json.loads((self.root / ".untildone/heartbeat.json").read_text())["pid"], signal.SIGKILL)
+            return LOOK
+        old = sup.Supervisor.__init__
+        def quick(me, store, cfg, say=print):
+            cfg.update(max_wait=0.2, max_crashes=3, poll=0.1)
+            old(me, store, cfg, say)
+        model, sup.Supervisor.__init__ = BadModel(script), quick
+        handler = signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGHUP)
+        try:
+            code = cli.main(self.command(model, task=str(self.root / "TASK.md"), check="")[3:])
+        finally:
+            sup.Supervisor.__init__ = old
+            signal.signal(signal.SIGTERM, handler[0]), signal.signal(signal.SIGHUP, handler[1])
+            model.close()
+        self.assertEqual(code, 5)
+        self.assertEqual((self.root / "b.txt").exists(), True)
+
+    def test_a_request_that_always_breaks_the_server_is_not_sent_for_ever(self):
+        from untildone.llm import ServerDown
+        from untildone.worker import Worker
+        worker, tries = Worker.__new__(Worker), []
+        class Client:
+            model = "m"
+            def chat(self, *_):
+                tries.append(1)
+                raise ServerDown("HTTP 500")
+            def beat(self, *_): pass
+            def healthy(self): return True
+        class Log:
+            def log(self, *_, **__): pass
+        worker.client, worker.store, worker.failures, worker.cfg = Client(), Log(), 0, {"constrain": True, "reply_tokens": 10}
+        with mock.patch("untildone.worker.time.monotonic", side_effect=(n * 10.0 for n in range(10 ** 6))), mock.patch("untildone.worker.time.sleep"):
+            self.assertEqual(worker.ask([], None, 0, 0).text, "")
+        self.assertEqual(len(tries), 8)
+
+    def test_an_error_in_the_harness_costs_one_attempt(self):
+        with mock.patch.dict(os.environ, {}):
+            worker_error = "import untildone.worker as w\nold = w.Worker.brief\ndef bad(self, step, way=''):\n    if step['attempts'] < 2: raise KeyError('x')\n    return old(self, step, way)\nw.Worker.brief = bad\n"
+            (self.root / ".plug").mkdir()
+            (self.root / ".plug/sitecustomize.py").write_text(f"import sys; sys.path.insert(0, {str(HERE.parent)!r})\nif '_work' in sys.orig_argv:\n" + "".join("    " + l + "\n" for l in worker_error.splitlines()))
+            os.environ["PYTHONPATH"] = str(self.root / ".plug")
+            self.assertEqual(self.go(lambda n, body: WRITE), 0)
+        self.assertEqual(len(self.events("harness_error")), 1)
+        self.assertFalse(self.events("worker_restart"))
 
     def test_every_word_is_logged(self):
         self.go(lambda n, body: LOOK if n < 3 else WRITE)
@@ -564,6 +630,26 @@ class Brief(Case):
         self.assertEqual((self.root / "out.txt").read_text().strip(), "ok")
         self.assertEqual([r["cut"] for r in self.events("no_action")], ["echo"])
 
+    def test_copying_stays_when_it_is_the_job(self):
+        (self.root / "test_m.py").write_text("from m import one\nassert one() == 1, 'must be 1'\n")
+        (self.root / "m.py").write_text("def one():\n    return 1\n")
+        both = "# all\n--- a.txt\na\nfrom m import one\nassert one() == 1, 'must be 1'\n"
+        def script(n, body):
+            return {"thought": "", "tool": "write_file", "path": "all.txt"} if "response_format" in body else f"```text\n{both}```"
+        self.assertEqual(self.go(script, task="Put a.txt and test_m.py into all.txt", check="grep -q '^a$' all.txt && grep -q must all.txt && python3 test_m.py"), 0)
+        self.assertEqual((self.root / "all.txt").read_text(), both)
+        self.assertEqual(len(self.model.requests), 2)
+        shutil.rmtree(self.root / ".untildone")
+        (self.root / "all.txt").unlink()
+        def unchecked(n, body):
+            if "response_format" not in body:
+                return f"```text\n{both}```"
+            if "You plan work" in body["messages"][0]["content"]:
+                return {"file": "all.txt", "check": "true"}
+            return {"thought": "", "tool": "done"} if (self.root / "all.txt").exists() else script(n, body)
+        self.assertEqual(self.go(unchecked, task="Put a.txt and test_m.py into all.txt", check=""), 4)
+        self.assertEqual((self.root / "all.txt").read_text(), both)          # no check: nothing is taken away
+
     def test_results_and_wishes_of_the_other_steps_are_known(self):
         (self.root / "TASK.md").write_text("Two\n## Steps\n1. Write p.py that prints 9\n   check: `python3 p.py | grep -q 9`\n2. Write r.md with that number\n   check: `grep -q 9 r.md`\n3. Add the word tea to r.md\n   check: `grep -q tea r.md`\n")
         def script(n, body):
@@ -652,7 +738,7 @@ class Brief(Case):
         exec(code, space)
         for actual, wanted, words in (("Hello, Ana!", "Hello, Ana", "'!' at the end is too much"), ("hello, ana!", "HELLO, ANA!", "only this: all letters must be CAPITALS"),
                                       ("HELLO, Ana", "HELLO, ANA!", "all letters must be CAPITALS; '!' is missing at the end"),
-                                      ("HiAna", "Hi, Ana", "', ' is missing after 'Hi'"), ("a  b", "a b", "only spaces or line breaks differ")):
+                                      ("HiAna", "Hi, Ana", "', ' is missing after 'Hi'"), ("HiAna", "Hello, Ana", "'Hi' at the start must be 'Hello, '"), ("a  b", "a b", "only spaces or line breaks differ")):
             self.assertEqual(space["_difference"](actual, wanted), words)
 
     def test_a_silent_check_says_what_failed(self):

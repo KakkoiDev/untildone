@@ -8,6 +8,7 @@ import re
 import shlex
 import shutil
 import time
+import traceback
 from pathlib import Path
 
 from . import actions
@@ -55,6 +56,9 @@ NUDGE = {
 
 
 NOT_THERE = r"(! *-|! *test +-|! *\[ +-)[efsd]\b"          # a check for something that must be gone
+
+
+RAN_ON = ("copying", "repetition", "length", "turn-time")        # the reply did not end by itself; what came before the copying may be whole
 
 
 def digest(*parts):
@@ -201,6 +205,7 @@ class Worker:
         self.store, self.space, self.client, self.cfg = store, space, client, cfg
         self.state = store.state
         self.failures = 0               # server failures in a row
+        self.copied = []                # what the content of a file may have been copied from, see `ends`
         self.recheck_cost = 0.0
 
     # ---- checks: the only way anything becomes done -----------------------------------------------------------------
@@ -275,6 +280,8 @@ class Worker:
                 while time.monotonic() < until:
                     self.client.beat(wait + 10, "sick" if self.failures >= 3 else "wait")
                     time.sleep(0.5)
+                if self.failures >= 8 and self.client.healthy():
+                    return self.no_reply()
                 continue
             self.store.transcript(messages, model=self.client.model, thinking=reply.thinking, reply=reply.text, cut=reply.cut, temperature=round(temperature, 2), seed=seed)
             if reply.cut == "first-token":
@@ -284,9 +291,17 @@ class Worker:
                 if self.failures >= 3:
                     self.client.beat(60, "sick")
                     time.sleep(1)
+                if self.failures >= 8:
+                    return self.no_reply()
                 continue
             self.failures = 0
             return reply
+
+    def no_reply(self):
+        """The server is up, but fails on this request every time. Then it counts as an empty reply, so that the next request is another one."""
+        self.store.log("request_given_up", n=self.failures)
+        self.failures = 0
+        return Reply(text="", cut="server")
 
     # ---- the brief: everything a fresh conversation needs, bounded ---------------------------------------------------
     def brief(self, step, way=""):
@@ -369,14 +384,26 @@ class Worker:
         return f"OTHER WISHES FOR {path}\n" + "\n".join(rows[:6]) if rows else ""
 
     def ends(self, prompt):
-        """Where the content of a file is over: small models go on with the next file of their prompt, or with its instructions."""
+        """Where a reply starts to copy its prompt. A small model goes on after its file with the next one it was shown, or adds
+        the lines of the test, which then fail as soon as the file is imported.
+
+        Copying can be the job ("merge these files"). So such a reply runs on until it is longer than everything there was to
+        copy, it is tried whole, and only when the check refuses it is it tried without the copied part (`shorter`).
+        """
         shown = re.findall(r"^--- (?:[^\n(]+?)(?= \(part of|$)", prompt, re.M)
-        # or it adds the lines of the test, which then fail as soon as the file is imported
         for rel in self.space.protected:
             if rel.endswith(".py") and (self.space.root / rel).is_file():
                 text = (self.space.root / rel).read_text("utf-8", "replace")
                 shown += [line[:60] for line in re.findall(r"^(?:assert\b|from \w+ import|def test_|class Test).{8,}", text, re.M)[:40]]
-        return {**{"\n" + head: "" for head in shown}, **{"\n" + words: "echo" for words in ("It is right when this command succeeds:", "CHECK OUTPUT NOW", "Reply with your next action.")}}
+        files = re.search(r"^(?:CURRENT CONTENT OF THE )?FILES\n(.*?)(?=\n\n[A-Z][A-Z ]{6,}\n|\Z)", prompt, re.M | re.S)
+        self.copied = ["\n" + head for head in shown]
+        return {**{head: ("copying", 400 + len(files.group(1) if files else prompt)) for head in self.copied},
+                **{"\n" + words: ("echo", 0) for words in ("It is right when this command succeeds:", "CHECK OUTPUT NOW", "Reply with your next action.")}}
+
+    def shorter(self, text):
+        """The text without what was copied from the prompt after it; '' if nothing was."""
+        at = min((text.index(mark) for mark in self.copied if mark in text), default=0)
+        return text[:at].rstrip("\n") + "\n" if at and text[:at].strip() else ""
 
     def job(self, step, last, path=""):
         """The user message of a prompt without conversation: files, what to do, how it fails now, one request."""
@@ -486,6 +513,8 @@ class Worker:
                     row["tokens"] = (row["tokens"] or 0) + (reply.usage.get("completion_tokens") or 0)
                     row["cut"] = why = reply.cut or ("length" if reply.finish == "length" else "")
                     text, partial = actions.body(reply.text, bool(why), start)
+                    if why in RAN_ON and self.shorter(text):
+                        text, partial, why = self.shorter(text), False, ""
                     if why in ("repetition", "echo") or not text.strip():
                         bad += 1
                         self.store.log("no_action", problem="no usable content", text=reply.text[-300:], **row)
@@ -536,6 +565,20 @@ class Worker:
             passed = None
             if step["check"] and (changed or again or tool == "done" or (tool == "run" and ok)):
                 passed = self.check(step)
+                short = self.shorter(action["content"]) if tool == "write_file" and not passed and self.recheck_cost < 10 else ""
+                if short:
+                    target, score = self.space.resolve(action["path"]), step["score"]
+                    target.write_text(short, "utf-8")
+                    passed = self.check(step)
+                    self.store.log("copied_part_left_out", step=step["id"], path=action["path"], check=passed, kept=passed or step["score"] > score)
+                    if passed or step["score"] > score:
+                        action["content"] = short
+                        result = f"wrote {action['path']} ({len(short.splitlines())} lines); lines you had copied from other files were left out"
+                        if len(said) == 3:
+                            said[2] = f"```\n{short}```"
+                    else:
+                        target.write_text(action["content"], "utf-8")
+                        passed = self.check(step)
                 fails_the_old_way = passed is False and digest(steady(step["last_check"])) in seen_checks
                 if fails_the_old_way and tool == "write_file" and len(said) == 3 and self.recheck_cost < 10 and (again or step["attempts"] > 1 or turn > 1):
                     rel = str(self.space.resolve(action["path"]).relative_to(self.space.root))
@@ -715,17 +758,31 @@ class Worker:
                 reply = self.content(fresh, [self.diagnose(step, heat, seed), asked], start, heat, seed)
             text, partial = (reply.text, False) if n < 0 else actions.body(reply.text, bool(reply.cut or reply.finish == "length"), start)
             text = actions.unescaped(action["path"], text)
+            ran_on = (reply.cut or reply.finish) in RAN_ON and self.shorter(text)
+            if ran_on:
+                text, partial = ran_on, False
             if text in tried:
                 doubles += n >= 0
                 if doubles == 2:
                     break                      # it has no other idea; more draws would only cost time
                 continue
-            if partial or not text.strip() or reply.cut in ("repetition", "echo"):
+            if partial or not text.strip() or reply.cut in ("repetition", "echo") and not ran_on:
                 continue
             tried.add(text)
             step["draws"] = step.get("draws", 0) + (1 if n >= 0 else 0.25)
             path.write_text(text, "utf-8")
             passed = self.check(step)
+            short = self.shorter(text) if not passed and n >= 0 else ""
+            if short and short not in tried:                      # the check decides whether the copied part belongs there
+                tried.add(short)
+                whole_text, score = text, step["score"]
+                path.write_text(short, "utf-8")
+                passed = self.check(step)
+                text = short
+                if not passed and step["score"] < score:
+                    text = whole_text
+                    path.write_text(text, "utf-8")
+                    self.check(step)
             self.store.log("version", step=step["id"], n=n + 1 if n >= 0 else "line", path=action["path"], check=passed, s=round(reply.seconds, 1))
             if passed:
                 return text, True
@@ -771,7 +828,7 @@ class Worker:
         if not full or len(lines) > 80:
             return None
         about = ""
-        for rel in sorted(self.space.protected)[:2]:
+        for rel in [rel for rel in sorted(self.space.protected) if rel in step["check"]][:2]:
             try:
                 about += f"--- {rel}\n{clip((self.space.root / rel).read_text('utf-8'), 1500)}\n"
             except (OSError, UnicodeError):
@@ -792,8 +849,11 @@ class Worker:
         indent = old[:len(old) - len(old.lstrip())]
         start = actions.opening(name) + indent
         reply = self.small(about + f"Line {at} is wrong:\n{old}\n\nWrite what line {at} must be instead. Reply with that one line only.", start, heat, seed)
-        new = reply.text.removeprefix(actions.opening(name)).lstrip("\n").split("\n")[0].split("```")[0].strip()
-        text = "\n".join([*lines[:at - 1], indent + new, *lines[at:]]) + "\n"
+        answer = reply.text.removeprefix(actions.opening(name)).strip("\n").split("```")[0].rstrip().split("\n")
+        new, more = answer[0].strip(), 1
+        if new == old.strip() and 1 < len(answer) <= 4:        # "def greet(name):" and then the next line, corrected
+            new, more = "\n".join([new, *answer[1:]]), len(answer)
+        text = "\n".join([*lines[:at - 1], indent + new, *lines[at - 1 + more:]]) + "\n"
         return Reply(text=text, seconds=spent + reply.seconds) if new else None
 
     def small(self, prompt, start, heat, seed, shape=None):
@@ -920,6 +980,11 @@ class Worker:
             self.space.save(self.store.dir / "original")       # stays: whatever the model does to a file of yours can be undone
         if not state["steps"]:
             self.plan()
+        skip = self.store.dir / "skip"
+        if skip.exists():                         # the supervisor: the worker crashed on this step every time
+            skip.unlink()
+            for step in sorted((s for s in state["steps"] if s["status"] not in ("done", "settled")), key=lambda s: s["status"] != "active")[:1]:
+                self.settle(step, "the worker crashed on it again and again")
         while True:
             open_steps = [s for s in state["steps"] if s["status"] not in ("done", "settled")]
             if not open_steps:
@@ -974,7 +1039,11 @@ class Worker:
                 step["saved"] = step["id"]
             step.setdefault("began", self.space.fingerprint())
             step.setdefault("creates", [n for n in self.named(step) if not (self.space.root / n).exists()])
-            outcome = self.attempt(step)
+            try:
+                outcome = self.attempt(step)
+            except Exception as error:            # a mistake in the harness costs one attempt, never the task
+                self.store.log("harness_error", step=step["id"], error=traceback.format_exc()[-1500:])
+                outcome = f"an internal error ({type(error).__name__})"
             if outcome == "done":
                 self.finish(step, "check" if step["check"] else "model's word")
                 continue
@@ -994,7 +1063,9 @@ class Worker:
                     self.store.log("back_to_best", step=step["id"], files=files[:20], score=step["best"], was=step["score"])
                     self.check(step)
             self.store.log("attempt_over", step=step["id"], n=step["attempts"], why=outcome)
-            if cfg["effort"] and step["turns"] + step.get("draws", 0) >= cfg["effort"] and self.produced(step):
+            tries = max(step["turns"] + step.get("draws", 0), step["attempts"])
+            # With an answer it ends here. Without any it gets three times as long, and then ends too: nothing goes on for ever.
+            if cfg["effort"] and tries >= cfg["effort"] * (1 if self.produced(step) else 3):
                 if not step["check"] or not self.check(step):
                     self.settle(step, f"{step['turns']} turns, {step.get('draws', 0):g} other versions")
                     continue
@@ -1011,12 +1082,12 @@ class Worker:
 
     def settle(self, step, why):
         """Enough: keep the best version and move on. It is reported as not passing, never as done."""
-        step["status"] = "settled"
+        step["status"], step["empty"] = "settled", not self.produced(step)
         for kind in ("", "-best"):
             shutil.rmtree(self.snapshot(step, kind), ignore_errors=True)
         for other in self.state["steps"]:
             other.pop("saved", None)
-        self.store.log("settled", step=step["id"], why=why)
+        self.store.log("settled", step=step["id"], why=why, empty=step["empty"])
         self.store.save()
 
     def close(self, status):

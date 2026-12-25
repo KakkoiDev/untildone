@@ -11,6 +11,7 @@ import http.client
 import json
 import os
 import random
+import re
 import signal
 import subprocess
 import sys
@@ -108,11 +109,13 @@ def main():
     p.add_argument("--kill-server", type=float, default=100)
     p.add_argument("--seconds", type=float, default=0, help="limit; 0 = none")
     p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--no-checks", action="store_true", help="take the checks out of the task: the model has to propose its own")
     args = p.parse_args()
     folder = Path(args.out).resolve()
     folder.mkdir(parents=True)
     files, text = TASKS[args.task]
-    for rel, body in {**files, "TASK.md": text}.items():
+    given = re.sub(r"\n +check: .*", "", text) if args.no_checks else text
+    for rel, body in {**files, "TASK.md": given}.items():
         (folder / rel).parent.mkdir(parents=True, exist_ok=True)
         (folder / rel).write_text(body)
     tally, kills, stop = Counter(), Counter(), threading.Event()
@@ -129,7 +132,7 @@ def main():
                     pass
 
     def server_pid():
-        out = subprocess.run(["pgrep", "-f", f"llama-server.*--port {args.port}"], capture_output=True, text=True).stdout.split()
+        out = subprocess.run(["pgrep", "-f", rf"^[^ ]*llama-server .*--port {args.port}( |$)"], capture_output=True, text=True).stdout.split()
         return int(out[0]) if out else None
 
     threading.Thread(target=killer, args=("worker", args.kill_worker, lambda: (read_json(folder / ".untildone/heartbeat.json", {}) or {}).get("pid")), daemon=True).start()
@@ -139,7 +142,7 @@ def main():
                            "--hours", str(args.seconds / 3600), "--first-token-seconds", "40", "--idle-seconds", "10", "--quiet"], cwd=HERE.parent).returncode
     stop.set()
     passed = grade(folder, parse_markdown(text)[1])
-    row = dict(task=args.task, exit=code, steps=f"{sum(passed)}/{len(passed)}", answered=f"{sum(answered(folder, parse_markdown(text)[1], passed, files))}/{len(passed)}", seconds=round(time.time() - started), kills=dict(kills), requests=dict(tally))
+    row = dict(task=args.task, checks=not args.no_checks, exit=code, steps=f"{sum(passed)}/{len(passed)}", answered=f"{sum(answered(folder, parse_markdown(text)[1], passed, files))}/{len(passed)}", seconds=round(time.time() - started), kills=dict(kills), requests=dict(tally))
     (folder / "chaos.json").write_text(json.dumps(row))
     print(json.dumps(row))
     print(report(Store(folder)))

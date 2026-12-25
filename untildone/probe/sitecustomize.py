@@ -17,7 +17,20 @@ def _difference(actual, wanted):
     if wanted.isupper() and not actual.isupper() or wanted.islower() and not actual.islower():
         out.append(case)                       # said once, instead of letter by letter
         actual = actual.upper() if wanted.isupper() else actual.lower()
+    parts = []                                 # a letter or two in common is chance: 'Hi' -> 'Hello, ', not "'i' after 'H' must be 'ello, '"
     for kind, a, b, c, d in difflib.SequenceMatcher(None, actual, wanted, autojunk=False).get_opcodes():
+        if kind == "equal" and b - a > 2 or not parts or parts[-1][0] == "equal":
+            parts.append(["equal" if kind == "equal" and b - a > 2 else "", a, b, c, d])
+        else:
+            parts[-1][2], parts[-1][4] = b, d
+    for kind, a, b, c, d in parts:
+        if not kind:                           # what is the same at either end of the part is not said
+            kind = "delete" if c == d else "insert" if a == b else "replace"
+            if actual[a:b].startswith(wanted[c:d]):
+                kind, a = "delete", a + d - c
+            elif wanted[c:d].startswith(actual[a:b]):
+                kind, a, c = "insert", b, c + b - a
+            kind = "equal" if a == b and c == d else kind
         at = "at the start" if a == 0 else "at the end" if b == len(actual) else f"after {actual[max(0, a - 12):a]!r}"
         if kind == "delete":
             out.append(f"{actual[a:b]!r} {at} is too much")

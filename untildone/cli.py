@@ -100,11 +100,14 @@ def report(store):
     out = [f"{state['status']}: {sum(s['status'] == 'done' for s in state['steps'])}/{len(state['steps'])} steps, {state['turns']} turns" + (f", model {state['model']}" if state.get("model") else "")]
     for s in state["steps"]:
         trust = {"user": "", "model": " (the model wrote this check)", "none": " (no check: only the model's word)", "": ""}[s["check_from"]]
-        out.append(f"  [{ {'done': 'x', 'settled': '~'}.get(s['status'], ' ') }] {s['id']}. {s['text'].splitlines()[0][:90]}  "
+        mark = "x" if s["status"] == "done" else " " if s["status"] != "settled" else "!" if s.get("empty") else "~"
+        out.append(f"  [{mark}] {s['id']}. {s['text'].splitlines()[0][:90]}  "
                    f"attempts {s['attempts']}, turns {s['turns']}{trust}")
         if s["status"] != "done" and s["last_check"]:
             out.append("        last check: " + " ".join(s["last_check"].split())[:160])
-    settled = sum(s["status"] == "settled" for s in state["steps"])
+    settled = sum(s["status"] == "settled" and not s.get("empty") for s in state["steps"])
+    if any(s["status"] == "settled" and s.get("empty") for s in state["steps"]):
+        out.append("  [!] = given up: the model produced nothing for it")
     if settled:
         out.append(f"  [~] = worked on and finished, but the check does not pass ({settled}): the model's best version was kept")
     saves = [f"{n} {name}" for name, n in (
@@ -263,7 +266,7 @@ def main(argv=None):
               "deadline": time.time() + args.hours * 3600 if args.hours else 1e12, "max_attempts": args.attempts, "effort": 0 if args.strict else args.effort, "ctx": args.ctx, "shell_prefix": args.shell_prefix,
               "attempt_turns": args.turns, "stall_turns": args.stall_turns, "command_s": args.command_seconds, "check_timeout": args.check_seconds,
               "first_token_s": args.first_token_seconds, "idle_s": args.idle_seconds, "turn_s": args.turn_seconds, "think": args.think,
-              "constrain": not args.no_constrain, "temperature": 0.2, "round_turns": 30, "versions": 3, "clean_turns": 16, "poll": 1.0, "grace": 20, "max_crashes": 8, "server_wait": 300}
+              "constrain": not args.no_constrain, "temperature": 0.2, "round_turns": 30, "versions": 3, "clean_turns": 16, "poll": 1.0, "grace": 20, "max_crashes": 8, "max_wait": 300, "server_wait": 300}
     if args.task:
         source = Path(args.task)
         is_file = source.is_file() if len(args.task) < 250 and "\n" not in args.task else False

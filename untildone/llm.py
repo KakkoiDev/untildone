@@ -142,7 +142,7 @@ class Client:
             return None
 
     def chat(self, messages, schema=None, max_tokens=1500, temperature=0.2, seed=0, stops=()):
-        """`stops`: {text: cut} ends the reply where that text begins. '' means that what came before is complete."""
+        """`stops`: {text: (cut, room)} ends the reply once it has gone on for `room` characters after the start of that text."""
         max_tokens += self.patience // 3 if self.patience > 400 else 0          # thinking must not use up the answer
         body = {"model": self.model, "messages": messages, "stream": True, "max_tokens": max_tokens,
                 "temperature": temperature, "seed": seed, "stream_options": {"include_usage": True}}
@@ -205,13 +205,16 @@ class Client:
                     chunk = json.loads(row[1])
                 except ValueError:
                     continue
+                if not isinstance(chunk, dict) or not all(isinstance(c, dict) and isinstance(c.get("delta") or {}, dict) for c in chunk.get("choices") or []):
+                    raise ServerDown(f"not a chat reply: {str(chunk)[:200]}")
                 if chunk.get("error"):
                     raise ServerDown(str(chunk["error"])[:300])
                 reply.usage = chunk.get("usage") or reply.usage
                 for choice in chunk.get("choices") or []:
                     delta = choice.get("delta") or {}
-                    text = delta.get("content") or ""
-                    thinking = delta.get("reasoning_content") or delta.get("reasoning") or ""
+                    text, thinking = delta.get("content") or "", delta.get("reasoning_content") or delta.get("reasoning") or ""
+                    if not isinstance(text, str) or not isinstance(thinking, str):
+                        raise ServerDown(f"not a chat reply: {str(delta)[:200]}")
                     if (text or thinking) and not seen:
                         seen, reply.first_token_s = True, time.monotonic() - started
                     if text or thinking:
@@ -225,10 +228,9 @@ class Client:
                         reply.thinking, reply.text = inside, after
                 inside = len(reply.thinking) or len(reply.text) * reply.text.lstrip().startswith("<think>")
                 size = len(reply.text) + len(reply.thinking)
-                hits = [(reply.text.find(stop), stop) for stop in stops if stop in reply.text]
-                if hits:
-                    at, stop = min(hits)
-                    reply.text, reply.cut, reply.finish = reply.text[:at], stops[stop], "stop"
+                over = [name for stop, (name, room) in dict(stops).items() if stop in reply.text and len(reply.text) - reply.text.index(stop) > room + len(stop)]
+                if over:
+                    reply.cut = over[0]
                     break
                 if size - checked >= 120:
                     checked = size

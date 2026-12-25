@@ -135,17 +135,19 @@ class Supervisor:
                 turns_then = turns
                 self.store.log("worker_restart", why=why, n=self.restarts)
                 self.say(f"worker restarted: {why}")
-                if crashes > self.cfg["max_crashes"] and not turns:
-                    # it has never worked here: a broken setup, which waiting does not repair
-                    self.store.log("gave_up", why=f"{crashes} crashes before the first turn")
-                    self.say(f"giving up: the worker crashes before it can do anything; see {self.store.dir}/worker.log")
+                if crashes > self.cfg["max_crashes"] * (2 if turns else 1):
+                    # it cannot work here (a broken setup, a full disk), which waiting does not repair
+                    self.store.log("gave_up", why=f"{crashes} crashes in a row without one turn")
+                    self.say(f"giving up: the worker crashes before it can do anything; see {self.store.dir}/worker.log. The same command continues the work.")
                     return 3
+                if crashes == self.cfg["max_crashes"] and turns:       # perhaps it is this step: leave it, go on with the next
+                    (self.store.dir / "skip").touch()
                 if time.time() > self.cfg["deadline"] + 60:       # the worker keeps the time, unless it cannot start
                     state = read_json(self.store.path, {}) or {}
                     write_json(self.store.path, {**state, "status": "incomplete", "ended": time.time()})
                     self.store.log("end", status="incomplete", why="out of time while the worker kept crashing")
                     return INCOMPLETE
-                time.sleep(min(300, 0.5 * 2 ** min(crashes, 10)))
+                time.sleep(min(self.cfg.get("max_wait", 300), 0.5 * 2 ** min(crashes, 10)))
                 self.server_up()
                 self.start_worker()
         except KeyboardInterrupt:
