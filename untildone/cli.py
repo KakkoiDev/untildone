@@ -9,7 +9,7 @@ from pathlib import Path
 from . import __version__
 from . import draft as tasks
 from .llm import Client
-from .supervisor import Heart, Supervisor
+from .supervisor import Heart, Supervisor, stay_awake
 from .task import Store, parse_markdown
 from .tasklist import Queue
 from .worker import Worker
@@ -188,6 +188,7 @@ def line_up(args, options):
     if args.action == "remove":
         return 0 if line.remove(args.id) else 1
     if args.action == "run":
+        stay_awake()
         return line.run(options, args.slice, args.watch, lambda text: print(text, flush=True))
     print(line.show())
     return 0
@@ -285,6 +286,7 @@ def main(argv=None):
             args.quiet or print(text, flush=True)
         except OSError:                            # the terminal was closed; the work goes on
             pass
+    stay_awake()
     code = Supervisor(store, config, say).run()
     store = Store(root)
     if code == 0 and any(s["check_from"] == "none" for s in store.state["steps"]):

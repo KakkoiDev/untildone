@@ -78,6 +78,8 @@ produced something, the best version is kept, reported as not passing, and the w
 harness keeps going. With `--strict` it never moves on before the check passes, which can take for ever. Without checks the model proposes its own; one
 that already passes, never ends or cannot run is rejected, and the report marks the rest as "the model wrote this check".
 
+**On a Mac** it keeps the machine awake while it works (`caffeinate`; not yet tried on a real Mac). The lid of a laptop must stay open.
+
 **With llama-server, add `--cache-ram 0`.** Its prompt cache (8 GB by default) grew one 0.8B server to 9 GB of memory
 until the system killed it. Without that cache the same server stayed flat for 88 minutes.
 

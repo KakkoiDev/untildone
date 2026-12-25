@@ -19,6 +19,7 @@ sys.path[:0] = [str(HERE.parent), str(HERE)]
 from bad_model import BadModel  # noqa: E402
 from untildone import actions  # noqa: E402
 from untildone.llm import repetition  # noqa: E402
+from untildone.supervisor import stay_awake  # noqa: E402
 from untildone.task import Store, parse_markdown  # noqa: E402
 from untildone.worker import Conversation  # noqa: E402
 from untildone.workspace import Workspace  # noqa: E402
@@ -151,6 +152,21 @@ class Line(Case):
             proc.stdout.close()
         self.assertEqual(code, 0, out)
         self.assertIn("2/2 tasks finished", out)
+
+    def test_a_mac_is_kept_awake(self):
+        """With a stand-in for caffeinate: this has not run on a real Mac."""
+        from unittest import mock
+        fake = self.root / "caffeinate"
+        fake.write_text(f"#!/bin/sh\necho \"$@\" > {self.root}/called\n")
+        fake.chmod(0o755)
+        with mock.patch.dict(os.environ, {"PATH": f"{self.root}:{os.environ['PATH']}"}):
+            self.assertTrue(stay_awake("darwin"))
+            self.assertFalse(stay_awake("linux"))
+        for _ in range(50):
+            if (self.root / "called").exists() and (self.root / "called").read_text():
+                break
+            time.sleep(0.1)
+        self.assertEqual((self.root / "called").read_text().split(), ["-i", "-s", "-w", str(os.getpid())])
 
     def test_mistakes_show_at_once(self):
         self.assertEqual(self.queue("add", "nothere.md")[0], 3)
