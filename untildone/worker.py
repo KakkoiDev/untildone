@@ -1,0 +1,507 @@
+"""The agent loop. One process, disposable: everything it needs to continue is in the state file.
+
+Terms: a *step* has a check. An *attempt* is one fresh conversation working on a step. A *turn* is one model reply.
+"""
+import collections
+import hashlib
+import json
+import os
+import re
+import signal
+import time
+
+from . import actions
+from .llm import ContextOverflow, ServerDown
+from .workspace import clip
+
+SYSTEM = """You are a worker that completes a task by acting. Each reply is ONE JSON object: a short thought, then one tool.
+Tools:
+{tools}
+Rules:
+- Act now. Never describe what you will do later; do the next small thing.
+- The step is finished only when its CHECK command exits 0. It runs automatically after you change something.
+- When the check fails, read its output and fix the cause. Do not repeat an action that already failed.
+- Paths are relative to the workspace. Commands cannot ask questions and must end by themselves.
+Example: {{"thought":"The script is missing.","tool":"write_file","path":"hello.py","content":"print('hi')\\n"}}"""
+
+NUDGE = {
+    "first-token": "",
+    "stall": "",
+    "thinking": "You were thinking without acting, so the turn was stopped. Take one small action now.",
+    "turn-time": "Your reply took too long, so it was stopped. Take one smaller action now.",
+    "repetition": "Your reply repeated the same text over and over, so it was stopped. Do something different and shorter. "
+                  "To produce repetitive content, run a command that generates it.",
+    "length": "Your reply was too long and was cut off before it was usable. Take a smaller action: "
+              "write the file in parts with write_file and append_file.",
+}
+
+
+def digest(*parts):
+    return hashlib.sha256("\0".join(map(str, parts)).encode()).hexdigest()[:16]
+
+
+def steady(text):
+    """Times, durations, addresses and long numbers do not make an output new; counts do."""
+    return re.sub(r"\d{1,2}:\d{2}(:\d{2})?|\d+(\.\d+)?\s?(ms|s|seconds)\b|0x[0-9a-f]+|\d{6,}", "#", text)
+
+
+class Conversation:
+    """Messages that only grow (the server's prompt cache stays valid), then are rebuilt from facts in one step.
+
+    Rebuilding calls no model, so it costs milliseconds, cannot invent anything and cannot fail. The window is fixed,
+    so the server's memory use is too.
+    """
+
+    def __init__(self, system, brief, ctx, reply):
+        self.system, self.brief, self.ctx, self.reply = system, brief, ctx, reply
+        self.ratio = 3.0                # characters per token; corrected by what the server reports
+        self.ledger = []                # one line per action of this attempt
+        self.turns = []                 # (assistant text, result text)
+        self.head = None
+        self.compactions = 0
+
+    def messages(self):
+        if self.head is None:
+            self.head = self.brief(self.ledger[:len(self.ledger) - len(self.turns)], self.budget())
+        out = [{"role": "system", "content": self.system}, {"role": "user", "content": self.head}]
+        for said, result in self.turns:
+            out += [{"role": "assistant", "content": said}, {"role": "user", "content": result}]
+        return out
+
+    def budget(self):
+        """Characters the prompt may use."""
+        return int((self.ctx - self.reply - 256) * self.ratio)
+
+    def size(self):
+        return sum(len(m["content"]) + 16 for m in self.messages())
+
+    def add(self, said, result, line):
+        self.turns.append((said, result))
+        self.ledger.append(line)
+
+    def learn(self, usage):
+        tokens = usage.get("prompt_tokens") or 0
+        if tokens > 200:
+            self.ratio = min(4.5, max(1.2, 0.5 * self.ratio + 0.5 * self.size() / tokens))
+
+    def compact(self, force=False):
+        """Keep the newest turns that fit in 30% of the window; everything older becomes facts in the brief."""
+        if not force and self.size() <= self.budget():
+            return None
+        started, before = time.perf_counter(), self.size()
+        room, keep = int(self.budget() * (0.12 if force else 0.3)), []
+        for said, result in reversed(self.turns):
+            cost = len(said) + len(result)
+            if keep and cost > room:
+                break
+            keep.insert(0, (clip(said, 1200) if cost > room else said, clip(result, max(400, room))))
+            room -= cost
+        self.turns, self.head = keep, None
+        self.compactions += 1
+        return {"before": before, "after": self.size(), "kept_turns": len(keep), "ms": round((time.perf_counter() - started) * 1000, 2)}
+
+
+class Worker:
+    def __init__(self, store, space, client, cfg):
+        self.store, self.space, self.client, self.cfg = store, space, client, cfg
+        self.state = store.state
+        self.failures = 0               # server failures in a row
+        self.recheck_cost = 0.0
+
+    # ---- checks: the only way anything becomes done -----------------------------------------------------------------
+    def check(self, step):
+        restored = self.space.restore_protected()
+        if restored:
+            self.store.log("protected_restored", files=restored)
+        started = time.monotonic()
+        code, output = self.space.run(step["check"], timeout=self.cfg["check_timeout"])
+        self.recheck_cost = time.monotonic() - started
+        if code and not output and self.recheck_cost < 5:
+            # `grep -q` and `test` fail without a word; the shell's trace shows which part failed and with what values
+            _, trace = self.space.run("set -x; " + step["check"], timeout=self.cfg["check_timeout"])
+            output = "the check printed nothing; the last command below is the one that failed:\n" + "\n".join(trace.splitlines()[-8:])
+        step["last_check"] = f"exit {code}\n{clip(output, 1800)}"
+        if restored:
+            step["last_check"] += f"\n(note: {', '.join(restored)} belongs to the check; your change to it was undone)"
+        return code == 0
+
+    def finish(self, step, how):
+        step["status"] = "done"
+        self.store.log("step_done", step=step["id"], how=how, attempts=step["attempts"], turns=step["turns"])
+        self.store.save()
+
+    # ---- the model ------------------------------------------------------------------------------------------------
+    def ask(self, messages, schema, temperature, seed):
+        """One reply. Waits out a dead server (the supervisor restarts it) instead of failing the task."""
+        while True:
+            try:
+                reply = self.client.chat(messages, schema if self.cfg["constrain"] else None, self.cfg["reply_tokens"], temperature, seed)
+            except ServerDown as error:
+                self.failures += 1
+                self.store.log("server_error", n=self.failures, error=str(error)[:300])
+                wait = min(30, 2 ** min(self.failures, 5))
+                # `sick` asks the supervisor to restart the server: alive but failing every request counts as dead
+                until = time.monotonic() + wait
+                while time.monotonic() < until:
+                    self.client.beat(wait + 10, "sick" if self.failures >= 3 else "wait")
+                    time.sleep(0.5)
+                continue
+            if reply.cut == "first-token":
+                self.failures += 1
+                self.client.first_token_s = min(1800, self.client.first_token_s * 2)      # a slow machine, or a hang
+                self.store.log("no_first_token", n=self.failures, next_wait_s=self.client.first_token_s)
+                if self.failures >= 3:
+                    self.client.beat(60, "sick")
+                    time.sleep(1)
+                continue
+            self.failures = 0
+            return reply
+
+    # ---- the brief: everything a fresh conversation needs, bounded ---------------------------------------------------
+    def brief(self, step):
+        def build(ledger, budget):
+            steps = self.state["steps"]
+            part = lambda share: int(budget * share)
+            out = ["TASK\n" + clip(self.state["goal"], part(0.18), 0.3)]
+            if len(steps) > 1:
+                rows = [f"{'[x]' if s['status'] == 'done' else '[>]' if s is step else '[ ]'} {s['id']}. {s['text'].splitlines()[0][:110]}"
+                        for s in steps]
+                at = steps.index(step)
+                out.append("ALL STEPS\n" + "\n".join(rows[max(0, at - 6):at + 8]))
+            out.append(f"YOUR STEP NOW ({step['id']})\n{clip(step['text'], part(0.12), 0.3)}\n"
+                       f"CHECK: {step['check'] or 'none; use done when finished'}")
+            if step["last_check"]:
+                out.append("CHECK OUTPUT NOW\n" + clip(step["last_check"], part(0.12)))
+            if self.state["notes"]:
+                out.append("NOTES\n" + clip("\n".join("- " + n for n in self.state["notes"][-15:]), part(0.08)))
+            out.append("FILES\n" + clip(self.space.listing(30), part(0.07), 0.2))
+            sources = self.sources(step, part(0.26))
+            if sources:
+                out.append("CURRENT CONTENT OF THE FILES\n" + "\n".join(sources))
+            if step["tried"]:
+                out.append("EARLIER ATTEMPTS THAT DID NOT WORK\n" + clip("\n".join("- " + t for t in step["tried"][-4:]), part(0.08)))
+            if ledger:
+                out.append("DONE SO FAR IN THIS ATTEMPT\n" + clip("\n".join(ledger[-20:]), part(0.09)))
+            if step["attempts"] >= 2 and not ledger:
+                out.append("The earlier attempts failed, so take a different and simpler approach this time.")
+            out.append("Reply with your next action.")
+            return "\n\n".join(out)
+        return build
+
+    def sources(self, step, room):
+        """File contents for the brief: changed ones first, then those the step or its check names, then the small ones.
+
+        A tiny model often edits a file it has not read. Showing the files costs less than hoping it looks.
+        """
+        words = set(re.findall(r"[\w./-]+", step["text"] + " " + step["check"]))
+        rows = []
+        for path in self.space.files(300):
+            rel = str(path.relative_to(self.space.root))
+            size = path.stat().st_size if path.exists() else 0
+            if not 0 < size <= room or rel in self.state["protect"]:
+                continue
+            touched = step.get("touched", [])
+            rank = (0, -touched.index(rel)) if rel in touched else (1, 0) if rel in words or path.name in words else (2, size)
+            rows.append((rank, rel, path))
+        out = []
+        for rank, rel, path in sorted(rows, key=lambda row: row[:2]):
+            try:
+                body = path.read_text("utf-8")
+            except (OSError, UnicodeError):
+                continue                      # not text
+            if len(body) + len(rel) + 40 > room:
+                continue
+            room -= len(body) + len(rel) + 40
+            out.append(f"--- {rel}{' (part of the check: cannot be changed)' if rel in self.space.protected else ''}\n{body}")
+        return out
+
+    # ---- one attempt ------------------------------------------------------------------------------------------------
+    def attempt(self, step):
+        """Work on a step in a fresh conversation. Returns 'done' or the reason to start over."""
+        cfg, step["attempts"] = self.cfg, step["attempts"] + 1
+        step["status"] = "active"
+        self.store.save()
+        self.store.log("attempt", step=step["id"], n=step["attempts"])
+        tools = "\n".join(f"- {name}({', '.join(args.split())}): {what}" for name, (args, what) in actions.TOOLS.items()
+                          if name != "done" or not step["check"])
+        talk = Conversation(SYSTEM.format(tools=tools), self.brief(step), cfg["ctx"], cfg["reply_tokens"])
+        heat = min(1.0, cfg["temperature"] + 0.2 * ((step["attempts"] - 1) % 5))
+        seen_states, seen_checks = {self.space.fingerprint()}, {digest(steady(step["last_check"]))}
+        results, idle, strikes, bad, looks, denied = {}, 0, 0, 0, 0, set()
+        progress, acted, edits_off = False, False, 0
+        state_now = next(iter(seen_states))
+
+        for turn in range(1, cfg["attempt_turns"] + 1):
+            if time.time() > cfg["deadline"]:
+                return "out of time"
+            packed = talk.compact()
+            if packed:
+                self.store.log("compact", step=step["id"], **packed)
+            edits_off = max(0, edits_off - 1)
+            allowed = self.offered(step, denied | ({"edit_file"} if edits_off else set()), idle, progress, acted)
+            try:
+                reply = self.ask(talk.messages(), actions.schema(allowed), min(1.2, heat + 0.25 * bad),
+                                 int(digest(step["id"], step["attempts"], turn, bad), 16) % 2**31)
+            except ContextOverflow as error:
+                talk.ratio = max(1.2, talk.ratio * 0.7)       # the estimate was too kind for this text
+                self.store.log("overflow", error=str(error)[:200], **(talk.compact(force=True) or {}))
+                bad += 1
+                if bad >= 6:
+                    return "the prompt did not fit"
+                continue
+            talk.learn(reply.usage)
+            self.state["turns"] += 1
+            step["turns"] += 1
+            why = reply.cut or ("length" if reply.finish == "length" else "")
+            action, problem = actions.parse(reply.text, bool(why))
+            if why == "repetition":                            # salvaged text would be the loop itself
+                action, problem = None, "repetition"
+            if action and action["tool"] not in allowed:       # only possible when the server ignores the schema
+                action, problem = None, f"{action['tool']} is not available this turn; use {', '.join(allowed)}"
+            row = dict(step=step["id"], attempt=step["attempts"], turn=turn, s=round(reply.seconds, 1), first_s=round(reply.first_token_s, 1),
+                       tokens=reply.usage.get("completion_tokens"), prompt=reply.usage.get("prompt_tokens"), cut=why)
+            if not action:
+                bad += 1
+                self.store.log("no_action", problem=problem, text=reply.text[-300:], thinking=len(reply.thinking), **row)
+                if bad >= 4:
+                    return f"no usable action {bad} times in a row ({problem})"
+                message = NUDGE.get(why) or f"Nothing ran: {problem}. Reply with one JSON object for one tool."
+                if why != "stall":
+                    # keep a stub, never the bad text: a small model copies what it sees itself say
+                    talk.add('{"thought":"(stopped)"}', message, f"turn {turn}: no action ({problem})")
+                continue
+            bad, denied = 0, set()
+
+            tool, brief_call = action["tool"], self.describe(action)
+            key = digest(tool, *[action.get(a, "") for a in actions.TOOLS[tool][0].split()])
+            if tool == "done":
+                ok, result = True, "The check decides."
+            elif tool == "note":
+                fact = " ".join(action["text"].split())[:200]
+                ok, new = True, fact and fact not in self.state["notes"]
+                if new:
+                    self.state["notes"] = (self.state["notes"] + [fact])[-30:]
+                result = "Noted. Now act." if new else "Already noted. Now act."
+            elif results.get(key, ("",))[0] == state_now:
+                # Same call, same files: it would give the same answer. Refuse, show the answer, take the tool away.
+                strikes += 1
+                ok, result = False, ("REFUSED: you already did exactly this and nothing changed since. Its result was:\n"
+                                     + clip(results[key][1], 700) + "\nDo something different now.")
+                denied = {tool} if tool != "run" or strikes >= 2 else set()
+                self.store.log("repeat_refused", step=step["id"], call=brief_call, strikes=strikes)
+            else:
+                rel = None
+                if tool in actions.WRITES:
+                    rel = self.remember_original(step, action["path"])
+                ok, result = self.space.act(action)
+                results[key] = (state_now, result)
+                if tool == "edit_file" and not ok:
+                    edits_off = 2
+                if rel and ok:
+                    step["touched"] = ([t for t in step.get("touched", []) if t != rel] + [rel])[-6:]
+
+            state_before, state_now = state_now, self.space.fingerprint()
+            changed = state_now != state_before
+            if changed and results.get(key):
+                results[key] = (state_now, results[key][1]) if tool in actions.WRITES else results[key]
+            looks = 0 if changed or tool in ("done", "note") else looks + 1
+
+            passed = None
+            if step["check"] and (changed or tool == "done" or (tool == "run" and ok)):
+                passed = self.check(step)
+                state_now = self.space.fingerprint()
+            self.store.log("turn", tool=tool, call=brief_call, ok=ok, changed=changed, check=passed, partial=bool(action.get("partial")), **row)
+            if passed:
+                return "done"
+            if tool == "done" and not step["check"]:
+                return "done"
+
+            fresh_check = passed is False and digest(steady(step["last_check"])) not in seen_checks
+            progress = state_now not in seen_states or fresh_check
+            seen_states.add(state_now)
+            if passed is False:
+                seen_checks.add(digest(steady(step["last_check"])))
+            idle = 0 if progress else idle + 1
+            acted = acted or changed or tool == "run"
+
+            message = f"RESULT: {clip(result, int(talk.budget() * 0.2))}"
+            if passed is False:
+                message += f"\n\nCHECK STILL FAILS ({step['check']}):\n{clip(step['last_check'], int(talk.budget() * 0.1))}"
+            if looks >= 4:
+                denied |= {"read_file"}
+                message += "\n\nYou have looked enough. Change something now: write or edit a file, or run a command that does the work."
+            talk.add(json.dumps({k: v for k, v in action.items() if k != "partial"}, ensure_ascii=False), message,
+                     f"turn {turn}: {brief_call} -> {'ok' if ok else 'failed'}: {' '.join(result.split())[:90]}")
+            self.store.save()
+            if strikes >= 4:
+                return "it kept repeating the same actions"
+            if idle >= cfg["stall_turns"]:
+                return f"{idle} turns without any new result"
+        return f"{cfg['attempt_turns']} turns were not enough"
+
+    @staticmethod
+    def offered(step, denied, idle, progress, acted):
+        """The tools this turn. What is left out cannot be sampled, so hesitation has nowhere to go.
+
+        `done` and `note` are where a small model hides instead of acting. With a check, `done` has no use at all (the
+        harness checks after every change); without one it needs some action first. `note` follows progress only.
+        """
+        out = [t for t in actions.TOOLS if t not in denied]
+        if step["check"] or not acted:
+            out.remove("done") if "done" in out else None
+        if not progress:
+            out.remove("note") if "note" in out else None
+        if idle >= 3:                 # looking around has stopped paying: only tools that do something
+            out = [t for t in out if t in actions.WRITES or t in ("run", "done")]
+        return out
+
+    @staticmethod
+    def describe(action):
+        main = action.get("command") or action.get("path") or action.get("text") or ""
+        return f"{action['tool']} {' '.join(main.split())[:100]}".strip()
+
+    def remember_original(self, step, name):
+        """Keep a file's content from before this step touched it, so a hopeless mess can be undone."""
+        try:
+            path = self.space.resolve(name)
+        except ValueError:
+            return None
+        rel = str(path.relative_to(self.space.root))
+        originals = step.setdefault("originals", {})
+        if rel not in originals:
+            try:
+                originals[rel] = path.read_text("utf-8") if path.exists() else None
+            except (OSError, UnicodeError):
+                return rel
+        return rel
+
+    def start_clean(self, step):
+        """Every second retry begins from the files as they were: broken leftovers can trap a small model."""
+        saved = self.store.dir / "set-aside" / f"step{step['id']}-attempt{step['attempts']}"
+        for rel, body in step.get("originals", {}).items():
+            path = self.space.root / rel
+            if path.is_file():
+                (saved / rel).parent.mkdir(parents=True, exist_ok=True)
+                (saved / rel).write_bytes(path.read_bytes())
+            if body is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(body, "utf-8")
+        step["touched"] = []
+        self.store.log("start_clean", step=step["id"], files=list(step.get("originals", {})), kept_in=str(saved))
+
+    # ---- planning: only when the assignment has no steps or no checks ----------------------------------------------------
+    def structured(self, prompt, schema, tries=5):
+        for n in range(tries):
+            messages = [{"role": "system", "content": "You plan work precisely. Reply with JSON only."}, {"role": "user", "content": prompt}]
+            try:
+                reply = self.ask(messages, schema, min(1.0, 0.2 + 0.2 * n), n + 1)
+            except ContextOverflow:
+                prompt = clip(prompt, len(prompt) // 2, 0.3)
+                continue
+            value = actions._first_object(reply.text)
+            if value:
+                yield value
+
+    def plan(self):
+        """A goal without steps becomes 1-6 steps. If the model cannot plan, the goal itself is the one step."""
+        text = {"type": "string", "minLength": 5, "maxLength": 300}
+        shape = {"type": "object", "properties": {"steps": {"type": "array", "items": text, "minItems": 1, "maxItems": 6}},
+                 "required": ["steps"], "additionalProperties": False}
+        prompt = (f"TASK\n{clip(self.state['goal'], 6000, 0.3)}\n\nFILES\n{self.space.listing(40)}\n\n"
+                  "Split the task into the fewest steps that each produce a visible result (a file or a change). "
+                  "Use one step if the task is small. No steps for planning, reviewing or testing.")
+        steps = []
+        for value in self.structured(prompt, shape, 3):
+            steps = list(dict.fromkeys(s.strip() for s in value.get("steps", []) if isinstance(s, str) and s.strip()))
+            if steps:
+                break
+        for n, text in enumerate(steps or [self.state["goal"]], 1):
+            self.store.add_step(n, text, "", "")
+        self.store.log("plan", steps=steps, fallback=not steps)
+        self.store.save()
+
+    def make_check(self, step):
+        """A check the model proposes counts only if it runs and fails now: one that already passes proves nothing."""
+        shape = {"type": "object", "properties": {"file": {"type": "string", "maxLength": 120}, "check": {"type": "string", "minLength": 3, "maxLength": 300}},
+                 "required": ["file", "check"], "additionalProperties": False}
+        prompt = (f"TASK\n{clip(self.state['goal'], 3000, 0.3)}\n\nSTEP\n{step['text']}\n\nFILES NOW\n{self.space.listing(40)}\n\n"
+                  "Write one shell command that exits 0 only when this step is done, and fails now. Name the main file the step "
+                  "produces or changes. The command must only look at or run the result, never create it. Examples: "
+                  "`grep -q 'def add' calc.py`, `python3 hello.py | grep -qi hello`, `test -s notes.md`.")
+        rejected = step.get("rejected_checks", [])
+        for value in self.structured(prompt + "".join(f"\nNot this one: {c}" for c in rejected[-4:]), shape, 5):
+            command = str(value.get("check", "")).strip().strip("`")
+            before = self.space.fingerprint()
+            code, output = self.space.run(command, timeout=30)
+            broken = re.search(r"syntax error|command not found|unexpected EOF|invalid option|usage:", output, re.I)
+            reason = ("it passes before any work" if code == 0 else "it never ends" if code == 124 else
+                      "it cannot run" if code in (126, 127) or broken else
+                      "it changes files" if self.space.fingerprint() != before else "")
+            self.store.log("check_proposed", step=step["id"], check=command, rejected=reason)
+            if not reason:
+                step["check"], step["check_from"] = command, "model"
+                break
+            rejected.append(command)
+        else:
+            step["check_from"] = "none"
+        step["rejected_checks"] = rejected
+        self.store.save()
+
+    # ---- the whole task ----------------------------------------------------------------------------------------------
+    def run(self):
+        """Until every check passes together, or the time is up. Returns the final status."""
+        cfg, state = self.cfg, self.state
+        self.space.protect([s["check"] for s in state["steps"] if s["check_from"] == "user"], state["protect"])
+        if not state["steps"]:
+            self.plan()
+        while True:
+            open_steps = [s for s in state["steps"] if s["status"] != "done"]
+            if not open_steps:
+                broken = [s for s in state["steps"] if s["check"] and not self.check(s)]
+                if not broken:
+                    return self.close("done")
+                for step in broken:               # a later step undid an earlier one
+                    step["status"] = "todo"
+                    step["regressed"] = step.get("regressed", 0) + 1
+                    self.store.log("regressed", step=step["id"])
+                if max(s.get("regressed", 0) for s in broken) >= 5:
+                    # finished five times and broken again by the others each time: no amount of work satisfies both
+                    state["why"] = ("checks contradict each other: finishing the other steps keeps breaking step "
+                                    + ", ".join(str(s["id"]) for s in broken))
+                    return self.close("incomplete")
+                self.store.save()
+                continue
+            if time.time() > cfg["deadline"] or (cfg["max_attempts"] and all(s["attempts"] >= cfg["max_attempts"] for s in open_steps)):
+                return self.close("incomplete")
+            # In order, but a step that has used up its round waits while the others get theirs.
+            step = min(open_steps, key=lambda s: (s["attempts"] // cfg["round"], s["id"]))
+            if not step["check"] and step["check_from"] != "none":
+                self.make_check(step)
+            if step["check"] and self.check(step):
+                self.finish(step, "already passing" if not step["turns"] else "check")
+                continue
+            if step["attempts"] and step["attempts"] % 2 == 0 and step.get("cleaned") != step["attempts"]:
+                step["cleaned"] = step["attempts"]
+                self.start_clean(step)
+                self.check(step) if step["check"] else None
+            outcome = self.attempt(step)
+            if outcome == "done":
+                self.finish(step, "check" if step["check"] else "model's word")
+                continue
+            last = " | ".join(line for line in step["last_check"].splitlines()[-3:] if line.strip())
+            step["tried"] = (step["tried"] + [f"attempt {step['attempts']}: ended because {outcome}; the check said: {last[:220]}"])[-6:]
+            step["status"] = "todo"
+            self.store.log("attempt_over", step=step["id"], n=step["attempts"], why=outcome)
+            if step["check_from"] == "model" and step["attempts"] % cfg["round"] == 0:
+                step.setdefault("rejected_checks", []).append(step["check"])      # its own check may be the impossible part
+                step["check"], step["check_from"], step["last_check"] = "", "", ""
+            self.store.save()
+
+    def close(self, status):
+        self.state["status"] = status
+        self.state["ended"] = time.time()
+        self.store.log("end", status=status)
+        self.store.save()
+        return status

@@ -1,0 +1,83 @@
+"""An OpenAI-compatible server that misbehaves on purpose. `script(n, body)` decides what request n gets:
+
+a dict (an action), a string (raw text), or a tuple: ("http", 500), ("drop",), ("hang",), ("stall", text),
+("think", chars), ("forever", text), ("cut", text).
+"""
+import json
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+class BadModel:
+    def __init__(self, script, n_ctx=8192, port=0):
+        self.script, self.requests, self.lock, outer = script, [], threading.Lock(), self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def json(self, value, status=200):
+                body = json.dumps(value).encode()
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                if self.path == "/props":
+                    return self.json({"default_generation_settings": {"n_ctx": n_ctx}})
+                self.json({"data": [{"id": "bad"}]})
+
+            def send(self, **delta):
+                finish = delta.pop("finish", None)
+                self.wfile.write(b"data: " + json.dumps({"choices": [{"delta": delta, "finish_reason": finish}]}).encode() + b"\n\n")
+                self.wfile.flush()
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                with outer.lock:
+                    n = len(outer.requests)
+                    outer.requests.append(body)
+                size = sum(len(m["content"]) for m in body["messages"]) // 4
+                if size > n_ctx:
+                    return self.json({"error": {"message": f"request ({size} tokens) exceeds the available context size"}}, 400)
+                what = outer.script(n, body)
+                if isinstance(what, dict):
+                    what = json.dumps(what)
+                kind = what[0] if isinstance(what, tuple) else "text"
+                try:
+                    if kind == "http":
+                        return self.json({"error": "Compute error"}, what[1])
+                    if kind == "drop":
+                        return self.connection.close()
+                    if kind == "hang":
+                        return time.sleep(3600)
+                    self.send_response(200)
+                    self.end_headers()
+                    if kind == "stall":
+                        self.send(content=what[1])
+                        return time.sleep(3600)
+                    if kind == "think":
+                        for _ in range(what[1] // 50):
+                            self.send(reasoning_content=f"Hmm, wait, maybe option {time.monotonic_ns() % 9973} is better? Let me see. "[:50])
+                        return self.send(finish="stop")
+                    if kind == "forever":
+                        while True:
+                            self.send(content=what[1])
+                    text = what[1] if kind == "cut" else what
+                    for at in range(0, len(text), 40):
+                        self.send(content=text[at:at + 40])
+                    self.send(finish="length" if kind == "cut" else "stop")
+                    self.wfile.write(b"data: [DONE]\n\n")
+                except (BrokenPipeError, ConnectionResetError, OSError):
+                    pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/v1"
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()

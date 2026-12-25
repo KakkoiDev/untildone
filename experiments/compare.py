@@ -1,0 +1,100 @@
+"""Same model, same tasks, three ways to run them. Every result is graded by running the task's checks at the end.
+
+  pi         stock pi, one run: it ends when the model stops calling tools
+  pi-loop    stock pi, started again with the failing checks until they pass or the time is up (a plain retry loop)
+  untildone  this harness
+
+python3 experiments/compare.py --url http://127.0.0.1:8101/v1 --out runs/x --arms pi,pi-loop,untildone --reps 2
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE.parent), str(HERE)]
+from tasks import TASKS  # noqa: E402
+from untildone.llm import Client  # noqa: E402
+from untildone.task import parse_markdown  # noqa: E402
+
+
+def grade(folder, steps):
+    results = []
+    for step in steps:
+        try:
+            results.append(subprocess.run(["bash", "-c", step["check"]], cwd=folder, capture_output=True, timeout=30, stdin=subprocess.DEVNULL).returncode == 0)
+        except subprocess.TimeoutExpired:
+            results.append(False)
+    return results
+
+
+def run_pi(folder, text, args, home, left, session):
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "models.json").write_text(json.dumps({"providers": {"local": {"api": "openai-completions", "apiKey": "x", "baseUrl": args.url,
+        "models": [{"id": "m", "reasoning": False, "contextWindow": args.ctx, "maxTokens": 2048}]}}}))
+    log = open(folder.parent / (folder.name + ".pi.jsonl"), "ab")
+    try:
+        return subprocess.run([args.pi, "--agent-dir", str(home), "--offline", "--no-session", "--no-context-files", "--no-skills", "--no-mcp",
+                               "--model", "local/m", "--thinking", "off", "--mode", "json", "-p", text], cwd=folder, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                              timeout=max(1, left)).returncode
+    except subprocess.TimeoutExpired:
+        return "timeout"
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--url", required=True)
+    p.add_argument("--out", required=True)
+    p.add_argument("--arms", default="pi,pi-loop,untildone")
+    p.add_argument("--tasks", default=",".join(TASKS))
+    p.add_argument("--reps", type=int, default=1)
+    p.add_argument("--seconds", type=float, default=300)
+    p.add_argument("--ctx", type=int, default=8192)
+    p.add_argument("--pi", default="pi")
+    p.add_argument("--extra", default="", help="more untildone options")
+    args = p.parse_args()
+    out = Path(args.out).resolve()
+    for rep in range(args.reps):
+        for name in args.tasks.split(","):
+            files, text = TASKS[name]
+            _, steps = parse_markdown(text)
+            for arm in args.arms.split(","):
+                folder = out / f"{name}-{arm}-{rep}"
+                if folder.exists():
+                    continue
+                if not Client(args.url, "").healthy():     # a dead server would count against whoever comes next
+                    raise SystemExit("the model server is down; results so far are kept, run again to go on")
+                folder.mkdir(parents=True)
+                for rel, body in {**files, "TASK.md": text}.items():
+                    (folder / rel).parent.mkdir(parents=True, exist_ok=True)
+                    (folder / rel).write_text(body)
+                started, runs, code = time.time(), 0, None
+                if arm == "untildone":
+                    code = subprocess.run([sys.executable, "-m", "untildone", "run", str(folder / "TASK.md"), "--dir", str(folder), "--url", args.url,
+                                           "--ctx", str(args.ctx), "--hours", str(args.seconds / 3600), "--quiet", *args.extra.split()], cwd=HERE.parent).returncode
+                    runs = 1
+                else:
+                    prompt = "Do all the steps in this task. Each step is finished only when its check command succeeds.\n\n" + text
+                    while time.time() - started < args.seconds:
+                        runs += 1
+                        code = run_pi(folder, prompt, args, out / "pi-home", args.seconds - (time.time() - started), None)
+                        passed = grade(folder, steps)
+                        if arm == "pi" or all(passed):
+                            break
+                        prompt = ("Continue this task. These steps are not finished yet:\n" +
+                                  "\n".join(f"- {s['text']} (check: {s['check']})" for s, ok in zip(steps, passed) if not ok) + "\n\nThe whole task:\n" + text)
+                for rel in files:                           # nobody gets credit for editing the test
+                    if rel.startswith("test_"):
+                        (folder / rel).write_text(files[rel])
+                passed = grade(folder, steps)
+                row = dict(task=name, arm=arm, rep=rep, done=all(passed), steps=f"{sum(passed)}/{len(passed)}", seconds=round(time.time() - started), runs=runs, exit=code)
+                with open(out / "results.jsonl", "a") as log:
+                    log.write(json.dumps(row) + "\n")
+                print(json.dumps(row), flush=True)
+
+
+if __name__ == "__main__":
+    main()

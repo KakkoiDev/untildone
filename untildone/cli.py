@@ -1,0 +1,160 @@
+import argparse
+import collections
+import os
+import shlex
+import sys
+import time
+from pathlib import Path
+
+from .llm import Client
+from .supervisor import Heart, Supervisor
+from .task import Store, parse_markdown
+from .worker import Worker
+from .workspace import Workspace
+
+HELP = """Keep a small local model working on a task until executable checks pass.
+
+  untildone run TASK.md                         a file with a goal and steps, each with `check: command`
+  untildone run "make x" --check "test -s x"    one goal, one check
+  untildone run "make x"                        the model plans the steps and proposes the checks (weaker)
+  untildone run                                 continue what this folder was doing
+  untildone status                              where it is
+
+Exit codes: 0 every check passed; 2 out of time, not finished; 3 the harness could not run;
+4 finished, but some step had no check, so only the model says so; 130 interrupted (run again to continue)."""
+
+
+def parser():
+    top = argparse.ArgumentParser(prog="untildone", description=HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = top.add_subparsers(dest="cmd", required=True)
+    run = sub.add_parser("run", help="start or continue")
+    run.add_argument("task", nargs="?", help="a markdown file, or the goal itself")
+    run.add_argument("--check", default="", help="command that exits 0 when the goal is reached")
+    run.add_argument("--dir", default=".", help="the workspace (default: here)")
+    run.add_argument("--url", default=os.environ.get("UNTILDONE_URL", "http://127.0.0.1:11434/v1"), help="OpenAI-compatible endpoint")
+    run.add_argument("--model", default=os.environ.get("UNTILDONE_MODEL", ""), help="default: the server's first model")
+    run.add_argument("--server-cmd", default="", help="start this model server, and restart it when it dies or gets sick")
+    run.add_argument("--hours", type=float, default=8, help="time limit (default 8)")
+    run.add_argument("--attempts", type=int, default=0, help="stop after this many attempts per open step (default: only the time limit)")
+    run.add_argument("--protect", action="append", default=[], help="file pattern the model may not change (repeatable)")
+    run.add_argument("--ctx", type=int, default=0, help="context window to use (default: the server's, at most 16384)")
+    run.add_argument("--shell-prefix", default="", help="run the model's commands through this, e.g. a sandbox")
+    run.add_argument("--turns", type=int, default=24, help="turns before a fresh conversation (default 24)")
+    run.add_argument("--stall-turns", type=int, default=7, help="turns without any new result before a fresh conversation (default 7)")
+    run.add_argument("--command-seconds", type=float, default=120, help="limit for one command")
+    run.add_argument("--check-seconds", type=float, default=300, help="limit for one check")
+    run.add_argument("--first-token-seconds", type=float, default=180, help="doubles each time it is hit")
+    run.add_argument("--idle-seconds", type=float, default=45, help="longest silence inside a reply")
+    run.add_argument("--turn-seconds", type=float, default=300, help="longest reply")
+    run.add_argument("--think", type=int, default=0, help="let the model think up to this many characters per turn (default: off)")
+    run.add_argument("--no-constrain", action="store_true", help="do not send the action schema (servers without support)")
+    run.add_argument("--quiet", action="store_true")
+    status = sub.add_parser("status", help="show progress")
+    status.add_argument("dir", nargs="?", default=".")
+    work = sub.add_parser("_work")
+    work.add_argument("dir")
+    return top
+
+
+def report(store):
+    state, rows = store.state, store.journal()
+    count = collections.Counter(r["event"] for r in rows)
+    cuts = collections.Counter(r["cut"] for r in rows if r.get("cut"))
+    out = [f"{state['status']}: {sum(s['status'] == 'done' for s in state['steps'])}/{len(state['steps'])} steps, {state['turns']} turns"]
+    for s in state["steps"]:
+        trust = {"user": "", "model": " (the model wrote this check)", "none": " (no check: only the model's word)", "": ""}[s["check_from"]]
+        out.append(f"  [{'x' if s['status'] == 'done' else ' '}] {s['id']}. {s['text'].splitlines()[0][:90]}  "
+                   f"attempts {s['attempts']}, turns {s['turns']}{trust}")
+        if s["status"] != "done" and s["last_check"]:
+            out.append("        last check: " + " ".join(s["last_check"].split())[:160])
+    saves = [f"{n} {name}" for name, n in (
+        ("fresh conversations", count["attempt_over"]), ("repeats refused", count["repeat_refused"]), ("replies that were no action", count["no_action"]),
+        ("replies cut (" + ", ".join(sorted(cuts)) + ")", sum(cuts.values())), ("compactions", count["compact"]),
+        ("server errors waited out", count["server_error"] + count["no_first_token"]), ("worker restarts", count["worker_restart"]),
+        ("server restarts", sum(r["event"] == "server_start" and r.get("again", False) for r in rows)),
+        ("check files restored", count["protected_restored"]), ("finished steps reopened", count["regressed"])) if n]
+    if state.get("why") and state["status"] == "incomplete":
+        out.append("  " + state["why"])
+    if saves:
+        out.append("  the harness stepped in: " + "; ".join(saves))
+    return "\n".join(out)
+
+
+def work(folder):
+    store = Store(folder)
+    cfg, heart = store.state["config"], Heart(store.dir / "heartbeat.json")
+    client = Client(cfg["url"], cfg["model"], cfg["api_key"], cfg["first_token_s"], cfg["idle_s"], cfg["turn_s"], cfg["think"], heart.beat)
+    heart.beat(cfg["first_token_s"] + 60, "start")
+    while not client.healthy():
+        heart.beat(30, "wait")
+        time.sleep(1)
+        if time.time() > cfg["deadline"]:
+            return 2
+    client.model = client.model or client.first_model() or ""
+    if not cfg["ctx"]:
+        heart.beat(cfg["first_token_s"] + 60, "start")
+        cfg["ctx"] = min(client.context_size() or 8192, 16384)
+    cfg["reply_tokens"] = min(2048, cfg["ctx"] // 4)
+    store.save()
+    space = Workspace(folder, shlex.split(cfg["shell_prefix"]), cfg["command_s"], heart.beat, heart.on_child)
+    return 0 if Worker(store, space, client, cfg).run() == "done" else 2
+
+
+def main(argv=None):
+    args = parser().parse_args(argv)
+    if args.cmd == "_work":
+        return work(args.dir)
+    root = Path(args.dir).resolve()
+    if args.cmd == "status":
+        if not (root / ".untildone/state.json").exists():
+            print("nothing has run here")
+            return 1
+        print(report(Store(root)))
+        return 0
+    if root == Path.home().resolve() or root == Path("/"):
+        print("refusing to work in your home folder or /: the model runs commands there. Use a project folder.")
+        return 3
+    root.mkdir(parents=True, exist_ok=True)
+    store = Store(root)
+    config = {"url": args.url, "model": args.model, "api_key": os.environ.get("UNTILDONE_API_KEY", ""), "server_cmd": args.server_cmd,
+              "deadline": time.time() + args.hours * 3600, "max_attempts": args.attempts, "ctx": args.ctx, "shell_prefix": args.shell_prefix,
+              "attempt_turns": args.turns, "stall_turns": args.stall_turns, "command_s": args.command_seconds, "check_timeout": args.check_seconds,
+              "first_token_s": args.first_token_seconds, "idle_s": args.idle_seconds, "turn_s": args.turn_seconds, "think": args.think,
+              "constrain": not args.no_constrain, "temperature": 0.2, "round": 3, "poll": 1.0, "grace": 20, "max_crashes": 8, "server_wait": 300}
+    if args.task:
+        source = Path(args.task)
+        is_file = source.is_file() if len(args.task) < 250 and "\n" not in args.task else False
+        goal, steps = parse_markdown(source.read_text()) if is_file else (args.task, [])
+        if args.check:
+            steps = steps or [{"text": goal, "check": ""}]
+            steps[-1]["check"] = steps[-1]["check"] or args.check
+        elif is_file and not steps and not goal:
+            print(f"{source} is empty")
+            return 3
+        protect = args.protect + ([str(source.resolve().relative_to(root))] if is_file and source.resolve().is_relative_to(root) else [])
+        old = store.state
+        same = old and old["goal"] == goal and (not steps or [(s["text"], s["check"]) for s in steps] ==
+                                                [(s["text"], s["check"] if s["check_from"] == "user" else "") for s in old["steps"]])
+        if not same:
+            if old:                                # a different assignment: keep the old record aside
+                aside = store.dir / f"previous-{int(time.time())}"
+                aside.mkdir()
+                for name in ("state.json", "journal.jsonl"):
+                    if (store.dir / name).exists():
+                        (store.dir / name).rename(aside / name)
+            store.create(goal, steps, protect, config)
+    elif not store.state:
+        print("nothing to continue here; give a task")
+        return 3
+    if store.state["config"].get("api_key"):
+        os.chmod(store.path, 0o600)
+    store.state["config"], store.state["status"] = config, "running"
+    store.save()
+    say = (lambda *_: None) if args.quiet else lambda text: print(text, flush=True)
+    code = Supervisor(store, config, say).run()
+    store = Store(root)
+    if code == 0 and any(s["check_from"] == "none" for s in store.state["steps"]):
+        code = 4
+    (store.dir / "report.txt").write_text(report(store) + "\n")
+    say(report(store))
+    return code

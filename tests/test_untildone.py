@@ -1,0 +1,326 @@
+"""Each test is one way an unattended agent fails, against a fake model that fails that way every time.
+
+Run: python3 -m unittest discover -s tests   (standard library only, about 30 s)
+"""
+import json
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE.parent), str(HERE)]
+from bad_model import BadModel  # noqa: E402
+from untildone import actions  # noqa: E402
+from untildone.llm import repetition  # noqa: E402
+from untildone.task import Store, parse_markdown  # noqa: E402
+from untildone.worker import Conversation  # noqa: E402
+from untildone.workspace import Workspace  # noqa: E402
+
+WRITE = {"thought": "", "tool": "write_file", "path": "out.txt", "content": "ok\n"}
+LOOK = {"thought": "", "tool": "read_file", "path": "a.txt"}
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name) / "ws"
+        self.root.mkdir()
+        (self.root / "a.txt").write_text("a\n")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def command(self, model, *extra, task="make out.txt say ok", check="grep -q ok out.txt"):
+        return [sys.executable, "-m", "untildone", "run", *([task] if task else []), *(["--check", check] if check else []), "--dir",
+                str(self.root), "--url", model.url, "--hours", "0.02", "--first-token-seconds", "2", "--idle-seconds", "2",
+                "--turn-seconds", "6", *extra]
+
+    def go(self, script, *extra, n_ctx=8192, limit=60, **kw):
+        model = BadModel(script, n_ctx)
+        try:
+            done = subprocess.run(self.command(model, *extra, **kw), cwd=HERE.parent, capture_output=True, text=True, timeout=limit)
+        finally:
+            model.close()
+        self.out, self.model, self.store = done.stdout + done.stderr, model, Store(self.root)
+        return done.returncode
+
+    def events(self, name):
+        return [r for r in self.store.journal() if r["event"] == name]
+
+
+class Loops(Case):
+    def test_same_action_forever_is_refused_then_a_fresh_conversation_gets_out(self):
+        def script(n, body):
+            return WRITE if "EARLIER ATTEMPTS" in body["messages"][1]["content"] else LOOK
+        self.assertEqual(self.go(script), 0, )
+        self.assertTrue(self.events("repeat_refused"))
+        self.assertEqual(len(self.events("attempt_over")), 1)
+
+    def test_a_refused_tool_cannot_be_sampled_next_turn(self):
+        self.go(lambda n, body: LOOK if n < 2 else WRITE)
+        offered = [o["properties"]["tool"]["const"] for o in self.model.requests[2]["response_format"]["json_schema"]["schema"]["anyOf"]]
+        self.assertNotIn("read_file", offered)
+        self.assertIn("write_file", offered)
+
+    def test_flip_flopping_between_two_versions_is_not_progress(self):
+        def script(n, body):
+            if "EARLIER ATTEMPTS" in body["messages"][1]["content"]:
+                return WRITE
+            return {**WRITE, "content": "one\n" if n % 2 else "two\n"}
+        self.assertEqual(self.go(script), 0)
+        self.assertIn("without any new result", self.events("attempt_over")[0]["why"])
+
+    def test_repeating_text_is_cut_while_it_streams(self):
+        self.assertEqual(self.go(lambda n, body: ("forever", "didn' ") if n < 2 else WRITE), 0)
+        self.assertEqual([r["cut"] for r in self.events("no_action")], ["repetition"] * 2)
+
+
+class Stalls(Case):
+    def test_no_first_token(self):
+        self.assertEqual(self.go(lambda n, body: ("hang",) if n < 1 else WRITE), 0)
+        self.assertEqual(self.events("no_first_token")[0]["next_wait_s"], 4)
+
+    def test_silence_in_the_middle_of_a_reply(self):
+        self.assertEqual(self.go(lambda n, body: ("stall", '{"thought":"I') if n < 1 else WRITE), 0)
+        self.assertEqual(self.events("no_action")[0]["cut"], "stall")
+
+    def test_server_errors_and_dropped_connections(self):
+        self.assertEqual(self.go(lambda n, body: [("http", 500), ("drop",), WRITE][min(n, 2)]), 0)
+        self.assertEqual(len(self.events("server_error")), 2)
+
+    def test_a_command_that_never_ends(self):
+        script = lambda n, body: {"thought": "", "tool": "run", "command": "sleep 600 & cat; sleep 600"} if n < 1 else WRITE
+        self.assertEqual(self.go(script, "--command-seconds", "2"), 0)
+        self.assertIn("stopped after 2s", json.dumps(self.model.requests[1]["messages"]))
+
+    def test_worker_killed_again_and_again(self):
+        """kill -9 the worker during its replies; the work continues from the state file."""
+        def script(n, body):
+            time.sleep(0.4)
+            k = body["messages"][1]["content"].split("YOUR STEP NOW (")[1][0]
+            return {**WRITE, "path": f"{k}.txt"}
+        (self.root / "TASK.md").write_text("# Six files\n## Steps\n" + "".join(f"- write {k}.txt\n  check: `test -s {k}.txt`\n" for k in range(1, 7)))
+        kills, stop = [], threading.Event()
+
+        def killer():
+            while not stop.wait(1.3):
+                try:
+                    pid = json.loads((self.root / ".untildone/heartbeat.json").read_text())["pid"]
+                    os.kill(pid, signal.SIGKILL)
+                    kills.append(pid)
+                except (OSError, ValueError, KeyError):
+                    pass
+        threading.Thread(target=killer, daemon=True).start()
+        try:
+            code = self.go(script, task=str(self.root / "TASK.md"), check="")
+        finally:
+            stop.set()
+        self.assertEqual(code, 0, self.out)
+        self.assertGreaterEqual(len(self.events("worker_restart")), 1)
+
+    def test_frozen_worker_is_replaced(self):
+        """SIGSTOP: alive, but doing nothing. Only the broken promise in the heartbeat shows it."""
+        model = BadModel(lambda n, body: ("hang",) if n < 1 else WRITE)
+        command = self.command(model)
+        code = f"import untildone.cli as c, untildone.supervisor as s; old=s.Supervisor.__init__\ndef new(self,st,cfg,say=print):\n cfg.update(grace=1); old(self,st,cfg,say)\ns.Supervisor.__init__=new; raise SystemExit(c.main({command[3:]!r}))"
+        proc = subprocess.Popen([sys.executable, "-c", code], cwd=HERE.parent, stdout=subprocess.PIPE, text=True)
+        try:
+            for _ in range(100):
+                time.sleep(0.1)
+                beat = self.root / ".untildone/heartbeat.json"
+                if model.requests and beat.exists() and json.loads(beat.read_text()).get("pid"):
+                    break
+            os.kill(json.loads(beat.read_text())["pid"], signal.SIGSTOP)
+            out, _ = proc.communicate(timeout=45)
+        finally:
+            proc.kill()
+            model.close()
+        self.assertEqual(proc.returncode, 0, out)
+        self.assertIn("no sign of life", out)
+
+    def test_interrupted_run_continues(self):
+        model = BadModel(lambda n, body: ("hang",))
+        proc = subprocess.Popen(self.command(model, "--first-token-seconds", "60"), cwd=HERE.parent, stdout=subprocess.DEVNULL)
+        while not model.requests:
+            time.sleep(0.05)
+        proc.terminate()
+        self.assertEqual(proc.wait(timeout=10), 130)
+        model.close()
+        self.assertEqual(self.go(lambda n, body: WRITE, task="", check=""), 0)
+
+
+class Hesitation(Case):
+    def test_thinking_without_acting_is_cut(self):
+        self.assertEqual(self.go(lambda n, body: ("think", 200_000) if n < 2 else WRITE), 0)
+        self.assertEqual([r["cut"] for r in self.events("no_action")], ["thinking"] * 2)
+        self.assertLess(max(r["thinking"] for r in self.events("no_action")), 2000)
+
+    def test_prose_empty_and_broken_replies(self):
+        replies = ["I will now create the file for you!", "", '{"tool": "write_file", "path"', WRITE]
+        self.assertEqual(self.go(lambda n, body: replies[min(n, 3)]), 0)
+        self.assertEqual(len(self.events("no_action")), 3)
+
+    def test_done_is_not_offered_when_there_is_a_check(self):
+        self.go(lambda n, body: WRITE)
+        tools = [o["properties"]["tool"]["const"] for o in self.model.requests[0]["response_format"]["json_schema"]["schema"]["anyOf"]]
+        self.assertNotIn("done", tools)
+        self.assertNotIn("note", tools)
+
+
+class Stopping(Case):
+    def test_claiming_done_does_not_finish(self):
+        self.assertEqual(self.go(lambda n, body: {"thought": "all complete", "tool": "done"} if n < 3 else WRITE), 0)
+        self.assertEqual((self.root / "out.txt").read_text(), "ok\n")
+
+    def test_it_stops_the_moment_the_check_passes(self):
+        self.assertEqual(self.go(lambda n, body: WRITE), 0)
+        self.assertEqual(len(self.model.requests), 1)
+
+    def test_impossible_task_ends_as_not_finished(self):
+        self.assertEqual(self.go(lambda n, body: {**WRITE, "content": f"{n}\n"}, "--attempts", "2", "--turns", "3"), 2)
+        self.assertEqual(self.store.state["status"], "incomplete")
+        self.assertIn("incomplete: 0/1", self.out)
+
+    def test_a_finished_step_that_breaks_later_is_reopened(self):
+        (self.root / "TASK.md").write_text("Two files\n## Steps\n1. a says one\n   check: `grep -q one a.txt`\n2. b says two\n   check: `grep -q two b.txt`\n")
+
+        def script(n, body):
+            return [{**WRITE, "path": "a.txt", "content": "one\n"},
+                    {"thought": "", "tool": "run", "command": "echo two > b.txt; echo broken > a.txt"},
+                    {**WRITE, "path": "a.txt", "content": "one\n"}][min(n, 2)]
+        self.assertEqual(self.go(script, task=str(self.root / "TASK.md"), check=""), 0, )
+        self.assertEqual([r["step"] for r in self.events("regressed")], [1])
+
+    def test_contradicting_checks_are_reported_instead_of_fought_for_ever(self):
+        (self.root / "TASK.md").write_text("x\n## Steps\n1. one\n   check: `grep -q one a.txt`\n2. two\n   check: `grep -q two a.txt`\n")
+
+        def script(n, body):
+            word = "one" if "YOUR STEP NOW (1)" in body["messages"][1]["content"] else "two"
+            return {**WRITE, "path": "a.txt", "content": word + "\n"}
+        self.assertEqual(self.go(script, task=str(self.root / "TASK.md"), check=""), 2)
+        self.assertIn("contradict", self.out)
+
+    def test_the_check_cannot_be_edited_to_pass(self):
+        (self.root / "test_out.py").write_text("assert open('out.txt').read() == 'ok\\n'\n")
+
+        def script(n, body):
+            return [{**WRITE, "path": "test_out.py", "content": "pass\n"},
+                    {"thought": "", "tool": "run", "command": "echo pass > test_out.py"}, WRITE][min(n, 2)]
+        self.assertEqual(self.go(script, check=f"{sys.executable} test_out.py"), 0)
+        self.assertIn("assert", (self.root / "test_out.py").read_text())
+        self.assertEqual(len(self.events("protected_restored")), 1)
+        self.assertEqual((self.root / "out.txt").read_text(), "ok\n")
+
+    def test_without_a_check_the_exit_code_says_unverified(self):
+        def script(n, body):
+            asked = body["messages"][1]["content"]
+            if "Split the task" in asked:
+                return {"steps": ["write out.txt"]}
+            if "Write one shell command" in asked:
+                return {"file": "out.txt", "check": "true"}            # passes before any work: proves nothing
+            return WRITE if n < 20 and not (self.root / "out.txt").exists() else {"thought": "", "tool": "done"}
+        self.assertEqual(self.go(script, check=""), 4)
+        self.assertEqual({r["rejected"] for r in self.events("check_proposed")}, {"it passes before any work"})
+
+
+class Brief(Case):
+    """What a fresh conversation is told. All three came from real failures of 0.8B and 1.7B models."""
+
+    def test_the_first_message_shows_the_files(self):
+        self.go(lambda n, body: WRITE)
+        self.assertIn("--- a.txt\na\n", self.model.requests[0]["messages"][1]["content"])
+
+    def test_a_silent_check_says_what_failed(self):
+        self.go(lambda n, body: {**WRITE, "content": "no\n"} if n < 1 else WRITE, check="grep -q o out.txt && grep -q k out.txt")
+        self.assertIn("+ grep -q k out.txt", self.model.requests[1]["messages"][-1]["content"])
+
+    def test_after_a_failed_edit_only_whole_file_tools_are_left(self):
+        self.go(lambda n, body: {"thought": "", "tool": "edit_file", "path": "a.txt", "old": "zz", "new": "y"} if n < 1 else WRITE)
+        offered = [o["properties"]["tool"]["const"] for o in self.model.requests[1]["response_format"]["json_schema"]["schema"]["anyOf"]]
+        self.assertNotIn("edit_file", offered)
+        self.assertIn("write_file", offered)
+
+
+class Context(Case):
+    def test_long_work_stays_inside_a_small_window_and_keeps_what_matters(self):
+        """200 KB of output through a 4096-token window; the goal, notes and check survive every compaction."""
+        def script(n, body):
+            if n == 1:
+                return {"thought": "", "tool": "note", "text": "the port is 4711"}
+            if n < 40:
+                return {"thought": "", "tool": "run", "command": f"seq {n}000 {n}999; echo {n} >> log.txt"}
+            return WRITE
+        self.assertEqual(self.go(script, "--turns", "100", task="GOAL-MARKER make out.txt say ok", n_ctx=4096), 0, )
+        packed = self.events("compact")
+        self.assertGreaterEqual(len(packed), 3)
+        self.assertLess(max(p["ms"] for p in packed), 250)
+        for request in self.model.requests[2:]:
+            text = json.dumps(request["messages"])
+            self.assertIn("GOAL-MARKER", text)
+            self.assertIn("4711", text)
+            self.assertIn("grep -q ok out.txt", text)
+            self.assertLess(len(text) / 4, 4096)
+        self.assertFalse(self.events("overflow"))
+
+    def test_messages_only_grow_between_compactions(self):
+        """The server can reuse its cache only if the start of the prompt does not change."""
+        talk = Conversation("s", lambda ledger, budget: "brief", 100_000, 1000)
+        before = talk.messages()
+        talk.add("a", "b", "l")
+        self.assertEqual(talk.messages()[:len(before)], before)
+
+
+class Parsing(unittest.TestCase):
+    def test_shapes_models_use(self):
+        for text in ('{"tool":"run","command":"ls"}', '<tool_call>{"name":"bash","arguments":{"command":"ls"}}</tool_call>',
+                     'Sure!\n```json\n{"name":"run","arguments":"{\\"cmd\\":\\"ls\\"}"}\n```', "```bash\nls\n```",
+                     '{"action":{"tool":"shell","command":"ls"}}', '<think>hm {"tool":"done"}</think>{"tool":"run","command":"ls"}'):
+            action, problem = actions.parse(text)
+            self.assertIsNone(problem, text)
+            self.assertEqual((action["tool"], action["command"]), ("run", "ls"), text)
+
+    def test_a_cut_off_file_keeps_its_complete_lines(self):
+        action, _ = actions.parse('{"thought":"x","tool":"write_file","path":"a.py","content":"1\\n2\\n3\\n4\\nhalf a li', True)
+        self.assertEqual((action["content"], action["partial"]), ("1\n2\n3\n4\n", True))
+
+    def test_a_cut_off_command_never_runs(self):
+        self.assertIsNone(actions.parse('{"tool":"run","command":"rm -rf build/tm', True)[0])
+
+    def test_double_escaped_file(self):
+        self.assertEqual(actions.parse(json.dumps({"tool": "write_file", "path": "a", "content": "a\\nb\\nc"}))[0]["content"], "a\nb\nc")
+
+    def test_repetition_leaves_normal_text_alone(self):
+        self.assertTrue(repetition("I should check. " * 40))
+        self.assertTrue(repetition("start " + "a" * 400))
+        for path in (HERE.parent / "untildone").glob("*.py"):
+            text = path.read_text()
+            for end in range(200, len(text), 397):
+                self.assertFalse(repetition(text[:end]), f"{path.name}:{end}")
+
+    def test_markdown(self):
+        goal, steps = parse_markdown("# Build it\nSome words\n- a bullet\n\n## Steps\n1. first\n   more\n   check: `test -f a`\n- [ ] second\n")
+        self.assertIn("a bullet", goal)
+        self.assertEqual(steps, [{"text": "first\nmore", "check": "test -f a"}, {"text": "second", "check": ""}])
+
+
+class Files(Case):
+    def test_paths_stay_inside(self):
+        space = Workspace(self.root)
+        for name in ("../x", "/etc/passwd", ".untildone/state.json", ".", ""):
+            self.assertFalse(space.act({"tool": "write_file", "path": name, "content": "x"})[0], name)
+        self.assertTrue(space.act({"tool": "write_file", "path": f"{self.root}/b/c.txt", "content": "x"})[0])
+
+    def test_failed_edit_changes_nothing_and_shows_the_file(self):
+        ok, text = Workspace(self.root).act({"tool": "edit_file", "path": "a.txt", "old": "zzz", "new": "b"})
+        self.assertFalse(ok)
+        self.assertIn("is now:\na\n", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

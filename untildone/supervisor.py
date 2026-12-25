@@ -1,0 +1,144 @@
+"""Keeps a worker (and optionally the model server) alive. Contains no agent logic, so there is little in it to fail.
+
+The worker promises when it will next give a sign of life. If it breaks the promise it is killed with everything it
+started, and a new one continues from the state file. Killing the supervisor is safe too: run the same command again.
+"""
+import fcntl
+import os
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+from .llm import Client
+from .task import read_json, write_json
+
+DONE, INCOMPLETE = 0, 2
+
+
+def kill_group(pid):
+    try:
+        os.killpg(pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError, TypeError):
+        pass
+
+
+class Heart:
+    """Worker side. beat(due, note): alive now, and will say so again within `due` seconds."""
+
+    def __init__(self, path):
+        self.path, self.child, self.last, self.note, self.parent = path, None, 0, "", os.getppid()
+
+    def beat(self, due, note=""):
+        if os.getppid() != self.parent:           # the supervisor is gone: leave the work to its successor
+            kill_group(self.child)
+            os._exit(9)
+        now = time.time()
+        if now - self.last > 0.5 or note != self.note:
+            self.last, self.note = now, note
+            write_json(self.path, {"due": now + due, "note": note, "child": self.child, "pid": os.getpid()})
+
+    def on_child(self, pid):
+        self.child, self.last = pid, 0
+        self.beat(20, "tool")
+
+
+class Supervisor:
+    def __init__(self, store, cfg, say=print):
+        self.store, self.cfg, self.say = store, cfg, say
+        self.beat_path = store.dir / "heartbeat.json"
+        self.server = self.worker = None
+        self.client = Client(cfg["url"], cfg["model"], cfg["api_key"])
+        self.restarts = 0
+
+    def server_up(self, restart=False):
+        """Start the model server when we own it. Without --server-cmd the worker just waits for it to come back."""
+        if not self.cfg["server_cmd"]:
+            return
+        if restart and self.server:
+            kill_group(self.server.pid)
+            self.server.wait()
+            self.server = None
+        if self.server and self.server.poll() is None:
+            return
+        if not self.server and not restart and self.client.healthy():
+            return                                # someone else's server is fine
+        self.store.log("server_start", again=restart or bool(self.server))
+        with open(self.store.dir / "server.log", "ab") as log:
+            self.server = subprocess.Popen(shlex.split(self.cfg["server_cmd"]), stdin=subprocess.DEVNULL, stdout=log,
+                                           stderr=log, start_new_session=True)
+        until = time.time() + self.cfg["server_wait"]
+        while time.time() < until and self.server.poll() is None and not self.client.healthy():
+            time.sleep(0.5)
+
+    def start_worker(self):
+        write_json(self.beat_path, {"due": time.time() + 60, "note": "start", "child": None})
+        with open(self.store.dir / "worker.log", "ab") as log:
+            self.worker = subprocess.Popen([sys.executable, "-m", "untildone", "_work", str(self.store.dir.parent)],
+                                           stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
+                                           env={**os.environ, "PYTHONPATH": os.pathsep.join(
+                                               [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.environ.get("PYTHONPATH", "")])})
+
+    def stop_worker(self):
+        beat = read_json(self.beat_path, {})
+        kill_group(self.worker.pid)
+        kill_group(beat.get("child"))
+        self.worker.wait()
+
+    def run(self):
+        lock = open(self.store.dir / "lock", "w")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            self.say("already running in this folder")
+            return 3
+        signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
+        awake = None
+        if shutil.which("caffeinate"):            # macOS would otherwise sleep in the middle of the night
+            awake = subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
+        crashes, turns_then, sick_at = 0, -1, 0
+        try:
+            self.server_up()
+            self.start_worker()
+            while True:
+                time.sleep(self.cfg["poll"])
+                code = self.worker.poll()
+                if code in (DONE, INCOMPLETE):
+                    return code
+                beat = read_json(self.beat_path, {})
+                if code is None:
+                    if self.server and self.server.poll() is not None:
+                        self.server_up()
+                    if beat.get("note") == "sick" and time.time() - sick_at > 60:
+                        sick_at = time.time()
+                        self.server_up(restart=True)
+                    if time.time() <= beat.get("due", 0) + self.cfg["grace"]:
+                        continue
+                why = f"exit {code}" if code is not None else f"no sign of life (last: {beat.get('note')})"
+                self.stop_worker()
+                self.restarts += 1
+                turns = (read_json(self.store.path, {}) or {}).get("turns", 0)
+                crashes = 1 if turns != turns_then else crashes + 1
+                turns_then = turns
+                self.store.log("worker_restart", why=why, n=self.restarts)
+                self.say(f"worker restarted: {why}")
+                if crashes > self.cfg["max_crashes"]:
+                    self.store.log("gave_up", why=f"{crashes} crashes without a single turn between them")
+                    self.say(f"giving up: the worker crashes before it can do anything; see {self.store.dir}/worker.log")
+                    return 3
+                time.sleep(min(30, 0.5 * 2 ** min(crashes, 6)))
+                self.server_up()
+                self.start_worker()
+        except KeyboardInterrupt:
+            self.store.log("interrupted")
+            self.say("stopped; run the same command again to continue")
+            return 130
+        finally:
+            if self.worker and self.worker.poll() is None:
+                self.stop_worker()
+            if self.server:
+                kill_group(self.server.pid)
+            if awake:
+                awake.terminate()
