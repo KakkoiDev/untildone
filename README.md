@@ -131,9 +131,9 @@ wrote `count=3` and passed a check that only looked for a 3. Try more than one i
 
 **When is a step finished?** When its check passes. If it still does not after 30 tries (`--effort`; a turn
 is a try, and so is another version of a file) and the model has
-produced something, the best version is kept, reported as not passing, and the work moves on. Without any result the
-harness keeps going. With `--strict` it never moves on before the check passes, which can take for ever. Without checks the model proposes its own; one
-that already passes, never ends or cannot run is rejected, and the report marks the rest as "the model wrote this check".
+produced something, the best version is kept, reported as not passing (`[~]`), and the work moves on. A step without any
+result gets 90 tries, is reported as given up (`[!]`), and the work moves on too. So every run ends by itself. With
+`--strict` it never moves on before the check passes, which can take for ever. Without checks the model proposes its own; one that already passes, never ends or cannot run is rejected, and the report marks the rest as "the model wrote this check".
 
 **On a Mac** it keeps the machine awake while it works (`caffeinate`; not yet tried on a real Mac). The lid of a laptop must stay open.
 
@@ -170,7 +170,7 @@ direction from agentbox's reliability review.
 | Repeats an action | Same call with no file change since: refused with the earlier result, and the tool is removed from the next turn |
 | Goes round in circles | Progress is a workspace state or check output never seen before. Four turns without any: a fresh conversation, warmer sampling, and a list of what failed |
 | Works on the wrong file | When the check says which file lacks what, only that file can be written, or one line added to it. For a file that must be gone there is a `delete` tool, which moves it to `set-aside/` |
-| Copies its prompt into the file | The reply ends where that begins |
+| Copies its prompt into the file | The file is first tried as it is, because copying can be the job. When the check refuses it, it is tried without the copied part |
 | Its files break the harness | A `json.py` in the project folder is not what the worker imports |
 | Tries the same way again | Attempts take turns: the files the step names, a shell command only, then anything. When a file fails the old way, other versions of it are drawn and the check chooses |
 | Loses good work | How far the check got is measured. The version that got farthest is kept, and the next attempt starts from it. Finished steps that a later step breaks are restored |
@@ -180,13 +180,14 @@ direction from agentbox's reliability review.
 | Thinks and does not act | Each reply is constrained to one tool call by a JSON schema. Thinking is off by default. When on (`--think`), llama-server ends the thought at the limit and the model must answer; with other servers the turn is cut, and the limit doubles each time so that a slow thinker still gets to act. `done` is not offered when there is a check, and `note` only after progress |
 | Model or server stalls | Limits on the first token, on silence and on the whole reply. The server is restarted when it dies or keeps failing (`--server-cmd`) |
 | Worker crashes or freezes, the terminal is closed | It promises when it will next show life. A broken promise means kill and replace; the new one continues from `state.json` |
+| One step or request breaks it every time | A request that fails 8 times on a healthy server counts as an empty reply, so the next one differs. A step on which the worker crashes 8 times in a row is given up. An error inside the harness costs one attempt |
 | A command hangs | No stdin, a time limit, and the whole process group is killed |
 | Broken tool calls | The schema prevents most. File content and reasoning are asked for as plain text outside the JSON, where a quote cannot cut them off. Otherwise the parser accepts the usual other shapes, and keeps the complete lines of a file that was cut off |
 | Long context | Messages only grow, so the server's cache stays valid. When full, they are rebuilt from facts: goal, step, check output, notes, changed files, one line per action, latest turns. No model call |
 | Stops too early | Only the check ends a step. All checks run again at the end, and a step that broke is reopened |
 | Never stops | The check runs after every change, so it stops on the turn that finishes the work |
 | Edits the test to pass | Test files used by a check are restored before it runs (`--protect` for others) |
-| One impossible step | After 30 tries its best version is kept and the work moves on. After 16 turns without getting farther it starts again from the original files |
+| One impossible step | After 30 tries its best version is kept and the work moves on; without any result, after 90. After 16 turns without getting farther it starts again from the original files |
 
 ## Logs
 
