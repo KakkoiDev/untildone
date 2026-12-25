@@ -64,7 +64,7 @@ class Prepare(Case):
 
     def test_a_draft_has_steps_and_only_usable_checks(self):
         def script(n, body):
-            if "Which files must" in body["messages"][1]["content"]:
+            if "Go through the task" in body["messages"][1]["content"]:
                 return {"steps": [{"file": "out.txt", "do": "Write out.txt with ok"}, {"file": "b.sh", "do": "Write b.sh"},
                                   {"file": "it.py", "do": "Say it's fine", "contains": ["it's", "def f',"]}]}
             if "STEP\nWrite b.sh" in body["messages"][1]["content"]:
@@ -154,6 +154,7 @@ class Line(Case):
 
     def test_mistakes_show_at_once(self):
         self.assertEqual(self.queue("add", "nothere.md")[0], 3)
+        self.assertEqual(self.queue("add", "Write a haiku in haiku.md", "--dir", str(self.root))[0], 0)
         self.assertEqual(self.queue("run", "--sliec", "2")[0], 2)
 
 
@@ -389,6 +390,23 @@ class Stopping(Case):
         code = self.go(lambda n, body: WRITE if n > 25 else {"thought": "", "tool": "run", "command": f"echo {n}"}, "--effort", "5", task="Write out.txt")
         self.assertEqual(code, 0)
         self.assertFalse(self.events("settled"))
+
+    def test_changed_files_are_named_and_the_originals_kept(self):
+        self.go(lambda n, body: {**WRITE, "path": "a.txt", "content": "ok spoiled\n"}, check="grep -q ok a.txt")
+        self.assertIn("existing files changed: a.txt", self.out)
+        self.assertEqual((self.root / ".untildone/original/files/a.txt").read_text(), "a\n")
+
+    def test_an_input_file_gets_no_step(self):
+        def script(n, body):
+            text = body["messages"][1]["content"]
+            if "exists already" in text:
+                return {"answer": "read"}
+            if "Go through the task" in text:
+                return {"steps": [{"asked": "sum", "file": "a.txt", "do": "the input", "contains": ["x1"]}, {"asked": "sum", "file": "out.txt", "do": "the sum", "contains": ["ok"]}]}
+            return WRITE
+        self.assertEqual(self.go(script, task="Sum a.txt into out.txt", check=""), 0)
+        self.assertEqual((self.root / "a.txt").read_text(), "a\n")
+        self.assertIn("done: 1/1 steps", self.out)
 
     def test_the_check_cannot_be_edited_to_pass(self):
         (self.root / "test_out.py").write_text("assert open('out.txt').read() == 'ok\\n'\n")

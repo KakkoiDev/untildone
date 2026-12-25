@@ -108,6 +108,9 @@ def report(store):
         ("other versions of a file tried", count["version"])) if n]
     if state.get("why") and state["status"] != "done":
         out.append("  WARNING, needs a look: " + state["why"])
+    changed = Workspace(store.dir.parent).changed_since(store.dir / "original")
+    if changed:
+        out.append(f"  existing files changed: {', '.join(changed[:12])}{' ...' if len(changed) > 12 else ''} (as they were: .untildone/original/files)")
     if saves:
         out.append("  the harness stepped in: " + "; ".join(saves))
     return "\n".join(out)
@@ -138,7 +141,7 @@ def line_up(args, options):
     if args.action == "add":
         source = Path(args.task)
         is_file = len(args.task) < 250 and "\n" not in args.task and source.is_file()
-        if not is_file and args.task.endswith(".md"):
+        if not is_file and args.task.endswith(".md") and " " not in args.task.strip():
             print(f"{args.task} does not exist")
             return 3
         folder = Path(args.dir or (source.resolve().parent if is_file else ".")).resolve()
@@ -230,7 +233,7 @@ def main(argv=None):
             if old:                                # a different assignment: keep the old record aside
                 aside = store.dir / f"previous-{int(time.time())}"
                 aside.mkdir()
-                for name in ("state.json", "journal.jsonl"):
+                for name in ("state.json", "journal.jsonl", "original"):
                     if (store.dir / name).exists():
                         (store.dir / name).rename(aside / name)
             store.create(goal, steps, protect, config)

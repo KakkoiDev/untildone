@@ -688,15 +688,16 @@ class Worker:
         shell commands, a 1.7B model checked `index.html` for a page it had called `tea.html`.
         """
         text = {"type": "string", "minLength": 5, "maxLength": 300}
-        item = {"type": "object", "properties": {"file": {"type": "string", "minLength": 3, "maxLength": 80}, "do": {**text, "minLength": 20}, "contains": WORDS},
-                "required": ["file", "do", "contains"], "additionalProperties": False}
+        item = {"type": "object", "properties": {"asked": {"type": "string", "minLength": 3, "maxLength": 80}, "file": {"type": "string", "minLength": 3, "maxLength": 80}, "do": {**text, "minLength": 20}, "contains": WORDS},
+                "required": ["asked", "file", "do", "contains"], "additionalProperties": False}
         shape = {"type": "object", "properties": {"steps": {"type": "array", "items": item, "minItems": 1, "maxItems": 6}},
                  "required": ["steps"], "additionalProperties": False}
         prompt = (f"TASK\n{clip(self.state['goal'], 6000, 0.3)}\n\nFILES NOW\n{self.space.listing(40)}\n\n"
-                  "Which files must be written or changed to do this task? Give one step for each file, in the order to make them, "
-                  "as few as possible. For each: `file` is its name, `do` says exactly what to put in it, and `contains` is one or two "
-                  "short words that will surely be in the finished file and are not in it now. No steps for planning or testing. "
-                  "A file that the task only reads (its input) gets no step: it must stay as it is.")
+                  "Go through the task from its first word to its last. For every thing it asks to make or change (a script, a page, "
+                  "a result, a document, a test), give one step: `asked` is that thing in the words of the task, `file` is the file it "
+                  "goes in, `do` says exactly what to put in it, and `contains` is one or two short words that will surely be in the "
+                  "finished file and are not in it now. A script and the result it saves are two things. A file that the task only "
+                  "reads gets no step. No steps for planning.")
         steps = {}
         for value in self.structured(prompt, shape, 3):
             for row in value.get("steps") or []:
@@ -712,11 +713,25 @@ class Worker:
                         steps[name or do] = [do, contains(name, row.get("contains"))]
             if steps:
                 break
+        for name in [n for n in steps if (self.space.root / n).is_file()]:
+            if len(steps) > 1 and self.only_read(name):       # an input is not a thing to write
+                self.store.log("input_file", path=name)
+                del steps[name]
         for n, (do, check) in enumerate(list(steps.values()) or [[self.state["goal"], ""]], 1):
             usable = bool(check) and not judge(self.space, check)
             self.store.add_step(n, do, check if usable else "", "model" if usable else "")
         self.store.log("plan", steps=[row[0] for row in steps.values()], fallback=not steps)
         self.store.save()
+
+    def only_read(self, name):
+        """Is this existing file just an input? Asked in two ways; one 'change' is enough to keep its step."""
+        shape = {"type": "object", "properties": {"answer": {"type": "string", "enum": ["change", "read"]}}, "required": ["answer"], "additionalProperties": False}
+        about = f"TASK\n{clip(self.state['goal'], 3000, 0.3)}\n\nThe file {name} exists already. "
+        for question in (f"Does the task ask to change what is in {name}, or only to read it and write the result somewhere else? Answer change or read.",
+                         f"When the task is done, must {name} be different from now (change), or exactly the same as now (read)?"):
+            if next(self.structured(about + question, shape, 1), {}).get("answer") != "read":
+                return False
+        return True
 
     def make_check(self, step):
         """A check the model proposes counts only if it runs and fails now: one that already passes proves nothing."""
@@ -749,6 +764,8 @@ class Worker:
         """Until every check passes together, or the time is up. Returns the final status."""
         cfg, state = self.cfg, self.state
         self.space.protect([s["check"] for s in state["steps"] if s["check_from"] == "user"], state["protect"])
+        if not (self.store.dir / "original" / "list.json").exists():
+            self.space.save(self.store.dir / "original")       # stays: whatever the model does to a file of yours can be undone
         if not state["steps"]:
             self.plan()
         while True:

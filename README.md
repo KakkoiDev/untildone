@@ -33,6 +33,34 @@ untildone run TASK.md --url http://127.0.0.1:11434/v1 --model qwen3:1.7b
 One goal, one check: `untildone run "make hello.txt" --check "grep -q hello hello.txt"`.
 Continue after an interruption or a reboot: `untildone run`. Progress: `untildone status`.
 
+### Help with TASK.md
+
+```bash
+untildone draft "Write a script that sums sales.csv, and a README"
+```
+
+The model writes a `TASK.md` with steps and checks for you to edit. Without a goal you get a template.
+
+```bash
+untildone check
+```
+
+This tries every check without doing the work, and reports those that already pass, cannot run, never end or change files.
+
+### Many tasks, one machine
+
+```bash
+untildone queue add TASK.md --dir my-project
+```
+
+```bash
+untildone queue run --url http://127.0.0.1:11434/v1 --model qwen3:1.7b
+```
+
+Tasks run one after the other, so one model in memory is enough. You can add more while it runs. A task without an answer
+after an hour (`--slice`) goes to the back of the line and later continues where it was, so it cannot block the others.
+`untildone queue` shows the line; `untildone queue run --watch` waits for new tasks.
+
 | Exit code | Meaning |
 |---|---|
 | 0 | every check passed, all together, at the end |
@@ -55,6 +83,7 @@ until the system killed it. Without that cache the same server stayed flat for 8
 
 **The model runs shell commands without asking.** There is no sandbox here. Use a container or VM, or pass one with
 `--shell-prefix`. File tools stay inside the workspace; shell commands do not.
+The files as they were before the run stay in `.untildone/original/files`, and the report names those that were changed.
 
 ## How it works
 
@@ -107,4 +136,17 @@ python3 -m unittest discover -s tests
 
 Each test is one way an unattended agent fails, run against a fake model that fails that way.
 `experiments/` compares it with stock pi on real models (`compare.py`) and breaks a real run on purpose (`chaos.py`).
-Results: [RESULTS.md](RESULTS.md).
+
+## Results so far
+
+Early version, five small tasks (2 to 4 steps), Qwen3.5-0.8B and Qwen3-1.7B on a 4-core CPU, two runs each, 4 minutes per run:
+
+| | Finished with every check passing | Ended as if finished, with work left |
+|---|---|---|
+| stock pi | 2/20 | 15 |
+| pi restarted in a loop | 6/20 | 0 |
+| untildone | 14/20 | 0 |
+
+The harness was then improved on these same tasks, so they no longer count as unseen, and one of them (`config`) had two
+checks that contradicted each other, for all three. New runs without a time limit, on unseen tasks and with crashes
+injected, are not finished yet. Not tested: Ollama, macOS, tasks that take a whole night.

@@ -108,6 +108,15 @@ class Workspace:
         where.mkdir(parents=True, exist_ok=True)
         (where / "list.json").write_text(json.dumps({"files": rows, "folders": self.folders()}))           # written last: no list, no snapshot
 
+    def changed_since(self, where):
+        """Files of the snapshot that are different or gone now."""
+        try:
+            rows = json.loads((where / "list.json").read_text())["files"]
+        except (OSError, ValueError):
+            return []
+        return [rel for rel, kept in sorted(rows.items()) if kept and not (
+            (self.root / rel).is_file() and (self.root / rel).read_bytes() == (where / "files" / rel).read_bytes())]
+
     def back_to(self, where, aside, new_files=True):
         """Undo everything since the snapshot, keeping what is undone in `aside`. Returns the names."""
         try:
