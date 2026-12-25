@@ -5,6 +5,7 @@ Terms: a *step* has a check. An *attempt* is one fresh conversation working on a
 import hashlib
 import json
 import re
+import shlex
 import shutil
 import time
 
@@ -22,6 +23,11 @@ Rules:
 - Paths are relative to the workspace. Commands cannot ask questions and must end by themselves.
 - To write a file, only name it: you are asked for its content in the next message.
 Example: {{"thought":"The script is missing.","tool":"write_file","path":"hello.py"}}"""
+
+# Reasoning is asked for as plain text for the same reason file content is: inside JSON, the first quote of quoted code
+# ends the thought. "The function returns `greet(name).lower() + " was all a 1.7B model could say about the bug it had found.
+QUESTION = ("The earlier tries failed. Do not act yet. Answer in one or two short sentences: "
+            "which line is wrong, and what must it be instead?")
 
 BODY = {
     "write_file": "Now write the complete content of {path}: the whole file, not only the changed part.",
@@ -48,6 +54,22 @@ def digest(*parts):
 def steady(text):
     """Times, durations, addresses and long numbers do not make an output new; counts do."""
     return re.sub(r"\d{1,2}:\d{2}(:\d{2})?|\d+(\.\d+)?\s?(ms|s|seconds)\b|0x[0-9a-f]+|\d{6,}", "#", text)
+
+
+def searched(check):
+    """The commands whose output a check pipes into grep: their real output explains a silent failure best."""
+    out = []
+    for pipe in re.finditer(r"\|\s*grep\b", check):
+        before = check[:pipe.start()]
+        starts = [m.end() for m in re.finditer(r"&&|\|\||;", before)]
+        for command in (before[start:].strip(" !") for start in [*reversed(starts), 0]):
+            try:
+                if command and shlex.split(command) and command not in out:
+                    out.append(command)
+                    break
+            except ValueError:
+                pass                           # cut inside a quoted string: take a longer piece
+    return out
 
 
 class Conversation:
@@ -125,6 +147,9 @@ class Worker:
             # `grep -q` and `test` fail without a word; the shell's trace shows which part failed and with what values
             _, trace = self.space.run("set -x; " + step["check"], timeout=self.cfg["check_timeout"])
             output = "the check printed nothing; the last command below is the one that failed:\n" + "\n".join(trace.splitlines()[-8:])
+            for command in searched(step["check"])[:3]:
+                _, printed = self.space.run(command, timeout=self.cfg["check_timeout"], explain=True)
+                output += f"\nThe command `{command}` printed:\n{clip(printed, 500) or '(nothing)'}"
         step["last_check"] = f"exit {code}\n{clip(output, 1800)}"
         if restored:
             step["last_check"] += f"\n(note: {', '.join(restored)} belongs to the check; your change to it was undone)"
@@ -139,11 +164,11 @@ class Worker:
         self.store.save()
 
     # ---- the model ------------------------------------------------------------------------------------------------
-    def ask(self, messages, schema, temperature, seed):
+    def ask(self, messages, schema, temperature, seed, tokens=0):
         """One reply. Waits out a dead server (the supervisor restarts it) instead of failing the task."""
         while True:
             try:
-                reply = self.client.chat(messages, schema if self.cfg["constrain"] else None, self.cfg["reply_tokens"], temperature, seed)
+                reply = self.client.chat(messages, schema if self.cfg["constrain"] else None, tokens or self.cfg["reply_tokens"], temperature, seed)
             except ServerDown as error:
                 self.failures += 1
                 self.store.log("server_error", n=self.failures, error=str(error)[:300])
@@ -190,10 +215,10 @@ class Worker:
                 out.append("EARLIER ATTEMPTS THAT DID NOT WORK\n" + clip("\n".join("- " + t for t in step["tried"][-4:]), part(0.08)))
             if ledger:
                 out.append("DONE SO FAR IN THIS ATTEMPT\n" + clip("\n".join(ledger[-20:]), part(0.09)))
-            if step["attempts"] >= 2 and not ledger:
-                out.append("The earlier attempts failed. In your thought, first compare what the check expects with what the "
-                           "files do now, line by line, and name the exact line that is wrong. Then fix that line.")
-            out.append("Reply with your next action.")
+            if step["tried"] and not ledger:
+                out.append(QUESTION)
+            else:
+                out.append("Reply with your next action.")
             return "\n\n".join(out)
         return build
 
@@ -235,8 +260,11 @@ class Worker:
         tools = "\n".join(f"- {name}({', '.join(args.split())}): {what}" for name, (args, what) in actions.TOOLS.items()
                           if (name != "done" or not step["check"]) and (name != "edit_lines" or long_files))
         talk = Conversation(SYSTEM.format(tools=tools), self.brief(step), cfg["ctx"], cfg["reply_tokens"])
-        # The first try acts at once. A retry gets room to reason about what is wrong, still inside one bounded action.
-        thought = 240 if step["attempts"] == 1 else 700
+        # The first try acts at once. A retry first says in plain text what is wrong, in one bounded reply.
+        thought = 240
+        if step["tried"]:                      # not after a crash: then nothing has failed yet
+            talk.add([self.diagnose(step, talk.messages(), 0.4, step["attempts"]), "Now act on that. Reply with one JSON object for one tool."],
+                     "said what is wrong")
         heat = min(1.0, cfg["temperature"] + 0.2 * ((step["attempts"] - 1) % 5))
         seen_states, seen_checks = {self.space.fingerprint()}, {digest(steady(step["last_check"]))}
         results, idle, strikes, bad, looks, denied = {}, 0, 0, 0, 0, set()
@@ -346,7 +374,7 @@ class Worker:
                 fails_the_old_way = passed is False and digest(steady(step["last_check"])) in seen_checks
                 if fails_the_old_way and tool == "write_file" and len(said) == 3 and self.recheck_cost < 10 and (again or step["attempts"] > 1 or turn > 1):
                     rel = str(self.space.resolve(action["path"]).relative_to(self.space.root))
-                    text, passed = self.other_versions(step, talk, said, start, action, seen_checks)
+                    text, passed = self.other_versions(step, talk.system, start, action, seen_checks)
                     if text != action["content"]:
                         said[2] = f"```\n{text}```"
                         result = f"wrote {rel} ({len(text.splitlines())} lines)"
@@ -389,6 +417,16 @@ class Worker:
             if idle >= cfg["stall_turns"]:
                 return f"{idle} turns without any new result"
         return f"{cfg['attempt_turns']} turns were not enough"
+
+    def diagnose(self, step, messages, temperature, seed):
+        """One or two sentences on what is wrong, as plain text."""
+        try:
+            reply = self.ask(messages, None, temperature, seed, tokens=140)
+        except ContextOverflow:
+            return "(no answer)"
+        text = "" if reply.cut else re.sub(r"<think>.*?(</think>|$)", "", reply.text, flags=re.S).strip()
+        self.store.log("diagnosis", step=step["id"], text=text[:300], cut=reply.cut, s=round(reply.seconds, 1))
+        return text or "(no answer)"
 
     def unwritable(self, name):
         """Would this write be refused anyway? Then do not spend a reply on its content."""
@@ -455,16 +493,21 @@ class Worker:
                     out.append(other)
         return out
 
-    def other_versions(self, step, talk, said, start, action, seen_checks):
+    def other_versions(self, step, system, start, action, seen_checks):
         """The file just written fails its check. Draw other versions of the same file and let the check choose.
 
-        A small model asked again in a longer conversation repeats itself; the same question at a higher temperature gives
-        real alternatives, costs no context, and reuses the server's cache.
+        In a conversation a small model copies its own last file. Asked afresh, knowing only the files and the failure, it
+        gives real alternatives: say what is wrong, then write the file, at different temperatures.
         """
         path = self.space.resolve(action["path"])
-        first, kept, tried = action["content"], None, {action["content"]}
+        first, kept, tried, failure = action["content"], None, {action["content"]}, step["last_check"]
         for n in range(self.cfg["versions"]):
-            reply = self.content(talk, said[:2], start, 0.6 + 0.2 * n, int(digest(step["id"], step["turns"], "v", n), 16) % 2**31)
+            heat, seed = (0.4, 0.8, 0.6, 1.0)[n % 4], int(digest(step["id"], step["turns"], "v", n), 16) % 2**31
+            build = self.brief(step)
+            fresh = Conversation(system, lambda *a, build=build: build(*a).replace("Reply with your next action.", QUESTION),
+                                 self.cfg["ctx"], self.cfg["reply_tokens"])
+            asked = BODY["write_file"].format(**action) + " Reply with one ``` code block and nothing else."
+            reply = self.content(fresh, [self.diagnose(step, fresh.messages(), heat, seed), asked], start, heat, seed)
             text, partial = actions.body(reply.text, bool(reply.cut or reply.finish == "length"), start)
             text = actions.unescaped(action["path"], text)
             if partial or not text.strip() or text in tried or reply.cut == "repetition":
@@ -477,6 +520,8 @@ class Worker:
                 return text, True
             if kept is None and digest(steady(step["last_check"])) not in seen_checks:
                 kept = text                    # fails in a way not seen before: a better place to go on from
+            path.write_text(first, "utf-8")    # every draw answers the same question
+            step["last_check"] = failure
         path.write_text(kept or first, "utf-8")
         self.check(step)
         return kept or first, False

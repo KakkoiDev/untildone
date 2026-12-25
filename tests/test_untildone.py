@@ -275,6 +275,12 @@ class Brief(Case):
             told = self.model.requests[1]["messages"][-1]["content"]
             self.assertIn("ACTUAL VALUE: t.upper() is 'NO'\nEXPECTED VALUE: 'OK'", told)
 
+    def test_a_failed_grep_shows_what_the_command_printed(self):
+        self.go(lambda n, body: {**WRITE, "content": "no\n"} if n < 1 else WRITE, check="cat out.txt | grep -q ok")
+        self.assertIn("The command `cat out.txt` printed:\nno", self.model.requests[1]["messages"][-1]["content"])
+        from untildone.worker import searched
+        self.assertEqual(searched("""test -f a && python3 -c "x=1; print(x)" | grep -q 2"""), ['python3 -c "x=1; print(x)"'])
+
     def test_a_silent_check_says_what_failed(self):
         self.go(lambda n, body: {**WRITE, "content": "no\n"} if n < 1 else WRITE, check="grep -q o out.txt && grep -q k out.txt")
         self.assertIn("+ grep -q k out.txt", self.model.requests[1]["messages"][-1]["content"])
