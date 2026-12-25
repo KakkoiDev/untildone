@@ -152,14 +152,29 @@ Each test is one way an unattended agent fails, run against a fake model that fa
 
 ## Results so far
 
-Early version, five small tasks (2 to 4 steps), Qwen3.5-0.8B and Qwen3-1.7B on a 4-core CPU, two runs each, 4 minutes per run:
+Five small tasks (2 to 4 steps), Qwen3.5-0.8B and Qwen3-1.7B on a 4-core CPU, two runs each: 20 runs.
 
-| | Finished with every check passing | Ended as if finished, with work left |
+| Current version, no time limit | |
+|---|---|
+| Finished by itself, every step answered | **20/20** |
+| Every check passing | 18/20 |
+| Needed the harness to step in at least once | 7/20 |
+| Time per run | 18 s to 20 min, median 67 s |
+
+In the two others the 0.8B model did not solve one step in 30 turns. Its best version was kept and the report says that the
+check does not pass. The harness was improved on these same five tasks, so this shows that it finishes, not how it does on
+new work.
+
+The first version, with 4 minutes per run, against [pi](https://pi.dev) on the same tasks:
+
+| | Every check passing | Ended as if finished, with work left |
 |---|---|---|
 | stock pi | 2/20 | 15 |
 | pi restarted in a loop | 6/20 | 0 |
-| untildone | 14/20 | 0 |
+| untildone, first version | 14/20 | 0 |
 
-The harness was then improved on these same tasks, so they no longer count as unseen, and one of them (`config`) had two
-checks that contradicted each other, for all three. New runs without a time limit, on unseen tasks and with crashes
-injected, are not finished yet. Not tested: Ollama, macOS, tasks that take a whole night.
+One of these tasks (`config`) then had two checks that contradicted each other, for all three; it has been corrected since.
+
+Running now: tasks that untildone has never seen, against pi and [CLU](https://github.com/Continuous-Learning-Utility/clu)
+with the same time limit. Next: runs where the agent and the model server are killed on purpose. Not tested: Ollama, a real
+Mac, tasks that take a whole night.
