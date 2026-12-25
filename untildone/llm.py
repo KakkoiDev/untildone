@@ -113,6 +113,24 @@ class Client:
             pass
         return None
 
+    def models(self):
+        try:
+            return [row["id"] for row in json.loads(self.get(self.url.path + "/models")[1])["data"]]
+        except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError):
+            return []
+
+    def refuses(self, model):
+        """A name that is not in the list can still work (llama-server takes any), so ask."""
+        conn = self._connect(self.first_token_s)
+        try:
+            conn.request("POST", self.url.path + "/chat/completions",
+                         json.dumps({"model": model, "max_tokens": 1, "messages": [{"role": "user", "content": "hi"}]}), self._headers())
+            return conn.getresponse().status == 404
+        except (OSError, http.client.HTTPException):
+            return False
+        finally:
+            conn.close()
+
     def first_model(self):
         try:
             return json.loads(self.get(self.url.path + "/models")[1])["data"][0]["id"]

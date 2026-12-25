@@ -195,6 +195,17 @@ def line_up(args, options):
     return 0
 
 
+def unusable(url, model, key=""):
+    """What a first run stumbles over: no server, or a model it does not have. '' = fine."""
+    client = Client(url, model, key)
+    if not client.healthy():
+        return f"No model server answers at {url}. Waiting for it; start it, or stop with Ctrl-C and give another --url."
+    names = client.models()
+    if model and names and model not in names and model + ":latest" not in names and client.refuses(model):
+        return f"model {model!r} is not on this server. It has: {', '.join(names[:12])}"
+    return ""
+
+
 def prepare(args, root):
     path = Path(args.out if args.cmd == "draft" else args.task)
     path = path if path.is_absolute() or path.exists() else root / path
@@ -287,7 +298,14 @@ def main(argv=None):
             args.quiet or print(text, flush=True)
         except OSError:                            # the terminal was closed; the work goes on
             pass
-    stay_awake()
+    problem = "" if args.server_cmd else unusable(args.url, args.model, config["api_key"])
+    if problem and problem.startswith("model"):
+        store.state["status"] = "not started"
+        store.save()
+        print(problem)
+        return 3
+    if problem:
+        say(problem)
     code = Supervisor(store, config, say).run()
     store = Store(root)
     if code == 0 and any(s["check_from"] == "none" for s in store.state["steps"]):

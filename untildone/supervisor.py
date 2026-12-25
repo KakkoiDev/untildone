@@ -105,9 +105,7 @@ class Supervisor:
             return 3
         signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
         signal.signal(signal.SIGHUP, signal.SIG_IGN)      # closing the terminal is not a reason to stop
-        awake = None
-        if shutil.which("caffeinate"):            # macOS would otherwise sleep in the middle of the night
-            awake = subprocess.Popen(["caffeinate", "-i", "-s", "-w", str(os.getpid())])
+        stay_awake()
         crashes, turns_then, sick_at = 0, -1, 0
         try:
             self.server_up()
@@ -151,5 +149,3 @@ class Supervisor:
                 self.stop_worker()
             if self.server:
                 kill_group(self.server.pid)
-            if awake:
-                awake.terminate()

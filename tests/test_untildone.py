@@ -91,6 +91,18 @@ class Prepare(Case):
         code, out = self.cli("check")
         self.assertEqual((code, "2 steps, ready to run" in out), (0, True), out)
 
+    def test_a_missing_server_or_model_is_said_at_once(self):
+        code, out = self.cli("run", "x", "--url", "http://127.0.0.1:9/v1", "--hours", "0.0005")
+        self.assertEqual(code, 2)
+        self.assertIn("No model server answers", out)
+        model = BadModel(lambda n, body: ("http", 404))
+        try:
+            code, out = self.cli("run", "x", "--url", model.url, "--model", "nope")
+        finally:
+            model.close()
+        self.assertEqual(code, 3)
+        self.assertIn("model 'nope' is not on this server", out)
+
     def test_check_finds_what_would_go_wrong_at_night(self):
         (self.root / "TASK.md").write_text("Goal\n## Steps\n- a\n  check: `test -s a.txt`\n- b\n  check: `grep -q 'x out.txt`\n- c\n  check: `grepp x`\n- d\n- e\n  check: `test -f e.txt`\n")
         code, out = self.cli("check")

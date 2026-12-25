@@ -10,13 +10,31 @@ Python 3.9+, standard library only. Works with any OpenAI-compatible server: Oll
 
 ## Use
 
+You need Python 3.9 or newer, `bash`, and a running model server. macOS and Linux; on Windows use WSL.
+
 ```bash
-pip install -e .
+pip install git+https://github.com/KakkoiDev/untildone
+```
+
+If pip refuses because the system manages Python (Homebrew does this), use `pipx install` or `uv tool install` with the same
+address. To change the code: clone the repository, and run `pip install -e .` in it inside a virtual environment.
+
+Start with this, in an empty folder:
+
+```bash
+untildone draft
 ```
 
 ```bash
-untildone run TASK.md --url http://127.0.0.1:11434/v1 --model qwen3:1.7b
+untildone check
 ```
+
+```bash
+untildone run TASK.md --model qwen3:1.7b
+```
+
+The address is Ollama's unless you give `--url` (llama-server: `http://127.0.0.1:8080/v1`). `UNTILDONE_URL` and
+`UNTILDONE_MODEL` set both for good.
 
 `TASK.md` holds the goal, and steps with a check each:
 
@@ -154,24 +172,25 @@ Each test is one way an unattended agent fails, run against a fake model that fa
 
 Five small tasks (2 to 4 steps), Qwen3.5-0.8B and Qwen3-1.7B on a 4-core CPU, two runs each: 20 runs.
 
-| Commit `7c0f3d0`, no time limit | |
-|---|---|
-| Finished by itself, every step answered | **20/20** |
-| Every check passing | 18/20 |
-| Needed the harness to step in at least once | 7/20 |
-| Time per run | 18 s to 20 min, median 67 s |
+| Commit `7c0f3d0`, no time limit | Qwen3-1.7B | Qwen3.5-0.8B | Both |
+|---|---|---|---|
+| Finished by itself, every step answered | **10/10** | **10/10** | **20/20** |
+| Every check passing | 10/10 | 8/10 | 18/20 |
+| Steps with a passing check | 28/28 | 26/28 | 54/56 |
+| Needed the harness to step in | 0/10 | 7/10 | 7/20 |
+| Median time (longest) | 1 min (5 min) | 3 min (21 min) | 67 s |
 
-In the two others the 0.8B model did not solve one step in 30 turns. Its best version was kept and the report says that the
-check does not pass. The harness was improved on these same five tasks, so this shows that it finishes, not how it does on
-new work.
+The 1.7B model needed no help on these tasks. The 0.8B model did: it failed one step in two of its runs (`greet`, `rename`).
+After 30 turns its best version was kept, and the report says that the check does not pass. The harness was improved on these
+same five tasks, so this shows that it finishes, not how it does on new work.
 
 The first version, with 4 minutes per run, against [pi](https://pi.dev) on the same tasks:
 
-| | Every check passing | Ended as if finished, with work left |
-|---|---|---|
-| stock pi | 2/20 | 15 |
-| pi restarted in a loop | 6/20 | 0 |
-| untildone, first version | 14/20 | 0 |
+| Every check passing | Qwen3-1.7B | Qwen3.5-0.8B | Both | Ended as if finished, with work left |
+|---|---|---|---|---|
+| stock pi | 1/10 | 1/10 | 2/20 | 15 |
+| pi restarted in a loop | 3/10 | 3/10 | 6/20 | 0 |
+| untildone, first version | 7/10 | 7/10 | 14/20 | 0 |
 
 One of these tasks (`config`) then had two checks that contradicted each other, for all three; it has been corrected since.
 
