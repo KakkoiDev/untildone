@@ -9,6 +9,7 @@ python3 experiments/compare.py --url http://127.0.0.1:8101/v1 --out runs/x --arm
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -55,6 +56,28 @@ def run_pi(folder, text, args, home, left, session):
         return "timeout"
 
 
+def run_clu(folder, text, args, home, left):
+    """github.com/Continuous-Learning-Utility/clu with its own defaults, which choose its `compact` mode for this context size.
+    Changed: server, context, reply length as for the others, and its write block on paths that start with `config`."""
+    if not home.exists():
+        shutil.copytree(args.clu, home, ignore=shutil.ignore_patterns(".git"))
+        conf = (home / "config/default.yaml").read_text()
+        for old, new in (("http://localhost:1234/v1", args.url), ("qwen/qwen3-coder-30b", "m"), ('api_key: ""', 'api_key: "x"'), ("max_tokens: 4096", "max_tokens: 2048"),
+                         ("max_context_tokens: 32000", f"max_context_tokens: {args.ctx}"), ('    - ".clu"\n    - "config"\n', '    - ".clu"\n')):
+            assert old in conf, old
+            conf = conf.replace(old, new, 1)
+        (home / "config/default.yaml").write_text(conf)
+    (folder.parent / (folder.name + ".prompt.md")).write_text(text)
+    try:
+        done = subprocess.run([args.clu_python, "main.py", "--project", str(folder), "--task-file", str(folder.parent / (folder.name + ".prompt.md")), "--verbose"],
+                              cwd=home, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=max(1, left))
+    except subprocess.TimeoutExpired:
+        return "timeout"
+    with open(folder.parent / (folder.name + ".clu.log"), "a") as log:
+        log.write(done.stdout + done.stderr)
+    return 0 if "Agent finished: SUCCESS" in done.stdout else "failed"
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--url", required=True)
@@ -65,6 +88,8 @@ def main():
     p.add_argument("--seconds", type=float, default=300, help="limit for one run; 0 = none for untildone")
     p.add_argument("--ctx", type=int, default=8192)
     p.add_argument("--pi", default="pi")
+    p.add_argument("--clu", default="", help="a clone of clu")
+    p.add_argument("--clu-python", default=sys.executable)
     p.add_argument("--extra", default="", help="more untildone options")
     args = p.parse_args()
     out = Path(args.out).resolve()
@@ -91,9 +116,10 @@ def main():
                     prompt = "Do all the steps in this task. Each step is finished only when its check command succeeds.\n\n" + text
                     while time.time() - started < args.seconds:
                         runs += 1
-                        code = run_pi(folder, prompt, args, out / "pi-home", args.seconds - (time.time() - started), None)
+                        left = args.seconds - (time.time() - started)
+                        code = run_clu(folder, prompt, args, out / "clu-home", left) if arm.startswith("clu") else run_pi(folder, prompt, args, out / "pi-home", left, None)
                         passed = grade(folder, steps)
-                        if arm == "pi" or all(passed):
+                        if arm in ("pi", "clu") or all(passed):
                             break
                         prompt = ("Continue this task. These steps are not finished yet:\n" +
                                   "\n".join(f"- {s['text']} (check: {s['check']})" for s, ok in zip(steps, passed) if not ok) + "\n\nThe whole task:\n" + text)

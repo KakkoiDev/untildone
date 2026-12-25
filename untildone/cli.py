@@ -76,6 +76,7 @@ def parser():
     add.add_argument("task", help="a markdown file, or the goal itself")
     add.add_argument("--dir", default="", help="its project folder (default: the folder of the file, else here)")
     add.add_argument("--check", default="")
+    add.add_argument("--first", action="store_true", help="before the other waiting tasks")
     go = todo.add_parser("run", help="work through the line; options it does not know go to every `untildone run`")
     go.add_argument("--slice", type=float, default=1, help="hours before a task without an answer lets the others go first (default 1)")
     go.add_argument("--watch", action="store_true", help="when the line is empty, wait for new tasks")
@@ -182,7 +183,7 @@ def line_up(args, options):
         if folder in (Path.home().resolve(), Path("/")):
             print("refusing to work in your home folder or /: use --dir with a project folder")
             return 3
-        number = line.add(str(source.resolve()) if is_file else args.task, str(folder), args.check)
+        number = line.add(str(source.resolve()) if is_file else args.task, str(folder), args.check, args.first)
         print(f"task {number} is in line, in {folder}")
         return 0
     if args.action == "remove":

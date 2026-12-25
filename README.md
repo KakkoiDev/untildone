@@ -57,7 +57,7 @@ untildone queue add TASK.md --dir my-project
 untildone queue run --url http://127.0.0.1:11434/v1 --model qwen3:1.7b
 ```
 
-Tasks run one after the other, so one model in memory is enough. You can add more while it runs. A task without an answer
+Tasks run one after the other, so one model in memory is enough. You can add more while it runs (`--first` jumps the line). A task without an answer
 after an hour (`--slice`) goes to the back of the line and later continues where it was, so it cannot block the others.
 `untildone queue` shows the line; `untildone queue run --watch` waits for new tasks.
 

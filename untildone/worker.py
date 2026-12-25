@@ -419,6 +419,8 @@ class Worker:
                 if bad >= 4:
                     return f"no usable action {bad} times in a row ({problem})"
                 message = NUDGE.get(why) or f"Nothing ran: {problem}. Reply with one JSON object for one tool."
+                if why == "thinking" and reply.thinking.strip():       # as little-coder does: what it thought is not lost
+                    message = f"You have thought enough:\n{reply.thinking.strip()[-700:]}\n\nDecide now. Do not think further; reply with the one action that follows from this."
                 if why != "stall":
                     # keep a stub, never the bad text: a small model copies what it sees itself say
                     talk.add(['{"thought":"(stopped)"}', message], f"turn {turn}: no action ({problem})")

@@ -37,10 +37,10 @@ class Queue:
     def rows(self):
         return read_json(self.path, [])
 
-    def add(self, task, folder, check=""):
+    def add(self, task, folder, check="", first=False):
         def edit(rows):
             number = max([r["id"] for r in rows], default=0) + 1
-            rows.append({"id": number, "task": task, "dir": folder, "check": check, "status": "waiting", "rounds": 0, "errors": 0, "result": ""})
+            rows.append({"id": number, "task": task, "dir": folder, "check": check, "status": "waiting", "rounds": 0, "errors": 0, "result": "", "first": first})
             return number
         return self.change(edit)
 
@@ -63,7 +63,7 @@ class Queue:
                 if row["dir"] not in busy:
                     free.append(row)
                 busy.add(row["dir"])
-        return min(free, key=lambda r: (r["rounds"], r["id"]), default=None)
+        return min(free, key=lambda r: (r["rounds"], not r.get("first"), r["id"]), default=None)
 
     def show(self):
         rows = self.rows()

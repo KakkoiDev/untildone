@@ -21,6 +21,7 @@ from untildone import actions  # noqa: E402
 from untildone.llm import repetition  # noqa: E402
 from untildone.supervisor import stay_awake  # noqa: E402
 from untildone.task import Store, parse_markdown  # noqa: E402
+from untildone.tasklist import Queue  # noqa: E402
 from untildone.worker import Conversation  # noqa: E402
 from untildone.workspace import Workspace  # noqa: E402
 
@@ -152,6 +153,12 @@ class Line(Case):
             proc.stdout.close()
         self.assertEqual(code, 0, out)
         self.assertIn("2/2 tasks finished", out)
+
+    def test_an_urgent_task_goes_first(self):
+        line = Queue(self.root / "q.json")
+        line.add("a", "/a")
+        line.add("b", "/b", first=True)
+        self.assertEqual(line.next()["task"], "b")
 
     def test_a_mac_is_kept_awake(self):
         """With a stand-in for caffeinate: this has not run on a real Mac."""
@@ -295,6 +302,12 @@ class Hesitation(Case):
             shutil.rmtree(self.root / ".untildone", ignore_errors=True)
             self.assertEqual(self.go(lambda n, body: ("slow-thinker", 5000, WRITE, inline)), 0, self.out)
             self.assertIn("thinking", {r["cut"] for r in self.events("no_action")})
+
+    def test_a_cut_thought_is_given_back(self):
+        """A model that thinks without end on a server that cannot stop it: it acts once it is shown its own thought."""
+        def script(n, body):
+            return WRITE if "You have thought enough:\nHmm" in body["messages"][-1]["content"].replace("50 ", "") or "maybe option" in body["messages"][-1]["content"] else ("think", 200_000)
+        self.assertEqual(self.go(script), 0)
 
     def test_the_log_names_the_model(self):
         self.go(lambda n, body: WRITE, "--model", "tiny-1")
