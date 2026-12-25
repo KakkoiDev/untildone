@@ -126,7 +126,18 @@ direction from agentbox's reliability review.
 | Edits the test to pass | Test files used by a check are restored before it runs (`--protect` for others) |
 | One impossible step | After 30 turns the other steps get their turn. After 16 turns without getting farther it starts again from the original files |
 
-Everything that happened is in `.untildone/journal.jsonl`.
+## Logs
+
+Everything stays in `.untildone/` in the project folder:
+
+| File | Holds |
+|---|---|
+| `journal.jsonl` | one line per event: each action, check result, time and tokens, and each time the harness stepped in, with the reason |
+| `transcript.jsonl` | every prompt and the exact reply (rotated at 50 MB). It contains the content of your files |
+| `set-aside/` | versions of files that were tried and dropped |
+
+`untildone log` shows the journal, `untildone log --full --last 5` the last five exchanges. A new kind of failure becomes a
+test: put the reply that caused it into a script for `tests/bad_model.py`, then fix the harness.
 
 ## Tests
 

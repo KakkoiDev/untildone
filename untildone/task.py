@@ -82,6 +82,18 @@ class Store:
         with open(self.dir / "journal.jsonl", "a") as out:
             out.write(json.dumps({"t": round(time.time(), 2), "event": event, **data}) + "\n")
 
+    def transcript(self, messages, limit=50_000_000, **reply):
+        """Every word to and from the model, for finding out later why it did something. Only messages not yet written."""
+        path, seen = self.dir / "transcript.jsonl", getattr(self, "_seen", [])
+        known = 0
+        while known < min(len(seen), len(messages)) and seen[known] == messages[known]:
+            known += 1
+        self._seen = [dict(m) for m in messages]
+        if path.exists() and path.stat().st_size > limit:           # a run of weeks must not fill the disk
+            os.replace(path, self.dir / "transcript.old.jsonl")
+        with open(path, "a") as out:
+            out.write(json.dumps({"t": round(time.time(), 2), "kept": known, "new": messages[known:], **reply}) + "\n")
+
     def journal(self):
         rows = []
         try:

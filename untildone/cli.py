@@ -1,5 +1,6 @@
 import argparse
 import collections
+import json
 import os
 import shlex
 import time
@@ -24,6 +25,7 @@ HELP = """Keep a small local model working on a task until executable checks pas
   untildone queue add TASK.md --dir project     put a task in line; as many as you like, also while it runs
   untildone queue run                           work through them one by one, on one model
   untildone queue                               the line
+  untildone log                                 what happened, turn by turn; --full adds every word of the model
   untildone status                              where it is
 
 Exit codes: 0 every check passed; 2 out of time, not finished; 3 the harness could not run;
@@ -78,6 +80,10 @@ def parser():
     go.add_argument("--watch", action="store_true", help="when the line is empty, wait for new tasks")
     remove = todo.add_parser("remove")
     remove.add_argument("id", type=int)
+    log = sub.add_parser("log", help="what happened, turn by turn")
+    log.add_argument("--dir", default=".", help="the project folder")
+    log.add_argument("--full", action="store_true", help="every prompt and reply instead of one line per event")
+    log.add_argument("--last", type=int, default=0, help="only the last N")
     status = sub.add_parser("status", help="show progress")
     status.add_argument("dir", nargs="?", default=".")
     work = sub.add_parser("_work")
@@ -134,6 +140,29 @@ def work(folder):
     store.save()
     space = Workspace(folder, shlex.split(cfg["shell_prefix"]), cfg["command_s"], heart.beat, heart.on_child)
     return {"done": 0, "finished": 5}.get(Worker(store, space, client, cfg).run(), 2)
+
+
+def story(root, full, last):
+    path = root / ".untildone" / ("transcript.jsonl" if full else "journal.jsonl")
+    if not path.exists():
+        print("nothing has run here")
+        return 1
+    rows = []
+    for line in path.read_text("utf-8", "replace").splitlines():
+        try:
+            rows.append(json.loads(line))
+        except ValueError:                         # the last line, cut off by a crash
+            continue
+    for r in rows[-last:]:
+        when = time.strftime("%m-%d %H:%M:%S", time.localtime(r.pop("t", 0)))
+        if full:
+            print(f"===== {when}  ({r['kept']} earlier messages unchanged)")
+            for m in r["new"]:
+                print(f"--- {m['role']}\n{m['content']}")
+            print(f"--- REPLY{' (cut: ' + r['cut'] + ')' if r['cut'] else ''}\n{r['reply']}\n")
+        else:
+            print(when, r.pop("event"), " ".join(f"{k}={' '.join(str(v).split())[:160]}" for k, v in r.items() if v not in ("", None, [])))
+    return 0
 
 
 def line_up(args, options):
@@ -203,6 +232,8 @@ def main(argv=None):
             return 1
         print(report(Store(root)))
         return 0
+    if args.cmd == "log":
+        return story(root, args.full, args.last)
     if args.cmd in ("draft", "check"):
         return prepare(args, root)
     if root == Path.home().resolve() or root == Path("/"):

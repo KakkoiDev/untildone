@@ -262,6 +262,7 @@ class Worker:
                     self.client.beat(wait + 10, "sick" if self.failures >= 3 else "wait")
                     time.sleep(0.5)
                 continue
+            self.store.transcript(messages, reply=reply.text, cut=reply.cut, temperature=round(temperature, 2), seed=seed)
             if reply.cut == "first-token":
                 self.failures += 1
                 self.client.first_token_s = min(1800, self.client.first_token_s * 2)      # a slow machine, or a hang
@@ -692,27 +693,25 @@ class Worker:
                 "required": ["asked", "file", "do", "contains"], "additionalProperties": False}
         shape = {"type": "object", "properties": {"steps": {"type": "array", "items": item, "minItems": 1, "maxItems": 6}},
                  "required": ["steps"], "additionalProperties": False}
-        prompt = (f"TASK\n{clip(self.state['goal'], 6000, 0.3)}\n\nFILES NOW\n{self.space.listing(40)}\n\n"
-                  "Go through the task from its first word to its last. For every thing it asks to make or change (a script, a page, "
-                  "a result, a document, a test), give one step: `asked` is that thing in the words of the task, `file` is the file it "
-                  "goes in, `do` says exactly what to put in it, and `contains` is one or two short words that will surely be in the "
-                  "finished file and are not in it now. A script and the result it saves are two things. A file that the task only "
-                  "reads gets no step. No steps for planning.")
+        about = f"TASK\n{clip(self.state['goal'], 6000, 0.3)}\n\nFILES NOW\n{self.space.listing(40)}\n\n"
+        rest = ("`do` says exactly what to put in it, and `contains` is one or two short words that will surely be in the finished file "
+                "and are not in it now. A file that the task only reads gets no step. No steps for planning.")
+        # Neither question finds everything: the first forgets the script whose result is asked for, the second a page's
+        # stylesheet. The plan with more files is the more complete one.
         steps = {}
-        for value in self.structured(prompt, shape, 3):
-            for row in value.get("steps") or []:
-                if isinstance(row, str):                # a server without schemas: plain sentences
-                    row = {"file": "", "do": row}
-                if isinstance(row, dict) and str(row.get("do", "")).strip():
-                    name, do = str(row.get("file") or "").strip().lstrip("/"), str(row["do"]).strip()
-                    if name and name not in do:
-                        do = f"Write {name}: {do}"
-                    if name in steps and name:          # the same file twice is one step
-                        steps[name][0] += "\nAlso: " + do
-                    else:
-                        steps[name or do] = [do, contains(name, row.get("contains"))]
-            if steps:
-                break
+        for prompt in (about + "Which files must be written or changed to do this task? Give one step for each file, in the order to make "
+                       "them, as few as possible. `asked` is the thing in the words of the task, `file` is its name, " + rest,
+                       about + "Go through the task from its first word to its last. For every thing it asks to make or change (a script, a "
+                       "page, a result, a document, a test), give one step: `asked` is that thing in the words of the task, `file` is the "
+                       "file it goes in. A script and the result it saves are two things. " + rest):
+            found = {}
+            for value in self.structured(prompt, shape, 2):
+                found = self.planned(value.get("steps") or [])
+                if found:
+                    break
+            new = [n for n in found if not (self.space.root / n).is_file()]
+            if len(new) > len([n for n in steps if not (self.space.root / n).is_file()]) or not steps:
+                steps = found
         for name in [n for n in steps if (self.space.root / n).is_file()]:
             if len(steps) > 1 and self.only_read(name):       # an input is not a thing to write
                 self.store.log("input_file", path=name)
@@ -722,6 +721,24 @@ class Worker:
             self.store.add_step(n, do, check if usable else "", "model" if usable else "")
         self.store.log("plan", steps=[row[0] for row in steps.values()], fallback=not steps)
         self.store.save()
+
+    @staticmethod
+    def planned(rows):
+        """{file: [what to do, check]}; the same file twice is one step."""
+        steps = {}
+        for row in rows:
+            if isinstance(row, str):                # a server without schemas: plain sentences
+                row = {"file": "", "do": row}
+            if isinstance(row, dict) and str(row.get("do", "")).strip():
+                name, do = str(row.get("file") or "").strip().lstrip("/"), str(row["do"]).strip()
+                if name and name not in do:
+                    do = f"Write {name}: {do}"
+                if name in steps and name:
+                    if do not in steps[name][0]:
+                        steps[name][0] += "\nAlso: " + do
+                else:
+                    steps[name or do] = [do, contains(name, row.get("contains"))]
+        return steps
 
     def only_read(self, name):
         """Is this existing file just an input? Asked in two ways; one 'change' is enough to keep its step."""

@@ -64,7 +64,7 @@ class Prepare(Case):
 
     def test_a_draft_has_steps_and_only_usable_checks(self):
         def script(n, body):
-            if "Go through the task" in body["messages"][1]["content"]:
+            if "Which files must" in body["messages"][1]["content"] or "Go through the task" in body["messages"][1]["content"]:
                 return {"steps": [{"file": "out.txt", "do": "Write out.txt with ok"}, {"file": "b.sh", "do": "Write b.sh"},
                                   {"file": "it.py", "do": "Say it's fine", "contains": ["it's", "def f',"]}]}
             if "STEP\nWrite b.sh" in body["messages"][1]["content"]:
@@ -391,6 +391,16 @@ class Stopping(Case):
         self.assertEqual(code, 0)
         self.assertFalse(self.events("settled"))
 
+    def test_every_word_is_logged(self):
+        self.go(lambda n, body: LOOK if n < 3 else WRITE)
+        rows = [json.loads(x) for x in (self.root / ".untildone/transcript.jsonl").read_text().splitlines()]
+        self.assertIn("make out.txt say ok", rows[0]["new"][1]["content"])
+        self.assertGreaterEqual(rows[1]["kept"], 2)          # the brief is not written again on every turn
+        self.assertIn("write_file", rows[-1]["reply"])
+        for extra, word in (((), "turn"), (("--full",), "--- REPLY")):
+            out = subprocess.run([sys.executable, "-m", "untildone", "log", "--dir", str(self.root), *extra], cwd=HERE.parent, capture_output=True, text=True)
+            self.assertIn(word, out.stdout, out.stderr)
+
     def test_changed_files_are_named_and_the_originals_kept(self):
         self.go(lambda n, body: {**WRITE, "path": "a.txt", "content": "ok spoiled\n"}, check="grep -q ok a.txt")
         self.assertIn("existing files changed: a.txt", self.out)
@@ -401,7 +411,7 @@ class Stopping(Case):
             text = body["messages"][1]["content"]
             if "exists already" in text:
                 return {"answer": "read"}
-            if "Go through the task" in text:
+            if "Which files must" in text or "Go through the task" in text:
                 return {"steps": [{"asked": "sum", "file": "a.txt", "do": "the input", "contains": ["x1"]}, {"asked": "sum", "file": "out.txt", "do": "the sum", "contains": ["ok"]}]}
             return WRITE
         self.assertEqual(self.go(script, task="Sum a.txt into out.txt", check=""), 0)
