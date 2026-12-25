@@ -576,6 +576,22 @@ class Brief(Case):
         self.assertIn("OTHER WISHES FOR r.md\n- also: Add the word tea to r.md", asked)
         self.assertEqual(len(self.model.requests), 4)                 # the third step was done along with the second
 
+    def test_one_line_is_changed_and_lines_of_the_test_are_left_out(self):
+        # a 0.8B model often had the fix right, and spoiled it by adding the lines of the test to the same file
+        (self.root / "m.py").write_text("def one():\n    return 2\n")
+        (self.root / "test_m.py").write_text("from m import one\nassert one() == 1, 'one() should be 1'\n")
+        def script(n, body):
+            last = body["messages"][-1]["content"] + body["messages"][1]["content"]
+            if "Which line number?" in last:
+                return {"line": 2}
+            if "Reply with that one line only" in last:
+                return "```python\n    return 1\n```" if "Line 2 is wrong" in last else "pass"
+            return ({"thought": "", "tool": "write_file", "path": "m.py"} if "response_format" in body
+                    else "```python\ndef one():\n    return 2\n\nassert one() == 1, 'one() should be 1'\n```")
+        self.assertEqual(self.go(script, task="Fix m.py", check="python3 test_m.py"), 0)
+        self.assertEqual((self.root / "m.py").read_text().rstrip(), "def one():\n    return 1")
+        self.assertTrue(any(r["n"] == "line" and r["check"] for r in self.events("version")))
+
     def test_a_missing_line_is_added_without_writing_the_file_again(self):
         page = "<html>\n<head>\n</head>\n<p>\n</html>\n"
         (self.root / "i.html").write_text(page)
@@ -583,7 +599,7 @@ class Brief(Case):
             last = body["messages"][-1]["content"] + body["messages"][1]["content"]
             if "After which line number" in last:
                 return {"after": 2}
-            if "Write only the new line" in last:
+            if "Write that one line" in last:
                 return "```html\n<link href=s.css>\n```"
             return {"thought": "", "tool": "write_file", "path": "i.html"} if "response_format" in body else f"```html\n{page}```"
         self.assertEqual(self.go(script, task="Link s.css in i.html", check="grep -q s.css i.html"), 0)

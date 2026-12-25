@@ -356,7 +356,9 @@ class Worker:
         """The files the step itself talks about: those still missing, else those it may change."""
         names = re.findall(r"[\w-]+(?:[./][\w-]+)*\.[A-Za-z]\w{0,7}\b", step["text"])
         names = [n for n in dict.fromkeys(names) if n not in ("e.g", "i.e") and not self.unwritable(n)]
-        return [n for n in names if not (self.space.root / n).exists()] or names
+        missing = [n for n in names if not (self.space.root / n).exists()]
+        # "Write demo.py using cart.py": demo.py stays the file to work on once it exists, and cart.py is finished work
+        return missing or [n for n in step.get("creates", []) if n in names] or names
 
     def also(self, step, path):
         """What the other steps ask of the same file. Seen together it is written once; one by one, a 0.8B model cannot
@@ -369,6 +371,11 @@ class Worker:
     def ends(self, prompt):
         """Where the content of a file is over: small models go on with the next file of their prompt, or with its instructions."""
         shown = re.findall(r"^--- (?:[^\n(]+?)(?= \(part of|$)", prompt, re.M)
+        # or it adds the lines of the test, which then fail as soon as the file is imported
+        for rel in self.space.protected:
+            if rel.endswith(".py") and (self.space.root / rel).is_file():
+                text = (self.space.root / rel).read_text("utf-8", "replace")
+                shown += [line[:60] for line in re.findall(r"^(?:assert\b|from \w+ import|def test_|class Test).{8,}", text, re.M)[:40]]
         return {**{"\n" + head: "" for head in shown}, **{"\n" + words: "echo" for words in ("It is right when this command succeeds:", "CHECK OUTPUT NOW", "Reply with your next action.")}}
 
     def job(self, step, last, path=""):
@@ -684,13 +691,19 @@ class Worker:
         In a conversation a small model copies its own last file. Asked afresh, knowing only the files and the failure, it
         gives real alternatives: say what is wrong, then write the file, at different temperatures.
         """
+        focus = self.named(step)
+        if step.get("creates") and focus and action["path"] not in [*focus, (step.get("aim") or {}).get("file")]:
+            return action["content"], False    # finished work, or an input: other versions of it do not help this step
         path = self.space.resolve(action["path"])
         first, kept, tried, failure = action["content"], None, {action["content"]}, step["last_check"]
-        best, doubles = step["score"], 0
-        for n in range(-1, self.cfg["versions"]):
-            heat, seed = (0.4, 0.8, 0.6, 1.0)[n % 4], self.seed(step["id"], step["turns"], "v", n)
-            if n < 0:                          # one line is missing: a 0.8B model can write that line, but not the whole page again with it
-                reply = self.with_line(step, action["path"], seed)
+        best, doubles, aim = step["score"], 0, step.get("aim")
+        # Small changes first: they are cheap. A 0.8B model can write the line that is missing, but not the whole page again with it.
+        small, whole = 0 if len(action["content"].splitlines()) < 2 else 4 if (step.get("aim") or {}).get("file") else 12, self.cfg["versions"]
+        for n in range(-small, whole):
+            heat, seed = (0.4, 0.8, 0.6, 1.0)[n % 4] if n >= 0 else (0.4, 0.5, 0.9, 0.7)[n % 4], self.seed(step["id"], step["turns"], "v", n)
+            if n < 0:
+                reply = (self.with_line(step, action["path"], heat, seed) if (step.get("aim") or {}).get("file")
+                         else self.one_line(step, action["path"], n, heat, seed))
                 if not reply:
                     continue
             elif n % 2:                          # two ways to ask, because each model does better with a different one
@@ -703,54 +716,93 @@ class Worker:
             text, partial = (reply.text, False) if n < 0 else actions.body(reply.text, bool(reply.cut or reply.finish == "length"), start)
             text = actions.unescaped(action["path"], text)
             if text in tried:
-                doubles += 1
+                doubles += n >= 0
                 if doubles == 2:
                     break                      # it has no other idea; more draws would only cost time
                 continue
             if partial or not text.strip() or reply.cut in ("repetition", "echo"):
                 continue
             tried.add(text)
-            step["draws"] = step.get("draws", 0) + 1
+            step["draws"] = step.get("draws", 0) + (1 if n >= 0 else 0.25)
             path.write_text(text, "utf-8")
             passed = self.check(step)
-            self.store.log("version", step=step["id"], n=n + 1 if n >= 0 else "line added", path=action["path"], check=passed, s=round(reply.seconds, 1))
+            self.store.log("version", step=step["id"], n=n + 1 if n >= 0 else "line", path=action["path"], check=passed, s=round(reply.seconds, 1))
             if passed:
                 return text, True
-            if step["score"] > best:
-                kept, best = text, step["score"]
+            if step["score"] > best:           # the next ones are drawn from here
+                kept, best, first, failure, aim = text, step["score"], text, step["last_check"], step["aim"]
+                continue
             elif kept is None and step["score"] == best and digest(steady(step["last_check"])) not in seen_checks:
                 kept = text                    # fails in a way not seen before: a better place to go on from
             path.write_text(first, "utf-8")    # every draw answers the same question
-            step["last_check"] = failure
+            step["last_check"], step["aim"] = failure, aim
         path.write_text(kept or first, "utf-8")
         self.check(step)
         return kept or first, False
 
-    def with_line(self, step, name, seed):
+    def with_line(self, step, name, heat, seed):
         """The file as it is plus what the check misses in it: the model gives the line, then the place. None if it cannot."""
         missing, path = (step.get("aim") or {}).get("text", ""), self.space.resolve(name)
-        if (step.get("aim") or {}).get("file") != name or not path.is_file():
+        lines = path.read_text("utf-8", "replace").splitlines() if path.is_file() else []
+        if (step.get("aim") or {}).get("file") != name or not 0 < len(lines) <= 150:
             return None
-        lines = path.read_text("utf-8", "replace").splitlines()
-        if not 0 < len(lines) <= 150:
+        start = actions.opening(name)
+        about = f"{name}:\n{start}" + "\n".join(lines) + f"\n```\n\nTo do: {clip(step['text'], 600, 0.3)}\n\n"
+        reply = self.small(about + f"One line is missing in {name}: a line that contains {missing}. Write that one line and nothing else.", start, heat, seed)
+        new = [line for line in actions.body(reply.text, False, start)[0].splitlines() if line.strip() and line not in lines]
+        if not 0 < len(new) <= 3 or missing.lower() not in "\n".join(new).lower():
             return None
-        about = (f"TASK\n{clip(self.state['goal'], 1500, 0.3)}\n\nWHAT TO DO\n{clip(step['text'], 1500, 0.3)}\n\n{name} NOW, WITH LINE NUMBERS\n"
-                 + "\n".join(f"{n}: {line}" for n, line in enumerate(lines, 1)) + f"\n\nThe text {missing} is missing in {name}. ")
-        try:
-            reply = self.ask([{"role": "system", "content": WRITER}, {"role": "user", "content": about + f"Write only the new line that must be added to {name}, not the lines that are there already. It must contain {missing}."},
-                              {"role": "assistant", "content": actions.opening(name)}], None, 0.3, seed, tokens=200)
-            new = [line for line in actions.body(reply.text, False, actions.opening(name))[0].splitlines() if line not in lines]
-            if reply.cut or not 0 < len(new) <= 12 or missing.lower() not in "\n".join(new).lower():
-                return None
-            shape = {"type": "object", "properties": {"after": {"type": "integer", "minimum": 0, "maximum": len(lines)}}, "required": ["after"], "additionalProperties": False}
-            place = self.ask([{"role": "system", "content": "You edit files. Reply with JSON only."}, {"role": "user", "content": about + "This will be added:\n" + "\n".join(new)
-                              + "\n\nAfter which line number does it belong? Reply with {\"after\": number}."}], shape, 0.2, seed, tokens=40)
-        except ContextOverflow:
-            return None
+        shape = {"type": "object", "properties": {"after": {"type": "integer", "minimum": 0, "maximum": len(lines)}}, "required": ["after"], "additionalProperties": False}
+        place = self.small(f"{name} with line numbers:\n" + "\n".join(f"{n}: {line}" for n, line in enumerate(lines, 1)) + "\n\nThis will be added:\n" + "\n".join(new)
+                           + '\n\nAfter which line number does it belong? Reply with {"after": number}.', "", 0.2, seed, shape)
         at = (actions._first_object(place.text) or {}).get("after")
         at = min(max(at, 0), len(lines)) if isinstance(at, int) else len(lines)
         text = "\n".join(lines[:at] + new + lines[at:]) + "\n"
         return None if name.endswith(".py") and not actions.compiles(text) else Reply(text=text, seconds=reply.seconds + place.seconds)
+
+    def one_line(self, step, name, n, heat, seed):
+        """The file with one line changed. Two seconds instead of twelve, and nothing else can get lost on the way.
+
+        Every second time the model says which line is wrong; it is often mistaken, so in between each line gets its turn.
+        """
+        path = self.space.resolve(name)
+        lines = path.read_text("utf-8", "replace").splitlines() if path.is_file() else []
+        full = [n for n, line in enumerate(lines, 1) if line.strip()]
+        if not full or len(lines) > 80:
+            return None
+        about = ""
+        for rel in sorted(self.space.protected)[:2]:
+            try:
+                about += f"--- {rel}\n{clip((self.space.root / rel).read_text('utf-8'), 1500)}\n"
+            except (OSError, UnicodeError):
+                pass
+        about += (f"To do: {clip(step['text'], 600, 0.3)}\n\nNow this fails: {clip(step['check'], 300)}\n{clip(step['last_check'], 900, 0.2)}\n\n{name} with line numbers:\n"
+                  + "\n".join(f"{n}: {line}" for n, line in enumerate(lines, 1)) + "\n\n")
+        spent = 0.0
+        if n % 2:
+            step["line"] = step.get("line", -1) + 1
+            at = full[step["line"] % len(full)]
+        else:
+            shape = {"type": "object", "properties": {"line": {"type": "integer", "enum": full}}, "required": ["line"], "additionalProperties": False}
+            reply = self.small(about + f'One line of {name} is wrong. Which line number? Reply with {{"line": number}}.', "", heat, seed, shape)
+            at, spent = (actions._first_object(reply.text) or {}).get("line"), reply.seconds
+            if at not in full:
+                return None
+        old = lines[at - 1]
+        indent = old[:len(old) - len(old.lstrip())]
+        start = actions.opening(name) + indent
+        reply = self.small(about + f"Line {at} is wrong:\n{old}\n\nWrite what line {at} must be instead. Reply with that one line only.", start, heat, seed)
+        new = reply.text.removeprefix(actions.opening(name)).lstrip("\n").split("\n")[0].split("```")[0].strip()
+        text = "\n".join([*lines[:at - 1], indent + new, *lines[at:]]) + "\n"
+        return Reply(text=text, seconds=spent + reply.seconds) if new else None
+
+    def small(self, prompt, start, heat, seed, shape=None):
+        """A question with an answer of one line."""
+        messages = [{"role": "system", "content": "You edit files one line at a time."}, {"role": "user", "content": prompt}, *([{"role": "assistant", "content": start}] if start else [])]
+        try:
+            return self.ask(messages, shape, heat, seed, tokens=80)
+        except ContextOverflow:
+            return Reply(finish="length")
 
     # ---- planning: only when the assignment has no steps or no checks ----------------------------------------------------
     def structured(self, prompt, schema, tries=5):
@@ -921,6 +973,7 @@ class Worker:
                 self.space.save(self.snapshot(step))
                 step["saved"] = step["id"]
             step.setdefault("began", self.space.fingerprint())
+            step.setdefault("creates", [n for n in self.named(step) if not (self.space.root / n).exists()])
             outcome = self.attempt(step)
             if outcome == "done":
                 self.finish(step, "check" if step["check"] else "model's word")
@@ -943,7 +996,7 @@ class Worker:
             self.store.log("attempt_over", step=step["id"], n=step["attempts"], why=outcome)
             if cfg["effort"] and step["turns"] + step.get("draws", 0) >= cfg["effort"] and self.produced(step):
                 if not step["check"] or not self.check(step):
-                    self.settle(step, f"{step['turns']} turns, {step.get('draws', 0)} other versions")
+                    self.settle(step, f"{step['turns']} turns, {step.get('draws', 0):g} other versions")
                     continue
             if step["check_from"] == "model" and step["turns"] - step.get("check_turn", 0) >= cfg["round_turns"]:
                 step["check_turn"] = step["turns"]
