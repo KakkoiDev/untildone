@@ -5,18 +5,25 @@ import shlex
 import time
 from pathlib import Path
 
+from . import draft as tasks
 from .llm import Client
 from .supervisor import Heart, Supervisor
 from .task import Store, parse_markdown
+from .tasklist import Queue
 from .worker import Worker
 from .workspace import Workspace
 
 HELP = """Keep a small local model working on a task until executable checks pass.
 
+  untildone draft "make x"                      the model writes TASK.md: steps, each with a check; you edit it
+  untildone check                               try the checks of TASK.md before you start
   untildone run TASK.md                         a file with a goal and steps, each with `check: command`
   untildone run "make x" --check "test -s x"    one goal, one check
   untildone run "make x"                        the model plans the steps and proposes the checks (weaker)
   untildone run                                 continue what this folder was doing
+  untildone queue add TASK.md --dir project     put a task in line; as many as you like, also while it runs
+  untildone queue run                           work through them one by one, on one model
+  untildone queue                               the line
   untildone status                              where it is
 
 Exit codes: 0 every check passed; 2 out of time, not finished; 3 the harness could not run;
@@ -50,6 +57,27 @@ def parser():
     run.add_argument("--think", type=int, default=0, help="let the model think up to this many characters per turn (default: off)")
     run.add_argument("--no-constrain", action="store_true", help="do not send the action schema (servers without support)")
     run.add_argument("--quiet", action="store_true")
+    draft = sub.add_parser("draft", help="write a TASK.md from a goal, to edit before the run")
+    draft.add_argument("goal", nargs="?", default="", help="what you want; without it you get a template to fill in")
+    draft.add_argument("--out", default="TASK.md")
+    draft.add_argument("--force", action="store_true", help="replace the file if it exists")
+    for name, default, text in (("--dir", ".", "the project folder"), ("--url", os.environ.get("UNTILDONE_URL", "http://127.0.0.1:11434/v1"), "OpenAI-compatible endpoint"),
+                                ("--model", os.environ.get("UNTILDONE_MODEL", ""), "default: the server's first model")):
+        draft.add_argument(name, default=default, help=text)
+    check = sub.add_parser("check", help="try the checks of a TASK.md without doing the work")
+    check.add_argument("task", nargs="?", default="TASK.md")
+    check.add_argument("--dir", default=".", help="the project folder")
+    line = sub.add_parser("queue", help="many tasks, one after the other")
+    todo = line.add_subparsers(dest="action")
+    add = todo.add_parser("add", help="put a task at the end of the line")
+    add.add_argument("task", help="a markdown file, or the goal itself")
+    add.add_argument("--dir", default="", help="its project folder (default: the folder of the file, else here)")
+    add.add_argument("--check", default="")
+    go = todo.add_parser("run", help="work through the line; options it does not know go to every `untildone run`")
+    go.add_argument("--slice", type=float, default=1, help="hours before a task without an answer lets the others go first (default 1)")
+    go.add_argument("--watch", action="store_true", help="when the line is empty, wait for new tasks")
+    remove = todo.add_parser("remove")
+    remove.add_argument("id", type=int)
     status = sub.add_parser("status", help="show progress")
     status.add_argument("dir", nargs="?", default=".")
     work = sub.add_parser("_work")
@@ -105,8 +133,64 @@ def work(folder):
     return {"done": 0, "finished": 5}.get(Worker(store, space, client, cfg).run(), 2)
 
 
+def line_up(args, options):
+    line = Queue()
+    if args.action == "add":
+        source = Path(args.task)
+        is_file = len(args.task) < 250 and "\n" not in args.task and source.is_file()
+        if not is_file and args.task.endswith(".md"):
+            print(f"{args.task} does not exist")
+            return 3
+        folder = Path(args.dir or (source.resolve().parent if is_file else ".")).resolve()
+        if folder in (Path.home().resolve(), Path("/")):
+            print("refusing to work in your home folder or /: use --dir with a project folder")
+            return 3
+        number = line.add(str(source.resolve()) if is_file else args.task, str(folder), args.check)
+        print(f"task {number} is in line, in {folder}")
+        return 0
+    if args.action == "remove":
+        return 0 if line.remove(args.id) else 1
+    if args.action == "run":
+        return line.run(options, args.slice, args.watch, lambda text: print(text, flush=True))
+    print(line.show())
+    return 0
+
+
+def prepare(args, root):
+    path = Path(args.out if args.cmd == "draft" else args.task)
+    path = path if path.is_absolute() or path.exists() else root / path
+    if args.cmd == "check":
+        if not path.is_file():
+            print(f"{path} does not exist; make one with: untildone draft \"what you want\"")
+            return 3
+        return 1 if tasks.check(root, path.read_text(), print) else 0
+    if path.exists() and not args.force:
+        print(f"{path} exists; use --force to replace it, or --out for another name")
+        return 3
+    if args.goal:
+        client = Client(args.url, args.model, os.environ.get("UNTILDONE_API_KEY", ""))
+        if not client.healthy():
+            print(f"no model server at {args.url}")
+            return 3
+        client.model = client.model or client.first_model() or ""
+        ctx = min(client.context_size() or 8192, 16384)
+        text = tasks.draft(root, args.goal, client, {"ctx": ctx, "reply_tokens": min(2048, ctx // 4), "constrain": True, "deadline": 1e12}, print)
+    else:
+        text = tasks.BLANK
+    path.write_text(text)
+    print(f"\nwrote {path}. Read it, change what is wrong, then:\n  untildone check {path}\n  untildone run {path}")
+    return 0
+
+
 def main(argv=None):
-    args = parser().parse_args(argv)
+    args, options = parser().parse_known_args(argv)
+    queued = args.cmd == "queue" and args.action == "run"
+    if queued:
+        parser().parse_args(["run", *options])             # a typing mistake shows now, not in the night
+    elif options:
+        parser().error("unknown: " + " ".join(options))
+    if args.cmd == "queue":
+        return line_up(args, options)
     if args.cmd == "_work":
         return work(args.dir)
     root = Path(args.dir).resolve()
@@ -116,6 +200,8 @@ def main(argv=None):
             return 1
         print(report(Store(root)))
         return 0
+    if args.cmd in ("draft", "check"):
+        return prepare(args, root)
     if root == Path.home().resolve() or root == Path("/"):
         print("refusing to work in your home folder or /: the model runs commands there. Use a project folder.")
         return 3

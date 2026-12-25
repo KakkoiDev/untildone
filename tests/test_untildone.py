@@ -55,6 +55,108 @@ class Case(unittest.TestCase):
         return [r for r in self.store.journal() if r["event"] == name]
 
 
+class Prepare(Case):
+    """draft and check: the way to a TASK.md that the harness can use."""
+
+    def cli(self, *args):
+        done = subprocess.run([sys.executable, "-m", "untildone", *args, "--dir", str(self.root)], cwd=HERE.parent, capture_output=True, text=True, timeout=60)
+        return done.returncode, done.stdout + done.stderr
+
+    def test_a_draft_has_steps_and_only_usable_checks(self):
+        def script(n, body):
+            if "Which files must" in body["messages"][1]["content"]:
+                return {"steps": [{"file": "out.txt", "do": "Write out.txt with ok"}, {"file": "b.sh", "do": "Write b.sh"},
+                                  {"file": "it.py", "do": "Say it's fine", "contains": ["it's", "def f',"]}]}
+            if "STEP\nWrite b.sh" in body["messages"][1]["content"]:
+                return {"file": "b.sh", "check": "bash b.sh | grep -q 3"}
+            return {"file": "a.txt", "check": ["test -s a.txt", "echo x > a.txt; false", "nosuchcommand out.txt", "grep -q ok out.txt"][min(n - 1, 3)]}
+        model = BadModel(script)
+        try:
+            code, out = self.cli("draft", "Make two files", "--url", model.url)
+        finally:
+            model.close()
+        self.assertEqual(code, 0, out)
+        goal, steps = parse_markdown((self.root / "TASK.md").read_text())
+        self.assertEqual(goal, "Make two files")
+        self.assertEqual(steps, [{"text": "Write out.txt with ok", "check": "grep -q ok out.txt"}, {"text": "Write b.sh", "check": "bash b.sh | grep -q 3"},
+                                 {"text": "Write it.py: Say it's fine", "check": """grep -qiF -- 'it'"'"'s' it.py && grep -qiF -- 'def f' it.py && python3 -m py_compile it.py"""}])
+        self.assertFalse((self.root / ".untildone").exists())
+        self.assertEqual(self.cli("check")[0], 0)
+        self.assertEqual(self.cli("draft", "again")[0], 3)            # never over an existing file
+
+    def test_the_template_is_ready_to_run(self):
+        self.assertEqual(self.cli("draft")[0], 0)
+        code, out = self.cli("check")
+        self.assertEqual((code, "2 steps, ready to run" in out), (0, True), out)
+
+    def test_check_finds_what_would_go_wrong_at_night(self):
+        (self.root / "TASK.md").write_text("Goal\n## Steps\n- a\n  check: `test -s a.txt`\n- b\n  check: `grep -q 'x out.txt`\n- c\n  check: `grepp x`\n- d\n- e\n  check: `test -f e.txt`\n")
+        code, out = self.cli("check")
+        self.assertEqual(code, 1)
+        for words in ("already passes", "unexpected EOF", "command not found", "the model will propose one", "ok, but weak", "5 steps, 3 with a problem"):
+            self.assertIn(words, out)
+
+
+class Line(Case):
+    """The queue: one task must never keep the others waiting for ever, and a stop must never lose anything."""
+
+    def queue(self, *args, wait=True):
+        env = {**os.environ, "UNTILDONE_QUEUE": str(self.root / "line/queue.json")}
+        proc = subprocess.Popen([sys.executable, "-m", "untildone", "queue", *args], cwd=HERE.parent, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        if not wait:
+            return proc
+        out = proc.communicate(timeout=100)[0]
+        return proc.returncode, out
+
+    def tasks(self, *names):
+        for name in names:
+            (self.root / name).mkdir()
+            (self.root / name / "TASK.md").write_text(f"{name}\n## Steps\n- write out.txt for {name}\n  check: `grep -q ok out.txt`\n")
+            self.assertEqual(self.queue("add", str(self.root / name / "TASK.md"))[0], 0)
+
+    def test_a_task_without_an_answer_lets_the_others_go_first(self):
+        self.tasks("stuck", "easy")
+        seen = []
+
+        def script(n, body):
+            easy = "for easy" in body["messages"][1]["content"]
+            seen.append("easy" if easy else "stuck")
+            time.sleep(0.05)
+            return WRITE if easy or "easy" in seen else {"thought": "", "tool": "run", "command": f"echo {n}"}
+        model = BadModel(script)
+        try:
+            code, out = self.queue("run", "--slice", "0.002", "--url", model.url, "--quiet")
+        finally:
+            model.close()
+        self.assertEqual(code, 0, out)
+        self.assertEqual([k for k, _ in __import__("itertools").groupby(seen)], ["stuck", "easy", "stuck"])
+        self.assertIn("2/2 tasks finished", out)
+
+    def test_adding_while_it_runs_and_continuing_after_a_stop(self):
+        self.tasks("one")
+
+        def script(n, body):
+            time.sleep(1.5)
+            return WRITE
+        model = BadModel(script)
+        try:
+            proc = self.queue("run", "--url", model.url, "--quiet", wait=False)
+            time.sleep(1.2)
+            self.tasks("two")
+            proc.send_signal(signal.SIGINT)
+            self.assertEqual(proc.wait(30), 130)
+            code, out = self.queue("run", "--url", model.url, "--quiet")
+        finally:
+            model.close()
+            proc.stdout.close()
+        self.assertEqual(code, 0, out)
+        self.assertIn("2/2 tasks finished", out)
+
+    def test_mistakes_show_at_once(self):
+        self.assertEqual(self.queue("add", "nothere.md")[0], 3)
+        self.assertEqual(self.queue("run", "--sliec", "2")[0], 2)
+
+
 class Loops(Case):
     def test_same_action_forever_is_refused_then_a_fresh_conversation_gets_out(self):
         def script(n, body):
@@ -308,7 +410,7 @@ class Stopping(Case):
                 return {"file": "out.txt", "check": "true"}            # passes before any work: proves nothing
             return WRITE if n < 20 and not (self.root / "out.txt").exists() else {"thought": "", "tool": "done"}
         self.assertEqual(self.go(script, check=""), 4)
-        self.assertEqual({r["rejected"] for r in self.events("check_proposed")}, {"it passes before any work"})
+        self.assertEqual({r["rejected"] for r in self.events("check_proposed")} - {"it says nothing"}, {"it already passes, before any work"})
 
 
 class Brief(Case):

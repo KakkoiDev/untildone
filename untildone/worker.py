@@ -62,6 +62,38 @@ def steady(text):
     return re.sub(r"\d{1,2}:\d{2}(:\d{2})?|\d+(\.\d+)?\s?(ms|s|seconds)\b|0x[0-9a-f]+|\d{6,}", "#", text)
 
 
+WORDS = {"type": "array", "items": {"type": "string", "minLength": 2, "maxLength": 40}, "minItems": 1, "maxItems": 2}
+
+
+def contains(name, words):
+    """The command that proves a file is there, holds these words and, for Python, can be compiled."""
+    words = [w.strip(" '\"`,;:.") for w in words or [] if isinstance(w, str) and "\n" not in w]
+    words = [w for w in words if len(w) > 1]
+    if not name or not words or name.startswith("-"):
+        return ""
+    parts = [f"grep -qiF -- {shlex.quote(w)} {shlex.quote(name)}" for w in dict.fromkeys(words)]
+    if name.endswith(".py"):
+        parts.append(f"python3 -m py_compile {shlex.quote(name)}")
+    return " && ".join(parts)
+
+
+def judge(space, command, seconds=30):
+    """What makes this command useless as a check, tried on the files as they are now. '' = nothing."""
+    before = space.fingerprint()
+    code, output = space.run(command, timeout=seconds)
+    broken = re.search(r"bash: -c: .*|.*(command not found|unexpected EOF|invalid option|usage:).*", output, re.I)
+    if space.fingerprint() != before:
+        return "it changes files; a check may only look at or run the result"
+    if code == 0:
+        return "it already passes, before any work"
+    if code == 124:
+        return f"it did not end within {seconds} seconds"
+    # 127 also means that a script the step has yet to write is missing: that is a proper failure
+    if broken or code == 126 or code == 127 and "No such file" not in output:
+        return "it cannot run: " + (broken.group(0) if broken else output)[:160]
+    return ""
+
+
 def plainly(trace, root):
     """The last `test` or `grep` of a shell trace in words: small models misread `test '!' -e x`, and a silent grep."""
     last = trace.splitlines()[-1] if trace.strip() else ""
@@ -650,48 +682,66 @@ class Worker:
                 yield value
 
     def plan(self):
-        """A goal without steps becomes 1-6 steps. If the model cannot plan, the goal itself is the one step."""
+        """A goal without steps becomes 1-6 steps, one per file. If the model cannot plan, the goal itself is the one step.
+
+        The model only says which file, what to do and which words must be in it. The commands are written here: asked for
+        shell commands, a 1.7B model checked `index.html` for a page it had called `tea.html`.
+        """
         text = {"type": "string", "minLength": 5, "maxLength": 300}
-        shape = {"type": "object", "properties": {"steps": {"type": "array", "items": text, "minItems": 1, "maxItems": 6}},
+        item = {"type": "object", "properties": {"file": {"type": "string", "minLength": 3, "maxLength": 80}, "do": {**text, "minLength": 20}, "contains": WORDS},
+                "required": ["file", "do", "contains"], "additionalProperties": False}
+        shape = {"type": "object", "properties": {"steps": {"type": "array", "items": item, "minItems": 1, "maxItems": 6}},
                  "required": ["steps"], "additionalProperties": False}
-        prompt = (f"TASK\n{clip(self.state['goal'], 6000, 0.3)}\n\nFILES\n{self.space.listing(40)}\n\n"
-                  "Split the task into the fewest steps that each produce a visible result (a file or a change). "
-                  "Use one step if the task is small. No steps for planning, reviewing or testing.")
-        steps = []
+        prompt = (f"TASK\n{clip(self.state['goal'], 6000, 0.3)}\n\nFILES NOW\n{self.space.listing(40)}\n\n"
+                  "Which files must be written or changed to do this task? Give one step for each file, in the order to make them, "
+                  "as few as possible. For each: `file` is its name, `do` says exactly what to put in it, and `contains` is one or two "
+                  "short words that will surely be in the finished file and are not in it now. No steps for planning or testing. "
+                  "A file that the task only reads (its input) gets no step: it must stay as it is.")
+        steps = {}
         for value in self.structured(prompt, shape, 3):
-            steps = list(dict.fromkeys(s.strip() for s in value.get("steps", []) if isinstance(s, str) and s.strip()))
+            for row in value.get("steps") or []:
+                if isinstance(row, str):                # a server without schemas: plain sentences
+                    row = {"file": "", "do": row}
+                if isinstance(row, dict) and str(row.get("do", "")).strip():
+                    name, do = str(row.get("file") or "").strip().lstrip("/"), str(row["do"]).strip()
+                    if name and name not in do:
+                        do = f"Write {name}: {do}"
+                    if name in steps and name:          # the same file twice is one step
+                        steps[name][0] += "\nAlso: " + do
+                    else:
+                        steps[name or do] = [do, contains(name, row.get("contains"))]
             if steps:
                 break
-        for n, text in enumerate(steps or [self.state["goal"]], 1):
-            self.store.add_step(n, text, "", "")
-        self.store.log("plan", steps=steps, fallback=not steps)
+        for n, (do, check) in enumerate(list(steps.values()) or [[self.state["goal"], ""]], 1):
+            usable = bool(check) and not judge(self.space, check)
+            self.store.add_step(n, do, check if usable else "", "model" if usable else "")
+        self.store.log("plan", steps=[row[0] for row in steps.values()], fallback=not steps)
         self.store.save()
 
     def make_check(self, step):
         """A check the model proposes counts only if it runs and fails now: one that already passes proves nothing."""
-        shape = {"type": "object", "properties": {"file": {"type": "string", "maxLength": 120}, "check": {"type": "string", "minLength": 3, "maxLength": 300}},
-                 "required": ["file", "check"], "additionalProperties": False}
-        prompt = (f"TASK\n{clip(self.state['goal'], 3000, 0.3)}\n\nSTEP\n{step['text']}\n\nFILES NOW\n{self.space.listing(40)}\n\n"
-                  "Write one shell command that exits 0 only when this step is done, and fails now. Name the main file the step "
-                  "produces or changes. The command must only look at or run the result, never create it. Examples: "
-                  "`grep -q 'def add' calc.py`, `python3 hello.py | grep -qi hello`, `test -s notes.md`.")
+        name = {"type": "string", "minLength": 3, "maxLength": 80}
+        words = {"type": "object", "properties": {"file": name, "contains": WORDS}, "required": ["file", "contains"], "additionalProperties": False}
+        command = {"type": "object", "properties": {"file": name, "check": {"type": "string", "minLength": 3, "maxLength": 300}},
+                   "required": ["file", "check"], "additionalProperties": False}
+        about = f"TASK\n{clip(self.state['goal'], 3000, 0.3)}\n\nSTEP\n{step['text']}\n\nFILES NOW\n{self.space.listing(40)}\n\n"
+        easy = about + ("Which file does this step write or change, and which one or two short words will surely be in it when the step is "
+                        "done, and are not in it now?")
+        hard = about + ("Write one shell command that exits 0 only when this step is done, and fails now. Name the main file the step "
+                        "produces or changes. The command must only look at or run the result, never create it. Examples: "
+                        "`grep -q 'def add' calc.py`, `python3 hello.py | grep -qi hello`, `test ! -e old.txt`.")
         rejected = step.get("rejected_checks", [])
-        for value in self.structured(prompt + "".join(f"\nNot this one: {c}" for c in rejected[-4:]), shape, 5):
-            command = str(value.get("check", "")).strip().strip("`")
-            before = self.space.fingerprint()
-            code, output = self.space.run(command, timeout=30)
-            broken = re.search(r"syntax error|command not found|unexpected EOF|invalid option|usage:", output, re.I)
-            reason = ("it passes before any work" if code == 0 else "it never ends" if code == 124 else
-                      "it cannot run" if code in (126, 127) or broken else
-                      "it changes files" if self.space.fingerprint() != before else "")
-            self.store.log("check_proposed", step=step["id"], check=command, rejected=reason)
-            if not reason:
-                step["check"], step["check_from"] = command, "model"
-                break
-            rejected.append(command)
-        else:
-            step["check_from"] = "none"
-        step["rejected_checks"] = rejected
+        for prompt, shape, tries in ((easy, words, 2), (hard, command, 4)):
+            for value in self.structured(prompt + "".join(f"\nNot this one: {c}" for c in rejected[-4:]), shape, tries):
+                check = str(value.get("check") or "").strip().strip("`") or contains(str(value.get("file") or "").strip(), value.get("contains"))
+                reason = judge(self.space, check) if check else "it says nothing"
+                self.store.log("check_proposed", step=step["id"], check=check, rejected=reason)
+                if not reason:
+                    step["check"], step["check_from"], step["rejected_checks"] = check, "model", rejected
+                    self.store.save()
+                    return
+                rejected.append(check)
+        step["check_from"], step["rejected_checks"] = "none", rejected
         self.store.save()
 
     # ---- the whole task ----------------------------------------------------------------------------------------------
