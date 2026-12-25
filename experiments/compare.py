@@ -8,7 +8,9 @@ python3 experiments/compare.py --url http://127.0.0.1:8101/v1 --out runs/x --arm
 """
 import argparse
 import json
+import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -43,15 +45,32 @@ def answered(folder, steps, passed, before):
     return out
 
 
+def boxed(command, folder, needs, hide):
+    """The command in a mount namespace of its own: the job is /bench/job, and nothing of other runs can be seen or left behind.
+
+    Without this a model that strays from its folder finds the files of an earlier run; pi's did so in 4 of 100. Linux, root.
+    """
+    if not hide:
+        return command, folder
+    mounts = {"job": folder, **needs}
+    for name in mounts:
+        Path("/bench", name).mkdir(parents=True, exist_ok=True)
+    script = "set -e\n" + "".join(f"mount --bind {shlex.quote(str(src))} /bench/{name}\n" for name, src in mounts.items())
+    script += "".join(f"mount -t tmpfs none {shlex.quote(path)}\n" for path in hide.split(",")) + 'cd /bench/job\nexec "$@"\n'
+    inside = [next((f"/bench/{name}" + part[len(str(src)):] for name, src in mounts.items() if part == str(src) or part.startswith(str(src) + "/")), part) for part in map(str, command)]
+    return ["unshare", "-m", "bash", "-c", script, "box", *inside], "/"
+
+
 def run_pi(folder, text, args, home, left, session):
     home.mkdir(parents=True, exist_ok=True)
     (home / "models.json").write_text(json.dumps({"providers": {"local": {"api": "openai-completions", "apiKey": "x", "baseUrl": args.url,
         "models": [{"id": "m", "reasoning": False, "contextWindow": args.ctx, "maxTokens": 2048}]}}}))
     log = open(folder.parent / (folder.name + ".pi.jsonl"), "ab")
     try:
-        return subprocess.run([args.pi, "--agent-dir", str(home), "--offline", "--no-session", "--no-context-files", "--no-skills", "--no-mcp",
-                               "--model", "local/m", "--thinking", "off", "--mode", "json", "-p", text], cwd=folder, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                              timeout=max(1, left)).returncode
+        command, cwd = boxed([args.pi, "--agent-dir", str(home), "--offline", "--no-session", "--no-context-files", "--no-skills", "--no-mcp",
+                               "--model", "local/m", "--thinking", "off", "--mode", "json", "-p", text], folder,
+                             {"home": home, "pi": Path(args.pi).absolute().parent.parent.parent}, args.hide)
+        return subprocess.run(command, cwd=cwd, stdin=subprocess.DEVNULL, stdout=log, stderr=log, timeout=max(1, left)).returncode
     except subprocess.TimeoutExpired:
         return "timeout"
 
@@ -90,6 +109,7 @@ def main():
     p.add_argument("--pi", default="pi")
     p.add_argument("--clu", default="", help="a clone of clu")
     p.add_argument("--clu-python", default=sys.executable)
+    p.add_argument("--hide", default="", help="folders no harness may see, comma separated: each run then gets a file system view of its own (Linux, root)")
     p.add_argument("--extra", default="", help="more untildone options")
     args = p.parse_args()
     out = Path(args.out).resolve()
@@ -109,8 +129,9 @@ def main():
                     (folder / rel).write_text(body)
                 started, runs, code = time.time(), 0, None
                 if arm == "untildone":
-                    code = subprocess.run([sys.executable, "-m", "untildone", "run", str(folder / "TASK.md"), "--dir", str(folder), "--url", args.url,
-                                           "--ctx", str(args.ctx), "--hours", str(args.seconds / 3600), "--quiet", *args.extra.split()], cwd=HERE.parent).returncode
+                    command, _ = boxed([sys.executable, "-m", "untildone", "run", folder / "TASK.md", "--dir", folder, "--url", args.url,
+                                        "--ctx", str(args.ctx), "--hours", str(args.seconds / 3600), "--quiet", *args.extra.split()], folder, {"untildone": HERE.parent / "untildone"}, args.hide)
+                    code = subprocess.run(command, cwd=HERE.parent, env={**os.environ, "PYTHONPATH": "/bench" if args.hide else str(HERE.parent)}).returncode
                     runs = 1
                 else:
                     prompt = "Do all the steps in this task. Each step is finished only when its check command succeeds.\n\n" + text

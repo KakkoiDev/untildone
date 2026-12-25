@@ -48,9 +48,13 @@ NUDGE = {
     "turn-time": "Your reply took too long, so it was stopped. Take one smaller action now.",
     "repetition": "Your reply repeated the same text over and over, so it was stopped. Do something different and shorter. "
                   "To produce repetitive content, run a command that generates it.",
+    "echo": "You copied your instructions instead of writing the file. Write only what belongs in the file.",
     "length": "Your reply was too long and was cut off before it was usable. Take a smaller action: "
               "write the file in parts with write_file and append_file.",
 }
+
+
+NOT_THERE = r"(! *-|! *test +-|! *\[ +-)[efsd]\b"          # a check for something that must be gone
 
 
 def digest(*parts):
@@ -114,7 +118,7 @@ def plainly(trace, root):
         return "", {}
     negated, kind, name = found.groups()
     path = root / name.strip("'")
-    aim = {"gone": name.strip("'")} if negated and kind in "ef" and path.is_file() else {}
+    aim = {"gone": name.strip("'")} if negated and path.exists() else {}
     now = "does not exist" if not path.exists() else "exists, but it is a FOLDER" if path.is_dir() else "exists, but it is EMPTY" if not path.stat().st_size else "exists"
     must = {"e": "exist", "f": "exist as a file", "s": "exist as a file with content", "d": "exist as a folder"}[kind]
     return f"\nIn words: {name} must {'NOT ' if negated else ''}{must}. Now it {now.replace(', but it is', ' and is') if negated else now}.", aim
@@ -244,6 +248,11 @@ class Worker:
 
     def finish(self, step, how):
         step["status"], step["cost"] = "done", self.recheck_cost
+        step["prints"] = []
+        for command in searched(step["check"])[:2] if self.recheck_cost < 5 else []:       # a later step often needs the result
+            code, output = self.space.run(command, timeout=self.cfg["check_timeout"])
+            if not code and output.strip():
+                step["prints"].append(f"`{command}` prints: {clip(' / '.join(output.strip().splitlines()), 160)}")
         shutil.rmtree(self.snapshot(step), ignore_errors=True)
         shutil.rmtree(self.snapshot(step, "-best"), ignore_errors=True)
         for other in self.state["steps"]:
@@ -252,11 +261,11 @@ class Worker:
         self.store.save()
 
     # ---- the model ------------------------------------------------------------------------------------------------
-    def ask(self, messages, schema, temperature, seed, tokens=0):
+    def ask(self, messages, schema, temperature, seed, tokens=0, stops=()):
         """One reply. Waits out a dead server (the supervisor restarts it) instead of failing the task."""
         while True:
             try:
-                reply = self.client.chat(messages, schema if self.cfg["constrain"] else None, tokens or self.cfg["reply_tokens"], temperature, seed)
+                reply = self.client.chat(messages, schema if self.cfg["constrain"] else None, tokens or self.cfg["reply_tokens"], temperature, seed, stops)
             except ServerDown as error:
                 self.failures += 1
                 self.store.log("server_error", n=self.failures, error=str(error)[:300])
@@ -286,7 +295,7 @@ class Worker:
             part = lambda share: int(budget * share)
             out = ["TASK\n" + clip(self.state["goal"], part(0.18), 0.3)]
             # Steps that come later are not shown: a small model starts on them and forgets the one it is in.
-            rows = [f"[x] {s['id']}. {s['text'].splitlines()[0][:110]}" for s in steps if s["status"] in ("done", "settled")]
+            rows = ["\n    ".join([f"[x] {s['id']}. {s['text'].splitlines()[0][:110]}", *s.get("prints", [])]) for s in steps if s["status"] in ("done", "settled")]
             if rows:
                 out.append("ALREADY FINISHED (leave it as it is)\n" + "\n".join(rows[-8:]))
             out.append(f"YOUR STEP NOW ({step['id']})\n{clip(step['text'], part(0.12), 0.3)}\n"
@@ -349,12 +358,30 @@ class Worker:
         names = [n for n in dict.fromkeys(names) if n not in ("e.g", "i.e") and not self.unwritable(n)]
         return [n for n in names if not (self.space.root / n).exists()] or names
 
-    def job(self, step, last):
+    def also(self, step, path):
+        """What the other steps ask of the same file. Seen together it is written once; one by one, a 0.8B model cannot
+        change a page it has written, or drops what an earlier step needed."""
+        name = re.compile(rf"(?<![\w./-]){re.escape(path)}(?![\w/-])")
+        rows = [f"- {'keep' if s['status'] in ('done', 'settled') else 'also'}: {s['text'].splitlines()[0][:200]}"
+                for s in self.state["steps"] if s is not step and (name.search(s["text"]) or name.search(s["check"]))]
+        return f"OTHER WISHES FOR {path}\n" + "\n".join(rows[:6]) if rows else ""
+
+    def ends(self, prompt):
+        """Where the content of a file is over: small models go on with the next file of their prompt, or with its instructions."""
+        shown = re.findall(r"^--- (?:[^\n(]+?)(?= \(part of|$)", prompt, re.M)
+        return {**{"\n" + head: "" for head in shown}, **{"\n" + words: "echo" for words in ("It is right when this command succeeds:", "CHECK OUTPUT NOW", "Reply with your next action.")}}
+
+    def job(self, step, last, path=""):
         """The user message of a prompt without conversation: files, what to do, how it fails now, one request."""
         room = int((self.cfg["ctx"] - self.cfg["reply_tokens"] - 256) * 2.6)
         files = "\n".join(self.sources(step, int(room * 0.5)))
         out = ["TASK\n" + clip(self.state["goal"], int(room * 0.12), 0.3), "FILES\n" + (files or "(none yet)"),
                "WHAT TO DO\n" + clip(step["text"], int(room * 0.12), 0.3)]
+        prints = [line for s in self.state["steps"] for line in s.get("prints", [])]
+        if prints:
+            out.insert(2, "RESULTS SO FAR\n" + clip("\n".join(prints[-6:]), int(room * 0.08)))
+        if path and self.also(step, path):
+            out.append(self.also(step, path))
         if self.state["notes"]:
             out.insert(1, "NOTES\n" + clip("\n".join("- " + n for n in self.state["notes"][-15:]), int(room * 0.06)))
         if step["check"]:
@@ -370,7 +397,7 @@ class Worker:
         self.store.log("attempt", step=step["id"], n=step["attempts"])
         long_files = self.space.long_files()
         tools = "\n".join(f"- {name}({', '.join(args.split())}): {what}" for name, (args, what) in actions.TOOLS.items()
-                          if (name != "done" or not step["check"]) and (name != "edit_lines" or long_files))
+                          if (name != "done" or not step["check"]) and (name != "edit_lines" or long_files) and (name != "delete" or re.search(NOT_THERE, step["check"])))
         # Retries do not only repeat, they change the way: the files the step names, a shell command, then anything goes.
         way = ("named", "named", "command", "free")[step.get("fails", 0) % 4]
         talk = Conversation(SYSTEM.format(tools=tools), self.brief(step, way), cfg["ctx"], cfg["reply_tokens"])
@@ -383,6 +410,7 @@ class Worker:
         seen_states, seen_checks = {self.space.fingerprint()}, {digest(steady(step["last_check"]))}
         results, idle, strikes, bad, looks, denied = {}, 0, 0, 0, 0, set()
         progress, acted, off_limits, same = False, False, False, ""
+        earlier, refusals = "", 0
         state_now = next(iter(seen_states))
 
         for turn in range(1, cfg["attempt_turns"] + 1):
@@ -393,15 +421,20 @@ class Worker:
                 self.store.log("compact", step=step["id"], **packed)
             allowed = self.offered(step, denied | (set() if long_files else {"edit_lines"}), idle, progress, acted)
             aim = step.get("aim") or {}
-            if (way == "command" or aim.get("gone")) and "run" in allowed:
-                allowed = ["run"]                 # writing to a file that must go is what a 0.8B model does for an hour
+            gone = aim.get("gone", "")
+            if gone:                              # a 0.8B model writes new text into a file that must go, or copies it there again
+                refusals = refusals + 1 if gone == earlier else 0
+                allowed = ["delete", "run"] if not refusals else ["delete"]     # first the chance to move it elsewhere
+            else:
+                allowed = ["run"] if way == "command" and "run" in allowed else [t for t in allowed if t != "delete"]
+            earlier = gone
             try:
                 focus = self.named(step) if way == "named" else []
                 focus = [p for p in focus if p != same] or focus       # it had nothing new for that file: the next one
                 if aim.get("file") and not self.unwritable(aim["file"]):
                     focus = [aim["file"]]                              # the check names the file that lacks something
                 paths = focus or (self.writable(step) if off_limits else None)
-                reply = self.ask(talk.messages(), actions.schema(allowed, thought, long_files, paths), min(1.2, heat + 0.25 * bad + 0.1 * min(idle, 4)),
+                reply = self.ask(talk.messages(), actions.schema(allowed, thought, long_files, paths, gone), min(1.2, heat + 0.25 * bad + 0.1 * min(idle, 4)),
                                  self.seed(step["id"], step["attempts"], turn, bad))
             except ContextOverflow as error:
                 talk.ratio = max(1.2, talk.ratio * 0.7)       # the estimate was too kind for this text
@@ -446,7 +479,7 @@ class Worker:
                     row["tokens"] = (row["tokens"] or 0) + (reply.usage.get("completion_tokens") or 0)
                     row["cut"] = why = reply.cut or ("length" if reply.finish == "length" else "")
                     text, partial = actions.body(reply.text, bool(why), start)
-                    if why == "repetition" or not text.strip():
+                    if why in ("repetition", "echo") or not text.strip():
                         bad += 1
                         self.store.log("no_action", problem="no usable content", text=reply.text[-300:], **row)
                         talk.add([said[0], NUDGE.get(why) or "Nothing was written: the content was empty."], f"turn {turn}: no content for {action['path']}")
@@ -554,9 +587,9 @@ class Worker:
 
     def written(self, step, path, start, temperature, seed):
         """The content of one file, from a prompt that holds nothing but the job."""
-        messages = [{"role": "system", "content": WRITER}, {"role": "user", "content": self.job(step, f"Write the complete content of {path}." + self.lacks(step, path))}]
+        messages = [{"role": "system", "content": WRITER}, {"role": "user", "content": self.job(step, f"Write the complete content of {path}." + self.lacks(step, path), path)}]
         try:
-            return self.ask(messages + [{"role": "assistant", "content": start}] * bool(start), None, temperature, seed)
+            return self.ask(messages + [{"role": "assistant", "content": start}] * bool(start), None, temperature, seed, stops=self.ends(messages[1]["content"]))
         except ContextOverflow as error:
             self.store.log("overflow", error=str(error)[:200])
             return Reply(finish="length")
@@ -597,7 +630,7 @@ class Worker:
         """The second half of a write: the file as plain text, no JSON around it."""
         messages = talk.messages() + [{"role": ("assistant", "user")[n % 2], "content": text} for n, text in enumerate(said + [start] * bool(start))]
         try:
-            return self.ask(messages, None, temperature, seed)
+            return self.ask(messages, None, temperature, seed, stops=self.ends(messages[1]["content"]))
         except ContextOverflow as error:
             self.store.log("overflow", error=str(error)[:200])
             talk.ratio = max(1.2, talk.ratio * 0.7)
@@ -654,28 +687,33 @@ class Worker:
         path = self.space.resolve(action["path"])
         first, kept, tried, failure = action["content"], None, {action["content"]}, step["last_check"]
         best, doubles = step["score"], 0
-        for n in range(self.cfg["versions"]):
+        for n in range(-1, self.cfg["versions"]):
             heat, seed = (0.4, 0.8, 0.6, 1.0)[n % 4], self.seed(step["id"], step["turns"], "v", n)
-            if n % 2:                          # two ways to ask, because each model does better with a different one
+            if n < 0:                          # one line is missing: a 0.8B model can write that line, but not the whole page again with it
+                reply = self.with_line(step, action["path"], seed)
+                if not reply:
+                    continue
+            elif n % 2:                          # two ways to ask, because each model does better with a different one
                 reply = self.written(step, action["path"], start, heat, seed)
             else:
                 fresh = Conversation(system, self.brief(step), self.cfg["ctx"], self.cfg["reply_tokens"])
                 asked = BODY["write_file"].format(**action) + self.lacks(step, action["path"]) + " Reply with one ``` code block and nothing else."
+                asked = "\n\n".join(filter(None, [self.also(step, action["path"]), asked]))
                 reply = self.content(fresh, [self.diagnose(step, heat, seed), asked], start, heat, seed)
-            text, partial = actions.body(reply.text, bool(reply.cut or reply.finish == "length"), start)
+            text, partial = (reply.text, False) if n < 0 else actions.body(reply.text, bool(reply.cut or reply.finish == "length"), start)
             text = actions.unescaped(action["path"], text)
             if text in tried:
                 doubles += 1
                 if doubles == 2:
                     break                      # it has no other idea; more draws would only cost time
                 continue
-            if partial or not text.strip() or reply.cut == "repetition":
+            if partial or not text.strip() or reply.cut in ("repetition", "echo"):
                 continue
             tried.add(text)
             step["draws"] = step.get("draws", 0) + 1
             path.write_text(text, "utf-8")
             passed = self.check(step)
-            self.store.log("version", step=step["id"], n=n + 1, path=action["path"], check=passed, s=round(reply.seconds, 1))
+            self.store.log("version", step=step["id"], n=n + 1 if n >= 0 else "line added", path=action["path"], check=passed, s=round(reply.seconds, 1))
             if passed:
                 return text, True
             if step["score"] > best:
@@ -687,6 +725,32 @@ class Worker:
         path.write_text(kept or first, "utf-8")
         self.check(step)
         return kept or first, False
+
+    def with_line(self, step, name, seed):
+        """The file as it is plus what the check misses in it: the model gives the line, then the place. None if it cannot."""
+        missing, path = (step.get("aim") or {}).get("text", ""), self.space.resolve(name)
+        if (step.get("aim") or {}).get("file") != name or not path.is_file():
+            return None
+        lines = path.read_text("utf-8", "replace").splitlines()
+        if not 0 < len(lines) <= 150:
+            return None
+        about = (f"TASK\n{clip(self.state['goal'], 1500, 0.3)}\n\nWHAT TO DO\n{clip(step['text'], 1500, 0.3)}\n\n{name} NOW, WITH LINE NUMBERS\n"
+                 + "\n".join(f"{n}: {line}" for n, line in enumerate(lines, 1)) + f"\n\nThe text {missing} is missing in {name}. ")
+        try:
+            reply = self.ask([{"role": "system", "content": WRITER}, {"role": "user", "content": about + f"Write only the new line that must be added to {name}, not the lines that are there already. It must contain {missing}."},
+                              {"role": "assistant", "content": actions.opening(name)}], None, 0.3, seed, tokens=200)
+            new = [line for line in actions.body(reply.text, False, actions.opening(name))[0].splitlines() if line not in lines]
+            if reply.cut or not 0 < len(new) <= 12 or missing.lower() not in "\n".join(new).lower():
+                return None
+            shape = {"type": "object", "properties": {"after": {"type": "integer", "minimum": 0, "maximum": len(lines)}}, "required": ["after"], "additionalProperties": False}
+            place = self.ask([{"role": "system", "content": "You edit files. Reply with JSON only."}, {"role": "user", "content": about + "This will be added:\n" + "\n".join(new)
+                              + "\n\nAfter which line number does it belong? Reply with {\"after\": number}."}], shape, 0.2, seed, tokens=40)
+        except ContextOverflow:
+            return None
+        at = (actions._first_object(place.text) or {}).get("after")
+        at = min(max(at, 0), len(lines)) if isinstance(at, int) else len(lines)
+        text = "\n".join(lines[:at] + new + lines[at:]) + "\n"
+        return None if name.endswith(".py") and not actions.compiles(text) else Reply(text=text, seconds=reply.seconds + place.seconds)
 
     # ---- planning: only when the assignment has no steps or no checks ----------------------------------------------------
     def structured(self, prompt, schema, tries=5):

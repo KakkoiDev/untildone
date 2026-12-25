@@ -263,6 +263,18 @@ class Stalls(Case):
         self.assertEqual(code, 0, self.out)
         self.assertGreaterEqual(len(self.events("worker_restart")), 1)
 
+    def test_a_file_called_json_py_does_not_stop_the_worker(self):
+        # Python imports from the current folder first; the harness runs in the folder where the model writes
+        def script(n, body):
+            return {"thought": "", "tool": "run", "command": ["echo 'x = 1' | tee json.py re.py subprocess.py; kill -9 $PPID", "echo ok > out.txt"][min(n, 1)]}
+        model = BadModel(script)
+        try:
+            done = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, {str(HERE.parent)!r}); from untildone.cli import main; sys.exit(main())",
+                                   *self.command(model)[3:]], cwd=self.root, capture_output=True, text=True, timeout=60)
+        finally:
+            model.close()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
     def test_closing_the_terminal_does_not_stop_the_work(self):
         """SIGHUP to the whole session and a dead output, as when a terminal window closes. No time limit is set."""
         def script(n, body):
@@ -528,13 +540,54 @@ class Brief(Case):
         return {o["properties"]["tool"]["const"]: o["properties"].get("path", {}).get("enum") for o in options}
 
     def test_a_file_that_must_go_can_only_be_removed(self):
-        # a 0.8B model "deleted" a file by writing new text into it, for ten minutes
+        # a 0.8B model "deleted" a file by writing new text into it, for ten minutes, or copied it back again and again
         def script(n, body):
-            return {"thought": "", "tool": "write_file", "path": "a.txt", "content": f"gone {n}"} if n < 2 else {"thought": "", "tool": "run", "command": "rm a.txt"}
+            return [{"thought": "", "tool": "write_file", "path": "a.txt", "content": "gone"}, {"thought": "", "tool": "run", "command": "echo x >> a.txt"},
+                    {"thought": "", "tool": "delete", "path": "a.txt"}][n]
         self.assertEqual(self.go(script, task="Delete a.txt", check="test ! -e a.txt"), 0)
-        tools = [o["properties"]["tool"]["const"] for o in self.model.requests[0]["response_format"]["json_schema"]["schema"]["anyOf"]]
-        self.assertEqual(tools, ["run"])
-        self.assertEqual([r["tool"] for r in self.events("turn")], ["run"])
+        self.assertEqual([list(self.enum(r)) for r in self.model.requests], [["run", "delete"], ["delete"], ["delete"]])
+        self.assertEqual([r["tool"] for r in self.events("turn")], ["delete"])
+        self.assertEqual([p.read_text() for p in (self.root / ".untildone/set-aside").glob("*/a.txt")], ["a\n"])        # moved, not lost
+
+    def test_delete_is_not_offered_otherwise(self):
+        self.go(lambda n, body: WRITE)
+        self.assertNotIn("delete", self.enum(self.model.requests[0]))
+        self.assertNotIn("delete(", self.model.requests[0]["messages"][0]["content"])
+
+    def test_a_reply_ends_where_the_model_copies_its_prompt(self):
+        # after the file it wanted, a 0.8B model went on with the other files of its prompt, until the length limit
+        def script(n, body):
+            if "response_format" in body:
+                return {"thought": "", "tool": "write_file", "path": "out.txt"}
+            return "```text\nyes\n\nIt is right when this command succeeds: x\n" * 40 if n < 2 else "```text\nok\n\n--- a.txt\n" + "a\n" * 900
+        self.assertEqual(self.go(script), 0)
+        self.assertEqual((self.root / "out.txt").read_text().strip(), "ok")
+        self.assertEqual([r["cut"] for r in self.events("no_action")], ["echo"])
+
+    def test_results_and_wishes_of_the_other_steps_are_known(self):
+        (self.root / "TASK.md").write_text("Two\n## Steps\n1. Write p.py that prints 9\n   check: `python3 p.py | grep -q 9`\n2. Write r.md with that number\n   check: `grep -q 9 r.md`\n3. Add the word tea to r.md\n   check: `grep -q tea r.md`\n")
+        def script(n, body):
+            if "response_format" in body:
+                return {"thought": "", "tool": "write_file", "path": "p.py" if n < 1 else "r.md"}
+            return "```python\nprint('it is', 9)\n```" if n < 2 else "```md\n9 tea\n```"
+        self.assertEqual(self.go(script, task=str(self.root / "TASK.md"), check=""), 0)
+        asked = self.model.requests[3]["messages"][1]["content"]
+        self.assertIn("`python3 p.py` prints: it is 9", asked)
+        self.assertIn("OTHER WISHES FOR r.md\n- also: Add the word tea to r.md", asked)
+        self.assertEqual(len(self.model.requests), 4)                 # the third step was done along with the second
+
+    def test_a_missing_line_is_added_without_writing_the_file_again(self):
+        page = "<html>\n<head>\n</head>\n<p>\n</html>\n"
+        (self.root / "i.html").write_text(page)
+        def script(n, body):
+            last = body["messages"][-1]["content"] + body["messages"][1]["content"]
+            if "After which line number" in last:
+                return {"after": 2}
+            if "Write only the new line" in last:
+                return "```html\n<link href=s.css>\n```"
+            return {"thought": "", "tool": "write_file", "path": "i.html"} if "response_format" in body else f"```html\n{page}```"
+        self.assertEqual(self.go(script, task="Link s.css in i.html", check="grep -q s.css i.html"), 0)
+        self.assertEqual((self.root / "i.html").read_text().splitlines()[2], "<link href=s.css>")
 
     def test_the_file_the_check_names_is_the_one_to_write(self):
         # a 0.8B model rewrote style.css again and again, while index.html was the file without the link
@@ -680,6 +733,10 @@ class Parsing(unittest.TestCase):
     def test_the_opening_we_wrote_is_part_of_the_reply(self):
         for reply in ("x = 1\n```", "```python\nx = 1\n```", "Sure:\n```python\nx = 1\n```", "x = 1"):
             self.assertEqual(actions.body(reply, False, "```python\n"), ("x = 1\n", False), reply)
+
+    def test_a_loop_with_a_counter_is_a_loop(self):
+        self.assertTrue(repetition("\n".join(f"{n}. the {'cat sat on the mat' if n % 2 else 'dog ran over'}" for n in range(60))))
+        self.assertFalse(repetition("\n".join(f"{n},item{n},{n * 7}" for n in range(60))))
 
     def test_repetition_leaves_normal_text_alone(self):
         self.assertTrue(repetition("I should check. " * 40))

@@ -18,6 +18,11 @@ from .task import read_json, write_json
 DONE, INCOMPLETE, FINISHED = 0, 2, 5
 
 
+# Python looks for modules in the current folder first. There the model writes files, and one called json.py must not stop the worker.
+LAUNCH = ("import sys; sys.path[:] = [sys.argv[1], *(p for p in sys.path if p)]; sys.argv = ['untildone', *sys.argv[2:]]; "
+          "from untildone.cli import main; sys.exit(main())")
+
+
 def stay_awake(platform=sys.platform):
     """A sleeping Mac works on nothing. caffeinate keeps it awake and ends together with this process."""
     if platform == "darwin" and shutil.which("caffeinate"):
@@ -85,10 +90,8 @@ class Supervisor:
     def start_worker(self):
         write_json(self.beat_path, {"due": time.time() + 60, "note": "start", "child": None})
         with open(self.store.dir / "worker.log", "ab") as log:
-            self.worker = subprocess.Popen([sys.executable, "-m", "untildone", "_work", str(self.store.dir.parent)],
-                                           stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
-                                           env={**os.environ, "PYTHONPATH": os.pathsep.join(
-                                               [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.environ.get("PYTHONPATH", "")])})
+            self.worker = subprocess.Popen([sys.executable, "-c", LAUNCH, os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "_work", str(self.store.dir.parent)],
+                                           stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
 
     def stop_worker(self):
         beat = read_json(self.beat_path, {})
@@ -137,6 +140,11 @@ class Supervisor:
                     self.store.log("gave_up", why=f"{crashes} crashes before the first turn")
                     self.say(f"giving up: the worker crashes before it can do anything; see {self.store.dir}/worker.log")
                     return 3
+                if time.time() > self.cfg["deadline"] + 60:       # the worker keeps the time, unless it cannot start
+                    state = read_json(self.store.path, {}) or {}
+                    write_json(self.store.path, {**state, "status": "incomplete", "ended": time.time()})
+                    self.store.log("end", status="incomplete", why="out of time while the worker kept crashing")
+                    return INCOMPLETE
                 time.sleep(min(300, 0.5 * 2 ** min(crashes, 10)))
                 self.server_up()
                 self.start_worker()

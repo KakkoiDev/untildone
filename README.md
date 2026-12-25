@@ -169,7 +169,9 @@ direction from agentbox's reliability review.
 |---|---|
 | Repeats an action | Same call with no file change since: refused with the earlier result, and the tool is removed from the next turn |
 | Goes round in circles | Progress is a workspace state or check output never seen before. Four turns without any: a fresh conversation, warmer sampling, and a list of what failed |
-| Works on the wrong file | When the check says which file lacks what, only that file can be written. A file that must be gone can only be removed, not rewritten |
+| Works on the wrong file | When the check says which file lacks what, only that file can be written, or one line added to it. For a file that must be gone there is a `delete` tool, which moves it to `set-aside/` |
+| Copies its prompt into the file | The reply ends where that begins |
+| Its files break the harness | A `json.py` in the project folder is not what the worker imports |
 | Tries the same way again | Attempts take turns: the files the step names, a shell command only, then anything. When a file fails the old way, other versions of it are drawn and the check chooses |
 | Loses good work | How far the check got is measured. The version that got farthest is kept, and the next attempt starts from it. Finished steps that a later step breaks are restored |
 | Starts on a later step | Only finished steps and the current one are shown |
@@ -260,6 +262,8 @@ Five other tasks (`words`, `cart`, `backup`, `page`, `fizz`), written before unt
   misses the time ran out before untildone moved on. In three of them the model kept rewriting the wrong file; in two it
   kept making mistakes in the right one. It never said that it was finished.
 - "In a loop" is not how pi and CLU work by themselves: the test script starts them again until the checks of the task pass.
+- The runs were not sealed off from each other. In 4 of the 100, all pi's, the model looked into the folder of another run; one
+  of those four passed (`cart` with the 0.8B, pi in a loop). `compare.py --hide` now gives every run a file system view of its own.
 - Ten runs per cell are few: a difference of one or two says nothing.
 
 Since then untildone lets the model write only the file that the failing check names, and moves on sooner. Running now: a third set of new tasks with

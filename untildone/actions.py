@@ -15,6 +15,7 @@ TOOLS = {
     "write_file": ("path", "create a file, or replace the whole file"),
     "edit_lines": ("path first last", "replace lines first..last of a long file (last = first - 1 inserts)"),
     "append_file": ("path", "add text to the end of a file"),
+    "delete": ("path", "remove a file or folder"),
     "note": ("text", "remember one fact for later; notes survive when old messages are dropped"),
     "done": ("", "say the step is finished; the check decides"),
 }
@@ -24,15 +25,15 @@ ALIASES = {"bash": "run", "shell": "run", "sh": "run", "execute": "run", "exec":
            "terminal": "run", "execute_bash": "run", "read": "read_file", "cat": "read_file", "open": "read_file",
            "view": "read_file", "view_file": "read_file", "write": "write_file", "create": "write_file",
            "create_file": "write_file", "save_file": "write_file", "edit": "write_file", "edit_file": "write_file",
-           "replace_lines": "edit_lines", "append": "append_file", "remember": "note", "finish": "done",
+           "remove": "delete", "rm": "delete", "delete_file": "delete", "remove_file": "delete", "replace_lines": "edit_lines", "append": "append_file", "remember": "note", "finish": "done",
            "complete": "done", "stop": "done", "submit": "done"}
 FIELDS = {"cmd": "command", "code": "content", "file": "path", "file_path": "path", "filename": "path",
           "filepath": "path", "text": "content", "contents": "content", "start": "first", "end": "last", "note": "text", "script": "command"}
 
 
-def schema(allowed=None, thought=240, long_files=False, paths=None):
+def schema(allowed=None, thought=240, long_files=False, paths=None, gone=""):
     """One object per tool. `allowed` narrows it: a tool left out cannot be sampled this turn. `thought`: room to reason.
-    `paths`: the only files a write may name, after it tried one it must not touch."""
+    `paths`: the only files a write may name. `gone`: the only one that may be deleted."""
     options = []
     for tool, (args, _) in TOOLS.items():
         if allowed is not None and tool not in allowed:
@@ -42,6 +43,8 @@ def schema(allowed=None, thought=240, long_files=False, paths=None):
             props[arg] = {"type": "integer"} if arg in NUMBERS else {"type": "string"} if arg != "path" else {"type": "string", "minLength": 1, "maxLength": 200}
         if paths and tool in WRITES:
             props["path"] = {"type": "string", "enum": paths}
+        if gone and tool == "delete":
+            props["path"] = {"type": "string", "enum": [gone]}
         if tool == "read_file" and long_files:
             props["from_line"] = {"type": "integer"}
         options.append({"type": "object", "properties": props, "required": list(props), "additionalProperties": False})

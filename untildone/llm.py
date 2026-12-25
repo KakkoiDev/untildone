@@ -49,6 +49,10 @@ def repetition(text, window=1600):
             run += 1
         if run >= 240 and run >= 5 * period:
             return tail[-period:]
+    # the same few sentences with a counter in front ("201. the cat sat", "202. the dog ran") never repeat exactly
+    lines = [re.sub(r"\d+", "#", line).strip() for line in text[-4 * window:].splitlines()[:-1] if line.strip()][-40:]
+    if len(lines) == 40 and len(set(lines)) <= 3 and all(sum(map(str.isalpha, line)) >= 8 for line in lines):
+        return lines[-1]
     return ""
 
 
@@ -137,7 +141,8 @@ class Client:
         except (OSError, http.client.HTTPException, ValueError, KeyError, IndexError, TypeError):
             return None
 
-    def chat(self, messages, schema=None, max_tokens=1500, temperature=0.2, seed=0):
+    def chat(self, messages, schema=None, max_tokens=1500, temperature=0.2, seed=0, stops=()):
+        """`stops`: {text: cut} ends the reply where that text begins. '' means that what came before is complete."""
         max_tokens += self.patience // 3 if self.patience > 400 else 0          # thinking must not use up the answer
         body = {"model": self.model, "messages": messages, "stream": True, "max_tokens": max_tokens,
                 "temperature": temperature, "seed": seed, "stream_options": {"include_usage": True}}
@@ -220,6 +225,11 @@ class Client:
                         reply.thinking, reply.text = inside, after
                 inside = len(reply.thinking) or len(reply.text) * reply.text.lstrip().startswith("<think>")
                 size = len(reply.text) + len(reply.thinking)
+                hits = [(reply.text.find(stop), stop) for stop in stops if stop in reply.text]
+                if hits:
+                    at, stop = min(hits)
+                    reply.text, reply.cut, reply.finish = reply.text[:at], stops[stop], "stop"
+                    break
                 if size - checked >= 120:
                     checked = size
                     if repetition(reply.text or reply.thinking):

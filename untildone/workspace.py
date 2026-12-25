@@ -257,6 +257,15 @@ class Workspace:
                 return True, self.numbered(text, int(action.get("from_line") or 1)) if len(text) > LONG else text or "(the file is empty)"
             if rel in self.protected:
                 return False, f"error: {rel} is part of the check and cannot be changed. Change the code it tests."
+            if tool == "delete":                      # moved, not destroyed: a small model may be wrong
+                if not path.exists():
+                    return False, f"error: {rel} does not exist"
+                if any(p == rel or p.startswith(rel + "/") for p in self.protected):
+                    return False, f"error: {rel} is part of the check and cannot be removed"
+                aside = self.root / ".untildone/set-aside" / f"deleted-{time.time_ns()}" / rel
+                aside.parent.mkdir(parents=True, exist_ok=True)
+                path.rename(aside)
+                return True, f"removed {rel}"
             if tool == "write_file":
                 path.parent.mkdir(parents=True, exist_ok=True)
                 before = path.read_text("utf-8", "replace") if path.is_file() else ""
