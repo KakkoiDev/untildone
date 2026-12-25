@@ -109,7 +109,7 @@ class Supervisor:
         signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
         signal.signal(signal.SIGHUP, signal.SIG_IGN)      # closing the terminal is not a reason to stop
         stay_awake()
-        crashes, turns_then, sick_at = 0, -1, 0
+        crashes, then, sick_at = 0, None, 0
         try:
             self.server_up()
             self.start_worker()
@@ -130,9 +130,12 @@ class Supervisor:
                 why = f"exit {code}" if code is not None else f"no sign of life (last: {beat.get('note')})"
                 self.stop_worker()
                 self.restarts += 1
-                turns = (read_json(self.store.path, {}) or {}).get("turns", 0)
-                crashes = 1 if turns != turns_then else crashes + 1
-                turns_then = turns
+                state = read_json(self.store.path, {}) or {}
+                turns, steps = state.get("turns", 0), state.get("steps", [])
+                # progress is a turn, a plan, or a step that ended (also one that was left because of the crashes)
+                now = (turns, len(steps), sum(s["status"] in ("done", "settled") for s in steps))
+                crashes = 1 if now != then else crashes + 1
+                then = now
                 self.store.log("worker_restart", why=why, n=self.restarts)
                 self.say(f"worker restarted: {why}")
                 if crashes > self.cfg["max_crashes"] * (2 if turns else 1):

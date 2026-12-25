@@ -426,7 +426,7 @@ class Worker:
     def attempt(self, step):
         """Work on a step in a fresh conversation. Returns 'done' or the reason to start over."""
         cfg, step["attempts"] = self.cfg, step["attempts"] + 1
-        step["status"] = "active"
+        step["status"], step["since"] = "active", step["turns"]
         self.store.save()
         self.store.log("attempt", step=step["id"], n=step["attempts"])
         long_files = self.space.long_files()
@@ -877,7 +877,7 @@ class Worker:
             if value:
                 yield value
 
-    def plan(self):
+    def plan(self, ask=True):
         """A goal without steps becomes 1-6 steps, one per file. If the model cannot plan, the goal itself is the one step.
 
         The model only says which file, what to do and which words must be in it. The commands are written here: asked for
@@ -900,7 +900,7 @@ class Worker:
                        "page, a result, a document, a test), give one step: `asked` is that thing in the words of the task, `file` is the "
                        "file it goes in. A script and the result it saves are two things. " + rest):
             found = {}
-            for value in self.structured(prompt, shape, 2):
+            for value in self.structured(prompt, shape, 2) if ask else ():
                 found = self.planned(value.get("steps") or [])
                 if found:
                     break
@@ -958,13 +958,15 @@ class Worker:
                         "produces or changes. The command must only look at or run the result, never create it. Examples: "
                         "`grep -q 'def add' calc.py`, `python3 hello.py | grep -qi hello`, `test ! -e old.txt`.")
         rejected = step.get("rejected_checks", [])
-        for prompt, shape, tries in ((easy, words, 2), (hard, command, 4)):
+        step["asked"] = step.get("asked", 0) + 1              # saved first, for the same reason as in run()
+        self.store.save()
+        for prompt, shape, tries in ((easy, words, 2), (hard, command, 4)) if step["asked"] <= 3 else ():
             for value in self.structured(prompt + "".join(f"\nNot this one: {c}" for c in rejected[-4:]), shape, tries):
                 check = str(value.get("check") or "").strip().strip("`") or contains(str(value.get("file") or "").strip(), value.get("contains"))
                 reason = judge(self.space, check) if check else "it says nothing"
                 self.store.log("check_proposed", step=step["id"], check=check, rejected=reason)
                 if not reason:
-                    step["check"], step["check_from"], step["rejected_checks"] = check, "model", rejected
+                    step["check"], step["check_from"], step["rejected_checks"], step["asked"] = check, "model", rejected, 0
                     self.store.save()
                     return
                 rejected.append(check)
@@ -979,7 +981,9 @@ class Worker:
         if not (self.store.dir / "original" / "list.json").exists():
             self.space.save(self.store.dir / "original")       # stays: whatever the model does to a file of yours can be undone
         if not state["steps"]:
-            self.plan()
+            state["plans"] = state.get("plans", 0) + 1       # counted before the work: a worker that is killed halfway must not start over for ever
+            self.store.save()
+            self.plan(state["plans"] <= 3)
         skip = self.store.dir / "skip"
         if skip.exists():                         # the supervisor: the worker crashed on this step every time
             skip.unlink()
@@ -1027,6 +1031,13 @@ class Worker:
             if step["check"] and self.check(step):
                 self.finish(step, "already passing" if not step["turns"] else "check")
                 continue
+            if self.spent(step):                  # also here: a worker that is killed again and again never reaches the end of an attempt
+                self.settle(step, f"{step['turns']} turns, {step['attempts']} attempts")
+                continue
+            if step["status"] == "active" and step["turns"] > step.get("since", 0):
+                # The last attempt was cut off after it had done something, which was not enough: go another way, or the same thing happens again.
+                step["fails"] = step.get("fails", 0) + 1
+                self.store.log("interrupted_attempt", step=step["id"], n=step["attempts"])
             if step["turns"] - step.get("cleaned", 0) >= cfg["clean_turns"]:
                 step["cleaned"] = step["turns"]
                 self.start_clean(step)
@@ -1063,9 +1074,7 @@ class Worker:
                     self.store.log("back_to_best", step=step["id"], files=files[:20], score=step["best"], was=step["score"])
                     self.check(step)
             self.store.log("attempt_over", step=step["id"], n=step["attempts"], why=outcome)
-            tries = max(step["turns"] + step.get("draws", 0), step["attempts"])
-            # With an answer it ends here. Without any it gets three times as long, and then ends too: nothing goes on for ever.
-            if cfg["effort"] and tries >= cfg["effort"] * (1 if self.produced(step) else 3):
+            if self.spent(step):
                 if not step["check"] or not self.check(step):
                     self.settle(step, f"{step['turns']} turns, {step.get('draws', 0):g} other versions")
                     continue
@@ -1074,6 +1083,11 @@ class Worker:
                 step.setdefault("rejected_checks", []).append(step["check"])      # its own check may be the impossible part
                 step["check"], step["check_from"], step["last_check"] = "", "", ""
             self.store.save()
+
+    def spent(self, step):
+        """With an answer a step ends after `effort` tries. Without any it gets three times as long, and then ends too: nothing goes on for ever."""
+        tries = max(step["turns"] + step.get("draws", 0), step["attempts"])
+        return bool(self.cfg["effort"]) and tries >= self.cfg["effort"] * (1 if self.produced(step) else 3)
 
     def produced(self, step):
         """Is there an answer at all? The files the step names exist, and something is different from when it began."""

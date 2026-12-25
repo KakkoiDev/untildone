@@ -495,6 +495,38 @@ class Stopping(Case):
         self.assertEqual(code, 5)
         self.assertEqual((self.root / "b.txt").exists(), True)
 
+    def killed_at(self, script, every, task, *extra, checks=""):
+        """Run with a worker that is killed at every `every`-th request: no attempt ever comes to its end."""
+        def deadly(n, body):
+            if n % every == every - 1:
+                os.kill(json.loads((self.root / ".untildone/heartbeat.json").read_text())["pid"], signal.SIGKILL)
+            return script(n, body)
+        old = sup.Supervisor.__init__
+        def quick(me, store, cfg, say=print):
+            cfg.update(max_wait=0.1, poll=0.05)
+            old(me, store, cfg, say)
+        model, sup.Supervisor.__init__ = BadModel(deadly), quick
+        handler = signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGHUP)
+        try:
+            return cli.main(self.command(model, *extra, task=task, check=checks)[3:])
+        finally:
+            sup.Supervisor.__init__ = old
+            signal.signal(signal.SIGTERM, handler[0]), signal.signal(signal.SIGHUP, handler[1])
+            model.close()
+
+    def test_a_step_ends_although_no_attempt_ever_does(self):
+        """Seen with a 1.7B: a turn took 20 s, the worker was killed every 45 s, and the limit was only looked at after an attempt."""
+        self.assertEqual(self.killed_at(lambda n, body: {**WRITE, "content": f"{n}\n"}, 2, "make out.txt say ok", "--effort", "6", checks="grep -q ok out.txt"), 5)
+        self.store = Store(self.root)
+        self.assertLessEqual(self.store.state["steps"][0]["turns"], 8)
+        self.assertTrue(self.events("interrupted_attempt"))
+
+    def test_planning_and_proposing_a_check_end_although_the_worker_is_killed(self):
+        def script(n, body):
+            return WRITE if "YOUR STEP NOW" in body["messages"][1]["content"] else "no idea"
+        self.assertIn(self.killed_at(script, 2, "make out.txt say ok", "--effort", "6"), (4, 5))
+        self.assertTrue((self.root / "out.txt").exists())
+
     def test_a_request_that_always_breaks_the_server_is_not_sent_for_ever(self):
         from untildone.llm import ServerDown
         from untildone.worker import Worker
