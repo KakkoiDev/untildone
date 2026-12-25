@@ -248,7 +248,7 @@ class Worker:
             part = lambda share: int(budget * share)
             out = ["TASK\n" + clip(self.state["goal"], part(0.18), 0.3)]
             # Steps that come later are not shown: a small model starts on them and forgets the one it is in.
-            rows = [f"[x] {s['id']}. {s['text'].splitlines()[0][:110]}" for s in steps if s["status"] == "done"]
+            rows = [f"[x] {s['id']}. {s['text'].splitlines()[0][:110]}" for s in steps if s["status"] in ("done", "settled")]
             if rows:
                 out.append("ALREADY FINISHED (leave it as it is)\n" + "\n".join(rows[-8:]))
             out.append(f"YOUR STEP NOW ({step['id']})\n{clip(step['text'], part(0.12), 0.3)}\n"
@@ -702,12 +702,20 @@ class Worker:
         if not state["steps"]:
             self.plan()
         while True:
-            open_steps = [s for s in state["steps"] if s["status"] != "done"]
+            open_steps = [s for s in state["steps"] if s["status"] not in ("done", "settled")]
             if not open_steps:
-                broken = [s for s in state["steps"] if s["check"] and not self.check(s)]
+                broken = []
+                for s in state["steps"]:
+                    passes = not s["check"] or self.check(s)
+                    if s["status"] == "settled":          # it had its chance; later work may have repaired it
+                        s["status"] = "done" if passes and s["check"] else "settled"
+                    elif not passes and cfg["effort"] and s.get("regressed", 0) >= 3:
+                        self.settle(s, "other steps keep breaking it")
+                    elif not passes:
+                        broken.append(s)
                 if not broken:
                     state.pop("why", None)
-                    return self.close("done")
+                    return self.close("finished" if any(s["status"] == "settled" for s in state["steps"]) else "done")
                 for step in broken:               # a later step undid an earlier one
                     step["status"] = "todo"
                     step["regressed"] = step.get("regressed", 0) + 1
@@ -745,6 +753,7 @@ class Worker:
             if step.get("saved") != step["id"]:
                 self.space.save(self.snapshot(step))
                 step["saved"] = step["id"]
+            step.setdefault("began", self.space.fingerprint())
             outcome = self.attempt(step)
             if outcome == "done":
                 self.finish(step, "check" if step["check"] else "model's word")
@@ -765,11 +774,30 @@ class Worker:
                     self.store.log("back_to_best", step=step["id"], files=files[:20], score=step["best"], was=step["score"])
                     self.check(step)
             self.store.log("attempt_over", step=step["id"], n=step["attempts"], why=outcome)
+            if cfg["effort"] and step["turns"] >= cfg["effort"] and self.produced(step):
+                if not step["check"] or not self.check(step):
+                    self.settle(step, f"{step['turns']} turns")
+                    continue
             if step["check_from"] == "model" and step["turns"] - step.get("check_turn", 0) >= cfg["round_turns"]:
                 step["check_turn"] = step["turns"]
                 step.setdefault("rejected_checks", []).append(step["check"])      # its own check may be the impossible part
                 step["check"], step["check_from"], step["last_check"] = "", "", ""
             self.store.save()
+
+    def produced(self, step):
+        """Is there an answer at all? The files the step names exist, and something is different from when it began."""
+        missing = [n for n in self.named(step) if not (self.space.root / n).exists()]
+        return not missing and self.space.fingerprint() != step.get("began")
+
+    def settle(self, step, why):
+        """Enough: keep the best version and move on. It is reported as not passing, never as done."""
+        step["status"] = "settled"
+        for kind in ("", "-best"):
+            shutil.rmtree(self.snapshot(step, kind), ignore_errors=True)
+        for other in self.state["steps"]:
+            other.pop("saved", None)
+        self.store.log("settled", step=step["id"], why=why)
+        self.store.save()
 
     def close(self, status):
         self.state["status"] = status

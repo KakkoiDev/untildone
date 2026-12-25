@@ -35,6 +35,8 @@ def parser():
     run.add_argument("--server-cmd", default="", help="start this model server, and restart it when it dies or gets sick")
     run.add_argument("--hours", type=float, default=0, help="time limit (default: none, it works until it is done)")
     run.add_argument("--attempts", type=int, default=0, help="stop after this many attempts per open step (default: no limit)")
+    run.add_argument("--effort", type=int, default=30, help="turns for one step; then its best version is kept, reported as not passing, and the work moves on (default 30)")
+    run.add_argument("--strict", action="store_true", help="never move on: work on a step until its check passes")
     run.add_argument("--protect", action="append", default=[], help="file pattern the model may not change (repeatable)")
     run.add_argument("--ctx", type=int, default=0, help="context window to use (default: the server's, at most 16384)")
     run.add_argument("--shell-prefix", default="", help="run the model's commands through this, e.g. a sandbox")
@@ -62,10 +64,13 @@ def report(store):
     out = [f"{state['status']}: {sum(s['status'] == 'done' for s in state['steps'])}/{len(state['steps'])} steps, {state['turns']} turns"]
     for s in state["steps"]:
         trust = {"user": "", "model": " (the model wrote this check)", "none": " (no check: only the model's word)", "": ""}[s["check_from"]]
-        out.append(f"  [{'x' if s['status'] == 'done' else ' '}] {s['id']}. {s['text'].splitlines()[0][:90]}  "
+        out.append(f"  [{ {'done': 'x', 'settled': '~'}.get(s['status'], ' ') }] {s['id']}. {s['text'].splitlines()[0][:90]}  "
                    f"attempts {s['attempts']}, turns {s['turns']}{trust}")
         if s["status"] != "done" and s["last_check"]:
             out.append("        last check: " + " ".join(s["last_check"].split())[:160])
+    settled = sum(s["status"] == "settled" for s in state["steps"])
+    if settled:
+        out.append(f"  [~] = worked on and finished, but the check does not pass ({settled}): the model's best version was kept")
     saves = [f"{n} {name}" for name, n in (
         ("fresh conversations", count["attempt_over"]), ("repeats refused", count["repeat_refused"]), ("replies that were no action", count["no_action"]),
         ("replies cut (" + ", ".join(sorted(cuts)) + ")", sum(cuts.values())), ("compactions", count["compact"]),
@@ -97,7 +102,7 @@ def work(folder):
     cfg["reply_tokens"] = min(2048, cfg["ctx"] // 4)
     store.save()
     space = Workspace(folder, shlex.split(cfg["shell_prefix"]), cfg["command_s"], heart.beat, heart.on_child)
-    return 0 if Worker(store, space, client, cfg).run() == "done" else 2
+    return {"done": 0, "finished": 5}.get(Worker(store, space, client, cfg).run(), 2)
 
 
 def main(argv=None):
@@ -117,7 +122,7 @@ def main(argv=None):
     root.mkdir(parents=True, exist_ok=True)
     store = Store(root)
     config = {"url": args.url, "model": args.model, "api_key": os.environ.get("UNTILDONE_API_KEY", ""), "server_cmd": args.server_cmd,
-              "deadline": time.time() + args.hours * 3600 if args.hours else 1e12, "max_attempts": args.attempts, "ctx": args.ctx, "shell_prefix": args.shell_prefix,
+              "deadline": time.time() + args.hours * 3600 if args.hours else 1e12, "max_attempts": args.attempts, "effort": 0 if args.strict else args.effort, "ctx": args.ctx, "shell_prefix": args.shell_prefix,
               "attempt_turns": args.turns, "stall_turns": args.stall_turns, "command_s": args.command_seconds, "check_timeout": args.check_seconds,
               "first_token_s": args.first_token_seconds, "idle_s": args.idle_seconds, "turn_s": args.turn_seconds, "think": args.think,
               "constrain": not args.no_constrain, "temperature": 0.2, "round_turns": 30, "versions": 3, "clean_turns": 16, "poll": 1.0, "grace": 20, "max_crashes": 8, "server_wait": 300}

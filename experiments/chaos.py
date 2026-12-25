@@ -22,7 +22,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE)]
-from compare import grade  # noqa: E402
+from compare import answered, grade  # noqa: E402
 from tasks import TASKS  # noqa: E402
 from untildone.cli import report  # noqa: E402
 from untildone.task import Store, parse_markdown, read_json  # noqa: E402
@@ -103,10 +103,10 @@ def main():
     p.add_argument("--port", type=int, required=True)
     p.add_argument("--task", default="files")
     p.add_argument("--out", required=True)
-    p.add_argument("--rate", type=float, default=0.3)
-    p.add_argument("--kill-worker", type=float, default=20, help="seconds between kills of the worker")
-    p.add_argument("--kill-server", type=float, default=45)
-    p.add_argument("--seconds", type=float, default=900)
+    p.add_argument("--rate", type=float, default=0.2, help="share of requests that are broken")
+    p.add_argument("--kill-worker", type=float, default=45, help="seconds between kills of the worker")
+    p.add_argument("--kill-server", type=float, default=100)
+    p.add_argument("--seconds", type=float, default=0, help="limit; 0 = none")
     p.add_argument("--seed", type=int, default=1)
     args = p.parse_args()
     folder = Path(args.out).resolve()
@@ -136,10 +136,10 @@ def main():
     threading.Thread(target=killer, args=("server", args.kill_server, server_pid), daemon=True).start()
     started = time.time()
     code = subprocess.run([sys.executable, "-m", "untildone", "run", str(folder / "TASK.md"), "--dir", str(folder), "--url", url, "--server-cmd", args.server_cmd,
-                           "--hours", str(args.seconds / 3600), "--first-token-seconds", "15", "--idle-seconds", "6", "--quiet"], cwd=HERE.parent).returncode
+                           "--hours", str(args.seconds / 3600), "--first-token-seconds", "40", "--idle-seconds", "10", "--quiet"], cwd=HERE.parent).returncode
     stop.set()
     passed = grade(folder, parse_markdown(text)[1])
-    row = dict(task=args.task, exit=code, steps=f"{sum(passed)}/{len(passed)}", seconds=round(time.time() - started), kills=dict(kills), requests=dict(tally))
+    row = dict(task=args.task, exit=code, steps=f"{sum(passed)}/{len(passed)}", answered=f"{sum(answered(folder, parse_markdown(text)[1], passed, files))}/{len(passed)}", seconds=round(time.time() - started), kills=dict(kills), requests=dict(tally))
     (folder / "chaos.json").write_text(json.dumps(row))
     print(json.dumps(row))
     print(report(Store(folder)))

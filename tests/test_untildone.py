@@ -255,12 +255,38 @@ class Stopping(Case):
         def script(n, body):
             word = "one" if "YOUR STEP NOW (1)" in body["messages"][1]["content"] else "two"
             return {**WRITE, "path": "a.txt", "content": word + "\n"}
-        self.assertEqual(self.go(script, "--hours", "0.007", task=str(self.root / "TASK.md"), check=""), 2)
+        self.assertEqual(self.go(script, "--strict", "--hours", "0.007", task=str(self.root / "TASK.md"), check=""), 2)
         self.assertIn("contradict", self.out)
         found = [r["event"] for r in self.events("contradiction") + self.events("turn")]
         self.assertEqual(found.count("contradiction"), 1)
         rows = [json.loads(line)["event"] for line in (self.root / ".untildone/journal.jsonl").read_text().splitlines()]
         self.assertIn("turn", rows[rows.index("contradiction"):])
+
+    def test_contradicting_checks_still_come_to_an_end(self):
+        (self.root / "TASK.md").write_text("x\n## Steps\n1. one\n   check: `grep -q one a.txt`\n2. two\n   check: `grep -q two a.txt`\n")
+
+        def script(n, body):
+            word = "one" if "YOUR STEP NOW (1)" in body["messages"][1]["content"] else "two"
+            return {**WRITE, "path": "a.txt", "content": word + "\n"}
+        self.assertEqual(self.go(script, task=str(self.root / "TASK.md"), check=""), 5)
+        self.assertIn("the check does not pass", self.out)
+
+    def test_a_weak_answer_is_kept_reported_and_the_work_moves_on(self):
+        (self.root / "TASK.md").write_text("x\n## Steps\n1. Write one.txt\n   check: `grep -q perfect one.txt`\n2. Write two.txt\n   check: `grep -q ok two.txt`\n")
+
+        def script(n, body):
+            first = "NOW (1)" in body["messages"][1]["content"]
+            return {**WRITE, "path": "one.txt" if first else "two.txt", "content": f"ok {n}\n"}
+        self.assertEqual(self.go(script, "--effort", "6", task=str(self.root / "TASK.md"), check=""), 5)
+        self.assertIn("[~] 1. Write one.txt", self.out)
+        self.assertIn("[x] 2. Write two.txt", self.out)
+        self.assertTrue((self.root / "one.txt").exists())
+
+    def test_without_any_answer_it_does_not_move_on(self):
+        """Looking around is not an answer, however long it takes."""
+        code = self.go(lambda n, body: WRITE if n > 25 else {"thought": "", "tool": "run", "command": f"echo {n}"}, "--effort", "5", task="Write out.txt")
+        self.assertEqual(code, 0)
+        self.assertFalse(self.events("settled"))
 
     def test_the_check_cannot_be_edited_to_pass(self):
         (self.root / "test_out.py").write_text("assert open('out.txt').read() == 'ok\\n'\n")

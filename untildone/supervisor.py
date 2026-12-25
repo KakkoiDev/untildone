@@ -15,7 +15,7 @@ import time
 from .llm import Client
 from .task import read_json, write_json
 
-DONE, INCOMPLETE = 0, 2
+DONE, INCOMPLETE, FINISHED = 0, 2, 5
 
 
 def kill_group(pid):
@@ -106,7 +106,7 @@ class Supervisor:
             while True:
                 time.sleep(self.cfg["poll"])
                 code = self.worker.poll()
-                if code in (DONE, INCOMPLETE):
+                if code in (DONE, INCOMPLETE, FINISHED):
                     return code
                 beat = read_json(self.beat_path, {})
                 if code is None:

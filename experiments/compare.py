@@ -8,6 +8,7 @@ python3 experiments/compare.py --url http://127.0.0.1:8101/v1 --out runs/x --arm
 """
 import argparse
 import json
+import re
 import subprocess
 import sys
 import time
@@ -28,6 +29,17 @@ def grade(folder, steps):
         except subprocess.TimeoutExpired:
             results.append(False)
     return results
+
+
+def answered(folder, steps, passed, before):
+    """Which steps have an answer at all, right or wrong: the check passes, or every file the step names exists and one is new or changed."""
+    out = []
+    for step, ok in zip(steps, passed):
+        names = [n for n in re.findall(r"[\w-]+(?:[./][\w-]+)*\.[A-Za-z]\w{0,7}\b", step["text"])]
+        there = [folder / n for n in names]
+        new = [n for n in names if (folder / n).is_file() and (folder / n).read_text("utf-8", "replace") != before.get(n)]
+        out.append(ok or bool(names) and all(p.is_file() for p in there) and bool(new))
+    return out
 
 
 def run_pi(folder, text, args, home, left, session):
@@ -89,7 +101,7 @@ def main():
                     if rel.startswith("test_"):
                         (folder / rel).write_text(files[rel])
                 passed = grade(folder, steps)
-                row = dict(task=name, arm=arm, rep=rep, done=all(passed), steps=f"{sum(passed)}/{len(passed)}", seconds=round(time.time() - started), runs=runs, exit=code)
+                row = dict(task=name, arm=arm, rep=rep, done=all(passed), steps=f"{sum(passed)}/{len(passed)}", answered=f"{sum(answered(folder, steps, passed, files))}/{len(passed)}", seconds=round(time.time() - started), runs=runs, exit=code)
                 with open(out / "results.jsonl", "a") as log:
                     log.write(json.dumps(row) + "\n")
                 print(json.dumps(row), flush=True)
