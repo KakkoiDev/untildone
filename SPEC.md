@@ -165,10 +165,10 @@ do not know.
 | `original/list.json` | everybody | `{"files": {name: true if kept}, "folders": [name], "without": {name: [bytes, time in ns]}}`; `without`: the files that were not copied. Written last |
 | `set-aside/` | everybody | what was replaced, undone or deleted, in one folder per time |
 | `previous-*/` | everybody | records of earlier tasks |
-| `worker.log`, `server.log` | people | output of the worker and of `--server-cmd` |
+| `worker.log`, `server.log` | people | output of the worker and of `--server-cmd`; after 50 MB `server.log` starts again, and `server.old.log` has the end of what it was |
 | `lock` | everybody | `flock`ed while a run is active |
 | `.gitignore` | git | `*` |
-| `replies.json`, `server.json`, `protected/`, `snapshot/`, `spoiled/`, `reached`, `skip`, `*.tmp` | private | |
+| `replies.json`, `server.json`, `server.old.log`, `protected/`, `snapshot/`, `spoiled/`, `reached`, `skip`, `*.tmp` | private | |
 
 **`state.json`**
 
@@ -448,7 +448,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P19** A request that fails 8 times on a server that still does the smallest request counts as an empty reply, and the next one is another one.
 
-**P20** `--server-cmd` is started when no server answers, again when it dies or fails 3 times in a row (at most once a minute), and stopped at the end. A server that already answers is left alone.
+**P20** `--server-cmd` is started when no server answers, again when it dies or fails 3 times in a row (at most once a minute), and stopped at the end. A server that already answers is left alone, also when the command started it and has ended itself (`docker run -d`): that one is not stopped at the end. When the command ends without an answer of the server, the next start is 2, 4, 8, 16, then 32 s later, and the run says so with the end of `server.log`; after 8 times in a row, if the server never answered, the run ends (3).
 
 **P21** If nothing arrives within `--first-token-seconds`, the request is sent again, with twice the time.
 
@@ -620,7 +620,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P115** A run does not wait in silence. When the server has failed 3 times in a row, or said nothing twice within `--first-token-seconds`, the run says so, also in `status` (`trouble`), and says when it works again. `draft` ends then (3).
 
-**P114** The API key goes to the model server and nowhere else: it is in no file of `.untildone/` (a key of 12 characters or more that a command or the server prints becomes `***`), in no message, in no list of processes, and the commands of the model do not get it.
+**P114** The API key goes to the model server and nowhere else: it is in no file of `.untildone/` (a key of 12 characters or more that a command or the server prints becomes `***`; only what the server itself writes into `server.log` is as it is), in no message, in no list of processes, and the commands of the model do not get it.
 
 **P110** A file that the step does not say to delete is not lost because the model wrote a new one with its name elsewhere.
 

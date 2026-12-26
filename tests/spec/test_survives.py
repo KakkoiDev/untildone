@@ -234,6 +234,41 @@ class Server(Case):
         self.assertGreater(len(self.journal("server_error")), 5)
 
     @proves("P20")
+    def test_a_command_that_starts_a_server_and_ends(self):
+        """As docker run -d and lms server start do. It was started again every second."""
+        port, starts, pid = free_port(), self.base / "starts", self.base / "pid"
+        starts.write_text("once\n")                                             # so this one does nothing wrong
+        text = '{"thought": "", "tool": "write_file", "path": "out.txt", "content": "ok"}'
+        words = [sys.executable, "-c", "import subprocess, sys, time; time.sleep(1); p = subprocess.Popen(sys.argv[2:], start_new_session=True, stdout=subprocess.DEVNULL, "
+                 "stderr=subprocess.DEVNULL); print(p.pid, file=open(sys.argv[1], 'a'))", str(pid), sys.executable, str(HERE / "fake_model.py"), str(port), str(starts), "fails", text]
+        try:
+            code, out = self.cli("run", "make out.txt say ok", "--check", "sleep 3; grep -q ok out.txt", "--url", f"http://127.0.0.1:{port}/v1", "--hours", "0.05",
+                                 "--server-cmd", shlex.join(words), limit=200)
+            self.assertEqual((code, len(self.journal("server_start")), len(pid.read_text().split())), (0, 1, 1), out)
+            with socket.socket() as probe:                                      # it is not ours to stop
+                self.assertEqual(probe.connect_ex(("127.0.0.1", port)), 0)
+        finally:
+            for number in pid.read_text().split() if pid.exists() else []:
+                os.kill(int(number), signal.SIGKILL)
+
+    @proves("P20", "P4")
+    def test_a_server_command_that_does_not_work_is_said(self):
+        """A wrong name of the model: it was started again every second of the night, and nobody was told."""
+        began = time.monotonic()
+        code, out = self.cli("run", "make out.txt say ok", "--check", "grep -q ok out.txt", "--url", f"http://127.0.0.1:{free_port()}/v1", "--hours", "0.004",
+                             "--server-cmd", "bash -c 'echo cannot open model.gguf; exit 1'", limit=100)
+        self.assertEqual(code, 2, out)
+        self.assertEqual(out.count("ended 2 times in a row"), 1, out)
+        self.assertIn("server.log: cannot open model.gguf", out)
+        self.assertLessEqual(len(self.journal("server_start")), 4)              # after 0, 2, 6 and 14 s
+
+    @proves("P20", "P4")
+    def test_the_time_limit_holds_while_the_server_loads(self):
+        code, out = self.cli("run", "make out.txt say ok", "--check", "grep -q ok out.txt", "--url", f"http://127.0.0.1:{free_port()}/v1", "--hours", "0.001",
+                             "--server-cmd", "sleep 600", limit=100)
+        self.assertEqual(code, 2, out)
+
+    @proves("P20")
     def test_somebody_elses_server_is_left_alone(self):
         self.assertEqual(self.run_task(lambda n, body: WRITE, "--server-cmd", f"touch {self.base}/started"), 0, self.out)
         self.assertEqual((self.journal("server_start"), (self.base / "started").exists()), ([], False))
