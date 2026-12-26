@@ -5,3 +5,4 @@ __pycache__/
 runs/
 .venv/
 tui/bin/
+dist/
