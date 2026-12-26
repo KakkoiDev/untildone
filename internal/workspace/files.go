@@ -173,7 +173,7 @@ func (s *Space) emptyFolders() []string {
 
 // Fingerprint is the state of the work by content: rewriting a file with the same bytes is not progress.
 func (s *Space) Fingerprint() string {
-	digest := sha256.New()
+	digest, unsaid := sha256.New(), int64(0)
 	digest.Write([]byte(strings.Join(s.Folders(), "\x00")))
 	for _, path := range s.Files() {
 		info, err := os.Stat(path)
@@ -184,6 +184,10 @@ func (s *Space) Fingerprint() string {
 		if info.Size() < 1_000_000 {
 			data, _ := os.ReadFile(path)
 			digest.Write(data)
+			if unsaid += info.Size(); unsaid > 20_000_000 { // up to 4 GB, which takes longer than a worker may be silent
+				s.Beat(15, "tool")
+				unsaid = 0
+			}
 		} else {
 			fmt.Fprintf(digest, "%d:%d", info.Size(), info.ModTime().UnixNano())
 		}
