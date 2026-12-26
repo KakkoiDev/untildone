@@ -146,7 +146,7 @@ class NoLife(Case):
                         pass
         threading.Thread(target=killer, daemon=True).start()
         try:
-            return self.cli("run", *args, "--url", "http://127.0.0.1:9/v1", "--hours", "1", limit=limit)
+            return self.cli("run", "--url", "http://127.0.0.1:9/v1", "--hours", "1", *args, limit=limit)
         finally:
             stop.set()
 
@@ -166,6 +166,12 @@ class NoLife(Case):
         # nothing is lost: when the reason is gone, the same command goes on
         self.model(lambda n, body: WRITE)
         self.assertEqual(self.cli("run", "TASK.md", *self.options())[0], 0, self.out)
+
+    @proves("P4")
+    def test_the_time_limit_when_no_worker_lives_long_enough_to_see_it(self):
+        self.settings(max_crashes=100)                                       # else the crashes may be too many before
+        code, out = self.run_killed("make something", "--check", "false", "--hours", "0.0015", limit=120)
+        self.assertEqual((code, self.state()["status"], self.journal("end")[0]["why"]), (2, "incomplete", "out of time while the worker kept crashing"), out)
 
     @proves("P74", "P13")
     def test_crashes_with_progress_between_them_are_no_reason_to_stop(self):
