@@ -37,6 +37,30 @@ class Tasks(Case):
         self.assertEqual((step["text"], step["check"], step["check_from"]), ("Write out.txt: the sum", "grep -qiF -- ok out.txt", "model"))
         self.assertIn("(the model wrote this check)", self.out)
 
+    @proves("P126")
+    def test_the_tests_of_a_plan_are_run_and_nothing_is_forgotten(self):
+        """The plan of an 8B model for a real program: remarks behind the names, tests before the program, words that prove nothing, no README."""
+        self.put("sample.txt", "x\n")
+        files = {"add.py": "import sys\nprint(int(sys.argv[1]) + int(sys.argv[2]))\n", "README.md": "How to use add.py\n",
+                 "test_add.py": "import subprocess, sys, unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n"
+                                "        self.assertEqual(subprocess.check_output([sys.executable, 'add.py', '2', '3']), b'5\\n')\n"}
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "tests", "file": "test_add.py (new file)", "do": "Test the program", "contains": ["test"]},
+                                  {"asked": "program", "file": "add.py (new file)", "do": "Add two numbers", "contains": ["sample.txt", "add.py"]}]}
+            if kind(body) == "action":
+                name = ("add.py", "test_add.py", "README.md")[step_of(body) - 1]
+                return {**WRITE, "path": name, "content": "print('no tests')\n" if name == "test_add.py" and not self.there(name)[0] else files[name]}
+            if kind(body) == "words":
+                return {"file": "README.md" if step_of(body) == 3 or "STEP\nWrite a README" in head(body) else "add.py", "contains": ["sample.txt"] if "STEP\nWrite add" in head(body) else ["add.py"]}
+            return {"file": "add.py", "check": "python3 add.py 2 3 | grep -qx 5"}
+        self.assertEqual(self.run_task(script, task="Write add.py that adds two numbers.\nWrite tests for it in test_add.py.\nWrite a README.md that explains it.", check=""), 0, self.out)
+        one, two, three = self.state()["steps"]
+        self.assertEqual((one["text"], one["check"]), ("Write add.py: Add two numbers", "python3 add.py 2 3 | grep -qx 5"))
+        self.assertRegex(two["check"], r"python3 -m (pytest|unittest).* test_add\.py")
+        self.assertEqual((two["turns"], three["text"]), (2, "Write a README.md that explains it."), "a file without tests is no proof")
+
     @proves("P51")
     def test_without_a_plan_the_goal_is_the_step(self):
         self.assertEqual(self.run_task(lambda n, body: WRITE if kind(body) == "action" else "no idea", task="Make out.txt", check=""), 4, self.out)

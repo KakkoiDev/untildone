@@ -82,3 +82,22 @@ func TestTestsAreRun(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestAProgramNeedNotNameTheExample(t *testing.T) {
+	w := planner(t, "")
+	os.MkdirAll(under(w.space.Root, "samples"), 0o777)
+	os.WriteFile(under(w.space.Root, "samples/note.txt"), []byte("x"), 0o666)
+	for check, want := range map[string]string{
+		contains("ocr.py", []any{"samples/note.txt"}):                     "samples/note.txt",
+		contains("ocr.py", []any{"def main", "samples/note.txt"}):         "samples/note.txt",
+		contains("ocr.py", []any{"def main"}):                             "",
+		contains("README.md", []any{"samples/note.txt"}):                  "",
+		contains("test_ocr.py", []any{"samples/note.txt"}):                "",
+		"python3 ocr.py samples/note.txt | grep -q x":                     "",
+		"python3 ocr.py samples/note.txt | grep -qiF -- samples/note.txt": "",
+	} {
+		if got := w.onlyMentions(check); got != want {
+			t.Errorf("%s: %q, want %q", check, got, want)
+		}
+	}
+}

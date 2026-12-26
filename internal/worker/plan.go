@@ -110,7 +110,7 @@ func (w *Worker) Plan(ask bool) {
 	}
 	for n, step := range steps {
 		check, source := step.check, "model"
-		if check == "" || Judge(w.space, check, 30) != "" {
+		if check == "" || w.onlyMentions(check) != "" || Judge(w.space, check, 30) != "" {
 			check, source = "", ""
 		}
 		w.store.AddStep(n+1, step.do, check, source)
@@ -226,7 +226,8 @@ func (w *Worker) MakeCheck(step *task.Step) {
 		if w.propose(step, made, needs, about+"Which file does this step write or change, and which one or two short words will surely be in it when the step is "+
 			"done, and are not in it now?", easy, 2) ||
 			w.propose(step, made, needs, about+"Write one shell command that exits 0 only when this step is done, and fails now. Name the main file the step "+
-				"produces or changes. The command must only look at or run the result, never create it. Examples: "+
+				"produces or changes. The command must only look at or run the result, never create it. Run a program with what is in FILES NOW, and look for "+
+				"a word that must come out. Examples: "+
 				"`grep -q 'def add' calc.py`, `python3 hello.py | grep -qi hello`, `test ! -e old.txt`.", hard, 4) {
 			return
 		}
@@ -279,6 +280,9 @@ func (w *Worker) useless(step *task.Step, check string) string {
 		if !mayGo(step.Text, name) {
 			return fmt.Sprintf("it wants %s gone, and the step does not ask for that", name)
 		}
+	}
+	if name := w.onlyMentions(check); name != "" {
+		return "that a program mentions " + name + " does not show that it works; run it"
 	}
 	if theTask.Search(check) != nil && !strings.Contains(step.Text, "TASK.md") {
 		return "it looks at the assignment, not at the work"

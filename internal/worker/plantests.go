@@ -27,6 +27,19 @@ func bareName(name string) string {
 	return name
 }
 
+var looksInProgram = py.Compile(`grep [^|;&]*?-- ('[^']*'|\S+) (\S+\.(?:py|sh|js|ts|rb|go|pl|php|lua))(?= |$)`)
+
+// onlyMentions: a check from words that wants the name of a file that is there in the text of a program. A program that gets its input as an
+// argument would have to name the example to pass.
+func (w *Worker) onlyMentions(check string) string {
+	for _, m := range looksInProgram.FindIter(check) {
+		if word := strings.Trim(m.Group(1), "'"); word != "" && !isTest(m.Group(2)) && w.exists(word) {
+			return word
+		}
+	}
+	return ""
+}
+
 func isTest(name string) bool { return pythonTest.Search(name) != nil }
 
 // runsTests is the check of a file with tests: there is at least one, and all pass. "" if we do not know how to run them.
