@@ -65,10 +65,20 @@ type Step struct {
 	Regressed      int      `json:"regressed,omitempty"`
 	Cost           float64  `json:"cost,omitempty"`
 	Prints         []string `json:"prints,omitempty"`
+	Owed           []Owed   `json:"owed,omitempty"`     // files that the model replaced by something of its own; they were put back
+	Rewrites       bool     `json:"rewrites,omitempty"` // the check wants another content than the moved file has: then nothing is owed
+	Doubts         int      `json:"doubts,omitempty"`   // how often a file was put back that the step does not plainly move
 	Empty          bool     `json:"empty,omitempty"`
 	Ticked         bool     `json:"ticked,omitempty"` // [x] in the TASK.md, and no check: done, the user says
 
 	read *py.Object
+}
+
+// Owed is a file that has to arrive in another place, as it was when the step began.
+type Owed struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+	Must bool   `json:"must,omitempty"` // the step says so; else it only must not be lost
 }
 
 // Aim is what a failing check says about the next action: this file must go, or this file lacks this text.
@@ -116,6 +126,7 @@ func (s *State) JSONValue() any { return object(reflect.ValueOf(*s), s.read) }
 func (s *Step) JSONValue() any  { return object(reflect.ValueOf(*s), s.read) }
 func (c Config) JSONValue() any { return object(reflect.ValueOf(c), c.read) }
 func (a Aim) JSONValue() any    { return object(reflect.ValueOf(a), nil) }
+func (o Owed) JSONValue() any   { return object(reflect.ValueOf(o), nil) }
 func (r *Row) JSONValue() any   { return object(reflect.ValueOf(*r), r.read) }
 
 // ReadState is the state in this file, or nil when it cannot be worked with: every worker would crash on it.

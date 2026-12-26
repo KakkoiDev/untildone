@@ -78,7 +78,7 @@ func Body(text string, cut bool, started string) (string, bool) {
 
 func isAction(value *py.Object) bool {
 	for _, key := range []string{"tool", "name"} {
-		if _, good := Args(value.String(key)); good {
+		if _, good := Args(value.String(key)); good && (key == "tool" || !Carries(value.String(key))) { // {"name": "copy"} is a package.json
 			return true
 		}
 	}

@@ -89,6 +89,7 @@ func standIn(script []string, folder, supervisor string) {
 		}
 		os.Exit(0)
 	case "command": // it runs until somebody ends it
+		heart.Running(map[string]string{"": "pkill untildone; sleep 300", "check": "sleep 300", "other": "killall untildone"}[arg])
 		child, _ := proc.Start(func() *exec.Cmd { return proc.Command("", "sleep", "300") }, 1, nil)
 		heart.OnChild(child.Process.Pid)
 		for {

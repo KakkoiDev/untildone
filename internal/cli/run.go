@@ -110,9 +110,6 @@ func assignment(a *Args, root string) (goal string, steps []task.Item, protect [
 			protect = append(protect, inside)
 		}
 	}
-	if exists(filepath.Join(root, projectFile)) { // what the user set there is not for the model to change
-		protect = append(protect, projectFile)
-	}
 	if a.Check != "" {
 		if len(steps) == 0 {
 			steps = []task.Item{{Text: goal}}

@@ -3,6 +3,7 @@ package workspace
 import (
 	"bytes"
 	"fmt"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -57,6 +58,16 @@ func GiveBack(root string, later bool) (undone, users []string) {
 			continue
 		}
 		undone = append(undone, rel)
+	}
+	made := s.at(Settings)
+	if _, err := os.Lstat(made); err == nil && exists(filepath.Join(kept, noSettings)) {
+		if alive > 0 && changed(made) > alive {
+			users = append(users, Settings)
+		} else if s.newSettingsAside() == nil {
+			undone = append(undone, Settings)
+		} else {
+			whole = false
+		}
 	}
 	if whole { // else there is a next time
 		removeAll(kept)

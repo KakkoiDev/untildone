@@ -60,6 +60,10 @@ func (w *Worker) Run() string {
 			continue
 		}
 		if open = w.withAttempts(open); over || len(open) == 0 {
+			for _, step := range w.brokenBy(nil) { // there is no last look: what the unfinished step has broken must not be reported as done
+				step.Status = "todo"
+				w.log("regressed", "step", step.ID)
+			}
 			return w.close("incomplete")
 		}
 		// In order, but a step that has used up its round waits while the others get theirs.
@@ -231,7 +235,9 @@ func (w *Worker) prepare(step *task.Step) {
 	}
 	if step.Saved != step.ID {
 		must(w.space.Save(w.snapshot(step, "")))
+		w.start.files = nil
 		step.Saved = step.ID
+		w.sayFrom(step) // the check ran before the files were known
 	}
 	if step.Began == "" {
 		step.Began = w.space.Fingerprint()

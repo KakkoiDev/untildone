@@ -25,6 +25,9 @@ func (s *Space) Act(a *actions.Action) (bool, string) {
 		}
 		return code == 0, fmt.Sprintf("exit %d\n%s", code, text)
 	}
+	if actions.Carries(a.Tool) {
+		return s.carry(a.Tool, a.Get("path"), a.Get("to"))
+	}
 	path, err := s.Resolve(a.Get("path"))
 	if err != nil {
 		return false, "error: " + err.Error()
@@ -55,7 +58,7 @@ func (s *Space) act(a *actions.Action, path, rel string) (bool, string, error) {
 		return s.read(a, path)
 	}
 	if s.IsProtected(s.Rel(path)) {
-		return false, fmt.Sprintf("error: %s is part of the check and cannot be changed. Change the code it tests.", rel), nil
+		return false, refused(rel, "changed", ". Change the code it tests."), nil
 	}
 	switch content := a.Get("content"); a.Tool {
 	case "delete":
@@ -131,15 +134,22 @@ func (s *Space) remove(path, rel string) (bool, string, error) {
 	if !exists(path) {
 		return false, fmt.Sprintf("error: %s does not exist", rel), nil
 	}
-	for name := range s.protected {
-		if strings.HasPrefix(name, s.Rel(path)+"/") {
-			return false, fmt.Sprintf("error: %s is part of the check and cannot be removed", rel), nil
-		}
+	if s.holdsProtected(path) {
+		return false, fmt.Sprintf("error: %s is part of the check and cannot be removed", rel), nil
 	}
 	if err := setAside(path, s.at(fmt.Sprintf(".untildone/set-aside/deleted-%d", time.Now().UnixNano())), s.Rel(path)); err != nil {
 		return false, "", err
 	}
 	return true, "removed " + rel, nil
+}
+
+func (s *Space) holdsProtected(folder string) bool {
+	for name := range s.protected {
+		if strings.HasPrefix(name, s.Rel(folder)+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 func notNumber(text string) string { return "invalid literal for int() with base 10: " + py.Repr(text) }

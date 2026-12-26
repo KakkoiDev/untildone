@@ -486,7 +486,6 @@ class Stalls(Case):
         proc = subprocess.Popen(self.command(model, "--first-token-seconds", "60"), cwd=HERE.parent, stdout=subprocess.DEVNULL)
         while not model.requests:
             time.sleep(0.05)
-        time.sleep(0.5)                                          # SIGTERM right after a command, here the check, may be from the command
         proc.terminate()
         self.assertEqual(proc.wait(timeout=10), 130)
         model.close()
@@ -1139,9 +1138,12 @@ class Stopping(Case):
         """Real: "Move old/final.txt to final.txt, then remove the folder old" became `test ! -e final.txt`, a rule of the harness itself."""
         (self.root / "old").mkdir()
         (self.root / "old/final.txt").write_text("final\n")
+        asked = []
         def act(n, body):
             there = [(self.root / name).exists() for name in ("old/final.txt", "final.txt")]
-            return {"thought": "", "tool": "run", "command": {(True, False): "rm old/final.txt", (False, False): "echo final > final.txt"}.get(tuple(there), "rm -r old")}
+            asked.append(n)                                      # a file that must be moved is put back when it was deleted: so then it is moved
+            move = "mv old/final.txt final.txt || echo final > final.txt" if len(asked) > 1 else "rm old/final.txt"
+            return {"thought": "", "tool": "run", "command": "rm -r old" if there[1] else move}
         code = self.own_check("Move old/final.txt to final.txt, then remove the folder old", "true", act)
         self.assertEqual((code, (self.root / "final.txt").exists(), (self.root / "old").exists()), (4, True, False), self.out)
 
@@ -1771,10 +1773,10 @@ class Crashes(Case):
                 shutil.rmtree(self.root / ".untildone")
 
     def test_a_person_still_can_stop_it(self):
-        """While a command runs nobody can say who sent SIGTERM, so it takes two. Ctrl-C is never the model's."""
-        for signals in ([signal.SIGINT], [signal.SIGTERM, signal.SIGTERM]):
-            with self.subTest(signals):
-                proc, _ = self.begin(self.run_command("touch begun; sleep 60"), until=lambda: (self.root / "begun").exists())
+        """One SIGTERM, but two while a command runs that could have sent it. Ctrl-C is never the model's."""
+        for command, signals in (("touch begun; sleep 60; kill 0", [signal.SIGINT]), ("touch begun; sleep 60; kill 0", [signal.SIGTERM, signal.SIGTERM]), ("touch begun; sleep 60", [signal.SIGTERM])):
+            with self.subTest(command=command, signals=signals):
+                proc, _ = self.begin(self.run_command(command), until=lambda: (self.root / "begun").exists())
                 for n, sign in enumerate(signals):
                     proc.send_signal(sign)
                     if n + 1 < len(signals):

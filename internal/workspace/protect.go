@@ -15,6 +15,12 @@ import (
 	"github.com/KakkoiDev/untildone/internal/task"
 )
 
+// Settings is the file in the project folder with the user's settings for `untildone run`. The model neither changes it nor makes one: the
+// next run would read it.
+const Settings = "untildone.conf"
+
+const noSettings = "no-settings" // in the folder with the protected files: the run began without that file
+
 // frozen is a file of the check as it has to stay.
 type frozen struct {
 	body []byte
@@ -38,6 +44,9 @@ func (s *Space) protect(checks, patterns []string, began *snapshot) {
 		words[path.Clean(m.Group(0))] = true
 	}
 	runner := testRunner.Search(all) != nil
+	if one, err := freeze(s.at(Settings)); err == nil && normal(s.at(Settings)) {
+		s.protected[Settings] = one
+	}
 	for _, file := range s.Files() {
 		rel := s.Rel(file)
 		later := false
@@ -78,6 +87,7 @@ func (s *Space) ProtectFrom(kept string, checks, patterns []string) error {
 		}
 		if ok {
 			s.protected = all
+			s.noSettings = exists(filepath.Join(kept, noSettings))
 			return nil
 		}
 	}
@@ -96,10 +106,33 @@ func (s *Space) ProtectFrom(kept string, checks, patterns []string) error {
 	if err := task.OpenFolder(kept); err != nil {
 		return err
 	}
+	if _, err := os.Lstat(s.at(Settings)); os.IsNotExist(err) {
+		s.noSettings = true
+		if err := os.WriteFile(filepath.Join(kept, noSettings), []byte("\n"), 0o666); err != nil {
+			return err
+		}
+	}
 	return writeWhole(list, []byte(namesToJSON(s.Protected()))) // written last: no list, no copy
 }
 
-func (s *Space) IsProtected(rel string) bool { _, ok := s.protected[rel]; return ok }
+func (s *Space) IsProtected(rel string) bool {
+	_, there := s.protected[rel]
+	return there || isSettings(rel)
+}
+
+// isSettings also of a file in a folder of that name, which would be made for it. A Mac does not know Untildone.conf from untildone.conf.
+func isSettings(rel string) bool {
+	first, _, _ := strings.Cut(rel, "/")
+	return strings.EqualFold(first, Settings)
+}
+
+// refused is what the model hears when it would change a protected file.
+func refused(rel, what, instead string) string {
+	if isSettings(rel) {
+		return "error: " + rel + " is for the settings of the user, so you cannot write, move or delete it. Leave it out."
+	}
+	return fmt.Sprintf("error: %s is part of the check and cannot be %s", rel, what) + instead
+}
 
 // Protected is the names, sorted.
 func (s *Space) Protected() []string {
@@ -130,7 +163,17 @@ func (s *Space) RestoreProtected() ([]string, error) {
 		}
 		changed = append(changed, rel)
 	}
+	if _, err := os.Lstat(s.at(Settings)); err == nil && s.noSettings { // a command made it
+		if err := s.newSettingsAside(); err != nil {
+			return changed, err
+		}
+		changed = append(changed, Settings)
+	}
 	return changed, nil
+}
+
+func (s *Space) newSettingsAside() error {
+	return setAside(s.at(Settings), s.at(fmt.Sprintf(".untildone/set-aside/settings-%d", time.Now().UnixNano())), Settings)
 }
 
 // fnmatch is Python's: * and ? also match a slash.

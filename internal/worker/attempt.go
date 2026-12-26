@@ -77,7 +77,7 @@ func (w *Worker) attempt(step *task.Step) string {
 func (a *attempt) toolbox() string {
 	var rows []string
 	for _, tool := range actions.Tools {
-		if tool.Name == "done" && a.step.Check != "" || tool.Name == "edit_lines" && !a.longFiles || tool.Name == "delete" && notThere.Search(a.step.Check) == nil {
+		if actions.Carries(tool.Name) && !a.carries(a.step, tool.Name) || tool.Name == "done" && a.step.Check != "" || tool.Name == "edit_lines" && !a.longFiles || tool.Name == "delete" && notThere.Search(a.step.Check) == nil {
 			continue
 		}
 		rows = append(rows, fmt.Sprintf("- %s(%s): %s", tool.Name, strings.Join(tool.Args, ", "), tool.What))
@@ -136,16 +136,25 @@ func (a *attempt) idleHeat() float64 { return float64(0.1 * float64(min(a.idle, 
 // allowed lists the tools of this turn.
 func (a *attempt) allowed() []string {
 	if gone := a.step.Aim.Gone; gone != "" { // a 0.8B model writes new text into a file that must go, or copies it there again
+		out := []string{"delete"}
+		if a.carries(a.step, "move") {
+			if out = []string{"move", "delete"}; a.mustMove(a.step, gone) {
+				out = []string{"move"}
+			}
+		}
 		if gone != a.mustGo {
 			a.mustGo = gone
-			return []string{"delete", "run"} // first the chance to move it elsewhere
+			out = append(out, "run") // first the chance to move it elsewhere
 		}
-		return []string{"delete"}
+		return out
 	}
 	a.mustGo = ""
 	out := a.offered()
 	if a.way == "command" && slices.Contains(out, "run") {
-		return []string{"run"}
+		return keepIf(out, func(tool string) bool { return tool == "run" || actions.Carries(tool) })
+	}
+	if a.onlyCarries(a.step) {
+		out = slices.DeleteFunc(out, actions.Writes)
 	}
 	return slices.DeleteFunc(out, func(tool string) bool { return tool == "delete" })
 }
@@ -161,9 +170,10 @@ func (a *attempt) offered() []string {
 		switch {
 		case a.denied[name],
 			name == "edit_lines" && !a.longFiles,
+			actions.Carries(name) && !a.carries(a.step, name),
 			name == "done" && (a.step.Check != "" || !a.acted),
 			name == "note" && !a.progress,
-			a.idle >= 3 && !actions.Writes(name) && name != "run" && name != "done": // looking around has stopped paying
+			a.idle >= 3 && !actions.Writes(name) && !actions.Carries(name) && name != "run" && name != "done": // looking around has stopped paying
 		default:
 			out = append(out, name)
 		}
@@ -179,6 +189,12 @@ func (a *attempt) mayWrite() []string {
 	var focus []string
 	if a.way == "named" {
 		focus = a.named(a.step)
+	}
+	owing := a.owing(a.step)
+	if other := keepIf(focus, func(name string) bool { // these are moved, not written
+		return !slices.ContainsFunc(owing, func(o arrival) bool { return slices.Contains(o.to, name) })
+	}); len(other) > 0 {
+		focus = other
 	}
 	if other := keepIf(focus, func(name string) bool { return name != a.same }); len(other) > 0 {
 		focus = other // it had nothing new for that file: the next one
@@ -214,6 +230,9 @@ func describe(action *actions.Action) string {
 		if main == "" {
 			main = action.Get(name)
 		}
+	}
+	if actions.Carries(action.Tool) {
+		main += " to " + action.Get("to")
 	}
 	return py.Strip(action.Tool + " " + py.Head(flat(main), 100))
 }

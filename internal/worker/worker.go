@@ -22,11 +22,17 @@ type Worker struct {
 	state  *task.State
 	kept   *llm.Kept
 
-	failures    int           // of the server, in a row
-	pauses      int           // in a row, because it failed every request
-	copied      []string      // what the content of a file may have been copied from, see ends
-	recheckCost float64       // seconds the last check took
-	second      time.Duration // shorter in tests
+	failures    int      // of the server, in a row
+	pauses      int      // in a row, because it failed every request
+	copied      []string // what the content of a file may have been copied from, see ends
+	recheckCost float64  // seconds the last check took
+	misplaced   string   // what the last check found: a file was written anew where it should have been moved
+	start       struct { // the files when the step began, see arrive.go
+		step     int
+		files    *workspace.Began
+		arrivals []arrival
+	}
+	second time.Duration // shorter in tests
 }
 
 // New makes a worker for a store that has a state.

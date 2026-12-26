@@ -48,7 +48,25 @@ func Judge(space *workspace.Space, command string, seconds float64) string {
 	return ""
 }
 
+// check runs it, and sees to it that what the step moves is still what it was.
 func (w *Worker) check(step *task.Step) bool {
+	passed := w.measure(step)
+	text, changed := w.setRight(step, passed)
+	if w.misplaced = text; text == "" {
+		return passed
+	}
+	if changed {
+		passed = w.measure(step)
+	}
+	if passed {
+		text = "But this is not right yet: " + text
+	}
+	exit, output, _ := strings.Cut(step.LastCheck, "\n")
+	step.LastCheck = strings.TrimRight(exit+"\n"+text+"\n"+output, "\n")
+	return false
+}
+
+func (w *Worker) measure(step *task.Step) bool {
 	restored, err := w.space.RestoreProtected()
 	must(err)
 	if len(restored) > 0 {
@@ -79,6 +97,10 @@ func (w *Worker) check(step *task.Step) bool {
 		}
 	}
 	step.LastCheck = fmt.Sprintf("exit %d\n%s", code, clip(output, 1800))
+	if at := slices.Index(restored, workspace.Settings); at >= 0 {
+		restored = slices.Delete(restored, at, at+1)
+		step.LastCheck += fmt.Sprintf("\n(note: %s is for the settings of the user; your change to it was undone)", workspace.Settings)
+	}
 	if len(restored) > 0 {
 		step.LastCheck += fmt.Sprintf("\n(note: %s belongs to the check; your change to it was undone)", strings.Join(restored, ", "))
 	}
@@ -166,6 +188,7 @@ func (w *Worker) settle(step *task.Step, why string) {
 }
 
 func (w *Worker) forgetSnapshots(step *task.Step) {
+	w.start.files = nil
 	os.RemoveAll(w.snapshot(step, ""))
 	os.RemoveAll(w.snapshot(step, "-best"))
 	for _, other := range w.state.Steps {

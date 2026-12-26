@@ -27,6 +27,8 @@ var Tools = []Tool{
 	{"write_file", []string{"path"}, "create a file, or replace the whole file"},
 	{"edit_lines", []string{"path", "first", "last"}, "replace lines first..last of a long file (last = first - 1 inserts)"},
 	{"append_file", []string{"path"}, "add text to the end of a file"},
+	{"move", []string{"path", "to"}, "move or rename a file or folder; its content stays as it is"},
+	{"copy", []string{"path", "to"}, "copy a file or folder as it is"},
 	{"delete", []string{"path"}, "remove a file or folder"},
 	{"note", []string{"text"}, "remember one fact for later; notes survive when old messages are dropped"},
 	{"done", nil, "say the step is finished; the check decides"},
@@ -47,6 +49,9 @@ func Writes(tool string) bool {
 	return tool == "write_file" || tool == "edit_lines" || tool == "append_file"
 }
 
+// Carries says whether it brings a file to another place, with the content that it has.
+func Carries(tool string) bool { return tool == "move" || tool == "copy" }
+
 // Schema has one object per tool. allowed narrows it (nil: all): a tool left out cannot be sampled this turn. thought: room
 // to reason. paths: the only files a write may name (none: any). gone: the only one that may be deleted ("": any).
 func Schema(allowed []string, thought int, longFiles bool, paths []string, gone string) *py.Object {
@@ -60,7 +65,7 @@ func Schema(allowed []string, thought int, longFiles bool, paths []string, gone 
 			switch arg {
 			case "first", "last":
 				props.Set(arg, py.NewObject("type", "integer"))
-			case "path":
+			case "path", "to":
 				props.Set(arg, py.NewObject("type", "string", "minLength", 1, "maxLength", 200))
 			default:
 				props.Set(arg, py.NewObject("type", "string"))
@@ -119,9 +124,13 @@ var aliases = map[string]string{
 	"edit_file": "write_file", "remove": "delete", "rm": "delete", "delete_file": "delete", "remove_file": "delete",
 	"replace_lines": "edit_lines", "append": "append_file", "remember": "note", "finish": "done", "complete": "done", "stop": "done",
 	"submit": "done",
+	"mv":     "move", "rename": "move", "move_file": "move", "rename_file": "move", "move_folder": "move", "cp": "copy", "copy_file": "copy", "duplicate": "copy",
 }
 
 var fieldNames = map[string]string{
 	"cmd": "command", "code": "content", "file": "path", "file_path": "path", "filename": "path", "filepath": "path",
 	"text": "content", "contents": "content", "start": "first", "end": "last", "note": "text", "script": "command",
+	"from": "path", "src": "path", "source": "path", "from_path": "path", "old": "path", "old_path": "path", "source_path": "path", "old_name": "path",
+	"dest": "to", "destination": "to", "dst": "to", "target": "to", "to_path": "to", "new": "to", "new_path": "to", "new_name": "to", "destination_path": "to",
+	"target_path": "to",
 }

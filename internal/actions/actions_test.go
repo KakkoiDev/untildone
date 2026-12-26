@@ -76,7 +76,15 @@ func same(t *testing.T, seed string, in io.Reader) {
 		case "opening":
 			got = Opening(row.String("path"))
 		case "schema":
-			got = py.Dumps(Schema(texts(row.Get("allowed")), int(row.Get("thought").(int64)), flag("long"), texts(row.Get("paths")), row.String("gone")), true)
+			allowed := texts(row.Get("allowed"))
+			if allowed == nil { // Python has no move and copy
+				for _, tool := range Tools {
+					if !Carries(tool.Name) {
+						allowed = append(allowed, tool.Name)
+					}
+				}
+			}
+			got = py.Dumps(Schema(allowed, int(row.Get("thought").(int64)), flag("long"), texts(row.Get("paths")), row.String("gone")), true)
 		default:
 			t.Fatal(line)
 		}
@@ -102,6 +110,34 @@ func texts(value any) []string {
 		out = append(out, one.(string))
 	}
 	return out
+}
+
+func TestMoveAndCopyHoweverTheyAreCalled(t *testing.T) {
+	for text, want := range map[string]string{
+		`{"tool":"move","path":"a.txt","to":"b.txt"}`:                                          "move a.txt b.txt",
+		`{"tool":"rename","from":"a.txt","to":"b.txt"}`:                                        "move a.txt b.txt",
+		`{"tool":"mv","source":"a.txt","destination":"old/"}`:                                  "move a.txt old/",
+		`{"name":"move_file","arguments":{"src":"a.txt","dst":"b.txt"}}`:                       "move a.txt b.txt",
+		`{"name":"rename_file","arguments":"{\"old_name\":\"a.txt\",\"new_name\":\"b.txt\"}"}`: "move a.txt b.txt",
+		`{"tool":"cp","file":"a.txt","target":"b.txt"}`:                                        "copy a.txt b.txt",
+		`{"tool":"move","path":"a.txt","new_path":"b.txt"`:                                     "the move call was cut off before it was complete",
+		`{"tool":"move","path":"a.txt"}`:                                                       "move needs to",
+		`{"tool":"rename","to":"b.txt"}`:                                                       "move needs path",
+	} {
+		action, got := Parse(text)
+		if action != nil {
+			got = action.Tool + " " + action.Get("path") + " " + action.Get("to")
+		}
+		if got != want {
+			t.Errorf("%s\n got %s\nwant %s", text, got, want)
+		}
+	}
+	if text, _ := Body("```\n{\"name\": \"copy\", \"version\": \"1.0.0\"}\n```", false, ""); text == "" {
+		t.Error("a package.json with the name copy is not an action")
+	}
+	if text, _ := Body(`{"tool": "copy", "path": "a", "to": "b"}`, false, ""); text != "" {
+		t.Error("an action was taken for a file")
+	}
 }
 
 func TestCutBehindAnEscapedBackslash(t *testing.T) {

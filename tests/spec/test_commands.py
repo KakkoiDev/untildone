@@ -76,10 +76,10 @@ class Tasks(Case):
     def test_where_a_file_moves_to_must_be_there(self):
         self.put("old/final.txt", "final\n")
 
-        def act(n):
-            return shell({(True, False): "rm old/final.txt", (False, False): "echo final > final.txt"}.get(tuple(self.there("old/final.txt", "final.txt")), "rm -r old"))
+        turns = iter(["rm old/final.txt", "mv old/final.txt final.txt", "rm -r old"])           # the first is undone: P98
+        act = lambda n: shell(next(turns))
         self.assertEqual(self.own_check("Move old/final.txt to final.txt, then remove the folder old", "true", act), 4, self.out)
-        self.assertEqual(self.there("final.txt", "old"), [True, False])
+        self.assertEqual((self.text("final.txt"), self.there("old")), ("final\n", [False]))
 
     @proves("P53")
     def test_the_file_a_step_names_must_exist_whatever_its_own_check_says(self):

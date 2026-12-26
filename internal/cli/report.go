@@ -17,10 +17,13 @@ var trust = map[string]string{"model": " (the model wrote this check)", "file": 
 // report is what `status` and the end of a run show.
 func report(store *task.Store) string {
 	state := store.State
-	count, cuts, cut, servers := map[string]int{}, []string{}, 0, 0
+	count, cuts, cut, servers, settings := map[string]int{}, []string{}, 0, 0, false
 	for _, row := range store.Journal() {
 		event := row.String("event")
 		count[event]++
+		if files, _ := row.Get("files").([]any); event == "protected_restored" && slices.Contains(files, any(workspace.Settings)) {
+			settings = true
+		}
 		if why := row.String("cut"); why != "" {
 			cut++
 			if !slices.Contains(cuts, why) {
@@ -86,6 +89,9 @@ func report(store *task.Store) string {
 	}
 	if len(lost) > 0 {
 		out = append(out, "  WARNING: changed or gone, and there is NO copy (too large, or not readable): "+some(lost))
+	}
+	if settings {
+		out = append(out, fmt.Sprintf("  %s was changed or made during the run. It is for your settings, so that was undone (kept in .untildone/set-aside)", workspace.Settings))
 	}
 	var saves []string
 	for _, row := range []struct {

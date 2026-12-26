@@ -184,3 +184,93 @@ func TestNoReplyOutlastsTheRun(t *testing.T) {
 		}
 	}
 }
+
+// idle is a worker that has not begun, in this process.
+func idle(t *testing.T, steps []task.Item, script func(int, *asked) answer) (*Worker, *badModel) {
+	t.Helper()
+	model := serve(8192, script)
+	t.Cleanup(model.Close)
+	cfg := settings()
+	cfg.URL, cfg.ReplyTokens = model.URL+"/v1", 2048
+	store, err := task.Open(filepath.Join(folder(t), "ws"))
+	must(err)
+	must(store.Create("x", steps, []string{}, cfg))
+	return New(store, workspace.New(filepath.Dir(store.Dir), nil, 60), llm.New(cfg.URL, "bad", "", 0), &store.State.Config), model
+}
+
+// TestTheStepThatCrashesIsLeft: the one that was worked on, not the first one that is open.
+func TestTheStepThatCrashesIsLeft(t *testing.T) {
+	w, _ := idle(t, []task.Item{{Text: "make out.txt say ok", Check: "grep -q ok out.txt"}, {Text: "crash", Check: "false"}}, func(int, *asked) answer { return answer{text: writeOK} })
+	w.state.Steps[1].Status = "active"
+	must(os.WriteFile(filepath.Join(w.store.Dir, "skip"), nil, 0o666))
+	if status := w.Run(); status != "finished" || w.state.Steps[0].Status != "done" || w.state.Steps[1].Status != "settled" || w.state.Steps[1].Attempts > 0 {
+		t.Errorf("%s %+v %+v", status, w.state.Steps[0], w.state.Steps[1])
+	}
+}
+
+// TestAPlanOfOneStepKeepsIt, even if the model says that its file is only read: without it nothing would be left.
+func TestAPlanOfOneStepKeepsIt(t *testing.T) {
+	for names, want := range map[string]int{"story.txt": 1, "story.txt out.txt": 1, "in.txt out.txt": 2} {
+		var steps []string
+		for _, name := range strings.Fields(names) {
+			steps = append(steps, fmt.Sprintf(`{"file":"%s","do":"Change the words in %[1]s to upper case","contains":["ONCE"]}`, name))
+		}
+		w, _ := idle(t, nil, func(_ int, q *asked) answer {
+			if strings.Contains(q.last, "Answer change or read") || strings.Contains(q.last, "exactly the same as now") {
+				return answer{text: `{"answer":"read"}`}
+			}
+			return answer{text: `{"steps":[` + strings.Join(steps, ",") + `]}`}
+		})
+		must(os.WriteFile(filepath.Join(w.space.Root, "story.txt"), []byte("once\n"), 0o666))
+		w.Plan(true)
+		if got := w.state.Steps; len(got) != want || !strings.Contains(got[0].Text, "Change the words") || want == 1 && names != "story.txt" && !strings.Contains(got[0].Text, "out.txt") {
+			t.Errorf("%s: %d steps, the first: %s", names, len(got), got[0].Text)
+		}
+	}
+}
+
+// TestACheckOfTheAssignmentIsUseless, unless the step is about that file.
+func TestACheckOfTheAssignmentIsUseless(t *testing.T) {
+	w, _ := idle(t, []task.Item{{Text: "Write a page"}, {Text: "Add a step to TASK.md"}}, nil)
+	const check = "grep -q nothing TASK.md"
+	if first, second := w.useless(w.state.Steps[0], check), w.useless(w.state.Steps[1], check); first == "" || !strings.Contains(first, "assignment") || second != "" {
+		t.Errorf("%q %q", first, second)
+	}
+}
+
+// TestAReplyInPiecesHasAnEnd: what was kept is already five times as long as a reply may be, so nothing more is asked.
+func TestAReplyInPiecesHasAnEnd(t *testing.T) {
+	for letters, want := range map[int]int{50: 1, 51: 0} {
+		w, model := idle(t, nil, func(int, *asked) answer { return answer{text: "the end"} })
+		q := request{messages: dialog("s", "u", ""), tokens: 10}
+		w.kept.Grow(llm.Key(q.messages), strings.Repeat("x", letters), true)
+		reply, err := w.ask(q)
+		if err != nil || len(model.requests) != want || want == 0 && (reply.Cut != "length" || len(reply.Text) != letters) {
+			t.Errorf("%d letters: %d requests, %q %q %v", letters, len(model.requests), reply.Text, reply.Cut, err)
+		}
+	}
+}
+
+// TestAfterOnePauseThePromptGetsItsTriesAgain: before a pause it is the prompt that fails, after one it may have been the server.
+func TestAfterOnePauseThePromptGetsItsTriesAgain(t *testing.T) {
+	for pauses, given := range map[int]bool{0: true, 1: false} {
+		w, _ := idle(t, nil, func(int, *asked) answer { return answer{text: "x"} })
+		w.failures, w.pauses = tooOften, pauses
+		if got := w.givenUp("why"); got != given || !given && w.failures != 0 {
+			t.Errorf("%d pauses: %v, %d failures", pauses, got, w.failures)
+		}
+	}
+}
+
+// TestAFinishedStepThatIsBrokenAtTheLimitIsNotDone: the time is over, or the attempts are, and a check of finished work fails.
+func TestAFinishedStepThatIsBrokenAtTheLimitIsNotDone(t *testing.T) {
+	for name, limit := range map[string]func(w *Worker){"time": func(w *Worker) { w.cfg.Deadline = 1 }, "attempts": func(w *Worker) { w.cfg.MaxAttempts, w.state.Steps[2].Attempts = 1, 1 }} {
+		w, model := idle(t, []task.Item{{Text: "a", Check: "test ! -e a.txt"}, {Text: "b", Check: "test -e a.txt"}, {Text: "c", Check: "false"}}, nil)
+		w.state.Steps[0].Status, w.state.Steps[1].Status = "done", "done"
+		must(os.WriteFile(filepath.Join(w.space.Root, "a.txt"), nil, 0o666))
+		limit(w)
+		if status := w.Run(); status != "incomplete" || w.state.Steps[0].Status != "todo" || w.state.Steps[1].Status != "done" || len(model.requests) > 0 {
+			t.Errorf("%s: %s, %s and %s", name, status, w.state.Steps[0].Status, w.state.Steps[1].Status)
+		}
+	}
+}

@@ -3,6 +3,7 @@ package proc
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -16,16 +17,16 @@ type Heart struct {
 	parent int
 	exit   func(int)
 
-	mu    sync.Mutex
-	child int
-	ended float64 // when the last command ended
-	alive [][]any // [process group, when it started] of the worker and of its command: what a killed supervisor leaves behind
-	last  time.Time
-	note  string
+	mu       sync.Mutex
+	child    int
+	commands [][]any // [text, when it ended or nil] of the one that runs, and of those that ended just now
+	alive    [][]any // [process group, when it started] of the worker and of its command: what a killed supervisor leaves behind
+	last     time.Time
+	note     string
 }
 
 func NewHeart(path string) *Heart {
-	return &Heart{path: path, parent: os.Getppid(), exit: os.Exit, alive: [][]any{{os.Getpid(), Born(os.Getpid())}}}
+	return &Heart{path: path, parent: os.Getppid(), exit: os.Exit, commands: [][]any{}, alive: [][]any{{os.Getpid(), Born(os.Getpid())}}}
 }
 
 // For is the heart of a worker that was told who its supervisor is: that one may be gone before the worker could ask.
@@ -69,7 +70,17 @@ func (h *Heart) beat(due float64, note string) error {
 	if h.child != 0 {
 		child = h.child
 	}
-	return task.WriteJSON(h.path, py.NewObject("due", task.Now()+due, "in", due, "note", note, "child", child, "ended", h.ended, "pid", os.Getpid(), "alive", h.alive))
+	return task.WriteJSON(h.path, py.NewObject("due", task.Now()+due, "in", due, "note", note, "child", child, "commands", h.commands, "pid", os.Getpid(), "alive", h.alive))
+}
+
+// JustNow is how many seconds after its end a command can still be the one that sent a signal: a busy machine is slow to tell.
+const JustNow = 1.0
+
+// Running is told the command that OnChild comes for next.
+func (h *Heart) Running(command string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.commands = append(slices.DeleteFunc(h.commands, func(row []any) bool { return row[1] == nil || task.Now()-row[1].(float64) > JustNow }), []any{command, nil})
 }
 
 // OnChild tells the supervisor which process group has to go with the worker; 0: none any more.
@@ -77,8 +88,8 @@ func (h *Heart) beat(due float64, note string) error {
 func (h *Heart) OnChild(pid int) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.child != 0 && pid == 0 {
-		h.ended = task.Now()
+	if last := len(h.commands) - 1; pid == 0 && last >= 0 && h.commands[last][1] == nil {
+		h.commands[last][1] = task.Now()
 	}
 	h.child, h.last = pid, time.Time{}
 	h.alive = h.alive[:1]
