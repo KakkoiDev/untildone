@@ -102,6 +102,29 @@ func (w *Worker) finishPassing(open []*task.Step) bool {
 	return len(passing) > 0
 }
 
+// onceMore takes up the steps that were given up, when all others have ended and the time limit leaves room: twice at most, each
+// time with all its tries. A step is given up so that the work goes on, not because there was nothing left to try: an 8B model had
+// used a quarter of its four hours when the one step that the others needed was left for good.
+func (w *Worker) onceMore() bool {
+	limited := w.cfg.Until > 0 || w.cfg.Deadline < 1e11
+	if !limited || w.cfg.Effort <= 0 || w.cfg.Left() < 120 {
+		return false
+	}
+	var again []int
+	for _, s := range w.state.Steps {
+		if s.Status == "settled" && s.Check != "" && s.Rounds < 2 && (w.cfg.MaxAttempts <= 0 || s.Attempts < w.cfg.MaxAttempts) {
+			s.Status, s.Before, s.Empty = "todo", tries(s), false
+			s.Rounds++
+			again = append(again, s.ID)
+		}
+	}
+	if len(again) > 0 {
+		w.log("once_more", "steps", again, "left_s", int(w.cfg.Left()))
+		w.save()
+	}
+	return len(again) > 0
+}
+
 // withAttempts leaves the steps that --attempts still allows to be worked on. A check that passes now and then uses no attempt when
 // its step is done again, so that counts too.
 func (w *Worker) withAttempts(open []*task.Step) []*task.Step {
@@ -131,6 +154,9 @@ func (w *Worker) lastLook() string {
 		if len(broken) > 0 || w.space.Fingerprint() == before {
 			break
 		}
+	}
+	if len(broken) == 0 && w.onceMore() {
+		return ""
 	}
 	if len(broken) == 0 {
 		state.Why = ""
@@ -320,7 +346,7 @@ func (w *Worker) spent(step *task.Step) bool {
 	if limit > 0 && !w.produced(step) {
 		limit *= 3
 	}
-	return limit > 0 && tries(step) >= float64(limit)
+	return limit > 0 && tries(step)-step.Before >= float64(limit)
 }
 
 // produced: is there an answer at all? The files the step asks for exist, and something is different from when it began.

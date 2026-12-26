@@ -411,3 +411,42 @@ func TestTheCommandOfTheCheckThatFailed(t *testing.T) {
 		t.Errorf("one command: %q", got)
 	}
 }
+
+// TestAStepThatWasGivenUpIsTakenUpAgain when the others have ended and the time limit leaves room, and only then.
+func TestAStepThatWasGivenUpIsTakenUpAgain(t *testing.T) {
+	for _, limited := range []bool{true, false} {
+		s := scene{goal: "x", files: map[string]string{}, cfg: settings(), window: 8192, steps: []task.Item{
+			{Text: "Write a.txt with the word right", Check: "grep -q right a.txt"}, {Text: "Write b.txt with the word fine", Check: "grep -q fine b.txt"}}}
+		s.cfg.Effort, s.cfg.Versions, s.cfg.AttemptTurns = 4, 0, 2
+		if limited {
+			s.cfg.EndIn(3600)
+		}
+		first := 0
+		s.script = func(_ int, q *asked) answer {
+			second := strings.Contains(q.last, "Write b.txt with the word fine") && !strings.Contains(q.last, "OTHER WISHES")
+			switch {
+			case strings.HasPrefix(q.system, "You write one file"), strings.HasSuffix(q.last, "one ``` code block and nothing else."):
+				if strings.Contains(q.last, "content of b.txt") {
+					return answer{text: "fine\n```"}
+				}
+				if first++; first > 6 {
+					return answer{text: "right\n```"}
+				}
+				return answer{text: fmt.Sprintf("wrong %d\n```", first)}
+			case strings.HasPrefix(q.system, "You are a worker") && second:
+				return answer{text: `{"thought":"","tool":"write_file","path":"b.txt"}`}
+			case strings.HasPrefix(q.system, "You are a worker"):
+				return answer{text: `{"thought":"","tool":"write_file","path":"a.txt"}`}
+			}
+			return answer{text: "It lacks the word."}
+		}
+		got := play(t, s, 1)
+		journal := strings.Join(got.journal, "\n")
+		if again := strings.Contains(journal, `"event": "once_more"`); again != limited || !strings.Contains(journal, `"event": "settled"`) {
+			t.Errorf("with a limit %v: taken up again %v\n%s", limited, again, journal)
+		}
+		if want := map[bool]string{true: "done", false: "finished"}[limited]; got.status != want || strings.Contains(got.files, "== a.txt\nright") != limited {
+			t.Errorf("with a limit %v: %s, want %s\n%s", limited, got.status, want, got.files)
+		}
+	}
+}

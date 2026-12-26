@@ -64,6 +64,8 @@ type Step struct {
 	Line           *int     `json:"line,omitempty"`
 	Fails          int      `json:"fails,omitempty"`
 	Regressed      int      `json:"regressed,omitempty"`
+	Rounds         int      `json:"rounds,omitempty"` // how often it was taken up again after it was given up
+	Before         float64  `json:"before,omitempty"` // the tries it had when it was taken up again
 	Cost           float64  `json:"cost,omitempty"`
 	Prints         []string `json:"prints,omitempty"`
 	Owed           []Owed   `json:"owed,omitempty"`     // files that the model replaced by something of its own; they were put back
