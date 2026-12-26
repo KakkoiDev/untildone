@@ -32,6 +32,7 @@ type Worker struct {
 	copied      []string          // what the content of a file may have been copied from, see ends
 	recheckCost float64           // seconds the last check took
 	ways        map[string]string // see failure
+	passedAgain bool              // see passedSecond
 	misplaced   string            // what the last check found: a file was written anew where it should have been moved
 	start       struct {          // the files when the step began, see arrive.go
 		step     int

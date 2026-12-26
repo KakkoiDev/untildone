@@ -1,8 +1,11 @@
 package worker
 
 import (
+	"path/filepath"
+	"slices"
 	"strings"
 
+	"github.com/KakkoiDev/untildone/internal/actions"
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
 )
@@ -18,11 +21,13 @@ func (w *Worker) failure(step *task.Step) string {
 		return name
 	}
 	text := steady(said)
-	if said != "" && step.Check != "" && w.recheckCost < 3 {
+	if said != "" && step.Check != "" && w.recheckCost < 10 {
 		again, cost := *step, w.recheckCost
-		if !w.measure(&again) {
-			text = common(text, steady(again.LastCheck))
+		if w.measure(&again) { // a check that passes now and then has passed
+			step.LastCheck, step.Score, step.Aim, w.passedAgain = again.LastCheck, again.Score, again.Aim, true
+			return digest("passed")
 		}
+		text = common(text, steady(again.LastCheck))
 		w.recheckCost = cost
 	}
 	if w.ways == nil {
@@ -30,6 +35,43 @@ func (w *Worker) failure(step *task.Step) string {
 	}
 	w.ways[said] = digest(text)
 	return w.ways[said]
+}
+
+// isProgram: source code, which is written and not the result of a command.
+func isProgram(name string) bool {
+	return slices.Contains([]string{".py", ".sh", ".js", ".ts", ".rb", ".go", ".pl", ".php", ".lua", ".c", ".rs", ".java", ".html", ".css"}, filepath.Ext(name))
+}
+
+// passedSecond: the check passed when failure measured it again. Asked once.
+func (w *Worker) passedSecond() bool {
+	passed := w.passedAgain
+	w.passedAgain = false
+	return passed
+}
+
+// A command that can only look: nothing it does can finish a step.
+var looker = py.Compile(`^\s*(ls|cat|which|find|head|tail|grep|echo|pwd|file|stat|wc|type|whereis|tree|du|df|whoami|uname|date|id|env|printenv|true|` +
+	`command -v|pip3? (list|show|freeze)|python3? (-V|--version))(\s|$)`)
+
+// looksOnly: a look into files, or a command made of lookers only that writes nowhere.
+func looksOnly(action *actions.Action) bool {
+	switch action.Tool {
+	case "read_file", "list", "search":
+		return true
+	case "run":
+		command := action.Get("command")
+		if strings.ContainsAny(command, ">`$") {
+			return false
+		}
+		for _, part := range strings.Split(commandEnd.Sub(";", strings.ReplaceAll(command, "||", ";")), ";") {
+			part, _, _ = strings.Cut(part, "|") // what it pipes into only filters
+			if py.Strip(part) != "" && looker.Search(part) == nil {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // common is the part of two outputs that is in both.

@@ -33,9 +33,21 @@ func (a *attempt) act(c *call) string {
 	if a.looks++; c.changed || c.Tool == "done" || c.Tool == "note" {
 		a.looks = 0
 	}
+	if a.onlyLooked++; c.changed || !looksOnly(c.Action) {
+		a.onlyLooked = 0
+	}
+	if c.Tool == "write_file" && c.ok && !c.changed && c.wroteAFile() && step.Check != "" && step.LastCheck != "" && !a.offLimits {
+		// Told only that nothing changed, 8 of 10 small models answered that the file is right then, and wrote it again.
+		c.again = true
+		c.result += ". As it is, it FAILS the check: a different content is needed"
+	}
 	var passed verdict
 	if step.Check != "" && (c.changed || c.again || c.Tool == "done" || c.Tool == "run" && c.ok) {
 		good := a.tryCheck(c)
+		if !good {
+			a.failure(step)
+			good = a.passedSecond()
+		}
 		passed = &good
 		a.now = a.space.Fingerprint()
 		c.changed = c.changed || a.now != before
@@ -113,6 +125,9 @@ func (a *attempt) run(c *call) string {
 		}
 	case repeated && earlier.ok && c.Tool == "write_file" && c.wroteAFile() && a.step.Check != "" && a.recheckCost < 10:
 		c.again, c.ok, c.result = true, true, "you wrote exactly the same content again, and it does not pass"
+	case a.onlyLooked >= 3 && a.step.Check != "" && looksOnly(c.Action):
+		// A step that a command finishes keeps its commands (chmod, git); what only looks has had its three turns.
+		c.result = "REFUSED: you have looked enough, and looking changes nothing. Change something now: write a file, or run a command that does the work."
 	case repeated:
 		// Same call, same files: it would give the same answer. Refuse, show the answer, take the tool away.
 		a.strikes++
@@ -172,7 +187,12 @@ func (a *attempt) tryCheck(c *call) bool {
 			passed = a.check(step)
 		}
 	}
-	failsTheOldWay := !passed && a.seenChecks[a.failure(step)]
+	old := false
+	if !passed {
+		old = a.seenChecks[a.failure(step)]
+		passed = a.passedSecond()
+	}
+	failsTheOldWay := !passed && old
 	if failsTheOldWay && c.wroteAFile() && a.recheckCost < 10 && (c.again || step.Attempts > 1 || a.turn > 1) {
 		var text string
 		text, passed = a.otherVersions(step, a.talk.system, c.start, c.Action, a.seenChecks)

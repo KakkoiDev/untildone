@@ -1,9 +1,11 @@
 package worker
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/KakkoiDev/untildone/internal/actions"
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
 )
@@ -59,5 +61,151 @@ func TestLookingAroundEndsWhenAFileIsToBeWritten(t *testing.T) {
 	}
 	if want := []bool{true, true, true, false, true}; len(offered) != len(want) || offered[3] != want[3] || !offered[0] || !offered[4] {
 		t.Errorf("run offered: %v, want %v", offered, want)
+	}
+}
+
+// ---- a step that stayed stuck, replayed: a program that hands an empty file to a tool, by a model that never sees why ----
+
+const stuckReader = "import subprocess\nimport tempfile\nimport os\n\ndef read(text):\n    with tempfile.NamedTemporaryFile(suffix='.txt', delete=False) as tmp:\n        temp_path = tmp.name\n" +
+	"    try:\n        result = subprocess.run(\n            ['sh', 'tool.sh', temp_path],\n            capture_output=True,\n            text=True,\n            check=True\n        )\n        return result.stdout\n    finally:\n        os.unlink(temp_path)\n"
+
+// stuckModel writes the same program whenever it is asked for the file, looks for the tool with a new command each time, and blames a flag.
+func stuckModel() func(int, *asked) answer {
+	looks := 0
+	return func(_ int, q *asked) answer {
+		switch {
+		case strings.HasPrefix(q.system, "You find mistakes"):
+			return answer{text: "The line `['sh', 'tool.sh', temp_path]` is missing the required `--oem` flag."}
+		case strings.HasPrefix(q.system, "You edit files one line"):
+			return answer{text: "            ['sh', 'tool.sh', temp_path],\n```"}
+		case strings.HasPrefix(q.system, "You write one file"), strings.HasSuffix(q.last, "one ``` code block and nothing else."):
+			return answer{text: stuckReader + "```"}
+		}
+		if !strings.Contains(q.schema, `"run"`) || strings.Contains(q.last, "YOUR STEP NOW") && !strings.Contains(q.last, "DONE SO FAR") || strings.Contains(q.last, "Now act on that") {
+			return answer{text: `{"thought":"The tool is not found, I fix the path.","tool":"write_file","path":"reader.py"}`}
+		}
+		looks++
+		return answer{text: fmt.Sprintf(`{"thought":"Is the tool there?","tool":"run","command":"which sh; echo look %d"}`, looks)}
+	}
+}
+
+func stuckScene() scene {
+	s := scene{goal: "A program that reads text with a tool", cfg: settings(), window: 8192, files: map[string]string{
+		"tool.sh":  "#!/bin/sh\n[ -s \"$1\" ] || { echo \"tool: cannot read $1: the file is empty\" >&2; exit 1; }\ncat \"$1\"\n",
+		"want.txt": "hello\n",
+	}, steps: []task.Item{{Text: "Write reader.py with a function `read(text)`. It saves the text in a temporary file, runs `sh tool.sh FILE` with subprocess and returns the output.",
+		Check: `python3 -c "import reader; print(reader.read('hello'))" | diff -wB - want.txt`}}}
+	s.script = stuckModel()
+	s.cfg.MaxAttempts = 4
+	return s
+}
+
+// TestWhatAStuckModelIsTold, in each of the places where it was told too little.
+func TestWhatAStuckModelIsTold(t *testing.T) {
+	got := play(t, stuckScene(), 1)
+	writers, withThought, differ, unchanged, withVerdict, said, workers, mayWrite, kept := 0, 0, 0, 0, 0, 0, 0, 0, ""
+	for _, request := range got.requests {
+		q := read(request)
+		whole := ""
+		for _, one := range q.body.Get("messages").([]any) {
+			whole += one.(*py.Object).String("content") + "\n"
+		}
+		if strings.HasPrefix(q.system, "You write one file") {
+			writers++
+			if strings.Contains(whole, "THE CHANGE TO MAKE: The tool is not found, I fix the path.") {
+				withThought++
+			}
+			if strings.Contains(whole, "your answer must differ from it") {
+				differ++
+			}
+		}
+		if strings.HasPrefix(q.last, "RESULT: wrote") && strings.Contains(q.last, "NOTHING CHANGED") {
+			unchanged++
+			if strings.Contains(q.last, "FAILS the check") && strings.Contains(q.last, "CHECK STILL FAILS") {
+				withVerdict++
+			}
+		}
+		if strings.Contains(whole, "A command that the program started failed: sh tool.sh") && strings.Contains(whole, "the file is empty") {
+			said++
+		}
+		if strings.HasPrefix(q.system, "You are a worker") {
+			if workers++; strings.Contains(q.schema, `"write_file"`) {
+				mayWrite++
+			}
+			if at := strings.Index(whole, "EARLIER ATTEMPTS THAT DID NOT WORK"); at >= 0 {
+				kept = py.Head(whole[at:], 900)
+			}
+		}
+	}
+	if withThought == 0 || differ < writers-3 { // the first write is of a new file, as is the one after a clean start; a version drawn by the harness has no thought
+		t.Errorf("of %d prompts for the file, %d hold the change that was decided and %d say that it must differ", writers, withThought, differ)
+	}
+	if withVerdict != unchanged {
+		t.Errorf("%d of %d writes that changed nothing were told that the check fails", withVerdict, unchanged)
+	}
+	if said == 0 {
+		t.Errorf("what the tool said is in no prompt")
+	}
+	if mayWrite*10 < workers*8 { // not in the turns after the same write was refused
+		t.Errorf("in %d of %d turns a file could be written, though the step is to write a program", mayWrite, workers)
+	}
+	if !strings.Contains(kept, "Error") || strings.Contains(kept, "> hello") {
+		t.Errorf("what the next attempt is told of the last one:\n%s", kept)
+	}
+	if versions := strings.Count(strings.Join(got.journal, "\n"), `"event": "version"`); versions == 0 {
+		t.Errorf("no other version was drawn\n%s", strings.Join(got.journal, "\n"))
+	}
+}
+
+// TestACheckThatPassesEverySecondTime has passed when it passed, also when that was the second look at a failure.
+func TestACheckThatPassesEverySecondTime(t *testing.T) {
+	s := scene{goal: "x", cfg: settings(), window: 8192, files: map[string]string{},
+		steps: []task.Item{{Text: "Write out.txt", Check: "n=$(cat .untildone/n 2>/dev/null || echo 0); echo $((n+1)) > .untildone/n; echo try $RANDOM$RANDOM; test $((n%2)) = 1"}}}
+	s.cfg.MaxAttempts = 1
+	s.script = turnsAndTexts(func(n int) string { return "out.txt" }, func(n int) string { return fmt.Sprintf("text %d", n) })
+	got := play(t, s, 1)
+	// (at the end it fails again, as such a check does; what is tried here is that the pass was seen)
+	if journal := strings.Join(got.journal, "\n"); !strings.Contains(journal, `"event": "step_done", "step": 1, "how": "check", "attempts": 1, "turns": 1`) {
+		t.Errorf("%s", journal)
+	}
+}
+
+// TestACommandAfterThreeLooks is still run when the step is not to write a file; a fourth look is not.
+func TestACommandAfterThreeLooks(t *testing.T) {
+	for _, last := range []string{"chmod +x tool.sh", "ls -l tool.sh"} {
+		s := scene{goal: "x", cfg: settings(), window: 8192, files: map[string]string{"tool.sh": "#!/bin/sh\necho hi\n"},
+			steps: []task.Item{{Text: "Make tool.sh executable", Check: "test -x tool.sh"}}}
+		s.cfg.MaxAttempts, s.cfg.AttemptTurns, s.cfg.StallTurns = 1, 5, 20
+		n := 0
+		s.script = func(_ int, q *asked) answer {
+			if !strings.HasPrefix(q.system, "You are a worker") {
+				return answer{text: "The file tool.sh is not executable."}
+			}
+			n++
+			return answer{text: fmt.Sprintf(`{"thought":"look","tool":"run","command":"%s"}`, []string{"ls -l", "cat tool.sh", "ls -la .", last}[min(n-1, 3)])}
+		}
+		got := play(t, s, 1)
+		journal := strings.Join(got.journal, "\n")
+		if done := strings.Contains(got.state, `"status": "done"`); done != (last == "chmod +x tool.sh") {
+			t.Errorf("%s: done %v\n%s", last, done, journal)
+		}
+		if refused := strings.Contains(strings.Join(got.requests, "\n"), "you have looked enough, and looking changes nothing"); refused != (last == "ls -l tool.sh") {
+			t.Errorf("%s: refused %v\n%s", last, refused, journal)
+		}
+	}
+}
+
+func TestWhatOnlyLooks(t *testing.T) {
+	for command, want := range map[string]bool{
+		"ls -la": true, "which tesseract || echo 'not found'": true, "find /usr -name x 2>/dev/null | head -5": false, "find /usr -name x | head -5 && ls": true,
+		"cat a.txt | grep b": true, "pip list": true, "python3 --version": true, "ls | xargs rm": true, // what it pipes into is not looked at: it had three turns
+		"chmod +x tool.sh": false, "echo hi > a.txt": false, "python3 app.py": false, "ls && make": false, "pip install x": false, "cat $(which x)": false, "": true,
+	} {
+		if got := looksOnly(actions.New("run", "", "command", command)); got != want {
+			t.Errorf("%q: %v, want %v", command, got, want)
+		}
+	}
+	if !looksOnly(actions.New("read_file", "", "path", "a")) || looksOnly(actions.New("write_file", "", "path", "a")) {
+		t.Error("read_file looks, write_file does not")
 	}
 }

@@ -58,7 +58,10 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 			}
 			env = append(env, "PYTHONPATH="+folder)
 		}
-		env = append(env, "UNTILDONE_REACHED="+s.at(".untildone/reached"))
+		env = append(env, "UNTILDONE_REACHED="+s.at(".untildone/reached"), "UNTILDONE_SAID="+s.at(".untildone/said"))
+		if os.Getenv("PYTEST_ADDOPTS") == "" { // the long form shows pages of the standard library, and the line that matters was cut out
+			env = append(env, "PYTEST_ADDOPTS=--tb=short")
+		}
 	}
 	// The output goes to a file without a name: a pipe would stay open as long as anything in the background holds it.
 	var out *os.File

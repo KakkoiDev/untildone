@@ -17,9 +17,10 @@ import (
 var (
 	notThere  = py.Compile(`(! *-|! *test +-|! *\[ +-)[efsd]\b`) // a check for something that must be gone
 	blockHead = py.Compile("^\\s*```\\w*\n")
-	unsteady  = py.Compile(`\d{1,2}:\d{2}(:\d{2})?|\d+(\.\d+)?\s?(ms|s|seconds)\b|0x[0-9a-f]+|\d{6,}`)
+	unsteady  = py.Compile(`\d{1,2}:\d{2}(:\d{2})?|\d+(\.\d+)?\s?(ms|s|seconds)\b|0x[0-9a-f]+|\d{6,}|\btmp[a-z0-9_]{8}\b|\btmp\.\w{6,}`)
 
 	checkGone  = py.Compile(`(?:! *test +-|(?:test|\[) +! +-|! *\[ +-)[efsdr]\s+(\S+)|! *(?:ls|cat|stat) +(\S+)`)
+	errorLine  = py.Compile(`^\s*(E\s+)?[\w.]*(Error|Exception)\b|^It ended with exit code|\berror:`)
 	special    = py.Compile(`[\[\\*^$|]`)
 	intoGrep   = py.Compile(`\|\s*grep\b`)
 	commandEnd = py.Compile(`&&|\|\||;`)

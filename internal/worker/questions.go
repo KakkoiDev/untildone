@@ -16,9 +16,12 @@ const fittings = 6 // how often a prompt is made shorter for one reply
 var ownThought = py.Compile(`<think>.*?(</think>|$)`, py.S)
 
 // written is the content of one file, from a prompt that holds nothing but the job.
-func (w *Worker) written(step *task.Step, path, start string, temperature float64, seed int64) llm.Reply {
+//
+// change: what the model decided to change. Without it the writer got the same input as the last time and gave the same file: 58 of
+// 100 rewrites in stuck steps were the file as it was, and the change named in the thought was missing in 135 of 169.
+func (w *Worker) written(step *task.Step, path, start, change string, temperature float64, seed int64) llm.Reply {
 	for range fittings { // each time it did not fit the job is told shorter
-		prompt := w.job(step, "Write the complete content of "+path+"."+lacks(step, path), path)
+		prompt := w.job(step, w.otherThan(step, path, change)+"Write the complete content of "+path+"."+lacks(step, path), path)
 		reply, err := w.ask(request{messages: dialog(writer, prompt, start), temperature: temperature, seed: seed, stops: w.ends(prompt)})
 		if err == nil {
 			return reply
@@ -55,6 +58,19 @@ func (w *Worker) content(talk *conversation, said []string, start string, temper
 		w.refit(talk)
 	}
 	return llm.Reply{Finish: "length"}
+}
+
+// otherThan says that the file as it is fails, and which change was decided on. "" for a new file.
+func (w *Worker) otherThan(step *task.Step, path, change string) string {
+	full, err := w.space.Resolve(path)
+	if err != nil || step.Check == "" || step.LastCheck == "" || !isFile(full) {
+		return ""
+	}
+	out := ""
+	if change = py.Strip(flat(change)); change != "" && change != "(stopped)" && change != "(no answer)" {
+		out = "THE CHANGE TO MAKE: " + py.Head(change, 400) + "\n"
+	}
+	return out + "With " + path + " as it is under FILES the check fails: your answer must differ from it.\n\n"
 }
 
 func lacks(step *task.Step, path string) string {

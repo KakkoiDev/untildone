@@ -264,11 +264,20 @@ func (w *Worker) tryAttempt(step *task.Step) (outcome string) {
 
 // learnFrom writes down for the next attempts what this one did not reach.
 func (w *Worker) learnFrom(step *task.Step, outcome string) {
-	var last []string
-	for _, line := range lastOf(py.Splitlines(step.LastCheck), 3) {
+	var last, errors []string
+	rows := py.Splitlines(step.LastCheck)
+	for _, line := range rows {
+		if errorLine.Search(line) != nil {
+			errors = append(errors, py.Strip(line))
+		}
+	}
+	for _, line := range lastOf(rows, 3) {
 		if py.Strip(line) != "" {
 			last = append(last, line)
 		}
+	}
+	if len(errors) > 0 { // of `program | diff - right.txt` the last lines are the right answer, the same every time
+		last = lastOf(errors, 2)
 	}
 	what := fmt.Sprintf("attempt %d ended because %s; ", step.Attempts, outcome)
 	if step.LastEdit != "" {

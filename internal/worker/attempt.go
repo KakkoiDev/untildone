@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -29,6 +30,8 @@ type attempt struct {
 	strikes    int               // repeated calls
 	bad        int               // replies in a row that were no action
 	looks      int               // turns in a row that only looked
+	onlyLooked int               // turns in a row that only looked, with commands that can do nothing else
+	diagnosed  string            // what it said is wrong, at the start of a retry
 	mustGo     string            // the file that must go and was still there a turn ago
 	denied     map[string]bool   // tools taken away for the next turn
 	progress   bool
@@ -55,14 +58,20 @@ func (w *Worker) attempt(step *task.Step) string {
 	w.save()
 	w.log("attempt", "step", step.ID, "n", step.Attempts)
 	a := &attempt{Worker: w, step: step, longFiles: w.space.LongFiles(), heat: min(1, w.cfg.Temperature+float64(0.2*float64((step.Attempts-1)%5))),
-		seenStates: map[string]bool{}, seenChecks: map[string]bool{w.failure(step): true}, results: map[string]result{}, denied: map[string]bool{}}
+		seenStates: map[string]bool{}, seenChecks: map[string]bool{}, results: map[string]result{}, denied: map[string]bool{}}
 	// Retries do not only repeat, they change the way: the files the step names, a shell command, then anything goes.
 	a.way = []string{"named", "named", "command", "free"}[step.Fails%4]
+	if a.way == "command" && slices.ContainsFunc(slices.Concat(step.Creates, w.named(step)), isProgram) {
+		a.way = "named" // a program is written: with commands only, an 8B model wrote it eight times with `cat > file`, without any of the help a write gets
+	}
 	a.talk = newConversation(fmt.Sprintf(system, a.toolbox()), w.brief(step, a.way), w.cfg.Ctx, w.cfg.ReplyTokens)
 	// The first try acts at once. A retry first says in plain text what is wrong, in one bounded reply.
 	if len(step.Tried) > 0 { // not after a crash: then nothing has failed yet
-		a.talk.add([]string{w.diagnose(step, 0.4, int64(step.Attempts)), "Now act on that. Reply with one JSON object for one tool."}, "said what is wrong")
+		a.diagnosed = w.diagnose(step, 0.4, int64(step.Attempts))
+		a.talk.add([]string{a.diagnosed, "Now act on that. Reply with one JSON object for one tool."}, "said what is wrong")
 	}
+	a.seenChecks[w.failure(step)] = true
+	w.passedSecond() // the caller has just seen it fail; a check that passes now and then is seen again at the next turn
 	a.now = w.space.Fingerprint()
 	a.seenStates[a.now] = true
 	for a.turn = 1; a.turn <= w.cfg.AttemptTurns; a.turn++ {
@@ -186,7 +195,7 @@ func (a *attempt) offered() []string {
 // in one command after the other, with a file in front of it that lacked one line; each answer was new, so it looked like progress.
 // In 211 steps that got stuck, half of all turns only looked around.
 func (a *attempt) mustWrite() bool {
-	return a.looks >= 3 && a.way != "command" && !a.offLimits && !a.denied["write_file"] && len(a.step.Creates)+len(a.named(a.step)) > 0
+	return a.onlyLooked >= 3 && a.way != "command" && !a.offLimits && !a.denied["write_file"] && len(a.step.Creates) > 0
 }
 
 // mayWrite lists the only files a write may name, none for any.
@@ -297,7 +306,7 @@ func (a *attempt) fill(c *call) (bool, string) {
 	heat, seed := min(1.2, a.heat+a.idleHeat()), a.seed(a.step.ID, a.step.Attempts, a.turn, "body")
 	var reply llm.Reply
 	if c.Tool == "write_file" {
-		reply = a.written(a.step, path, c.start, heat, seed)
+		reply = a.written(a.step, path, c.start, cmp.Or(py.Strip(c.Get("thought")), a.diagnosed), heat, seed)
 	} else {
 		reply = a.content(a.talk, c.said, c.start, heat, seed)
 	}

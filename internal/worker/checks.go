@@ -72,8 +72,9 @@ func (w *Worker) measure(step *task.Step) bool {
 	if len(restored) > 0 {
 		w.log("protected_restored", "files", restored)
 	}
-	reached := filepath.Join(w.store.Dir, "reached")
+	reached, said := filepath.Join(w.store.Dir, "reached"), filepath.Join(w.store.Dir, "said")
 	os.Remove(reached)
+	os.Remove(said)
 	started := time.Now()
 	code, output := w.space.Prove(step.Check, w.cfg.CheckTimeout, true)
 	w.recheckCost = time.Since(started).Seconds()
@@ -106,6 +107,9 @@ func (w *Worker) measure(step *task.Step) bool {
 		}
 	}
 	step.LastCheck = fmt.Sprintf("exit %d\n%s", code, clip(output, 1800))
+	if code != 0 {
+		step.LastCheck += overheard(said)
+	}
 	if lines := examplesIn(step.Check); code != 0 && len(lines) > 0 {
 		step.LastCheck += "\nIn words: it is right when " + strings.Join(lines, ", and ") + ". Above, < is what the program printed, > is what is missing."
 	}
@@ -117,6 +121,22 @@ func (w *Worker) measure(step *task.Step) bool {
 		step.LastCheck += fmt.Sprintf("\n(note: %s belongs to the check; your change to it was undone)", strings.Join(restored, ", "))
 	}
 	return code == 0
+}
+
+// overheard: the commands that the program started, that failed, and whose words the program kept to itself. An 8B model whose
+// program gave tesseract an empty file saw "returned non-zero exit status 1" 35 times and never what tesseract had said; it went
+// looking for tesseract instead.
+func overheard(path string) string {
+	text, _ := py.ReadText(path)
+	var rows []string
+	for _, line := range lastOf(py.Splitlines(text), 2) {
+		value, err := py.Loads(line)
+		if one, is := value.(*py.Object); err == nil && is {
+			rows = slices.DeleteFunc(rows, func(row string) bool { return strings.Contains(row, "said: "+one.String("said")) }) // the same again
+			rows = append(rows, fmt.Sprintf("\nA command that the program started failed: %s\nIt ended with exit code %v and said: %s", one.String("command"), one.Get("exit"), one.String("said")))
+		}
+	}
+	return strings.Join(rows, "")
 }
 
 // howFar says how far a failing check got: parts of the command, tests passed, line of the test script. More is closer.

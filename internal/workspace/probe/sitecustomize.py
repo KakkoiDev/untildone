@@ -1,4 +1,6 @@
-"""Loaded by Python itself while a check runs (PYTHONPATH). A failed `assert a == b` then also says what a really was.
+"""Loaded by Python itself while a check runs (PYTHONPATH). A failed `assert a == b` then also says what a really was, and a command
+that the program started and that failed leaves what it printed, for the harness: a program that keeps the output of the command
+to itself hides the one message that says what is wrong.
 
 Plain Python shows only the line that failed. A tiny model cannot work out the value in its head; with it, it can compare.
 """
@@ -92,4 +94,45 @@ def _explain(kind, error, trace):
         pass          # only ever an extra; the normal traceback is already printed
 
 
+def _overhear():
+    """Notes commands that end with an error and whose output the program caught. Nothing the program prints or gets changes."""
+    import os
+    path = os.environ.get("UNTILDONE_SAID")
+    if not path:
+        return
+    import subprocess
+
+    def note(command, code, *printed):
+        try:
+            text = ""
+            for one in printed:
+                if one and not text.strip():
+                    text = one.decode("utf-8", "replace") if isinstance(one, bytes) else str(one)
+            if not code or not text.strip():
+                return                         # it printed where everyone can see, or it said nothing
+            if not isinstance(command, str):
+                command = " ".join(str(word) for word in command)
+            import json
+            with open(path, "a") as out:
+                out.write(json.dumps({"command": command[:300], "exit": code, "said": text.strip()[-500:]}) + "\n")
+        except Exception:
+            pass
+
+    done, failed = subprocess.CompletedProcess.__init__, subprocess.CalledProcessError.__init__
+
+    def completed(self, args, returncode, stdout=None, stderr=None):
+        done(self, args, returncode, stdout, stderr)
+        note(args, returncode, stderr, stdout)
+
+    def called(self, returncode, cmd, output=None, stderr=None):
+        failed(self, returncode, cmd, output, stderr)
+        note(cmd, returncode, stderr, output)
+
+    subprocess.CompletedProcess.__init__, subprocess.CalledProcessError.__init__ = completed, called
+
+
 sys.excepthook = _explain
+try:
+    _overhear()
+except Exception:
+    pass

@@ -43,6 +43,10 @@ func (w *Worker) otherVersions(step *task.Step, system, start string, action *ac
 		if !good || tried[text] {
 			continue
 		}
+		if strings.HasSuffix(name, ".py") && !actions.Compiles(text) && actions.Compiles(base) {
+			tried[text] = true
+			continue // a file that ran is not given up for one that cannot: such a version failed "in a new way" and was kept
+		}
 		tried[text] = true
 		if n < 0 {
 			step.Draws += 0.25
@@ -53,6 +57,10 @@ func (w *Worker) otherVersions(step *task.Step, system, start string, action *ac
 		passed := w.check(step)
 		if n >= 0 && !passed {
 			text, passed = w.withoutCopy(step, path, text, tried)
+		}
+		if !passed {
+			w.failure(step)
+			passed = w.passedSecond()
 		}
 		var number any = n + 1
 		if n < 0 {
@@ -95,7 +103,7 @@ func (w *Worker) version(step *task.Step, system, start, name string, n int) (st
 	heat := []float64{0.4, 0.8, 0.6, 1.0}[n%4]
 	var reply llm.Reply
 	if n%2 == 1 { // two ways to ask, because each model does better with a different one
-		reply = w.written(step, name, start, heat, seed)
+		reply = w.written(step, name, start, "", heat, seed)
 	} else {
 		fresh := newConversation(system, w.brief(step, ""), w.cfg.Ctx, w.cfg.ReplyTokens)
 		asked := contentOf(actions.New("write_file", "", "path", name)) + lacks(step, name) + oneBlock
