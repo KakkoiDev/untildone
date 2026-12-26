@@ -1,0 +1,12 @@
+ Settings                     untildone
+ ▶ Queue running   ! No server
+ ┃ Address of the model server
+ ┃ http://127.0.0.1:11434/v1
+
+   Model
+     The first one the server has
+   › qwen2.5-coder:1.5b
+ ! Ollama does not answer at
+ http://127.0.0.1:11434/v1. Start it,
+ then press ctrl+t to try again.
+ enter next  ctrl+s save  esc leave …

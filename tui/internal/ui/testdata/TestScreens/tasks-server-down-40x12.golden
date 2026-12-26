@@ -1,0 +1,12 @@
+ Tasks  1 of 5                untildone
+ ▶ Queue running   ! No server
+▌ ▶ A command that counts words in… 1/4
+▌   working: the model is writing
+  · Sort the diary entries by date
+    waiting   ~/projects/diary
+  ! Port the script to Go
+    could not run (exit 3)
+ Ollama does not answer at
+ http://127.0.0.1:11434/v1. Start it,
+ or change the address in Settings …
+ enter open  n new  s stop  ? help …

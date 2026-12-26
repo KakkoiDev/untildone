@@ -1,0 +1,24 @@
+ Task 3                                                               untildone
+ ▶ Queue running   ✓ Server up   Model qwen2.5-coder:1.5b
+
+ ▶ A command that counts words in text files
+   working: the model is writing, for 38 min   ~/projects/wordcount
+ Steps   [Activity]   Conversation   Result
+
+ Saturday 26 December
+ 11:22:00   The worker starts with the model qwen2.5-coder:1.5b.
+ 11:23:00   The model wrote wc.py.
+ 11:23:00 ! The check of step 1 does not pass yet: NameError: name 'sys' is not
+            defined
+ 11:25:00 ↻ The model wanted to do the same thing again; it was told to try
+            something else.
+ 11:27:00   Step 1 is done: its check passes.
+ 11:40:00 ↻ The model server had a problem; waiting for it.
+ 11:48:00 ↻ The worker had stopped and was started again; nothing is lost.
+ 11:57:00 ↻ No progress, so the model starts step 2 again with a fresh mind.
+ 11:59:00 ! The check of step 2 does not pass yet: expected 'total 18', got ''
+
+
+
+
+ tab next tab  esc back  / search  s stop the queue  ? help  q quit

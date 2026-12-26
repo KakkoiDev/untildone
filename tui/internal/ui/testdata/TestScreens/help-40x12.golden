@@ -1,0 +1,12 @@
+ Help                         untildone
+ ▶ Queue running   ✓ Server up
+ You hand in a task. A model on your
+ machine works on it in small steps,
+ and a command checks every step. The
+ queue takes one task after the other,
+ also while this screen is closed.
+
+ Marks
+   ✓          done
+ There is more below.
+ esc back  ↑↓ scroll  q quit

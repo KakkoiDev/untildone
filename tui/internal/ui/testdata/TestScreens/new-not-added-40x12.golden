@@ -1,0 +1,12 @@
+ New task  3 of 3: checks     untildone
+ ▶ Queue running   ✓ Server up
+ ! Write README.md that explains how to
+   run it
+   check: true
+ ┃ › Put it in line
+ ┃   Put it first in line
+ ┃   Change the steps
+
+ It is not in line: No space left on
+ device.
+ enter choose  ↑↓ move  esc back …

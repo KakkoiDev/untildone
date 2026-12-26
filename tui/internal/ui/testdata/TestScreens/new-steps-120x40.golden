@@ -1,0 +1,40 @@
+ New task  2 of 3: the steps                                                                                  untildone
+ ▶ Queue running   ✓ Server up   Model qwen2.5-coder:1.5b
+
+ # Count words
+
+ ## Steps
+ - [ ] Write main.py
+   check: `python3 main.py`
+ - [ ] Write README.md that explains how to run it
+   check: `grep -q main.py README.md`
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ One “- [ ]” line per step. The command after “check:” decides whether a step is done, not the model.
+
+ ctrl+s go on  esc back

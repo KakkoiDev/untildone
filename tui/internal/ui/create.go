@@ -1,0 +1,553 @@
+package ui
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/textarea"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
+	"github.com/KakkoiDev/untildone/tui/internal/engine"
+)
+
+type stage int
+
+const (
+	asking   stage = iota // what, where, who writes the steps
+	drafting              // the model writes them
+	editing
+	checking // every check is tried
+	placing  // where in line
+)
+
+const (
+	byModel = "model"
+	byHand  = "hand"
+	keep    = "keep"
+)
+
+const example = "Say here what the first step is"
+
+type create struct {
+	app   *App
+	stage stage
+	w, h  int
+
+	goal, dir, how string
+	form           *huh.Form
+	what           *huh.Text
+	where          hinted
+
+	since time.Time
+	stop  context.CancelFunc
+	job   int // answers to an earlier job are ignored
+
+	steps    textarea.Model
+	problem  string
+	results  []engine.CheckResult
+	tried    bool
+	report   pager
+	place    string
+	placeAsk *huh.Form
+}
+
+type (
+	draftMsg struct {
+		job  int
+		text string
+		err  error
+	}
+	checkMsg struct {
+		job     int
+		results []engine.CheckResult
+		err     error
+	}
+	addedMsg struct {
+		id  int
+		err error
+	}
+)
+
+func newCreate(a *App) *create {
+	c := &create{app: a, how: byModel, dir: startDir(a.opt)}
+	c.steps = textarea.New()
+	c.steps.CharLimit, c.steps.MaxHeight = 0, 0
+	c.steps.Prompt = " "
+	c.steps.ShowLineNumbers = false
+	c.ask()
+	return c
+}
+
+// startDir proposes the folder the program was started in; the home folder itself is not for work.
+func startDir(o Options) string {
+	if o.Dir == "" || o.Dir == o.Home || o.Dir == "/" {
+		return "~/my-first-task"
+	}
+	return shortPath(o.Dir, o.Home, 0)
+}
+
+func (c *create) dirty() bool {
+	return strings.TrimSpace(c.goal) != "" || strings.TrimSpace(c.steps.Value()) != ""
+}
+
+func (c *create) path() string { return fullPath(c.dir, c.app.opt.Home, c.app.opt.Dir) }
+
+// ask makes the first form. Huh forms end when they are complete, so coming back needs a new one.
+func (c *create) ask() {
+	c.stage = asking
+	options := []huh.Option[string]{
+		huh.NewOption("The model writes them, I look them over", byModel),
+		huh.NewOption("I write them myself", byHand),
+	}
+	if strings.TrimSpace(c.steps.Value()) != "" {
+		c.how = keep
+		options = []huh.Option[string]{
+			huh.NewOption("Go on with the steps I have", keep),
+			huh.NewOption("The model writes new ones, mine are dropped", byModel),
+			huh.NewOption("I start again, mine are dropped", byHand),
+		}
+	} else if c.how == keep {
+		c.how = byModel
+	}
+	c.what = huh.NewText().Key("goal").Title("What do you want?").
+		Placeholder("A script that sums sales.csv by month, and a README").
+		ExternalEditor(false).Value(&c.goal).
+		Validate(func(s string) error {
+			if strings.TrimSpace(s) == "" {
+				return errors.New("Say in a sentence or two what you want.")
+			}
+			return nil
+		})
+	c.where = newHinted("The work happens there. A new folder is made for you.")
+	c.form = huh.NewForm(huh.NewGroup(
+		c.what,
+		c.where.field.Key("dir").Title("In which folder?").
+			Value(&c.dir).
+			Validate(func(s string) error {
+				switch p := fullPath(s, c.app.opt.Home, c.app.opt.Dir); p {
+				case "":
+					return errors.New("Name a folder, such as ~/my-first-task.")
+				case "/", c.app.opt.Home:
+					return errors.New("Not your whole home folder or disk: the model runs commands there. Take a folder inside it.")
+				}
+				return nil
+			}),
+		huh.NewSelect[string]().Key("how").Title("Who writes the steps?").Options(options...).Value(&c.how),
+	)).WithShowHelp(false).WithShowErrors(false).WithTheme(c.app.theme.huh()).WithKeyMap(formKeys())
+	c.w = 0
+}
+
+func (c *create) title() string {
+	switch c.stage {
+	case editing:
+		return "New task  2 of 3: the steps"
+	case checking, placing:
+		return "New task  3 of 3: checks"
+	}
+	return "New task  1 of 3"
+}
+
+func (c *create) typing() bool  { return c.stage == asking || c.stage == editing }
+func (c *create) working() bool { return c.stage == drafting || c.stage == checking }
+func (c *create) tick() tea.Cmd { return nil }
+
+func (c *create) open() tea.Cmd {
+	switch c.stage {
+	case asking:
+		return c.form.Init()
+	case editing:
+		return c.steps.Focus()
+	}
+	return nil
+}
+
+func (c *create) resize(w, h int) {
+	if w == c.w && h == c.h {
+		return
+	}
+	c.w, c.h = w, h
+	hints(h >= 7, c.where)
+	c.what.Lines(max(1, min(6, h-12)))
+	c.form.WithWidth(w - 2).WithHeight(h)
+	c.form.Update(nil) // draws the fields again
+	c.steps.SetWidth(w)
+	c.steps.SetHeight(max(1, h))
+	c.steps.SetStyles(c.app.theme.editor())
+	if c.placeAsk != nil {
+		c.placeAsk.WithWidth(w - 2)
+		c.placeAsk.Update(nil)
+	}
+	c.showResults()
+}
+
+func (c *create) begin(s stage) (context.Context, int) {
+	ctx, stop := context.WithCancel(context.Background())
+	c.stage, c.stop, c.since, c.problem = s, stop, c.app.now(), ""
+	c.job++
+	return ctx, c.job
+}
+
+func (c *create) cancel() {
+	if c.stop != nil {
+		c.stop()
+		c.stop = nil
+	}
+	c.job++
+}
+
+func (c *create) draft() tea.Cmd {
+	ctx, job := c.begin(drafting)
+	e, goal, dir := c.app.engine, strings.TrimSpace(c.goal), c.path()
+	return to(c, func() tea.Msg {
+		text, err := e.Draft(ctx, goal, dir)
+		return draftMsg{job, clean(text), err}
+	})
+}
+
+func (c *create) check() tea.Cmd {
+	if strings.TrimSpace(c.steps.Value()) == "" {
+		c.problem = "There is nothing here yet. Write at least one line that says what you want."
+		return nil
+	}
+	if strings.Contains(c.steps.Value(), example) {
+		c.problem = "Replace “" + example + "” with your own first step."
+		return nil
+	}
+	ctx, job := c.begin(checking)
+	e, text, dir := c.app.engine, c.steps.Value(), c.path()
+	return to(c, func() tea.Msg {
+		results, err := e.Check(ctx, text, dir)
+		return checkMsg{job, results, err}
+	})
+}
+
+func (c *create) edit(text string) tea.Cmd {
+	c.stage = editing
+	if text != "" {
+		c.steps.SetValue(text)
+		c.steps.MoveToBegin()
+	}
+	return c.steps.Focus()
+}
+
+func (c *create) toPlace() tea.Cmd {
+	c.stage, c.place = placing, "last"
+	c.placeAsk = huh.NewForm(huh.NewGroup(huh.NewSelect[string]().Key("place").Options(
+		huh.NewOption("Put it in line", "last"),
+		huh.NewOption("Put it first in line", "first"),
+		huh.NewOption("Change the steps", "back"),
+	).Value(&c.place))).WithShowHelp(false).WithShowErrors(false).WithTheme(c.app.theme.huh()).WithKeyMap(formKeys()).WithWidth(max(10, c.w-2))
+	c.showResults()
+	c.report.goTo(max(0, slices.IndexFunc(c.report.lines, func(l line) bool { return l.leadTone == bad })))
+	return c.placeAsk.Init()
+}
+
+func (c *create) add() tea.Cmd {
+	a, text, dir, first := c.app, c.steps.Value(), c.path(), c.place == "first"
+	a.doing, a.notice, c.problem = "Putting it in line", note{}, ""
+	return to(c, func() tea.Msg {
+		path, err := a.engine.SaveTask(text, dir)
+		if err != nil {
+			return addedMsg{0, err}
+		}
+		id, err := a.engine.Add(path, dir, first)
+		return addedMsg{id, err}
+	})
+}
+
+func (c *create) update(msg tea.Msg) tea.Cmd {
+	a := c.app
+	switch msg := msg.(type) {
+	case snapshotMsg:
+		return nil
+	case draftMsg:
+		if msg.job != c.job {
+			return nil
+		}
+		c.stop = nil
+		if msg.err != nil {
+			c.problem = "No steps came. " + sentence(msg.err) + " Then try again, or choose “I write them myself”."
+			c.ask()
+			return c.form.Init()
+		}
+		return c.edit(msg.text)
+	case checkMsg:
+		if msg.job != c.job {
+			return nil
+		}
+		c.stop = nil
+		c.results, c.tried = msg.results, msg.err == nil
+		if msg.err != nil {
+			c.problem = "The checks could not be tried: " + sentence(msg.err)
+		}
+		return c.toPlace()
+	case addedMsg:
+		return c.added(msg)
+	case folderMsg:
+		if c.stage == asking {
+			c.dir = shortPath(msg.path, a.opt.Home, 0)
+			c.ask()
+			return tea.Batch(c.form.Init(), c.form.NextField())
+		}
+		return nil
+	case tea.KeyPressMsg:
+		if done, cmd := c.key(msg); done {
+			return cmd
+		}
+	}
+	switch c.stage {
+	case asking:
+		cmd := passOn(c.form, msg, "goal", "how")
+		if c.form.State == huh.StateCompleted {
+			return c.answered()
+		}
+		return cmd
+	case editing:
+		var cmd tea.Cmd
+		c.steps, cmd = c.steps.Update(msg)
+		return cmd
+	case placing:
+		cmd := passOn(c.placeAsk, msg, "place", "place")
+		if c.placeAsk.State == huh.StateCompleted {
+			if c.place == "back" {
+				return c.edit("")
+			}
+			next := c.add()
+			return tea.Batch(next, c.toPlaceAgain())
+		}
+		return cmd
+	}
+	return nil
+}
+
+// toPlaceAgain puts the question back, for the case that the task cannot be put in line.
+func (c *create) toPlaceAgain() tea.Cmd {
+	place := c.place
+	cmd := c.toPlace()
+	c.place = place
+	return cmd
+}
+
+func (c *create) answered() tea.Cmd {
+	c.problem = ""
+	switch c.how {
+	case byHand:
+		title, rest, _ := strings.Cut(strings.TrimSpace(clean(c.goal)), "\n")
+		text := "# " + title + "\n"
+		if rest = strings.TrimSpace(rest); rest != "" {
+			text += "\n" + rest + "\n"
+		}
+		return c.edit(text + "\n## Steps\n- [ ] " + example + "\n  check: `a command that succeeds when the step is done`\n")
+	case keep:
+		return c.edit("")
+	}
+	return c.draft()
+}
+
+func (c *create) added(msg addedMsg) tea.Cmd {
+	a := c.app
+	a.doing = ""
+	if msg.err != nil {
+		c.problem = "It is not in line: " + sentence(msg.err)
+		return a.read(true)
+	}
+	a.create = nil
+	text := "Your task is in line."
+	if !a.running {
+		text += " Press s to start."
+	}
+	a.say(good, text)
+	a.home.want = msg.id
+	return tea.Batch(a.goTo(a.home), a.read(true))
+}
+
+func (c *create) key(msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	a := c.app
+	k := msg.String()
+	switch c.stage {
+	case asking:
+		switch k {
+		case "esc":
+			return true, a.goTo(a.home)
+		case "ctrl+o":
+			return true, a.goTo(newFolders(a, c, c.path()))
+		}
+	case drafting:
+		if k == "esc" {
+			c.cancel()
+			c.ask()
+			return true, c.form.Init()
+		}
+		return true, nil
+	case editing:
+		c.problem = ""
+		switch k {
+		case "esc":
+			c.ask()
+			return true, c.form.Init()
+		case "ctrl+s":
+			return true, c.check()
+		}
+	case checking:
+		if k == "esc" {
+			c.cancel()
+			c.results, c.tried = nil, false
+			return true, c.toPlace()
+		}
+		return true, nil
+	case placing:
+		if a.doing != "" {
+			return true, nil
+		}
+		switch k {
+		case "esc":
+			return true, c.edit("")
+		case "pgup", "pgdown":
+			c.report.key(msg)
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (c *create) keys() []key.Binding {
+	switch c.stage {
+	case asking:
+		return []key.Binding{bind("enter", "next", "enter"), bind("esc", "leave", "esc"), bind("ctrl+o", "pick folder", "ctrl+o"),
+			bind("ctrl+j", "new line", "ctrl+j"), bind("shift+tab", "back", "shift+tab")}
+	case drafting:
+		return []key.Binding{bind("esc", "cancel", "esc")}
+	case editing:
+		return []key.Binding{bind("ctrl+s", "go on", "ctrl+s"), bind("esc", "back", "esc")}
+	case checking:
+		return []key.Binding{bind("esc", "skip this", "esc")}
+	}
+	keys := []key.Binding{bind("enter", "choose", "enter"), bind("↑↓", "move", "up", "down"), bind("esc", "back", "esc")}
+	if len(c.report.lines) > c.report.h {
+		keys = append(keys, bind("pgdn", "more", "pgdown"))
+	}
+	return keys
+}
+
+func (c *create) note() note {
+	if c.problem != "" {
+		return note{bad, c.problem}
+	}
+	switch c.stage {
+	case asking:
+		if n := formError(c.form); n != "" {
+			return note{bad, n}
+		}
+		if c.steps.Value() != "" || c.goal == "" {
+			return note{}
+		}
+		return note{dim, "What you wrote is kept when you leave this page."}
+	case editing:
+		return note{dim, "One “- [ ]” line per step. The command after “check:” decides whether a step is done, not the model."}
+	case placing:
+		if n := c.problems(); n > 0 {
+			return note{warn, plural(n, "check") + " with a problem. Better change the steps first: a bad check lets bad work through."}
+		}
+		if n := c.together(); n != "" {
+			return note{dim, "“" + n + "” works in the same folder. Tasks in one folder run one after the other."}
+		}
+	}
+	return note{}
+}
+
+func (c *create) together() string {
+	for _, t := range c.app.tasks {
+		if filepath.Clean(t.Dir) == c.path() && (t.Status == engine.Waiting || t.Status == engine.Running) {
+			return cut(t.Goal, 40)
+		}
+	}
+	return ""
+}
+
+func (c *create) problems() (n int) {
+	for _, r := range c.results {
+		if r.Problem != "" {
+			n++
+		}
+	}
+	return n
+}
+
+func (c *create) showResults() {
+	if c.placeAsk == nil {
+		return
+	}
+	c.report.resize(c.w, max(0, c.h-4))
+	c.report.set(checkLines(c.results, c.tried, c.w))
+}
+
+func checkLines(results []engine.CheckResult, tried bool, w int) []line {
+	var out []line
+	add := func(lead string, leadTone tone, text string, k tone) {
+		for i, l := range wrap(clean(text), w-1-width(lead)) {
+			if i > 0 {
+				lead = strings.Repeat(" ", width(lead))
+			}
+			out = append(out, line{lead: lead, text: l, leadTone: leadTone, tone: k, cont: i > 0})
+		}
+	}
+	if !tried {
+		add(" ", plain, "The checks were not tried.", dim)
+		return out
+	}
+	if len(results) == 0 {
+		add(" ", plain, "There are no steps in it: the model will plan them itself when the work begins.", plain)
+		return out
+	}
+	for _, r := range results {
+		step := oneLine(r.Step)
+		switch {
+		case r.Problem != "":
+			add(" ! ", bad, step, bold)
+			add("   ", plain, "check: "+oneLine(r.Check), dim)
+			add("   ", plain, oneLine(r.Problem), bad)
+		case r.Check == "":
+			add(" · ", dim, step, plain)
+			add("   ", plain, "no check: the model will propose one", dim)
+		default:
+			add(" ✓ ", good, step, plain)
+			add("   ", plain, "check: "+oneLine(r.Check), dim)
+		}
+	}
+	return out
+}
+
+func (c *create) view() string {
+	a := c.app
+	wait := func(head, text string) string {
+		lines := []string{" " + a.spinner() + " " + a.theme.bold.Render(cut(head, c.w-12)) + "  " + a.theme.dim.Render(span(a.now().Sub(c.since))), ""}
+		for _, l := range wrap(text, min(c.w-4, 76)) {
+			lines = append(lines, "   "+l)
+		}
+		return strings.Join(lines, "\n")
+	}
+	switch c.stage {
+	case asking:
+		return indent(c.form.View())
+	case drafting:
+		text := "A small model needs a minute or a few. You can change everything afterwards."
+		if a.running {
+			text += " The queue is running too, so it takes longer now."
+		}
+		return wait("The model writes the steps", text)
+	case editing:
+		return c.steps.View()
+	case checking:
+		return wait("Trying every check", "Each check runs once, in "+shortPath(c.path(), a.opt.Home, 60)+". It should fail now, because nothing is done yet.")
+	}
+	view := c.report.view(a.theme)
+	fill := max(0, c.report.h-strings.Count(view, "\n")-1)
+	return view + strings.Repeat("\n", min(fill, 1)+1) + indent(c.placeAsk.View())
+}
+
+func indent(s string) string { return " " + strings.ReplaceAll(s, "\n", "\n ") }

@@ -26,6 +26,7 @@ type Task struct {
 	Rounds  int    // times back in line
 	First   bool
 	Project Project
+	Unread  bool // Project is empty only because there was no time to look yet; a next call has it
 }
 
 // Project is .untildone/ in one folder. The zero value: nothing has run there yet.
@@ -97,7 +98,7 @@ type CheckResult struct {
 
 // Engine never blocks for long unless it has a context, and never panics on damaged files: it returns what can be read.
 type Engine interface {
-	Tasks() ([]Task, error)
+	Tasks() ([]Task, error) // with hundreds of tasks, the first calls leave some Projects empty; Steps are for reading only
 	QueueRunning() bool
 	Project(dir string) (Project, error)
 	Report(dir string) string
@@ -106,6 +107,8 @@ type Engine interface {
 
 	Draft(ctx context.Context, goal, dir string) (markdown string, err error)
 	Check(ctx context.Context, markdown, dir string) ([]CheckResult, error)
+	// SaveTask writes the text as TASK.md into dir, which is made when missing. It never overwrites: a TASK.md with other content stays, the new one becomes TASK-2.md, ...
+	SaveTask(markdown, dir string) (path string, err error)
 	Add(goalOrFile, dir string, first bool) (int, error)
 	Remove(id int) error
 	StartQueue() error // detached: survives the screen, its terminal and its shell

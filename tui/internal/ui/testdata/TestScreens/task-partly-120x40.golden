@@ -1,0 +1,40 @@
+ Task 2                                                                                                       untildone
+ ▶ Queue running   ✓ Server up   Model qwen2.5-coder:1.5b
+
+ ! Turn my recipe notes into a small website
+   finished: 1 check does not pass, 1 step given up, took 47 min   ~/projects/recipes
+ [Steps]   Activity   Conversation   Result
+
+ ✓ 1. Write index.html with a list of all recipes
+   done, its check passes (2 attempts, 9 turns)
+   check, written by the model: grep -q '<li>' index.html
+
+ ~ 2. Write one page for each recipe
+   finished, but its check does not pass; the best version was kept (4 attempts, 30 turns)
+   check, written by the model: python3 count_pages.py
+   what the check said last:
+   │ exit 1
+   │ AssertionError: 11 pages, but there are 12 recipes
+
+ ✓ 3. Describe the site in README.md
+   done, but nothing checked it: only the model says so
+
+ ! 4. Draw a logo
+   given up: the model produced nothing for it (3 attempts, 20 turns)
+   check: test -s logo.svg
+   what the check said last:
+   │ exit 1
+
+
+
+
+
+
+
+
+
+
+
+ Press 4 for the result and where your files are, 2 for what happened.
+
+ tab next tab  esc back  s stop the queue  ? help  q quit

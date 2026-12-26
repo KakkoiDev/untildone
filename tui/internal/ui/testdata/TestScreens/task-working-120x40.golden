@@ -1,0 +1,40 @@
+ Task 3                                                                                                       untildone
+ ▶ Queue running   ✓ Server up   Model qwen2.5-coder:1.5b
+
+ ▶ A command that counts words in text files
+   working: the model is writing, for 38 min   ~/projects/wordcount
+ [Steps]   Activity   Conversation   Result
+
+   Plain Python, no packages.
+
+ ✓ 1. Write wc.py that prints the number of words of the file it is given
+   done, its check passes (2 attempts, 6 turns)
+   check: python3 wc.py sample.txt | grep -qx 9
+
+ ▶ 2. Accept several files and print a total
+   being worked on (2 attempts, 8 turns)
+   check: python3 test_total.py
+   what the check said last:
+   │ exit 1
+   │ Traceback (most recent call last):
+   │   File "test_total.py", line 7, in <module>
+   │ AssertionError: expected 'total 18', got ''
+
+ · 3. Print a clear message for a file that does not exist
+   not started
+   check: python3 wc.py nothing.txt 2>&1 | grep -qi 'does not exist'
+
+ · 4. Write README.md
+   not started
+   no check yet: the model will propose one
+
+
+
+
+
+
+
+
+
+
+ tab next tab  esc back  s stop the queue  ? help  q quit

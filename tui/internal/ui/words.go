@@ -1,0 +1,120 @@
+package ui
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/KakkoiDev/untildone/tui/internal/engine"
+)
+
+// state is what the screen says about a task or a step. The mark never stands alone: words always say the same.
+type state struct {
+	mark  string
+	tone  tone
+	words string
+}
+
+func taskState(t *engine.Task) state {
+	p := &t.Project
+	switch t.Status {
+	case engine.Running:
+		if p.Now == "" {
+			return state{"▶", good, "working"}
+		}
+		return state{"▶", good, "working: " + p.Now}
+	case engine.Waiting:
+		if p.Exists && p.Turns > 0 {
+			return state{"·", dim, "waiting, goes on where it was"}
+		}
+		return state{"·", dim, "waiting"}
+	case engine.Failed:
+		return state{"!", bad, or(t.Result, "could not run")}
+	}
+	var fails, empty int
+	for _, s := range p.Steps {
+		if s.Status == "settled" && s.Empty {
+			empty++
+		} else if s.Status == "settled" {
+			fails++
+		}
+	}
+	var parts []string
+	if fails > 0 {
+		does := " do not pass"
+		if fails == 1 {
+			does = " does not pass"
+		}
+		parts = append(parts, plural(fails, "check")+does)
+	}
+	if empty > 0 {
+		parts = append(parts, plural(empty, "step")+" given up")
+	}
+	switch {
+	case empty > 0:
+		return state{"!", bad, "finished: " + strings.Join(parts, ", ")}
+	case fails > 0:
+		return state{"~", warn, "finished: " + parts[0]}
+	case strings.HasPrefix(t.Result, "done"):
+		return state{"✓", good, t.Result}
+	case strings.Contains(t.Result, "do not pass"):
+		return state{"~", warn, t.Result}
+	case strings.HasPrefix(t.Result, "finished"):
+		return state{"✓", warn, t.Result}
+	}
+	return state{"~", warn, or(t.Result, "finished")}
+}
+
+func stepState(s engine.Step) state {
+	switch s.Status {
+	case "done":
+		switch s.CheckFrom {
+		case "none":
+			return state{"✓", warn, "done, but nothing checked it: only the model says so"}
+		case "file":
+			return state{"✓", warn, "done; checked only that the file or folder is there, or gone"}
+		}
+		return state{"✓", good, "done, its check passes"}
+	case "settled":
+		if s.Empty {
+			return state{"!", bad, "given up: the model produced nothing for it"}
+		}
+		return state{"~", warn, "finished, but its check does not pass; the best version was kept"}
+	case "active":
+		return state{"▶", accent, "being worked on"}
+	}
+	return state{"·", dim, "not started"}
+}
+
+func or(s, other string) string {
+	if s == "" {
+		return other
+	}
+	return s
+}
+
+func progress(p *engine.Project) string {
+	if len(p.Steps) == 0 {
+		return ""
+	}
+	n := 0
+	for _, s := range p.Steps {
+		if s.Status == "done" || s.Status == "settled" {
+			n++
+		}
+	}
+	return fmt.Sprintf("%d/%d steps", n, len(p.Steps))
+}
+
+// howLong is the time a task took, or has taken so far while it is being worked on.
+func howLong(t *engine.Task, now time.Time) string {
+	p := &t.Project
+	switch {
+	case p.Created.IsZero():
+	case !p.Ended.IsZero() && t.Status != engine.Running:
+		return span(p.Ended.Sub(p.Created))
+	case t.Status == engine.Running:
+		return span(now.Sub(p.Created))
+	}
+	return ""
+}

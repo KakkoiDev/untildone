@@ -1,0 +1,40 @@
+ Settings                                                                                                     untildone
+ ▶ Queue running   ! No server   Model qwen2.5-coder:1.5b
+
+ ┃ Address of the model server
+ ┃ Ollama: http://127.0.0.1:11434/v1
+ ┃ http://127.0.0.1:11434/v1
+
+   Model
+     The first one the server has
+   › qwen2.5-coder:1.5b
+
+   Hours per turn in line
+   After this long, a task without an answer lets the next one go first.
+   1
+
+   Command that starts the server
+   Leave it empty if you start the server yourself, as with Ollama.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ! Ollama does not answer at http://127.0.0.1:11434/v1. Start it, then press ctrl+t to try again.
+
+ enter next  ctrl+s save  esc leave  shift+tab back  ctrl+t test

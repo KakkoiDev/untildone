@@ -1,0 +1,152 @@
+{
+ "goal": "Back up the notes",
+ "created": 1798256821.7899258,
+ "status": "finished",
+ "protect": [
+  "TASK.md"
+ ],
+ "config": {
+  "url": "http://127.0.0.1:8080/v1",
+  "model": "",
+  "api_key": "",
+  "server_cmd": "llama-server -m /models/x.gguf",
+  "deadline": 1000000000000.0,
+  "max_attempts": 0,
+  "effort": 30,
+  "ctx": 8192,
+  "shell_prefix": "",
+  "attempt_turns": 8,
+  "stall_turns": 4,
+  "command_s": 120,
+  "check_timeout": 300,
+  "first_token_s": 40.0,
+  "idle_s": 10.0,
+  "turn_s": 300,
+  "think": 0,
+  "constrain": true,
+  "temperature": 0.2,
+  "round_turns": 30,
+  "versions": 3,
+  "clean_turns": 16,
+  "poll": 1.0,
+  "grace": 20,
+  "max_crashes": 8,
+  "max_wait": 300,
+  "server_wait": 300,
+  "reply_tokens": 2048
+ },
+ "seed": 647794314,
+ "turns": 71,
+ "notes": [],
+ "steps": [
+  {
+   "id": 1,
+   "text": "Copy the .md files from notes to a new folder backup",
+   "check": "grep -qiF -- TASK.md backup && grep -qiF -- notes/a.md backup",
+   "check_from": "model",
+   "status": "settled",
+   "attempts": 11,
+   "turns": 31,
+   "tried": [],
+   "last_check": "exit 2\ngrep: backup: Is a directory",
+   "asked": 0,
+   "rejected_checks": [],
+   "score": [
+    1,
+    0,
+    0
+   ],
+   "aim": {},
+   "best": [
+    1,
+    0,
+    0
+   ],
+   "began": "d68d22278f5f9caadd11acca061405748aa189fa5a4d0ead03dd374c23b4166f",
+   "creates": [],
+   "since": 26,
+   "touched": [
+    "notes/skip.tmp"
+   ],
+   "fails": 10,
+   "cleaned": 16,
+   "empty": false
+  },
+  {
+   "id": 2,
+   "text": "Write list.txt with the names of the files in backup, one per line",
+   "check": "grep -qiF -- TASK.md list.txt && grep -qiF -- backup.backup.md list.txt",
+   "check_from": "model",
+   "status": "done",
+   "attempts": 1,
+   "turns": 3,
+   "tried": [],
+   "last_check": "exit 0\n",
+   "asked": 0,
+   "rejected_checks": [],
+   "score": [
+    0,
+    0,
+    0
+   ],
+   "aim": {},
+   "best": [
+    2,
+    0,
+    0
+   ],
+   "began": "6aeecd18f81f74552bc82a00164554440ca4df6c936c560077d6cb8bbddb64d2",
+   "creates": [
+    "list.txt"
+   ],
+   "since": 0,
+   "touched": [
+    "list.txt"
+   ],
+   "cleaned": 2,
+   "cost": 0.00927032700565178,
+   "prints": []
+  },
+  {
+   "id": 3,
+   "text": "Delete notes/skip.tmp",
+   "check": "grep -qiF -- backup backup.md && grep -qiF -- old backup.md",
+   "check_from": "model",
+   "status": "settled",
+   "attempts": 19,
+   "turns": 37,
+   "tried": [
+    "attempt 11 ended because 4 turns without any new result; the check then said: exit 2 | grep: backup.md: Is a directory",
+    "attempt 15 ended because 4 turns without any new result; the check then said: exit 2 | grep: backup.md: Is a directory",
+    "attempt 17 ended because an internal error (IsADirectoryError); the check then said: exit 2 | grep: backup.md: Is a directory"
+   ],
+   "last_check": "exit 2\ngrep: backup.md: No such file or directory",
+   "asked": 0,
+   "rejected_checks": [
+    "grep -qiF -- backup backup.md && grep -qiF -- old backup.md"
+   ],
+   "score": [
+    1,
+    0,
+    0
+   ],
+   "aim": {},
+   "best": [
+    1,
+    0,
+    0
+   ],
+   "began": "5066db439bb6b8f15682de86f9bd898451e6a96237c6516e78a21c812535f277",
+   "creates": [],
+   "since": 31,
+   "fails": 12,
+   "touched": [],
+   "cleaned": 17,
+   "draws": 1,
+   "check_turn": 31,
+   "empty": false
+  }
+ ],
+ "model": "/models/qwen3-1.7b-q4_K_M.gguf",
+ "ended": 1798258083.117794
+}

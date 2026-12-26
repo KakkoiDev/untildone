@@ -1,0 +1,12 @@
+ Settings                     untildone
+ ▶ Queue running   ✓ Server up
+ ┃ Address of the model server
+ ┃ Ollama: http://127.0.0.1:11434/v1
+ ┃ http://127.0.0.1:11434/v1
+
+   Model
+     The first one the server has
+   › qwen2.5-coder:1.5b
+
+ ✓ The server answers. It has 3 models.
+ enter next  ctrl+s save  esc leave …

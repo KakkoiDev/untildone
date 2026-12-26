@@ -1,0 +1,519 @@
+package engine
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"math"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/charmbracelet/x/ansi"
+)
+
+// oneLine makes text from a model or a file safe to show in one line.
+func oneLine(text string) string {
+	if simple(text) {
+		return text
+	}
+	text = ansi.Strip(strings.ToValidUTF8(text, "\uFFFD"))
+	text = strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return ' '
+		}
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) && r != '\u200d' {
+			return -1
+		}
+		return r
+	}, text)
+	return strings.Join(strings.Fields(text), " ")
+}
+
+// simple: ASCII that oneLine would not change, which most text is.
+func simple(text string) bool {
+	last := byte(' ')
+	for i := range len(text) {
+		if c := text[i]; c < ' ' || c > '~' || c == ' ' && last == ' ' {
+			return false
+		}
+		last = text[i]
+	}
+	return text == "" || last != ' '
+}
+
+func clip(text string, most int) string {
+	if text = oneLine(text); len(text) <= most {
+		return text
+	}
+	if n := []rune(text); len(n) > most {
+		return strings.TrimSpace(string(n[:most-1])) + "…"
+	}
+	return text
+}
+
+// row is one JSON object of which nothing is certain: a field of another type counts as missing.
+type row map[string]any
+
+func decodeRow(data []byte) (row, bool) {
+	var r row
+	if json.Unmarshal(data, &r) != nil || r == nil {
+		return nil, false
+	}
+	return r, true
+}
+
+func (r row) str(key string) string {
+	s, _ := r[key].(string)
+	return s
+}
+
+func (r row) num(key string) float64 {
+	n, _ := r[key].(float64)
+	return n
+}
+
+func (r row) count(key string) int {
+	return int(max(-1e9, min(1e9, r.num(key))))
+}
+
+func (r row) time(key string) time.Time {
+	s := r.num(key)
+	if s <= 0 || s > 253402300799 {
+		return time.Time{}
+	}
+	whole, part := math.Modf(s)
+	return time.Unix(int64(whole), int64(part*1e9))
+}
+
+func (r row) yes(key string) bool {
+	switch v := r[key].(type) {
+	case bool:
+		return v
+	case string:
+		return v != ""
+	case float64:
+		return v != 0
+	case []any:
+		return len(v) > 0
+	case map[string]any:
+		return len(v) > 0
+	}
+	return false
+}
+
+func (r row) list(key string) []any {
+	l, _ := r[key].([]any)
+	return l
+}
+
+func (r row) rows(key string) []row {
+	var out []row
+	for _, v := range r.list(key) {
+		if m, ok := v.(map[string]any); ok {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// names joins a list for a sentence: "a, b and 3 more".
+func (r row) names(key string, most int) string {
+	var out []string
+	for _, v := range r.list(key) {
+		out = append(out, clip(plain(v), 60))
+	}
+	if len(out) > most {
+		return strings.Join(out[:most], ", ") + fmt.Sprintf(" and %d more", len(out)-most)
+	}
+	return strings.Join(out, ", ")
+}
+
+func plain(v any) string {
+	switch v := v.(type) {
+	case string:
+		return v
+	case float64:
+		return fmt.Sprintf("%g", v)
+	case nil:
+		return ""
+	}
+	text, _ := json.Marshal(v)
+	return string(text)
+}
+
+// counted has the events that `untildone status` counts as "the harness stepped in"; a reply that was cut counts besides.
+var counted = map[string]bool{
+	"attempt_over": true, "repeat_refused": true, "no_action": true, "compact": true, "server_error": true, "no_first_token": true,
+	"worker_restart": true, "protected_restored": true, "regressed": true, "finished_work_restored": true, "version": true,
+}
+
+func (r row) rescues() int {
+	n, kind := 0, r.str("event")
+	if counted[kind] || kind == "server_start" && r.yes("again") {
+		n++
+	}
+	if r.yes("cut") {
+		n++
+	}
+	return n
+}
+
+// rescuesIn is the same for a line of the journal, faster: a long journal has millions. Within a text the quotes are escaped.
+func rescuesIn(line []byte) int {
+	line = bytes.TrimSpace(line)
+	if kind, ok := quickKind(line); ok {
+		n := 0
+		if counted[string(kind)] || string(kind) == "server_start" && bytes.Contains(line, []byte(`"again": true`)) {
+			n++
+		}
+		if at := bytes.LastIndex(line, []byte(`"cut": "`)); at >= 0 && line[at+len(`"cut": "`)] != '"' {
+			n++
+		}
+		return n
+	}
+	if r, ok := decodeRow(line); ok {
+		return r.rescues()
+	}
+	return 0
+}
+
+// quickKind takes the kind out of a whole line as the engine writes it: {"t": 1798257079.91, "event": "turn", ...}
+func quickKind(line []byte) ([]byte, bool) {
+	rest, ok := bytes.CutPrefix(line, []byte(`{"t": `))
+	if !ok || line[len(line)-1] != '}' {
+		return nil, false
+	}
+	rest = bytes.TrimLeft(rest, "0123456789.")
+	if rest, ok = bytes.CutPrefix(rest, []byte(`, "event": "`)); !ok {
+		return nil, false
+	}
+	end := bytes.IndexAny(rest, `"\\`)
+	return rest[:max(end, 0)], end >= 0 && rest[end] == '"'
+}
+
+var cutWords = map[string]string{
+	"stall": "it went silent", "first-token": "it did not begin", "repetition": "it repeated itself", "length": "it got too long",
+	"thinking": "it only thought and did not act", "turn-time": "it took too long", "echo": "it copied its instructions",
+	"copying": "it copied other files", "server": "the server failed",
+}
+
+func why(cut string) string {
+	if words := cutWords[cut]; words != "" {
+		return words
+	}
+	return clip(cut, 80)
+}
+
+func eventOf(line []byte) Event {
+	r, ok := decodeRow(line)
+	raw := strings.ToValidUTF8(strings.TrimRight(string(line), "\r\n"), "\uFFFD")
+	if !ok {
+		return Event{Kind: "damaged", Text: "An entry that cannot be read; probably the program was stopped while it wrote.", Raw: raw}
+	}
+	text, bad := sentence(r)
+	return Event{Time: r.time("t"), Kind: oneLine(r.str("event")), Step: r.count("step"), Text: clip(text, 400), Rescue: r.rescues() > 0, Bad: bad, Raw: raw}
+}
+
+// sentence says in plain words what one entry of the journal means, and whether it is bad news.
+func sentence(r row) (string, bool) {
+	step, reason := fmt.Sprintf("Step %d", r.count("step")), clip(r.str("why"), 160)
+	path, files := clip(r.str("path"), 80), r.names("files", 4)
+	because := func(text string) string {
+		if text == "" {
+			return ""
+		}
+		return " (" + text + ")"
+	}
+	switch r.str("event") {
+	case "worker_start":
+		return "The worker starts with the model " + modelName(r.str("model")) + ".", false
+	case "worker_restart":
+		return "The worker stopped" + because(stopped(reason)) + " and is started again; nothing is lost.", false
+	case "server_start":
+		if r.yes("again") {
+			return "The model server is started again.", false
+		}
+		return "The model server is started.", false
+	case "server_error":
+		return "The model server has a problem" + because(serverSays(r.str("error"))) + "; waiting for it.", true
+	case "no_first_token":
+		return fmt.Sprintf("The model did not begin to answer; asking again, and waiting up to %d seconds.", r.count("next_wait_s")), true
+	case "request_given_up":
+		return "The server fails on this request every time, so another one is tried.", true
+	case "no_room":
+		return fmt.Sprintf("The machine cannot start another program now%s; trying again in %d seconds.", because(clip(r.str("error"), 120)), r.count("wait_s")), true
+	case "gave_up":
+		return "The work cannot go on here" + because(reason) + ". See worker.log.", true
+	case "interrupted":
+		return "The work was stopped. Nothing is lost: it can go on later.", false
+	case "end":
+		switch status := r.str("status"); status {
+		case "done":
+			return "The work is over: every step is done.", false
+		case "finished":
+			return "The work is over, but some checks do not pass.", true
+		case "incomplete":
+			return "The time is up; the task is not finished yet" + because(reason) + ".", true
+		default:
+			return "The work is over: " + clip(status, 60) + because(reason) + ".", false
+		}
+
+	case "plan":
+		if n := len(r.list("steps")); n > 0 && !r.yes("fallback") {
+			return fmt.Sprintf("The model planned %s: %s.", many(n, "step"), r.names("steps", 6)), false
+		}
+		return "The model could not make a plan, so the whole task is one step.", false
+	case "input_file":
+		return path + " is only read in this task, so it gets no step.", false
+	case "check_proposed":
+		text := fmt.Sprintf("The model proposed a check for step %d: %s", r.count("step"), clip(r.str("check"), 160))
+		if no := clip(r.str("rejected"), 160); no != "" {
+			text += " — not usable: " + no
+		}
+		return text, false
+
+	case "attempt":
+		return fmt.Sprintf("%s: try %d begins.", step, r.count("n")), false
+	case "attempt_over":
+		return fmt.Sprintf("%s: try %d did not succeed%s. The next one starts with a fresh mind.", step, r.count("n"), because(reason)), false
+	case "interrupted_attempt":
+		return fmt.Sprintf("%s: try %d was cut off in the middle.", step, r.count("n")), false
+	case "turn":
+		return turn(r)
+	case "no_action":
+		problem := clip(r.str("problem"), 120)
+		if r.yes("cut") {
+			problem = why(r.str("cut"))
+		}
+		return "The reply of the model was of no use" + because(problem) + ". It is asked again.", false
+	case "repeat_refused":
+		return "The model wanted to do the same thing again" + because(clip(r.str("call"), 100)) + " and was told to do something else.", false
+	case "compact":
+		return "The conversation got long and was shortened to the facts.", false
+	case "reply_reused":
+		return "A reply from before the interruption is used.", false
+	case "reply_continued":
+		return "The model goes on with a reply that had been cut off.", false
+	case "overflow":
+		return "The question was too long for the model and was shortened.", false
+	case "diagnosis":
+		if text := clip(r.str("text"), 300); text != "" && !r.yes("cut") {
+			return "What is wrong, says the model: " + text, false
+		}
+		return "The model was asked what is wrong, but had no answer.", false
+	case "version":
+		return "Another version of " + path + " was tried: " + verdict(r) + ".", false
+	case "copied_part_left_out":
+		if r.yes("kept") {
+			return "The model had copied other files into " + path + "; that part was left out.", false
+		}
+		return "The model had copied other files into " + path + "; without that part it was no better.", false
+	case "farther":
+		return step + " got farther than before.", false
+	case "broke":
+		return "This change broke finished work (step " + r.names("broken", 6) + "). The model has to repair it.", true
+	case "finished_work_restored":
+		return fmt.Sprintf("Step %d had damaged finished work, so that was put back%s.", r.count("step"), because(files)), false
+	case "protected_restored":
+		return "The model changed what belongs to a check" + because(files) + ". It was put back.", false
+	case "back_to_best":
+		return step + " goes back to its best version so far.", false
+	case "start_clean":
+		return step + " begins again with the files as they were. The later ones are kept in .untildone/set-aside.", false
+	case "step_done":
+		switch r.str("how") {
+		case "check":
+			return step + " is done: its check passes.", false
+		case "already passing":
+			return step + " is done: its check passed without any work.", false
+		case "model's word":
+			return step + " is done, but only the model says so: it has no check.", false
+		}
+		return step + " is done" + because(clip(r.str("how"), 80)) + ".", false
+	case "settled":
+		if r.yes("empty") {
+			return step + " is given up: the model made nothing for it" + because(reason) + ".", true
+		}
+		return step + " stays as it is: its check does not pass, the best version was kept" + because(reason) + ".", true
+	case "regressed":
+		return step + " was done, but its check does not pass any more. It is open again.", true
+	case "contradiction":
+		return "Needs a look: " + reason + ".", true
+	case "harness_error":
+		lines := strings.Split(strings.TrimSpace(r.str("error")), "\n")
+		return "A mistake inside untildone" + because(clip(lines[len(lines)-1], 160)) + ". It costs one try; the work goes on.", true
+	}
+	return unknown(r)
+}
+
+func turn(r row) (string, bool) {
+	tool, call := r.str("tool"), clip(r.str("call"), 140)
+	what := strings.TrimSpace(strings.TrimPrefix(call, tool))
+	done := map[string]string{"write_file": "wrote " + what, "append_file": "added to the end of " + what, "edit_lines": "changed lines in " + what,
+		"run": "ran: " + what, "read_file": "read " + what, "delete": "deleted " + what, "note": "made a note: " + what, "done": "says that the step is finished"}[tool]
+	tried := map[string]string{"write_file": "write " + what, "append_file": "add to " + what, "edit_lines": "change lines in " + what,
+		"read_file": "read " + what, "delete": "delete " + what}[tool]
+	ok := r["ok"] != false
+	text := "The model " + done
+	switch {
+	case done == "":
+		text = "The model did: " + call
+		if !ok {
+			text += " (failed)"
+		}
+	case !ok && tried != "":
+		text = "The model tried to " + tried + ", which failed"
+	case !ok:
+		text += " (failed)"
+	}
+	text = strings.TrimRight(text, ". ") + "."
+	if r.yes("cut") {
+		text += " Its reply was cut off: " + why(r.str("cut")) + "."
+	}
+	passes, checked := r["check"].(bool)
+	if checked {
+		text += " " + strings.ToUpper(verdict(r)[:1]) + verdict(r)[1:] + "."
+	}
+	return text, !ok || checked && !passes
+}
+
+func verdict(r row) string {
+	if r.yes("check") {
+		return "the check passes"
+	}
+	return "the check does not pass yet"
+}
+
+var (
+	inJSON = regexp.MustCompile(`"(?:message|error)":\s*"((?:[^"\\]|\\.)+)"`)
+	inCode = regexp.MustCompile(`^\w+\((?:-?\d+, )?['"](.+)['"]\)$`) // ConnectionRefusedError(111, 'Connection refused')
+)
+
+func serverSays(text string) string {
+	if m := inJSON.FindStringSubmatch(text); m != nil {
+		code, _, _ := strings.Cut(text, ":")
+		return clip(m[1]+", "+code, 120)
+	}
+	if m := inCode.FindStringSubmatch(text); m != nil {
+		text = m[1]
+	}
+	return clip(text, 120)
+}
+
+func stopped(reason string) string {
+	switch {
+	case strings.HasPrefix(reason, "exit -"):
+		return "it was killed"
+	case strings.HasPrefix(reason, "exit "):
+		return "it ended with an error"
+	case strings.HasPrefix(reason, "no sign of life"):
+		return "it gave no sign of life"
+	}
+	return reason
+}
+
+// unknown is for the entries of a newer engine: its own name for it and what it says about it.
+func unknown(r row) (string, bool) {
+	kind := oneLine(strings.ReplaceAll(r.str("event"), "_", " "))
+	if kind == "" {
+		kind = "an entry without a name"
+	}
+	var keys, parts []string
+	for key := range r {
+		if key != "t" && key != "event" && r.yes(key) {
+			keys = append(keys, key)
+		}
+	}
+	slices.Sort(keys)
+	for _, key := range keys {
+		parts = append(parts, clip(key, 40)+" "+clip(plain(r[key]), 80))
+	}
+	first := []rune(kind)
+	text := string(unicode.ToUpper(first[0])) + string(first[1:])
+	if len(parts) > 0 {
+		text += ": " + strings.Join(parts, ", ")
+	}
+	return text, strings.Contains(kind, "error") || strings.Contains(kind, "fail")
+}
+
+func many(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return fmt.Sprintf("%d %ss", n, word)
+}
+
+func modelName(name string) string {
+	if name = oneLine(name); name == "" {
+		return "of the server"
+	}
+	if strings.HasSuffix(name, ".gguf") {
+		return strings.TrimSuffix(filepath.Base(name), ".gguf")
+	}
+	return clip(name, 80)
+}
+
+func exchangeOf(line []byte) (Exchange, bool) {
+	r, ok := decodeRow(line)
+	if !ok {
+		return Exchange{}, false
+	}
+	e := Exchange{Time: r.time("t"), Thinking: r.str("thinking"), Reply: r.str("reply")}
+	if r.yes("cut") {
+		e.Cut = why(plain(r["cut"]))
+	}
+	for _, m := range r.rows("new") {
+		e.New = append(e.New, Message{Role: m.str("role"), Content: m.str("content")})
+	}
+	return e, true
+}
+
+var (
+	heading    = regexp.MustCompile(`^#+\s`)
+	stepsTitle = regexp.MustCompile(`(?i)^#+\s*steps\b`)
+	checkLine  = regexp.MustCompile(`(?i)^\s*(?:[-*]\s+)?check\s*:\s*(.+)$`)
+	listItem   = regexp.MustCompile(`^\s*(?:[-*]|\d+[.)])\s+(?:\[[ xX]\]\s*)?(.+)$`)
+	boxItem    = regexp.MustCompile(`^\s*[-*]\s+\[[ xX]\]`)
+	indented   = regexp.MustCompile(`^\s{2,}`)
+)
+
+// parseTask reads a TASK.md as the engine does: the goal, and the text of each step.
+func parseTask(text string) (goal string, steps []string) {
+	lines := strings.Split(strings.Map(func(r rune) rune {
+		if strings.ContainsRune("\r\v\f\x1c\x1d\x1e\u0085\u2028\u2029", r) {
+			return '\n'
+		}
+		return r
+	}, strings.ReplaceAll(text, "\r\n", "\n")), "\n")
+	seen, inSteps := slices.ContainsFunc(lines, stepsTitle.MatchString), false
+	var about []string
+	for _, line := range lines {
+		switch {
+		case heading.MatchString(line):
+			if inSteps = stepsTitle.MatchString(line); !inSteps {
+				about = append(about, strings.TrimLeft(strings.TrimLeft(line, "#"), " \t"))
+			}
+		case checkLine.MatchString(line) && len(steps) > 0:
+		case (inSteps || !seen && boxItem.MatchString(line)) && listItem.MatchString(line) && !(len(steps) > 0 && indented.MatchString(line)):
+			steps = append(steps, strings.TrimSpace(listItem.FindStringSubmatch(line)[1]))
+		case len(steps) > 0 && (strings.HasPrefix(line, "  ") || strings.HasPrefix(line, "\t")) && strings.TrimSpace(line) != "":
+			steps[len(steps)-1] += "\n" + strings.TrimSpace(line)
+		case !inSteps:
+			about = append(about, line)
+		}
+	}
+	return strings.TrimSpace(strings.Join(about, "\n")), steps
+}
+
+func title(goal string) string {
+	for line := range strings.Lines(goal) {
+		if line = clip(strings.TrimLeft(line, "# \t"), 200); line != "" {
+			return line
+		}
+	}
+	return ""
+}

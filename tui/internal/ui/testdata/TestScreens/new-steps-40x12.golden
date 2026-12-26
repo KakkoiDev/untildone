@@ -1,0 +1,12 @@
+ New task  2 of 3: the steps  untildone
+ ▶ Queue running   ✓ Server up
+ # Count words
+
+ ## Steps
+ - [ ] Write main.py
+   check: `python3 main.py`
+ - [ ] Write README.md that explains
+ One “- [ ]” line per step. The command
+ after “check:” decides whether a step
+ is done, not the model.
+ ctrl+s go on  esc back
