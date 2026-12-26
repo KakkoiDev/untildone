@@ -123,11 +123,15 @@ func (s *Supervisor) beatPath() string { return filepath.Join(s.Store.Dir, "hear
 
 // start runs words in a session of its own, with its output added to a log file. It begins when known has written its number down.
 func (s *Supervisor) start(log string, words []string, known func(pid int) error) (*process, error) {
-	out, err := task.OpenLog(filepath.Join(s.Store.Dir, log))
-	if err != nil { // a full disk ends no run; the worker says when it cannot work
-		if out, err = os.OpenFile(os.DevNull, os.O_WRONLY, 0); err != nil {
-			return nil, err
+	var out *os.File
+	err := proc.WithRoom(0, s.noRoom, func() (err error) {
+		if out, err = task.OpenLog(filepath.Join(s.Store.Dir, log)); err != nil { // a full disk ends no run; the worker says when it cannot work
+			out, err = os.OpenFile(os.DevNull, os.O_WRONLY, 0)
 		}
+		return err
+	})
+	if err != nil {
+		return nil, err
 	}
 	defer out.Close()
 	cmd, err := proc.StartHeld(func() *exec.Cmd {
@@ -365,6 +369,7 @@ func (s *Supervisor) Run(stop <-chan os.Signal) (code int) {
 	}()
 	s.lockAgain()
 	s.Clear()
+	os.Remove(filepath.Join(s.Store.Dir, "skip")) // of a run that was given up: perhaps the reason for its crashes is gone, and no step is to blame
 	s.own = proc.FromNow(filepath.Dir(s.Store.Dir))
 	safe, err := workspace.NewSafe(filepath.Dir(s.Store.Dir), s.Store.State)
 	if err != nil { // then there is less to put back

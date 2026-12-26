@@ -570,7 +570,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P73** When the machine has no room to start a program, it waits 1, 2, 4 ... 30 s and tries again: for the worker without a limit, for a command 8 times.
 
-**P74** If no worker can start (9 crashes), or 17 crashes in a row bring no progress, the run ends with 3 instead of trying for ever.
+**P74** If no worker can start (9 crashes), or 17 crashes in a row bring no progress, the run ends with 3 instead of trying for ever. The same command then goes on with all steps that were open.
 
 **P75** An error inside the harness costs one attempt, not the run.
 

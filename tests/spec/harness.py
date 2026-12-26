@@ -21,6 +21,7 @@ BIN = shlex.split(os.environ.get("UNTILDONE_BIN", "")) or [sys.executable, "-m",
 if len(BIN) and os.sep in BIN[0]:
     BIN[0] = os.path.abspath(BIN[0])
 SLOW = bool(os.environ.get("UNTILDONE_SPEC_SLOW"))
+TEST_BIN = shlex.split(os.environ.get("UNTILDONE_TEST_BIN", ""))        # built for tests: it takes UNTILDONE_TEST_SETTINGS; run.py finds out
 
 WRITE = {"thought": "", "tool": "write_file", "path": "out.txt", "content": "ok\n"}
 LOOK = {"thought": "", "tool": "read_file", "path": "a.txt"}
@@ -42,11 +43,6 @@ def proves(*promises):
         test.proves = promises
         return test
     return mark
-
-
-def slow(test):
-    """Takes minutes, because the waiting times are part of the promise. Only with UNTILDONE_SPEC_SLOW=1."""
-    return unittest.skipUnless(SLOW, "slow: set UNTILDONE_SPEC_SLOW=1")(test)
 
 
 def head(body):
@@ -78,6 +74,8 @@ class Case(unittest.TestCase):
     """A project folder `ws` with one file a.txt, a home of its own, and the command."""
 
     def setUp(self):
+        signal.signal(signal.SIGINT, signal.default_int_handler)             # tests that run in the background or with nohup ignore them, and
+        signal.signal(signal.SIGHUP, signal.SIG_DFL)                         # what they start would inherit that
         self.temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True) if sys.version_info >= (3, 10) else tempfile.TemporaryDirectory()
         self.base = Path(self.temp.name).resolve()
         self.root, self.home = self.base / "ws", self.base / "home"
@@ -88,7 +86,7 @@ class Case(unittest.TestCase):
         self.env.update(HOME=str(self.home), UNTILDONE_QUEUE=str(self.base / "line/queue.json"))
         if not os.environ.get("UNTILDONE_BIN"):
             self.env["PYTHONPATH"] = str(CLONE)
-        self.models, self.started, self.out = [], [], ""
+        self.models, self.started, self.out, self.bin = [], [], "", BIN
 
     def tearDown(self):
         for proc in self.started:
@@ -141,13 +139,27 @@ class Case(unittest.TestCase):
             return None
 
     # ---- running -------------------------------------------------------------------------------------------------
+    def settings(self, **settings):
+        """Takes the program that was built for tests, and gives it settings that have no option: the times and limits of the configuration
+        (internal/task/state.go), `memory`: bytes in this machine, `clock`: a file with the seconds by which the clock is wrong, `second`: how long
+        a second of waiting for the server is."""
+        if not TEST_BIN:
+            self.skipTest("needs a program built for tests: UNTILDONE_TEST_BIN, see run.py")
+        self.bin = TEST_BIN
+        self.env["UNTILDONE_TEST_SETTINGS"] = json.dumps(settings)
+
+    def in_minutes_or_with(self, **settings):
+        """With UNTILDONE_SPEC_SLOW=1 the test waits as long as the promise says, which takes minutes. Else with these settings."""
+        if not SLOW:
+            self.settings(**settings)
+
     def model(self, script, **options):
         self.models.append(FakeModel(script, **options))
         return self.models[-1]
 
     def start(self, *args, cwd=None, **options):
         options = {"stdout": subprocess.PIPE, "stderr": subprocess.STDOUT, "stdin": subprocess.DEVNULL, "env": self.env, **options}
-        self.started.append(subprocess.Popen([*BIN, *map(str, args)], cwd=cwd or self.root, **options))
+        self.started.append(subprocess.Popen([*self.bin, *map(str, args)], cwd=cwd or self.root, **options))
         return self.started[-1]
 
     def ended(self, proc, seconds):

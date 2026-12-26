@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -26,13 +25,8 @@ import (
 // The test program is untildone, too: everything it starts (the worker, the runs of the queue) has the same environment.
 func TestMain(m *testing.M) {
 	if os.Getenv("TEST_AS_PROGRAM") != "" {
-		if jump := os.Getenv("TEST_CLOCK"); jump != "" { // a file with the seconds by which the clock on the wall is wrong
+		if os.Getenv("UNTILDONE_TEST_SETTINGS") != "" {
 			forTests = "yes"
-			task.Clock = func() time.Time {
-				text, _ := os.ReadFile(jump)
-				off, _ := strconv.Atoi(string(text))
-				return time.Now().Add(time.Duration(off) * time.Second)
-			}
 		}
 		os.Exit(Main(os.Args[1:]))
 	}
@@ -471,7 +465,7 @@ func TestResolve(t *testing.T) {
 func (p *project) clocked(args ...string) (cmd *exec.Cmd, set func(seconds string), worker func() int) {
 	file := filepath.Join(p.base, "clock")
 	cmd = p.command(append([]string{"run", "make out.txt", "--check", "grep -q ok out.txt"}, args...)...)
-	cmd.Env = append(cmd.Env, "TEST_CLOCK="+file, `UNTILDONE_TEST_SETTINGS={"grace": 1, "poll": 0.2}`)
+	cmd.Env = append(cmd.Env, fmt.Sprintf(`UNTILDONE_TEST_SETTINGS={"grace": 1, "poll": 0.2, "clock": %q}`, file))
 	if err := cmd.Start(); err != nil {
 		p.Fatal(err)
 	}

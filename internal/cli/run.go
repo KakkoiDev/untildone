@@ -17,12 +17,40 @@ import (
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/supervisor"
 	"github.com/KakkoiDev/untildone/internal/task"
+	"github.com/KakkoiDev/untildone/internal/worker"
 	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
 // forTests is set by the linker in the program that the tests build (tests/binary.py): UNTILDONE_TEST_SETTINGS then changes
 // waiting times that have no option.
 var forTests string
+
+// settingsForTests are those that are no part of the configuration: how much memory there is, a file with the seconds by which the
+// clock on the wall is wrong, and how long a second of waiting for the server is.
+func settingsForTests() {
+	if forTests == "" {
+		return
+	}
+	var set struct {
+		Memory uint64  `json:"memory"`
+		Clock  string  `json:"clock"`
+		Second float64 `json:"second"`
+	}
+	json.Unmarshal([]byte(os.Getenv("UNTILDONE_TEST_SETTINGS")), &set)
+	if set.Memory > 0 {
+		proc.Memory = func() uint64 { return set.Memory }
+	}
+	if set.Clock != "" {
+		task.Clock = func() time.Time {
+			text, _ := os.ReadFile(set.Clock)
+			off, _ := strconv.Atoi(strings.TrimSpace(string(text)))
+			return time.Now().Add(time.Duration(off) * time.Second)
+		}
+	}
+	if set.Second > 0 {
+		worker.Second = time.Duration(set.Second * float64(time.Second))
+	}
+}
 
 func configuration(a *Args) task.Config {
 	cfg := task.Config{URL: a.URL, Model: a.Model, APIKey: a.APIKey, ServerCmd: a.ServerCmd, Deadline: 1e12,

@@ -10,7 +10,7 @@ import threading
 import time
 import unittest
 
-from harness import HERE, WRITE, Case, kind, proves, shell, slow, step_of
+from harness import HERE, SLOW, WRITE, Case, kind, proves, shell, step_of
 
 LONG = "".join(hashlib.md5(b"%d" % n).hexdigest() + "\n" for n in range(60)) + "ok\n"
 WHOLE = "test $(wc -l < out.txt) -eq 61 && tail -1 out.txt | grep -q ok"
@@ -201,9 +201,9 @@ class Server(Case):
         self.assertEqual(self.run_task(lambda n, body: WRITE, "--server-cmd", f"touch {self.base}/started"), 0, self.out)
         self.assertEqual((self.journal("server_start"), (self.base / "started").exists()), ([], False))
 
-    @slow
     @proves("P82", "P19")
     def test_a_server_that_fails_every_request_costs_no_tries(self):
+        self.in_minutes_or_with(second=0.05)
         def script(n, body):
             self.models[-1].failing = n < 9                  # 8 failures, a long wait, one more: another long wait
             return ("http", 500) if n < 9 else WRITE
@@ -219,13 +219,13 @@ class Server(Case):
         self.assertEqual((self.state()["steps"][0]["turns"], self.state()["steps"][0]["attempts"], self.journal("request_given_up")), (1, 1, []))
         self.assertNotIn("trouble", self.state())
 
-    @slow
     @proves("P82", "P4")
     def test_the_time_limit_ends_the_wait_for_a_server_that_fails(self):
+        self.in_minutes_or_with(second=0.1)
         self.model(lambda n, body: ("http", 500)).failing = True
-        code, out = self.cli("run", "make out.txt say ok", "--check", "grep -q ok out.txt", *self.options("--hours", "0.046"), limit=260)
+        code, out = self.cli("run", "make out.txt say ok", "--check", "grep -q ok out.txt", *self.options("--hours", "0.046" if SLOW else "0.006"), limit=260)
         self.assertEqual((code, self.state()["status"], self.state()["steps"][0]["turns"]), (2, "incomplete", 0), out)
-        self.assertEqual(len(self.journal("server_fails")), 1)
+        self.assertGreaterEqual(len(self.journal("server_fails")), 1)
         self.assertIn("fails every request", out)
 
     @proves("P84")

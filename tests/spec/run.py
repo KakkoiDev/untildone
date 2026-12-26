@@ -4,14 +4,22 @@
     UNTILDONE_BIN=/path/to/untildone python3 tests/spec/run.py   another one
     python3 tests/spec/run.py P7 queue                           only the tests with these promises, or these words in their name
 
-JOBS=2 tests at a time. --slow also runs those that need minutes. At the end: the promises that no test proves.
+Some tests need shorter waits or lower limits than the program has. They run with a program that was built for tests: UNTILDONE_TEST_BIN,
+or UNTILDONE_BIN if it is one. It is made with
+    go build -ldflags "-X github.com/KakkoiDev/untildone/internal/cli.forTests=yes" -o untildone-test ./cmd/untildone
+
+JOBS=2 tests at a time. --slow: with the real waiting times, where they are part of the promise; that takes minutes for each of these tests.
+At the end: the promises that no test proves.
 """
 import importlib
+import json
 import os
 import re
+import shlex
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -27,6 +35,24 @@ def promises():
     """{"P1": its text} from SPEC.md."""
     text = (HERE.parent.parent / "SPEC.md").read_text("utf-8")
     return {number: what for number, what in re.findall(r"^\*\*(P\d+)\*\* +(.+)$", text, re.M)}
+
+
+def for_tests():
+    """The program built for tests, "" when there is none: told by whether it does what UNTILDONE_TEST_SETTINGS says."""
+    for command in (os.environ.get("UNTILDONE_TEST_BIN", ""), os.environ.get("UNTILDONE_BIN", "")):
+        if not command:
+            continue
+        words = shlex.split(command)
+        if os.sep in words[0]:
+            words[0] = os.path.abspath(words[0])
+        with tempfile.TemporaryDirectory() as temp:
+            env = {**{k: v for k, v in os.environ.items() if not k.startswith("UNTILDONE_")}, "HOME": temp, "UNTILDONE_TEST_SETTINGS": '{"effort": 7}'}
+            subprocess.run([*words, "run", "x", "--check", "false", "--dir", temp + "/ws", "--url", "http://127.0.0.1:9/v1", "--hours", "0.00001"], env=env,
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
+            state = Path(temp, "ws/.untildone/state.json")
+            if state.exists() and json.loads(state.read_text("utf-8"))["config"]["effort"] == 7:
+                return shlex.join(words)
+    return ""
 
 
 def tests():
@@ -62,6 +88,7 @@ def main(words):
     if "--slow" in words:
         words.remove("--slow")
         os.environ["UNTILDONE_SPEC_SLOW"] = "1"
+    os.environ["UNTILDONE_TEST_BIN"] = for_tests()
     known, all_tests = promises(), tests()
     wanted = {n: p for n, p in all_tests.items() if not words or any(w in p or not re.fullmatch(r"P\d+", w) and w.lower() in n.lower() for w in words)}
     if not wanted:
@@ -80,7 +107,7 @@ def main(words):
                     print(f"::error title={name}::" + shown.replace("%", "%25").replace("\r", "").replace("\n", "%0A"), flush=True)
     print(f"\n{count['ok']} passed, {count['FAIL']} failed, {count['skip']} skipped" + ("".join("\n  FAIL " + n for n in failed)))
     for what, numbers in (("Tests name promises that SPEC.md does not have", {p for ps in all_tests.values() for p in ps} - set(known)),
-                          ("Promises whose only tests were skipped (they need --slow, or another system)", skipped - proven - {p for n in failed for p in wanted[n]}),
+                          ("Promises whose only tests were skipped (they need a program built for tests, or another system)", skipped - proven - {p for n in failed for p in wanted[n]}),
                           ("Promises without a test", set(known) - {p for ps in all_tests.values() for p in ps})):
         rows = sorted(numbers, key=lambda p: int(p[1:]))
         print(f"\n{what}: {'none' if not rows else ''}" + "".join(f"\n  {p}  {known.get(p, '')[:140]}" for p in rows))

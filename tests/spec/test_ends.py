@@ -5,7 +5,7 @@ import threading
 import time
 import unittest
 
-from harness import LOOK, WRITE, Case, alive, kind, proves, shell, slow, step_of
+from harness import LOOK, WRITE, Case, alive, kind, proves, shell, step_of
 
 
 class Ends(Case):
@@ -274,10 +274,10 @@ class Stopped(Case):
         self.assertEqual(self.state()["goal"], "make out.txt say two")
 
 
-class SlowEnds(Case):
-    @slow
+class LongWaits(Case):
     @proves("P15")
     def test_a_step_on_which_the_worker_dies_eight_times_is_given_up(self):
+        self.in_minutes_or_with(max_wait=0.1, poll=0.1)
         self.steps("write c.txt | test -s c.txt\nwrite b.txt | test -s b.txt")
 
         def script(n, body):
@@ -289,9 +289,9 @@ class SlowEnds(Case):
         self.assertEqual(self.run_task(script, "--hours", "0.3", task="TASK.md", limit=600), 5, self.out)
         self.assertEqual((len(self.journal("worker_restart")), self.journal("settled")[0]["step"], self.there("b.txt")), (8, 1, [True]))
 
-    @slow
     @proves("P19")
     def test_a_request_that_always_breaks_the_server_is_not_sent_for_ever(self):
+        self.in_minutes_or_with(second=0.05)
         self.assertEqual(self.run_task(lambda n, body: ("http", 500) if n < 8 else WRITE, "--hours", "0.2", limit=500), 0, self.out)
         self.assertEqual((len(self.journal("server_error")), len(self.journal("request_given_up"))), (8, 1))
         self.assertEqual(self.journal("no_action")[0]["cut"], "server")

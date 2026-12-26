@@ -56,7 +56,11 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 		env = append(env, "UNTILDONE_REACHED="+s.at(".untildone/reached"))
 	}
 	// The output goes to a file without a name: a pipe would stay open as long as anything in the background holds it.
-	out, err := os.CreateTemp("", "untildone-")
+	var out *os.File
+	err := proc.WithRoom(8, s.waitForRoom, func() (err error) {
+		out, err = os.CreateTemp("", "untildone-")
+		return err
+	})
 	if err != nil {
 		return NotStarted, "could not start: " + proc.Error(err)
 	}

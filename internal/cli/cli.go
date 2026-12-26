@@ -26,6 +26,7 @@ func Main(argv []string) int {
 	if len(argv) > 0 && argv[0] == "bench" {
 		return bench.Main(argv[1:], UserOptions, pageForBench)
 	}
+	settingsForTests()
 	proc.Warm()
 	log.SetOutput(io.Discard)                 // net/http tells the terminal about strange servers
 	if len(argv) == 3 && argv[0] == "_work" { // from the supervisor, which says who it is
