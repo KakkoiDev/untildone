@@ -1,0 +1,49 @@
+// Package llm asks an OpenAI-compatible server (llama-server, Ollama, LM Studio) for one streamed reply at a time, with
+// every way it can hang or ramble bounded, and keeps replies that outlive the process that asked for them.
+package llm
+
+import "github.com/KakkoiDev/untildone/internal/py"
+
+// Message is one entry of a conversation.
+type Message struct{ Role, Content string }
+
+// JSONValue keeps the order of the keys: kept replies are found by the hash of this text.
+func (m Message) JSONValue() any { return py.NewObject("role", m.Role, "content", m.Content) }
+
+// Usage is what the server counted: "prompt_tokens", "completion_tokens". A server may leave out either.
+type Usage map[string]int
+
+// Tokens is nil when the server did not say, for the journal.
+func (u Usage) Tokens(name string) any {
+	if n, there := u[name]; there {
+		return n
+	}
+	return nil
+}
+
+// Reply is what came back. Cut says why the harness stopped it: first-token, stall, turn-time, thinking, repetition, or
+// the Cut of a Stop. "" when it ended by itself.
+type Reply struct {
+	Text, Thinking string
+	Finish         string
+	Cut            string
+	Usage          Usage
+	Seconds        float64
+	FirstTokenS    float64
+}
+
+// Stop ends a reply, with this Cut, once it has gone on for Room characters after the first place where Text is.
+type Stop struct {
+	Text, Cut string
+	Room      int
+}
+
+// ServerDown: nothing usable came back. Connection refused or dropped, HTTP 5xx, model not loaded.
+type ServerDown struct{ Reason string }
+
+func (e ServerDown) Error() string { return e.Reason }
+
+// ContextOverflow: the server refused the prompt because it does not fit.
+type ContextOverflow struct{ Reason string }
+
+func (e ContextOverflow) Error() string { return e.Reason }

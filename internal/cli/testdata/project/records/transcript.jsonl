@@ -1,0 +1,2 @@
+{"t": 1790000000.99, "kept": 0, "new": [{"role": "system", "content": "be good"}, {"role": "user", "content": "do\nit"}], "seed": 1, "thinking": "", "reply": "yes", "cut": ""}
+{"t": 1790000000.99, "kept": 2, "new": [{"role": "assistant", "content": "yes"}], "seed": 2, "thinking": "hm", "reply": "Gr\u00f6\u00dfe", "cut": "stall"}

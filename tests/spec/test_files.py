@@ -1,0 +1,147 @@
+"""What happens to the files of the project, and what a command may do."""
+import json
+import os
+import time
+import unittest
+
+from harness import WRITE, Case, alive, head, kind, proves, shell, step_of
+
+
+class Paths(Case):
+    @proves("P41")
+    def test_file_tools_stay_inside(self):
+        (self.base / "x").write_text("untouched")
+        (self.root / "link").symlink_to(self.base)
+        bad = ["../x", "/etc/untildone-test", ".untildone/x", ".", "link/x", "../ws/../x"]
+        for content in ({}, {"content": "bad"}):                     # as the schema asks, and as a server without schemas would send it
+            self.again()
+            self.assertEqual(self.run_task(lambda n, body: {"thought": "", "tool": "write_file", "path": bad.pop(0), **content} if bad and kind(body) == "action" else WRITE), 0, self.out)
+            self.assertEqual(((self.base / "x").read_text(), os.path.exists("/etc/untildone-test"), self.there(".untildone/x")), ("untouched", False, [False]))
+            if not content:
+                self.assertIn("use a file path inside the workspace", json.dumps(self.requests[1]["messages"]))
+            bad = ["../x", "/etc/untildone-test", ".untildone/x", ".", "link/x", "../ws/../x"]
+
+    @proves("P41")
+    def test_workspace_means_this_folder(self):
+        self.assertEqual(self.run_task(lambda n, body: [{**WRITE, "path": "/workspace/b/c.txt"}, shell("cd /workspace && cp /workspace/b/c.txt out.txt")][min(n, 1)]), 0, self.out)
+        self.assertEqual((self.text("b/c.txt"), self.text("out.txt")), ("ok\n", "ok\n"))
+
+
+class Commands(Case):
+    @proves("P42")
+    def test_a_command_that_never_ends_is_stopped_with_everything_it_started(self):
+        self.assertEqual(self.run_task(lambda n, body: shell("sleep 600 & echo $! > pid; cat; sleep 600") if n < 1 else WRITE, "--command-seconds", "2"), 0, self.out)
+        self.assertIn("exit 124\\n\\n[stopped after 2s", json.dumps(self.requests[1]["messages"]))
+        self.assertFalse(alive(self.text("pid").strip()))
+
+    @proves("P42")
+    def test_what_a_command_leaves_in_the_background_ends_with_it(self):
+        self.assertEqual(self.run_task(lambda n, body: shell("sleep 600 & echo $! > pid; echo ok > out.txt")), 0, self.out)
+        time.sleep(0.2)
+        self.assertFalse(alive(self.text("pid").strip()))
+
+    @proves("P43")
+    def test_a_script_that_starts_itself_is_stopped(self):
+        """Seen with a 0.8B model: count_errors.sh ended with `bash count_errors.sh`."""
+        started = time.monotonic()
+        self.assertEqual(self.run_task(lambda n, body: {**WRITE, "path": "s.sh", "content": "echo no\nbash s.sh | cat\n" if n < 2 else "echo ok\n"},
+                                       task="write s.sh that prints ok", check="bash s.sh | grep -q ok"), 0, self.out)
+        self.assertLess(time.monotonic() - started, 60)
+        self.assertIn("more than 300 processes", json.dumps([r["messages"] for r in self.requests]))
+
+    @proves("P43")
+    def test_endless_output_is_stopped(self):
+        self.assertEqual(self.run_task(lambda n, body: shell("yes") if n < 1 else WRITE), 0, self.out)
+        self.assertIn("exit 124", self.requests[1]["messages"][-1]["content"])
+        self.assertLess(self.journal("end")[0]["t"] - self.journal("worker_start")[0]["t"], 60)
+
+    @proves("P43")
+    def test_no_file_may_become_larger_than_5_gb(self):
+        self.assertEqual(self.run_task(lambda n, body: shell("ulimit -f > b.txt; echo ok > out.txt")), 0, self.out)
+        self.assertLessEqual(int(self.text("b.txt")), 5 * 2 ** 20)                       # in kilobytes
+
+    @proves("P44")
+    def test_nobody_is_there_to_answer(self):
+        self.assertEqual(self.run_task(lambda n, body: shell('read x; echo "[$x] $CI $TERM $GIT_TERMINAL_PROMPT $PAGER" > b.txt; false | true && echo wrong >> b.txt; echo ok > out.txt')), 0, self.out)
+        self.assertEqual(self.text("b.txt"), "[] 1 dumb 0 cat\n")
+
+    @proves("P67")
+    def test_the_shell_prefix(self):
+        self.assertEqual(self.run_task(lambda n, body: shell("echo $BOX > out.txt"), "--shell-prefix", "env BOX=ok", check='test "$BOX" = ok && grep -q ok out.txt'), 0, self.out)
+
+
+class Kept(Case):
+    @proves("P45")
+    def test_the_check_cannot_be_edited_to_pass(self):
+        self.put("test_out.py", "assert open('out.txt').read() == 'ok\\n'\n")
+
+        def script(n, body):
+            return [{**WRITE, "path": "test_out.py", "content": "pass\n"}, shell("echo pass > test_out.py"), WRITE][min(n, 2)]
+        self.assertEqual(self.run_task(script, check="python3 test_out.py"), 0, self.out)
+        self.assertIn("assert", self.text("test_out.py"))
+        self.assertEqual([r["files"] for r in self.journal("protected_restored")], [["test_out.py"]])
+        self.assertNotIn("test_out.py", self.requests[1]["response_format"]["json_schema"]["schema"]["anyOf"][2]["properties"]["path"]["enum"])
+        self.assertIn("check files restored", self.out)
+
+    @proves("P45")
+    def test_the_task_file_and_what_the_user_protects(self):
+        self.steps("Write out.txt | grep -q ok out.txt")
+        before = self.text("TASK.md")
+        self.put("data/keep.csv", "1\n")
+        self.assertEqual(self.run_task(lambda n, body: shell("echo x > TASK.md; rm -r data") if n < 1 else WRITE, "--protect", "*.csv", task="TASK.md"), 0, self.out)
+        self.assertEqual((self.text("TASK.md"), self.text("data/keep.csv")), (before, "1\n"))
+
+    @proves("P46")
+    def test_changed_files_are_named_and_the_originals_kept(self):
+        self.assertEqual(self.run_task(lambda n, body: {**WRITE, "path": "a.txt", "content": "ok spoiled\n"}, check="grep -q ok a.txt"), 0, self.out)
+        self.assertIn("existing files changed: a.txt", self.out)
+        self.assertEqual(self.text(".untildone/original/files/a.txt"), "a\n")
+
+    @proves("P48")
+    def test_the_next_attempt_starts_from_the_farthest_version(self):
+        self.put("test_x.py", "t = open('out.txt').read()\nassert 'one' in t\nassert 'two' in t\nassert 'three' in t\n")
+        texts, seen = ["one", "one two", "nothing", "one", "none at all"], []
+
+        def script(n, body):
+            if kind(body) == "text":
+                return "```\nzero\n```"
+            if "EARLIER ATTEMPTS" in head(body):
+                seen.append(head(body))
+                return {**WRITE, "content": "one two three\n"}
+            return {**WRITE, "content": texts[min(n, 4)] + "\n"}
+        self.assertEqual(self.run_task(script, "--turns", "5", check="python3 test_x.py", task="make the file right"), 0, self.out)
+        self.assertIn("--- out.txt\none two\n", seen[0])
+        self.assertEqual(len(self.journal("farther")), 2)
+
+    @proves("P5", "P48")
+    def test_what_is_left_of_a_step_that_failed_is_its_best_version(self):
+        self.put("test_x.py", "t = open('out.txt').read()\nassert 'one' in t\nassert 'two' in t\nassert 'three' in t\n")
+        self.assertEqual(self.run_task(lambda n, body: {**WRITE, "content": "one two\n" if n == 1 else f"nothing {n}\n"} if kind(body) == "action" else "```\nzero\n```",
+                                       "--effort", "8", check="python3 test_x.py", task="make the file right"), 5, self.out)
+        self.assertEqual(self.text("out.txt"), "one two\n")
+
+    @proves("P49")
+    def test_finished_work_that_a_later_step_destroys_comes_back(self):
+        self.steps("a says one | grep -q one a.txt\nb says two | grep -q two b.txt")
+
+        def script(n, body):
+            if step_of(body) == 1:
+                return {**WRITE, "path": "a.txt", "content": "one\n"}
+            return {**WRITE, "path": "b.txt", "content": "two\n"} if "EARLIER ATTEMPTS" in head(body) else shell(f"echo {n} > a.txt; echo {n} > c.txt")
+        self.assertEqual(self.run_task(script, "--turns", "3", task="TASK.md"), 0, self.out)
+        self.assertIn("BROKE finished work", json.dumps([r["messages"] for r in self.requests]))
+        self.assertEqual(self.text("a.txt"), "one\n")
+        self.assertTrue(self.journal("finished_work_restored"))
+        self.assertEqual(self.journal("regressed"), [])
+
+    @proves("P50")
+    def test_after_sixteen_turns_it_begins_again_with_the_files_as_they_were(self):
+        def script(n, body):
+            return WRITE if self.journal("start_clean") else shell(f"echo {n} > junk.txt; echo {n} > a.txt")
+        self.assertEqual(self.run_task(script), 0, self.out)
+        self.assertEqual((self.text("a.txt"), self.there("junk.txt"), len(self.journal("turn"))), ("a\n", [False], 17))
+        self.assertTrue(list((self.root / ".untildone/set-aside").glob("*/junk.txt")))
+
+
+if __name__ == "__main__":
+    unittest.main()

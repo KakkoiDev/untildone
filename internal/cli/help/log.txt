@@ -1,0 +1,7 @@
+usage: untildone log [-h] [--dir DIR] [--full] [--last LAST]
+
+options:
+  -h, --help   show this help message and exit
+  --dir DIR    the project folder
+  --full       every prompt and reply instead of one line per event
+  --last LAST  only the last N

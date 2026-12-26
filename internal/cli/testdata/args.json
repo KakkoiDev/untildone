@@ -1,0 +1,2109 @@
+[
+ {
+  "line": [],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone [-h] [--version] {run,draft,check,queue,log,status,_work} ...\nuntildone: error: the following arguments are required: cmd\n"
+ },
+ {
+  "line": [
+   "-h"
+  ],
+  "code": 0,
+  "out": "usage: untildone [-h] [--version] {run,draft,check,queue,log,status,_work} ...\n\nKeep a small local model working on a task until executable checks pass.\n\n  untildone draft \"make x\"                      the model writes TASK.md: steps, each with a check; you edit it\n  untildone check                               try the checks of TASK.md before you start\n  untildone run TASK.md                         a file with a goal and steps, each with `check: command`\n  untildone run \"make x\" --check \"test -s x\"    one goal, one check\n  untildone run \"make x\"                        the model plans the steps and proposes the checks (weaker)\n  untildone run                                 continue what this folder was doing\n  untildone queue add TASK.md --dir project     put a task in line; as many as you like, also while it runs\n  untildone queue run                           work through them one by one, on one model\n  untildone queue                               the line\n  untildone queue stop                          stop working; `queue run` goes on later\n  untildone log                                 what happened, turn by turn; --full adds every word of the model\n  untildone status                              where it is\n\nExit codes: 0 every check passed; 2 out of time, not finished; 3 the harness could not run;\n4 finished, but some step had no check, so only the model says so; 5 finished, but some check does not pass; 130 interrupted (run again to continue).\n\npositional arguments:\n  {run,draft,check,queue,log,status,_work}\n    run                 start or continue\n    draft               write a TASK.md from a goal, to edit before the run\n    check               try the checks of a TASK.md without doing the work\n    queue               many tasks, one after the other\n    log                 what happened, turn by turn\n    status              show progress\n\noptions:\n  -h, --help            show this help message and exit\n  --version             show program's version number and exit\n",
+  "err": ""
+ },
+ {
+  "line": [
+   "--help"
+  ],
+  "code": 0,
+  "out": "usage: untildone [-h] [--version] {run,draft,check,queue,log,status,_work} ...\n\nKeep a small local model working on a task until executable checks pass.\n\n  untildone draft \"make x\"                      the model writes TASK.md: steps, each with a check; you edit it\n  untildone check                               try the checks of TASK.md before you start\n  untildone run TASK.md                         a file with a goal and steps, each with `check: command`\n  untildone run \"make x\" --check \"test -s x\"    one goal, one check\n  untildone run \"make x\"                        the model plans the steps and proposes the checks (weaker)\n  untildone run                                 continue what this folder was doing\n  untildone queue add TASK.md --dir project     put a task in line; as many as you like, also while it runs\n  untildone queue run                           work through them one by one, on one model\n  untildone queue                               the line\n  untildone queue stop                          stop working; `queue run` goes on later\n  untildone log                                 what happened, turn by turn; --full adds every word of the model\n  untildone status                              where it is\n\nExit codes: 0 every check passed; 2 out of time, not finished; 3 the harness could not run;\n4 finished, but some step had no check, so only the model says so; 5 finished, but some check does not pass; 130 interrupted (run again to continue).\n\npositional arguments:\n  {run,draft,check,queue,log,status,_work}\n    run                 start or continue\n    draft               write a TASK.md from a goal, to edit before the run\n    check               try the checks of a TASK.md without doing the work\n    queue               many tasks, one after the other\n    log                 what happened, turn by turn\n    status              show progress\n\noptions:\n  -h, --help            show this help message and exit\n  --version             show program's version number and exit\n",
+  "err": ""
+ },
+ {
+  "line": [
+   "--version"
+  ],
+  "code": 0,
+  "out": "untildone 0.1.0\n",
+  "err": ""
+ },
+ {
+  "line": [
+   "--vers"
+  ],
+  "code": 0,
+  "out": "untildone 0.1.0\n",
+  "err": ""
+ },
+ {
+  "line": [
+   "bogus"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone [-h] [--version] {run,draft,check,queue,log,status,_work} ...\nuntildone: error: argument cmd: invalid choice: 'bogus' (choose from 'run', 'draft', 'check', 'queue', 'log', 'status', '_work')\n"
+ },
+ {
+  "line": [
+   "run"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": null,
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "-h"
+  ],
+  "code": 0,
+  "out": "usage: untildone run [-h] [--check CHECK] [--dir DIR] [--url URL]\n                     [--model MODEL] [--server-cmd SERVER_CMD] [--hours HOURS]\n                     [--attempts ATTEMPTS] [--effort EFFORT] [--strict]\n                     [--protect PROTECT] [--ctx CTX]\n                     [--shell-prefix SHELL_PREFIX] [--turns TURNS]\n                     [--stall-turns STALL_TURNS]\n                     [--command-seconds COMMAND_SECONDS]\n                     [--check-seconds CHECK_SECONDS]\n                     [--first-token-seconds FIRST_TOKEN_SECONDS]\n                     [--idle-seconds IDLE_SECONDS]\n                     [--turn-seconds TURN_SECONDS] [--think THINK]\n                     [--no-constrain] [--quiet]\n                     [task]\n\npositional arguments:\n  task                  a markdown file, or the goal itself\n\noptions:\n  -h, --help            show this help message and exit\n  --check CHECK         command that exits 0 when the goal is reached\n  --dir DIR             the workspace (default: here)\n  --url URL             OpenAI-compatible endpoint\n  --model MODEL         default: the server's first model\n  --server-cmd SERVER_CMD\n                        start this model server, and restart it when it dies\n                        or gets sick\n  --hours HOURS         time limit (default: none, it works until it is done)\n  --attempts ATTEMPTS   stop after this many attempts per open step (default:\n                        no limit)\n  --effort EFFORT       tries for one step (turns, and other versions of a\n                        file); then its best version is kept, reported as not\n                        passing, and the work moves on (default 30)\n  --strict              never move on: work on a step until its check passes\n  --protect PROTECT     file pattern the model may not change (repeatable)\n  --ctx CTX             context window to use (default: the server's, at most\n                        16384)\n  --shell-prefix SHELL_PREFIX\n                        run the model's commands through this, e.g. a sandbox\n  --turns TURNS         turns before a fresh conversation (default 8)\n  --stall-turns STALL_TURNS\n                        turns without any new result before a fresh\n                        conversation (default 4)\n  --command-seconds COMMAND_SECONDS\n                        limit for one command\n  --check-seconds CHECK_SECONDS\n                        limit for one check\n  --first-token-seconds FIRST_TOKEN_SECONDS\n                        doubles each time it is hit\n  --idle-seconds IDLE_SECONDS\n                        longest silence inside a reply\n  --turn-seconds TURN_SECONDS\n                        longest reply\n  --think THINK         let the model think up to this many characters per\n                        turn (default: off)\n  --no-constrain        do not send the action schema (servers without\n                        support)\n  --quiet\n",
+  "err": ""
+ },
+ {
+  "line": [
+   "run",
+   "a goal"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": "a goal",
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "a",
+   "b"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": "a",
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": [
+   "b"
+  ]
+ },
+ {
+  "line": [
+   "run",
+   "--check",
+   "x",
+   "a"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": "a",
+   "check": "x",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "a",
+   "--check=x y"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": "a",
+   "check": "x y",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "a",
+   "--check",
+   "--x"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone run [-h] [--check CHECK] [--dir DIR] [--url URL]\n                     [--model MODEL] [--server-cmd SERVER_CMD] [--hours HOURS]\n                     [--attempts ATTEMPTS] [--effort EFFORT] [--strict]\n                     [--protect PROTECT] [--ctx CTX]\n                     [--shell-prefix SHELL_PREFIX] [--turns TURNS]\n                     [--stall-turns STALL_TURNS]\n                     [--command-seconds COMMAND_SECONDS]\n                     [--check-seconds CHECK_SECONDS]\n                     [--first-token-seconds FIRST_TOKEN_SECONDS]\n                     [--idle-seconds IDLE_SECONDS]\n                     [--turn-seconds TURN_SECONDS] [--think THINK]\n                     [--no-constrain] [--quiet]\n                     [task]\nuntildone run: error: argument --check: expected one argument\n"
+ },
+ {
+  "line": [
+   "run",
+   "a",
+   "--check",
+   "--x y"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": "a",
+   "check": "--x y",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "a",
+   "--check",
+   "-1"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": "a",
+   "check": "-1",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "a",
+   "--check",
+   "-x"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone run [-h] [--check CHECK] [--dir DIR] [--url URL]\n                     [--model MODEL] [--server-cmd SERVER_CMD] [--hours HOURS]\n                     [--attempts ATTEMPTS] [--effort EFFORT] [--strict]\n                     [--protect PROTECT] [--ctx CTX]\n                     [--shell-prefix SHELL_PREFIX] [--turns TURNS]\n                     [--stall-turns STALL_TURNS]\n                     [--command-seconds COMMAND_SECONDS]\n                     [--check-seconds CHECK_SECONDS]\n                     [--first-token-seconds FIRST_TOKEN_SECONDS]\n                     [--idle-seconds IDLE_SECONDS]\n                     [--turn-seconds TURN_SECONDS] [--think THINK]\n                     [--no-constrain] [--quiet]\n                     [task]\nuntildone run: error: argument --check: expected one argument\n"
+ },
+ {
+  "line": [
+   "run",
+   "a",
+   "--check",
+   ""
+  ],
+  "args": {
+   "cmd": "run",
+   "task": "a",
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "a",
+   "--check"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone run [-h] [--check CHECK] [--dir DIR] [--url URL]\n                     [--model MODEL] [--server-cmd SERVER_CMD] [--hours HOURS]\n                     [--attempts ATTEMPTS] [--effort EFFORT] [--strict]\n                     [--protect PROTECT] [--ctx CTX]\n                     [--shell-prefix SHELL_PREFIX] [--turns TURNS]\n                     [--stall-turns STALL_TURNS]\n                     [--command-seconds COMMAND_SECONDS]\n                     [--check-seconds CHECK_SECONDS]\n                     [--first-token-seconds FIRST_TOKEN_SECONDS]\n                     [--idle-seconds IDLE_SECONDS]\n                     [--turn-seconds TURN_SECONDS] [--think THINK]\n                     [--no-constrain] [--quiet]\n                     [task]\nuntildone run: error: argument --check: expected one argument\n"
+ },
+ {
+  "line": [
+   "run",
+   "a",
+   "--hou",
+   "2"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": "a",
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 2.0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "a",
+   "--hou=2"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": "a",
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 2.0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "--c",
+   "x"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone run [-h] [--check CHECK] [--dir DIR] [--url URL]\n                     [--model MODEL] [--server-cmd SERVER_CMD] [--hours HOURS]\n                     [--attempts ATTEMPTS] [--effort EFFORT] [--strict]\n                     [--protect PROTECT] [--ctx CTX]\n                     [--shell-prefix SHELL_PREFIX] [--turns TURNS]\n                     [--stall-turns STALL_TURNS]\n                     [--command-seconds COMMAND_SECONDS]\n                     [--check-seconds CHECK_SECONDS]\n                     [--first-token-seconds FIRST_TOKEN_SECONDS]\n                     [--idle-seconds IDLE_SECONDS]\n                     [--turn-seconds TURN_SECONDS] [--think THINK]\n                     [--no-constrain] [--quiet]\n                     [task]\nuntildone run: error: ambiguous option: --c could match --check, --ctx, --command-seconds, --check-seconds\n"
+ },
+ {
+  "line": [
+   "run",
+   "--che",
+   "x"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone run [-h] [--check CHECK] [--dir DIR] [--url URL]\n                     [--model MODEL] [--server-cmd SERVER_CMD] [--hours HOURS]\n                     [--attempts ATTEMPTS] [--effort EFFORT] [--strict]\n                     [--protect PROTECT] [--ctx CTX]\n                     [--shell-prefix SHELL_PREFIX] [--turns TURNS]\n                     [--stall-turns STALL_TURNS]\n                     [--command-seconds COMMAND_SECONDS]\n                     [--check-seconds CHECK_SECONDS]\n                     [--first-token-seconds FIRST_TOKEN_SECONDS]\n                     [--idle-seconds IDLE_SECONDS]\n                     [--turn-seconds TURN_SECONDS] [--think THINK]\n                     [--no-constrain] [--quiet]\n                     [task]\nuntildone run: error: ambiguous option: --che could match --check, --check-seconds\n"
+ },
+ {
+  "line": [
+   "run",
+   "--t",
+   "1"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone run [-h] [--check CHECK] [--dir DIR] [--url URL]\n                     [--model MODEL] [--server-cmd SERVER_CMD] [--hours HOURS]\n                     [--attempts ATTEMPTS] [--effort EFFORT] [--strict]\n                     [--protect PROTECT] [--ctx CTX]\n                     [--shell-prefix SHELL_PREFIX] [--turns TURNS]\n                     [--stall-turns STALL_TURNS]\n                     [--command-seconds COMMAND_SECONDS]\n                     [--check-seconds CHECK_SECONDS]\n                     [--first-token-seconds FIRST_TOKEN_SECONDS]\n                     [--idle-seconds IDLE_SECONDS]\n                     [--turn-seconds TURN_SECONDS] [--think THINK]\n                     [--no-constrain] [--quiet]\n                     [task]\nuntildone run: error: ambiguous option: --t could match --turns, --turn-seconds, --think\n"
+ },
+ {
+  "line": [
+   "run",
+   "--turn",
+   "1"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone run [-h] [--check CHECK] [--dir DIR] [--url URL]\n                     [--model MODEL] [--server-cmd SERVER_CMD] [--hours HOURS]\n                     [--attempts ATTEMPTS] [--effort EFFORT] [--strict]\n                     [--protect PROTECT] [--ctx CTX]\n                     [--shell-prefix SHELL_PREFIX] [--turns TURNS]\n                     [--stall-turns STALL_TURNS]\n                     [--command-seconds COMMAND_SECONDS]\n                     [--check-seconds CHECK_SECONDS]\n                     [--first-token-seconds FIRST_TOKEN_SECONDS]\n                     [--idle-seconds IDLE_SECONDS]\n                     [--turn-seconds TURN_SECONDS] [--think THINK]\n                     [--no-constrain] [--quiet]\n                     [task]\nuntildone run: error: ambiguous option: --turn could match --turns, --turn-seconds\n"
+ },
+ {
+  "line": [
+   "run",
+   "--turns",
+   "1"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": null,
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 1,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "--s"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone run [-h] [--check CHECK] [--dir DIR] [--url URL]\n                     [--model MODEL] [--server-cmd SERVER_CMD] [--hours HOURS]\n                     [--attempts ATTEMPTS] [--effort EFFORT] [--strict]\n                     [--protect PROTECT] [--ctx CTX]\n                     [--shell-prefix SHELL_PREFIX] [--turns TURNS]\n                     [--stall-turns STALL_TURNS]\n                     [--command-seconds COMMAND_SECONDS]\n                     [--check-seconds CHECK_SECONDS]\n                     [--first-token-seconds FIRST_TOKEN_SECONDS]\n                     [--idle-seconds IDLE_SECONDS]\n                     [--turn-seconds TURN_SECONDS] [--think THINK]\n                     [--no-constrain] [--quiet]\n                     [task]\nuntildone run: error: ambiguous option: --s could match --server-cmd, --strict, --shell-prefix, --stall-turns\n"
+ },
+ {
+  "line": [
+   "run",
+   "--st"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone run [-h] [--check CHECK] [--dir DIR] [--url URL]\n                     [--model MODEL] [--server-cmd SERVER_CMD] [--hours HOURS]\n                     [--attempts ATTEMPTS] [--effort EFFORT] [--strict]\n                     [--protect PROTECT] [--ctx CTX]\n                     [--shell-prefix SHELL_PREFIX] [--turns TURNS]\n                     [--stall-turns STALL_TURNS]\n                     [--command-seconds COMMAND_SECONDS]\n                     [--check-seconds CHECK_SECONDS]\n                     [--first-token-seconds FIRST_TOKEN_SECONDS]\n                     [--idle-seconds IDLE_SECONDS]\n                     [--turn-seconds TURN_SECONDS] [--think THINK]\n                     [--no-constrain] [--quiet]\n                     [task]\nuntildone run: error: ambiguous option: --st could match --strict, --stall-turns\n"
+ },
+ {
+  "line": [
+   "run",
+   "--str"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": null,
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": true,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "--hours",
+   "x"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone run [-h] [--check CHECK] [--dir DIR] [--url URL]\n                     [--model MODEL] [--server-cmd SERVER_CMD] [--hours HOURS]\n                     [--attempts ATTEMPTS] [--effort EFFORT] [--strict]\n                     [--protect PROTECT] [--ctx CTX]\n                     [--shell-prefix SHELL_PREFIX] [--turns TURNS]\n                     [--stall-turns STALL_TURNS]\n                     [--command-seconds COMMAND_SECONDS]\n                     [--check-seconds CHECK_SECONDS]\n                     [--first-token-seconds FIRST_TOKEN_SECONDS]\n                     [--idle-seconds IDLE_SECONDS]\n                     [--turn-seconds TURN_SECONDS] [--think THINK]\n                     [--no-constrain] [--quiet]\n                     [task]\nuntildone run: error: argument --hours: invalid float value: 'x'\n"
+ },
+ {
+  "line": [
+   "run",
+   "--hours",
+   "1e3"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": null,
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 1000.0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "--hours",
+   " 1_0.5 "
+  ],
+  "args": {
+   "cmd": "run",
+   "task": null,
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 10.5,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "--attempts",
+   "1.5"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone run [-h] [--check CHECK] [--dir DIR] [--url URL]\n                     [--model MODEL] [--server-cmd SERVER_CMD] [--hours HOURS]\n                     [--attempts ATTEMPTS] [--effort EFFORT] [--strict]\n                     [--protect PROTECT] [--ctx CTX]\n                     [--shell-prefix SHELL_PREFIX] [--turns TURNS]\n                     [--stall-turns STALL_TURNS]\n                     [--command-seconds COMMAND_SECONDS]\n                     [--check-seconds CHECK_SECONDS]\n                     [--first-token-seconds FIRST_TOKEN_SECONDS]\n                     [--idle-seconds IDLE_SECONDS]\n                     [--turn-seconds TURN_SECONDS] [--think THINK]\n                     [--no-constrain] [--quiet]\n                     [task]\nuntildone run: error: argument --attempts: invalid int value: '1.5'\n"
+ },
+ {
+  "line": [
+   "run",
+   "--attempts",
+   "1_000"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": null,
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 1000,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "--effort",
+   "-3"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": null,
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": -3,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "--effort=-3"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": null,
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": -3,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "--hours",
+   "-.5"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": null,
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": -0.5,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "--hours",
+   "0x10"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone run [-h] [--check CHECK] [--dir DIR] [--url URL]\n                     [--model MODEL] [--server-cmd SERVER_CMD] [--hours HOURS]\n                     [--attempts ATTEMPTS] [--effort EFFORT] [--strict]\n                     [--protect PROTECT] [--ctx CTX]\n                     [--shell-prefix SHELL_PREFIX] [--turns TURNS]\n                     [--stall-turns STALL_TURNS]\n                     [--command-seconds COMMAND_SECONDS]\n                     [--check-seconds CHECK_SECONDS]\n                     [--first-token-seconds FIRST_TOKEN_SECONDS]\n                     [--idle-seconds IDLE_SECONDS]\n                     [--turn-seconds TURN_SECONDS] [--think THINK]\n                     [--no-constrain] [--quiet]\n                     [task]\nuntildone run: error: argument --hours: invalid float value: '0x10'\n"
+ },
+ {
+  "line": [
+   "run",
+   "--quiet=1"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone run [-h] [--check CHECK] [--dir DIR] [--url URL]\n                     [--model MODEL] [--server-cmd SERVER_CMD] [--hours HOURS]\n                     [--attempts ATTEMPTS] [--effort EFFORT] [--strict]\n                     [--protect PROTECT] [--ctx CTX]\n                     [--shell-prefix SHELL_PREFIX] [--turns TURNS]\n                     [--stall-turns STALL_TURNS]\n                     [--command-seconds COMMAND_SECONDS]\n                     [--check-seconds CHECK_SECONDS]\n                     [--first-token-seconds FIRST_TOKEN_SECONDS]\n                     [--idle-seconds IDLE_SECONDS]\n                     [--turn-seconds TURN_SECONDS] [--think THINK]\n                     [--no-constrain] [--quiet]\n                     [task]\nuntildone run: error: argument --quiet: ignored explicit argument '1'\n"
+ },
+ {
+  "line": [
+   "run",
+   "--quiet",
+   "--quiet"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": null,
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": true
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "--protect",
+   "a",
+   "--protect",
+   "b*"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": null,
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [
+    "a",
+    "b*"
+   ],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "a",
+   "--bogus"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": "a",
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": [
+   "--bogus"
+  ]
+ },
+ {
+  "line": [
+   "run",
+   "a",
+   "--bogus",
+   "b"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": "a",
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": [
+   "--bogus",
+   "b"
+  ]
+ },
+ {
+  "line": [
+   "run",
+   "--",
+   "-x"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": "-x",
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "--",
+   "--quiet"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": "--quiet",
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "a",
+   "--",
+   "--quiet"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": "a",
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": [
+   "--quiet"
+  ]
+ },
+ {
+  "line": [
+   "run",
+   "-x"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": null,
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": [
+   "-x"
+  ]
+ },
+ {
+  "line": [
+   "run",
+   "-x y"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": "-x y",
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "-"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": "-",
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   ""
+  ],
+  "args": {
+   "cmd": "run",
+   "task": "",
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "-5"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": "-5",
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "a",
+   "--url",
+   "http://x/v1",
+   "--model",
+   "m:1b",
+   "--ctx",
+   "4096",
+   "--shell-prefix",
+   "nice -n 5",
+   "--stall-turns",
+   "2",
+   "--command-seconds",
+   "1",
+   "--check-seconds",
+   "2",
+   "--first-token-seconds",
+   "3",
+   "--idle-seconds",
+   "4",
+   "--turn-seconds",
+   "5",
+   "--think",
+   "600",
+   "--no-constrain",
+   "--strict"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": "a",
+   "check": "",
+   "dir": ".",
+   "url": "http://x/v1",
+   "model": "m:1b",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": true,
+   "protect": [],
+   "ctx": 4096,
+   "shell_prefix": "nice -n 5",
+   "turns": 8,
+   "stall_turns": 2,
+   "command_seconds": 1.0,
+   "check_seconds": 2.0,
+   "first_token_seconds": 3.0,
+   "idle_seconds": 4.0,
+   "turn_seconds": 5.0,
+   "think": 600,
+   "no_constrain": true,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "--url",
+   "a",
+   "--url",
+   "b"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": null,
+   "check": "",
+   "dir": ".",
+   "url": "b",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "run",
+   "\u00e4 'x' \"y\"",
+   "--ctx",
+   "it's"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone run [-h] [--check CHECK] [--dir DIR] [--url URL]\n                     [--model MODEL] [--server-cmd SERVER_CMD] [--hours HOURS]\n                     [--attempts ATTEMPTS] [--effort EFFORT] [--strict]\n                     [--protect PROTECT] [--ctx CTX]\n                     [--shell-prefix SHELL_PREFIX] [--turns TURNS]\n                     [--stall-turns STALL_TURNS]\n                     [--command-seconds COMMAND_SECONDS]\n                     [--check-seconds CHECK_SECONDS]\n                     [--first-token-seconds FIRST_TOKEN_SECONDS]\n                     [--idle-seconds IDLE_SECONDS]\n                     [--turn-seconds TURN_SECONDS] [--think THINK]\n                     [--no-constrain] [--quiet]\n                     [task]\nuntildone run: error: argument --ctx: invalid int value: \"it's\"\n"
+ },
+ {
+  "line": [
+   "run",
+   "--dir",
+   "--quiet"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone run [-h] [--check CHECK] [--dir DIR] [--url URL]\n                     [--model MODEL] [--server-cmd SERVER_CMD] [--hours HOURS]\n                     [--attempts ATTEMPTS] [--effort EFFORT] [--strict]\n                     [--protect PROTECT] [--ctx CTX]\n                     [--shell-prefix SHELL_PREFIX] [--turns TURNS]\n                     [--stall-turns STALL_TURNS]\n                     [--command-seconds COMMAND_SECONDS]\n                     [--check-seconds CHECK_SECONDS]\n                     [--first-token-seconds FIRST_TOKEN_SECONDS]\n                     [--idle-seconds IDLE_SECONDS]\n                     [--turn-seconds TURN_SECONDS] [--think THINK]\n                     [--no-constrain] [--quiet]\n                     [task]\nuntildone run: error: argument --dir: expected one argument\n"
+ },
+ {
+  "line": [
+   "run",
+   "a",
+   "-h",
+   "--bogus"
+  ],
+  "code": 0,
+  "out": "usage: untildone run [-h] [--check CHECK] [--dir DIR] [--url URL]\n                     [--model MODEL] [--server-cmd SERVER_CMD] [--hours HOURS]\n                     [--attempts ATTEMPTS] [--effort EFFORT] [--strict]\n                     [--protect PROTECT] [--ctx CTX]\n                     [--shell-prefix SHELL_PREFIX] [--turns TURNS]\n                     [--stall-turns STALL_TURNS]\n                     [--command-seconds COMMAND_SECONDS]\n                     [--check-seconds CHECK_SECONDS]\n                     [--first-token-seconds FIRST_TOKEN_SECONDS]\n                     [--idle-seconds IDLE_SECONDS]\n                     [--turn-seconds TURN_SECONDS] [--think THINK]\n                     [--no-constrain] [--quiet]\n                     [task]\n\npositional arguments:\n  task                  a markdown file, or the goal itself\n\noptions:\n  -h, --help            show this help message and exit\n  --check CHECK         command that exits 0 when the goal is reached\n  --dir DIR             the workspace (default: here)\n  --url URL             OpenAI-compatible endpoint\n  --model MODEL         default: the server's first model\n  --server-cmd SERVER_CMD\n                        start this model server, and restart it when it dies\n                        or gets sick\n  --hours HOURS         time limit (default: none, it works until it is done)\n  --attempts ATTEMPTS   stop after this many attempts per open step (default:\n                        no limit)\n  --effort EFFORT       tries for one step (turns, and other versions of a\n                        file); then its best version is kept, reported as not\n                        passing, and the work moves on (default 30)\n  --strict              never move on: work on a step until its check passes\n  --protect PROTECT     file pattern the model may not change (repeatable)\n  --ctx CTX             context window to use (default: the server's, at most\n                        16384)\n  --shell-prefix SHELL_PREFIX\n                        run the model's commands through this, e.g. a sandbox\n  --turns TURNS         turns before a fresh conversation (default 8)\n  --stall-turns STALL_TURNS\n                        turns without any new result before a fresh\n                        conversation (default 4)\n  --command-seconds COMMAND_SECONDS\n                        limit for one command\n  --check-seconds CHECK_SECONDS\n                        limit for one check\n  --first-token-seconds FIRST_TOKEN_SECONDS\n                        doubles each time it is hit\n  --idle-seconds IDLE_SECONDS\n                        longest silence inside a reply\n  --turn-seconds TURN_SECONDS\n                        longest reply\n  --think THINK         let the model think up to this many characters per\n                        turn (default: off)\n  --no-constrain        do not send the action schema (servers without\n                        support)\n  --quiet\n",
+  "err": ""
+ },
+ {
+  "line": [
+   "run",
+   "a",
+   "--hours",
+   "x",
+   "-h"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone run [-h] [--check CHECK] [--dir DIR] [--url URL]\n                     [--model MODEL] [--server-cmd SERVER_CMD] [--hours HOURS]\n                     [--attempts ATTEMPTS] [--effort EFFORT] [--strict]\n                     [--protect PROTECT] [--ctx CTX]\n                     [--shell-prefix SHELL_PREFIX] [--turns TURNS]\n                     [--stall-turns STALL_TURNS]\n                     [--command-seconds COMMAND_SECONDS]\n                     [--check-seconds CHECK_SECONDS]\n                     [--first-token-seconds FIRST_TOKEN_SECONDS]\n                     [--idle-seconds IDLE_SECONDS]\n                     [--turn-seconds TURN_SECONDS] [--think THINK]\n                     [--no-constrain] [--quiet]\n                     [task]\nuntildone run: error: argument --hours: invalid float value: 'x'\n"
+ },
+ {
+  "line": [
+   "run",
+   "--help",
+   "--hours",
+   "x"
+  ],
+  "code": 0,
+  "out": "usage: untildone run [-h] [--check CHECK] [--dir DIR] [--url URL]\n                     [--model MODEL] [--server-cmd SERVER_CMD] [--hours HOURS]\n                     [--attempts ATTEMPTS] [--effort EFFORT] [--strict]\n                     [--protect PROTECT] [--ctx CTX]\n                     [--shell-prefix SHELL_PREFIX] [--turns TURNS]\n                     [--stall-turns STALL_TURNS]\n                     [--command-seconds COMMAND_SECONDS]\n                     [--check-seconds CHECK_SECONDS]\n                     [--first-token-seconds FIRST_TOKEN_SECONDS]\n                     [--idle-seconds IDLE_SECONDS]\n                     [--turn-seconds TURN_SECONDS] [--think THINK]\n                     [--no-constrain] [--quiet]\n                     [task]\n\npositional arguments:\n  task                  a markdown file, or the goal itself\n\noptions:\n  -h, --help            show this help message and exit\n  --check CHECK         command that exits 0 when the goal is reached\n  --dir DIR             the workspace (default: here)\n  --url URL             OpenAI-compatible endpoint\n  --model MODEL         default: the server's first model\n  --server-cmd SERVER_CMD\n                        start this model server, and restart it when it dies\n                        or gets sick\n  --hours HOURS         time limit (default: none, it works until it is done)\n  --attempts ATTEMPTS   stop after this many attempts per open step (default:\n                        no limit)\n  --effort EFFORT       tries for one step (turns, and other versions of a\n                        file); then its best version is kept, reported as not\n                        passing, and the work moves on (default 30)\n  --strict              never move on: work on a step until its check passes\n  --protect PROTECT     file pattern the model may not change (repeatable)\n  --ctx CTX             context window to use (default: the server's, at most\n                        16384)\n  --shell-prefix SHELL_PREFIX\n                        run the model's commands through this, e.g. a sandbox\n  --turns TURNS         turns before a fresh conversation (default 8)\n  --stall-turns STALL_TURNS\n                        turns without any new result before a fresh\n                        conversation (default 4)\n  --command-seconds COMMAND_SECONDS\n                        limit for one command\n  --check-seconds CHECK_SECONDS\n                        limit for one check\n  --first-token-seconds FIRST_TOKEN_SECONDS\n                        doubles each time it is hit\n  --idle-seconds IDLE_SECONDS\n                        longest silence inside a reply\n  --turn-seconds TURN_SECONDS\n                        longest reply\n  --think THINK         let the model think up to this many characters per\n                        turn (default: off)\n  --no-constrain        do not send the action schema (servers without\n                        support)\n  --quiet\n",
+  "err": ""
+ },
+ {
+  "line": [
+   "--bogus",
+   "run",
+   "a"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": "a",
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": [
+   "--bogus"
+  ]
+ },
+ {
+  "line": [
+   "--bogus"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone [-h] [--version] {run,draft,check,queue,log,status,_work} ...\nuntildone: error: the following arguments are required: cmd\n"
+ },
+ {
+  "line": [
+   "draft"
+  ],
+  "args": {
+   "cmd": "draft",
+   "goal": "",
+   "out": "TASK.md",
+   "force": false,
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": ""
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "draft",
+   "x"
+  ],
+  "args": {
+   "cmd": "draft",
+   "goal": "x",
+   "out": "TASK.md",
+   "force": false,
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": ""
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "draft",
+   "x",
+   "--out",
+   "T.md",
+   "--force",
+   "--dir",
+   "d",
+   "--url",
+   "u",
+   "--model",
+   "m"
+  ],
+  "args": {
+   "cmd": "draft",
+   "goal": "x",
+   "out": "T.md",
+   "force": true,
+   "dir": "d",
+   "url": "u",
+   "model": "m"
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "draft",
+   "x",
+   "y"
+  ],
+  "args": {
+   "cmd": "draft",
+   "goal": "x",
+   "out": "TASK.md",
+   "force": false,
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": ""
+  },
+  "rest": [
+   "y"
+  ]
+ },
+ {
+  "line": [
+   "draft",
+   "--o",
+   "x"
+  ],
+  "args": {
+   "cmd": "draft",
+   "goal": "",
+   "out": "x",
+   "force": false,
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": ""
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "check"
+  ],
+  "args": {
+   "cmd": "check",
+   "task": "TASK.md",
+   "dir": "."
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "check",
+   "X.md"
+  ],
+  "args": {
+   "cmd": "check",
+   "task": "X.md",
+   "dir": "."
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "check",
+   "X.md",
+   "--dir",
+   "d"
+  ],
+  "args": {
+   "cmd": "check",
+   "task": "X.md",
+   "dir": "d"
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "check",
+   "--force"
+  ],
+  "args": {
+   "cmd": "check",
+   "task": "TASK.md",
+   "dir": "."
+  },
+  "rest": [
+   "--force"
+  ]
+ },
+ {
+  "line": [
+   "queue"
+  ],
+  "args": {
+   "cmd": "queue",
+   "action": null
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "queue",
+   "bogus"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone queue [-h] {add,run,stop,remove} ...\nuntildone queue: error: argument action: invalid choice: 'bogus' (choose from 'add', 'run', 'stop', 'remove')\n"
+ },
+ {
+  "line": [
+   "queue",
+   "--bogus"
+  ],
+  "args": {
+   "cmd": "queue",
+   "action": null
+  },
+  "rest": [
+   "--bogus"
+  ]
+ },
+ {
+  "line": [
+   "queue",
+   "-h"
+  ],
+  "code": 0,
+  "out": "usage: untildone queue [-h] {add,run,stop,remove} ...\n\npositional arguments:\n  {add,run,stop,remove}\n    add                 put a task at the end of the line\n    run                 work through the line; options it does not know go to\n                        every `untildone run`\n    stop                stop the runner; its task goes back in line and\n                        continues later\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "err": ""
+ },
+ {
+  "line": [
+   "queue",
+   "add"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone queue add [-h] [--dir DIR] [--check CHECK] [--first] task\nuntildone queue add: error: the following arguments are required: task\n"
+ },
+ {
+  "line": [
+   "queue",
+   "add",
+   "x"
+  ],
+  "args": {
+   "cmd": "queue",
+   "action": "add",
+   "task": "x",
+   "dir": "",
+   "check": "",
+   "first": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "queue",
+   "add",
+   "x",
+   "--dir",
+   "d",
+   "--check",
+   "c",
+   "--first"
+  ],
+  "args": {
+   "cmd": "queue",
+   "action": "add",
+   "task": "x",
+   "dir": "d",
+   "check": "c",
+   "first": true
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "queue",
+   "add",
+   "x",
+   "--dir",
+   "."
+  ],
+  "args": {
+   "cmd": "queue",
+   "action": "add",
+   "task": "x",
+   "dir": ".",
+   "check": "",
+   "first": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "queue",
+   "add",
+   "--first",
+   "x"
+  ],
+  "args": {
+   "cmd": "queue",
+   "action": "add",
+   "task": "x",
+   "dir": "",
+   "check": "",
+   "first": true
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "queue",
+   "add",
+   "x",
+   "--bogus"
+  ],
+  "args": {
+   "cmd": "queue",
+   "action": "add",
+   "task": "x",
+   "dir": "",
+   "check": "",
+   "first": false
+  },
+  "rest": [
+   "--bogus"
+  ]
+ },
+ {
+  "line": [
+   "queue",
+   "add",
+   "-h"
+  ],
+  "code": 0,
+  "out": "usage: untildone queue add [-h] [--dir DIR] [--check CHECK] [--first] task\n\npositional arguments:\n  task           a markdown file, or the goal itself\n\noptions:\n  -h, --help     show this help message and exit\n  --dir DIR      its project folder (default: the folder of the file, else\n                 here)\n  --check CHECK\n  --first        before the other waiting tasks\n",
+  "err": ""
+ },
+ {
+  "line": [
+   "queue",
+   "run"
+  ],
+  "args": {
+   "cmd": "queue",
+   "action": "run",
+   "slice": 1,
+   "watch": false
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "queue",
+   "run",
+   "--slice",
+   "0.5",
+   "--watch"
+  ],
+  "args": {
+   "cmd": "queue",
+   "action": "run",
+   "slice": 0.5,
+   "watch": true
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "queue",
+   "run",
+   "--sl",
+   "2",
+   "--url",
+   "u",
+   "--strict"
+  ],
+  "args": {
+   "cmd": "queue",
+   "action": "run",
+   "slice": 2.0,
+   "watch": false
+  },
+  "rest": [
+   "--url",
+   "u",
+   "--strict"
+  ]
+ },
+ {
+  "line": [
+   "queue",
+   "run",
+   "--url",
+   "u",
+   "--slice",
+   "2",
+   "--quiet"
+  ],
+  "args": {
+   "cmd": "queue",
+   "action": "run",
+   "slice": 2.0,
+   "watch": false
+  },
+  "rest": [
+   "--url",
+   "u",
+   "--quiet"
+  ]
+ },
+ {
+  "line": [
+   "queue",
+   "run",
+   "--sliec",
+   "2"
+  ],
+  "args": {
+   "cmd": "queue",
+   "action": "run",
+   "slice": 1,
+   "watch": false
+  },
+  "rest": [
+   "--sliec",
+   "2"
+  ]
+ },
+ {
+  "line": [
+   "queue",
+   "run",
+   "--slice",
+   "x"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone queue run [-h] [--slice SLICE] [--watch]\nuntildone queue run: error: argument --slice: invalid float value: 'x'\n"
+ },
+ {
+  "line": [
+   "queue",
+   "run",
+   "--url=u",
+   "--hours",
+   "-1"
+  ],
+  "args": {
+   "cmd": "queue",
+   "action": "run",
+   "slice": 1,
+   "watch": false
+  },
+  "rest": [
+   "--url=u",
+   "--hours",
+   "-1"
+  ]
+ },
+ {
+  "line": [
+   "queue",
+   "run",
+   "--w",
+   "--check",
+   "a b",
+   "--check",
+   "-a b"
+  ],
+  "args": {
+   "cmd": "queue",
+   "action": "run",
+   "slice": 1,
+   "watch": true
+  },
+  "rest": [
+   "--check",
+   "a b",
+   "--check",
+   "-a b"
+  ]
+ },
+ {
+  "line": [
+   "queue",
+   "run",
+   "-h"
+  ],
+  "code": 0,
+  "out": "usage: untildone queue run [-h] [--slice SLICE] [--watch]\n\noptions:\n  -h, --help     show this help message and exit\n  --slice SLICE  hours before a task without an answer lets the others go\n                 first (default 1)\n  --watch        when the line is empty, wait for new tasks\n",
+  "err": ""
+ },
+ {
+  "line": [
+   "queue",
+   "stop"
+  ],
+  "args": {
+   "cmd": "queue",
+   "action": "stop"
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "queue",
+   "stop",
+   "x"
+  ],
+  "args": {
+   "cmd": "queue",
+   "action": "stop"
+  },
+  "rest": [
+   "x"
+  ]
+ },
+ {
+  "line": [
+   "queue",
+   "remove"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone queue remove [-h] id\nuntildone queue remove: error: the following arguments are required: id\n"
+ },
+ {
+  "line": [
+   "queue",
+   "remove",
+   "3"
+  ],
+  "args": {
+   "cmd": "queue",
+   "action": "remove",
+   "id": 3
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "queue",
+   "remove",
+   "x"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone queue remove [-h] id\nuntildone queue remove: error: argument id: invalid int value: 'x'\n"
+ },
+ {
+  "line": [
+   "queue",
+   "remove",
+   "-3"
+  ],
+  "args": {
+   "cmd": "queue",
+   "action": "remove",
+   "id": -3
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "log"
+  ],
+  "args": {
+   "cmd": "log",
+   "dir": ".",
+   "full": false,
+   "last": 0
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "log",
+   "--full",
+   "--last",
+   "5"
+  ],
+  "args": {
+   "cmd": "log",
+   "dir": ".",
+   "full": true,
+   "last": 5
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "log",
+   "--dir",
+   "d",
+   "--last",
+   "-2"
+  ],
+  "args": {
+   "cmd": "log",
+   "dir": "d",
+   "full": false,
+   "last": -2
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "log",
+   "x"
+  ],
+  "args": {
+   "cmd": "log",
+   "dir": ".",
+   "full": false,
+   "last": 0
+  },
+  "rest": [
+   "x"
+  ]
+ },
+ {
+  "line": [
+   "log",
+   "--last"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone log [-h] [--dir DIR] [--full] [--last LAST]\nuntildone log: error: argument --last: expected one argument\n"
+ },
+ {
+  "line": [
+   "status"
+  ],
+  "args": {
+   "cmd": "status",
+   "dir": "."
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "status",
+   "d"
+  ],
+  "args": {
+   "cmd": "status",
+   "dir": "d"
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "status",
+   "d",
+   "e"
+  ],
+  "args": {
+   "cmd": "status",
+   "dir": "d"
+  },
+  "rest": [
+   "e"
+  ]
+ },
+ {
+  "line": [
+   "status",
+   "--dir",
+   "d"
+  ],
+  "args": {
+   "cmd": "status",
+   "dir": "d"
+  },
+  "rest": [
+   "--dir"
+  ]
+ },
+ {
+  "line": [
+   "_work"
+  ],
+  "code": 2,
+  "out": "",
+  "err": "usage: untildone _work [-h] dir\nuntildone _work: error: the following arguments are required: dir\n"
+ },
+ {
+  "line": [
+   "_work",
+   "d"
+  ],
+  "args": {
+   "cmd": "_work",
+   "dir": "d"
+  },
+  "rest": []
+ },
+ {
+  "line": [
+   "--version",
+   "run"
+  ],
+  "code": 0,
+  "out": "untildone 0.1.0\n",
+  "err": ""
+ },
+ {
+  "line": [
+   "run",
+   "--version"
+  ],
+  "args": {
+   "cmd": "run",
+   "task": null,
+   "check": "",
+   "dir": ".",
+   "url": "http://127.0.0.1:11434/v1",
+   "model": "",
+   "server_cmd": "",
+   "hours": 0,
+   "attempts": 0,
+   "effort": 30,
+   "strict": false,
+   "protect": [],
+   "ctx": 0,
+   "shell_prefix": "",
+   "turns": 8,
+   "stall_turns": 4,
+   "command_seconds": 120,
+   "check_seconds": 300,
+   "first_token_seconds": 180,
+   "idle_seconds": 45,
+   "turn_seconds": 300,
+   "think": 0,
+   "no_constrain": false,
+   "quiet": false
+  },
+  "rest": [
+   "--version"
+  ]
+ }
+]

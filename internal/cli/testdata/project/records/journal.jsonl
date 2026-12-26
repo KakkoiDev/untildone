@@ -1,0 +1,22 @@
+{"t": 1790000000.12, "event": "attempt_over"}
+{"t": 1790000061.62, "event": "attempt_over"}
+{"t": 1790000123.12, "event": "repeat_refused"}
+{"t": 1790000184.62, "event": "compact"}
+{"t": 1790000246.12, "event": "server_error"}
+{"t": 1790000307.62, "event": "no_first_token"}
+{"t": 1790000369.12, "event": "worker_restart"}
+{"t": 1790000430.62, "event": "protected_restored"}
+{"t": 1790000492.12, "event": "regressed"}
+{"t": 1790000553.62, "event": "finished_work_restored"}
+{"t": 1790000615.12, "event": "version"}
+{"t": 1790000676.62, "event": "version"}
+{"t": 1790000738.12, "event": "version"}
+{"t": 1790000799.62, "event": "no_action", "cut": "stall", "why": ""}
+{"t": 1790000861.12, "event": "no_action", "cut": "echo", "why": ""}
+{"t": 1790000922.62, "event": "no_action", "cut": "stall", "why": ""}
+{"t": 1790000984.12, "event": "no_action", "cut": "", "why": ""}
+{"t": 1790001045.62, "event": "server_start", "again": false}
+{"t": 1790001107.12, "event": "server_start", "again": true}
+{"t": 1790001168.62, "event": "server_start", "again": true}
+{"t": 1790001230.12, "event": "turn", "step": 1, "ok": true, "none": null, "list": [], "score": [1, 2.0, -0.5], "text": "two\n lines  'quoted'", "object": {"a": [null, "x'y"], "b": 1e+20}, "s": 0, "tab": "\t\u001b[31m\u00e9", "long": "x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x "}
+{"t": 1790000000, "eve

@@ -1,0 +1,8 @@
+usage: untildone check [-h] [--dir DIR] [task]
+
+positional arguments:
+  task
+
+options:
+  -h, --help  show this help message and exit
+  --dir DIR   the project folder

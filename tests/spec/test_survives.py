@@ -1,0 +1,220 @@
+"""Whatever the worker, the model server or a reply does, the work goes on."""
+import hashlib
+import os
+import shlex
+import signal
+import socket
+import sys
+import threading
+import time
+import unittest
+
+from harness import HERE, WRITE, Case, kind, proves, shell, step_of
+
+LONG = "".join(hashlib.md5(b"%d" % n).hexdigest() + "\n" for n in range(60)) + "ok\n"
+WHOLE = "test $(wc -l < out.txt) -eq 61 && tail -1 out.txt | grep -q ok"
+
+
+def free_port():
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+class Worker(Case):
+    def kill(self):
+        try:
+            os.kill(self.worker_pid(), signal.SIGKILL)
+        except (OSError, TypeError):
+            pass
+
+    @proves("P13")
+    def test_killed_again_and_again(self):
+        self.steps("\n".join(f"write {k}.txt | test -s {k}.txt" for k in range(1, 6)))
+
+        def script(n, body):
+            time.sleep(0.4)
+            return {**WRITE, "path": f"{step_of(body)}.txt"}
+        stop, kills = threading.Event(), []
+
+        def killer():
+            while not stop.wait(1.4):
+                if self.worker_pid():
+                    kills.append(1)
+                    self.kill()
+        threading.Thread(target=killer, daemon=True).start()
+        try:
+            code = self.run_task(script, task="TASK.md")
+        finally:
+            stop.set()
+        self.assertEqual(code, 0, self.out)
+        self.assertGreaterEqual(len(self.journal("worker_restart")), 1)
+        self.assertIn("worker restarts", self.out)
+
+    @proves("P14")
+    def test_a_frozen_worker_is_replaced(self):
+        """SIGSTOP: alive, but doing nothing. Only the broken promise in heartbeat.json shows it."""
+        self.model(lambda n, body: ("hang",) if n < 1 else WRITE)
+        proc = self.start("run", "make out.txt say ok", "--check", "grep -q ok out.txt", *self.options("--hours", "0.1"))
+        self.wait_for(lambda: self.requests and self.worker_pid())
+        os.kill(self.worker_pid(), signal.SIGSTOP)
+        self.assertEqual(proc.wait(80), 0)
+        self.assertIn("no sign of life", self.journal("worker_restart")[0]["why"])
+
+    @proves("P16")
+    def test_a_step_ends_although_no_attempt_ever_does(self):
+        def script(n, body):
+            if n % 2:
+                self.kill()
+            return {**WRITE, "content": f"{n}\n"}
+        self.assertEqual(self.run_task(script, "--effort", "4", "--hours", "0.1"), 5, self.out)
+        self.assertLessEqual(self.state()["steps"][0]["turns"], 6)
+        self.assertTrue(self.journal("interrupted_attempt"))
+
+    @proves("P16")
+    def test_planning_ends_although_the_worker_is_killed(self):
+        def script(n, body):
+            if n % 2:
+                self.kill()
+            return WRITE if kind(body) == "action" else "no idea"
+        self.assertIn(self.run_task(script, "--effort", "6", "--hours", "0.1", check="", limit=300), (4, 5), self.out)
+        self.assertEqual(self.there("out.txt"), [True])
+
+    def piecemeal(self, death, goes_on=True):
+        """A server that gets through 300 characters of a file before `death` happens, every time."""
+        def script(n, body):
+            if "response_format" in body:
+                return {"thought": "", "tool": "write_file", "path": "out.txt"}
+            last = body["messages"][-1]
+            have = last["content"].split("```")[-1].partition("\n")[2] if last["role"] == "assistant" else ""
+            rest = LONG[len(have):] if goes_on and LONG.startswith(have) else "```\n" + LONG
+            return rest + "```" if len(rest) <= 300 or not goes_on and have else ("breaks", rest[:300], death)
+        return script
+
+    @proves("P17")
+    def test_a_file_that_takes_longer_than_the_worker_lives_is_still_written(self):
+        self.assertEqual(self.run_task(self.piecemeal(self.kill), "--hours", "0.1", check=WHOLE, limit=300), 0, self.out)
+        self.assertEqual(self.text("out.txt"), LONG)
+        self.assertGreaterEqual(len(self.journal("worker_restart")), 5)
+        self.assertGreaterEqual(len(self.journal("reply_continued")), 5)
+
+    @proves("P17")
+    def test_a_reply_goes_on_after_the_server_broke_it_off(self):
+        self.assertEqual(self.run_task(self.piecemeal(lambda: None), "--hours", "0.1", check=WHOLE, limit=300), 0, self.out)
+        self.assertEqual((self.text("out.txt"), self.journal("worker_restart")), (LONG, []))
+
+    @proves("P17")
+    def test_a_server_that_starts_again_instead_of_going_on(self):
+        self.assertEqual(self.run_task(self.piecemeal(lambda: None, goes_on=False), "--hours", "0.1", check=WHOLE, limit=300), 0, self.out)
+        self.assertEqual(self.text("out.txt"), LONG)
+
+    @proves("P26")
+    def test_files_of_the_project_do_not_break_the_worker(self):
+        # Python imports from the current folder first, and that is where the model writes
+        def script(n, body):
+            return shell("echo 'x = 1' | tee json.py re.py subprocess.py; kill -9 $PPID" if n < 1 else "echo ok > out.txt")
+        self.assertEqual(self.run_task(script), 0, self.out)
+        self.assertTrue(self.journal("worker_restart"))
+
+    @proves("P64")
+    def test_the_state_can_be_read_at_any_moment(self):
+        self.model(lambda n, body: shell(f"echo {n} > b.txt") if n < 40 else WRITE)
+        proc = self.start("run", "make out.txt say ok", "--check", "grep -q ok out.txt", *self.options("--effort", "0"))
+        path, turns = self.root / ".untildone/state.json", []
+        self.wait_for(path.exists)
+        while proc.poll() is None:
+            turns.append(self.state()["turns"])              # raises when half a file is there
+        self.assertEqual((proc.returncode, turns), (0, sorted(turns)))
+        self.assertGreater(len(set(turns)), 5)
+
+
+class Server(Case):
+    @proves("P18")
+    def test_a_server_that_comes_later_is_waited_for(self):
+        port = free_port()
+        proc = self.start("run", "make out.txt say ok", "--check", "grep -q ok out.txt", "--url", f"http://127.0.0.1:{port}/v1", "--hours", "0.03")
+        time.sleep(3)
+        self.assertIsNone(proc.poll())
+        self.model(lambda n, body: WRITE, port=port)
+        out = proc.communicate(timeout=60)[0].decode()
+        self.assertEqual((proc.returncode, "No model server answers at" in out), (0, True), out)
+
+    @proves("P4", "P18")
+    def test_waiting_for_a_server_ends_at_the_time_limit(self):
+        code, out = self.cli("run", "x", "--url", f"http://127.0.0.1:{free_port()}/v1", "--hours", "0.0005")
+        self.assertEqual((code, "No model server answers" in out), (2, True), out)
+
+    @proves("P18")
+    def test_errors_and_dropped_connections_are_waited_out(self):
+        self.assertEqual(self.run_task(lambda n, body: [("http", 500), ("drop",), WRITE][min(n, 2)]), 0, self.out)
+        self.assertEqual([r["n"] for r in self.journal("server_error")], [1, 2])
+        self.assertIn("server errors waited out", self.out)
+
+    @proves("P18")
+    def test_replies_in_a_strange_shape(self):
+        self.assertEqual(self.run_task(lambda n, body: ["not", "text"] if n < 1 else WRITE), 0, self.out)        # content that is a list
+        self.assertEqual(self.journal("worker_restart"), [])
+
+    @proves("P20")
+    def test_its_own_server_is_started_and_restarted_and_stopped(self):
+        text = '{"thought": "", "tool": "write_file", "path": "out.txt", "content": "ok"}'
+        for wrong in ("dies", "fails"):
+            with self.subTest(wrong=wrong):
+                self.again()
+                port, starts = free_port(), self.base / wrong
+                command = shlex.join([sys.executable, str(HERE / "fake_model.py"), str(port), str(starts), wrong, text])
+                code, out = self.cli("run", "make out.txt say ok", "--check", "grep -q ok out.txt", "--url", f"http://127.0.0.1:{port}/v1", "--hours", "0.05",
+                                     "--server-cmd", command, limit=200)
+                self.assertEqual(code, 0, out)
+                self.assertEqual(([r["again"] for r in self.journal("server_start")], len(starts.read_text().splitlines())), ([False, True], 2))
+                with socket.socket() as probe:
+                    self.assertNotEqual(probe.connect_ex(("127.0.0.1", port)), 0)
+
+    @proves("P20")
+    def test_somebody_elses_server_is_left_alone(self):
+        self.assertEqual(self.run_task(lambda n, body: WRITE, "--server-cmd", f"touch {self.base}/started"), 0, self.out)
+        self.assertEqual((self.journal("server_start"), (self.base / "started").exists()), ([], False))
+
+
+class Replies(Case):
+    @proves("P21")
+    def test_no_first_token(self):
+        self.assertEqual(self.run_task(lambda n, body: ("hang",) if n < 1 else WRITE), 0, self.out)
+        self.assertEqual([r["next_wait_s"] for r in self.journal("no_first_token")], [6])
+
+    @proves("P22")
+    def test_silence_in_the_middle_of_a_reply(self):
+        self.assertEqual(self.run_task(lambda n, body: ("stall", '{"thought":"I') if n < 1 else WRITE), 0, self.out)
+        self.assertEqual([r["cut"] for r in self.journal("no_action")], ["stall"])
+        self.assertIn("replies cut (stall)", self.out)
+
+    @proves("P22")
+    def test_a_reply_that_takes_too_long(self):
+        self.assertEqual(self.run_task(lambda n, body: ("drip",) if n < 1 else WRITE, "--turn-seconds", "2"), 0, self.out)
+        self.assertEqual([r["cut"] for r in self.journal("no_action")], ["turn-time"])
+        self.assertLess(self.journal("no_action")[0]["s"], 5)
+
+    @proves("P23")
+    def test_repeated_text_is_cut_while_it_streams(self):
+        self.assertEqual(self.run_task(lambda n, body: ("forever", "didn' ") if n < 2 else WRITE), 0, self.out)
+        self.assertEqual([r["cut"] for r in self.journal("no_action")], ["repetition"] * 2)
+
+    @proves("P24")
+    def test_thinking_without_acting_is_cut(self):
+        self.assertEqual(self.run_task(lambda n, body: ("think", 200_000) if n < 2 else WRITE), 0, self.out)
+        self.assertEqual([r["cut"] for r in self.journal("no_action")], ["thinking"] * 2)
+        sizes = [r["thinking"] for r in self.journal("no_action")]
+        self.assertTrue(400 < sizes[0] <= 500 and 800 < sizes[1] <= 900, sizes)
+        self.assertIn("maybe option", self.requests[2]["messages"][-1]["content"])          # what it thought is given back
+
+    @proves("P24")
+    def test_a_model_that_always_thinks_long_still_gets_to_act(self):
+        for inline in (False, True):
+            with self.subTest(inline=inline):
+                self.again()
+                self.assertEqual(self.run_task(lambda n, body: ("thinks", 5000, WRITE, inline)), 0, self.out)
+                self.assertIn("thinking", {r["cut"] for r in self.journal("no_action")})
+
+
+if __name__ == "__main__":
+    unittest.main()

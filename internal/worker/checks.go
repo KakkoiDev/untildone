@@ -1,0 +1,183 @@
+package worker
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
+	"github.com/KakkoiDev/untildone/internal/workspace"
+)
+
+// Checks: the only way anything becomes done.
+
+var (
+	traceLine = py.Compile(`^\++ `, py.M)
+	passedN   = py.Compile(`\b(\d+) passed`)
+)
+
+// Judge says what makes this command useless as a check, tried on the files as they are now. "" = nothing.
+func Judge(space *workspace.Space, command string, seconds float64) string {
+	before := space.Fingerprint()
+	code, output := space.Run(command, seconds, false)
+	broken := cannotRun.Search(output)
+	switch {
+	case space.Fingerprint() != before:
+		return "it changes files; a check may only look at or run the result"
+	case code == 0:
+		return "it already passes, before any work"
+	case code == 124:
+		return fmt.Sprintf("it did not end within %s seconds", py.G(seconds))
+	case broken != nil:
+		return "it cannot run: " + py.Head(broken.Group(0), 160)
+	// 127 also means that a script the step has yet to write is missing: that is a proper failure
+	case code == 126 || code == 127 && !strings.Contains(output, "No such file"):
+		return "it cannot run: " + py.Head(output, 160)
+	}
+	return ""
+}
+
+func (w *Worker) check(step *task.Step) bool {
+	restored, err := w.space.RestoreProtected()
+	must(err)
+	if len(restored) > 0 {
+		w.log("protected_restored", "files", restored)
+	}
+	reached := filepath.Join(w.store.Dir, "reached")
+	os.Remove(reached)
+	started := time.Now()
+	code, output := w.space.Run(step.Check, w.cfg.CheckTimeout, true)
+	w.recheckCost = time.Since(started).Seconds()
+	trace := ""
+	if code != 0 && w.recheckCost < 5 && (output == "" || strings.Contains(step.Check, "&&")) {
+		_, trace = w.space.Run("set -x; "+step.Check, w.cfg.CheckTimeout, false)
+	}
+	step.Score, step.Aim = w.howFar(output, trace, reached), task.Aim{}
+	if code != 0 && output == "" && trace != "" {
+		// `grep -q` and `test` fail without a word; the shell's trace shows which part failed and with what values
+		output = "the check printed nothing; the last command below is the one that failed:\n" + strings.Join(lastOf(py.Splitlines(trace), 8), "\n")
+		words, aim := plainly(trace, w.space.Root)
+		output += words
+		step.Aim = aim
+		for _, command := range firstOf(searched(step.Check), 3) {
+			_, printed := w.space.Run(command, w.cfg.CheckTimeout, true)
+			if printed = clip(printed, 500); printed == "" {
+				printed = "(nothing)"
+			}
+			output += fmt.Sprintf("\nThe command `%s` printed:\n%s", command, printed)
+		}
+	}
+	step.LastCheck = fmt.Sprintf("exit %d\n%s", code, clip(output, 1800))
+	if len(restored) > 0 {
+		step.LastCheck += fmt.Sprintf("\n(note: %s belongs to the check; your change to it was undone)", strings.Join(restored, ", "))
+	}
+	return code == 0
+}
+
+// howFar says how far a failing check got: parts of the command, tests passed, line of the test script. More is closer.
+//
+// Only places the model cannot write to count: a line number in its own file says nothing.
+func (w *Worker) howFar(output, trace, reached string) []int {
+	line := 0
+	text, _ := py.ReadText(reached)
+	for _, row := range py.Splitlines(text) {
+		name, number, _ := strings.Cut(row, "\t")
+		n, err := strconv.Atoi(py.Strip(number))
+		if name != "<string>" && !w.space.IsProtected(w.inside(name)) {
+			continue
+		}
+		if err != nil {
+			break
+		}
+		line = n
+	}
+	tests := 0
+	for _, number := range passedN.FindAll(output) {
+		n, _ := strconv.Atoi(number)
+		tests += n
+	}
+	return []int{len(traceLine.FindIter(trace)), tests, line}
+}
+
+// inside is the name of a path relative to the workspace, "" if it is elsewhere.
+func (w *Worker) inside(name string) string {
+	name = pathText(name)
+	if !strings.HasPrefix(name, "/") {
+		return name
+	}
+	rel, within := strings.CutPrefix(name, strings.TrimSuffix(w.space.Root, "/")+"/")
+	if !within {
+		return ""
+	}
+	return rel
+}
+
+// brokenBy lists the finished steps whose checks fail now. Only the cheap ones are watched all the time; the end checks them all.
+func (w *Worker) brokenBy(step *task.Step) []*task.Step {
+	var out []*task.Step
+	for _, other := range w.state.Steps {
+		if other.Status == "done" && other.Check != "" && other.Cost < 3 && other != step {
+			if code, _ := w.space.Run(other.Check, 20, false); code != 0 {
+				out = append(out, other)
+			}
+		}
+	}
+	return out
+}
+
+func farther(score, than []int) bool { return slices.Compare(score, than) > 0 }
+
+// ---- the end of a step ----
+
+func (w *Worker) finish(step *task.Step, how string) {
+	step.Status, step.Cost = "done", w.recheckCost
+	step.Prints = []string{}
+	if w.recheckCost < 5 { // a later step often needs the result
+		for _, command := range firstOf(searched(step.Check), 2) {
+			if code, output := w.space.Run(command, w.cfg.CheckTimeout, false); code == 0 && py.Strip(output) != "" {
+				line := strings.Join(py.Splitlines(py.Strip(output)), " / ")
+				step.Prints = append(step.Prints, fmt.Sprintf("`%s` prints: %s", command, clip(line, 160)))
+			}
+		}
+	}
+	w.forgetSnapshots(step)
+	w.log("step_done", "step", step.ID, "how", how, "attempts", step.Attempts, "turns", step.Turns)
+	w.save()
+}
+
+// settle: enough. Keep the best version and move on. It is reported as not passing, never as done.
+func (w *Worker) settle(step *task.Step, why string) {
+	step.Status, step.Empty = "settled", !w.produced(step)
+	w.forgetSnapshots(step)
+	w.log("settled", "step", step.ID, "why", why, "empty", step.Empty)
+	w.save()
+}
+
+func (w *Worker) forgetSnapshots(step *task.Step) {
+	os.RemoveAll(w.snapshot(step, ""))
+	os.RemoveAll(w.snapshot(step, "-best"))
+	for _, other := range w.state.Steps {
+		other.Saved = 0 // the finished work belongs in every later "as it was"
+	}
+}
+
+func (w *Worker) snapshot(step *task.Step, kind string) string {
+	return filepath.Join(w.store.Dir, "snapshot", fmt.Sprintf("step%d%s", step.ID, kind))
+}
+
+func (w *Worker) setAside(step *task.Step, kind string) string {
+	return filepath.Join(w.store.Dir, "set-aside", fmt.Sprintf("step%d%s-turn%d", step.ID, kind, step.Turns))
+}
+
+// startClean: after a while without success, begin again from the files as they were. Broken leftovers can trap a small model.
+func (w *Worker) startClean(step *task.Step) {
+	saved := w.setAside(step, "")
+	files := w.backTo(w.snapshot(step, ""), saved, true)
+	step.Touched, step.Best = []string{}, nil
+	w.log("start_clean", "step", step.ID, "files", firstOf(files, 20), "kept_in", saved)
+}

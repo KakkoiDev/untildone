@@ -1,0 +1,156 @@
+package actions
+
+import (
+	"bufio"
+	"bytes"
+	"compress/gzip"
+	"io"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+
+	"github.com/KakkoiDev/untildone/internal/py"
+)
+
+// TestSameAsPython reads replies of every kind and what the Python program made of them. More: UNTILDONE_SEEDS="2 3 4".
+func TestSameAsPython(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("no python3")
+	}
+	packed, err := os.ReadFile("testdata/cases.jsonl.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, err := gzip.NewReader(bytes.NewReader(packed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	same(t, "1", in)
+	for _, seed := range strings.Fields(os.Getenv("UNTILDONE_SEEDS")) {
+		out, err := exec.Command("python3", "testdata/cases.py", seed, "20000").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		same(t, seed, bytes.NewReader(out))
+	}
+}
+
+func same(t *testing.T, seed string, in io.Reader) {
+	lines, count := bufio.NewReader(in), map[string]int{}
+	for {
+		line, err := lines.ReadString('\n')
+		if err == io.EOF {
+			break
+		}
+		value, err := py.Loads(line)
+		if err != nil {
+			t.Fatal(err)
+		}
+		row := value.(*py.Object)
+		flag := func(name string) bool { return row.Get(name) == true }
+		var got, want any = "", row.String("content")
+		partial := false
+		text := row.String("text")
+		switch row.String("kind") {
+		case "parse":
+			action, problem := Parse(text)
+			var fields any
+			if action != nil {
+				list := []any{}
+				for _, key := range action.fields.Keys() {
+					list = append(list, []any{key, action.Get(key)})
+				}
+				fields, partial = list, action.Partial
+			}
+			got, want = py.Dumps([]any{fields, problem}, false), py.Dumps([]any{row.Get("action"), row.Get("problem")}, false)
+		case "body":
+			got, partial = Body(text, flag("cut"), row.String("started"))
+		case "unescaped":
+			got = Unescaped(row.String("path"), text)
+		case "object":
+			got = "null"
+			if object := FirstObject(text); object != nil {
+				got = py.Dumps(object, true)
+			}
+		case "opening":
+			got = Opening(row.String("path"))
+		case "schema":
+			got = py.Dumps(Schema(texts(row.Get("allowed")), int(row.Get("thought").(int64)), flag("long"), texts(row.Get("paths")), row.String("gone")), true)
+		default:
+			t.Fatal(line)
+		}
+		count[row.String("kind")]++
+		if got != want || partial != flag("partial") {
+			t.Errorf("seed %s, %s of %q\n got %q %v\nwant %q %v", seed, row.String("kind"), text, got, partial, want, flag("partial"))
+		}
+	}
+	t.Log("seed", seed, count)
+	if count["parse"] < 1000 || count["body"] < 1000 {
+		t.Error("where are the cases?")
+	}
+}
+
+// texts keeps the difference between nil and an empty list.
+func texts(value any) []string {
+	list, good := value.([]any)
+	if !good {
+		return nil
+	}
+	out := []string{}
+	for _, one := range list {
+		out = append(out, one.(string))
+	}
+	return out
+}
+
+func TestCutBehindAnEscapedBackslash(t *testing.T) {
+	// "C:\\u" is a whole escape and a letter, not the beginning of \u00e9; Python lost the file here
+	for _, end := range []string{`C:\\u`, `C:\\u12`, `C:\\\\u1`, `\u00`, `\\\u1`} {
+		action, problem := Parse(`{"tool":"write_file","path":"a.txt","content":"1\n2\n3\n4\nC` + end)
+		if action == nil || action.Get("content") != "1\n2\n3\n4\n" || !action.Partial {
+			t.Error(end, action, problem)
+		}
+	}
+}
+
+func TestVeryDeepIsNoAction(t *testing.T) {
+	for _, text := range []string{strings.Repeat(`{"a":`, 3000), strings.Repeat(`{"a":[`, 3000) + strings.Repeat("]}", 3000), `{"tool":"run","command":` + strings.Repeat("[", 100000)} {
+		if action, _ := Parse(text); action != nil {
+			t.Error("an action out of nothing")
+		}
+	}
+}
+
+func TestCompiles(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("no python3")
+	}
+	for text, want := range map[string]bool{"x = 1": true, "": true, "x = ": false, "def f():\nreturn 1": false, "x = 'é日本🙂'\n": true, "a\x00b": false,
+		"# coding: latin-1\nx = 'é'\n": true, "\ufeffx = 1": false, "x = 1 is 1\n'\\d'": true, "print 'x'": false, strings.Repeat("x = 1\n", 200000): true,
+		strings.Repeat("(", 5000) + strings.Repeat(")", 5000): false} {
+		if Compiles(text) != want {
+			t.Errorf("Compiles(%.40q) is not %v", text, want)
+		}
+	}
+}
+
+func TestWithoutPythonNothingIsRefused(t *testing.T) {
+	folder := t.TempDir()
+	defer func() { python.works, python.missing = false, false }()
+	for _, script := range []string{"", "#!/bin/sh\necho 'xcode-select: note: install the tools' >&2\nexit 1\n"} { // none, and the stub of a Mac
+		python.works, python.missing = false, false
+		t.Setenv("PATH", folder)
+		if script != "" {
+			if err := os.WriteFile(folder+"/python3", []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if !Compiles("x = ") || !python.missing {
+			t.Error("refused without a reason")
+		}
+		if text := `print("a\nb")`; Unescaped("a.py", text) != text {
+			t.Error("changed without knowing")
+		}
+	}
+}

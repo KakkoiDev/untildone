@@ -1,0 +1,273 @@
+package worker
+
+import (
+	"cmp"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/KakkoiDev/untildone/internal/actions"
+	"github.com/KakkoiDev/untildone/internal/llm"
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
+)
+
+// What the model gets to read.
+
+const system = `You are a worker that completes a task by acting. Each reply is ONE JSON object: a short thought, then one tool.
+Tools:
+%s
+Rules:
+- Act now. Never describe what you will do later; do the next small thing.
+- The step is finished only when its CHECK command exits 0. It runs automatically after you change something.
+- When the check fails, read its output and fix the cause. Do not repeat an action that already failed.
+- Paths are relative to the workspace. Commands cannot ask questions and must end by themselves.
+- To write a file, only name it: you are asked for its content in the next message.
+Example: {"thought":"The script is missing.","tool":"write_file","path":"hello.py"}`
+
+// Reasoning is asked for as plain text for the same reason file content is: inside JSON, the first quote of quoted code ends the
+// thought. "The function returns `greet(name).lower() + " was all a 1.7B model could say about the bug it had found.
+const question = "Which line is wrong or what is missing, and what must it be instead?"
+
+// Each of these is a short prompt of its own. Inside the conversation about JSON actions, a 0.8B model wrote its next action into
+// config.json, and a 1.7B model copied its last wrong file; asked like this both got it right.
+const (
+	writer = "You write one file at a time. Reply with the complete content of the file you are asked for, in one ``` code block, " +
+		"and nothing else. Keep it as short as the job allows."
+	finder = "You find mistakes. Answer in one or two short plain sentences. No code block, no JSON."
+)
+
+const oneBlock = " Reply with one ``` code block and nothing else."
+
+// contentOf asks for the text that belongs to an action.
+func contentOf(action *actions.Action) string {
+	path := action.Get("path")
+	switch action.Tool {
+	case "append_file":
+		return "Now write only the text to add at the end of " + path + "."
+	case "edit_lines":
+		return fmt.Sprintf("Now write only the new text for lines %s to %s of %s, without line numbers.", action.Get("first"), action.Get("last"), path)
+	}
+	return "Now write the complete content of " + path + ": the whole file, not only the changed part."
+}
+
+// nudge is what the model hears after a reply that was stopped, by the reason.
+var nudge = map[string]string{
+	"thinking":  "You were thinking without acting, so the turn was stopped. Take one small action now.",
+	"turn-time": "Your reply took too long, so it was stopped. Take one smaller action now.",
+	"repetition": "Your reply repeated the same text over and over, so it was stopped. Do something different and shorter. " +
+		"To produce repetitive content, run a command that generates it.",
+	"echo": "You copied your instructions instead of writing the file. Write only what belongs in the file.",
+	"length": "Your reply was too long and was cut off before it was usable. Take a smaller action: " +
+		"write the file in parts with write_file and append_file.",
+}
+
+var (
+	pathWord    = py.Compile(`[\w./-]+`)
+	anyFileName = py.Compile(`[\w-]+(?:[./][\w-]+)*\.\w{1,8}\b`)
+	shownFile   = py.Compile(`^--- (?:[^\n(]+?)(?= \(part of|$)`, py.M)
+	testLine    = py.Compile(`^(?:assert\b|from \w+ import|def test_|class Test).{8,}`, py.M)
+	filesPart   = py.Compile(`^(?:CURRENT CONTENT OF THE )?FILES\n(.*?)(?=\n\n[A-Z][A-Z ]{6,}\n|\Z)`, py.M, py.S)
+)
+
+// brief is everything a fresh conversation needs, bounded.
+func (w *Worker) brief(step *task.Step, way string) briefing {
+	return func(ledger []string, budget int) string {
+		part := func(size float64) int { return share(budget, size) }
+		out := []string{"TASK\n" + clipHead(w.state.Goal, part(0.18))}
+		// Steps that come later are not shown: a small model starts on them and forgets the one it is in.
+		var rows []string
+		for _, s := range w.state.Steps {
+			if ended(s) {
+				row := append([]string{fmt.Sprintf("[x] %d. %s", s.ID, py.Head(firstLine(s.Text), 110))}, s.Prints...)
+				rows = append(rows, strings.Join(row, "\n    "))
+			}
+		}
+		if len(rows) > 0 {
+			out = append(out, "ALREADY FINISHED (leave it as it is)\n"+strings.Join(lastOf(rows, 8), "\n"))
+		}
+		check := step.Check
+		if check == "" {
+			check = "none; use done when finished"
+		}
+		out = append(out, fmt.Sprintf("YOUR STEP NOW (%d)\n%s\nCHECK: %s", step.ID, clipHead(step.Text, part(0.12)), check))
+		if step.LastCheck != "" {
+			out = append(out, "CHECK OUTPUT NOW\n"+clip(step.LastCheck, part(0.12)))
+		}
+		if missing := w.missing(w.named(step)); len(missing) > 0 {
+			out = append(out, "STILL MISSING: "+strings.Join(missing, ", "))
+		}
+		if len(w.state.Notes) > 0 {
+			out = append(out, "NOTES\n"+clip(bullets(lastOf(w.state.Notes, 15)), part(0.08)))
+		}
+		out = append(out, "FILES\n"+clipMostHead(w.space.Listing(30), part(0.07)))
+		if sources := w.sources(step, part(0.26)); len(sources) > 0 {
+			out = append(out, "CURRENT CONTENT OF THE FILES\n"+strings.Join(sources, "\n"))
+		}
+		if len(step.Tried) > 0 {
+			out = append(out, "EARLIER ATTEMPTS THAT DID NOT WORK\n"+clip(bullets(lastOf(step.Tried, 4)), part(0.08)))
+		}
+		if len(ledger) > 0 {
+			out = append(out, "DONE SO FAR IN THIS ATTEMPT\n"+clip(strings.Join(lastOf(ledger, 20), "\n"), part(0.09)))
+		}
+		if way == "command" && len(ledger) == 0 {
+			out = append(out, "This time do it with one shell command (cp, mv, mkdir, grep, sed, python3 ...).")
+		}
+		return strings.Join(append(out, "Reply with your next action."), "\n\n")
+	}
+}
+
+func bullets(rows []string) string { return "- " + strings.Join(rows, "\n- ") }
+
+func ended(s *task.Step) bool { return s.Status == "done" || s.Status == "settled" }
+
+// job is the user message of a prompt without conversation: files, what to do, how it fails now, one request.
+func (w *Worker) job(step *task.Step, last, path string) string {
+	room := share(w.cfg.Ctx-w.cfg.ReplyTokens-256, 2.6)
+	files := strings.Join(w.sources(step, share(room, 0.5)), "\n")
+	if files == "" {
+		files = "(none yet)"
+	}
+	out := []string{"TASK\n" + clipHead(w.state.Goal, share(room, 0.12))}
+	if len(w.state.Notes) > 0 {
+		out = append(out, "NOTES\n"+clip(bullets(lastOf(w.state.Notes, 15)), share(room, 0.06)))
+	}
+	out = append(out, "FILES\n"+files)
+	var prints []string
+	for _, s := range w.state.Steps {
+		prints = append(prints, s.Prints...)
+	}
+	if len(prints) > 0 {
+		out = append(out, "RESULTS SO FAR\n"+clip(strings.Join(lastOf(prints, 6), "\n"), share(room, 0.08)))
+	}
+	out = append(out, "WHAT TO DO\n"+clipHead(step.Text, share(room, 0.12)))
+	if also := w.also(step, path); also != "" {
+		out = append(out, also)
+	}
+	if step.Check != "" {
+		out = append(out, fmt.Sprintf("It is right when this command succeeds: %s\nNow it fails:\n%s", step.Check, clip(step.LastCheck, share(room, 0.1))))
+	}
+	return strings.Join(append(out, last), "\n\n")
+}
+
+// sources are the file contents for the brief: changed ones first, then those the step or its check names, then the small ones.
+//
+// A tiny model often edits a file it has not read. Showing the files costs less than hoping it looks.
+func (w *Worker) sources(step *task.Step, room int) []string {
+	type source struct {
+		rank, order int
+		rel, path   string
+	}
+	words := map[string]bool{}
+	for _, word := range pathWord.FindAll(step.Text + " " + step.Check) {
+		words[word] = true
+	}
+	var rows []source
+	for _, path := range w.space.FilesN(300) {
+		rel, size := w.space.Rel(path), 0
+		if info, err := os.Stat(path); err == nil {
+			size = int(info.Size())
+		}
+		if size <= 0 || size > room || slices.Contains(w.state.Protect, rel) {
+			continue
+		}
+		row := source{2, size, rel, path}
+		if at := slices.Index(step.Touched, rel); at >= 0 {
+			row.rank, row.order = 0, -at
+		} else if words[rel] || words[filepath.Base(path)] {
+			row.rank, row.order = 1, 0
+		}
+		rows = append(rows, row)
+	}
+	slices.SortFunc(rows, func(a, b source) int {
+		return cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(a.order, b.order), cmp.Compare(a.rel, b.rel))
+	})
+	var out []string
+	for _, row := range rows {
+		body, isText := readStrict(row.path)
+		cost := py.Len(body) + py.Len(row.rel) + 40
+		if !isText || cost > room {
+			continue
+		}
+		room -= cost
+		note := ""
+		if w.space.IsProtected(row.rel) {
+			note = " (part of the check: cannot be changed)"
+		}
+		out = append(out, fmt.Sprintf("--- %s%s\n%s", row.rel, note, body))
+	}
+	return out
+}
+
+// also is what the other steps ask of the same file. Seen together it is written once; one by one, a 0.8B model cannot change a
+// page it has written, or drops what an earlier step needed.
+func (w *Worker) also(step *task.Step, path string) string {
+	if path == "" {
+		return ""
+	}
+	name := py.Compile(`(?<![\w./-])` + py.Escape(path) + `(?![\w/-])`)
+	var rows []string
+	for _, s := range w.state.Steps {
+		if s == step || name.Search(s.Text) == nil && name.Search(s.Check) == nil {
+			continue
+		}
+		word := "also"
+		if ended(s) {
+			word = "keep"
+		}
+		rows = append(rows, fmt.Sprintf("- %s: %s", word, py.Head(firstLine(s.Text), 200)))
+	}
+	if len(rows) == 0 {
+		return ""
+	}
+	return "OTHER WISHES FOR " + path + "\n" + strings.Join(firstOf(rows, 6), "\n")
+}
+
+// ends says where a reply starts to copy its prompt. A small model goes on after its file with the next one it was shown, or adds
+// the lines of the test, which then fail as soon as the file is imported.
+//
+// Copying can be the job ("merge these files"). So such a reply runs on until it is longer than everything there was to copy, it is
+// tried whole, and only when the check refuses it is it tried without the copied part (shorter).
+func (w *Worker) ends(prompt string) []llm.Stop {
+	shown := shownFile.FindAll(prompt)
+	for _, rel := range w.space.Protected() {
+		path := under(w.space.Root, rel)
+		if !strings.HasSuffix(rel, ".py") || !isFile(path) {
+			continue
+		}
+		text, _ := py.ReadText(path)
+		for _, line := range firstOf(testLine.FindAll(text), 40) {
+			shown = append(shown, py.Head(line, 60))
+		}
+	}
+	toCopy := prompt
+	if files := filesPart.Search(prompt); files != nil {
+		toCopy = files.Group(1)
+	}
+	w.copied = nil
+	var stops []llm.Stop
+	for _, head := range unique(shown) {
+		w.copied = append(w.copied, "\n"+head)
+		stops = append(stops, llm.Stop{Text: "\n" + head, Cut: "copying", Room: 400 + py.Len(toCopy)})
+	}
+	for _, words := range []string{"It is right when this command succeeds:", "CHECK OUTPUT NOW", "Reply with your next action."} {
+		stops = append(stops, llm.Stop{Text: "\n" + words, Cut: "echo"})
+	}
+	return stops
+}
+
+// shorter is the text without what was copied from the prompt after it; "" if nothing was.
+func (w *Worker) shorter(text string) string {
+	at := len(text)
+	for _, mark := range w.copied {
+		if found := strings.Index(text, mark); found >= 0 {
+			at = min(at, found)
+		}
+	}
+	if at == len(text) || py.Strip(text[:at]) == "" {
+		return ""
+	}
+	return strings.TrimRight(text[:at], "\n") + "\n"
+}

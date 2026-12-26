@@ -1,0 +1,32 @@
+usage: untildone [-h] [--version] {run,draft,check,queue,log,status,_work} ...
+
+Keep a small local model working on a task until executable checks pass.
+
+  untildone draft "make x"                      the model writes TASK.md: steps, each with a check; you edit it
+  untildone check                               try the checks of TASK.md before you start
+  untildone run TASK.md                         a file with a goal and steps, each with `check: command`
+  untildone run "make x" --check "test -s x"    one goal, one check
+  untildone run "make x"                        the model plans the steps and proposes the checks (weaker)
+  untildone run                                 continue what this folder was doing
+  untildone queue add TASK.md --dir project     put a task in line; as many as you like, also while it runs
+  untildone queue run                           work through them one by one, on one model
+  untildone queue                               the line
+  untildone queue stop                          stop working; `queue run` goes on later
+  untildone log                                 what happened, turn by turn; --full adds every word of the model
+  untildone status                              where it is
+
+Exit codes: 0 every check passed; 2 out of time, not finished; 3 the harness could not run;
+4 finished, but some step had no check, so only the model says so; 5 finished, but some check does not pass; 130 interrupted (run again to continue).
+
+positional arguments:
+  {run,draft,check,queue,log,status,_work}
+    run                 start or continue
+    draft               write a TASK.md from a goal, to edit before the run
+    check               try the checks of a TASK.md without doing the work
+    queue               many tasks, one after the other
+    log                 what happened, turn by turn
+    status              show progress
+
+options:
+  -h, --help            show this help message and exit
+  --version             show program's version number and exit

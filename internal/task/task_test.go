@@ -1,0 +1,334 @@
+package task
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/KakkoiDev/untildone/internal/py"
+)
+
+func cases(t *testing.T, kind string) [][]any {
+	data, err := os.ReadFile("testdata/cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all map[string][][]any
+	if err := json.Unmarshal(data, &all); err != nil {
+		t.Fatal(err)
+	}
+	t.Log(kind, len(all[kind]))
+	return all[kind]
+}
+
+func TestMarkdownOfPython(t *testing.T) {
+	for _, row := range cases(t, "markdown") {
+		goal, steps := ParseMarkdown(row[0].(string))
+		got := []any{}
+		for _, s := range steps {
+			got = append(got, map[string]any{"text": s.Text, "check": s.Check})
+		}
+		if goal != row[1] || !reflect.DeepEqual(got, row[2]) {
+			t.Errorf("%q\n got %q %q\nwant %q %q", row[0], goal, got, row[1], row[2])
+		}
+	}
+}
+
+func TestSuffixOfPython(t *testing.T) {
+	for _, row := range cases(t, "suffix") {
+		if got := WithSuffix(row[0].(string), ".x"); got != row[1] {
+			t.Error(row, got)
+		}
+	}
+}
+
+func TestQueueOfPython(t *testing.T) {
+	for _, row := range cases(t, "queue") {
+		q, err := OpenQueue(filepath.Join(t.TempDir(), "deep", "q.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		text, _ := json.Marshal(row[0])
+		os.WriteFile(q.Path, text, 0o666)
+		number := 0
+		if next := must(q.Next()); next != nil {
+			number = next.ID
+		}
+		if float64(number) != row[1] || must(q.Show()) != row[2] {
+			t.Errorf("%s\n got %v %s\nwant %v %s", text, number, must(q.Show()), row[1], row[2])
+		}
+	}
+}
+
+func TestQueueIsChangedByManyAtOnce(t *testing.T) {
+	t.Setenv("UNTILDONE_QUEUE", filepath.Join(t.TempDir(), "queue.json"))
+	var all sync.WaitGroup
+	for range 30 {
+		all.Go(func() {
+			q, _ := OpenQueue("")
+			if _, err := q.Add("x", "/d", "", false); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	all.Wait()
+	q, _ := OpenQueue("")
+	ids := map[int]bool{}
+	for _, r := range must(q.Rows()) {
+		ids[r.ID] = true
+	}
+	if len(ids) != 30 {
+		t.Error(len(ids))
+	}
+	q.Update(7, func(r *Row) { r.Status, r.Rounds = "finished", 2 })
+	if gone, err := q.Remove(8); gone != 1 || err != nil || len(must(q.Rows())) != 29 {
+		t.Error(gone, err)
+	}
+	if gone, _ := q.Remove(8); gone != 0 {
+		t.Error(gone)
+	}
+	if !strings.Contains(must(q.Show()), "[x] 7. x  in /d  finished, 2 times back in line") {
+		t.Error(must(q.Show()))
+	}
+}
+
+func TestADamagedQueueIsLeftAlone(t *testing.T) {
+	q, _ := OpenQueue(filepath.Join(t.TempDir(), "queue.json"))
+	for _, text := range []string{`[{"id": 1, "task": "a"`, "", `{"id": 1}`, `[1]`, `[{"id": "1", "task": "a", "dir": "/", "status": "waiting"}]`} {
+		os.WriteFile(q.Path, []byte(text), 0o666)
+		_, rows := q.Rows()
+		_, next := q.Next()
+		_, show := q.Show()
+		_, add := q.Add("x", "/", "", false)
+		if rows == nil || next == nil || show == nil || add == nil || q.Update(1, func(*Row) {}) == nil || string(must(os.ReadFile(q.Path))) != text {
+			t.Error(text)
+		}
+	}
+}
+
+func TestAStateThatCannotBeWorkedWith(t *testing.T) {
+	for _, text := range []string{"", "[]", "{}", `{"goal": "g", "status": "running", "protect": [], "config": {}, "turns": 0, "notes": [], "steps": [{"id": 1}]}`, `{"goal": "g", "status": "running", "protect": [], "config": {}, "turns": "0", "notes": [], "steps": []}`} {
+		s, _ := Open(t.TempDir())
+		os.WriteFile(s.Path, []byte(text), 0o666)
+		if ReadState(s.Path) != nil {
+			t.Error(text)
+		}
+	}
+}
+
+func TestTheFolderMayBeDeleted(t *testing.T) {
+	s, _ := Open(t.TempDir())
+	s.Create("g", nil, nil, Config{})
+	os.RemoveAll(s.Dir)
+	if err := errors.Join(s.Save(), s.Log("x")); err != nil {
+		t.Error(err)
+	}
+	os.RemoveAll(s.Dir)
+	if s.Log("x") != nil || len(s.Journal()) != 1 {
+		t.Error("no journal")
+	}
+}
+
+func TestLock(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "l")
+	one, err := Lock(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Lock(path, false); !errors.Is(err, ErrLocked) {
+		t.Error(err)
+	}
+	one.Close()
+	two, err := Lock(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	two.Close()
+}
+
+func flat(value any) any {
+	var out any
+	json.Unmarshal([]byte(py.Dumps(value, true)), &out)
+	return out
+}
+
+func TestWhatItDoesNotKnowStays(t *testing.T) {
+	const text = `{"new_first": {"a": [1, 2.5, null]}, "goal": "g\u00e9", "created": 1766737000.25, "status": "running", "protect": ["x"], "config": {"url": "u", "later": true, "deadline": 1000000000000.0, "command_s": 120, "temperature": 0.2, "think": 0},
+ "seed": 2147483646, "turns": 3, "notes": [], "steps": [{"id": 1, "text": "t", "check": "c", "check_from": "user", "status": "active", "attempts": 1, "turns": 2, "tried": ["a"], "last_check": "exit 1\n",
+ "future": 12345678901234567890, "best": [1, 0, 2], "aim": {"file": "f", "text": "x"}, "creates": [], "line": 0, "draws": 1.25, "saved": 1, "prints": ["p"], "empty": true}], "why": "w"}`
+	folder := t.TempDir()
+	s, _ := Open(folder)
+	os.WriteFile(s.Path, []byte(text), 0o666)
+	s, err := Open(folder)
+	if err != nil || s.Save() != nil {
+		t.Fatal(err)
+	}
+	was, _ := py.Loads(text)
+	now, _ := py.Loads(string(must(os.ReadFile(s.Path))))
+	want := flat(was).(map[string]any)
+	got := flat(now).(map[string]any)
+	config := got["config"].(map[string]any)
+	for key := range config { // the settings it misses are written with what is used
+		if _, there := want["config"].(map[string]any)[key]; !there {
+			delete(config, key)
+		}
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%v\n%v", got, want)
+	}
+	if keys := now.(*py.Object).Keys(); !reflect.DeepEqual(keys, was.(*py.Object).Keys()) {
+		t.Error(keys)
+	}
+	step := s.State.Steps[0]
+	if step.Creates == nil || *step.Line != 0 || step.Aim.File != "f" || step.Draws != 1.25 || !step.Empty || s.State.Config.MaxWait != 300 || s.State.Seed != 2147483646 {
+		t.Errorf("%+v", step)
+	}
+	step.Saved, step.Creates, step.Best, step.Aim, step.Empty = 0, nil, nil, Aim{}, false
+	s.State.Notes = append(s.State.Notes, "n")
+	s.AddStep(2, "two", "", "")
+	s.Save()
+	s, _ = Open(folder)
+	read := ReadObject(s.Path).Get("steps").([]any)[0].(*py.Object)
+	if read.Has("saved") || read.Has("creates") || read.Has("best") || read.Has("aim") || read.Has("empty") || !read.Has("future") {
+		t.Error(read.Keys())
+	}
+	if len(s.State.Steps) != 2 || s.State.Notes[0] != "n" {
+		t.Errorf("%+v", s.State)
+	}
+}
+
+func must[T any](value T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return value
+}
+
+func TestJournal(t *testing.T) {
+	folder := t.TempDir()
+	s, _ := Open(folder)
+	if s.State != nil || len(s.Journal()) != 0 {
+		t.Error("not empty")
+	}
+	s.Log("turn", "z", 1, "a", 2.0, "b", nil, "c", []string{}, "d", "é\u2028\n")
+	line := string(must(os.ReadFile(s.Dir + "/journal.jsonl")))
+	if !strings.HasSuffix(line, `, "event": "turn", "z": 1, "a": 2.0, "b": null, "c": [], "d": "\u00e9\u2028\n"}`+"\n") || strings.Count(line, "\n") != 1 {
+		t.Error(line)
+	}
+	os.WriteFile(s.Dir+"/journal.jsonl", []byte(line+`{"t": 1, "event": "cut`), 0o666)
+	s, _ = Open(folder)
+	s.Log("next")
+	s.Log("last")
+	rows := s.Journal()
+	if len(rows) != 3 || rows[1].String("event") != "next" || rows[0].Get("a") != 2.0 {
+		t.Error(rows)
+	}
+}
+
+func TestTranscript(t *testing.T) {
+	s, _ := Open(t.TempDir())
+	say := func(texts ...string) []*py.Object {
+		out := []*py.Object{}
+		for _, x := range texts {
+			out = append(out, py.NewObject("role", "user", "content", x))
+		}
+		return out
+	}
+	Transcript(s, say("a", "b"), "reply", "r", "cut", "")
+	Transcript(s, say("a", "b", "c"), "reply", "r", "cut", "")
+	Transcript(s, say("a", "x"), "reply", "r", "cut", "")
+	kept := []string{}
+	for _, line := range strings.Split(strings.TrimSpace(string(must(os.ReadFile(s.Dir+"/transcript.jsonl")))), "\n") {
+		row := must(py.Loads(line)).(*py.Object)
+		kept = append(kept, py.Dumps([]any{row.Get("kept"), len(row.Get("new").([]any))}, true))
+	}
+	if !reflect.DeepEqual(kept, []string{"[0, 2]", "[2, 1]", "[1, 1]"}) {
+		t.Error(kept)
+	}
+	defer func(old int64) { TranscriptLimit = old }(TranscriptLimit)
+	TranscriptLimit = 10
+	Transcript(s, say("a"), "reply", "r")
+	if data := must(os.ReadFile(s.Dir + "/transcript.jsonl")); strings.Count(string(data), "\n") != 1 || ReadJSON(s.Dir+"/transcript.old.jsonl") != nil {
+		t.Error(string(data))
+	}
+}
+
+func TestTheKeyStaysPrivate(t *testing.T) {
+	s, _ := Open(t.TempDir())
+	mode := func() os.FileMode { return must(os.Stat(s.Path)).Mode().Perm() }
+	s.Create("g", nil, nil, Config{})
+	if mode() != 0o644 {
+		t.Skip("umask")
+	}
+	s.State.Config.APIKey = "secret"
+	s.Save()
+	if mode() != 0o600 {
+		t.Error(mode())
+	}
+	// Somebody else writes it, without knowing about the key.
+	WriteJSON(s.Path, ReadJSON(s.Path))
+	if mode() != 0o600 {
+		t.Error(mode())
+	}
+}
+
+func TestAFailedSaveKeepsTheOldState(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	WriteJSON(path, []int{1})
+	os.Mkdir(filepath.Join(filepath.Dir(path), "state.tmp"), 0o777)
+	os.WriteFile(filepath.Join(filepath.Dir(path), "state.tmp", "x"), nil, 0o666)
+	if WriteJSON(path, []int{2}) == nil || !reflect.DeepEqual(ReadJSON(path), []any{int64(1)}) {
+		t.Error("lost")
+	}
+	if ReadJSON(path+"x") != nil || ReadObject(path).Len() != 0 {
+		t.Error("not there, or no object")
+	}
+}
+
+// The same file, written by both programs, byte for byte; and each goes on with the state of the other.
+func TestStateIsPythonsToo(t *testing.T) {
+	engine := must(filepath.Abs("../.."))
+	if _, err := os.Stat(engine + "/untildone/task.py"); err != nil {
+		t.Skip("no Python program here")
+	}
+	folder := t.TempDir()
+	call := func(code string) {
+		t.Helper()
+		cmd := exec.Command("python3", "-c", "import sys\nfrom untildone.task import Store\ns = Store(sys.argv[1])\n"+code, folder)
+		cmd.Env = append(os.Environ(), "PYTHONPATH="+engine, "PYTHONDONTWRITEBYTECODE=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	}
+	call(`s.create("gé", [{"text": "a", "check": "b"}, {"text": "c"}], ["p"], {"url": "http://x/v1", "model": "", "api_key": "", "server_cmd": "", "deadline": 1e12, "max_attempts": 0, "effort": 30, "ctx": 0, "shell_prefix": "",
+              "attempt_turns": 8, "stall_turns": 4, "command_s": 120, "check_timeout": 300, "first_token_s": 180, "idle_s": 45, "turn_s": 300.5, "think": 0,
+              "constrain": True, "temperature": 0.2, "round_turns": 30, "versions": 3, "clean_turns": 16, "poll": 1, "grace": 20, "max_crashes": 8, "max_wait": 300, "server_wait": 300})
+s.state["steps"][0].update(score=[1, 0, 2], draws=1.25, cost=0.123, line=0, creates=[], aim={"file": "f", "text": "x"}, tried=["é"])
+s.save()`)
+	before := must(os.ReadFile(folder + "/.untildone/state.json"))
+	s := must(Open(folder))
+	s.Save()
+	if after := must(os.ReadFile(s.Path)); string(before) != string(after) {
+		t.Errorf("%s\n%s", before, after)
+	}
+	again := &Store{Dir: s.Dir, Path: s.Path + "2"}
+	again.Create(s.State.Goal, []Item{{"a", "b"}, {"c", ""}}, s.State.Protect, s.State.Config)
+	again.State.Created, again.State.Seed = s.State.Created, s.State.Seed
+	one, zero := again.State.Steps[0], 0
+	one.Score, one.Draws, one.Cost, one.Line, one.Creates, one.Aim, one.Tried = []int{1, 0, 2}, 1.25, 0.123, &zero, []string{}, Aim{File: "f", Text: "x"}, []string{"é"}
+	if !reflect.DeepEqual(flat(again.State), flat(s.State)) {
+		t.Errorf("%s\n%s", py.Dumps(again.State, true), before)
+	}
+	s.State.Steps[0].Saved = 1
+	s.Save()
+	call(`assert s.state["steps"][0]["saved"] == 1 and s.state["steps"][0]["creates"] == [] and s.state["config"]["turn_s"] == 300.5; s.log("x", a=1)`)
+	if rows := s.Journal(); len(rows) != 1 || rows[0].Get("a") != int64(1) {
+		t.Error(rows)
+	}
+}

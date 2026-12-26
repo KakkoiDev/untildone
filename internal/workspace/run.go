@@ -1,0 +1,206 @@
+package workspace
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/KakkoiDev/untildone/internal/proc"
+	"github.com/KakkoiDev/untildone/internal/py"
+)
+
+// Exit codes of Run that no program gave.
+const (
+	TimedOut   = 124
+	RanAway    = 125
+	NotStarted = 126
+)
+
+const mostOutput = 50_000_000 // bytes a command may print
+
+func (s *Space) waitForRoom(seconds int, _ error) {
+	for until := time.Now().Add(time.Duration(seconds) * time.Second); time.Now().Before(until); time.Sleep(500 * time.Millisecond) {
+		s.Beat(15, "tool")
+	}
+}
+
+// Run gives (exit code, output). The whole process group dies with the command. timeout 0: the one of the workspace.
+// explain makes a Python program that fails say more, and note how far it got.
+func (s *Space) Run(command string, timeout float64, explain bool) (int, string) {
+	if timeout == 0 {
+		timeout = s.Timeout
+	}
+	if strings.Contains(command, "\x00") {
+		return NotStarted, "could not start: embedded null byte"
+	}
+	env := append(os.Environ(), "CI=1", "PAGER=cat", "GIT_PAGER=cat", "GIT_TERMINAL_PROMPT=0", "TERM=dumb",
+		"PYTHONDONTWRITEBYTECODE=1", "DEBIAN_FRONTEND=noninteractive")
+	if locale := utf8Locale(runtime.GOOS); locale != "" {
+		env = append(env, "LC_CTYPE="+locale)
+	}
+	if explain {
+		if folder := s.probeFolder(); folder != "" {
+			if old := os.Getenv("PYTHONPATH"); old != "" {
+				folder += ":" + old
+			}
+			env = append(env, "PYTHONPATH="+folder)
+		}
+		env = append(env, "UNTILDONE_REACHED="+s.at(".untildone/reached"))
+	}
+	// The output goes to a file without a name: a pipe would stay open as long as anything in the background holds it.
+	out, err := os.CreateTemp("", "untildone-")
+	if err != nil {
+		return NotStarted, "could not start: " + proc.Error(err)
+	}
+	defer out.Close()
+	os.Remove(out.Name())
+
+	words := append(append([]string{}, s.Prefix...), "bash", "-o", "pipefail", "-c", command)
+	cmd, err := proc.StartSmall(func() *exec.Cmd {
+		cmd := proc.Command(s.Root, words...)
+		cmd.Env, cmd.Stdout, cmd.Stderr = env, out, out
+		return cmd
+	}, 8, s.waitForRoom)
+	if err != nil {
+		name := words[0]
+		if !isDir(s.Root) {
+			name = s.Root
+		}
+		var code syscall.Errno
+		if errors.Is(err, exec.ErrNotFound) {
+			err = &fs.PathError{Path: name, Err: syscall.ENOENT}
+		} else if errors.As(err, &code) {
+			err = &fs.PathError{Path: name, Err: code}
+		}
+		return NotStarted, "could not start: " + proc.Error(err)
+	}
+	code, wrong := s.watch(cmd, out, timeout)
+	text := strings.ReplaceAll(py.Strip(py.Decode(ends(out))), s.Root+"/", "") // long absolute paths cost tokens, and small models copy them (wrongly) into their next command
+	if wrong != "" {
+		text = fmt.Sprintf("%s\n[stopped: %s]", py.Tail(text, 1500), wrong)
+	}
+	if code == TimedOut {
+		text += fmt.Sprintf("\n[stopped after %ss: use commands that end by themselves; no servers, watchers or prompts]", py.G(timeout))
+	}
+	return code, text
+}
+
+// utf8Locale is what commands get when nobody chose a locale (cron, containers): without one, grep -i and wc -m count bytes.
+func utf8Locale(platform string) string {
+	chosen := os.Getenv("LC_CTYPE")
+	if chosen == "" {
+		chosen = os.Getenv("LANG")
+	}
+	if os.Getenv("LC_ALL") != "" || chosen != "" && chosen != "C" && chosen != "POSIX" {
+		return ""
+	}
+	if platform == "darwin" {
+		return "UTF-8"
+	}
+	return "C.UTF-8"
+}
+
+// watch waits for the command and ends it when it takes too long, prints too much or multiplies.
+func (s *Space) watch(cmd *exec.Cmd, out *os.File, timeout float64) (code int, wrong string) {
+	pid, ended, started := cmd.Process.Pid, make(chan struct{}), time.Now()
+	go func() {
+		cmd.Wait()
+		close(ended)
+	}()
+	defer func() { // also ends anything the command left in the background
+		for range 5 { // more than once: new ones may start meanwhile
+			if proc.KillGroup(pid) != nil {
+				break
+			}
+		}
+		<-ended
+		s.OnChild(0)
+	}()
+	s.OnChild(pid)
+	for {
+		s.Beat(15, "tool")
+		pause := 500 * time.Millisecond
+		if time.Since(started) < 2*time.Second {
+			pause = 100 * time.Millisecond
+		}
+		select {
+		case <-ended:
+			return proc.Code(cmd.ProcessState), ""
+		case <-time.After(pause):
+		}
+		if wrong := proc.Runaway(pid); wrong != "" {
+			return RanAway, wrong
+		}
+		if info, err := out.Stat(); time.Since(started).Seconds() > timeout || err == nil && info.Size() > mostOutput {
+			return TimedOut, ""
+		}
+	}
+}
+
+// ends reads the first and the last 20000 bytes. What escaped from the group may still be writing, so never "the rest".
+func ends(out *os.File) []byte {
+	const part = 20_000
+	read := func(from int64, n int) []byte {
+		data := make([]byte, n)
+		got, _ := out.ReadAt(data, from)
+		return data[:got]
+	}
+	info, err := out.Stat()
+	if err != nil || info.Size() <= 2*part {
+		return read(0, 2*part)
+	}
+	return append(append(read(0, part), "\n...\n"...), read(info.Size()-part, part)...)
+}
+
+// probeFolder holds sitecustomize.py, which explains a failed assert of a Python check. It is outside the project; "" when there is no place for it.
+func (s *Space) probeFolder() string {
+	if s.probe != "" {
+		if data, err := os.ReadFile(filepath.Join(s.probe, "sitecustomize.py")); err == nil && string(data) == probeCode {
+			return s.probe
+		}
+	}
+	s.probe = ""
+	if home, err := os.UserCacheDir(); err == nil {
+		folder := filepath.Join(home, "untildone", "probe")
+		if writeProbe(folder) == nil {
+			s.probe = folder
+			return folder
+		}
+	}
+	if folder, err := os.MkdirTemp("", "untildone-probe-"); err == nil && writeProbe(folder) == nil {
+		s.probe = folder
+	}
+	return s.probe
+}
+
+func writeProbe(folder string) error {
+	path := filepath.Join(folder, "sitecustomize.py")
+	if data, err := os.ReadFile(path); err == nil && string(data) == probeCode {
+		return nil
+	}
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		return err
+	}
+	temp, err := os.CreateTemp(folder, "new-")
+	if err != nil {
+		return err
+	}
+	_, err = temp.WriteString(probeCode)
+	if closing := temp.Close(); err == nil {
+		err = closing
+	}
+	if err == nil {
+		err = os.Rename(temp.Name(), path)
+	}
+	if err != nil {
+		os.Remove(temp.Name())
+	}
+	return err
+}

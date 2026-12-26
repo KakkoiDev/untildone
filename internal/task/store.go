@@ -1,0 +1,202 @@
+package task
+
+import (
+	"bytes"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/KakkoiDev/untildone/internal/py"
+)
+
+// Now is time.time().
+func Now() float64 { return float64(time.Now().UnixNano()) / 1e9 }
+
+// WriteJSON writes the whole file or nothing: a kill in the middle of a save cannot lose the state.
+// The file keeps its permissions; private makes it readable for its owner only.
+func WriteJSON(path string, value any) error { return writeJSON(path, value, false) }
+
+func writeJSON(path string, value any, private bool) error {
+	mode := os.FileMode(0o666)
+	if info, err := os.Stat(path); private || err == nil && info.Mode().Perm()&0o077 == 0 {
+		mode = 0o600
+	}
+	temp := WithSuffix(path, ".tmp")
+	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil { // the model may have deleted the folder
+		return err
+	}
+	os.Remove(temp) // left by a kill, perhaps with other permissions
+	out, err := os.OpenFile(temp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+	_, err = out.WriteString(py.DumpsIndent(value, 1))
+	if err == nil {
+		err = out.Sync()
+	}
+	if closing := out.Close(); err == nil {
+		err = closing
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(temp, path)
+}
+
+// ReadJSON gives nil for a file that is not there or not JSON.
+func ReadJSON(path string) any {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	value, err := py.Loads(string(data))
+	if err != nil {
+		return nil
+	}
+	return value
+}
+
+// ReadObject is ReadJSON for a file that holds an object: never nil, empty when there is none.
+func ReadObject(path string) *py.Object {
+	if o, ok := ReadJSON(path).(*py.Object); ok {
+		return o
+	}
+	return py.NewObject()
+}
+
+// WithSuffix is Path(path).with_suffix(suffix).
+func WithSuffix(path, suffix string) string {
+	base := filepath.Base(path)
+	if dot := strings.LastIndex(base, "."); dot > 0 && dot < len(base)-1 {
+		path = path[:len(path)-len(base)+dot]
+	}
+	return path + suffix
+}
+
+// Store is .untildone/ in the workspace: state.json (what is true), journal.jsonl (everything that happened).
+type Store struct {
+	Dir   string // .../.untildone
+	Path  string // .../.untildone/state.json
+	State *State // nil: nothing has run here
+
+	seen    []string
+	checked bool
+}
+
+func there(path string) bool { _, err := os.Stat(path); return err == nil }
+
+func Open(root string) (*Store, error) {
+	s := &Store{Dir: filepath.Join(root, ".untildone")}
+	s.Path = filepath.Join(s.Dir, "state.json")
+	if err := os.MkdirAll(s.Dir, 0o777); err != nil {
+		return nil, err
+	}
+	if ignore := filepath.Join(s.Dir, ".gitignore"); !there(ignore) {
+		if err := os.WriteFile(ignore, []byte("*\n"), 0o666); err != nil {
+			return nil, err
+		}
+	}
+	s.State = ReadState(s.Path)
+	return s, nil
+}
+
+func (s *Store) Create(goal string, steps []Item, protect []string, config Config) error {
+	s.State = &State{Goal: goal, Created: Now(), Status: "running", Protect: protect, Config: config, Seed: int(rand.Int32())}
+	for n, step := range steps {
+		source := ""
+		if step.Check != "" {
+			source = "user"
+		}
+		s.AddStep(n+1, step.Text, step.Check, source)
+	}
+	return s.Save()
+}
+
+func (s *Store) AddStep(number int, text, check, source string) {
+	s.State.Steps = append(s.State.Steps, &Step{ID: number, Text: text, Check: check, CheckFrom: source, Status: "todo"})
+}
+
+func (s *Store) Save() error { return writeJSON(s.Path, s.State, s.State.Config.APIKey != "") }
+
+// Log adds one line to the journal: Log("turn", "tool", tool, "ok", true). The keys keep this order.
+// An error (a full disk) is no reason to stop working.
+func (s *Store) Log(event string, pairs ...any) error {
+	row := py.NewObject(append([]any{"t", py.Round(Now(), 2), "event", event}, pairs...)...)
+	path := filepath.Join(s.Dir, "journal.jsonl")
+	line := py.Dumps(row, true) + "\n"
+	if !s.checked && cut(path) {
+		line = "\n" + line
+	}
+	err := appendTo(path, line)
+	s.checked = err == nil
+	return err
+}
+
+// cut says whether the last line was left unfinished (the disk was full, the power went away): the next one must not be glued to it.
+func cut(path string) bool {
+	file, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	last := []byte{'\n'}
+	if err == nil && info.Size() > 0 {
+		file.ReadAt(last, info.Size()-1)
+	}
+	return last[0] != '\n'
+}
+
+func appendTo(path, line string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil { // the model may have deleted the folder
+		return err
+	}
+	out, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o666)
+	if err != nil {
+		return err
+	}
+	_, err = out.WriteString(line)
+	if closing := out.Close(); err == nil {
+		err = closing
+	}
+	return err
+}
+
+// TranscriptLimit is the size at which the transcript starts again: a run of weeks must not fill the disk.
+var TranscriptLimit int64 = 50_000_000
+
+// Transcript keeps every word to and from the model, for finding out later why it did something. Only messages not yet written.
+// A message may be anything py.Dumps can write as {"role": ..., "content": ...}.
+func Transcript[M any](s *Store, messages []M, pairs ...any) error {
+	path := filepath.Join(s.Dir, "transcript.jsonl")
+	now, known := make([]string, len(messages)), 0
+	for i, m := range messages {
+		now[i] = py.Dumps(m, true)
+	}
+	for known < min(len(s.seen), len(now)) && s.seen[known] == now[known] {
+		known++
+	}
+	s.seen = now
+	if info, err := os.Stat(path); err == nil && info.Size() > TranscriptLimit {
+		if err := os.Rename(path, filepath.Join(s.Dir, "transcript.old.jsonl")); err != nil {
+			return err
+		}
+	}
+	return appendTo(path, py.Dumps(py.NewObject(append([]any{"t", py.Round(Now(), 2), "kept", known, "new", messages[known:]}, pairs...)...), true)+"\n")
+}
+
+// Journal is every event so far, without lines that were cut.
+func (s *Store) Journal() []*py.Object {
+	data, _ := os.ReadFile(filepath.Join(s.Dir, "journal.jsonl"))
+	rows := []*py.Object{}
+	for _, line := range slices.Collect(bytes.Lines(data)) {
+		value, _ := py.Loads(string(line))
+		if row, ok := value.(*py.Object); ok {
+			rows = append(rows, row)
+		}
+	}
+	return rows
+}

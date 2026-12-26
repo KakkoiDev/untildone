@@ -1,0 +1,105 @@
+package cli
+
+import (
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
+	"github.com/KakkoiDev/untildone/internal/workspace"
+)
+
+var trust = map[string]string{"model": " (the model wrote this check)", "file": " (checked only that the file or folder is there, or gone)",
+	"none": " (no check: only the model's word)"}
+
+// report is what `status` and the end of a run show.
+func report(store *task.Store) string {
+	state := store.State
+	count, cuts, cut, servers := map[string]int{}, []string{}, 0, 0
+	for _, row := range store.Journal() {
+		event := row.String("event")
+		count[event]++
+		if why := row.String("cut"); why != "" {
+			cut++
+			if !slices.Contains(cuts, why) {
+				cuts = append(cuts, why)
+			}
+		}
+		if event == "server_start" && py.Truthy(row.Get("again")) {
+			servers++
+		}
+	}
+	slices.Sort(cuts)
+	done, settled, empty := 0, 0, 0
+	for _, s := range state.Steps {
+		switch {
+		case s.Status == "done":
+			done++
+		case s.Status == "settled" && s.Empty:
+			empty++
+		case s.Status == "settled":
+			settled++
+		}
+	}
+	first := fmt.Sprintf("%s: %d/%d steps, %d turns", state.Status, done, len(state.Steps), state.Turns)
+	if state.Model != "" {
+		first += ", model " + state.Model
+	}
+	out := []string{first}
+	for _, s := range state.Steps {
+		mark := " "
+		switch {
+		case s.Status == "done":
+			mark = "x"
+		case s.Status == "settled" && s.Empty:
+			mark = "!"
+		case s.Status == "settled":
+			mark = "~"
+		}
+		out = append(out, fmt.Sprintf("  [%s] %d. %s  attempts %d, turns %d%s", mark, s.ID, py.Head(firstLine(s.Text), 90), s.Attempts, s.Turns, trust[s.CheckFrom]))
+		if s.Status != "done" && s.LastCheck != "" {
+			out = append(out, "        last check: "+py.Head(oneLine(s.LastCheck), 160))
+		}
+	}
+	if empty > 0 {
+		out = append(out, "  [!] = given up: the model produced nothing for it")
+	}
+	if settled > 0 {
+		out = append(out, fmt.Sprintf("  [~] = worked on and finished, but the check does not pass (%d): the model's best version was kept", settled))
+	}
+	if state.Why != "" && state.Status != "done" {
+		out = append(out, "  WARNING, needs a look: "+state.Why)
+	}
+	space := workspace.New(filepath.Dir(store.Dir), nil, 120)
+	if changed := space.ChangedSince(filepath.Join(store.Dir, "original")); len(changed) > 0 {
+		more := ""
+		if len(changed) > 12 {
+			changed, more = changed[:12], " ..."
+		}
+		out = append(out, fmt.Sprintf("  existing files changed: %s%s (as they were: .untildone/original/files)", strings.Join(changed, ", "), more))
+	}
+	var saves []string
+	for _, row := range []struct {
+		what string
+		n    int
+	}{
+		{"fresh conversations", count["attempt_over"]}, {"repeats refused", count["repeat_refused"]}, {"replies that were no action", count["no_action"]},
+		{"replies cut (" + strings.Join(cuts, ", ") + ")", cut}, {"compactions", count["compact"]},
+		{"server errors waited out", count["server_error"] + count["no_first_token"]}, {"worker restarts", count["worker_restart"]},
+		{"server restarts", servers}, {"check files restored", count["protected_restored"]}, {"finished steps reopened", count["regressed"]},
+		{"finished work restored", count["finished_work_restored"]}, {"other versions of a file tried", count["version"]},
+	} {
+		if row.n > 0 {
+			saves = append(saves, fmt.Sprintf("%d %s", row.n, row.what))
+		}
+	}
+	if len(saves) > 0 {
+		out = append(out, "  the harness stepped in: "+strings.Join(saves, "; "))
+	}
+	return strings.Join(out, "\n")
+}
+
+// oneLine is " ".join(text.split()).
+func oneLine(text string) string { return strings.Join(py.Split(text), " ") }

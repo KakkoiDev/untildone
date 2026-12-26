@@ -1,0 +1,7 @@
+usage: untildone _work [-h] dir
+
+positional arguments:
+  dir
+
+options:
+  -h, --help  show this help message and exit

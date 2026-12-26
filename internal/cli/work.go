@@ -1,0 +1,62 @@
+package cli
+
+import (
+	"path/filepath"
+	"time"
+
+	"github.com/KakkoiDev/untildone/internal/llm"
+	"github.com/KakkoiDev/untildone/internal/proc"
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/supervisor"
+	"github.com/KakkoiDev/untildone/internal/task"
+	"github.com/KakkoiDev/untildone/internal/worker"
+	"github.com/KakkoiDev/untildone/internal/workspace"
+)
+
+// work is the worker process, `untildone _work DIR SUPERVISOR`, that the supervisor starts. It returns when the task has come to an end.
+func work(folder string, supervisorPid int) int {
+	keepWriting()
+	store, err := task.Open(folder)
+	if err != nil || store.State == nil {
+		return problem("no task in %s", folder)
+	}
+	cfg := store.State.Config
+	heart := proc.NewHeart(filepath.Join(store.Dir, "heartbeat.json")).For(supervisorPid)
+	client := llm.New(cfg.URL, cfg.Model, cfg.APIKey, cfg.Think)
+	client.FirstTokenS, client.IdleS, client.TurnS, client.Beat = cfg.FirstTokenS, cfg.IdleS, cfg.TurnS, heart.Beat
+	heart.Beat(cfg.FirstTokenS+60, "start")
+	for !client.Healthy() {
+		heart.Beat(30, "wait")
+		time.Sleep(time.Second)
+		if task.Now() > cfg.Deadline {
+			store.State.Status, store.State.Ended = "incomplete", task.Now()
+			store.Save()
+			store.Log("end", "status", "incomplete", "why", "out of time while no model server answered")
+			return supervisor.WorkerIncomplete
+		}
+	}
+	if client.Model == "" {
+		client.Model = client.FirstModel()
+	}
+	if cfg.Ctx == 0 {
+		heart.Beat(cfg.FirstTokenS+60, "start")
+		cfg.Ctx, _ = window(client)
+	}
+	cfg.ReplyTokens = min(2048, cfg.Ctx/4)
+	store.State.Config, store.State.Model = cfg, client.Model
+	store.Log("worker_start", "model", client.Model, "url", cfg.URL, "ctx", cfg.Ctx, "think", cfg.Think, "version", Version)
+	store.Save()
+	prefix, err := py.ShlexSplit(cfg.ShellPrefix)
+	if err != nil {
+		return problem("--shell-prefix: %v", err)
+	}
+	space := workspace.New(folder, prefix, cfg.CommandS)
+	space.Beat, space.OnChild = heart.Beat, heart.OnChild
+	switch worker.New(store, space, client, &store.State.Config).Run() {
+	case "done":
+		return supervisor.Done
+	case "finished":
+		return supervisor.Finished
+	}
+	return supervisor.WorkerIncomplete
+}

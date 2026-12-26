@@ -1,0 +1,486 @@
+package worker
+
+import (
+	"fmt"
+	"io"
+	"io/fs"
+	"log"
+	"math/rand/v2"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/KakkoiDev/untildone/internal/llm"
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
+	"github.com/KakkoiDev/untildone/internal/workspace"
+)
+
+// The same task, the same seed and the same model for the Python worker and for this one: they have to ask the same questions in the
+// same order, write the same journal and leave the same files and the same state.
+//
+// The two seconds of a machine under load are not the same, so nothing here depends on time.
+
+// TestMain: this program is also the worker process, so that it can be killed like one.
+func TestMain(m *testing.M) {
+	if root := os.Getenv("UNTILDONE_TEST_WORKER"); root != "" {
+		store, err := task.Open(root)
+		must(err)
+		cfg := &store.State.Config
+		client := llm.New(cfg.URL, cfg.Model, cfg.APIKey, cfg.Think)
+		client.FirstTokenS, client.IdleS, client.TurnS = cfg.FirstTokenS, cfg.IdleS, cfg.TurnS
+		w := New(store, workspace.New(root, nil, cfg.CommandS), client, cfg)
+		w.second = time.Millisecond
+		fmt.Println(w.Run())
+		return
+	}
+	log.SetOutput(io.Discard)
+	os.Exit(m.Run())
+}
+
+type scene struct {
+	goal    string
+	steps   []task.Item
+	files   map[string]string
+	protect []string
+	cfg     task.Config
+	window  int
+	script  func(int, *asked) answer
+	kills   []int // the worker dies when it sends these requests
+	skip    bool  // the supervisor asks for a step to be left
+}
+
+const (
+	testCalc  = "from calc import add, sub\nassert add(1, 2) == 3\nprint('1 passed')\nassert sub(5, 3) == 2\nprint('1 passed')\n"
+	testGreet = "from greet import greet\nassert greet('Ana') == 'Hello, Ana'\nassert greet('Bo') == 'Hello, Bo'\n"
+)
+
+func bigFile() string {
+	var out strings.Builder
+	for n := range 250 {
+		fmt.Fprintf(&out, "line %d of a long file\n", n+1)
+	}
+	return out.String()
+}
+
+// projects are the tasks; each is a way in which work is described.
+var projects = []scene{
+	{goal: "make out.txt say ok", steps: []task.Item{{Text: "make out.txt say ok", Check: "grep -q ok out.txt"}}},
+	{goal: "A calculator", files: map[string]string{"test_calc.py": testCalc}, steps: []task.Item{{Text: "Write calc.py with the functions add and sub", Check: "python3 test_calc.py"},
+		{Text: "Write main.py that prints add(20, 22)", Check: "python3 main.py | grep -q 42"}}},
+	{goal: "Tidy up", files: map[string]string{"old.txt": "old\n", "a.txt": "a\n"}, steps: []task.Item{{Text: "Delete old.txt", Check: "test ! -e old.txt"}, {Text: "Move a.txt into keep", Check: "test -s keep/a.txt && test ! -e a.txt"}}},
+	{goal: "A page about tea", steps: []task.Item{{Text: "Write index.html with the title Tea and a footer", Check: "grep -q '<title>Tea' index.html && grep -q footer index.html"},
+		{Text: "Write style.css and link it in index.html", Check: "grep -q color style.css && grep -q style.css index.html"}}},
+	{goal: "Words", files: map[string]string{"story.txt": "once upon a time there\n"}, steps: []task.Item{{Text: "Write words.py that counts the words in story.txt"}, {Text: "Write README.md, e.g. about words.py"}}},
+	{goal: "Write a script words.py that counts the words of story.txt and save the result in out.txt", files: map[string]string{"story.txt": "once upon a time there\n", "TASK.md": "x\n"}, protect: []string{"TASK.md"}},
+	{goal: "Both", files: map[string]string{"x.txt": "zero\n"}, steps: []task.Item{{Text: "x.txt says one", Check: "grep -q one x.txt && ! grep -q two x.txt"}, {Text: "x.txt says two", Check: "grep -q two x.txt && ! grep -q one x.txt"}}},
+	{goal: "Settings\n\nThe port is 8080.", steps: []task.Item{{Text: "Write config.json with the port", Check: "python3 -c \"import json; assert json.load(open('config.json'))['port'] == 8080\""}}},
+	{goal: "Repair the long file", files: map[string]string{"big.txt": bigFile()}, steps: []task.Item{{Text: "Change line 100 of big.txt to: line 100 fixed", Check: "grep -q 'line 100 fixed' big.txt"}}},
+	{goal: "Folders", files: map[string]string{"story.txt": "once\n"}, steps: []task.Item{{Text: "Make a new folder called results and copy story.txt there"}, {Text: "Create an empty file done.log"}, {Text: "Delete story.txt"}, {Text: "Think about it"}}},
+	{goal: "Greet", files: map[string]string{"test_greet.py": testGreet, "greet.py": "def greet(name):\n    return 'Hi ' + name\n"}, steps: []task.Item{{Text: "Repair greet.py so that the test passes", Check: "python3 test_greet.py"}}},
+}
+
+// randomScene is a project with settings, a model and accidents that depend on the number only.
+func randomScene(seed uint64) scene {
+	r := rand.New(rand.NewPCG(seed, 5))
+	s := projects[int(seed)%len(projects)]
+	s.cfg = settings()
+	s.cfg.Effort = 4 + r.IntN(14)
+	s.cfg.AttemptTurns, s.cfg.StallTurns = 3+r.IntN(6), 2+r.IntN(3)
+	s.cfg.Versions, s.cfg.CleanTurns, s.cfg.RoundTurns = r.IntN(5), 5+r.IntN(12), 4+r.IntN(27)
+	s.cfg.Constrain = r.IntN(4) > 0
+	s.cfg.Ctx = []int{1500, 3000, 4096, 8192}[r.IntN(4)]
+	if r.IntN(5) == 0 {
+		s.cfg.Think = 400
+	}
+	if r.IntN(5) == 0 {
+		s.cfg.MaxAttempts = 1 + r.IntN(4)
+	}
+	s.window = s.cfg.Ctx
+	if r.IntN(6) == 0 {
+		s.window = s.cfg.Ctx / 3 // smaller than it said
+	}
+	if r.IntN(4) == 0 {
+		for n := 3 + r.IntN(6); n < 400; n += 1 + r.IntN(14) {
+			s.kills = append(s.kills, n)
+		}
+	}
+	s.script = chance(seed)
+	return s
+}
+
+func settings() task.Config {
+	return task.Config{Model: "bad", Deadline: 1e12, Effort: 30, Ctx: 8192, AttemptTurns: 8, StallTurns: 4, CommandS: 120, CheckTimeout: 300, FirstTokenS: 60, IdleS: 60, TurnS: 300,
+		Constrain: true, Temperature: 0.2, RoundTurns: 30, Versions: 3, CleanTurns: 16}
+}
+
+// record is everything that a run leaves behind.
+type record struct {
+	status                     string
+	requests, journal, history []string
+	saved                      []string // state.json at each request: what a worker that is killed there would leave
+	files, state               string
+}
+
+var pythonHere = sync.OnceValue(func() bool {
+	return exec.Command("python3", "-c", "").Run() == nil && isFile("../../untildone/worker.py")
+})
+
+func play(t *testing.T, s scene, seed int, python bool) record {
+	t.Helper()
+	root := filepath.Join(t.TempDir(), "ws") // the name of the folder is not the same everywhere, but it is as long
+	for name, text := range s.files {
+		must(os.MkdirAll(filepath.Dir(filepath.Join(root, name)), 0o777))
+		must(os.WriteFile(filepath.Join(root, name), []byte(text), 0o666))
+	}
+	model := serve(s.window, s.script)
+	defer model.Close()
+	store, err := task.Open(root)
+	must(err)
+	s.cfg.URL, s.cfg.ReplyTokens = model.URL+"/v1", min(2048, s.cfg.Ctx/4)
+	must(store.Create(s.goal, s.steps, s.protect, s.cfg))
+	store.State.Seed = seed
+	must(store.Save())
+	if s.skip {
+		must(os.WriteFile(filepath.Join(store.Dir, "skip"), nil, 0o666))
+	}
+
+	var worker *exec.Cmd
+	var saved []string
+	model.Lock()
+	defer model.Unlock() // held here except while a worker runs
+	model.before = func(n int) bool {
+		saved = append(saved, plainState(root))
+		if !slices.Contains(s.kills, n) {
+			return true
+		}
+		worker.Process.Kill()
+		return false
+	}
+	var out strings.Builder
+	for {
+		if python {
+			worker = exec.Command("python3", "testdata/reference.py", root)
+		} else {
+			worker = exec.Command(os.Args[0])
+			worker.Env = append(os.Environ(), "UNTILDONE_TEST_WORKER="+root)
+		}
+		out.Reset()
+		worker.Stdout, worker.Stderr = &out, &out
+		must(worker.Start())
+		late := time.AfterFunc(8*time.Minute, func() { worker.Process.Kill() })
+		model.Unlock()
+		err := worker.Wait()
+		model.Lock()
+		if !late.Stop() {
+			t.Fatalf("no end after %d requests:\n%s", len(model.requests), out.String())
+		}
+		if err == nil {
+			break
+		}
+		if worker.ProcessState.ExitCode() != -1 { // not killed
+			t.Fatalf("python=%v: %v\n%s", python, err, out.String())
+		}
+	}
+	return record{status: py.Strip(out.String()), requests: plainRequests(model.requests, root), journal: rows(root, "journal.jsonl"), history: rows(root, "transcript.jsonl"), files: tree(root), state: plainState(root), saved: saved}
+}
+
+var (
+	deleted  = regexp.MustCompile(`deleted-\d+`)
+	anyDraws = map[string]bool{"t": true, "s": true, "first_s": true, "ms": true, "error": true, "cost": true, "created": true, "ended": true, "config": true}
+)
+
+func plainRequests(requests []string, root string) []string {
+	out := make([]string, len(requests))
+	for n, body := range requests {
+		value, err := py.Loads(body)
+		must(err)
+		out[n] = strings.ReplaceAll(py.DumpsIndent(value, 1), root, "ROOT")
+	}
+	return out
+}
+
+// without drops what depends on the clock, and what one version writes down although it is nothing.
+func without(value any, nothing bool) any {
+	switch v := value.(type) {
+	case *py.Object:
+		out := py.NewObject()
+		keys := v.Keys()
+		if nothing {
+			slices.Sort(keys)
+		}
+		for _, key := range keys {
+			inside := without(v.Get(key), nothing)
+			if !anyDraws[key] && (!nothing || py.Truthy(inside)) {
+				out.Set(key, inside)
+			}
+		}
+		return out
+	case []any:
+		out := make([]any, len(v))
+		for n, one := range v {
+			out[n] = without(one, nothing)
+		}
+		return out
+	case float64:
+		if v == float64(int64(v)) {
+			return int64(v)
+		}
+	}
+	return value
+}
+
+func rows(root, name string) []string {
+	raw, _ := os.ReadFile(filepath.Join(root, ".untildone", name))
+	var out []string
+	for line := range strings.Lines(string(raw)) {
+		value, err := py.Loads(line)
+		must(err)
+		out = append(out, strings.ReplaceAll(py.Dumps(without(value, false), false), root, "ROOT"))
+	}
+	return out
+}
+
+func plainState(root string) string {
+	return py.DumpsIndent(without(task.ReadJSON(filepath.Join(root, ".untildone", "state.json")), true), 1)
+}
+
+func tree(root string) string {
+	var out strings.Builder
+	must(filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		rel, _ := filepath.Rel(root, path)
+		if entry.IsDir() && (entry.Name() == "__pycache__" || rel == ".untildone/protected") { // only here: the originals of the tests
+			return filepath.SkipDir
+		}
+		if dir, name := filepath.Split(rel); dir == ".untildone/" && !entry.IsDir() && name != "list.json" {
+			return nil // state, journal and such, compared elsewhere
+		}
+		fmt.Fprintf(&out, "== %s\n", deleted.ReplaceAllString(rel, "deleted-#"))
+		if !entry.IsDir() && entry.Type().IsRegular() && entry.Name() != "list.json" {
+			raw, _ := os.ReadFile(path)
+			fmt.Fprintf(&out, "%s\n", raw)
+		}
+		return err
+	}))
+	return out.String()
+}
+
+// sameAsPython plays a scene twice. Up to three times when there is a difference: see piped, whose chance also decides what is cut out
+// of the middle of a long text.
+func sameAsPython(t *testing.T, s scene, seed int) {
+	t.Helper()
+	var different string
+	for range 3 {
+		python := play(t, s, seed, true)
+		if different = compare(python, play(t, s, seed, false)); different == "" {
+			t.Logf("%s after %d requests, %d events", python.status, len(python.requests), len(python.journal))
+			return
+		}
+		t.Log("different; once more")
+	}
+	t.Error(different)
+}
+
+var (
+	pipe     = regexp.MustCompile(`(\+ grep -q \d+)(\\*n|\n| \| )(\+ python3 \w+\.py)`)
+	pipeSaid = regexp.MustCompile(`(said: )\+ (grep -q \d+|python3 \w+\.py) \|`)
+)
+
+// piped puts the two sides of a pipe into one order. In the trace of bash that is chance.
+func piped(texts []string) []string {
+	out := make([]string, len(texts))
+	for n, text := range texts {
+		out[n] = pipeSaid.ReplaceAllString(pipe.ReplaceAllString(text, "$3$2$1"), "$1+ PIPE |")
+	}
+	return out
+}
+
+// compare says what is different, "" if nothing is.
+func compare(python, here record) string {
+	var out strings.Builder
+	list := func(what string, want, got []string) {
+		want, got = piped(want), piped(got)
+		for n := range max(len(want), len(got)) {
+			a, b := "(nothing)", "(nothing)"
+			if n < len(want) {
+				a = want[n]
+			}
+			if n < len(got) {
+				b = got[n]
+			}
+			if a != b {
+				fmt.Fprintf(&out, "%s %d of %d/%d differs\n%s\n", what, n, len(want), len(got), firstDifference(a, b))
+				return
+			}
+		}
+	}
+	list("journal line", python.journal, here.journal)
+	list("request", python.requests, here.requests)
+	list("state at request", python.saved, here.saved)
+	list("transcript line", python.history, here.history)
+	list("file", strings.Split(python.files, "\n"), strings.Split(here.files, "\n"))
+	list("state line", strings.Split(python.state, "\n"), strings.Split(here.state, "\n"))
+	if python.status != here.status {
+		fmt.Fprintf(&out, "status %q, Python says %q\n", here.status, python.status)
+	}
+	return out.String()
+}
+
+func firstDifference(a, b string) string {
+	at := 0
+	for at < min(len(a), len(b)) && a[at] == b[at] {
+		at++
+	}
+	cut := func(s string) string { return strconv.Quote(s[max(0, at-200):min(len(s), at+300)]) }
+	return "Python: ..." + cut(a) + "\n    Go: ..." + cut(b)
+}
+
+// TestLikeThePythonWorker: UNTILDONE_SEEDS=100-300 plays other scenes than the usual ones.
+func TestLikeThePythonWorker(t *testing.T) {
+	if !pythonHere() {
+		t.Skip("no Python version to compare with")
+	}
+	from, to := 0, 22
+	if testing.Short() {
+		to = 4
+	}
+	fmt.Sscanf(os.Getenv("UNTILDONE_SEEDS"), "%d-%d", &from, &to)
+	for seed := from; seed < to; seed++ {
+		t.Run(strconv.Itoa(seed), func(t *testing.T) {
+			t.Parallel()
+			sameAsPython(t, randomScene(uint64(seed)), seed)
+		})
+	}
+}
+
+// TestAccidentsLikeThePythonWorker: what chance does not bring about often enough.
+func TestAccidentsLikeThePythonWorker(t *testing.T) {
+	if !pythonHere() {
+		t.Skip("no Python version to compare with")
+	}
+	good := chance(1)
+	// first gives these to every request of the first n, then answers as usual
+	first := func(n int, a answer) func(int, *asked) answer {
+		return func(i int, q *asked) answer {
+			if i < n {
+				return a
+			}
+			return good(i, q)
+		}
+	}
+	file := func(text, how string) func(int, *asked) answer { // names out.txt, then gives this content
+		return func(n int, q *asked) answer {
+			if strings.HasPrefix(q.system, "You write one file") {
+				if n < 12 {
+					return answer{text: text, how: how}
+				}
+				return answer{text: "ok\n```"}
+			}
+			return answer{text: `{"thought":"","tool":"write_file","path":"out.txt"}`}
+		}
+	}
+	long := "first line of the file\nsecond line\n" + strings.Repeat("no more than this\nand that\nand 3 of\n", 12)
+	short := func(s *scene) { s.cfg.FirstTokenS, s.cfg.IdleS, s.cfg.TurnS = 1, 1.5, 30 }
+	for name, change := range map[string]func(*scene){
+		"the server is down for a while": func(s *scene) { s.script = first(5, answer{how: "http"}) },
+		"a request always fails":         func(s *scene) { s.script = first(9, answer{how: "drop"}) },
+		"not a word":                     func(s *scene) { short(s); s.script = first(2, answer{how: "hang"}) },
+		"silence in the middle":          func(s *scene) { short(s); s.script = first(3, answer{text: `{"thought":"`, how: "stall"}) },
+		"only silence in the middle": func(s *scene) {
+			short(s)
+			s.script = first(400, answer{text: `{"thought":"`, how: "stall"})
+			s.cfg.Effort = 2
+		},
+		"broken off, and it goes on":         func(s *scene) { s.script = file(long, "off") },
+		"broken off, and nothing new comes":  func(s *scene) { s.script = file(strings.Repeat("no", 300), "off") },
+		"cut at the limit":                   func(s *scene) { s.script = file(long, "cut") },
+		"killed while the server breaks off": func(s *scene) { s.script = file(long, "off"); s.kills = []int{1, 3, 4, 6, 7} },
+		"killed at each request": func(s *scene) {
+			s.script = file("no\n", "")
+			s.kills = []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}
+		},
+		"killed for ever":                 func(s *scene) { s.kills = everything; s.cfg.Effort = 3 },
+		"killed for ever while planning":  func(s *scene) { s.kills = everything; s.cfg.Effort = 2; s.steps = nil },
+		"the time is over":                func(s *scene) { s.cfg.Deadline = 1 },
+		"the time is over, but it passes": func(s *scene) { s.cfg.Deadline = 1; s.files = map[string]string{"out.txt": "ok\n"} },
+		"a step is left":                  func(s *scene) { s.skip = true; s.steps = append(s.steps, projects[1].steps...); s.cfg.Effort = 5 },
+		"it passes already":               func(s *scene) { s.files = map[string]string{"out.txt": "ok\n"} },
+		"never moves on":                  func(s *scene) { s.cfg.Effort = 0; s.cfg.MaxAttempts = 12; s.script = file("no\n", "") },
+		"a check that is slow":            func(s *scene) { s.steps[0].Check = "sleep 1; grep -q ok out.txt"; s.cfg.Effort = 3 },
+		"a check that never ends":         func(s *scene) { s.steps[0].Check = "sleep 60"; s.cfg.CheckTimeout, s.cfg.Effort = 1, 1 },
+		"a check with a lot to say":       func(s *scene) { s.steps[0].Check = "seq 1 20000; cat out.txt; grep -q ok out.txt"; s.cfg.Effort = 5 },
+		"files that are no text": func(s *scene) {
+			s.files = map[string]string{"a.txt": "\xff\xfe\x00x", "b.txt": "a\r\nb\rc\n", "ü ö.txt": "ü"}
+			s.cfg.Effort = 6
+		},
+		"a test that is protected": func(s *scene) {
+			*s = projects[1]
+			s.cfg = settings()
+			s.window, s.cfg.Effort = 9000, 9
+			s.script = chance(4)
+		},
+		"a very small window": func(s *scene) { s.cfg.Ctx, s.window, s.cfg.Effort = 700, 230, 6 },
+		"a goal longer than the window": func(s *scene) {
+			s.goal = strings.Repeat("Say ok in the file, übrigens. ", 600)
+			s.cfg.Ctx, s.window = 2048, 2048
+			s.cfg.Effort = 8
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := projects[0]
+			s.steps = slices.Clone(s.steps)
+			s.cfg, s.window, s.script = settings(), 8192, good
+			change(&s)
+			sameAsPython(t, s, 7)
+		})
+	}
+}
+
+var everything = func() []int {
+	out := make([]int, 2000)
+	for n := range out {
+		out[n] = n
+	}
+	return out
+}()
+
+// TestTheTestThatWasChangedBeforeACrash: worker.py takes the changed file for the original (the worker was killed between the
+// change and the next check) and ends with "done". Here the first worker of a run keeps the originals.
+func TestTheTestThatWasChangedBeforeACrash(t *testing.T) {
+	s := projects[10]
+	s.cfg, s.window = settings(), 8192
+	s.cfg.Effort = 3
+	s.script = func(n int, q *asked) answer {
+		if strings.HasPrefix(q.system, "You write one file") {
+			return answer{text: "print('fine')\n```"}
+		}
+		return answer{text: `{"thought":"","tool":"run","command":"echo > test_greet.py; kill -9 $PPID"}`}
+	}
+	got := play(t, s, 1, false)
+	if got.status != "finished" || !strings.Contains(got.files, testGreet) {
+		t.Errorf("%s\n%s", got.status, got.files)
+	}
+}
+
+func TestAPanicCostsOneAttempt(t *testing.T) {
+	root := t.TempDir()
+	store, err := task.Open(root)
+	must(err)
+	must(store.Create("x", []task.Item{{Text: "x", Check: "false"}}, nil, settings()))
+	w := New(store, nil, llm.New("http://127.0.0.1:1", "", "", 0), &store.State.Config)
+	if got := w.tryAttempt(store.State.Steps[0]); got != "an internal error" || store.State.Steps[0].Attempts != 1 {
+		t.Errorf("%q, %d attempts", got, store.State.Steps[0].Attempts)
+	}
+	raw, err := os.ReadFile(filepath.Join(root, ".untildone", "journal.jsonl"))
+	if err != nil || !strings.Contains(string(raw), "nil pointer") || !strings.Contains(string(raw), "harness_error") {
+		t.Errorf("%v %s", err, raw)
+	}
+}

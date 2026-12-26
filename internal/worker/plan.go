@@ -1,0 +1,312 @@
+package worker
+
+import (
+	"fmt"
+	"iter"
+	"slices"
+	"strings"
+
+	"github.com/KakkoiDev/untildone/internal/actions"
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
+)
+
+// Planning: only when the assignment has no steps or no checks.
+
+var (
+	emptyWord = py.Compile(`\bempty\b`, py.I)
+	newFolder = py.Compile("\\bnew (?:folder|directory) (?:called |named )?[`'\"]?([\\w-][\\w/-]*)|\\b(?:folder|directory) (?:called|named) [`'\"]?([\\w-][\\w/-]*)", py.I)
+	fillsIt   = py.Compile(`\b(cop(y|ies)|mov(e|es)|put|save|collect)\b`, py.I)
+	theTask   = py.Compile(`(?<![\w/.-])TASK\.md\b`)
+	manyLines = py.Compile(`\|\||;|\n`)
+)
+
+func text(least, most int) *py.Object {
+	return py.NewObject("type", "string", "minLength", least, "maxLength", most)
+}
+
+func oneOf(names ...string) *py.Object { return py.NewObject("type", "string", "enum", names) }
+
+func someWords() *py.Object {
+	return py.NewObject("type", "array", "items", text(2, 40), "minItems", 1, "maxItems", 2)
+}
+
+// structured gives the objects that the model answers with, one per try, until the caller is satisfied.
+func (w *Worker) structured(prompt string, schema *py.Object, tries int) iter.Seq[*py.Object] {
+	return func(yield func(*py.Object) bool) {
+		for n := range tries {
+			reply, err := w.ask(request{messages: dialog("You plan work precisely. Reply with JSON only.", prompt, ""), schema: schema,
+				temperature: min(1, 0.2+float64(0.2*float64(n))), seed: int64(n + 1)})
+			if err != nil {
+				prompt = clipHead(prompt, py.Len(prompt)/2)
+				continue
+			}
+			if value := actions.FirstObject(reply.Text); value.Len() > 0 && !yield(value) {
+				return
+			}
+		}
+	}
+}
+
+// part is a step of a plan: one file, what to do, the check that the harness wrote.
+type part struct{ key, do, check string }
+
+// Plan makes 1-6 steps of a goal without steps, one per file. If the model cannot plan, or is not asked, the goal itself is the one step.
+//
+// The model only says which file, what to do and which words must be in it. The commands are written here: asked for shell
+// commands, a 1.7B model checked `index.html` for a page it had called `tea.html`.
+func (w *Worker) Plan(ask bool) {
+	item := object(py.NewObject("asked", text(3, 80), "file", text(3, 80), "do", text(20, 300), "contains", someWords()))
+	shape := object(py.NewObject("steps", py.NewObject("type", "array", "items", item, "minItems", 1, "maxItems", 6)))
+	about := fmt.Sprintf("TASK\n%s\n\nFILES NOW\n%s\n\n", clipHead(w.state.Goal, 6000), w.space.Listing(40))
+	const rest = "`do` says exactly what to put in it, and `contains` is one or two short words that will surely be in the finished file " +
+		"and are not in it now. A file that the task only reads gets no step. No steps for planning."
+	// Neither question finds everything: the first forgets the script whose result is asked for, the second a page's stylesheet. The
+	// plan with more files is the more complete one.
+	var steps []part
+	for _, prompt := range []string{
+		about + "Which files must be written or changed to do this task? Give one step for each file, in the order to make " +
+			"them, as few as possible. `asked` is the thing in the words of the task, `file` is its name, " + rest,
+		about + "Go through the task from its first word to its last. For every thing it asks to make or change (a script, a " +
+			"page, a result, a document, a test), give one step: `asked` is that thing in the words of the task, `file` is the " +
+			"file it goes in. A script and the result it saves are two things. " + rest,
+	} {
+		var found []part
+		if ask {
+			for value := range w.structured(prompt, shape, 2) {
+				if found = planned(value.Get("steps")); len(found) > 0 {
+					break
+				}
+			}
+		}
+		if len(steps) == 0 || w.newFiles(found) > w.newFiles(steps) {
+			steps = found
+		}
+	}
+	for _, step := range slices.Clone(steps) {
+		if isFile(under(w.space.Root, step.key)) && len(steps) > 1 && w.onlyRead(step.key) { // an input is not a thing to write
+			w.log("input_file", "path", step.key)
+			steps = slices.DeleteFunc(steps, func(s part) bool { return s == step })
+		}
+	}
+	names := []string{}
+	for _, step := range steps {
+		names = append(names, step.do)
+	}
+	fallback := len(steps) == 0
+	if fallback {
+		steps = []part{{do: w.state.Goal}}
+	}
+	for n, step := range steps {
+		check, source := step.check, "model"
+		if check == "" || Judge(w.space, check, 30) != "" {
+			check, source = "", ""
+		}
+		w.store.AddStep(n+1, step.do, check, source)
+	}
+	w.log("plan", "steps", names, "fallback", fallback)
+	w.save()
+}
+
+func (w *Worker) newFiles(steps []part) int {
+	count := 0
+	for _, step := range steps {
+		if !isFile(under(w.space.Root, step.key)) {
+			count++
+		}
+	}
+	return count
+}
+
+// planned reads the steps of a plan; the same file twice is one step. A server without schemas may give anything: plain sentences
+// count, what is no list does not.
+func planned(rows any) []part {
+	var steps []part
+	list, _ := rows.([]any)
+	for _, one := range list {
+		row, _ := one.(*py.Object)
+		if sentence, is := one.(string); is {
+			row = py.NewObject("do", sentence)
+		}
+		do := words(row.Get("do"))
+		if do == "" {
+			continue
+		}
+		name := strings.TrimLeft(words(row.Get("file")), "/")
+		if !strings.Contains(do, name) {
+			do = fmt.Sprintf("Write %s: %s", name, do)
+		}
+		key := name
+		if name == "" {
+			key = do
+		}
+		new := part{key, do, contains(name, row.Get("contains"))}
+		at := slices.IndexFunc(steps, func(s part) bool { return s.key == key })
+		switch {
+		case at < 0:
+			steps = append(steps, new)
+		case name == "":
+			steps[at] = new
+		case !strings.Contains(steps[at].do, do):
+			steps[at].do += "\nAlso: " + do
+		}
+	}
+	return steps
+}
+
+// words is a value that should be text; "" for null, 0, [].
+func words(value any) string {
+	if !py.Truthy(value) {
+		return ""
+	}
+	return py.Strip(py.Str(value))
+}
+
+// onlyRead: is this existing file just an input? Asked in two ways; one "change" is enough to keep its step.
+func (w *Worker) onlyRead(name string) bool {
+	shape := object(py.NewObject("answer", oneOf("change", "read")))
+	about := fmt.Sprintf("TASK\n%s\n\nThe file %s exists already. ", clipHead(w.state.Goal, 3000), name)
+	for _, question := range []string{
+		fmt.Sprintf("Does the task ask to change what is in %s, or only to read it and write the result somewhere else? Answer change or read.", name),
+		fmt.Sprintf("When the task is done, must %s be different from now (change), or exactly the same as now (read)?", name),
+	} {
+		answer := ""
+		for value := range w.structured(about+question, shape, 1) {
+			answer = value.String("answer")
+		}
+		if answer != "read" {
+			return false
+		}
+	}
+	return true
+}
+
+// MakeCheck gives a step a check. One that the model proposes counts only if it runs and fails now: one that already passes proves
+// nothing.
+func (w *Worker) MakeCheck(step *task.Step) {
+	// What the step asks for by name is required by the harness, whatever the model proposes: a 1.7B model asked to write the.py that
+	// counts words in story.txt proposed `test ! -e story.txt`, and then deleted the story.
+	made, needs := w.makes(step)
+	if needs != "" && (len(step.RejectedChecks) > 0 || made == "") { // its own words failed for a whole round, or there are no words to look for
+		w.settleCheck(step, needs, "file")
+		return
+	}
+	file := text(3, 80)
+	if made != "" {
+		file = oneOf(made)
+	} else if have := w.named(step); len(have) > 0 {
+		file = oneOf(have...)
+	}
+	easy := object(py.NewObject("file", file, "contains", someWords()))
+	hard := object(py.NewObject("file", text(3, 80), "check", text(3, 300)))
+	about := fmt.Sprintf("TASK\n%s\n\nSTEP\n%s\n\nFILES NOW\n%s\n\n", clipHead(w.state.Goal, 3000), step.Text, w.space.Listing(40))
+	step.Asked++ // saved first, for the same reason as in Run
+	w.save()
+	if step.Asked <= 3 {
+		if w.propose(step, made, needs, about+"Which file does this step write or change, and which one or two short words will surely be in it when the step is "+
+			"done, and are not in it now?", easy, 2) ||
+			w.propose(step, made, needs, about+"Write one shell command that exits 0 only when this step is done, and fails now. Name the main file the step "+
+				"produces or changes. The command must only look at or run the result, never create it. Examples: "+
+				"`grep -q 'def add' calc.py`, `python3 hello.py | grep -qi hello`, `test ! -e old.txt`.", hard, 4) {
+			return
+		}
+	}
+	if needs != "" {
+		w.settleCheck(step, needs, "file")
+	} else {
+		w.settleCheck(step, "", "none")
+	}
+}
+
+// propose asks for a check and settles it if one is usable.
+func (w *Worker) propose(step *task.Step, made, needs, prompt string, shape *py.Object, tries int) bool {
+	for _, check := range lastOf(step.RejectedChecks, 4) {
+		prompt += "\nNot this one: " + check
+	}
+	for value := range w.structured(prompt, shape, tries) {
+		check := strings.Trim(words(value.Get("check")), "`")
+		if check == "" {
+			check = contains(words(value.Get("file")), value.Get("contains"))
+		}
+		reason := w.useless(step, check)
+		w.log("check_proposed", "step", step.ID, "check", check, "rejected", reason)
+		if reason != "" {
+			step.RejectedChecks = append(step.RejectedChecks, check)
+			continue
+		}
+		if needs != "" && !strings.Contains(check, made) {
+			if manyLines.Search(check) != nil {
+				check = "( " + check + " )"
+			}
+			check = needs + " && " + check
+		}
+		w.settleCheck(step, check, "model")
+		return true
+	}
+	return false
+}
+
+// useless says why a proposed check is not taken.
+func (w *Worker) useless(step *task.Step, check string) string {
+	if check == "" {
+		return "it says nothing"
+	}
+	for _, name := range wantsGone(check, w.space.Root) {
+		if !mayGo(step.Text, name) {
+			return fmt.Sprintf("it wants %s gone, and the step does not ask for that", name)
+		}
+	}
+	if theTask.Search(check) != nil && !strings.Contains(step.Text, "TASK.md") {
+		return "it looks at the assignment, not at the work"
+	}
+	return Judge(w.space, check, 30)
+}
+
+func (w *Worker) settleCheck(step *task.Step, check, source string) {
+	step.Check, step.CheckFrom = check, source
+	if check != "" {
+		step.Asked = 0
+	}
+	w.save()
+}
+
+// makes gives the first thing the step names that is not there yet, and the command that proves it is. A folder, or files to delete:
+// no file name.
+func (w *Worker) makes(step *task.Step) (string, string) {
+	created := step.Creates
+	if created == nil {
+		created = w.missing(w.spoken(step.Text))
+	}
+	created = keepIf(created, func(name string) bool { return !mayGo(step.Text, name) })
+	empty := emptyWord.Search(step.Text) != nil
+	made, needs := "", []string{}
+	if len(created) > 0 {
+		made = created[0]
+		if empty {
+			needs = append(needs, "test -e "+py.Quote(made))
+		} else {
+			needs = append(needs, "test -s "+py.Quote(made))
+		}
+	}
+	for _, name := range toDelete(step.Text) {
+		if !slices.Contains(created, name) {
+			needs = append(needs, "test ! -e "+py.Quote(name))
+		}
+	}
+	if len(needs) > 0 {
+		return made, strings.Join(needs, " && ")
+	}
+	found := newFolder.Search(step.Text)
+	if found == nil {
+		return "", ""
+	}
+	folder := strings.TrimRight(found.Group(1)+found.Group(2), "/")
+	if folder == "" || noName[py.Lower(folder)] || step.Folder != folder && w.exists(folder) {
+		return "", ""
+	}
+	step.Folder = folder // still the thing to make once it exists
+	if fillsIt.Search(step.Text) != nil && !empty {
+		return "", fmt.Sprintf(`test -n "$(ls %s/)"`, py.Quote(folder))
+	}
+	return "", "test -d " + py.Quote(folder)
+}

@@ -1,0 +1,281 @@
+package worker
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime/debug"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
+)
+
+// Run works until every check passes together, or the time is up. It returns the final status: done, finished or incomplete.
+func (w *Worker) Run() string {
+	state := w.state
+	var checks []string
+	for _, s := range state.Steps {
+		if s.CheckFrom == "user" {
+			checks = append(checks, s.Check)
+		}
+	}
+	must(w.space.ProtectFrom(filepath.Join(w.store.Dir, "protected"), checks, state.Protect))
+	if original := filepath.Join(w.store.Dir, "original"); !exists(filepath.Join(original, "list.json")) {
+		must(w.space.Save(original)) // stays: whatever the model does to a file of yours can be undone
+	}
+	if len(state.Steps) == 0 {
+		state.Plans++ // counted before the work: a worker that is killed halfway must not start over for ever
+		w.save()
+		w.Plan(state.Plans <= 3)
+	}
+	if skip := filepath.Join(w.store.Dir, "skip"); exists(skip) { // the supervisor: the worker crashed on this step every time
+		must(os.Remove(skip))
+		open := w.open()
+		if len(open) == 0 { // all that was left is the last look at the checks
+			state.Why = "the worker crashed on the last round of checks again and again, so that round was left out"
+			return w.close("finished")
+		}
+		step := open[max(0, slices.IndexFunc(open, func(s *task.Step) bool { return s.Status == "active" }))]
+		w.settle(step, "the worker crashed on it again and again")
+	}
+	for {
+		open := w.open()
+		if len(open) == 0 {
+			if status := w.lastLook(); status != "" {
+				return w.close(status)
+			}
+			continue
+		}
+		over := task.Now() > w.cfg.Deadline
+		if over && w.finishPassing(open) {
+			continue
+		}
+		if over || w.cfg.MaxAttempts > 0 && !slices.ContainsFunc(open, func(s *task.Step) bool { return s.Attempts < w.cfg.MaxAttempts }) {
+			return w.close("incomplete")
+		}
+		// In order, but a step that has used up its round waits while the others get theirs.
+		w.workOn(slices.MinFunc(open, func(a, b *task.Step) int {
+			if rounds := a.Turns/w.cfg.RoundTurns - b.Turns/w.cfg.RoundTurns; rounds != 0 {
+				return rounds
+			}
+			return a.ID - b.ID
+		}))
+	}
+}
+
+// open lists the steps that still need work.
+func (w *Worker) open() []*task.Step {
+	return slices.DeleteFunc(slices.Clone(w.state.Steps), ended)
+}
+
+// finishPassing: the clock ran out between the work and its check.
+func (w *Worker) finishPassing(open []*task.Step) bool {
+	passing := slices.DeleteFunc(slices.Clone(open), func(s *task.Step) bool { return s.Check == "" || !w.check(s) })
+	for _, step := range passing {
+		w.finish(step, "check")
+	}
+	return len(passing) > 0
+}
+
+// lastLook runs every check again. It returns the final status, "" when a step has to be done again.
+func (w *Worker) lastLook() string {
+	state := w.state
+	var broken []*task.Step
+	for _, s := range state.Steps {
+		passes := s.Check == "" || w.check(s)
+		switch {
+		case s.Status == "settled": // it had its chance; later work may have repaired it
+			if passes && s.Check != "" {
+				s.Status = "done"
+			}
+		case !passes && w.cfg.Effort > 0 && s.Regressed >= 3:
+			w.settle(s, "other steps keep breaking it")
+		case !passes:
+			broken = append(broken, s)
+		}
+	}
+	if len(broken) == 0 {
+		state.Why = ""
+		if slices.ContainsFunc(state.Steps, func(s *task.Step) bool { return s.Status == "settled" }) {
+			return "finished"
+		}
+		return "done"
+	}
+	var ids []string
+	most := 0
+	for _, step := range broken { // a later step undid an earlier one
+		step.Status = "todo"
+		step.Regressed++
+		most = max(most, step.Regressed)
+		ids = append(ids, strconv.Itoa(step.ID))
+		w.log("regressed", "step", step.ID)
+	}
+	if most >= 5 && state.Why == "" {
+		// Finished five times and broken again by the others each time. Perhaps no amount of work satisfies both. That is for a person
+		// to decide, so it is reported in the status, and the work goes on.
+		state.Why = "checks contradict each other: finishing the other steps keeps breaking step " + strings.Join(ids, ", ")
+		w.log("contradiction", "why", state.Why)
+	}
+	w.save()
+	return ""
+}
+
+// workOn gives a step one attempt, or ends it.
+func (w *Worker) workOn(step *task.Step) {
+	if step.Check == "" && step.CheckFrom != "none" {
+		w.MakeCheck(step)
+	}
+	if step.Check != "" && w.check(step) {
+		how := "check"
+		if step.Turns == 0 {
+			how = "already passing"
+		}
+		w.finish(step, how)
+		return
+	}
+	if w.spent(step) { // also here: a worker that is killed again and again never reaches the end of an attempt
+		w.settle(step, fmt.Sprintf("%d turns, %d attempts", step.Turns, step.Attempts))
+		return
+	}
+	w.prepare(step)
+	outcome := w.tryAttempt(step)
+	if outcome == "done" {
+		how := "model's word"
+		if step.Check != "" {
+			how = "check"
+		}
+		w.finish(step, how)
+		return
+	}
+	w.learnFrom(step, outcome)
+	w.repair(step)
+	w.log("attempt_over", "step", step.ID, "n", step.Attempts, "why", outcome)
+	if w.spent(step) && (step.Check == "" || !w.check(step)) {
+		w.settle(step, fmt.Sprintf("%d turns, %s other versions", step.Turns, py.G(step.Draws)))
+		return
+	}
+	third := w.cfg.Effort / 3
+	if w.cfg.Effort == 0 {
+		third = 10
+	}
+	if step.CheckFrom == "model" && tries(step)-step.CheckTurn >= float64(third) {
+		step.CheckTurn = tries(step)
+		step.RejectedChecks = append(step.RejectedChecks, step.Check) // its own check may be the impossible part
+		step.Check, step.CheckFrom, step.LastCheck = "", "", ""
+	}
+	w.save()
+}
+
+// prepare puts down what the attempt starts from.
+func (w *Worker) prepare(step *task.Step) {
+	if step.Status == "active" && step.Turns > step.Since {
+		// The last attempt was cut off after it had done something, which was not enough: go another way, or the same thing happens again.
+		step.Fails++
+		w.log("interrupted_attempt", "step", step.ID, "n", step.Attempts)
+	}
+	if step.Turns-step.Cleaned >= w.cfg.CleanTurns {
+		step.Cleaned = step.Turns
+		w.startClean(step)
+		if step.Check != "" {
+			w.check(step)
+		}
+	}
+	if len(step.Best) == 0 {
+		if step.Best = step.Score; len(step.Best) == 0 {
+			step.Best = []int{0, 0, 0}
+		}
+		must(os.RemoveAll(w.snapshot(step, "-best")))
+	}
+	if step.Saved != step.ID {
+		must(w.space.Save(w.snapshot(step, "")))
+		step.Saved = step.ID
+	}
+	if step.Began == "" {
+		step.Began = w.space.Fingerprint()
+	}
+	if step.Creates == nil {
+		step.Creates = w.missing(w.named(step))
+	}
+}
+
+// tryAttempt: a mistake in the harness costs one attempt, never the task.
+func (w *Worker) tryAttempt(step *task.Step) (outcome string) {
+	defer func() {
+		if wrong := recover(); wrong != nil {
+			w.log("harness_error", "step", step.ID, "error", py.Head(fmt.Sprintf("%v\n%s", wrong, debug.Stack()), 1500))
+			outcome = "an internal error"
+		}
+	}()
+	return w.attempt(step)
+}
+
+// learnFrom writes down for the next attempts what this one did not reach.
+func (w *Worker) learnFrom(step *task.Step, outcome string) {
+	var last []string
+	for _, line := range lastOf(py.Splitlines(step.LastCheck), 3) {
+		if py.Strip(line) != "" {
+			last = append(last, line)
+		}
+	}
+	what := fmt.Sprintf("attempt %d ended because %s; ", step.Attempts, outcome)
+	if step.LastEdit != "" {
+		what = "this change was not enough: " + step.LastEdit + "; "
+	}
+	step.LastEdit = ""
+	step.Tried = lastOf(append(step.Tried, what+"the check then said: "+py.Head(strings.Join(last, " | "), 220)), 6)
+	step.Fails++
+	step.Status = "todo"
+}
+
+// repair brings back finished work that the attempt broke, and the best version of this step.
+func (w *Worker) repair(step *task.Step) {
+	if len(w.brokenBy(step)) > 0 { // what was finished comes back; new files of this step stay
+		files := w.backTo(w.snapshot(step, ""), w.setAside(step, "-broke"), false)
+		w.log("finished_work_restored", "step", step.ID, "files", firstOf(files, 20))
+	}
+	best := w.snapshot(step, "-best")
+	if step.Check == "" || !exists(best) {
+		return
+	}
+	w.check(step)
+	if farther(step.Best, step.Score) { // the next attempt starts from the best there was, not from the last
+		files := w.backTo(best, w.setAside(step, "-worse"), true)
+		w.log("back_to_best", "step", step.ID, "files", firstOf(files, 20), "score", step.Best, "was", step.Score)
+		w.check(step)
+	}
+}
+
+// tries counts turns and drawn versions; attempts too, for a worker that never gets to the end of a turn.
+func tries(step *task.Step) float64 {
+	return max(float64(step.Turns)+step.Draws, float64(step.Attempts))
+}
+
+// spent: with an answer a step ends after `effort` tries. Without any it gets three times as long, and then ends too: nothing goes on
+// for ever.
+func (w *Worker) spent(step *task.Step) bool {
+	limit := w.cfg.Effort
+	if limit > 0 && !w.produced(step) {
+		limit *= 3
+	}
+	return limit > 0 && tries(step) >= float64(limit)
+}
+
+// produced: is there an answer at all? The files the step names exist, and something is different from when it began.
+func (w *Worker) produced(step *task.Step) bool {
+	names := w.named(step)
+	if step.Folder != "" {
+		names = append(names, step.Folder)
+	}
+	return len(w.missing(names)) == 0 && w.space.Fingerprint() != step.Began
+}
+
+func (w *Worker) close(status string) string {
+	w.state.Status = status
+	w.state.Ended = task.Now()
+	w.log("end", "status", status)
+	w.save()
+	return status
+}

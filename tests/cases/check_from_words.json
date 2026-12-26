@@ -1,0 +1,15 @@
+{"about": "The check that is made from a file and the words that will be in it. \"\" when there is nothing to look for.",
+ "cases": [
+  {"in": {"file": "out.txt", "contains": ["ok"]}, "out": "grep -qiF -- ok out.txt"},
+  {"in": {"file": "a.py", "contains": ["def add"]}, "out": "grep -qiF -- 'def add' a.py && python3 -m py_compile a.py"},
+  {"in": {"file": "a b.txt", "contains": ["it's"]}, "out": "grep -qiF -- 'it'\"'\"'s' 'a b.txt'"},
+  {"in": {"file": "out.txt", "contains": ["ok", "ok", "two"]}, "out": "grep -qiF -- ok out.txt && grep -qiF -- two out.txt"},
+  {"in": {"file": "out.txt", "contains": ["  'quoted'; "]}, "out": "grep -qiF -- quoted out.txt"},
+  {"in": {"file": "out.txt", "contains": ["x"]}, "out": ""},
+  {"in": {"file": "out.txt", "contains": ["a\nb"]}, "out": ""},
+  {"in": {"file": "out.txt", "contains": [7, "ok"]}, "out": "grep -qiF -- ok out.txt"},
+  {"in": {"file": "out.txt", "contains": []}, "out": ""},
+  {"in": {"file": "out.txt", "contains": null}, "out": ""},
+  {"in": {"file": "", "contains": ["ok"]}, "out": ""},
+  {"in": {"file": "-rf", "contains": ["ok"]}, "out": ""}
+]}

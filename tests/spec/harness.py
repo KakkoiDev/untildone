@@ -1,0 +1,185 @@
+"""What the tests of the contract share. Nothing here imports untildone: only the command, a fake model server and files."""
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+CLONE = HERE.parent.parent
+sys.path.insert(0, str(HERE))
+from fake_model import FakeModel  # noqa: E402
+
+BIN = shlex.split(os.environ.get("UNTILDONE_BIN", "")) or [sys.executable, "-m", "untildone"]
+if len(BIN) and os.sep in BIN[0]:
+    BIN[0] = os.path.abspath(BIN[0])
+SLOW = bool(os.environ.get("UNTILDONE_SPEC_SLOW"))
+
+WRITE = {"thought": "", "tool": "write_file", "path": "out.txt", "content": "ok\n"}
+LOOK = {"thought": "", "tool": "read_file", "path": "a.txt"}
+
+
+def shell(command):
+    return {"thought": "", "tool": "run", "command": command}
+
+
+def alive(pid):
+    """A dead process that nobody has collected yet (Z) does not count."""
+    shown = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+    return bool(shown) and not shown.startswith("Z")
+
+
+def proves(*promises):
+    """The numbers of the promises in SPEC.md that this test proves."""
+    def mark(test):
+        test.proves = promises
+        return test
+    return mark
+
+
+def slow(test):
+    """Takes minutes, because the waiting times are part of the promise. Only with UNTILDONE_SPEC_SLOW=1."""
+    return unittest.skipUnless(SLOW, "slow: set UNTILDONE_SPEC_SLOW=1")(test)
+
+
+def head(body):
+    """The message that says what to do."""
+    return body["messages"][1]["content"]
+
+
+def kind(body):
+    """What a request asks for, told by its schema: action, plan, words, command, answer, line, after; or text (a file, a line, a sentence)."""
+    schema = body.get("response_format", {}).get("json_schema", {}).get("schema")
+    if not schema:
+        return "text"
+    if "anyOf" in schema:
+        return "action"
+    return {"steps": "plan", "contains": "words", "check": "command"}.get(schema["required"][-1], schema["required"][-1])
+
+
+def step_of(body):
+    found = re.search(r"YOUR STEP NOW \((\d+)\)", head(body))
+    return int(found.group(1)) if found else 0
+
+
+def offered(body):
+    """{tool: its properties} of a request."""
+    return {o["properties"]["tool"]["const"]: o["properties"] for o in body["response_format"]["json_schema"]["schema"]["anyOf"]}
+
+
+class Case(unittest.TestCase):
+    """A project folder `ws` with one file a.txt, a home of its own, and the command."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True) if sys.version_info >= (3, 10) else tempfile.TemporaryDirectory()
+        self.base = Path(self.temp.name).resolve()
+        self.root, self.home = self.base / "ws", self.base / "home"
+        self.root.mkdir()
+        self.home.mkdir()
+        self.put("a.txt", "a\n")
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("UNTILDONE_")}
+        self.env.update(HOME=str(self.home), UNTILDONE_QUEUE=str(self.base / "line/queue.json"))
+        if not os.environ.get("UNTILDONE_BIN"):
+            self.env["PYTHONPATH"] = str(CLONE)
+        self.models, self.started, self.out = [], [], ""
+
+    def tearDown(self):
+        for proc in self.started:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(15)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+            if proc.stdout:
+                proc.stdout.close()
+        for model in self.models:
+            model.close()
+        self.temp.cleanup()
+
+    # ---- files ---------------------------------------------------------------------------------------------------
+    def put(self, name, text):
+        (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / name).write_text(text, "utf-8")
+
+    def text(self, name):
+        return (self.root / name).read_text("utf-8")
+
+    def there(self, *names):
+        return [(self.root / name).exists() for name in names]
+
+    def steps(self, text, goal="A goal"):
+        """TASK.md from `text`, one line per step: `what | check`."""
+        rows = [line.partition(" | ") for line in text.strip().splitlines()]
+        self.put("TASK.md", f"# {goal}\n\n## Steps\n" + "".join(f"- [ ] {what.strip()}\n" + (f"  check: `{check.strip()}`\n" if check else "") for what, _, check in rows))
+
+    def journal(self, event=None, folder=None):
+        path = (folder or self.root) / ".untildone/journal.jsonl"
+        rows = []
+        for line in path.read_text("utf-8").splitlines() if path.exists() else []:
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                pass
+        return [r for r in rows if event in (None, r["event"])]
+
+    def state(self, folder=None):
+        return json.loads(((folder or self.root) / ".untildone/state.json").read_text("utf-8"))
+
+    def worker_pid(self):
+        try:
+            return json.loads((self.root / ".untildone/heartbeat.json").read_text()).get("pid")
+        except (OSError, ValueError):
+            return None
+
+    # ---- running -------------------------------------------------------------------------------------------------
+    def model(self, script, **options):
+        self.models.append(FakeModel(script, **options))
+        return self.models[-1]
+
+    def start(self, *args, cwd=None, **options):
+        options = {"stdout": subprocess.PIPE, "stderr": subprocess.STDOUT, "stdin": subprocess.DEVNULL, "env": self.env, **options}
+        self.started.append(subprocess.Popen([*BIN, *map(str, args)], cwd=cwd or self.root, **options))
+        return self.started[-1]
+
+    def cli(self, *args, limit=90, **options):
+        """(exit code, everything it printed). Runs in the project folder."""
+        proc = self.start(*args, **options)
+        out = proc.communicate(timeout=limit)[0]
+        self.out = (out or b"").decode("utf-8", "replace")
+        return proc.returncode, self.out
+
+    def options(self, *extra):
+        """Short waiting times, and an end if something goes wrong. Later options win."""
+        return ["--url", self.models[-1].url, "--hours", "0.03", "--first-token-seconds", "3", "--idle-seconds", "3", "--turn-seconds", "8", *extra]
+
+    def run_task(self, script, *extra, task="make out.txt say ok", check="grep -q ok out.txt", limit=150, server=None):
+        """`untildone run` to its end. task=None continues; task="TASK.md" uses the file that `steps` wrote. Returns the exit code."""
+        self.model(script, **(server or {}))
+        what = ([task] if task else []) + (["--check", check] if check and task and task != "TASK.md" else [])
+        code, _ = self.cli("run", *what, *self.options(*extra), limit=limit)
+        return code
+
+    @property
+    def requests(self):
+        return self.models[-1].requests
+
+    def wait_for(self, what, seconds=20, why="it did not happen"):
+        until = time.monotonic() + seconds
+        while time.monotonic() < until:
+            if what():
+                return
+            time.sleep(0.05)
+        self.fail(f"{why} within {seconds} s")
+
+    def again(self):
+        """The folder as it was at the start."""
+        shutil.rmtree(self.root / ".untildone", ignore_errors=True)
+        (self.root / "out.txt").unlink(missing_ok=True)

@@ -1,0 +1,95 @@
+"""Loaded by Python itself while a check runs (PYTHONPATH). A failed `assert a == b` then also says what a really was.
+
+Plain Python shows only the line that failed. A tiny model cannot work out the value in its head; with it, it can compare.
+"""
+import sys
+
+
+def _difference(actual, wanted):
+    """What separates two strings, in words. A 0.8B model shown 'Hello, Ana!' and 'Hello, Ana' kept adding spaces."""
+    import difflib
+    case = "all letters must be CAPITALS" if wanted.isupper() else "all letters must be lower case" if wanted.islower() else "upper and lower case differ"
+    if actual.lower() == wanted.lower():
+        return "only this: " + case
+    if actual.split() == wanted.split():
+        return "only spaces or line breaks differ"
+    out = []
+    if wanted.isupper() and not actual.isupper() or wanted.islower() and not actual.islower():
+        out.append(case)                       # said once, instead of letter by letter
+        actual = actual.upper() if wanted.isupper() else actual.lower()
+    parts = []                                 # a letter or two in common is chance: 'Hi' -> 'Hello, ', not "'i' after 'H' must be 'ello, '"
+    for kind, a, b, c, d in difflib.SequenceMatcher(None, actual, wanted, autojunk=False).get_opcodes():
+        if kind == "equal" and b - a > 2 or not parts or parts[-1][0] == "equal":
+            parts.append(["equal" if kind == "equal" and b - a > 2 else "", a, b, c, d])
+        else:
+            parts[-1][2], parts[-1][4] = b, d
+    for kind, a, b, c, d in parts:
+        if not kind:                           # what is the same at either end of the part is not said
+            kind = "delete" if c == d else "insert" if a == b else "replace"
+            if actual[a:b].startswith(wanted[c:d]):
+                kind, a = "delete", a + d - c
+            elif wanted[c:d].startswith(actual[a:b]):
+                kind, a, c = "insert", b, c + b - a
+            kind = "equal" if a == b and c == d else kind
+        at = "at the start" if a == 0 else "at the end" if b == len(actual) else f"after {actual[max(0, a - 12):a]!r}"
+        if kind == "delete":
+            out.append(f"{actual[a:b]!r} {at} is too much")
+        elif kind == "insert":
+            out.append(f"{wanted[c:d]!r} is missing {at}")
+        elif kind == "replace":
+            out.append(f"{actual[a:b]!r} {at} must be {wanted[c:d]!r}")
+    return "; ".join(out) if len(out) <= 3 else ""
+
+
+def _arguments():
+    try:
+        return sys.orig_argv
+    except AttributeError:                     # Python 3.9
+        import ctypes
+        count, values = ctypes.c_int(), ctypes.POINTER(ctypes.c_wchar_p)()
+        ctypes.pythonapi.Py_GetArgcArgv(ctypes.byref(count), ctypes.byref(values))
+        return values[:count.value]
+
+
+def _explain(kind, error, trace):
+    sys.__excepthook__(kind, error, trace)
+    try:
+        import os
+        if trace and os.environ.get("UNTILDONE_REACHED"):          # how far the script got, for the harness only
+            with open(os.environ["UNTILDONE_REACHED"], "a") as out:
+                out.write(f"{trace.tb_frame.f_code.co_filename}\t{trace.tb_lineno}\n")
+        if not issubclass(kind, AssertionError):
+            return
+        import ast
+        import linecache
+        while trace.tb_next:
+            trace = trace.tb_next
+        frame, line = trace.tb_frame, trace.tb_lineno
+        source = "".join(linecache.getlines(frame.f_code.co_filename))
+        if frame.f_code.co_filename == "<string>" and "-c" in _arguments():
+            source = _arguments()[_arguments().index("-c") + 1]
+        nodes = [n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Assert) and n.lineno <= line <= n.end_lineno]
+        tests = nodes[-1].test.values if isinstance(nodes[-1].test, ast.BoolOp) else [nodes[-1].test]
+        for test in tests:
+            if not isinstance(test, ast.Compare):
+                continue
+            value = lambda node: eval(compile(ast.Expression(node), "<check>", "eval"), frame.f_globals, frame.f_locals)
+            if value(test):
+                continue
+            found = []
+            for node in [test.left, *test.comparators]:
+                if not isinstance(node, ast.Constant):
+                    found.append(value(node))
+                    print(f"ACTUAL VALUE: {ast.unparse(node)} is {found[-1]!r}"[:400], file=sys.stderr)
+            wanted = [n for n in test.comparators if isinstance(n, ast.Constant)]
+            if wanted:
+                print(f"EXPECTED VALUE: {wanted[0].value!r}"[:400], file=sys.stderr)
+                if isinstance(test.ops[0], ast.Eq) and len(found) == 1 and isinstance(found[0], str) and isinstance(wanted[0].value, str):
+                    words = _difference(found[0][:2000], wanted[0].value[:2000])
+                    print(f"DIFFERENCE: {words}"[:400], file=sys.stderr) if words else None
+            break
+    except Exception:
+        pass          # only ever an extra; the normal traceback is already printed
+
+
+sys.excepthook = _explain

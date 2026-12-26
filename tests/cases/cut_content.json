@@ -1,0 +1,11 @@
+{"about": "The same rule for a reply that was cut off: a block that was closed is whole; else everything up to the last complete line.",
+ "cases": [
+  {"name": "cut inside the block", "in": {"text": "Sure:\n```\n1\n2\nhal", "cut": true}, "out": {"content": "1\n2\n", "partial": true}},
+  {"name": "cut after the block", "in": {"text": "```\n1\n```\nThis fi", "cut": true}, "out": {"content": "1\n", "partial": false}},
+  {"name": "without a block", "in": {"text": "1\n2\nhal", "cut": true}, "out": {"content": "1\n2\n", "partial": true}},
+  {"name": "cut at the end of a line: line 2 was complete, and is lost", "odd": true, "in": {"text": "```\n1\n2\n", "cut": true}, "out": {"content": "1\n", "partial": true}},
+  {"name": "cut inside a block of the file itself", "in": {"text": "```markdown\n# A\n```bash\nls\n```\nen", "cut": true}, "out": {"content": "# A\n```bash\nls\n```\n", "partial": true}},
+  {"name": "after the opening", "in": {"text": "1\n2\nhal", "cut": true, "started": "```python\n"}, "out": {"content": "1\n2\n", "partial": true}},
+  {"name": "nothing complete", "in": {"text": "```\nhal", "cut": true}, "out": {"content": "", "partial": true}},
+  {"name": "a closed block with a block inside", "in": {"text": "```markdown\n```bash\nls\n```\n```\nThat", "cut": true}, "out": {"content": "```bash\nls\n```\n", "partial": false}}
+]}

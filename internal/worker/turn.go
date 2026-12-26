@@ -1,0 +1,216 @@
+package worker
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/KakkoiDev/untildone/internal/actions"
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
+)
+
+// The second half of a turn: do what the model asked for, look at the check, say what came of it.
+
+// verdict of the check: nil when it did not run.
+type verdict = *bool
+
+func passes(v verdict) bool { return v != nil && *v }
+func fails(v verdict) bool  { return v != nil && !*v }
+
+// act returns why the attempt is over, "" when it goes on.
+func (a *attempt) act(c *call) string {
+	step := a.step
+	c.brief = describe(c.Action)
+	key := a.run(c)
+	before := a.now
+	a.now = a.space.Fingerprint()
+	c.changed = a.now != before
+	if done, there := a.results[key]; there && c.changed && actions.Writes(c.Tool) {
+		a.results[key] = result{a.now, done.text}
+	}
+	if a.looks++; c.changed || c.Tool == "done" || c.Tool == "note" {
+		a.looks = 0
+	}
+	var passed verdict
+	if step.Check != "" && (c.changed || c.again || c.Tool == "done" || c.Tool == "run" && c.ok) {
+		good := a.tryCheck(c)
+		passed = &good
+		a.now = a.space.Fingerprint()
+		c.changed = c.changed || a.now != before
+	}
+	if a.same = ""; c.Tool == "write_file" && !c.changed {
+		a.same = c.Get("path")
+	}
+	var broken []*task.Step
+	if c.changed {
+		broken = a.brokenBy(step)
+	}
+	if len(broken) > 0 && passes(passed) {
+		// Done, but at the cost of something finished: not done. If that keeps happening the checks may contradict each other; then
+		// let it through, so that Run sees it and can say so.
+		step.Clashes++
+		enough := step.Clashes > 4
+		passed = &enough
+	}
+	better := fails(passed) && len(broken) == 0 && c.changed && farther(step.Score, step.Best)
+	worse := fails(passed) && c.changed && farther(step.Best, step.Score)
+	if better {
+		step.Best, step.Cleaned = step.Score, step.Turns
+		must(a.space.Save(a.snapshot(step, "-best")))
+		a.log("farther", "step", step.ID, "score", step.Score)
+	}
+	a.log("turn", with(c.row, "tool", c.Tool, "call", c.brief, "ok", c.ok, "changed", c.changed, "check", passed, "partial", c.Partial)...)
+	if passes(passed) || c.Tool == "done" && step.Check == "" {
+		return "done"
+	}
+	a.noteProgress(c, passed)
+	how := "failed"
+	if c.ok {
+		how = "ok"
+	}
+	a.talk.add(append(c.said, a.message(c, passed, broken, better, worse)),
+		fmt.Sprintf("turn %d: %s -> %s: %s", a.turn, c.brief, how, py.Head(flat(c.result), 90)))
+	a.save()
+	a.kept.TurnOver()
+	if a.strikes >= 4 {
+		return "it kept repeating the same actions"
+	}
+	if a.idle >= a.cfg.StallTurns {
+		return fmt.Sprintf("%d turns without any new result", a.idle)
+	}
+	return ""
+}
+
+// run executes the call, unless it would only repeat an earlier one. It returns the key of the call.
+func (a *attempt) run(c *call) string {
+	parts := []any{c.Tool, c.Get("content"), c.Get("from_line")}
+	args, _ := actions.Args(c.Tool)
+	for _, name := range args {
+		parts = append(parts, c.Get(name))
+	}
+	key := digest(parts...)
+	earlier, there := a.results[key]
+	repeated := there && earlier.files == a.now
+	switch {
+	case c.Tool == "done":
+		c.ok, c.result = true, "The check decides."
+	case c.Tool == "note":
+		c.ok, c.result = true, "Already noted. Now act."
+		if fact := py.Head(flat(c.Get("text")), 200); fact != "" && !slices.Contains(a.state.Notes, fact) {
+			a.state.Notes = lastOf(append(a.state.Notes, fact), 30)
+			c.result = "Noted. Now act."
+		}
+	case repeated && c.Tool == "write_file" && c.wroteAFile() && a.step.Check != "" && a.recheckCost < 10:
+		c.again, c.ok, c.result = true, true, "you wrote exactly the same content again, and it does not pass"
+	case repeated:
+		// Same call, same files: it would give the same answer. Refuse, show the answer, take the tool away.
+		a.strikes++
+		c.result = "REFUSED: you already did exactly this and nothing changed since. Its result was:\n" + clip(earlier.text, 700) + "\nDo something different now."
+		if c.Tool != "run" || a.strikes >= 2 {
+			a.denied[c.Tool] = true
+		}
+		a.log("repeat_refused", "step", a.step.ID, "call", c.brief, "strikes", a.strikes)
+	default:
+		c.ok, c.result = a.space.Act(c.Action)
+		a.results[key] = result{a.now, c.result}
+		if c.ok && actions.Writes(c.Tool) && !a.offLimits {
+			a.wrote(c)
+		}
+	}
+	return key
+}
+
+// wrote remembers what was changed last, and where.
+func (a *attempt) wrote(c *call) {
+	path, err := a.space.Resolve(c.Get("path"))
+	must(err)
+	rel := a.space.Rel(path)
+	if parts := strings.Split(c.result, "(+):\n"); len(parts) > 1 {
+		a.step.LastEdit = "in " + rel + ": " + clip(strings.ReplaceAll(parts[1], "\n", " / "), 260)
+	}
+	others := keepIf(a.step.Touched, func(name string) bool { return name != rel })
+	a.step.Touched = lastOf(append(others, rel), 6)
+}
+
+// tryCheck runs the check, and gives a written file that fails it other chances: without what was copied, then in other versions.
+func (a *attempt) tryCheck(c *call) bool {
+	step := a.step
+	passed := a.check(step)
+	if passed || c.Tool != "write_file" || a.recheckCost >= 10 {
+		return passed
+	}
+	path, err := a.space.Resolve(c.Get("path"))
+	must(err)
+	if short := a.shorter(c.Get("content")); short != "" {
+		score := step.Score
+		write(path, short)
+		passed = a.check(step)
+		keep := passed || farther(step.Score, score)
+		a.log("copied_part_left_out", "step", step.ID, "path", c.Get("path"), "check", passed, "kept", keep)
+		if keep {
+			c.Set("content", short)
+			c.result = fmt.Sprintf("wrote %s (%d lines); lines you had copied from other files were left out", c.Get("path"), len(py.Splitlines(short)))
+			if c.wroteAFile() {
+				c.said[2] = block(short)
+			}
+		} else {
+			write(path, c.Get("content"))
+			passed = a.check(step)
+		}
+	}
+	failsTheOldWay := !passed && a.seenChecks[digest(steady(step.LastCheck))]
+	if failsTheOldWay && c.wroteAFile() && a.recheckCost < 10 && (c.again || step.Attempts > 1 || a.turn > 1) {
+		var text string
+		text, passed = a.otherVersions(step, a.talk.system, c.start, c.Action, a.seenChecks)
+		if text != c.Get("content") {
+			c.said[2] = block(text)
+			c.result = fmt.Sprintf("wrote %s (%d lines)", a.space.Rel(path), len(py.Splitlines(text)))
+		}
+	}
+	return passed
+}
+
+// noteProgress: progress is a state of the files or an output of the check that was never seen before.
+func (a *attempt) noteProgress(c *call, passed verdict) {
+	a.progress = !a.seenStates[a.now]
+	a.seenStates[a.now] = true
+	if fails(passed) {
+		check := digest(steady(a.step.LastCheck))
+		a.progress = a.progress || !a.seenChecks[check]
+		a.seenChecks[check] = true
+	}
+	if a.idle++; a.progress {
+		a.idle = 0
+	}
+	a.acted = a.acted || c.changed || c.Tool == "run"
+}
+
+// message is what the model hears about its call.
+func (a *attempt) message(c *call, passed verdict, broken []*task.Step, better, worse bool) string {
+	budget := a.talk.budget()
+	out := "RESULT: " + clip(c.result, share(budget, 0.2))
+	if fails(passed) {
+		out += fmt.Sprintf("\n\nCHECK STILL FAILS (%s):\n%s", a.step.Check, clip(a.step.LastCheck, share(budget, 0.1)))
+		if better {
+			out += "\n\nThis got farther than before: keep it, and fix what is left."
+		} else if worse {
+			out += "\n\nThis is WORSE than an earlier version: the check now stops sooner."
+		}
+	}
+	if len(broken) > 0 {
+		var ids []int
+		var rows []string
+		for _, b := range broken {
+			ids = append(ids, b.ID)
+			rows = append(rows, fmt.Sprintf("step %d (%s), check: %s", b.ID, clip(b.Text, 80), clip(b.Check, 160)))
+		}
+		a.log("broke", "step", a.step.ID, "broken", ids)
+		out += "\n\nWARNING: this BROKE finished work. Repair it: " + strings.Join(rows, "; ")
+	}
+	if a.looks >= 4 {
+		a.denied["read_file"] = true
+		out += "\n\nYou have looked enough. Change something now: write or edit a file, or run a command that does the work."
+	}
+	return out
+}

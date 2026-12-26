@@ -1,0 +1,233 @@
+package worker
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/KakkoiDev/untildone/internal/actions"
+	"github.com/KakkoiDev/untildone/internal/llm"
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
+)
+
+// otherVersions: the file just written fails its check. Draw other versions of the same file and let the check choose.
+//
+// In a conversation a small model copies its own last file. Asked afresh, knowing only the files and the failure, it gives real
+// alternatives: say what is wrong, then write the file, at different temperatures.
+func (w *Worker) otherVersions(step *task.Step, system, start string, action *actions.Action, seenChecks map[string]bool) (string, bool) {
+	name, base := action.Get("path"), action.Get("content") // base: the version the next ones are drawn from
+	focus := w.named(step)
+	if len(step.Creates) > 0 && len(focus) > 0 && !slices.Contains(focus, name) && name != step.Aim.File {
+		return base, false // finished work, or an input: other versions of it do not help this step
+	}
+	path, err := w.space.Resolve(name)
+	must(err)
+	kept := "" // the version to go on from, if there is a better one
+	tried, doubles := map[string]bool{base: true}, 0
+	best, failure, aim := step.Score, step.LastCheck, step.Aim
+	// Small changes first: they are cheap. A 0.8B model can write the line that is missing, but not the whole page again with it.
+	small := 12
+	if len(py.Splitlines(base)) < 2 {
+		small = 0
+	} else if step.Aim.File != "" {
+		small = 4
+	}
+	for n := -small; n < w.cfg.Versions; n++ {
+		text, seconds, good := w.version(step, system, start, name, n)
+		if tried[text] && n >= 0 {
+			if doubles++; doubles == 2 {
+				break // it has no other idea; more draws would only cost time
+			}
+		}
+		if !good || tried[text] {
+			continue
+		}
+		tried[text] = true
+		if n < 0 {
+			step.Draws += 0.25
+		} else {
+			step.Draws++
+		}
+		write(path, text)
+		passed := w.check(step)
+		if n >= 0 && !passed {
+			text, passed = w.withoutCopy(step, path, text, tried)
+		}
+		var number any = n + 1
+		if n < 0 {
+			number = "line"
+		}
+		w.log("version", "step", step.ID, "n", number, "path", name, "check", passed, "s", py.Round(seconds, 1))
+		if passed {
+			return text, true
+		}
+		if farther(step.Score, best) {
+			kept, base, best, failure, aim = text, text, step.Score, step.LastCheck, step.Aim
+			continue
+		}
+		if kept == "" && slices.Equal(step.Score, best) && !seenChecks[digest(steady(step.LastCheck))] {
+			kept = text // fails in a way not seen before
+		}
+		write(path, base) // every draw answers the same question
+		step.LastCheck, step.Aim = failure, aim
+	}
+	if kept != "" {
+		base = kept
+	}
+	write(path, base)
+	w.check(step)
+	return base, false
+}
+
+// version asks for one, and how long that took: small changes for n < 0, the whole file for the others. False if it is not usable.
+func (w *Worker) version(step *task.Step, system, start, name string, n int) (string, float64, bool) {
+	seed := w.seed(step.ID, step.Turns, "v", n)
+	if n < 0 {
+		heat := []float64{0.4, 0.5, 0.9, 0.7}[(n+400)%4]
+		change := w.oneLine
+		if step.Aim.File != "" {
+			change = w.withLine
+		}
+		text, seconds := change(step, name, n%2 != 0, heat, seed)
+		return actions.Unescaped(name, text), seconds, py.Strip(text) != ""
+	}
+	heat := []float64{0.4, 0.8, 0.6, 1.0}[n%4]
+	var reply llm.Reply
+	if n%2 == 1 { // two ways to ask, because each model does better with a different one
+		reply = w.written(step, name, start, heat, seed)
+	} else {
+		fresh := newConversation(system, w.brief(step, ""), w.cfg.Ctx, w.cfg.ReplyTokens)
+		asked := contentOf(actions.New("write_file", "", "path", name)) + lacks(step, name) + oneBlock
+		if also := w.also(step, name); also != "" {
+			asked = also + "\n\n" + asked
+		}
+		reply = w.content(fresh, []string{w.diagnose(step, heat, seed), asked}, start, heat, seed)
+	}
+	why := cutBy(reply)
+	text, partial := actions.Body(reply.Text, why != "", start)
+	text = actions.Unescaped(name, text)
+	if short := w.shorter(text); short != "" && ranOn(why) {
+		return short, reply.Seconds, true
+	}
+	return text, reply.Seconds, !partial && py.Strip(text) != "" && why != "repetition" && why != "echo"
+}
+
+// withoutCopy tries a failing version without the part that was copied: the check decides whether that belongs there.
+func (w *Worker) withoutCopy(step *task.Step, path, text string, tried map[string]bool) (string, bool) {
+	short := w.shorter(text)
+	if short == "" || tried[short] {
+		return text, false
+	}
+	tried[short] = true
+	score := step.Score
+	write(path, short)
+	passed := w.check(step)
+	if passed || !farther(score, step.Score) {
+		return short, passed
+	}
+	write(path, text)
+	w.check(step)
+	return text, false
+}
+
+// withLine gives the file as it is plus what the check misses in it: the model gives the line, then the place. "" if it cannot.
+func (w *Worker) withLine(step *task.Step, name string, _ bool, heat float64, seed int64) (string, float64) {
+	path, err := w.space.Resolve(name)
+	must(err)
+	lines, missing := linesOf(path), step.Aim.Text
+	if step.Aim.File != name || len(lines) == 0 || len(lines) > 150 {
+		return "", 0
+	}
+	start := actions.Opening(name)
+	about := name + ":\n" + start + strings.Join(lines, "\n") + "\n```\n\nTo do: " + clipHead(step.Text, 600) + "\n\n"
+	reply := w.small(about+fmt.Sprintf("One line is missing in %s: a line that contains %s. Write that one line and nothing else.", name, missing), start, heat, seed, nil)
+	body, _ := actions.Body(reply.Text, false, start)
+	added := keepIf(py.Splitlines(body), func(line string) bool { return py.Strip(line) != "" && !slices.Contains(lines, line) })
+	if len(added) == 0 || len(added) > 3 || !strings.Contains(py.Lower(strings.Join(added, "\n")), py.Lower(missing)) {
+		return "", 0
+	}
+	shape := object(py.NewObject("after", py.NewObject("type", "integer", "minimum", 0, "maximum", len(lines))))
+	place := w.small(name+" with line numbers:\n"+numbered(lines)+"\n\nThis will be added:\n"+strings.Join(added, "\n")+
+		"\n\nAfter which line number does it belong? Reply with {\"after\": number}.", "", 0.2, seed, shape)
+	at := len(lines)
+	if number, is := integer(actions.FirstObject(place.Text).Get("after")); is {
+		at = min(max(number, 0), len(lines))
+	}
+	text := strings.Join(slices.Concat(lines[:at], added, lines[at:]), "\n") + "\n"
+	if strings.HasSuffix(name, ".py") && !actions.Compiles(text) {
+		return "", 0
+	}
+	return text, reply.Seconds + place.Seconds
+}
+
+func integer(value any) (int, bool) {
+	switch n := value.(type) {
+	case int64:
+		return int(n), true
+	case bool: // as in Python, where true is 1
+		if n {
+			return 1, true
+		}
+		return 0, true
+	}
+	return 0, false
+}
+
+// oneLine gives the file with one line changed, "" if it cannot. Two seconds instead of twelve, and nothing else can get lost on
+// the way.
+//
+// Every second time the model says which line is wrong; it is often mistaken, so in between each line gets its turn.
+func (w *Worker) oneLine(step *task.Step, name string, inTurn bool, heat float64, seed int64) (string, float64) {
+	path, err := w.space.Resolve(name)
+	must(err)
+	lines := linesOf(path)
+	var full []int
+	for n, line := range lines {
+		if py.Strip(line) != "" {
+			full = append(full, n+1)
+		}
+	}
+	if len(full) == 0 || len(lines) > 80 {
+		return "", 0
+	}
+	about := ""
+	used := keepIf(w.space.Protected(), func(rel string) bool { return strings.Contains(step.Check, rel) })
+	for _, rel := range firstOf(used, 2) {
+		if text, isText := readStrict(under(w.space.Root, rel)); isText {
+			about += fmt.Sprintf("--- %s\n%s\n", rel, clip(text, 1500))
+		}
+	}
+	about += fmt.Sprintf("To do: %s\n\nNow this fails: %s\n%s\n\n%s with line numbers:\n%s\n\n", clipHead(step.Text, 600), clip(step.Check, 300),
+		clipMostHead(step.LastCheck, 900), name, numbered(lines))
+	at, spent := 0, 0.0
+	if inTurn {
+		next := 0
+		if step.Line != nil {
+			next = *step.Line + 1
+		}
+		step.Line = &next
+		at = full[next%len(full)]
+	} else {
+		shape := object(py.NewObject("line", py.NewObject("type", "integer", "enum", full)))
+		reply := w.small(about+"One line of "+name+" is wrong. Which line number? Reply with {\"line\": number}.", "", heat, seed, shape)
+		at, _ = integer(actions.FirstObject(reply.Text).Get("line"))
+		if spent = reply.Seconds; !slices.Contains(full, at) {
+			return "", 0
+		}
+	}
+	old := lines[at-1]
+	indent, opening := old[:len(old)-len(py.Lstrip(old))], actions.Opening(name)
+	reply := w.small(about+fmt.Sprintf("Line %d is wrong:\n%s\n\nWrite what line %d must be instead. Reply with that one line only.", at, old, at), opening+indent, heat, seed, nil)
+	answer, _, _ := strings.Cut(strings.Trim(strings.TrimPrefix(reply.Text, opening), "\n"), "```")
+	rows := strings.Split(py.Rstrip(answer), "\n")
+	line, more := py.Strip(rows[0]), 1
+	if line == py.Strip(old) && len(rows) > 1 && len(rows) <= 4 { // "def greet(name):" and then the next line, corrected
+		line, more = strings.Join(append([]string{line}, rows[1:]...), "\n"), len(rows)
+	}
+	if line == "" {
+		return "", 0
+	}
+	text := strings.Join(slices.Concat(lines[:at-1], []string{indent + line}, lines[min(len(lines), at-1+more):]), "\n") + "\n"
+	return text, spent + reply.Seconds
+}

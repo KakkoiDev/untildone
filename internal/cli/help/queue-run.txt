@@ -1,0 +1,7 @@
+usage: untildone queue run [-h] [--slice SLICE] [--watch]
+
+options:
+  -h, --help     show this help message and exit
+  --slice SLICE  hours before a task without an answer lets the others go
+                 first (default 1)
+  --watch        when the line is empty, wait for new tasks

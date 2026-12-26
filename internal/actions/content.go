@@ -1,0 +1,96 @@
+package actions
+
+import (
+	"regexp"
+	"strings"
+
+	"github.com/KakkoiDev/untildone/internal/py"
+)
+
+var (
+	fence     = regexp.MustCompile("(?m)^[ \t]*(?:`{3,}|~{3,})[^\n]*$")
+	ownFence  = regexp.MustCompile("\\A[^\n]{0,80}\n?[ \t]*```[\\p{L}\\p{N}_]*\n")
+	languages = map[string]string{"py": "python", "js": "javascript", "ts": "typescript", "sh": "bash", "md": "markdown", "yml": "yaml", "htm": "html", "txt": "text"}
+)
+
+// Unescaped: content that arrived escaped twice (one line full of literal \n) gets its line breaks back.
+//
+// For Python the compiler decides, so a legitimate "\n" inside a string is never touched.
+func Unescaped(path, text string) string {
+	if !strings.Contains(text, `\n`) {
+		return text
+	}
+	fixed := strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(text, `\n`, "\n"), `\t`, "\t"), `\"`, `"`)
+	if strings.HasSuffix(path, ".py") {
+		if !Compiles(text) && Compiles(fixed) {
+			return fixed
+		}
+		return text
+	}
+	if !strings.Contains(strings.Trim(text, "\n"), "\n") && strings.Count(text, `\n`) >= 2 {
+		return fixed
+	}
+	return text
+}
+
+// Opening is the code block the model's reply is started with, so the only way to go on is the file itself.
+func Opening(path string) string {
+	kind := "text"
+	if name := path[strings.LastIndexByte(path, '/')+1:]; strings.Contains(name, ".") {
+		kind = py.Lower(name[strings.LastIndexByte(name, '.')+1:])
+	}
+	if language, good := languages[kind]; good {
+		kind = language
+	}
+	return "```" + kind + "\n"
+}
+
+// Body is the file content from the second reply: what is inside the outermost code block, else the whole text. cut: the
+// reply did not end by itself; the second result says whether that cut the content.
+//
+// started is the opening we wrote for the model. A server that ignores it returns a whole block of its own.
+func Body(text string, cut bool, started string) (string, bool) {
+	text = strings.Trim(thinking.ReplaceAllLiteralString(text, ""), "\n")
+	if started != "" && !ownFence.MatchString(text) {
+		text = started + text
+	}
+	if isAction(FirstObject(text)) {
+		return "", false // another action instead of the file: never save that as the file
+	}
+	content := text
+	if fences := fence.FindAllStringIndex(text, -1); len(fences) > 0 {
+		begin, end, even := min(fences[0][1]+1, len(text)), len(text), len(fences)%2 == 0
+		// a file may hold code blocks of its own (markdown): the last fence is the end only when the count is even
+		if len(fences) > 1 && (even || !cut) {
+			end = max(begin, fences[len(fences)-1][0])
+		}
+		content = text[begin:end]
+		cut = cut && !even
+	}
+	if lines := py.SplitlinesKeep(content); cut && len(lines) > 0 {
+		content = strings.Join(lines[:len(lines)-1], "")
+	}
+	if content != "" && !strings.HasSuffix(content, "\n") {
+		content += "\n"
+	}
+	return content, cut
+}
+
+func isAction(value *py.Object) bool {
+	for _, key := range []string{"tool", "name"} {
+		if _, good := Args(value.String(key)); good {
+			return true
+		}
+	}
+	if !value.Has("thought") {
+		return false
+	}
+	for _, key := range value.Keys() {
+		switch key {
+		case "thought", "tool", "path", "command", "content", "name":
+		default:
+			return false
+		}
+	}
+	return true
+}

@@ -1,0 +1,183 @@
+package workspace
+
+import (
+	"os"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/KakkoiDev/untildone/internal/actions"
+)
+
+func act(tool string, pairs ...string) *actions.Action { return actions.New(tool, "", pairs...) }
+
+func has(t *testing.T, text string, parts ...string) {
+	t.Helper()
+	for _, part := range parts {
+		if !strings.Contains(text, part) {
+			t.Errorf("%.600q does not contain %q", text, part)
+		}
+	}
+}
+
+func TestAScriptThatStartsItself(t *testing.T) {
+	s := newSpace(t, "printf 'echo no\\nbash s.sh | cat\\n' > s.sh")
+	group := 0
+	s.OnChild = func(pid int) { group = max(group, pid) }
+	started := time.Now()
+	code, text := s.Run("bash s.sh", 60, false)
+	if code != RanAway || time.Since(started) > 40*time.Second {
+		t.Error(code, time.Since(started))
+	}
+	has(t, text, "[stopped: it started more than 300 processes. Does a script start itself?]")
+	time.Sleep(300 * time.Millisecond)
+	if _, err := os.Stat("/proc/self"); err == nil {
+		if out := bash(t, "/", "ps -A -o pgid=,stat= | awk '$1 == "+itoa(group)+" && $2 !~ /Z/' | wc -l"); strings.TrimSpace(out) != "0" {
+			t.Error("still there:", out)
+		}
+	}
+}
+
+func itoa(n int) string {
+	text := ""
+	for ; n > 0; n /= 10 {
+		text = string(rune('0'+n%10)) + text
+	}
+	return text
+}
+
+func TestEndlessOutput(t *testing.T) {
+	s := newSpace(t, ":")
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	code, text := s.Run("echo first; yes", 30, false)
+	runtime.ReadMemStats(&after)
+	if code != TimedOut || len(text) > 41_000 || after.TotalAlloc-before.TotalAlloc > 20_000_000 {
+		t.Error(code, len(text), after.TotalAlloc-before.TotalAlloc)
+	}
+	has(t, text, "first\ny\n", "\n...\n", "[stopped after 30s: use commands that end by themselves")
+}
+
+func TestWhatLeavesTheGroupHoldsNothingUp(t *testing.T) {
+	s := newSpace(t, ":")
+	started := time.Now()
+	code, text := s.Run("python3 -c 'import os, time\nif os.fork() == 0:\n  os.setsid()\n  print(\"away\", flush=True)\n  time.sleep(4)'; echo ended", 30, false)
+	if code != 0 || time.Since(started) > 3*time.Second {
+		t.Error(code, time.Since(started))
+	}
+	has(t, text, "ended")
+}
+
+func TestTheHeartBeatsWhileACommandRuns(t *testing.T) {
+	s := newSpace(t, ":")
+	var beats []time.Time
+	children := []int{}
+	s.Beat = func(due float64, note string) {
+		if due != 15 || note != "tool" {
+			t.Error(due, note)
+		}
+		beats = append(beats, time.Now())
+	}
+	s.OnChild = func(pid int) { children = append(children, pid) }
+	s.Run("sleep 3", 0, false)
+	for i := 1; i < len(beats); i++ {
+		if beats[i].Sub(beats[i-1]) > 5*time.Second {
+			t.Error("silent for", beats[i].Sub(beats[i-1]))
+		}
+	}
+	if len(beats) < 5 || len(children) != 2 || children[0] == 0 || children[1] != 0 {
+		t.Error(len(beats), children)
+	}
+}
+
+func TestAPanicInTheHeartStillEndsTheCommand(t *testing.T) {
+	s, ended := newSpace(t, ":"), false
+	s.Beat = func(float64, string) { panic("no") }
+	s.OnChild = func(pid int) { ended = pid == 0 }
+	func() {
+		defer func() { recover() }()
+		s.Run("sleep 100", 0, false)
+	}()
+	if !ended {
+		t.Error("left behind")
+	}
+}
+
+func TestThePrefixRunsTheCommand(t *testing.T) {
+	s := newSpace(t, "printf '#!/bin/sh\\necho via; exec \"$@\"\\n' > box; chmod 755 box")
+	for _, c := range []struct {
+		prefix []string
+		code   int
+		want   string
+	}{
+		{[]string{"env", "A=1"}, 0, "1"}, {[]string{"./box"}, 0, "via"},
+		{[]string{"no-such-box", "-x"}, 126, "could not start: [Errno 2] No such file or directory: 'no-such-box'"},
+		{[]string{"/no/box"}, 126, "could not start: [Errno 2] No such file or directory: '/no/box'"},
+		{[]string{"/etc"}, 126, "could not start: [Errno 13] Permission denied: '/etc'"},
+	} {
+		s.Prefix = c.prefix
+		if code, text := s.Run("echo $A", 0, false); code != c.code || text != c.want {
+			t.Error(c.prefix, code, text)
+		}
+	}
+	s.Prefix = nil
+	if code, text := s.Run("echo "+strings.Repeat("x", 3_000_000), 0, false); code != 126 || text != "could not start: [Errno 7] Argument list too long: 'bash'" && runtime.GOOS == "linux" {
+		t.Error(code, text[:min(len(text), 200)])
+	}
+	os.RemoveAll(s.Root)
+	if code, text := s.Run("echo", 0, false); code != 126 || text != "could not start: [Errno 2] No such file or directory: '"+s.Root+"'" {
+		t.Error(code, text)
+	}
+}
+
+func TestAFailedAssertIsExplained(t *testing.T) {
+	s := newSpace(t, "mkdir .untildone")
+	code, text := s.Run(`python3 -c "def f(): return 'Hello Ana'
+assert f() == 'Hello, Ana!', 'greets'"`, 0, true)
+	if code != 1 {
+		t.Error(code)
+	}
+	has(t, text, "ACTUAL VALUE: f() is 'Hello Ana'", "EXPECTED VALUE: 'Hello, Ana!'", "DIFFERENCE: ")
+	has(t, read(t, s.at(".untildone/reached")), "<string>\t2")
+	if s.probe == "" || strings.HasPrefix(s.probe, s.Root) {
+		t.Error(s.probe)
+	}
+	// Somebody changed it: it is written again.
+	os.WriteFile(s.probe+"/sitecustomize.py", []byte("raise SystemExit(9)"), 0o666)
+	if code, _ := s.Run("python3 -c 'print(1)'", 0, true); code != 0 {
+		t.Error(code)
+	}
+	t.Setenv("HOME", "/dev/null")
+	t.Setenv("XDG_CACHE_HOME", "")
+	s.probe = ""
+	_, text = s.Run(`python3 -c "x = 1; assert x == 2"`, 0, true)
+	has(t, text, "ACTUAL VALUE: x is 1")
+	os.RemoveAll(s.probe)
+}
+
+func TestTheProbeIsTheOneOfPython(t *testing.T) {
+	data, err := os.ReadFile("../../untildone/probe/sitecustomize.py")
+	if err != nil {
+		t.Skip(err)
+	}
+	if string(data) != probeCode {
+		t.Error("copy untildone/probe/sitecustomize.py to internal/workspace/probe/")
+	}
+}
+
+func TestCommandsHaveAUTF8Locale(t *testing.T) {
+	s := newSpace(t, ":")
+	for _, c := range [][4]string{{"", "", "", "C.UTF-8"}, {"", "", "C", "C.UTF-8"}, {"", "POSIX", "en_US.UTF-8", "C.UTF-8"}, {"C", "", "", ""}, {"", "", "en_US.UTF-8", ""}, {"", "de_DE", "C", "de_DE"}} {
+		t.Setenv("LC_ALL", c[0])
+		t.Setenv("LC_CTYPE", c[1])
+		t.Setenv("LANG", c[2])
+		want := c[3]
+		if runtime.GOOS == "darwin" && want == "C.UTF-8" {
+			want = "UTF-8"
+		}
+		if _, got := s.Run("echo $LC_CTYPE 2>/dev/null", 0, false); !strings.HasSuffix(got, want) || want == "" && got != "" {
+			t.Errorf("%q: %q", c, got)
+		}
+	}
+}

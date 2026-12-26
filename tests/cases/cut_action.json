@@ -1,0 +1,20 @@
+{"about": "The same rule for a reply that was cut off in the middle. Only a file is worth saving, up to its last complete line, and only with 3 complete lines or more; a command that was cut off never runs.",
+ "cases": [
+  {"name": "a file keeps its complete lines", "in": "{\"thought\":\"x\",\"tool\":\"write_file\",\"path\":\"a.py\",\"content\":\"1\\n2\\n3\\n4\\nhalf a li", "out": {"action": {"tool": "write_file", "thought": "x", "path": "a.py", "content": "1\n2\n3\n4\n", "partial": true}}},
+  {"name": "so does text to add", "in": "{\"tool\":\"append_file\",\"path\":\"a.txt\",\"content\":\"1\\n2\\n3\\n4", "out": {"action": {"tool": "append_file", "thought": "", "path": "a.txt", "content": "1\n2\n3\n", "partial": true}}},
+  {"name": "three lines are the least", "in": "{\"tool\":\"write_file\",\"path\":\"a.txt\",\"content\":\"1\\n2\\n3\\nhal", "out": {"action": {"tool": "write_file", "thought": "", "path": "a.txt", "content": "1\n2\n3\n", "partial": true}}},
+  {"name": "two are too few", "in": "{\"tool\":\"write_file\",\"path\":\"a.txt\",\"content\":\"1\\n2\\nhal", "out": {"problem": "the file content was cut off almost immediately"}},
+  {"name": "cut after a backslash", "in": "{\"tool\":\"write_file\",\"path\":\"a.txt\",\"content\":\"1\\n2\\n3\\n4\\", "out": {"action": {"tool": "write_file", "thought": "", "path": "a.txt", "content": "1\n2\n3\n", "partial": true}}},
+  {"name": "cut inside a \\u code", "in": "{\"tool\":\"write_file\",\"path\":\"a.txt\",\"content\":\"1\\n2\\n3\\n4\\u00", "out": {"action": {"tool": "write_file", "thought": "", "path": "a.txt", "content": "1\n2\n3\n", "partial": true}}},
+  {"name": "cut inside arguments", "in": "{\"name\":\"write_file\",\"arguments\":{\"path\":\"a.txt\",\"content\":\"1\\n2\\n3\\n4\\n5", "out": {"action": {"tool": "write_file", "thought": "", "path": "a.txt", "content": "1\n2\n3\n4\n", "partial": true}}},
+  {"name": "cut after the content, before the last brace: line 4 was complete, and is lost", "odd": true, "in": "{\"tool\":\"write_file\",\"path\":\"a.txt\",\"content\":\"1\\n2\\n3\\n4\\n\"", "out": {"action": {"tool": "write_file", "thought": "", "path": "a.txt", "content": "1\n2\n3\n", "partial": true}}},
+  {"name": "a command", "in": "{\"tool\":\"run\",\"command\":\"rm -rf build/tm", "out": {"problem": "the run call was cut off before it was complete"}},
+  {"name": "a command that looks whole", "in": "{\"tool\":\"run\",\"command\":\"ls\"", "out": {"problem": "the run call was cut off before it was complete"}},
+  {"name": "only the name of a file", "in": "{\"tool\":\"write_file\",\"path\":\"a.t", "out": {"problem": "the write_file call was cut off before it was complete"}},
+  {"name": "edit_lines", "in": "{\"tool\":\"edit_lines\",\"path\":\"a\",\"first\":1,\"last\":2,\"content\":\"1\\n2\\n3\\n4\\n5", "out": {"problem": "the edit_lines call was cut off before it was complete"}},
+  {"name": "a key without a value", "in": "{\"tool\": \"write_file\", \"path\"", "out": {"problem": "the reply was not an action"}},
+  {"name": "cut after a comma", "in": "{\"tool\":\"run\",", "out": {"problem": "run needs command"}},
+  {"name": "cut after a colon", "in": "{\"tool\":", "out": {"problem": "the reply was not an action"}},
+  {"name": "nothing but a brace", "in": "{", "out": {"problem": "the reply was not an action"}},
+  {"name": "a closed object that is broken", "in": "{\"tool\" \"run\"}", "out": {"problem": "the reply was not an action"}}
+]}

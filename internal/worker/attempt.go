@@ -1,0 +1,291 @@
+package worker
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/KakkoiDev/untildone/internal/actions"
+	"github.com/KakkoiDev/untildone/internal/llm"
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
+)
+
+// attempt is one fresh conversation working on a step.
+type attempt struct {
+	*Worker
+	step      *task.Step
+	talk      *conversation
+	way       string // named: the files the step names; command: a shell command; free: anything
+	longFiles bool
+	heat      float64
+
+	turn       int
+	now        string // fingerprint of the files
+	seenStates map[string]bool
+	seenChecks map[string]bool
+	results    map[string]result // by call: what it gave, and for which files
+	idle       int               // turns in a row without any new result
+	strikes    int               // repeated calls
+	bad        int               // replies in a row that were no action
+	looks      int               // turns in a row that only looked
+	refusals   int               // turns in a row in which a file that must go was still there
+	mustGo     string            // that file
+	denied     map[string]bool   // tools taken away for the next turn
+	progress   bool
+	acted      bool
+	offLimits  bool   // the last write was to a file that may not be written
+	same       string // the file it wrote again without a change
+}
+
+type result struct{ files, text string }
+
+const thought = 240 // characters of reasoning in an action
+
+// attempt works on a step in a fresh conversation. It returns "done" or the reason to start over.
+func (w *Worker) attempt(step *task.Step) string {
+	step.Attempts++
+	step.Status, step.Since = "active", step.Turns
+	w.save()
+	w.log("attempt", "step", step.ID, "n", step.Attempts)
+	a := &attempt{Worker: w, step: step, longFiles: w.space.LongFiles(), heat: min(1, w.cfg.Temperature+float64(0.2*float64((step.Attempts-1)%5))),
+		seenStates: map[string]bool{}, seenChecks: map[string]bool{digest(steady(step.LastCheck)): true}, results: map[string]result{}, denied: map[string]bool{}}
+	// Retries do not only repeat, they change the way: the files the step names, a shell command, then anything goes.
+	a.way = []string{"named", "named", "command", "free"}[step.Fails%4]
+	a.talk = newConversation(fmt.Sprintf(system, a.toolbox()), w.brief(step, a.way), w.cfg.Ctx, w.cfg.ReplyTokens)
+	// The first try acts at once. A retry first says in plain text what is wrong, in one bounded reply.
+	if len(step.Tried) > 0 { // not after a crash: then nothing has failed yet
+		a.talk.add([]string{w.diagnose(step, 0.4, int64(step.Attempts)), "Now act on that. Reply with one JSON object for one tool."}, "said what is wrong")
+	}
+	a.now = w.space.Fingerprint()
+	a.seenStates[a.now] = true
+	for a.turn = 1; a.turn <= w.cfg.AttemptTurns; a.turn++ {
+		if over := a.oneTurn(); over != "" {
+			return over
+		}
+	}
+	return fmt.Sprintf("%d turns were not enough", w.cfg.AttemptTurns)
+}
+
+// toolbox describes the tools that this step can need.
+func (a *attempt) toolbox() string {
+	var rows []string
+	for _, tool := range actions.Tools {
+		if tool.Name == "done" && a.step.Check != "" || tool.Name == "edit_lines" && !a.longFiles || tool.Name == "delete" && notThere.Search(a.step.Check) == nil {
+			continue
+		}
+		rows = append(rows, fmt.Sprintf("- %s(%s): %s", tool.Name, strings.Join(tool.Args, ", "), tool.What))
+	}
+	return strings.Join(rows, "\n")
+}
+
+// oneTurn returns why the attempt is over, "" when it goes on.
+func (a *attempt) oneTurn() string {
+	if task.Now() > a.cfg.Deadline {
+		return "out of time"
+	}
+	if packed := a.talk.compact(false); packed != nil {
+		a.log("compact", append([]any{"step", a.step.ID}, packed.pairs()...)...)
+	}
+	allowed := a.allowed()
+	reply, err := a.ask(request{messages: a.talk.messages(), schema: actions.Schema(allowed, thought, a.longFiles, a.mayWrite(), a.step.Aim.Gone),
+		temperature: min(1.2, a.heat+float64(0.25*float64(a.bad))+a.idleHeat()), seed: a.seed(a.step.ID, a.step.Attempts, a.turn, a.bad)})
+	if err != nil {
+		packed := a.talk.overflowed()
+		a.log("overflow", append([]any{"error", py.Head(err.Error(), 200)}, packed.pairs()...)...)
+		if a.bad++; a.bad >= 6 {
+			return "the prompt did not fit"
+		}
+		return ""
+	}
+	a.talk.learn(reply.Usage["prompt_tokens"])
+	a.state.Turns++
+	a.step.Turns++
+
+	c, over := a.understand(reply, allowed)
+	if c == nil {
+		return over
+	}
+	if actions.Writes(c.Tool) && !c.Has("content") {
+		if a.offLimits = a.unwritable(c.Get("path")); a.offLimits {
+			c.Set("content", "")
+		} else if good, over := a.fill(c); !good {
+			return over
+		}
+	}
+	a.bad, a.denied = 0, map[string]bool{}
+	return a.act(c)
+}
+
+// idleHeat: warmer while nothing new comes. (float64 as in learn: the same number on every machine.)
+func (a *attempt) idleHeat() float64 { return float64(0.1 * float64(min(a.idle, 4))) }
+
+// allowed lists the tools of this turn.
+func (a *attempt) allowed() []string {
+	if gone := a.step.Aim.Gone; gone != "" { // a 0.8B model writes new text into a file that must go, or copies it there again
+		if gone != a.mustGo {
+			a.mustGo, a.refusals = gone, 0
+			return []string{"delete", "run"} // first the chance to move it elsewhere
+		}
+		a.refusals++
+		return []string{"delete"}
+	}
+	a.mustGo = ""
+	out := a.offered()
+	if a.way == "command" && slices.Contains(out, "run") {
+		return []string{"run"}
+	}
+	return slices.DeleteFunc(out, func(tool string) bool { return tool == "delete" })
+}
+
+// offered: the tools that make sense now. What is left out cannot be sampled, so hesitation has nowhere to go.
+//
+// `done` and `note` are where a small model hides instead of acting. With a check, `done` has no use at all (the harness checks
+// after every change); without one it needs some action first. `note` follows progress only.
+func (a *attempt) offered() []string {
+	var out []string
+	for _, tool := range actions.Tools {
+		name := tool.Name
+		switch {
+		case a.denied[name],
+			name == "edit_lines" && !a.longFiles,
+			name == "done" && (a.step.Check != "" || !a.acted),
+			name == "note" && !a.progress,
+			a.idle >= 3 && !actions.Writes(name) && name != "run" && name != "done": // looking around has stopped paying
+		default:
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// mayWrite lists the only files a write may name, none for any.
+func (a *attempt) mayWrite() []string {
+	if aim := a.step.Aim.File; aim != "" && !a.unwritable(aim) {
+		return []string{aim} // the check names the file that lacks something
+	}
+	var focus []string
+	if a.way == "named" {
+		focus = a.named(a.step)
+	}
+	if other := keepIf(focus, func(name string) bool { return name != a.same }); len(other) > 0 {
+		focus = other // it had nothing new for that file: the next one
+	}
+	if len(focus) == 0 && a.offLimits {
+		return a.writable(a.step)
+	}
+	return focus
+}
+
+// call is the action of one turn and what came of it.
+type call struct {
+	*actions.Action
+	said    []string // the model's part of the conversation: the action, then a question and an answer when it wrote a file
+	start   string   // the opening of the file's code block, written for the model
+	brief   string
+	again   bool // the same content was written again
+	ok      bool
+	changed bool
+	result  string
+	row     *py.Object // for the journal
+}
+
+func (c *call) wroteAFile() bool { return len(c.said) == 3 }
+
+func block(text string) string { return "```\n" + text + "```" }
+
+func flat(text string) string { return strings.Join(py.Split(text), " ") }
+
+func describe(action *actions.Action) string {
+	main := action.Get("command")
+	for _, name := range []string{"path", "text"} {
+		if main == "" {
+			main = action.Get(name)
+		}
+	}
+	return py.Strip(action.Tool + " " + py.Head(flat(main), 100))
+}
+
+// with puts more pairs before those of a journal row.
+func with(row *py.Object, pairs ...any) []any {
+	for _, key := range row.Keys() {
+		pairs = append(pairs, key, row.Get(key))
+	}
+	return pairs
+}
+
+// understand makes an action of the reply. Without one it tells the model, and returns why the attempt is over, if it is.
+func (a *attempt) understand(reply llm.Reply, allowed []string) (*call, string) {
+	why := cutBy(reply)
+	action, problem := actions.Parse(reply.Text)
+	if why == "repetition" { // salvaged text would be the loop itself
+		action, problem = nil, "repetition"
+	}
+	if action != nil && !slices.Contains(allowed, action.Tool) { // only possible when the server ignores the schema
+		action, problem = nil, fmt.Sprintf("%s is not available this turn; use %s", action.Tool, strings.Join(allowed, ", "))
+	}
+	row := py.NewObject("step", a.step.ID, "attempt", a.step.Attempts, "turn", a.turn, "s", py.Round(reply.Seconds, 1), "first_s", py.Round(reply.FirstTokenS, 1),
+		"tokens", reply.Usage.Tokens("completion_tokens"), "prompt", reply.Usage.Tokens("prompt_tokens"), "cut", why)
+	if action != nil {
+		return &call{Action: action, said: []string{py.Dumps(action, false)}, row: row}, ""
+	}
+	a.bad++
+	a.log("no_action", with(row, "problem", problem, "text", py.Tail(reply.Text, 300), "thinking", py.Len(reply.Thinking))...)
+	if a.bad >= 4 {
+		return nil, fmt.Sprintf("no usable action %d times in a row (%s)", a.bad, problem)
+	}
+	message := nudge[why]
+	if message == "" {
+		message = fmt.Sprintf("Nothing ran: %s. Reply with one JSON object for one tool.", problem)
+	}
+	if thinking := py.Strip(reply.Thinking); why == "thinking" && thinking != "" { // as little-coder does: what it thought is not lost
+		message = fmt.Sprintf("You have thought enough:\n%s\n\nDecide now. Do not think further; reply with the one action that follows from this.", py.Tail(thinking, 700))
+	}
+	if why != "stall" {
+		// keep a stub, never the bad text: a small model copies what it sees itself say
+		a.talk.add([]string{`{"thought":"(stopped)"}`, message}, fmt.Sprintf("turn %d: no action (%s)", a.turn, problem))
+	}
+	return nil, ""
+}
+
+// fill asks for the content of the file that the action names. False when none came, with why the attempt is over, if it is.
+func (a *attempt) fill(c *call) (bool, string) {
+	path := c.Get("path")
+	c.said = append(c.said, contentOf(c.Action)+oneBlock)
+	if a.cfg.Think == 0 {
+		c.start = actions.Opening(path)
+	}
+	heat, seed := min(1.2, a.heat+a.idleHeat()), a.seed(a.step.ID, a.step.Attempts, a.turn, "body")
+	var reply llm.Reply
+	if c.Tool == "write_file" {
+		reply = a.written(a.step, path, c.start, heat, seed)
+	} else {
+		reply = a.content(a.talk, c.said, c.start, heat, seed)
+	}
+	why := cutBy(reply)
+	tokens, _ := c.row.Get("tokens").(int)
+	c.row.Set("s", py.Round(c.row.Get("s").(float64)+reply.Seconds, 1))
+	c.row.Set("tokens", tokens+reply.Usage["completion_tokens"])
+	c.row.Set("cut", why)
+	text, partial := actions.Body(reply.Text, why != "", c.start)
+	if short := a.shorter(text); short != "" && ranOn(why) {
+		text, partial, why = short, false, ""
+	}
+	if why == "repetition" || why == "echo" || py.Strip(text) == "" {
+		a.bad++
+		a.log("no_action", with(c.row, "problem", "no usable content", "text", py.Tail(reply.Text, 300))...)
+		message := nudge[why]
+		if message == "" {
+			message = "Nothing was written: the content was empty."
+		}
+		a.talk.add([]string{c.said[0], message}, fmt.Sprintf("turn %d: no content for %s", a.turn, path))
+		if a.bad >= 4 {
+			return false, "no usable file content"
+		}
+		return false, ""
+	}
+	c.Set("content", actions.Unescaped(path, text))
+	c.Partial = partial
+	c.said = append(c.said, block(text))
+	return true, ""
+}

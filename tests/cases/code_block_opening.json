@@ -1,0 +1,16 @@
+{"about": "The beginning of the reply that is written for the model, from the name of the file.",
+ "cases": [
+  {"in": "a.py", "out": "```python\n"},
+  {"in": "src/a.js", "out": "```javascript\n"},
+  {"in": "a.ts", "out": "```typescript\n"},
+  {"in": "run.sh", "out": "```bash\n"},
+  {"in": "README.md", "out": "```markdown\n"},
+  {"in": "a.yml", "out": "```yaml\n"},
+  {"in": "i.htm", "out": "```html\n"},
+  {"in": "a.txt", "out": "```text\n"},
+  {"in": "a.css", "out": "```css\n"},
+  {"in": "A.PY", "out": "```python\n"},
+  {"in": "Makefile", "out": "```text\n"},
+  {"in": "v1.2/Makefile", "out": "```text\n"},
+  {"in": ".env", "out": "```env\n"}
+]}

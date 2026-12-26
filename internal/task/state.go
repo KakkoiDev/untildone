@@ -1,0 +1,236 @@
+// Package task holds the assignment, and the state that outlives any conversation or process.
+package task
+
+import (
+	"math"
+	"math/big"
+	"reflect"
+	"strings"
+
+	"github.com/KakkoiDev/untildone/internal/py"
+)
+
+// State is state.json. What another version wrote into it and this one does not know stays where it is.
+//
+// A key marked omitempty is only written when it is set: "not there" and "empty" mean the same to every reader, except where the
+// type is a pointer or a list that can be nil.
+type State struct {
+	Goal    string   `json:"goal"`
+	Created float64  `json:"created"`
+	Status  string   `json:"status"` // running, done, finished, incomplete, not started
+	Protect []string `json:"protect"`
+	Config  Config   `json:"config"`
+	Seed    int      `json:"seed"`
+	Turns   int      `json:"turns"`
+	Notes   []string `json:"notes"`
+	Steps   []*Step  `json:"steps"`
+	Plans   int      `json:"plans,omitempty"`
+	Why     string   `json:"why,omitempty"`
+	Model   string   `json:"model,omitempty"`
+	Ended   float64  `json:"ended,omitempty"`
+
+	read *py.Object
+}
+
+type Step struct {
+	ID        int      `json:"id"`
+	Text      string   `json:"text"`
+	Check     string   `json:"check"`
+	CheckFrom string   `json:"check_from"` // user, model, file, none, or "" = not decided
+	Status    string   `json:"status"`     // todo, active, done, settled
+	Attempts  int      `json:"attempts"`
+	Turns     int      `json:"turns"`
+	Tried     []string `json:"tried"`
+	LastCheck string   `json:"last_check"`
+
+	Asked          int      `json:"asked,omitempty"`
+	Folder         string   `json:"folder,omitempty"`
+	RejectedChecks []string `json:"rejected_checks,omitempty"`
+	CheckTurn      float64  `json:"check_turn,omitempty"`
+	Score          []int    `json:"score,omitempty"`
+	Aim            Aim      `json:"aim,omitempty"`
+	Best           []int    `json:"best,omitempty"`
+	Saved          int      `json:"saved,omitempty"`
+	Began          string   `json:"began,omitempty"`
+	Creates        []string `json:"creates,omitempty"` // nil: not looked at yet
+	Since          int      `json:"since,omitempty"`
+	Touched        []string `json:"touched,omitempty"`
+	LastEdit       string   `json:"last_edit,omitempty"`
+	Cleaned        int      `json:"cleaned,omitempty"`
+	Clashes        int      `json:"clashes,omitempty"`
+	Draws          float64  `json:"draws,omitempty"`
+	Line           *int     `json:"line,omitempty"`
+	Fails          int      `json:"fails,omitempty"`
+	Regressed      int      `json:"regressed,omitempty"`
+	Cost           float64  `json:"cost,omitempty"`
+	Prints         []string `json:"prints,omitempty"`
+	Empty          bool     `json:"empty,omitempty"`
+
+	read *py.Object
+}
+
+// Aim is what a failing check says about the next action: this file must go, or this file lacks this text.
+type Aim struct {
+	Gone string `json:"gone,omitempty"`
+	File string `json:"file,omitempty"`
+	Text string `json:"text"`
+}
+
+type Config struct {
+	URL          string  `json:"url"`
+	Model        string  `json:"model"`
+	APIKey       string  `json:"api_key"`
+	ServerCmd    string  `json:"server_cmd"`
+	Deadline     float64 `json:"deadline"`
+	MaxAttempts  int     `json:"max_attempts"`
+	Effort       int     `json:"effort"`
+	Ctx          int     `json:"ctx"`
+	ShellPrefix  string  `json:"shell_prefix"`
+	AttemptTurns int     `json:"attempt_turns"`
+	StallTurns   int     `json:"stall_turns"`
+	CommandS     float64 `json:"command_s"`
+	CheckTimeout float64 `json:"check_timeout"`
+	FirstTokenS  float64 `json:"first_token_s"`
+	IdleS        float64 `json:"idle_s"`
+	TurnS        float64 `json:"turn_s"`
+	Think        int     `json:"think"`
+	Constrain    bool    `json:"constrain"`
+	Temperature  float64 `json:"temperature"`
+	RoundTurns   int     `json:"round_turns"`
+	Versions     int     `json:"versions"`
+	CleanTurns   int     `json:"clean_turns"`
+	Poll         float64 `json:"poll"`
+	Grace        float64 `json:"grace"`
+	MaxCrashes   int     `json:"max_crashes"`
+	MaxWait      float64 `json:"max_wait"`
+	ServerWait   float64 `json:"server_wait"`
+	ReplyTokens  int     `json:"reply_tokens,omitempty"`
+
+	read *py.Object
+}
+
+func (s *State) JSONValue() any { return object(reflect.ValueOf(*s), s.read) }
+func (s *Step) JSONValue() any  { return object(reflect.ValueOf(*s), s.read) }
+func (c Config) JSONValue() any { return object(reflect.ValueOf(c), c.read) }
+func (a Aim) JSONValue() any    { return object(reflect.ValueOf(a), nil) }
+func (r *Row) JSONValue() any   { return object(reflect.ValueOf(*r), r.read) }
+
+// ReadState is the state in this file, or nil when it cannot be worked with: every worker would crash on it.
+func ReadState(path string) *State {
+	read, _ := ReadJSON(path).(*py.Object)
+	if !fits(read, "goal", "", "status", "", "protect", []any{}, "config", read, "turns", int64(0), "notes", []any{}, "steps", []any{}) {
+		return nil
+	}
+	for _, step := range read.Get("steps").([]any) {
+		if s, _ := step.(*py.Object); !fits(s, "id", int64(0), "text", "", "check", "", "check_from", "", "status", "", "attempts", int64(0), "turns", int64(0), "tried", []any{}, "last_check", "") {
+			return nil
+		}
+	}
+	out := &State{Config: Config{MaxWait: 300}}
+	fill(reflect.ValueOf(out).Elem(), read)
+	return out
+}
+
+// fits says whether the object has these keys, with a value of the same kind as the one given.
+func fits(o *py.Object, pairs ...any) bool {
+	for i := 0; i < len(pairs); i += 2 {
+		if o == nil || reflect.TypeOf(o.Get(pairs[i].(string))) != reflect.TypeOf(pairs[i+1]) {
+			return false
+		}
+	}
+	return true
+}
+
+func name(field reflect.StructField) (string, bool) {
+	key, options, _ := strings.Cut(field.Tag.Get("json"), ",")
+	return key, options == "omitempty"
+}
+
+// object is the struct as it goes into the file: the keys that were read keep their places, new ones follow.
+func object(v reflect.Value, read *py.Object) *py.Object {
+	out := read.Copy()
+	for i := range v.NumField() {
+		key, optional := name(v.Type().Field(i))
+		if key == "" {
+			continue
+		}
+		field := v.Field(i)
+		if optional && field.IsZero() {
+			out.Delete(key)
+			continue
+		}
+		value := field.Interface()
+		if f, ok := value.(float64); ok && f == math.Trunc(f) && math.Abs(f) < 1e11 {
+			value = int(f) // as Python has it: a limit of 120 seconds, a number of tries
+		}
+		out.Set(key, value)
+	}
+	return out
+}
+
+// fill puts what was read into the struct. A value of another kind than expected is as good as none.
+func fill(v reflect.Value, read *py.Object) {
+	for i := range v.NumField() {
+		if key, _ := name(v.Type().Field(i)); key != "" && read.Has(key) {
+			put(v.Field(i), read.Get(key))
+		}
+	}
+	switch x := v.Addr().Interface().(type) {
+	case *State:
+		x.read = read
+	case *Step:
+		x.read = read
+	case *Config:
+		x.read = read
+	case *Row:
+		x.read = read
+	}
+}
+
+func put(field reflect.Value, value any) {
+	switch field.Kind() {
+	case reflect.String:
+		if s, ok := value.(string); ok {
+			field.SetString(s)
+		}
+	case reflect.Bool:
+		if b, ok := value.(bool); ok {
+			field.SetBool(b)
+		}
+	case reflect.Int:
+		switch n := value.(type) {
+		case int64:
+			field.SetInt(n)
+		case float64:
+			field.SetInt(int64(n))
+		}
+	case reflect.Float64:
+		switch n := value.(type) {
+		case int64:
+			field.SetFloat(float64(n))
+		case float64:
+			field.SetFloat(n)
+		case *big.Int:
+			f, _ := new(big.Float).SetInt(n).Float64()
+			field.SetFloat(f)
+		}
+	case reflect.Slice:
+		list, ok := value.([]any)
+		if !ok {
+			return
+		}
+		field.Set(reflect.MakeSlice(field.Type(), len(list), len(list)))
+		for i, item := range list {
+			put(field.Index(i), item)
+		}
+	case reflect.Pointer:
+		if value != nil {
+			field.Set(reflect.New(field.Type().Elem()))
+			put(field.Elem(), value)
+		}
+	case reflect.Struct:
+		if o, ok := value.(*py.Object); ok {
+			fill(field, o)
+		}
+	}
+}

@@ -1,0 +1,11 @@
+usage: untildone queue add [-h] [--dir DIR] [--check CHECK] [--first] task
+
+positional arguments:
+  task           a markdown file, or the goal itself
+
+options:
+  -h, --help     show this help message and exit
+  --dir DIR      its project folder (default: the folder of the file, else
+                 here)
+  --check CHECK
+  --first        before the other waiting tasks

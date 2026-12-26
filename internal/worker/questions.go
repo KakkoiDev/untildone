@@ -1,0 +1,90 @@
+package worker
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/KakkoiDev/untildone/internal/llm"
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
+)
+
+// Prompts of their own, outside the conversation about actions.
+
+var ownThought = py.Compile(`<think>.*?(</think>|$)`, py.S)
+
+// written is the content of one file, from a prompt that holds nothing but the job.
+func (w *Worker) written(step *task.Step, path, start string, temperature float64, seed int64) llm.Reply {
+	prompt := w.job(step, "Write the complete content of "+path+"."+lacks(step, path), path)
+	reply, err := w.ask(request{messages: dialog(writer, prompt, start), temperature: temperature, seed: seed, stops: w.ends(prompt)})
+	if err != nil {
+		w.log("overflow", "error", py.Head(err.Error(), 200))
+		return llm.Reply{Finish: "length"}
+	}
+	return reply
+}
+
+// dialog is a system message, a user message and, when there is one, the start of the answer.
+func dialog(system, prompt, start string) []llm.Message {
+	out := []llm.Message{{Role: "system", Content: system}, {Role: "user", Content: prompt}}
+	if start != "" {
+		out = append(out, llm.Message{Role: "assistant", Content: start})
+	}
+	return out
+}
+
+// content is the second half of a write: the file as plain text, no JSON around it.
+func (w *Worker) content(talk *conversation, said []string, start string, temperature float64, seed int64) llm.Reply {
+	if start != "" {
+		said = append(slices.Clone(said), start)
+	}
+	messages := append(talk.messages(), alternate(said)...)
+	reply, err := w.ask(request{messages: messages, temperature: temperature, seed: seed, stops: w.ends(messages[1].Content)})
+	if err != nil {
+		w.log("overflow", "error", py.Head(err.Error(), 200))
+		talk.overflowed()
+		return llm.Reply{Finish: "length"}
+	}
+	return reply
+}
+
+func lacks(step *task.Step, path string) string {
+	if step.Aim.File != path || path == "" {
+		return ""
+	}
+	return " The text " + step.Aim.Text + " is missing in it: put it in, exactly like that."
+}
+
+// diagnose: one or two sentences on what is wrong, as plain text.
+func (w *Worker) diagnose(step *task.Step, temperature float64, seed int64) string {
+	if step.Aim.File != "" { // known for certain: a small model would only guess something else
+		return fmt.Sprintf("The file %s does not contain the text %s. It must be put in.", step.Aim.File, step.Aim.Text)
+	}
+	reply, err := w.ask(request{messages: dialog(finder, w.job(step, question, ""), ""), temperature: temperature, seed: seed, tokens: 140})
+	if err != nil {
+		return "(no answer)"
+	}
+	text := ""
+	if reply.Cut == "" {
+		text = py.Strip(ownThought.Sub("", reply.Text))
+	}
+	w.log("diagnosis", "step", step.ID, "text", py.Head(text, 300), "cut", reply.Cut, "s", py.Round(reply.Seconds, 1))
+	if text == "" {
+		return "(no answer)"
+	}
+	return text
+}
+
+// small is a question with an answer of one line.
+func (w *Worker) small(prompt, start string, heat float64, seed int64, shape *py.Object) llm.Reply {
+	reply, err := w.ask(request{messages: dialog("You edit files one line at a time.", prompt, start), schema: shape, temperature: heat, seed: seed, tokens: 80})
+	if err != nil {
+		return llm.Reply{Finish: "length"}
+	}
+	return reply
+}
+
+// object is the schema of an object with exactly these properties.
+func object(properties *py.Object) *py.Object {
+	return py.NewObject("type", "object", "properties", properties, "required", properties.Keys(), "additionalProperties", false)
+}

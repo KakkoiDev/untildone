@@ -1,0 +1,57 @@
+usage: untildone run [-h] [--check CHECK] [--dir DIR] [--url URL]
+                     [--model MODEL] [--server-cmd SERVER_CMD] [--hours HOURS]
+                     [--attempts ATTEMPTS] [--effort EFFORT] [--strict]
+                     [--protect PROTECT] [--ctx CTX]
+                     [--shell-prefix SHELL_PREFIX] [--turns TURNS]
+                     [--stall-turns STALL_TURNS]
+                     [--command-seconds COMMAND_SECONDS]
+                     [--check-seconds CHECK_SECONDS]
+                     [--first-token-seconds FIRST_TOKEN_SECONDS]
+                     [--idle-seconds IDLE_SECONDS]
+                     [--turn-seconds TURN_SECONDS] [--think THINK]
+                     [--no-constrain] [--quiet]
+                     [task]
+
+positional arguments:
+  task                  a markdown file, or the goal itself
+
+options:
+  -h, --help            show this help message and exit
+  --check CHECK         command that exits 0 when the goal is reached
+  --dir DIR             the workspace (default: here)
+  --url URL             OpenAI-compatible endpoint
+  --model MODEL         default: the server's first model
+  --server-cmd SERVER_CMD
+                        start this model server, and restart it when it dies
+                        or gets sick
+  --hours HOURS         time limit (default: none, it works until it is done)
+  --attempts ATTEMPTS   stop after this many attempts per open step (default:
+                        no limit)
+  --effort EFFORT       tries for one step (turns, and other versions of a
+                        file); then its best version is kept, reported as not
+                        passing, and the work moves on (default 30)
+  --strict              never move on: work on a step until its check passes
+  --protect PROTECT     file pattern the model may not change (repeatable)
+  --ctx CTX             context window to use (default: the server's, at most
+                        16384)
+  --shell-prefix SHELL_PREFIX
+                        run the model's commands through this, e.g. a sandbox
+  --turns TURNS         turns before a fresh conversation (default 8)
+  --stall-turns STALL_TURNS
+                        turns without any new result before a fresh
+                        conversation (default 4)
+  --command-seconds COMMAND_SECONDS
+                        limit for one command
+  --check-seconds CHECK_SECONDS
+                        limit for one check
+  --first-token-seconds FIRST_TOKEN_SECONDS
+                        doubles each time it is hit
+  --idle-seconds IDLE_SECONDS
+                        longest silence inside a reply
+  --turn-seconds TURN_SECONDS
+                        longest reply
+  --think THINK         let the model think up to this many characters per
+                        turn (default: off)
+  --no-constrain        do not send the action schema (servers without
+                        support)
+  --quiet

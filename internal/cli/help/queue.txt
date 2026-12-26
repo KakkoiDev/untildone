@@ -1,0 +1,12 @@
+usage: untildone queue [-h] {add,run,stop,remove} ...
+
+positional arguments:
+  {add,run,stop,remove}
+    add                 put a task at the end of the line
+    run                 work through the line; options it does not know go to
+                        every `untildone run`
+    stop                stop the runner; its task goes back in line and
+                        continues later
+
+options:
+  -h, --help            show this help message and exit

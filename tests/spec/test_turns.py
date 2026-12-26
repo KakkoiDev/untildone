@@ -1,0 +1,317 @@
+"""One turn: what is sent, what may be answered, and what stops a model that does not get anywhere."""
+import json
+import shutil
+import unittest
+
+from harness import LOOK, WRITE, Case, head, kind, offered, proves, shell, step_of
+
+
+def name(path, tool="write_file"):
+    """Only the name of the file, as the schema asks; its content is a reply of its own."""
+    return {"thought": "", "tool": tool, "path": path}
+
+
+class Requests(Case):
+    @proves("P27")
+    def test_the_shape_of_a_request(self):
+        self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
+        body = self.requests[0]
+        self.assertEqual({k: body[k] for k in ("model", "stream", "temperature", "max_tokens", "stream_options", "reasoning_budget_tokens", "chat_template_kwargs", "reasoning_effort")},
+                         {"model": "bad", "stream": True, "temperature": 0.2, "max_tokens": 2048, "stream_options": {"include_usage": True}, "reasoning_budget_tokens": 0,
+                          "chat_template_kwargs": {"enable_thinking": False}, "reasoning_effort": "none"})
+        self.assertEqual([m["role"] for m in body["messages"]], ["system", "user"])
+        form = body["response_format"]
+        self.assertEqual((form["type"], form["json_schema"]["strict"]), ("json_schema", True))
+        for tool, properties in offered(body).items():
+            self.assertEqual(list(properties)[:2], ["thought", "tool"], tool)
+
+    @proves("P27")
+    def test_without_a_schema_and_with_thinking(self):
+        self.assertEqual(self.run_task(lambda n, body: WRITE, "--no-constrain", "--think", "1000"), 0, self.out)
+        body = self.requests[0]
+        self.assertFalse({"response_format", "chat_template_kwargs", "reasoning_effort"} & set(body))
+        self.assertEqual(body["reasoning_budget_tokens"], 200)
+
+    @proves("P27")
+    def test_two_runs_draw_differently(self):
+        seeds = []
+        for _ in range(2):
+            self.again()
+            self.run_task(lambda n, body: WRITE)
+            seeds.append(self.requests[0]["seed"])
+        self.assertNotEqual(*seeds)
+
+    @proves("P36")
+    def test_key_model_and_window(self):
+        self.env["UNTILDONE_API_KEY"] = "secret"
+        for server, extra, ctx in (({"n_ctx": 100_000}, (), 16384), ({"n_ctx": 5000}, (), 5000), ({"props": False}, (), 8192), ({"n_ctx": 9000}, ("--ctx", "4000"), 4000),
+                                   ({"props": False, "loaded": [{"name": "one", "context_length": 6000}]}, (), 6000)):
+            with self.subTest(server=server, extra=extra):
+                self.again()
+                self.assertEqual(self.run_task(lambda n, body: WRITE, *extra, server={"models": ("one", "two"), **server}), 0, self.out)
+                started = self.journal("worker_start")[0]
+                self.assertEqual((started["ctx"], started["model"], self.requests[0]["model"], self.requests[0]["max_tokens"]), (ctx, "one", "one", min(2048, ctx // 4)))
+                self.assertEqual(self.models[-1].headers[0].get("Authorization"), "Bearer secret")
+
+    @proves("P36")
+    def test_address_and_model_from_the_environment(self):
+        self.model(lambda n, body: WRITE)
+        self.env.update(UNTILDONE_URL=self.models[-1].url, UNTILDONE_MODEL="mine")
+        code, out = self.cli("run", "make out.txt", "--check", "grep -q ok out.txt")
+        self.assertEqual((code, self.requests[0]["model"]), (0, "mine"), out)
+
+
+class Tools(Case):
+    @proves("P28")
+    def test_done_and_note_and_delete_and_edit_lines_have_their_time(self):
+        self.assertEqual(self.run_task(lambda n, body: shell("echo x > b.txt") if n < 1 else WRITE), 0, self.out)
+        first, second = map(offered, self.requests)
+        self.assertEqual(set(first), {"run", "read_file", "write_file", "append_file"})
+        self.assertEqual(set(second), {"run", "read_file", "write_file", "append_file", "note"})             # something new happened
+
+    @proves("P28")
+    def test_without_a_check_done_is_offered_after_some_action(self):
+        def script(n, body):
+            if kind(body) != "action":
+                return "no idea"
+            return {"thought": "", "tool": "done"} if "done" in offered(body) else {**WRITE, "path": "summary.txt"}
+        self.assertEqual(self.run_task(script, task="Say hello somewhere", check=""), 4, self.out)
+        first, second = [offered(r) for r in self.requests if kind(r) == "action"]
+        self.assertEqual(("done" in first, "done" in second), (False, True))
+
+    @proves("P28", "P47")
+    def test_a_file_that_must_go_can_only_be_removed(self):
+        def script(n, body):
+            return [{**WRITE, "path": "a.txt"}, shell("echo x >> a.txt"), {"thought": "", "tool": "delete", "path": "a.txt"}][n]
+        self.assertEqual(self.run_task(script, task="Delete a.txt", check="test ! -e a.txt"), 0, self.out)
+        self.assertEqual([list(offered(r)) for r in self.requests], [["run", "delete"], ["delete"], ["delete"]])
+        self.assertEqual([r["tool"] for r in self.journal("turn")], ["delete"])
+        self.assertEqual([p.read_text() for p in (self.root / ".untildone/set-aside").glob("*/a.txt")], ["a\n"])          # moved, not lost
+
+    @proves("P28")
+    def test_a_long_file_is_read_in_pages_and_edited_by_line(self):
+        self.put("big.txt", "".join(f"line number {n} of the file\n" for n in range(1, 501)))
+
+        def script(n, body):
+            if kind(body) == "text":
+                return "```\nok here\n```"
+            return {**name("big.txt", "read_file"), "from_line": 390} if n < 1 else {**name("big.txt", "edit_lines"), "first": 400, "last": 401}
+        self.assertEqual(self.run_task(script, check="grep -qx 'ok here' big.txt && test $(wc -l < big.txt) -eq 499"), 0, self.out)
+        self.assertIn("edit_lines", offered(self.requests[0]))
+        self.assertIn("400| line number 400", self.requests[1]["messages"][-1]["content"])
+
+    @proves("P29")
+    def test_the_same_action_is_refused_and_a_fresh_conversation_gets_out(self):
+        self.assertEqual(self.run_task(lambda n, body: WRITE if "EARLIER ATTEMPTS" in head(body) else LOOK), 0, self.out)
+        self.assertTrue(self.journal("repeat_refused"))
+        self.assertEqual(len(self.journal("attempt_over")), 1)
+        self.assertIn("repeats refused", self.out)
+
+    @proves("P29")
+    def test_a_refused_tool_is_not_offered_next_time(self):
+        self.run_task(lambda n, body: LOOK if n < 2 else WRITE)
+        self.assertNotIn("read_file", offered(self.requests[2]))
+        self.assertIn("write_file", offered(self.requests[2]))
+
+    @proves("P32")
+    def test_file_content_is_asked_for_as_plain_text(self):
+        code = 'def f():\n    return "a" + \'b\' + "\\n"\n'
+        self.assertEqual(self.run_task(lambda n, body: f"Here it is:\n```python\n{code}```\n" if kind(body) == "text" else name("out.py"),
+                                       check="python3 -c 'import out; assert out.f() == \"ab\\n\"'"), 0, self.out)
+        self.assertEqual(self.text("out.py"), code)
+        self.assertFalse([tool for tool, properties in offered(self.requests[0]).items() if "content" in properties])
+        self.assertEqual(self.requests[1]["messages"][-1], {"role": "assistant", "content": "```python\n"})             # the reply is begun for it
+
+    @proves("P32")
+    def test_adding_to_a_file(self):
+        self.assertEqual(self.run_task(lambda n, body: "```\nok\n```" if kind(body) == "text" else name("a.txt", "append_file"), check="grep -q ok a.txt"), 0, self.out)
+        self.assertEqual(self.text("a.txt"), "a\nok\n")
+
+
+class Conversations(Case):
+    @proves("P30")
+    def test_flip_flopping_between_two_versions_is_not_progress(self):
+        def script(n, body):
+            return WRITE if "EARLIER ATTEMPTS" in head(body) else {**WRITE, "content": "one\n" if n % 2 else "two\n"}
+        self.assertEqual(self.run_task(script), 0, self.out)
+        self.assertEqual(self.journal("attempt_over")[0]["why"], "4 turns without any new result")
+
+    @proves("P30")
+    def test_a_conversation_has_eight_turns(self):
+        self.assertEqual(self.run_task(lambda n, body: WRITE if "EARLIER ATTEMPTS" in head(body) else shell(f"echo {n} > b.txt")), 0, self.out)
+        self.assertEqual((self.journal("attempt_over")[0]["why"], len([r for r in self.journal("turn") if r["attempt"] == 1])), ("8 turns were not enough", 8))
+        self.assertIn("fresh conversations", self.out)
+
+    @proves("P31")
+    def test_replies_that_are_no_action(self):
+        replies = ["I will now create the file for you!", "", '{"tool": "write_file", "path"', WRITE]
+        self.assertEqual(self.run_task(lambda n, body: replies[min(n, 3)]), 0, self.out)
+        self.assertEqual((len(self.journal("no_action")), self.journal("attempt_over")), (3, []))
+        self.again()
+        self.assertEqual(self.run_task(lambda n, body: "Hm." if "EARLIER ATTEMPTS" not in head(body) else WRITE), 0, self.out)
+        self.assertIn("no usable action 4 times in a row", self.journal("attempt_over")[0]["why"])
+        self.assertNotIn("Hm.", json.dumps(self.requests[3]["messages"]))         # the bad reply is not shown to the model again
+
+    @proves("P33")
+    def test_a_retry_changes_the_way(self):
+        self.steps("Write out.txt using a.txt | grep -q ok out.txt")
+        self.run_task(lambda n, body: LOOK, "--turns", "1", "--attempts", "4", task="TASK.md")
+        first = [offered(r) for r in self.requests if kind(r) == "action"]
+        self.assertEqual([first[k]["write_file"]["path"].get("enum") for k in (0, 1)], [["out.txt"]] * 2)
+        self.assertEqual(list(first[2]), ["run"])
+        self.assertIsNone(first[3]["write_file"]["path"].get("enum"))
+
+    @proves("P33")
+    def test_after_writing_the_same_again_the_other_named_file_is_next(self):
+        self.put("b.txt", "b\n")
+        self.run_task(lambda n, body: {**WRITE, "path": "a.txt", "content": "a\n"} if n < 1 else {**WRITE, "path": "b.txt"}, task="fix a.txt and b.txt", check='test "$(cat b.txt)" = ok')
+        turns = [offered(r)["write_file"]["path"]["enum"] for r in self.requests if kind(r) == "action"]
+        self.assertEqual(turns, [["a.txt", "b.txt"], ["b.txt"]])
+
+    @proves("P34")
+    def test_what_a_fresh_conversation_is_told(self):
+        self.steps("Write out.txt using a.txt | grep -q ok out.txt\nWrite later.txt | test -s later.txt", goal="THE GOAL")
+        self.run_task(lambda n, body: LOOK, "--turns", "2", "--attempts", "2", task="TASK.md")
+        told = [head(r) for r in self.requests if kind(r) == "action" and step_of(r) == 1]
+        for part in ("TASK\nTHE GOAL", "YOUR STEP NOW (1)\nWrite out.txt using a.txt\nCHECK: grep -q ok out.txt", "CHECK OUTPUT NOW\nexit 2", "STILL MISSING: out.txt",
+                     "FILES\n", "CURRENT CONTENT OF THE FILES\n", "--- a.txt\na\n"):
+            self.assertIn(part, told[0])
+        self.assertIn("EARLIER ATTEMPTS THAT DID NOT WORK\n", told[2])
+        self.assertNotIn("later.txt", json.dumps([r["messages"] for r in self.requests if step_of(r) == 1]))
+
+    @proves("P34")
+    def test_results_and_wishes_of_the_other_steps_are_known(self):
+        self.steps("Write p.py that prints 9 | python3 p.py | grep -q 9\nWrite r.md with that number | grep -q 9 r.md\nAdd the word tea to r.md | grep -q tea r.md")
+
+        def script(n, body):
+            if kind(body) == "action":
+                return name("p.py" if step_of(body) == 1 else "r.md")
+            return "```python\nprint('it is', 9)\n```" if n < 2 else "```md\n9 tea\n```"
+        self.assertEqual(self.run_task(script, task="TASK.md"), 0, self.out)
+        self.assertIn("ALREADY FINISHED", head(self.requests[2]))
+        self.assertIn("`python3 p.py` prints: it is 9", head(self.requests[3]))
+        self.assertIn("OTHER WISHES FOR r.md\n- also: Add the word tea to r.md", head(self.requests[3]))
+        self.assertEqual(len(self.requests), 4)                       # the third step was done along with the second
+
+    @proves("P35", "P68")
+    def test_long_work_stays_inside_a_small_window_and_keeps_what_matters(self):
+        """200 KB of output through a 4096-token window; the goal, the notes and the check survive every compaction."""
+        def script(n, body):
+            if n == 1:
+                return {"thought": "", "tool": "note", "text": "the port is 4711"}
+            return shell(f"seq {n}000 {n}999; echo {n} >> log.txt") if n < 40 else WRITE
+        self.assertEqual(self.run_task(script, "--turns", "100", "--effort", "0", task="GOAL-MARKER make out.txt say ok", server={"n_ctx": 4096}), 0, self.out)
+        self.assertGreaterEqual(len(self.journal("compact")), 3)
+        grown = 0
+        for before, request in zip(self.requests, self.requests[1:]):
+            text = json.dumps(request["messages"])
+            for part in ("GOAL-MARKER", "grep -q ok out.txt", "4711")[:3 if request is not self.requests[1] else 2]:
+                self.assertIn(part, text)
+            self.assertLess(len(text) / 4, 4096)
+            grown += request["messages"][:len(before["messages"])] == before["messages"]
+        self.assertEqual(grown, len(self.requests) - 1 - len(self.journal("compact")))        # else the start of the prompt stays the same
+        self.assertEqual(self.journal("overflow"), [])
+
+    @proves("P35")
+    def test_a_prompt_the_server_refuses_is_made_smaller(self):
+        self.put("notes.txt", "some words here\n" * 280)
+        self.assertEqual(self.run_task(lambda n, body: WRITE, "--ctx", "8192", server={"n_ctx": 1200}), 0, self.out)
+        self.assertTrue(self.journal("overflow"))
+        self.assertEqual(self.journal("server_error"), [])
+
+
+class Repairs(Case):
+    @proves("P37")
+    def test_other_versions_of_a_file_are_drawn_and_the_check_chooses(self):
+        self.assertEqual(self.run_task(lambda n, body: name("out.txt") if kind(body) == "action" else "```\n" + ("ok" if body["temperature"] > 0.7 else "no") + "\n```"), 0, self.out)
+        self.assertEqual([r["check"] for r in self.journal("version")][-1], True)
+        self.assertIn("other versions of a file tried", self.out)
+
+    @proves("P38")
+    def test_the_file_the_check_names_is_the_one_to_write(self):
+        self.put("index.html", "<p>\n")
+        self.put("style.css", "body {}\n")
+        self.assertEqual(self.run_task(lambda n, body: name("index.html") if kind(body) == "action" else "```html\n<link href=style.css>\n```", task="Link style.css",
+                                       check="grep -q body style.css && grep -q style.css index.html"), 0, self.out)
+        self.assertEqual(offered(self.requests[0])["write_file"]["path"]["enum"], ["index.html"])
+        self.assertIn("The text style.css is missing in it", head(self.requests[1]))
+
+    @proves("P38")
+    def test_a_missing_line_is_added_without_writing_the_file_again(self):
+        page = "<html>\n<head>\n</head>\n<p>\n</html>\n"
+        self.put("i.html", page)
+
+        def script(n, body):
+            if kind(body) == "after":
+                return {"after": 2}
+            if "Write that one line" in head(body):
+                return "```html\n<link href=s.css>\n```"
+            return name("i.html") if kind(body) == "action" else f"```html\n{page}```"
+        self.assertEqual(self.run_task(script, task="Link s.css in i.html", check="grep -q s.css i.html"), 0, self.out)
+        self.assertEqual(self.text("i.html").splitlines()[2], "<link href=s.css>")
+
+    @proves("P39", "P40")
+    def test_one_line_is_changed_and_lines_of_the_test_are_left_out(self):
+        self.put("m.py", "def one():\n    return 2\n")
+        self.put("test_m.py", "from m import one\nassert one() == 1, 'one() should be 1'\n")
+
+        def script(n, body):
+            if kind(body) == "line":
+                return {"line": 2}
+            if "Reply with that one line only" in head(body):
+                return "```python\n    return 1\n```" if "Line 2 is wrong" in head(body) else "pass"
+            return name("m.py") if kind(body) == "action" else "```python\ndef one():\n    return 2\n\nassert one() == 1, 'one() should be 1'\n```"
+        self.assertEqual(self.run_task(script, task="Fix m.py", check="python3 test_m.py"), 0, self.out)
+        self.assertEqual(self.text("m.py").rstrip(), "def one():\n    return 1")
+        self.assertTrue([r for r in self.journal("version") if r["n"] == "line" and r["check"]])
+
+    @proves("P40")
+    def test_a_reply_ends_where_the_model_copies_its_prompt(self):
+        def script(n, body):
+            if kind(body) == "action":
+                return name("out.txt")
+            return "```text\nyes\n\nIt is right when this command succeeds: x\n" * 40 if n < 2 else "```text\nok\n\n--- a.txt\n" + "a\n" * 900
+        self.assertEqual(self.run_task(script), 0, self.out)
+        self.assertEqual(self.text("out.txt").strip(), "ok")
+        self.assertEqual([r["cut"] for r in self.journal("no_action")], ["echo"])
+
+    @proves("P40")
+    def test_copying_stays_when_it_is_the_job(self):
+        self.put("test_m.py", "from m import one\nassert one() == 1, 'must be 1'\n")
+        self.put("m.py", "def one():\n    return 1\n")
+        both = "# all\n--- a.txt\na\nfrom m import one\nassert one() == 1, 'must be 1'\n"
+        self.assertEqual(self.run_task(lambda n, body: name("all.txt") if kind(body) == "action" else f"```text\n{both}```", task="Put a.txt and test_m.py into all.txt",
+                                       check="grep -q '^a$' all.txt && grep -q must all.txt && python3 test_m.py"), 0, self.out)
+        self.assertEqual((self.text("all.txt"), len(self.requests)), (both, 2))
+        shutil.rmtree(self.root / ".untildone")
+        (self.root / "all.txt").unlink()
+
+        def unchecked(n, body):
+            if kind(body) == "action":
+                return {"thought": "", "tool": "done"} if self.there("all.txt")[0] else name("all.txt")
+            return f"```text\n{both}```" if kind(body) == "text" else {"file": "all.txt", "check": "true"}
+        self.assertEqual(self.run_task(unchecked, task="Put a.txt and test_m.py into all.txt", check=""), 4, self.out)
+        self.assertEqual(self.text("all.txt"), both)                  # no check: nothing is taken away
+
+    def told_after(self, content, check):
+        """What the model is told after it wrote `content` into out.txt."""
+        self.again()
+        self.assertEqual(self.run_task(lambda n, body: {**WRITE, "content": content} if n < 1 else WRITE, check=check), 0, self.out)
+        return self.requests[1]["messages"][-1]["content"]
+
+    @proves("P66")
+    def test_a_failed_assert_says_the_actual_value(self):
+        self.put("test_x.py", "t = open('out.txt').read().strip()\nassert t.upper() == 'OK', 'should be OK'\n")
+        for check in ("python3 test_x.py", "python3 -c \"t = open('out.txt').read().strip(); assert t.upper() == 'OK'\""):
+            self.assertIn("ACTUAL VALUE: t.upper() is 'NO'\nEXPECTED VALUE: 'OK'\nDIFFERENCE: ", self.told_after("no\n", check))
+
+    @proves("P66")
+    def test_a_silent_check_is_explained(self):
+        self.assertIn("The command `cat out.txt` printed:\nno", self.told_after("no\n", "cat out.txt | grep -q ok"))
+        told = self.told_after("no\n", "grep -q o out.txt && grep -q k out.txt")
+        self.assertIn("+ grep -q k out.txt", told)
+        self.assertIn('In words: the file out.txt must contain the text "k". Now it does not.', told)
+
+
+if __name__ == "__main__":
+    unittest.main()

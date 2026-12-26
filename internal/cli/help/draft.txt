@@ -1,0 +1,14 @@
+usage: untildone draft [-h] [--out OUT] [--force] [--dir DIR] [--url URL]
+                       [--model MODEL]
+                       [goal]
+
+positional arguments:
+  goal           what you want; without it you get a template to fill in
+
+options:
+  -h, --help     show this help message and exit
+  --out OUT
+  --force        replace the file if it exists
+  --dir DIR      the project folder
+  --url URL      OpenAI-compatible endpoint
+  --model MODEL  default: the server's first model

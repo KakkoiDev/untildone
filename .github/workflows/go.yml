@@ -1,0 +1,63 @@
+name: go
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1"
+permissions:
+  contents: read
+env:
+  CGO_ENABLED: "0"
+jobs:
+  go:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: build
+        run: tests/annotate.sh build go build -trimpath -ldflags "-s -w" -o "$RUNNER_TEMP/untildone" ./cmd/untildone
+      - name: vet and gofmt
+        if: always()
+        run: |
+          tests/annotate.sh vet go vet ./...
+          tests/annotate.sh gofmt sh -c 'files=$(gofmt -l cmd internal); if [ -n "$files" ]; then gofmt -d cmd internal; exit 1; fi'
+      - name: test
+        if: always()
+        env:
+          CGO_ENABLED: "1"            # -race needs it
+        run: tests/annotate.sh "go test" go test -race ./...
+      - name: tests from the outside
+        if: always()
+        run: JOBS=4 python tests/binary.py
+      - name: the contract
+        if: always() && hashFiles('tests/spec/run.py') != ''
+        env:
+          UNTILDONE_BIN: ${{ runner.temp }}/untildone
+        run: JOBS=4 tests/annotate.sh spec python tests/spec/run.py
+  platforms:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: every platform, without cgo
+        run: |
+          for platform in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64; do
+            GOOS=${platform%/*} GOARCH=${platform#*/} tests/annotate.sh "$platform" go vet ./...
+            GOOS=${platform%/*} GOARCH=${platform#*/} tests/annotate.sh "$platform" \
+              go build -trimpath -ldflags "-s -w" -o "dist/untildone-${platform%/*}-${platform#*/}" ./cmd/untildone
+          done
+          ls -l dist

@@ -1,0 +1,313 @@
+package cli
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"syscall"
+	"time"
+
+	"github.com/KakkoiDev/untildone/internal/proc"
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
+)
+
+// One small machine, many tasks: they wait in line, and one model works through them.
+//
+// Every task keeps its state in its own folder, so a task that has no answer yet can step back, let the others go first,
+// and continue later exactly where it was. Tasks can be added while the queue runs.
+
+var results = map[int]string{0: "done, every check passed", 4: "finished, some steps without a check", 5: "finished, some checks do not pass"}
+
+func lineUp(a *Args, options []string) int {
+	line, err := task.OpenQueue("")
+	if err != nil {
+		return problem("%s", proc.Error(err))
+	}
+	switch a.Action {
+	case "add":
+		return add(line, a)
+	case "remove":
+		if gone, err := line.Remove(a.ID); err != nil {
+			return problem("%s", proc.Error(err))
+		} else if gone == 0 {
+			return 1
+		}
+		return 0
+	case "stop":
+		if !stopRunner(line, time.Minute) {
+			say("the runner does not stop")
+			return 1
+		}
+		say("the queue is not running")
+		return 0
+	case "run":
+		proc.StayAwake(runtime.GOOS)
+		return runQueue(line, options, cmp.Or(a.Hours, a.Slice), a.Watch)
+	}
+	text, err := line.Show()
+	if err != nil {
+		return problem("%s", proc.Error(err))
+	}
+	say(text)
+	return 0
+}
+
+func add(line *task.Queue, a *Args) int {
+	isFile, wrong := goalOf(a.Task)
+	if wrong != "" {
+		return problem("%s", wrong)
+	}
+	source, folder := a.Task, a.Folder
+	if isFile {
+		source = resolve(source)
+	}
+	if folder == "" {
+		folder = "."
+		if isFile {
+			folder = filepath.Dir(source)
+		}
+	}
+	if folder = resolve(folder); tooMuch(folder) {
+		return problem("refusing to work in your home folder or /: use --dir with a project folder")
+	}
+	number, err := line.Add(source, folder, a.Check, a.First)
+	if err != nil {
+		return problem("%s", proc.Error(err))
+	}
+	say(fmt.Sprintf("task %d is in line, in %s", number, folder))
+	return 0
+}
+
+// runnerLock is held by the only runner; its number is in the file.
+func runnerLock(line *task.Queue) (*os.File, error) {
+	return task.Lock(task.WithSuffix(line.Path, ".running"), false)
+}
+
+// stopRunner ends the runner; its task goes back in line and loses nothing. True when none runs any more.
+func stopRunner(line *task.Queue, limit time.Duration) bool {
+	told := 0
+	for end := time.Now().Add(limit); ; time.Sleep(100 * time.Millisecond) {
+		lock, err := runnerLock(line)
+		if err == nil {
+			lock.Close()
+			return true
+		}
+		text, _ := os.ReadFile(task.WithSuffix(line.Path, ".running"))
+		if pid, _ := strconv.Atoi(py.Strip(string(text))); pid > 1 && pid != told { // the lock is held, so this process is alive and it is the runner
+			told = pid
+			syscall.Kill(pid, syscall.SIGTERM)
+		}
+		if time.Now().After(end) {
+			return false
+		}
+	}
+}
+
+func runQueue(line *task.Queue, options []string, hours float64, watch bool) int {
+	lock, err := runnerLock(line)
+	if errors.Is(err, task.ErrLocked) {
+		return problem("this queue is already running")
+	}
+	if err != nil {
+		return problem("%s", proc.Error(err))
+	}
+	defer lock.Close()
+	stop := signals()
+	lock.Truncate(0)
+	lock.WriteString(strconv.Itoa(os.Getpid())) // for `queue stop`
+	r := &runner{line: line, options: options, hours: hours, watch: watch, stop: stop}
+	err = r.work()
+	if errors.Is(err, errStopped) {
+		line.Change(func(rows *[]*task.Row) {
+			for _, row := range *rows {
+				if row.Status == "running" {
+					row.Status = "waiting"
+				}
+			}
+		})
+		say("stopped; `untildone queue run` continues")
+		return 130
+	}
+	if err != nil {
+		return problem("%s", proc.Error(err))
+	}
+	text, err := line.Show()
+	if err != nil {
+		return problem("%s", proc.Error(err))
+	}
+	say(text)
+	rows, err := line.Rows()
+	for _, row := range rows {
+		if row.Status != "finished" {
+			return 1
+		}
+	}
+	return 0
+}
+
+type runner struct {
+	line    *task.Queue
+	options []string
+	hours   float64
+	watch   bool
+	stop    <-chan os.Signal
+}
+
+var errStopped = errors.New("stopped")
+
+func (r *runner) sleep(d time.Duration) error {
+	select {
+	case <-r.stop:
+		return errStopped
+	case <-time.After(d):
+		return nil
+	}
+}
+
+func (r *runner) work() error {
+	for {
+		row, err := r.line.Next()
+		if err != nil {
+			return err
+		}
+		if row == nil {
+			if !r.watch {
+				return nil
+			}
+			if err := r.sleep(2 * time.Second); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := r.line.Update(row.ID, func(row *task.Row) { row.Status = "running" }); err != nil {
+			return err
+		}
+		say(fmt.Sprintf("[%d] %s  in %s", row.ID, py.Head(oneLine(row.Task), 80), row.Dir))
+		limit := time.Duration(r.hours * float64(time.Hour))
+		wait := limit
+		if wait <= 0 {
+			wait = time.Hour
+		}
+		alone, err := r.alone(row.Dir, wait)
+		if err != nil {
+			return err
+		}
+		if !alone {
+			if err := r.line.Update(row.ID, func(row *task.Row) { row.Status, row.Rounds = "waiting", row.Rounds+1 }); err != nil {
+				return err
+			}
+			continue
+		}
+		started := time.Now()
+		code, err := r.one(row)
+		if err != nil {
+			return err
+		}
+		took, pause := time.Since(started), time.Duration(0)
+		if code == 3 && !free(row.Dir) { // somebody was faster
+			continue
+		}
+		err = r.line.Update(row.ID, func(row *task.Row) {
+			result, good := results[code]
+			switch {
+			case good:
+				row.Status, row.Result = "finished", result
+				return
+			case code == 2 && limit > 0 && took > limit*9/10: // its time is up without an answer: the others first
+				row.Status, row.Rounds = "waiting", row.Rounds+1
+				return
+			}
+			row.Status, row.Rounds, row.Errors, row.Result = "waiting", row.Rounds+1, row.Errors+1, ""
+			if row.Errors >= 3 {
+				row.Status, row.Result = "failed", fmt.Sprintf("could not run (exit %d)", code)
+				if code == 2 { // --attempts, for example: it would go round for ever
+					row.Result = "not finished: it stopped before its time (exit 2)"
+				}
+			}
+			if pause = 3 * time.Second; took > 30*time.Second {
+				pause = time.Second
+			}
+		})
+		if err != nil {
+			return err
+		}
+		if pause > 0 {
+			if err := r.sleep(pause); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+// free says whether no `untildone run` works in this folder.
+func free(folder string) bool {
+	name := filepath.Join(folder, ".untildone", "lock")
+	if !exists(name) { // nothing has run there yet
+		return true
+	}
+	lock, err := task.Lock(name, false)
+	if err == nil {
+		lock.Close()
+	}
+	return !errors.Is(err, task.ErrLocked)
+}
+
+// alone waits for that. The run of a runner that was killed goes on by itself.
+func (r *runner) alone(folder string, limit time.Duration) (bool, error) {
+	for end, told := time.Now().Add(limit), false; !free(folder); {
+		if time.Now().After(end) {
+			return false, nil
+		}
+		if !told {
+			told = true
+			say(fmt.Sprintf("another run still works in %s: waiting for it", folder))
+		}
+		if err := r.sleep(500 * time.Millisecond); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// one runs `untildone run` on a task, for its share of the time.
+func (r *runner) one(row *task.Row) (int, error) {
+	program, err := os.Executable()
+	if err != nil {
+		return 0, err
+	}
+	words := append(append([]string{"run"}, r.options...), "--dir="+row.Dir, "--hours="+strconv.FormatFloat(r.hours, 'g', -1, 64))
+	if row.Check != "" {
+		words = append(words, "--check="+row.Check)
+	}
+	cmd, err := proc.Start(func() *exec.Cmd {
+		cmd := exec.Command(program, append(words, "--", row.Task)...)
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		return cmd
+	}, 0, nil)
+	if err != nil {
+		return 0, err
+	}
+	done := make(chan struct{})
+	go func() {
+		cmd.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-r.stop:
+		cmd.Process.Signal(syscall.SIGTERM) // it saves its state and stops the worker
+		<-done
+		return 0, errStopped
+	}
+	code := proc.Code(cmd.ProcessState)
+	if code == 130 {
+		return code, errStopped
+	}
+	return code, nil
+}
