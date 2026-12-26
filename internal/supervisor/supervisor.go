@@ -233,6 +233,7 @@ func (s *Supervisor) Clear() (found bool) {
 
 // putBack repairs what a command did to the copies in .untildone.
 func (s *Supervisor) putBack() {
+	task.OpenAll(s.Store.Dir)
 	names, err := s.safe.PutBack()
 	if len(names) > 0 {
 		s.Store.Log("copies_restored", "files", len(names))

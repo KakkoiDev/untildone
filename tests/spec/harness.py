@@ -150,6 +150,14 @@ class Case(unittest.TestCase):
         self.started.append(subprocess.Popen([*BIN, *map(str, args)], cwd=cwd or self.root, **options))
         return self.started[-1]
 
+    def ended(self, proc, seconds):
+        """Its exit code; when it does not end, the failure says what it was doing."""
+        try:
+            return proc.wait(seconds)
+        except subprocess.TimeoutExpired:
+            beat = self.root / ".untildone/heartbeat.json"
+            self.fail(f"still there after {seconds} s; heartbeat {beat.read_text() if beat.exists() else 'none'}; journal {self.journal()[-5:]}")
+
     def cli(self, *args, limit=90, **options):
         """(exit code, everything it printed). Runs in the project folder."""
         proc = self.start(*args, **options)

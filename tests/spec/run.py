@@ -73,7 +73,10 @@ def main(words):
             print(f"{how:4} {' '.join(wanted[name]):12} {name.split('.', 1)[1]}  {seconds:.0f} s", flush=True)
             if how == "FAIL":
                 failed.append(name)
-                print(out if len(out) < 5000 else out[:2500] + "\n...\n" + out[-2500:], flush=True)
+                shown = out if len(out) < 5000 else out[:2500] + "\n...\n" + out[-2500:]
+                print(shown, flush=True)
+                if os.environ.get("GITHUB_ACTIONS"):                # shown on the page of the commit, without a login
+                    print(f"::error title={name}::" + shown.replace("%", "%25").replace("\r", "").replace("\n", "%0A"), flush=True)
     print(f"\n{count['ok']} passed, {count['FAIL']} failed, {count['skip']} skipped" + ("".join("\n  FAIL " + n for n in failed)))
     for what, numbers in (("Tests name promises that SPEC.md does not have", {p for ps in all_tests.values() for p in ps} - set(known)),
                           ("Promises whose only tests were skipped (they need --slow, or another system)", skipped - proven - {p for n in failed for p in wanted[n]}),

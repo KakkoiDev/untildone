@@ -304,17 +304,35 @@ class People(Case):
     @proves("P59")
     def test_a_stop_right_after_a_task_has_begun_is_not_lost(self):
         self.model(lambda n, body: ("hang",))
-        self.two("queue", "add", "x", "--check", "false")
-        row = lambda: json.loads((self.base / "line/queue.json").read_text())[0]["status"]
+        self.two("queue", "add", "x")                                                                # no check: no command runs, so one SIGTERM is enough (8.1)
         for wait in (0, 0.005, 0.01, 0.015):
-            self.assertEqual(row(), "waiting")
-            runner = self.start("queue", "run", "--url", self.models[-1].url)
-            while row() != "running":
-                time.sleep(0.0005)
+            runner = self.begun()
             time.sleep(wait)
             runner.send_signal(signal.SIGTERM)
-            self.assertEqual(runner.wait(10), 130, wait)
-            time.sleep(0.5)                                                                          # after a command SIGTERM counts only then (8.1)
+            self.assertEqual(self.ended(runner, 10), 130, wait)
+
+    def begun(self):
+        """A queue that has just begun its only task."""
+        row = lambda: json.loads((self.base / "line/queue.json").read_text())[0]["status"]
+        self.assertEqual(row(), "waiting")
+        runner = self.start("queue", "run", "--url", self.models[-1].url)
+        while row() != "running" and runner.poll() is None:
+            time.sleep(0.0005)
+        return runner
+
+    @proves("P59", "P78")
+    def test_a_command_of_an_earlier_run_does_not_hold_up_a_stop(self):
+        """heartbeat.json still named the command, so SIGTERM was taken for the model's until the new run had written its own."""
+        self.model(lambda n, body: ("hang",))
+        self.two("queue", "add", "x", "--check", "sleep 20; false # and kill")
+        runner = self.begun()
+        beat = self.root / ".untildone/heartbeat.json"
+        self.wait_for(lambda: beat.exists() and json.loads(beat.read_text()).get("child"))
+        runner.send_signal(signal.SIGINT)
+        self.assertEqual(self.ended(runner, 10), 130)
+        runner = self.begun()
+        runner.send_signal(signal.SIGTERM)
+        self.assertEqual(self.ended(runner, 10), 130)
 
     # ---- settings and secrets --------------------------------------------------------------------------------------
     @proves("P108")

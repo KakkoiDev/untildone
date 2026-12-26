@@ -49,10 +49,17 @@ type Blame struct {
 	command string
 	at      time.Time
 	again   bool // the same command as the last time
+	old     any  // the promise in a heartbeat of an earlier run: a run that was ended during a command could not take the command out
 }
+
+// NewBlame is asked for before a run starts, with the heartbeat that is there.
+func NewBlame(left *py.Object) Blame { return Blame{old: left.Get("due")} }
 
 // On says whether a command that runs in this folder, or did a moment ago, may have sent a SIGTERM that came just now.
 func (b *Blame) On(folder string, beat *py.Object) bool {
+	if b.old != nil && beat.Get("due") == b.old {
+		return false
+	}
 	for _, command := range running(beat) {
 		how, since := canSend(folder, command), time.Since(b.at)
 		if how == surely || how == maybe && (since < burst || since > repeat) {

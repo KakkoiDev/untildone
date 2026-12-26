@@ -1,7 +1,10 @@
 package workspace
 
 import (
+	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -27,18 +30,35 @@ func readsEverything(t *testing.T) bool {
 }
 
 func TestTheSecondCopyRepairsTheFirst(t *testing.T) {
-	s := newSpace(t, "mkdir d; echo mine > d/a.txt; echo grep > test.sh; chmod 755 test.sh; printf x > $'caf\\xe9.txt'; ln -s d link; touch -d 2020-01-02 d/a.txt")
+	s := newSpace(t, "mkdir d; echo mine > d/a.txt; echo grep > test.sh; chmod 755 test.sh; ln -s d link; touch -t 202001020000 d/a.txt")
+	os.WriteFile(s.at("caf\xe9.txt"), []byte("x"), 0o666) // a Mac refuses this name
 	safe := must(NewSafe(s.Root, doing(nil, task.Step{Text: "x", Check: "./test.sh", CheckFrom: "user"})))
 	defer safe.Close()
 	good := func() string {
-		return bash(t, s.Root, "cd .untildone; find original protected -type f -printf '%p %m\\n' -exec cat {} + | sort; stat -c %Y original/files/d/a.txt")
+		all := ""
+		for _, folder := range []string{"original", "protected"} {
+			filepath.WalkDir(s.at(".untildone/"+folder), func(path string, e fs.DirEntry, err error) error {
+				if err != nil {
+					t.Error(err)
+				} else if info, err := e.Info(); err != nil {
+					t.Error(err)
+				} else if info.Mode().IsRegular() {
+					all += fmt.Sprintf("%s %o\n%s", s.Rel(path)[len(".untildone/"):], info.Mode().Perm(), read(t, path))
+					if e.Name() == "a.txt" {
+						all += info.ModTime().String() + "\n"
+					}
+				}
+				return nil
+			})
+		}
+		return all
 	}
 	before := good()
 	has(t, before, "original/files/d/a.txt", "original/list.json", "protected/files/test.sh 755", "protected/list.json", "mine")
 	if names := must(safe.PutBack()); len(names) != 0 {
 		t.Error("nothing to repair:", names)
 	}
-	for _, harm := range []string{"rm -r .untildone", "rm -r .untildone/original; echo x > .untildone/original", "find . -type f -print0 | xargs -0 sed -i s/mine/changed/", "chmod -R 0 .untildone/original || true",
+	for _, harm := range []string{"rm -r .untildone", "rm -r .untildone/original; echo x > .untildone/original", "find . -type f -print0 | xargs -0 sed -i.bak s/mine/changed/; find . -name '*.bak' -delete", "chmod -R 0 .untildone/original || true",
 		"mkdir -p ../outside; rm -r .untildone/original/files/d; ln -s \"$PWD/../outside\" .untildone/original/files/d", "rm -r .untildone/original/files; mkfifo .untildone/original/files",
 		`rm -rf "$PWD"`} {
 		bash(t, s.Root, harm)
@@ -195,8 +215,8 @@ func TestATestIsPutBackWithItsRights(t *testing.T) {
 		if _, err := s.RestoreProtected(); err != nil {
 			t.Error(harm, err)
 		}
-		if got := bash(t, s.Root, "stat -c %a tests/run.sh; cat tests/run.sh"); got != "755\n1\n" {
-			t.Error(harm, got)
+		if info, err := os.Stat(s.at("tests/run.sh")); err != nil || info.Mode() != 0o755 || read(t, s.at("tests/run.sh")) != "1\n" {
+			t.Error(harm, info, err)
 		}
 		bash(t, s.Root, "chmod 755 . tests tests/run.sh")
 	}

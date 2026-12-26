@@ -329,6 +329,8 @@ func (r *runner) one(row *task.Row) (int, error) {
 	if row.Check != "" {
 		words = append(words, "--check="+row.Check)
 	}
+	heartbeat := filepath.Join(row.Dir, ".untildone/heartbeat.json")
+	blame := supervisor.NewBlame(task.ReadObject(heartbeat))
 	cmd, err := proc.Start(func() *exec.Cmd {
 		cmd := exec.Command(program, append(words, "--", row.Task)...)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
@@ -342,14 +344,13 @@ func (r *runner) one(row *task.Row) (int, error) {
 		cmd.Wait()
 		close(done)
 	}()
-	blame := supervisor.Blame{}
 	for running := true; running; {
 		select {
 		case <-done:
 			running = false
 		case sign := <-r.stop:
 			// `pkill untildone` as a command of the model reaches us, too. Its run ends that command.
-			if sign == syscall.SIGTERM && blame.On(row.Dir, task.ReadObject(filepath.Join(row.Dir, ".untildone/heartbeat.json"))) {
+			if sign == syscall.SIGTERM && blame.On(row.Dir, task.ReadObject(heartbeat)) {
 				cmd.Process.Signal(supervisor.Doubt)
 				tell(blame.Words())
 				continue

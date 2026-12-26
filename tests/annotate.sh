@@ -7,7 +7,7 @@ out=$(mktemp)
 code=${PIPESTATUS[0]}
 if [ "$code" -ne 0 ] && [ -n "$GITHUB_ACTIONS" ]; then
   # what failed comes first, then the end
-  text=$( (grep -E '^(--- FAIL|FAIL|panic:|# )|_test\.go:[0-9]+:|\.go:[0-9]+:[0-9]+:' "$out" | head -30; echo ...; tail -c 2500 "$out") | awk '{ gsub("%", "%25"); gsub("\r", ""); printf "%s%%0A", $0 }')
+  text=$( (grep -A3 -E '^(--- FAIL|FAIL|panic:|# )|_test\.go:[0-9]+:|\.go:[0-9]+:[0-9]+:' "$out" | head -60; echo ...; tail -c 2500 "$out") | awk '{ gsub("%", "%25"); gsub("\r", ""); printf "%s%%0A", $0 }')
   echo "::error title=$title::$text"
 fi
 rm -f "$out"
