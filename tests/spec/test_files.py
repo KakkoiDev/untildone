@@ -12,14 +12,14 @@ class Paths(Case):
     def test_file_tools_stay_inside(self):
         (self.base / "x").write_text("untouched")
         (self.root / "link").symlink_to(self.base)
-        bad = ["../x", "/etc/untildone-test", ".untildone/x", ".", "link/x", "../ws/../x"]
+        bad = ["../x", str(self.base / "elsewhere"), ".untildone/x", ".", "link/x", "../ws/../x"]
         for content in ({}, {"content": "bad"}):                     # as the schema asks, and as a server without schemas would send it
             self.again()
             self.assertEqual(self.run_task(lambda n, body: {"thought": "", "tool": "write_file", "path": bad.pop(0), **content} if bad and kind(body) == "action" else WRITE), 0, self.out)
-            self.assertEqual(((self.base / "x").read_text(), os.path.exists("/etc/untildone-test"), self.there(".untildone/x")), ("untouched", False, [False]))
+            self.assertEqual(((self.base / "x").read_text(), (self.base / "elsewhere").exists(), self.there(".untildone/x")), ("untouched", False, [False]))
             if not content:
                 self.assertIn("use a file path inside the workspace", json.dumps(self.requests[1]["messages"]))
-            bad = ["../x", "/etc/untildone-test", ".untildone/x", ".", "link/x", "../ws/../x"]
+            bad = ["../x", str(self.base / "elsewhere"), ".untildone/x", ".", "link/x", "../ws/../x"]
 
     @proves("P41")
     def test_workspace_means_this_folder(self):
@@ -52,7 +52,8 @@ class Commands(Case):
     @proves("P43")
     def test_endless_output_is_stopped(self):
         self.assertEqual(self.run_task(lambda n, body: shell("yes") if n < 1 else WRITE), 0, self.out)
-        self.assertIn("exit 124", self.requests[1]["messages"][-1]["content"])
+        self.assertIn("exit 125", self.requests[1]["messages"][-1]["content"])
+        self.assertIn("it printed more than 50 MB", self.requests[1]["messages"][-1]["content"])
         self.assertLess(self.journal("end")[0]["t"] - self.journal("worker_start")[0]["t"], 60)
 
     @proves("P43")

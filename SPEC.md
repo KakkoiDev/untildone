@@ -53,7 +53,7 @@ all. 5: finished, but some step was given up. 2: the limit of `--hours` or `--at
 | `--shell-prefix` | | words put in front of `bash` for every command and check |
 | `--turns`, `--stall-turns` | 8, 4 | turns of one attempt; turns in a row without anything new |
 | `--command-seconds`, `--check-seconds` | 120, 300 | |
-| `--first-token-seconds`, `--idle-seconds`, `--turn-seconds` | 180, 45, 300 | |
+| `--first-token-seconds`, `--idle-seconds`, `--turn-seconds` | 180, 45, 300 | the first and the last double when a slow server hits them |
 | `--think N` | 0 | characters of thought per turn |
 | `--no-constrain` | off | send no schemas |
 | `--quiet` | off | print nothing, except why it could not run |
@@ -61,8 +61,9 @@ all. 5: finished, but some step was given up. 2: the limit of `--hours` or `--at
 **Environment.** `UNTILDONE_URL`, `UNTILDONE_MODEL`; `UNTILDONE_API_KEY`: sent as `Authorization: Bearer ...`; `UNTILDONE_QUEUE`: the queue file.
 
 **TASK is a file** when a file with that name exists, looked for from the current folder. A TASK that ends in `.md`, has no space in it and does not
-exist is an error, not a goal. `check` and `draft` look in the current folder first, then in `--dir`. The project folder of `run` is the current
-one; `queue add` takes the folder of the file.
+exist is an error, not a goal. `check` looks in the current folder first, then in `--dir`. `draft` with `--dir` writes only in that folder: a TASK.md
+in the current one is neither changed nor counted as "already there". The project folder of `run` is the current one; `queue add` takes the folder of
+the file.
 
 **Same task or another?** The task is the same when goal, steps and the user's checks are; then the work continues. Otherwise `state.json`,
 `journal.jsonl` and `original/` move to `previous-<unix time>/` and it starts anew. When a run is continued, all options are those of the new
@@ -76,13 +77,21 @@ Then the names of the user's files that changed, and what the harness had to do.
 
 ## 3. TASK.md
 
-- A line that begins with `#`s and a space is a heading. `Steps` (any case, any level, more words may follow) begins the steps; any other heading ends
-  them and is part of the goal, without its `#`s. Everything outside the steps is the goal.
-- In the steps each item (`-`, `*`, `1.`, `1)`, with or without `[ ]` or `[x]`) is a step; a tick means nothing. Without any `Steps` heading only
-  items with a box are steps.
-- After a step, a line indented by 2 spaces or a tab, also an item, is more text of that step. `check: command` (any case, also as an item) is its
-  check; backquotes around the command are dropped. The last one counts.
-- `tests/cases/task_md.json` has the exact results.
+- Nothing a person sees in the file may get lost: what is no step belongs to the goal, or to the step it follows.
+- A line that begins with `#`s and a space is a heading. `Steps`, `手順` or `ステップ` (any case, any level, more words may follow), or a line of its own
+  `Steps:`, begins the steps. Another heading ends them if it is of the same level or higher; its text, without the `#`s, is goal.
+- In the steps each item (`-`, `*`, `+`, `1.`, `1)`, with or without `[ ]` or `[x]`) is a step. An item with a box is a step
+  anywhere. Without a `Steps` heading and without boxes, the items of the kind (`-` or `1.`) that has the first `check:` below it are the steps.
+- A step that the user ticked (`[x]`) and that has no check counts as done and is left alone: `status` is `done`, `check_from` is `none`, `ticked` is true,
+  and the report ends its line in ` (ticked by you, not checked)`. With a check, the check decides, whatever is ticked. Only the ticks at the beginning
+  of a task count. One that is changed later does not, because a model can write it too; `run TASK.md` then says so and goes on.
+- After a step, a line indented by 2 spaces or a tab, also an item (2 more than the item of the step), and a line right below it, is more text of that step.
+  `check: command` (any case, also as an item, also in bold as `**Check:** command`) is its check; backquotes around the command are dropped. The command may
+  also be on the next line or in a code block. All checks of a step must pass: they are joined with ` && `, in brackets where needed.
+- In a code block (closed by the same marks) no line is a heading, an item or a check.
+- A goal without any list, with a line "check: `command`", is one step.
+- The file may begin with a byte order mark or be UTF-16; bytes that are not UTF-8 are replaced.
+- `tests/cases/task_md.json` has the exact results, `tests/cases/task_files.json` what `check` must show for files as people write them.
 
 The file is protected (8.5) when it lies in the project folder.
 
@@ -93,6 +102,7 @@ The file is `$UNTILDONE_QUEUE`, else `~/.untildone/queue.json`: a JSON list, in 
 | Field | Type | |
 |---|---|---|
 | `id` | number | the highest there is + 1 |
+| `added` | number | Unix time. With `id` it names a task: after a `remove` a number can come again, and the result of the old one is not for the new one. Missing in old files |
 | `task` | text | the full path of a file, or a goal |
 | `dir`, `check` | text | |
 | `status` | text | `waiting`, `running`, `finished`, `failed` |
@@ -103,11 +113,17 @@ The file is `$UNTILDONE_QUEUE`, else `~/.untildone/queue.json`: a JSON list, in 
 
 All fields may be read by other programs. A program that writes MUST hold an exclusive `flock` on the same path with the suffix `.lock`, read the
 file, and replace it whole (write another file, then rename). The runner holds a `flock` on the suffix `.running` as long as it lives; that file
-holds its process id, and SIGTERM ends it. (`queue.json` → `queue.lock`, `queue.running`.)
+holds its process id, and SIGTERM ends it (while a command of the model runs, the second one: 8.1). (`queue.json` → `queue.lock`, `queue.running`.)
+
+Every change also writes the same list to the suffix `.last`. When the file cannot be read, a command waits about 2 s, because an editor may still be
+writing. After that it keeps the damaged file under the suffix `.damaged-<number>`, puts the line back as it was last seen, and says so. Without
+such a list nothing is written, and the command ends with 3. A running queue also goes on when the file is deleted.
 
 The next task is the one with the smallest (`rounds`, not `first`, `id`) among those waiting or running, but of each `dir` only the one that was
-added first. It gets `run TASK --dir DIR --hours <slice> <options>`, so an `--hours` among the options wins. Exit codes 0, 4 and 5 finish it. 2 puts it back in line. 130 ends the runner
-and the task waits. Anything else is an error: back in line, and `failed` at the third.
+added first. It gets `run <options> --dir DIR --hours <slice> TASK`; an `--hours` among the options is the slice; a task, `--check` or `--dir` among them is a mistake (2).
+While another run holds the lock of DIR (that of a runner that was killed works on), the runner waits for it, at most one slice, and then starts its own,
+which finds the work done. Exit codes 0, 4 and 5 finish the task. 2 puts it back in line if it used its time (90% of the slice). 130 ends the runner
+and the task waits. Anything else, also 2 before its time, is an error: back in line, and `failed` at the third, with the reason in `result`.
 
 ## 5. The records: `.untildone/`
 
@@ -121,38 +137,41 @@ do not know.
 | `transcript.jsonl` | everybody | one line per reply of the model; below. Above 50,000,000 bytes it becomes `transcript.old.jsonl` |
 | `heartbeat.json` | everybody | is it alive; below |
 | `report.txt` | everybody | the report at the end of the last run |
-| `original/files/` | everybody | the files as they were before the task, except those above 5 MB each or 200 MB in all, links, and folders that are skipped (8.5) |
-| `original/list.json` | everybody | `{"files": {name: true if kept}, "folders": [name]}`. Written last |
+| `original/files/` | everybody | the files as they were before the task, up to 200 MB and 20,000 files in all, without links and folders that are skipped (8.5) |
+| `original/list.json` | everybody | `{"files": {name: true if kept}, "folders": [name], "without": {name: [bytes, time in ns]}}`; `without`: the files that were not copied. Written last |
 | `set-aside/` | everybody | what was replaced, undone or deleted, in one folder per time |
 | `previous-*/` | everybody | records of earlier tasks |
 | `worker.log`, `server.log` | people | output of the worker and of `--server-cmd` |
 | `lock` | everybody | `flock`ed while a run is active |
 | `.gitignore` | git | `*` |
-| `replies.json`, `snapshot/`, `reached`, `skip`, `*.tmp` | private | |
+| `replies.json`, `server.json`, `protected/`, `snapshot/`, `reached`, `skip`, `*.tmp` | private | |
 
 **`state.json`**
 
 | Field | Type | |
 |---|---|---|
-| `status` | text | `running`, `done` (exit 0 or 4), `finished` (5), `incomplete` (2), `not started` (the model does not exist). It stays `running` after an interruption, a crash, and a time limit that is reached before a server answers: see `heartbeat.json` |
+| `status` | text | `running`, `done` (exit 0 or 4), `finished` (5), `incomplete` (2), `not started` (something only a person can repair: address, key, model). It stays `running` after an interruption and a crash: see `heartbeat.json` |
 | `goal` | text | |
 | `created`, `ended` | number | `ended`: of the last end, also while the work goes on again |
 | `model` | text | after the first contact with the server |
 | `turns` | number | all steps together |
 | `notes` | list of text | the last 30 |
 | `why` | text, optional | needs a person: checks that contradict each other |
+| `trouble` | text, optional | what the worker waits for: a server that answers, but fails every request |
 | `steps` | list | empty until there is a plan |
 | `steps[].id` | number | 1, 2, 3 ... |
 | `steps[].text`, `.check`, `.last_check` | text | the last check: `exit N`, line break, output |
 | `steps[].check_from` | text | `user`, `model`, `file` (only that a file is there, or gone), `none`, or empty: not decided |
 | `steps[].status` | text | `todo`, `active`, `done`, `settled` (given up) |
 | `steps[].empty` | true/false | with `settled`: there is no answer at all |
+| `steps[].ticked` | true, optional | ticked by the user, no check: 3 |
 | `steps[].attempts`, `.turns` | number | |
 
 Everything else in it (`config`, `seed`, `protect`, `plans`, `score` and so on) is private. `config` holds the API key.
 
 **`heartbeat.json`**: `due` (number: the time before which it promises to write again), `note` (`start`, `wait` for the server, `model`, `tool`, `sick`: the
-server keeps failing), `pid` (of the worker; missing until it has started), `child` (process group of the running command, or null).
+server keeps failing, `failing`: also the smallest request), `pid` (of the worker; missing until it has started), `child` (process group of the running command, or null), `in` (seconds: how long
+the promise was for, when it was made), `ended` (when the last command ended).
 Nobody works here when `lock` is free, or when `due` + 20 s has passed.
 
 **`transcript.jsonl`**: `t`, `kept` (how many messages at the start are the same as in the line before), `new` (the other messages, `role` and
@@ -178,8 +197,8 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `version` | `step` `n` `path` `check` `s` | another version of a file was tried; `n`: 1 to 3, or `"line"` |
 | `copied_part_left_out` | `step` `path` `check` `kept` | a file was tried without what was copied from the prompt |
 | `broke` | `step` `broken` | the step broke these finished steps |
-| `compact` | `step` `before` `after` `kept_turns` `ms` | the conversation was shortened, in characters |
-| `overflow` | `error` `step`? `before`? `after`? `kept_turns`? `ms`? | the server refused the prompt as too long |
+| `compact` | `step`? `before` `after` `kept_turns` `ms` | the conversation was shortened, in characters |
+| `overflow` | `error` `ctx` `was` | the server refused the prompt as too long; the window is now taken for `ctx` instead of `was` |
 | `attempt_over` | `step` `n` `why` | |
 | `interrupted_attempt` | `step` `n` | the attempt before had been cut off by a crash or a stop |
 | `finished_work_restored` | `step` `files` | |
@@ -192,7 +211,9 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `harness_error` | `step` `error` | a mistake in the harness; costs one attempt |
 | `server_error` | `n` `error` | `n`: failures in a row |
 | `no_first_token` | `n` `next_wait_s` | |
-| `request_given_up` | `n` | |
+| `request_given_up` | `n` | counts as an empty reply |
+| `server_fails` | `n` `wait_s` `error` | the server fails the smallest request too; a long wait begins |
+| `server_works` | | the first reply after that |
 | `reply_reused`, `reply_continued` | `chars` | a reply that an earlier worker or connection got |
 | `server_start` | `again` | `--server-cmd` was started |
 | `worker_restart` | `why` `n` | |
@@ -207,17 +228,18 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 
 | Request | Expected |
 |---|---|
-| `GET URL/models` | 200 means healthy. `data[].id` are the names |
-| `GET HOST/props` | llama-server: `default_generation_settings.n_ctx` is the window |
-| `POST HOST/api/generate` `{"model"}`, then `GET HOST/api/ps` | Ollama, asked when `/props` says nothing: `models[]` with the same `name` or `model`, `context_length`. Unknown: 8192 |
-| `POST URL/chat/completions` with `max_tokens: 1` and the message `hi` | only for a `--model` that is not in the list (nor with `:latest` added): 404 means that it does not exist |
+| `GET URL/models` | any answer except 502, 503 and 504 means healthy; 401 and 403: it wants a key. `data[].id` are the names; the first without `embed` or `rerank` in it is the default |
+| `GET HOST/props` | llama-server: `default_generation_settings.n_ctx` is the window. 401 and 403: it wants a key |
+| `GET HOST/api/v0/models` | LM Studio, asked when `/props` says nothing: `data[]` with this `id`; `loaded_context_length` when its `state` is `loaded`, else `max_context_length`, at most 8192 |
+| `POST HOST/api/generate` `{"model"}`, then `GET HOST/api/ps` | Ollama, asked when neither says anything: `models[]` with the same `name` or `model`, `context_length`. A list without it: 4096. No list: 8192 |
+| `POST URL/chat/completions` with `max_tokens: 1` and the message `hi` | for a `--model` that is not in the list (nor with `:latest` added), and when there is no list: 404 means that it does not exist, any other 3xx or 4xx except 408 and 429 that this is no model server. Also after 8 failures in a row, to tell a bad prompt from a bad server |
 | `POST URL/chat/completions` | everything else |
 
 A chat request:
 
 ```
 {"model", "messages": [{"role", "content"}...], "stream": true, "stream_options": {"include_usage": true},
- "max_tokens": 2048 or a quarter of the window if that is less, "temperature", "seed",
+ "max_tokens": 2048 or a quarter of the window if that is less (with room to think at most half of it), "temperature", "seed",
  "reasoning_budget_tokens": THINK / 5,
  "chat_template_kwargs": {"enable_thinking": false}, "reasoning_effort": "none",                          only without --think
  "response_format": {"type": "json_schema", "json_schema": {"name": "action", "strict": true, "schema"}}}  only where a form is wanted, never with --no-constrain
@@ -225,7 +247,14 @@ A chat request:
 
 The answer is a stream of `data: {"choices": [{"delta": {"content", "reasoning_content" or "reasoning"}, "finish_reason"}], "usage"}` lines and
 `data: [DONE]`. `<think>...</think>` at the start of the content counts as reasoning. An answer that is not like this, has an `error` in it, or ends
-without `[DONE]` or a `finish_reason`, is a failure of the server. 400 or 413 with `context`, `too long`, `too large` or `exceed` in the text means: too long.
+without `[DONE]` or a `finish_reason`, is a failure of the server. The whole reply at once, as one line of JSON with `message` instead of `delta`, is
+taken too, and so is `error: {...}` in the stream. After a `finish_reason` the harness waits 5 s for the rest, not longer.
+
+An error, as a status or in the stream, that speaks of the context, or of a prompt or input that is too long, means: too long (not with 401, 403, 404,
+429). The number in it is the new window; without one it is 70% of the old, at least 1024. Any other 400 or 422, or an error that names a grammar,
+schema, format, template or role, means that the server does not take this form. Then the request is sent again at once: without `reasoning_*`,
+`chat_template_kwargs`, `stream_options` and `seed`; without `response_format`; without system message and without a last message of the assistant
+(their text goes into the user's); without all of these. What helped is remembered, except for the schema.
 
 **What a request asks for** can be told from the schema. A test server MUST be able to rely on these forms (`required` in this order):
 
@@ -256,9 +285,12 @@ beginning instead is understood too.
 ## 8. How a run goes
 
 8.1 **Processes.** The command supervises a worker, a process of its own that does all the work and keeps everything it needs in `state.json`. It looks after it every second.
-A worker that ended without a result, or has not kept the promise in `heartbeat.json` for 20 s, is killed with its command and replaced after
+A worker that ended without a result, or has not kept the promise in `heartbeat.json` for 20 s (measured from when it was seen, not with the clock on the wall, and not while the machine or the supervisor stood still), is killed with its command and replaced after
 0.5 × 2^n seconds (at most 300), n being the crashes in a row without progress. Progress is a turn, a planned or ended step, or a longer piece of a reply.
 At the 8th such crash the step is given up; at the 17th, or the 9th when no worker ever got as far as a step, the run ends with 3.
+`--hours` is the time that passes, also while the machine sleeps; setting the clock changes nothing.
+SIGTERM while a command runs, or up to 0.3 s after it, may be from that command (`pkill untildone`): it counts as a crash, the command is ended, the
+user is told, and the run goes on. The next SIGTERM, when no command runs, ends it. SIGINT always ends it. (SIGKILL cannot be refused: the same command continues the run.)
 
 8.2 **Which step.** An open step (not `done`, not `settled`) with the smallest (turns / 30 rounded down, id). It is done as soon as its check passes, also before
 any work. If it has no check: 8.8. If its tries are used up, it is given up. When no step is open, all checks run once more: a failing one is opened
@@ -279,7 +311,9 @@ turns in a row without a state of the files or an output of the check that is ne
 For `write_file` it is a conversation of its own with only the job, for the other two it goes on in the same one. The reply ends early where it copies the prompt:
 at once at the harness' own words, or when it is longer than all there was to copy. If the check refuses a file with a copied part, it is tried without it.
 
-8.5 **Files.** Skipped everywhere (not listed, not saved, changes not noticed): links and `.git .untildone node_modules __pycache__ .pytest_cache .venv venv .mypy_cache .ruff_cache target dist build .DS_Store *.egg-info *.pyc`.
+8.5 **Files.** Skipped everywhere (not listed, not saved, changes not noticed): links and `.git .untildone node_modules __pycache__ .pytest_cache .venv venv .mypy_cache .ruff_cache target dist build .DS_Store *.egg-info *.pyc`,
+and pipes, sockets and what cannot be read. A path in such a folder counts when a step or its check names it (`dist/app.js`, `dist/`), but never in `.git` and `.untildone`.
+What a command does to `.untildone` is repaired: the folder is made again, and the supervisor holds a second copy of `original/` and of the protected files, out of reach, which it puts back before each worker and at the end.
 Protected are TASK.md, what matches `--protect`, and the files with a test-like name (`test`, `tests`, `spec`, `check`, `verify` at the start of a part of the path, or `_test`, `_spec`, `.test`, `.spec` before the ending) that a check of the user names, or all of
 these when it calls a test runner (pytest, unittest, npm/pnpm/yarn/bun/cargo/go test, node --test). They are read when a worker starts and restored before every check.
 
@@ -292,11 +326,13 @@ and new files stay. After 16 turns without getting farther, everything goes back
 
 8.8 **Plans and checks.** A goal without steps is planned with two questions; the plan with more new files counts. An existing file gets a step only if the model says that it is changed. A step becomes `Write <file>: <do>` and its check `check_from_words`.
 A step without a check gets one: up to 2 questions for words, then up to 4 for a command. It is refused if it already passes, does not end in 30 s, cannot run, changes files, wants a file gone that the step does not ask to remove, or looks at TASK.md.
-Whatever the model proposes, the first new file that the step names must be there, a file or folder that it deletes must be gone, a folder that it makes must be there (`tests/cases/step_rules.json`); if there is no usable proposal, only that is checked (`file`).
+Whatever the model proposes, every new file that the step plainly says to write must be there, a file or folder that it says to delete must be gone, a folder that it makes must be there. A rule that is missing does little harm, a wrong one much: `tests/cases/step_rules.json` has steps with what is there before and what must be there and gone after, and no rule may contradict that; if there is no usable proposal, only that is checked (`file`).
 A check of the model that still fails after a third of `--effort` is replaced, or reduced to that rule.
 
 8.9 **Commands** run as `<shell-prefix> bash -o pipefail -c <command>` in the project folder, in a process group of their own, with `CI=1 PAGER=cat GIT_PAGER=cat GIT_TERMINAL_PROMPT=0 TERM=dumb PYTHONDONTWRITEBYTECODE=1 DEBIAN_FRONTEND=noninteractive`.
-The model sees `exit N` and the output: the first and last 20,000 bytes, shortened to fit, without the path of the project folder. 124: too slow or more than 50 MB of output, 125: ran away, 126: could not start.
+The model sees `exit N` and the output: the first and last 20,000 bytes, shortened to fit, without the path of the project folder. 124: too slow, 125: ran away or printed more than 50 MB, 126: could not start.
+A command begins only after its process group is in `heartbeat.json`, and the model server only after it is in `server.json`: else a kill in between leaves them running for ever. Its environment holds `UNTILDONE_WORKS_IN=<project folder>`: on Linux this also finds, counts and ends what has left the group.
+In a check the pipe into `grep` and `head` is read to its end (at most 50 MB) in the background unless they have a file, else `program | grep -q x` fails by chance: grep ends at the first match, the program dies of the closed pipe.
 A check also gets the folder `untildone/probe` in front of `PYTHONPATH`: it makes Python print the actual value of a failed `assert`. It is Python in every implementation. If a check fails without output, `set -x` shows the command that failed, explained in words.
 
 8.10 **The window.** A prompt has (window − reply − 256) tokens, at first at 3 characters each, then as the server counts (1.2 to 4.5). Messages are only added. When they do not fit, the newest turns stay (30% of the room) and the rest becomes one line each in a new brief.
@@ -315,7 +351,8 @@ Each file in `tests/cases/` is `{"about", "cases": [{"name"?, "odd"?, "in", "out
 | `explain_check`, `piped_into_grep` | a check that failed in silence, in words |
 | `check_from_words` | the check made from a file and words |
 | `path`, `workspace_folder` | which file is meant, and which names are refused |
-| `step_rules` | what a step makes, deletes and may let go |
+| `task_files` | a plain list of `why`, `file`, `encoding`, `steps`: first line and check of each step |
+| `step_rules` | a plain list of `step`, `files_there`, `must_exist`, `must_be_gone`: what is there before and after, 8.8 |
 
 ## 10. The promises
 
@@ -333,13 +370,13 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P6** With `--strict` no step is given up for lack of success. A step that has had 30 turns lets the others have theirs. Checks that keep breaking each other (5 times) are reported once, and the work goes on.
 
-**P7** A step without any answer is given up after 3 x `--effort` tries, reported as `[!]`, and the other steps go on.
+**P7** A step without any answer, or with a file missing that it says to write, is given up after 3 x `--effort` tries, and the other steps go on. It is reported as `[!]`, or as `[~]` if some of its files are there.
 
 **P8** If nobody checked the content of some step, the exit code is 4 instead of 0, and the report says which step.
 
-**P9** With exit 3, and without asking the model for anything: a task file that does not exist or is empty, nothing to continue, the home folder or `/`, a model that the server does not have. A model that is not listed but works is used.
+**P9** With exit 3, and without asking the model for anything: a task file that does not exist or is empty, nothing to continue, the home folder or `/`, a model that the server does not have, a server that wants a key, an address where no model server is. A model that is not listed but works is used.
 
-**P10** SIGINT and SIGTERM end the run and its worker with 130. `run` without a task goes on: finished steps and counted turns stay.
+**P10** SIGINT and SIGTERM end the run and its worker with 130 (SIGTERM while a command runs: 8.1). `run` without a task goes on: finished steps and counted turns stay.
 
 **P11** A closed terminal (SIGHUP, output that nobody reads) does not stop a run.
 
@@ -357,13 +394,13 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P18** A server that is not there, drops the connection or answers with errors or nonsense is waited for: 2, 4, 8, 16, then 30 s.
 
-**P19** A request that fails 8 times on a server that is healthy counts as an empty reply, and the next one is another one.
+**P19** A request that fails 8 times on a server that still does the smallest request counts as an empty reply, and the next one is another one.
 
 **P20** `--server-cmd` is started when no server answers, again when it dies or fails 3 times in a row (at most once a minute), and stopped at the end. A server that already answers is left alone.
 
 **P21** If nothing arrives within `--first-token-seconds`, the request is sent again, with twice the time.
 
-**P22** A reply is cut after `--idle-seconds` of silence and `--turn-seconds` after its first word.
+**P22** A reply is cut after `--idle-seconds` of silence, `--turn-seconds` after its first word (P83), and at the time limit of the run.
 
 **P23** A reply that repeats itself is cut while it arrives, and is never taken as an action.
 
@@ -389,9 +426,9 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P34** A new conversation is told the goal, the step, the check and its output, the files, earlier attempts, and the results and wishes of the other steps; but never the steps that come later, unless they are about the same file.
 
-**P35** Prompts are kept inside the window. Goal, step, check and notes survive every shortening. A prompt that the server refuses as too long is made smaller.
+**P35** Prompts are kept inside the window. Goal, step, check and notes survive every shortening. When the server refuses a prompt as too long, the window is taken for what it says, the prompt is made smaller and asked again.
 
-**P36** Address, model and key come from the options or the environment; the window from `/props`, else `/api/ps`, else 8192, at most 16384; the model from the list of the server.
+**P36** Address, model and key come from the options or the environment; the window from `/props`, else `/api/v0/models`, else `/api/ps`, else 8192, at most 16384; the model from the list of the server.
 
 **P37** When a new version of a file fails in a known way, others are drawn, and the check chooses.
 
@@ -411,7 +448,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P45** The test files of the user's checks, TASK.md and what `--protect` names are put back before a check runs.
 
-**P46** The files as they were before the task stay in `original/files/` (up to 5 MB each), and the report names those that were changed.
+**P46** The files as they were before the task stay in `original/files/` (up to 200 MB in all), and the report names those that were changed, also those without a copy.
 
 **P47** What the tool `delete` removes is in `set-aside/`.
 
@@ -425,7 +462,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P52** A check of the model is taken only if it runs, fails now, ends within 30 s, changes nothing, does not want a file gone that the step does not ask to remove, and does not look at TASK.md.
 
-**P53** A step without a check of the user is not done before the first new file that it names is there, what it says to delete is gone, and a new folder that it names is there, with something in it if something is to be put there.
+**P53** A step without a check of the user is not done before every new file that it plainly says to write is there, what it says to delete is gone, and a new folder that it names is there, with something in it if something is to be put there.
 
 **P54** A check of the model that fails for a third of `--effort` is replaced.
 
@@ -438,6 +475,24 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P58** The queue works in the order of 4: urgent ones first, a task without an answer after `--slice` hours lets the others go first and continues later, tasks of one folder never overtake each other.
 
 **P59** Tasks can be added while the queue runs; `--watch` waits for more. There is one runner, and every change of the queue file waits for its lock. When the runner is stopped (SIGINT, SIGTERM, `queue stop`) its task waits and loses nothing.
+
+**P76** With `draft --dir`, only the TASK.md of that folder counts and only that one is written.
+
+**P77** A queue file that is damaged, half written or deleted while the queue runs ends nothing: the running task is finished, no task is lost, the damaged text is kept, and the user is told.
+
+**P78** A command that sends SIGTERM to the run, its worker or the queue does not end them. A second SIGTERM, `queue stop` and Ctrl-C do.
+
+**P79** Protected files, TASK.md too, are as the user left them after a stop, and at the next start after everything was killed; the changed version is in `set-aside`. What the user changed in between counts.
+
+**P80** When `--hours` are over before a server answered, the run ends with 2 and the state is `incomplete`.
+
+**P81** A clock that is set forward or back neither ends a run nor hides a frozen worker.
+
+**P82** A server that answers but fails every request, the smallest too, costs no tries, because the model never had a chance. The harness waits 30, 60, 120, 240, then 300 s between requests (at most 60 with `--server-cmd`) and says so, on the terminal and in `status`. `--hours` ends it.
+
+**P83** A reply that is still growing at `--turn-seconds` is not thrown away: the next request goes on after it, up to 5 times the length of a reply. The limit doubles, up to 1800 s.
+
+**P84** A server that does not take a field, a schema, a system message or a begun answer gets the request without it.
 
 **P60** A task that cannot run is tried 3 times and then left as `failed`; the others go on, and the runner ends with 1.
 
@@ -470,6 +525,20 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P74** If no worker can start (9 crashes), or 17 crashes in a row bring no progress, the run ends with 3 instead of trying for ever.
 
 **P75** An error inside the harness costs one attempt, not the run.
+
+**P90** A ticked step without a check is left alone and reported as ticked, not as checked (exit 4); a ticked step with a check is done only when the check passes; a tick that is written while the task runs counts for nothing.
+
+**P91** A check whose program prints much into `grep -q` or `head` does not fail because these ended first, and a program that holds the pipe open is not waited for.
+
+**P92** `check` shows every step and every check that a person sees in the file, however the file was saved.
+
+**P93** A task that ends at once without an answer, each time, is given up after three times with the reason; it does not go round for ever.
+
+**P94** A task that still runs after its runner was killed is waited for, not started twice and not counted as an error.
+
+**P95** The result of a task that was removed while it ran is not given to a new task with the same number.
+
+**P96** Closing the terminal does not end the queue.
 
 ## Appendix: the texts of the prompts
 

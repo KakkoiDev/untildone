@@ -27,6 +27,7 @@ type State struct {
 	Plans   int      `json:"plans,omitempty"`
 	Why     string   `json:"why,omitempty"`
 	Model   string   `json:"model,omitempty"`
+	Trouble string   `json:"trouble,omitempty"` // what the worker waits for: a server that fails every request
 	Ended   float64  `json:"ended,omitempty"`
 
 	read *py.Object
@@ -65,6 +66,7 @@ type Step struct {
 	Cost           float64  `json:"cost,omitempty"`
 	Prints         []string `json:"prints,omitempty"`
 	Empty          bool     `json:"empty,omitempty"`
+	Ticked         bool     `json:"ticked,omitempty"` // [x] in the TASK.md, and no check: done, the user says
 
 	read *py.Object
 }
@@ -105,6 +107,7 @@ type Config struct {
 	MaxWait      float64 `json:"max_wait"`
 	ServerWait   float64 `json:"server_wait"`
 	ReplyTokens  int     `json:"reply_tokens,omitempty"`
+	Until        float64 `json:"until,omitempty"` // the deadline on the clock of Passed
 
 	read *py.Object
 }

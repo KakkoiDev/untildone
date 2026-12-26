@@ -11,7 +11,10 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve()
-sys.path.insert(0, str(HERE.parents[3]))
+sys.path.insert(0, str(HERE.parent))
+from patched import PYTHON  # noqa: E402
+
+sys.path.insert(0, str(PYTHON))
 from untildone import actions, kept, llm  # noqa: E402
 
 Kept = kept.Kept
@@ -22,6 +25,8 @@ CODE = [path.read_text() for path in sorted((HERE.parents[3] / "untildone").glob
 STRANGE = [[], 3, "x", None, {}, {"choices": None}, {"choices": []}, {"choices": [3]}, {"choices": "abc"}, {"choices": [{}]}, {"choices": [{"delta": None}]}, {"choices": [{"delta": 3}]},
            {"choices": [{"delta": {"content": 3}}]}, {"choices": [{"delta": {"content": None}}]}, {"choices": [{"delta": {"content": []}}]}, {"choices": [{"delta": {"reasoning": ["a"]}}]},
            {"error": {"message": "Compute error"}}, {"error": "x", "choices": []}, {"error": None}, {"choices": [{"delta": {"role": "assistant"}}]}, {"usage": {"prompt_tokens": 7}},
+           {"error": {"message": "This model's maximum context length is 2048 tokens"}}, {"error": "Input length exceeds the maximum: must be <= 4096"}, {"error": {"message": "failed to parse grammar"}},
+           {"choices": [{"message": {"role": "assistant", "content": "whole"}, "finish_reason": "stop"}]}, {"choices": [{"delta": {}, "message": {"content": "m"}}]},
            {"choices": [{"delta": {"content": "a"}}, {"delta": {"content": "b"}}]}, {"choices": [{"delta": {"content": "x"}, "finish_reason": "length"}]}]
 
 
@@ -54,7 +59,19 @@ def split(text):
     return out
 
 
+SMILE = "\ud83d", "\ude00"
+
+
+def halves():
+    """Emoji cut in two by a server that counts in UTF-16."""
+    parts = [R.choice([*SMILE, "a", "é ", "\n", SMILE[0] + "x", "y" + SMILE[0], "".join(SMILE)]) for _ in range(R.randrange(1, 30))]
+    rows = [{"choices": [{"delta": {R.choice(["content", "content", "reasoning"]): part}}]} for part in parts]
+    return "".join(f"data: {json.dumps(row)}\n\n" for row in rows) + 'data: {"choices": [{"finish_reason": "stop"}]}\n\n'
+
+
 def stream():
+    if R.random() < 0.1:
+        return json.dumps({"choices": [{"message": {"role": "assistant", "content": reply()}, "finish_reason": R.choice(["stop", None])}], "usage": {"prompt_tokens": 9}}) + R.choice(["", "\n"])
     rows, think = [], R.choice(["", "", "", prose(R.randrange(900)), looped(R.randrange(200, 1200)), "y" * R.choice([399, 400, 401]), prose(R.randrange(1000, 3000))])
     style, text = R.choice(["reasoning_content", "reasoning", "inline", "inline"]), reply()
     if think and style == "inline":
@@ -70,7 +87,8 @@ def stream():
             rows.append({"choices": [], "usage": {"prompt_tokens": R.randrange(9999), "completion_tokens": 5, "details": {"x": 1}, "rate": 0.5}})
     lines = [R.choice(["data: ", "data: ", "data: ", "data:"]) + json.dumps(row, ensure_ascii=R.random() < 0.5) + R.choice(["\n\n", "\n\n", "\r\n\r\n", "\n"]) for row in rows]
     if R.random() < 0.3:
-        lines.insert(R.randrange(len(lines) + 1), R.choice([": keep-alive\n\n", "event: x\n", "data: {\"broken\n", "data:\n", "\n\n\n", "nothing\n"]))
+        lines.insert(R.randrange(len(lines) + 1), R.choice([": keep-alive\n\n", "event: x\n", "data: {\"broken\n", "data:\n", "\n\n\n", "nothing\n", "error: {\"code\":400,\"message\":\"the request exceeds the available context size\"}\n", "error: Compute error\n",
+                                                                  "{\"error\": \"no\"}\n"]))
     return "".join(lines) + R.choice(["data: [DONE]\n\n", "data: [DONE]\n\n", "data: [DONE]", ""])
 
 
@@ -80,36 +98,56 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         Handler.asked = self.rfile.read(int(self.headers["Content-Length"])).decode()
-        self.send_response(Handler.status)
+        Handler.times += 1
+        refused = Handler.refuses & parts(json.loads(Handler.asked))
+        self.send_response(Handler.refusal[0] if refused else Handler.status)
         self.end_headers()
         try:
-            self.wfile.write(Handler.raw.encode())
+            self.wfile.write((Handler.refusal[1] if refused else Handler.raw).encode())
         except OSError:
             pass
+
+
+def parts(body):
+    """What a server may not take."""
+    roles = [m["role"] for m in body["messages"]]
+    return {name for name, there in (("switches", "reasoning_budget_tokens" in body), ("schema", "response_format" in body), ("system", roles[0] == "system"), ("last", roles[-1] == "assistant")) if there}
+
+
+REFUSED = ["the request exceeds the available context size", "Compute error", '{"error": "Too Large"}', "", "x" * 3000, "é" * 2500, "prompt is too long", "Prompt tokens (9) exceed it", "Input should be 'low'",
+           '{"error": {"message": "request (9000 tokens) exceeds the available context size", "n_ctx": 2048}}', "context size limited by 123456 and 4096", "inputs must have less than 3000 tokens",
+           "Requested tokens (5000) exceed context window of 2048", "System role not supported", "failed to load model vocabulary required for format", "controls", "jinja", "Model Length: 4096"]
 
 
 def client_case():
     think, so_far = R.choice([0, 0, 0, 100, 1500]), R.choice(["", "", "", prose(R.randrange(200)), looped(300)])
     settings = {"model": R.choice(["m", "qwen3:1.7b", "日本"]), "think": think, "extra": R.choice([{}, {}, {"top_k": 3, "stream": True, "seed": 7, "cache_prompt": True}])}
     client = llm.Client(url, settings["model"], "key", think_chars=think, extra=settings["extra"])
+    settings["window"] = client.window = R.choice([0, 0, 1024, 8192])
+    Handler.refuses = set(R.sample(["switches", "schema", "system", "last"], R.choice([0, 0, 0, 1, 2, 4])))
+    settings["refuses"] = sorted(Handler.refuses)
     turns = []
     for _ in range(R.choice([1, 1, 2, 4])):
-        Handler.status, Handler.raw = 200, stream()
-        if R.random() < 0.08:
-            Handler.status, Handler.raw = R.choice([400, 413, 500, 503, 404]), R.choice(["the request exceeds the available context size", "Compute error", '{"error": "Too Large"}', "", "x" * 3000, "é" * 2500])
+        Handler.status, Handler.raw, Handler.times = 200, stream(), 0
+        Handler.refusal = R.choice([(400, "no"), (422, "extra_forbidden"), (500, "failed to parse grammar"), (400, "é" * 2500)])
+        if R.random() < 0.15:
+            Handler.status, Handler.raw = R.choice([400, 413, 422, 429, 500, 503, 401, 403, 404]), R.choice(REFUSED)
         stops = {R.choice(["\n" + prose(R.randrange(3, 9)), "\n", "e", "def ", "日本", "```"]): (R.choice(["echo", "copying"]), R.choice([0, 0, 40, 400])) for _ in range(R.choice([0, 0, 1, 3]))}
         messages = [{"role": "system", "content": prose(30)}, {"role": "user", "content": R.choice(["日本 🙂 \x7f\x00\u2028", prose(200)])}]
+        messages = messages[R.choice([0, 0, 0, 1]):] + [{"role": "assistant", "content": prose(20)}] * R.choice([0, 0, 1])
+        if R.random() < 0.05:
+            Handler.status, Handler.raw, stops, so_far = 200, halves(), {}, ""
         schema = R.choice([None, None, actions.schema(["run", "read_file"], 80, True)])
         args = dict(max_tokens=R.choice([80, 2048]), temperature=R.choice([0.2, 1.2, 0.30000000000000004, 1.0, 0.1 * 7]), seed=R.randrange(2 ** 31))
-        kept, turn = [], dict(messages=[[m["role"], m["content"]] for m in messages], schema=schema, stops=[[k, *v] for k, v in stops.items()], so_far=so_far, status=Handler.status, raw=Handler.raw, **args)
+        kept, turn = [], dict(messages=[[m["role"], m["content"]] for m in messages], schema=schema, stops=[[k, *v] for k, v in stops.items()], so_far=so_far, status=Handler.status, raw=Handler.raw, refusal=Handler.refusal, **args)
         try:
             got = client.chat(messages, schema, stops=stops, so_far=so_far, keep=lambda text, now=False: kept.append((text, now)), **args)
             turn.update(text=got.text, thinking=got.thinking, finish=got.finish, cut=got.cut, usage={k: v for k, v in got.usage.items() if type(v) is int}, error="", began=got.first_token_s > 0)
         except llm.ContextOverflow as error:
-            turn.update(error="overflow " + str(error))
+            turn.update(error=f"overflow {error.window} {error}")
         except llm.ServerDown as error:
-            turn.update(error="down " + (str(error) if str(error).startswith("HTTP") else ""))
-        turn.update(asked=Handler.asked, patience=client.patience, kept=len(kept), last=kept[-1][0] if kept else "", now=bool(kept) and kept[-1][1])
+            turn.update(error="down " + (str(error) if not str(error).startswith("not a chat") else ""))
+        turn.update(asked=Handler.asked, times=Handler.times, without=sorted(client.without), patience=client.patience, kept=len(kept), last=joined(kept[-1][0]) if kept else "", now=bool(kept) and kept[-1][1])
         turns.append(turn)
     return {"kind": "chat", **settings, "turns": turns}
 
@@ -128,8 +166,6 @@ def kept_case():
         for _ in range(R.randrange(1, 40)):
             what, key, text = R.choice(["new", "whole", "half", "half", "grow", "grow", "grow", "longer", "complete", "complete", "over", "wait"]), R.choice(keys), clean(R.choice(texts))
             step = {"do": what, "key": key, "text": text, "now": R.random() < 0.6, "cut": R.choice(["", "", "stall"]), "before": before}
-            if what == "whole" and key in now.before and key not in now.now:
-                continue                              # pushed out by eight newer ones: an error in Python
             if what == "new":
                 now = Kept(path)
             elif what == "whole":
@@ -150,6 +186,12 @@ def kept_case():
             step["file"] = path.read_text() if path.exists() else None
             steps.append(step)
     return {"kind": "kept", "steps": steps}
+
+
+def joined(text):
+    if text[-1:] == SMILE[0]:
+        text = text[:-1]                              # Go gives it when the other half is there
+    return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
 
 
 def clean(text):

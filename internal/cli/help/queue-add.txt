@@ -5,7 +5,7 @@ positional arguments:
 
 options:
   -h, --help     show this help message and exit
-  --dir DIR      its project folder (default: the folder of the file, else
-                 here)
+  --dir DIR      its project folder (default: the folder of the task file,
+                 unlike `run`; for a goal the current folder)
   --check CHECK
   --first        before the other waiting tasks

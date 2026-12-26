@@ -22,13 +22,14 @@ func work(folder string, supervisorPid int) int {
 	}
 	cfg := store.State.Config
 	heart := proc.NewHeart(filepath.Join(store.Dir, "heartbeat.json")).For(supervisorPid)
+	go heart.Watch()
 	client := llm.New(cfg.URL, cfg.Model, cfg.APIKey, cfg.Think)
 	client.FirstTokenS, client.IdleS, client.TurnS, client.Beat = cfg.FirstTokenS, cfg.IdleS, cfg.TurnS, heart.Beat
 	heart.Beat(cfg.FirstTokenS+60, "start")
 	for !client.Healthy() {
 		heart.Beat(30, "wait")
 		time.Sleep(time.Second)
-		if task.Now() > cfg.Deadline {
+		if cfg.Over(0) {
 			store.State.Status, store.State.Ended = "incomplete", task.Now()
 			store.Save()
 			store.Log("end", "status", "incomplete", "why", "out of time while no model server answered")
@@ -42,7 +43,10 @@ func work(folder string, supervisorPid int) int {
 		heart.Beat(cfg.FirstTokenS+60, "start")
 		cfg.Ctx, _ = window(client)
 	}
-	cfg.ReplyTokens = min(2048, cfg.Ctx/4)
+	if cfg.Ctx <= unlikely {
+		cfg.Ctx = 8192
+	}
+	cfg.ReplyTokens, client.Window = min(2048, cfg.Ctx/4), cfg.Ctx
 	store.State.Config, store.State.Model = cfg, client.Model
 	store.Log("worker_start", "model", client.Model, "url", cfg.URL, "ctx", cfg.Ctx, "think", cfg.Think, "version", Version)
 	store.Save()

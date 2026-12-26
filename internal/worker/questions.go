@@ -11,17 +11,25 @@ import (
 
 // Prompts of their own, outside the conversation about actions.
 
+const fittings = 6 // how often a prompt is made shorter for one reply
+
 var ownThought = py.Compile(`<think>.*?(</think>|$)`, py.S)
 
 // written is the content of one file, from a prompt that holds nothing but the job.
 func (w *Worker) written(step *task.Step, path, start string, temperature float64, seed int64) llm.Reply {
-	prompt := w.job(step, "Write the complete content of "+path+"."+lacks(step, path), path)
-	reply, err := w.ask(request{messages: dialog(writer, prompt, start), temperature: temperature, seed: seed, stops: w.ends(prompt)})
-	if err != nil {
-		w.log("overflow", "error", py.Head(err.Error(), 200))
-		return llm.Reply{Finish: "length"}
+	for range fittings { // each time it did not fit the job is told shorter
+		prompt := w.job(step, "Write the complete content of "+path+"."+lacks(step, path), path)
+		reply, err := w.ask(request{messages: dialog(writer, prompt, start), temperature: temperature, seed: seed, stops: w.ends(prompt)})
+		if err == nil {
+			return reply
+		}
 	}
-	return reply
+	return llm.Reply{Finish: "length"}
+}
+
+// refit packs the conversation for the window as it is now.
+func (w *Worker) refit(talk *conversation) {
+	w.log("compact", talk.overflowed(w.cfg.Ctx, w.cfg.ReplyTokens).pairs()...)
 }
 
 // dialog is a system message, a user message and, when there is one, the start of the answer.
@@ -38,14 +46,15 @@ func (w *Worker) content(talk *conversation, said []string, start string, temper
 	if start != "" {
 		said = append(slices.Clone(said), start)
 	}
-	messages := append(talk.messages(), alternate(said)...)
-	reply, err := w.ask(request{messages: messages, temperature: temperature, seed: seed, stops: w.ends(messages[1].Content)})
-	if err != nil {
-		w.log("overflow", "error", py.Head(err.Error(), 200))
-		talk.overflowed()
-		return llm.Reply{Finish: "length"}
+	for range fittings {
+		messages := append(talk.messages(), alternate(said)...)
+		reply, err := w.ask(request{messages: messages, temperature: temperature, seed: seed, stops: w.ends(messages[1].Content)})
+		if err == nil {
+			return reply
+		}
+		w.refit(talk)
 	}
-	return reply
+	return llm.Reply{Finish: "length"}
 }
 
 func lacks(step *task.Step, path string) string {

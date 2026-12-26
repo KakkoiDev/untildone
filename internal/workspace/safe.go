@@ -1,0 +1,120 @@
+package workspace
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/KakkoiDev/untildone/internal/task"
+)
+
+// Safe is the files as they were, and the tests as the user wrote them. The copies in .untildone are within reach of every command:
+// `git clean -fdx` deletes them, `sed -i` over all files changes them, and a new worker would take a changed test for the real one.
+// So a second copy stays in an open file without a name, for as long as the supervisor lives.
+type Safe struct {
+	space *Space
+	file  *os.File // nil: no room, then there is only the copy in .untildone
+	rows  []stored
+}
+
+type stored struct {
+	rel      string
+	at, size int64
+	mode     fs.FileMode
+	when     time.Time
+}
+
+// NewSafe makes both copies. Those in .untildone that are there already stay as they are.
+func NewSafe(root string, state *task.State) (*Safe, error) {
+	safe := &Safe{space: New(root, nil, 0)}
+	texts, checks := []string{}, []string{}
+	for _, step := range state.Steps {
+		texts = append(texts, step.Text, step.Check)
+		if step.CheckFrom == "user" {
+			checks = append(checks, step.Check)
+		}
+	}
+	safe.space.LookAt(texts)
+	original, kept := safe.space.at(".untildone/original"), safe.space.at(".untildone/protected")
+	var problems []error
+	if _, ok := readSnapshot(original); !ok {
+		problems = append(problems, safe.space.SaveOriginal(original))
+	}
+	problems = append(problems, safe.space.ProtectFrom(kept, checks, state.Protect))
+	return safe, errors.Join(append(problems, safe.fill(original, kept))...)
+}
+
+func (safe *Safe) fill(folders ...string) error {
+	file, err := os.CreateTemp("/var/tmp", "untildone-") // /tmp can be memory
+	if err != nil {
+		if file, err = os.CreateTemp("", "untildone-"); err != nil {
+			return err
+		}
+	}
+	os.Remove(file.Name())
+	at := int64(0)
+	for _, folder := range folders {
+		err := filepath.WalkDir(folder, func(path string, e fs.DirEntry, err error) error {
+			if err != nil || !e.Type().IsRegular() {
+				return err
+			}
+			in, err := os.Open(path)
+			if err != nil {
+				return err
+			}
+			defer in.Close()
+			info, err := in.Stat()
+			if err != nil {
+				return err
+			}
+			size, err := io.Copy(file, in)
+			safe.rows = append(safe.rows, stored{safe.space.Rel(path), at, size, info.Mode().Perm(), info.ModTime()})
+			at += size
+			return err
+		})
+		if err != nil {
+			file.Close()
+			return err
+		}
+	}
+	safe.file = file
+	return nil
+}
+
+// PutBack repairs the copies in .untildone, and names what it repaired.
+func (safe *Safe) PutBack() ([]string, error) {
+	repaired, problems := []string{}, []error{}
+	if safe == nil || safe.file == nil {
+		return repaired, nil
+	}
+	aside := safe.space.at(fmt.Sprintf(".untildone/set-aside/in-the-way-%d", time.Now().UnixNano()))
+	for _, row := range safe.rows {
+		path := safe.space.at(row.rel)
+		body := func() io.Reader { return io.NewSectionReader(safe.file, row.at, row.size) }
+		if info, err := os.Lstat(path); err == nil && info.Mode() == row.mode && safe.space.block(row.rel) == "" && sameAs(path, body()) {
+			continue
+		}
+		err := safe.space.makeWay(row.rel, aside)
+		if err == nil {
+			err = put(path, body(), row.mode, row.when)
+		}
+		if err != nil {
+			problems = append(problems, err)
+			continue
+		}
+		repaired = append(repaired, row.rel)
+	}
+	return repaired, errors.Join(problems...)
+}
+
+// Close gives the room back.
+func (safe *Safe) Close() {
+	if safe != nil && safe.file != nil {
+		safe.file.Close()
+		safe.file = nil
+	}
+}

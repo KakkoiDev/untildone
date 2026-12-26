@@ -14,6 +14,7 @@ import (
 
 	"github.com/KakkoiDev/untildone/internal/proc"
 	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/supervisor"
 	"github.com/KakkoiDev/untildone/internal/task"
 )
 
@@ -29,6 +30,7 @@ func lineUp(a *Args, options []string) int {
 	if err != nil {
 		return problem("%s", proc.Error(err))
 	}
+	line.Say = say
 	switch a.Action {
 	case "add":
 		return add(line, a)
@@ -91,7 +93,7 @@ func runnerLock(line *task.Queue) (*os.File, error) {
 
 // stopRunner ends the runner; its task goes back in line and loses nothing. True when none runs any more.
 func stopRunner(line *task.Queue, limit time.Duration) bool {
-	told := 0
+	told, again := 0, time.Time{}
 	for end := time.Now().Add(limit); ; time.Sleep(100 * time.Millisecond) {
 		lock, err := runnerLock(line)
 		if err == nil {
@@ -99,8 +101,8 @@ func stopRunner(line *task.Queue, limit time.Duration) bool {
 			return true
 		}
 		text, _ := os.ReadFile(task.WithSuffix(line.Path, ".running"))
-		if pid, _ := strconv.Atoi(py.Strip(string(text))); pid > 1 && pid != told { // the lock is held, so this process is alive and it is the runner
-			told = pid
+		if pid, _ := strconv.Atoi(py.Strip(string(text))); pid > 1 && (pid != told || time.Now().After(again)) { // the lock is held, so this process is alive and it is the runner
+			told, again = pid, time.Now().Add(500*time.Millisecond) // once may not be enough: see one
 			syscall.Kill(pid, syscall.SIGTERM)
 		}
 		if time.Now().After(end) {
@@ -185,7 +187,7 @@ func (r *runner) work() error {
 			}
 			continue
 		}
-		if err := r.line.Update(row.ID, func(row *task.Row) { row.Status = "running" }); err != nil {
+		if err := r.line.Update(row, func(row *task.Row) { row.Status = "running" }); err != nil {
 			return err
 		}
 		say(fmt.Sprintf("[%d] %s  in %s", row.ID, py.Head(oneLine(row.Task), 80), row.Dir))
@@ -199,21 +201,21 @@ func (r *runner) work() error {
 			return err
 		}
 		if !alone {
-			if err := r.line.Update(row.ID, func(row *task.Row) { row.Status, row.Rounds = "waiting", row.Rounds+1 }); err != nil {
+			if err := r.line.Update(row, func(row *task.Row) { row.Status, row.Rounds = "waiting", row.Rounds+1 }); err != nil {
 				return err
 			}
 			continue
 		}
-		started := time.Now()
+		watch := task.Since()
 		code, err := r.one(row)
 		if err != nil {
 			return err
 		}
-		took, pause := time.Since(started), time.Duration(0)
+		took, pause := watch(), time.Duration(0)
 		if code == 3 && !free(row.Dir) { // somebody was faster
 			continue
 		}
-		err = r.line.Update(row.ID, func(row *task.Row) {
+		err = r.line.Update(row, func(row *task.Row) {
 			result, good := results[code]
 			switch {
 			case good:
@@ -298,12 +300,21 @@ func (r *runner) one(row *task.Row) (int, error) {
 		cmd.Wait()
 		close(done)
 	}()
-	select {
-	case <-done:
-	case <-r.stop:
-		cmd.Process.Signal(syscall.SIGTERM) // it saves its state and stops the worker
-		<-done
-		return 0, errStopped
+	for running := true; running; {
+		select {
+		case <-done:
+			running = false
+		case sign := <-r.stop:
+			// `pkill untildone` as a command of the model reaches us, too. Its run ends that command: the next signal is from somebody else.
+			if sign == syscall.SIGTERM && supervisor.CommandRuns(filepath.Join(row.Dir, ".untildone")) {
+				cmd.Process.Signal(supervisor.Doubt)
+				say("a signal to stop came while a command of the model was running, perhaps from it. To stop the queue send it again now, or press Ctrl-C")
+				continue
+			}
+			cmd.Process.Signal(supervisor.Stop) // it saves its state and stops the worker
+			<-done
+			return 0, errStopped
+		}
 	}
 	code := proc.Code(cmd.ProcessState)
 	if code == 130 {

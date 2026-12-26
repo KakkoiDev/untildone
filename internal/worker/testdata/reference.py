@@ -1,13 +1,11 @@
 """Runs the worker of the Python version on a folder that holds .untildone/state.json: python3 reference.py FOLDER"""
 import sys
 import time
-from pathlib import Path
 
-sys.path[:0] = [str(Path(__file__).resolve().parents[3])]
-from untildone import worker  # noqa: E402
-from untildone.llm import Client  # noqa: E402
-from untildone.task import Store  # noqa: E402
-from untildone.workspace import Workspace  # noqa: E402
+from fixed import worker
+from untildone.llm import Client
+from untildone.task import Store
+from untildone.workspace import Workspace
 
 
 class Fast:

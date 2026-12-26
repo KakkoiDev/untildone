@@ -13,7 +13,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from untildone import actions  # noqa: E402
 from untildone.llm import repetition  # noqa: E402
-from untildone.task import parse_markdown  # noqa: E402
 from untildone.worker import contains, plainly, searched  # noqa: E402
 from untildone.workspace import Workspace, unrooted  # noqa: E402
 
@@ -47,11 +46,6 @@ def repeated(given):
     return repetition(given["start"] + given["again"] * given["times"] + given["end"] if isinstance(given, dict) else given)
 
 
-def task_md(given):
-    goal, steps = parse_markdown(given)
-    return {"goal": goal, "steps": steps}
-
-
 def explain(given):
     words, aim = folder(given, lambda root: plainly(given["trace"], root))
     return {"words": words.strip(), "aim": aim}
@@ -75,7 +69,7 @@ RULES = {
     "code_block_opening": actions.opening,
     "double_escaped": lambda given: actions.unescaped(given["path"], given["text"]),
     "repetition": repeated,
-    "task_md": task_md,
+    # not task_md: SPEC.md section 3 has changed, and the Python version still reads a TASK.md in the old way
     "explain_check": explain,
     "piped_into_grep": searched,
     "check_from_words": lambda given: contains(given["file"], given["contains"]),

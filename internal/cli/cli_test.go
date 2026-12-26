@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -25,6 +26,14 @@ import (
 // The test program is untildone, too: everything it starts (the worker, the runs of the queue) has the same environment.
 func TestMain(m *testing.M) {
 	if os.Getenv("TEST_AS_PROGRAM") != "" {
+		if jump := os.Getenv("TEST_CLOCK"); jump != "" { // a file with the seconds by which the clock on the wall is wrong
+			forTests = "yes"
+			task.Clock = func() time.Time {
+				text, _ := os.ReadFile(jump)
+				off, _ := strconv.Atoi(string(text))
+				return time.Now().Add(time.Duration(off) * time.Second)
+			}
+		}
 		os.Exit(Main(os.Args[1:]))
 	}
 	os.Exit(m.Run())
@@ -328,6 +337,7 @@ func TestTheQueueWaitsForARunThatIsStillAtWork(t *testing.T) {
 func TestADamagedQueueIsLeftAlone(t *testing.T) {
 	p := newProject(t)
 	p.says(0, "queue", "add", "x")
+	os.Remove(filepath.Join(p.base, "line/queue.last")) // nothing to go back to
 	p.put("../line/queue.json", `[{"id": 1, "task": "x", `)
 	for _, args := range [][]string{{"queue"}, {"queue", "add", "y"}, {"queue", "remove", "1"}, {"queue", "run"}} {
 		if out := p.says(3, args...); !strings.Contains(out, "queue.json") {
@@ -336,6 +346,39 @@ func TestADamagedQueueIsLeftAlone(t *testing.T) {
 	}
 	if text := p.text("../line/queue.json"); text != `[{"id": 1, "task": "x", ` {
 		t.Error(text)
+	}
+}
+
+func TestADamagedQueueComesBack(t *testing.T) {
+	p := newProject(t)
+	p.says(0, "queue", "add", "x")
+	p.put("../line/queue.json", "[")
+	if out := p.says(0, "queue", "add", "y"); !strings.Contains(out, "was damaged. It is kept as queue.damaged-") || !strings.Contains(out, "task 2 is in line") {
+		t.Error(out)
+	}
+	if out := p.says(0, "queue"); !strings.HasPrefix(out, "0/2 tasks finished\n") {
+		t.Error(out)
+	}
+}
+
+func TestADraftForAnotherFolderLeavesThisOneAlone(t *testing.T) {
+	p := newProject(t)
+	p.put("TASK.md", "mine\n")
+	p.put("there/b.txt", "b\n")
+	p.says(0, "draft", "--dir", "there")
+	if p.text("TASK.md") != "mine\n" || p.text("there/TASK.md") != blank {
+		t.Error(p.text("TASK.md"), p.text("there/TASK.md"))
+	}
+	p.put("there/TASK.md", "old\n")
+	p.says(3, "draft", "--dir", "there")
+	p.says(0, "draft", "--dir", "there", "--out", "a.txt") // a.txt is in this folder only
+	p.says(3, "draft")
+	if p.text("TASK.md") != "mine\n" || p.text("there/TASK.md") != "old\n" || p.text("a.txt") != "a\n" || p.text("there/a.txt") != blank {
+		t.Error("the wrong file was written")
+	}
+	p.says(0, "draft", "--dir", "there", "--force")
+	if p.text("TASK.md") != "mine\n" || p.text("there/TASK.md") != blank {
+		t.Error("the wrong file was replaced")
 	}
 }
 
@@ -405,7 +448,7 @@ func TestTheAssignment(t *testing.T) {
 	os.WriteFile("T.md", []byte("goal\r\n## Steps\r\n- a\r\n- b\r\n  check: `x`\r\n- c\r\n"), 0o666)
 	goal, steps, protect, wrong := assignment(&Args{Task: "T.md", Check: "last", Protect: []string{"*.py"}}, root)
 	if goal != "goal" || wrong != "" || !reflect.DeepEqual(steps, []task.Item{{Text: "a"}, {Text: "b", Check: "x"}, {Text: "c", Check: "last"}}) || !reflect.DeepEqual(protect, []string{"*.py", "T.md"}) {
-		t.Errorf("%q %q %q %q", goal, steps, protect, wrong)
+		t.Errorf("%q %+v %q %q", goal, steps, protect, wrong)
 	}
 	if _, _, protect, _ = assignment(&Args{Task: "T.md"}, filepath.Join(root, "sub")); len(protect) != 0 {
 		t.Error(protect)
@@ -421,5 +464,102 @@ func TestResolve(t *testing.T) {
 	os.Symlink("real", filepath.Join(root, "link"))
 	if got := resolve(filepath.Join(root, "link/new/../deep/er")); got != filepath.Join(root, "real/deep/er") {
 		t.Error(got)
+	}
+}
+
+// clocked is a run with a clock that the test can set, and its worker.
+func (p *project) clocked(args ...string) (cmd *exec.Cmd, set func(seconds string), worker func() int) {
+	file := filepath.Join(p.base, "clock")
+	cmd = p.command(append([]string{"run", "make out.txt", "--check", "grep -q ok out.txt"}, args...)...)
+	cmd.Env = append(cmd.Env, "TEST_CLOCK="+file, `UNTILDONE_TEST_SETTINGS={"grace": 1, "poll": 0.2}`)
+	if err := cmd.Start(); err != nil {
+		p.Fatal(err)
+	}
+	p.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
+	return cmd, func(seconds string) { os.WriteFile(file, []byte(seconds), 0o666) }, func() int {
+		pid, _ := task.ReadObject(filepath.Join(p.root, ".untildone/heartbeat.json")).Get("pid").(int64)
+		return int(pid)
+	}
+}
+
+func TestAClockThatJumps(t *testing.T) {
+	for _, jump := range []string{"864000", "-864000"} {
+		p := newProject(t)
+		url, count := model(t, func(n int) string {
+			if n < 4 {
+				time.Sleep(700 * time.Millisecond)
+				return `{"thought": "", "tool": "run", "command": "sleep 0.5"}`
+			}
+			return write
+		})
+		cmd, set, _ := p.clocked("--url", url, "--hours", "0.1")
+		p.until(func() bool { return count() == 2 })
+		set(jump)
+		cmd.Wait()
+		if code := cmd.ProcessState.ExitCode(); code != 0 || strings.Contains(p.text(".untildone/journal.jsonl"), "worker_restart") {
+			t.Errorf("%s: exit code %d\n%s", jump, code, p.text(".untildone/journal.jsonl"))
+		}
+	}
+}
+
+func TestAClockThatJumpsBackHidesNothing(t *testing.T) {
+	p := newProject(t)
+	url, _ := model(t, func(int) string {
+		time.Sleep(300 * time.Millisecond)
+		return `{"thought": "", "tool": "list_files", "path": "."}`
+	})
+	cmd, set, worker := p.clocked("--url", url, "--hours", "0.006", "--first-token-seconds", "2") // 21.6 s; the promise is at most 7 s
+	began := time.Now()
+	p.until(func() bool {
+		return worker() != 0 && strings.Contains(p.text(".untildone/journal.jsonl"), `"turn"`)
+	})
+	set("-864000")
+	frozen := worker()
+	syscall.Kill(frozen, syscall.SIGSTOP)
+	p.until(func() bool { return strings.Contains(p.text(".untildone/journal.jsonl"), "no sign of life") })
+	if err := cmd.Wait(); cmd.ProcessState.ExitCode() != 2 || time.Since(began) > 50*time.Second {
+		t.Error(err, time.Since(began))
+	}
+}
+
+// A paused container, or a virtual machine in a laptop that was closed: nobody is late.
+func TestStandingStillTogetherIsNotFrozen(t *testing.T) {
+	p := newProject(t)
+	url, count := model(t, func(n int) string { time.Sleep(time.Second); return write })
+	cmd, _, worker := p.clocked("--url", url, "--first-token-seconds", "3")
+	p.until(func() bool { return count() == 1 })
+	keeper, busy := cmd.Process.Pid, worker()
+	syscall.Kill(busy, syscall.SIGSTOP)
+	syscall.Kill(keeper, syscall.SIGSTOP)
+	time.Sleep(20 * time.Second)
+	syscall.Kill(keeper, syscall.SIGCONT)
+	time.Sleep(500 * time.Millisecond)
+	syscall.Kill(busy, syscall.SIGCONT)
+	cmd.Wait()
+	if journal := p.text(".untildone/journal.jsonl"); cmd.ProcessState.ExitCode() != 0 || strings.Contains(journal, "worker_restart") {
+		t.Error(cmd.ProcessState, journal)
+	}
+}
+
+func TestOnlyTheTicksOfTheBeginningCount(t *testing.T) {
+	steps := []task.Item{{Text: "a", Ticked: true}, {Text: "b"}, {Text: "c", Check: "x", Ticked: true}}
+	store, err := task.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.Create("g", steps, nil, task.Config{})
+	if s := store.State.Steps; s[0].Status != "done" || s[0].CheckFrom != "none" || s[1].Status != "todo" || s[2].Status != "todo" || s[2].CheckFrom != "user" {
+		t.Errorf("%+v %+v %+v", s[0], s[1], s[2])
+	}
+	if note := lateTicks(store.State, steps); note != "" {
+		t.Error(note)
+	}
+	later := []task.Item{{Text: "a"}, {Text: "b", Ticked: true}, {Text: "c", Check: "x"}}
+	if note := lateTicks(store.State, later); !same(store.State, "g", later) || !strings.Contains(note, "The tick of step 1, 2 was changed") {
+		t.Error(note)
+	}
+	store.State.Steps[1].Status = "done"
+	if note := lateTicks(store.State, []task.Item{steps[0], {Text: "b", Ticked: true}, steps[2]}); note != "" {
+		t.Error(note)
 	}
 }

@@ -267,7 +267,7 @@ func action(r *rand.Rand, q *asked, wrong float64) (text, how, thinking string) 
 			args.Delete("tool")
 			return py.Dumps(py.NewObject("name", tool, "arguments", args), false), "", ""
 		case 1:
-			if tool == "write_file" && !strings.HasPrefix(path, "../") && !strings.HasPrefix(path, "/") { // worker.py raises an exception for those
+			if tool == "write_file" {
 				out.Set("content", content(r, path))
 			}
 		case 2:

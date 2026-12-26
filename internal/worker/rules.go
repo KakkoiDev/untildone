@@ -12,36 +12,19 @@ import (
 	"github.com/KakkoiDev/untildone/internal/task"
 )
 
-// The rules that need no model and no state: text in, decision out. The patterns are those of the Python version, letter by letter.
-
-const file = `[\w-]+(?:[./][\w-]+)*\.[A-Za-z]\w{0,7}\b`
+// The rules that need no model and no state: text in, decision out. What a step says about files is in steprules.go.
 
 var (
 	notThere  = py.Compile(`(! *-|! *test +-|! *\[ +-)[efsd]\b`) // a check for something that must be gone
-	fileName  = py.Compile(file)
 	blockHead = py.Compile("^\\s*```\\w*\n")
 	unsteady  = py.Compile(`\d{1,2}:\d{2}(:\d{2})?|\d+(\.\d+)?\s?(ms|s|seconds)\b|0x[0-9a-f]+|\d{6,}`)
 
-	goVerb    = py.Compile(`\b(delet\w*|remov\w*|eras\w*|purg\w*|mov(e|es|ing)|renam\w*|clean\w*|clear\w*|tidy\w*|sort\w*|get rid)\b`, py.I)
-	placeOf   = py.Compile(`\b(?:from|in|into|inside|of|to)\s+(?:the\s+)?(?:files?\s+)?`+file+`(?:\s*(?:,|and|,\s*and)\s*`+file+`)*`, py.I)
-	fileOrExt = py.Compile(file + `|(?<!\w)\.\w+`)
-	plainWord = py.Compile(`[\w-]+`)
-
-	deleteVerb  = py.Compile(`\b(?:delet|remov|eras)(?:e|es|ing)\s+(?:the\s+)?`, py.I)
-	denied      = py.Compile(`(?:\bnot|n't|\bnever|\bwithout)\s+(?:\w+\s+)?$`, py.I)
-	deleteThing = py.Compile(`(?:old\s+|empty\s+)?(?:files?\s+)?(`+file+`(?:\s*(?:,\s*and|,|and)\s*`+file+`)*)|(?:empty\s+)?(?:folder|directory)\s+([\w-][\w/-]*)`, py.I)
-	outOf       = py.Compile(`\s+(?:from|in|out of)\b`, py.I)
-
 	checkGone  = py.Compile(`(?:! *test +-|(?:test|\[) +! +-|! *\[ +-)[efsdr]\s+(\S+)|! *(?:ls|cat|stat) +(\S+)`)
 	special    = py.Compile(`[\[\\*^$|]`)
-	traceTest  = py.Compile(`\+ (?:test|\[) ('!' |! )?-([efsd]) (\S+)(?: \])?`)
 	intoGrep   = py.Compile(`\|\s*grep\b`)
 	commandEnd = py.Compile(`&&|\|\||;`)
-	cannotRun  = py.Compile(`bash: -c: .*|.*(command not found|unexpected EOF|invalid option|usage:).*`, py.I)
+	cannotRun  = py.Compile(`bash: -c: |command not found|unexpected EOF|invalid option|usage:`, py.I)
 )
-
-var noName = map[string]bool{"for": true, "with": true, "in": true, "and": true, "that": true, "of": true, "where": true, "to": true, "from": true, "which": true, "the": true, "a": true,
-	"an": true, "next": true, "structure": true, "called": true, "named": true, "if": true, "or": true, "on": true, "at": true}
 
 func digest(parts ...any) string {
 	texts := make([]string, len(parts))
@@ -87,64 +70,6 @@ func contains(name string, words any) string {
 	return strings.Join(parts, " && ")
 }
 
-// mayGo tells whether the step itself asks for this file to disappear. "Delete old.txt" and "Move the .jpg files" do; "Remove the
-// function x from main.py" and "Rename get_px in shop.py and main.py" do not.
-func mayGo(text, name string) bool {
-	if goVerb.Search(text) == nil {
-		return false
-	}
-	kept := placeOf.Sub(" ", text)
-	parts := pathParts(name)
-	path, last := py.Lower(pathText(name)), ""
-	if len(parts) > 0 && parts[len(parts)-1] != "/" {
-		last = parts[len(parts)-1]
-	}
-	for _, named := range fileName.FindAll(kept) { // whole names: "Move old/final.txt to final.txt" says nothing against final.txt
-		if named = py.Lower(named); named == path || named == py.Lower(last) {
-			return true
-		}
-	}
-	ending := suffix(last)
-	if ending != "" && py.Compile(`(?<!\w)`+py.Escape(ending)+`\b`, py.I).Search(kept) != nil {
-		return true
-	}
-	folders := map[string]bool{}
-	for _, part := range parts[:max(0, len(parts)-1)] {
-		folders[py.Lower(part)] = true
-	}
-	if ending == "" {
-		folders[py.Lower(last)] = true
-	}
-	for _, word := range plainWord.FindAll(py.Lower(kept)) {
-		if folders[word] {
-			return fileOrExt.Search(kept) == nil
-		}
-	}
-	return false
-}
-
-// toDelete lists what the step says to delete, in so many words: "Delete a.tmp and b.tmp", "remove the folder old". Only the thing
-// right after the verb: "Remove the debug line from app.ini", "Remove a.txt from list.md" and "Never delete a.txt" name nothing.
-func toDelete(text string) []string {
-	var names []string
-	for _, verb := range deleteVerb.FindIter(text) {
-		if denied.Search(text[:verb.Start(0)]) != nil {
-			continue
-		}
-		rest := text[verb.End(0):]
-		thing := deleteThing.Match(rest)
-		if thing == nil || outOf.Match(rest[thing.End(0):]) != nil {
-			continue
-		}
-		if thing.Has(1) {
-			names = append(names, fileName.FindAll(thing.Group(1))...)
-		} else if name := strings.TrimRight(thing.Group(2), "/"); !noName[py.Lower(name)] {
-			names = append(names, name)
-		}
-	}
-	return names
-}
-
 // wantsGone lists the existing files that this check wants to disappear.
 func wantsGone(check, root string) []string {
 	var out []string
@@ -184,13 +109,18 @@ func plainly(trace, root string) (string, task.Aim) {
 			return fmt.Sprintf("\nIn words: the file %s must contain the text \"%s\". Now it does not.", names[1], names[0]), task.Aim{File: names[1], Text: names[0]}
 		}
 	}
-	found := traceTest.Fullmatch(last)
-	if found == nil {
+	if len(words) > 0 && words[0] == "[" { // bash shows it as '[' -f x ']'
+		words = append([]string{"test"}, words[1:max(1, len(words)-1)]...)
+	}
+	not := len(words) > 1 && words[1] == "!"
+	if not {
+		words = slices.Delete(words, 1, 2)
+	}
+	if len(words) != 3 || words[0] != "test" || !slices.Contains([]string{"-e", "-f", "-s", "-d"}, words[1]) {
 		return "", task.Aim{}
 	}
-	not, name := found.Has(1), found.Group(3)
-	plain := strings.Trim(name, "'")
-	info, err := os.Stat(under(root, plain))
+	name := words[2]
+	info, err := os.Stat(under(root, name))
 	now, aim := "exists", task.Aim{}
 	switch {
 	case err != nil:
@@ -204,10 +134,10 @@ func plainly(trace, root string) (string, task.Aim) {
 	if not {
 		no, now = "NOT ", strings.ReplaceAll(now, ", but it is", " and is")
 		if err == nil {
-			aim.Gone = plain
+			aim.Gone = name
 		}
 	}
-	must := map[string]string{"e": "exist", "f": "exist as a file", "s": "exist as a file with content", "d": "exist as a folder"}[found.Group(2)]
+	must := map[string]string{"e": "exist", "f": "exist as a file", "s": "exist as a file with content", "d": "exist as a folder"}[words[1][1:]]
 	return fmt.Sprintf("\nIn words: %s must %s%s. Now it %s.", name, no, must, now), aim
 }
 

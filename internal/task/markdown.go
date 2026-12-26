@@ -1,55 +1,226 @@
 package task
 
 import (
+	"bytes"
+	"encoding/binary"
+	"os"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/KakkoiDev/untildone/internal/py"
 )
 
 // Item is one step of a TASK.md.
-type Item struct{ Text, Check string }
+type Item struct {
+	Text   string `json:"text"`
+	Check  string `json:"check"`
+	Ticked bool   `json:"ticked,omitempty"` // [x]
+}
 
 var (
-	listItem   = py.Compile(`^\s*(?:[-*]|\d+[.)])\s+(?:\[[ xX]\]\s*)?(.+)$`)
-	checkLine  = py.Compile(`^\s*(?:[-*]\s+)?check\s*:\s*(.+)$`, py.I)
-	anySteps   = py.Compile(`^#+\s*steps\b`, py.I, py.M)
-	heading    = py.Compile(`^#+\s`)
-	stepsTitle = py.Compile(`^#+\s*steps\b`, py.I)
+	listItem = py.Compile(`^(\s*)([-*+]|\d+[.)])\s+(\[[ xX]\]\s*)?(.+)$`)
+	// "check: x", "**Check:** x", "**Check**: x"
+	checkLine  = py.Compile(`^\s*(?:[-*+]\s+)?(?:check\s*[:：]|([*_]{1,3})check\s*(?:\1\s*[:：]|[:：]\s*\1))\s*(.*)$`, py.I)
+	checkBold  = py.Compile(`^\s*(?:[-*+]\s+)?([*_]{1,3})check\s*[:：]\s*(.+?)\s*\1\s*$`, py.I) // "**check: x**"
+	stepsTitle = py.Compile(`^(#+)\s*(?:steps\b|手順|ステップ)|^\**steps\**[:：]?\**\s*$`, py.I)
+	heading    = py.Compile(`^(#+)\s`)
 	hashes     = py.Compile(`^#+\s*`)
-	box        = py.Compile(`^\s*[-*]\s+\[[ xX]\]`)
-	indented   = py.Compile(`^\s{2,}`)
+	fence      = py.Compile("^(\\s*)(```+|~~~+)")
+	needsRoom  = py.Compile(`\|\||;|\n|#|&\s*$`)
 )
 
-// ParseMarkdown reads a TASK.md: prose is the goal; each list item under `## Steps` is a step; an indented `check: command` proves it.
+// ReadText reads a TASK.md as people save them: with a byte order mark, as UTF-16, or with a letter that is not UTF-8.
+func ReadText(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	var order binary.ByteOrder
+	switch {
+	case bytes.HasPrefix(data, []byte{0xff, 0xfe}):
+		order = binary.LittleEndian
+	case bytes.HasPrefix(data, []byte{0xfe, 0xff}):
+		order = binary.BigEndian
+	default:
+		return py.Newlines(py.Decode(bytes.TrimPrefix(data, []byte("\ufeff")))), nil
+	}
+	var units []uint16
+	for rest := data[2:]; len(rest) > 1; rest = rest[2:] {
+		units = append(units, order.Uint16(rest))
+	}
+	return py.Newlines(string(utf16.Decode(units))), nil
+}
+
+// proof is the command of a line "check: command"; it may be empty.
+func proof(line string) (command string, is bool) {
+	if m := checkLine.Match(line); m != nil {
+		return m.Group(2), true
+	}
+	if m := checkBold.Match(line); m != nil {
+		return m.Group(2), true
+	}
+	return "", false
+}
+
+// command is a check without the backquotes around it; those inside belong to the shell.
+func command(text string) string {
+	text = py.Strip(text)
+	around := text[:len(text)-len(strings.TrimLeft(text, "`"))]
+	if around != "" && strings.HasSuffix(text, around) && len(text) > 2*len(around) {
+		return py.Strip(text[len(around) : len(text)-len(around)])
+	}
+	if strings.Count(text, "`")%2 == 1 {
+		return py.Strip(strings.Trim(text, "`"))
+	}
+	return text
+}
+
+// both joins two checks of one step: both must pass.
+func both(first, second string) string {
+	if first == "" || second == "" {
+		return first + second
+	}
+	alone := func(check string) string {
+		if needsRoom.Search(check) != nil {
+			return "( " + check + "\n)"
+		}
+		return check
+	}
+	return alone(first) + " && " + alone(second)
+}
+
+// indent is how far a line is moved in, with a tab at every fourth place.
+func indent(space string) int {
+	width := 0
+	for _, c := range space {
+		width++
+		if c == '\t' {
+			width = (width + 3) / 4 * 4
+		}
+	}
+	return width
+}
+
+// ParseMarkdown reads a TASK.md: prose is the goal; each list item under `## Steps` is a step; a `check: command` below it proves it.
 //
-// With no Steps heading, only `- [ ]` items are steps, so ordinary bullets stay part of the goal.
+// `- [ ]` items are steps wherever they are. Without a Steps heading and without those, a list with checks is the list of steps. What
+// cannot be understood stays in the goal or in the step it follows: nothing a person sees in the file may get lost.
 func ParseMarkdown(text string) (string, []Item) {
+	lines := py.Splitlines(text)
+	items := make([]*py.Match, len(lines))
+	known, kind, checked := false, "", false // kind: "-" or ".", of the last item before the first check
+	for n, line := range lines {
+		items[n] = listItem.Match(line)
+		known = known || stepsTitle.Match(line) != nil || items[n] != nil && items[n].Has(3)
+		if _, is := proof(line); is {
+			checked = true
+		}
+		if items[n] != nil && !checked {
+			kind = last(items[n].Group(2))
+		}
+	}
+	if known || !checked {
+		kind = ""
+	}
 	var goal []string
-	steps, inSteps, seen := []Item{}, false, anySteps.Search(text) != nil
-	for _, line := range py.Splitlines(text) {
-		if heading.Match(line) != nil {
-			inSteps = stepsTitle.Match(line) != nil
-			if !inSteps {
-				goal = append(goal, hashes.Sub("", line))
+	steps := []Item{}
+	level, deep := 0, 0                         // of the Steps heading we are under, 0 = none; how far the step is moved in
+	blank, awaited, over := false, false, false // after an empty line; after a line `check:`, the command comes below it; a heading ended the steps
+	prove := func(found string) {
+		step := &steps[len(steps)-1]
+		step.Check = both(step.Check, found)
+	}
+	for n := 0; n < len(lines); {
+		line, item := lines[n], items[n]
+		n++
+		if code, mark, end := block(lines, n); end > 0 { // code: no line of it is a heading, a step or a check
+			n = end
+			switch {
+			case awaited:
+				prove(py.Strip(strings.Join(code, "\n")))
+			case len(steps) > 0 && !over:
+				steps[len(steps)-1].Text += "\n" + strings.Join(append(append([]string{py.Strip(line)}, code...), mark), "\n")
+			default:
+				goal = append(append(append(goal, line), code...), mark)
+			}
+			awaited, blank = false, false
+			continue
+		}
+		if py.Strip(line) == "" {
+			blank = true
+			if level == 0 {
+				goal = append(goal, line)
 			}
 			continue
 		}
-		if check := checkLine.Match(line); check != nil && len(steps) > 0 {
-			steps[len(steps)-1].Check = py.Strip(strings.Trim(py.Strip(check.Group(1)), "`"))
-			continue
-		}
-		var item *py.Match
-		if inSteps || !seen && box.Match(line) != nil {
-			item = listItem.Match(line)
-		}
+		head, title := heading.Match(line), stepsTitle.Match(line)
+		found, check := proof(line)
 		switch {
-		case item != nil && (len(steps) == 0 || indented.Match(line) == nil):
-			steps = append(steps, Item{Text: py.Strip(item.Group(1))})
-		case len(steps) > 0 && (strings.HasPrefix(line, "  ") || strings.HasPrefix(line, "\t")) && py.Strip(line) != "":
+		case head != nil || title != nil:
+			depth := 6
+			if head != nil {
+				depth = len(head.Group(1))
+			}
+			if title != nil {
+				level = depth
+				break
+			}
+			if depth <= level { // `### Part 2` is still under `## Steps`
+				level = 0
+			}
+			over = level == 0
+			goal = append(goal, hashes.Sub("", line))
+		case check && len(steps) > 0 && !over:
+			awaited, blank = found == "", false
+			if !awaited {
+				prove(command(found))
+			}
+			continue
+		case item != nil && (level > 0 || item.Has(3) || kind != "" && last(item.Group(2)) == kind) && (len(steps) == 0 || indent(item.Group(1)) < deep+2):
+			steps = append(steps, Item{Text: py.Strip(item.Group(4)), Ticked: strings.ContainsAny(item.Group(3), "xX")})
+			deep, over = indent(item.Group(1)), false
+		case awaited:
+			prove(command(line))
+		case len(steps) > 0 && !over && (strings.HasPrefix(line, "  ") || strings.HasPrefix(line, "\t") || level > 0 && !blank):
 			steps[len(steps)-1].Text += "\n" + py.Strip(line)
-		case !inSteps:
+		default:
 			goal = append(goal, line)
 		}
+		awaited, blank = false, false
 	}
-	return py.Strip(strings.Join(goal, "\n")), steps
+	whole := py.Strip(strings.Join(goal, "\n"))
+	if len(steps) == 0 { // one goal and its check, without any list
+		for _, line := range py.Splitlines(whole) {
+			if found, check := proof(line); check && strings.HasPrefix(found, "`") {
+				if len(steps) == 0 {
+					steps = append(steps, Item{Text: whole})
+				}
+				prove(command(found))
+			}
+		}
+	}
+	return whole, steps
+}
+
+func last(text string) string { return text[len(text)-1:] }
+
+// block gives the lines of the code block that the line before n opens, without its own indent, its marks, and the line after it. end 0:
+// there is no block, or nothing closes it.
+func block(lines []string, n int) (code []string, mark string, end int) {
+	open := fence.Match(lines[n-1])
+	if open == nil {
+		return nil, "", 0
+	}
+	space, mark := open.Group(1), open.Group(2)
+	for k := n; k < len(lines); k++ {
+		if py.Strip(lines[k]) == mark {
+			return code, mark, k + 1
+		}
+		row := lines[k]
+		if head := py.Head(row, len(space)); py.Strip(head) == "" {
+			row = row[len(head):]
+		}
+		code = append(code, row)
+	}
+	return nil, "", 0
 }

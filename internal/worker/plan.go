@@ -15,7 +15,6 @@ import (
 
 var (
 	emptyWord = py.Compile(`\bempty\b`, py.I)
-	newFolder = py.Compile("\\bnew (?:folder|directory) (?:called |named )?[`'\"]?([\\w-][\\w/-]*)|\\b(?:folder|directory) (?:called|named) [`'\"]?([\\w-][\\w/-]*)", py.I)
 	fillsIt   = py.Compile(`\b(cop(y|ies)|mov(e|es)|put|save|collect)\b`, py.I)
 	theTask   = py.Compile(`(?<![\w/.-])TASK\.md\b`)
 	manyLines = py.Compile(`\|\||;|\n`)
@@ -82,6 +81,9 @@ func (w *Worker) Plan(ask bool) {
 		if len(steps) == 0 || w.newFiles(found) > w.newFiles(steps) {
 			steps = found
 		}
+	}
+	if ask && w.cfg.Over(0) {
+		return // no answer is not the same as a model that cannot plan
 	}
 	for _, step := range slices.Clone(steps) {
 		if isFile(under(w.space.Root, step.key)) && len(steps) > 1 && w.onlyRead(step.key) { // an input is not a thing to write
@@ -211,6 +213,10 @@ func (w *Worker) MakeCheck(step *task.Step) {
 			return
 		}
 	}
+	if w.cfg.Over(0) { // it was not asked everything
+		step.Asked--
+		return
+	}
 	if needs != "" {
 		w.settleCheck(step, needs, "file")
 	} else {
@@ -234,7 +240,7 @@ func (w *Worker) propose(step *task.Step, made, needs, prompt string, shape *py.
 			step.RejectedChecks = append(step.RejectedChecks, check)
 			continue
 		}
-		if needs != "" && !strings.Contains(check, made) {
+		if needs != "" && (!strings.Contains(check, made) || strings.Contains(needs, " && ")) {
 			if manyLines.Search(check) != nil {
 				check = "( " + check + " )"
 			}
@@ -270,38 +276,37 @@ func (w *Worker) settleCheck(step *task.Step, check, source string) {
 	w.save()
 }
 
-// makes gives the first thing the step names that is not there yet, and the command that proves it is. A folder, or files to delete:
-// no file name.
+// makes gives the first thing the step says to make that is not there yet, and the command that proves that all of them are. A folder,
+// or files to delete: no file name.
 func (w *Worker) makes(step *task.Step) (string, string) {
-	created := step.Creates
-	if created == nil {
-		created = w.missing(w.spoken(step.Text))
+	var order []string
+	mayBeEmpty := map[string]bool{}
+	for _, o := range toMake(step.Text) {
+		mayBeEmpty[o.name] = o.empty
+		order = append(order, o.name)
 	}
-	created = keepIf(created, func(name string) bool { return !mayGo(step.Text, name) })
-	empty := emptyWord.Search(step.Text) != nil
-	made, needs := "", []string{}
-	if len(created) > 0 {
-		made = created[0]
-		if empty {
-			needs = append(needs, "test -e "+py.Quote(made))
+	made, needs, empty := "", []string{}, emptyWord.Search(step.Text) != nil
+	for _, name := range unique(order) {
+		if w.exists(name) && !slices.Contains(step.Creates, name) || w.unwritable(name) {
+			continue
+		}
+		if made == "" {
+			made = name
+		}
+		if empty || mayBeEmpty[name] {
+			needs = append(needs, "test -e "+py.Quote(name))
 		} else {
-			needs = append(needs, "test -s "+py.Quote(made))
+			needs = append(needs, "test -s "+py.Quote(name))
 		}
 	}
 	for _, name := range toDelete(step.Text) {
-		if !slices.Contains(created, name) {
-			needs = append(needs, "test ! -e "+py.Quote(name))
-		}
+		needs = append(needs, "test ! -e "+py.Quote(name))
 	}
 	if len(needs) > 0 {
 		return made, strings.Join(needs, " && ")
 	}
-	found := newFolder.Search(step.Text)
-	if found == nil {
-		return "", ""
-	}
-	folder := strings.TrimRight(found.Group(1)+found.Group(2), "/")
-	if folder == "" || noName[py.Lower(folder)] || step.Folder != folder && w.exists(folder) {
+	folder := toFolder(step.Text)
+	if folder == "" || step.Folder != folder && w.exists(folder) {
 		return "", ""
 	}
 	step.Folder = folder // still the thing to make once it exists

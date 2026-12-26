@@ -12,7 +12,7 @@ import (
 // lookaround, and its \w \b \s know ASCII only; with it, "überblick.txt" would be another file name here than there.
 //
 // Supported: literals, classes, ( ) (?: ) | ^ $ \Z \b . \w \d \s and their opposites, * + ? {m,n} greedy and lazy, (?= ) (?! )
-// (?<= ) (?<! ). Offsets are bytes; "." and sets take one character.
+// (?<= ) (?<! ), (?i: ), \1 to \9. Offsets are bytes; "." and sets take one character.
 
 // Flags as in Python's re.
 const (
@@ -27,6 +27,17 @@ type Regexp struct {
 	first   node
 	groups  int
 	flags   int
+	limit   int // steps, 0: none
+}
+
+// TooLong is the panic of a pattern with a limit.
+type TooLong struct{ Pattern string }
+
+// Limited is the same pattern, but one search panics with TooLong after so many steps. Some patterns need them without end for some texts.
+func (re *Regexp) Limited(steps int) *Regexp {
+	out := *re
+	out.limit = steps
+	return &out
 }
 
 // Match holds the places a pattern matched.
@@ -38,6 +49,17 @@ type Match struct {
 type run struct {
 	text  string
 	spans []int
+	left  *int // steps, nil: no limit
+	re    *Regexp
+}
+
+func (r *run) step() {
+	if r.left == nil {
+		return
+	}
+	if *r.left--; *r.left < 0 {
+		panic(TooLong{r.re.pattern})
+	}
 }
 
 // next is what has to match after a node; a node gives it every way it can match itself, best first.
@@ -51,7 +73,7 @@ func Compile(pattern string, flags ...int) *Regexp {
 	for _, f := range flags {
 		re.flags |= f
 	}
-	p := &parser{re: re, in: []rune(pattern)}
+	p := &parser{re: re, in: []rune(pattern), flags: re.flags}
 	re.first, _ = p.either()
 	if p.at < len(p.in) {
 		p.fail("unbalanced )")
@@ -60,22 +82,32 @@ func Compile(pattern string, flags ...int) *Regexp {
 }
 
 // Search finds the first match, or nil.
-func (re *Regexp) Search(text string) *Match { return re.from(text, 0, false) }
+func (re *Regexp) Search(text string) *Match { return re.from(text, 0, re.steps(), false) }
 
 // Match finds a match at the start of the text, or nil.
-func (re *Regexp) Match(text string) *Match { return re.try(text, 0, func(int) bool { return true }) }
+func (re *Regexp) Match(text string) *Match {
+	return re.try(text, 0, re.steps(), func(int) bool { return true })
+}
+
+func (re *Regexp) steps() *int {
+	if re.limit == 0 {
+		return nil
+	}
+	left := re.limit
+	return &left
+}
 
 // Fullmatch matches the whole text, or nil.
 func (re *Regexp) Fullmatch(text string) *Match {
-	return re.try(text, 0, func(end int) bool { return end == len(text) })
+	return re.try(text, 0, re.steps(), func(end int) bool { return end == len(text) })
 }
 
 // FindIter returns every match, one after the other.
 func (re *Regexp) FindIter(text string) []*Match {
 	var out []*Match
-	at, further := 0, false
+	at, further, left := 0, false, re.steps()
 	for at <= len(text) {
-		m := re.from(text, at, further)
+		m := re.from(text, at, left, further)
 		if m == nil {
 			break
 		}
@@ -141,9 +173,9 @@ func Escape(text string) string {
 	return out.String()
 }
 
-func (re *Regexp) from(text string, at int, further bool) *Match {
+func (re *Regexp) from(text string, at int, left *int, further bool) *Match {
 	for start := at; start <= len(text); {
-		if m := re.try(text, start, func(end int) bool { return !further || end > at }); m != nil {
+		if m := re.try(text, start, left, func(end int) bool { return !further || end > at }); m != nil {
 			return m
 		}
 		_, size := utf8.DecodeRuneInString(text[start:])
@@ -152,8 +184,9 @@ func (re *Regexp) from(text string, at int, further bool) *Match {
 	return nil
 }
 
-func (re *Regexp) try(text string, at int, good next) *Match {
-	r := &run{text: text, spans: make([]int, 2*re.groups+2)}
+func (re *Regexp) try(text string, at int, left *int, good next) *Match {
+	r := &run{text: text, spans: make([]int, 2*re.groups+2), left: left, re: re}
+	r.step()
 	for n := range r.spans {
 		r.spans[n] = -1
 	}
@@ -167,9 +200,10 @@ func (re *Regexp) try(text string, at int, good next) *Match {
 // ---- reading a pattern ----
 
 type parser struct {
-	re *Regexp
-	in []rune
-	at int
+	re    *Regexp
+	in    []rune
+	at    int
+	flags int // of the group being read
 }
 
 func (p *parser) fail(why string) {
@@ -238,7 +272,7 @@ func chain(nodes []node) node {
 }
 
 func (p *parser) item() (node, int) {
-	c := p.in[p.at]
+	c, flags := p.in[p.at], p.flags
 	var one func(rune) bool // set when the item is exactly one character
 	var n node
 	width := 0
@@ -247,15 +281,15 @@ func (p *parser) item() (node, int) {
 		n, width = p.group()
 	case '^':
 		p.at++
-		n = place(func(text string, at int) bool { return at == 0 || p.re.flags&M != 0 && text[at-1] == '\n' })
+		n = place(func(text string, at int) bool { return at == 0 || flags&M != 0 && text[at-1] == '\n' })
 	case '$':
 		p.at++
 		n = place(func(text string, at int) bool {
-			return at == len(text) || text[at] == '\n' && (at+1 == len(text) || p.re.flags&M != 0)
+			return at == len(text) || text[at] == '\n' && (at+1 == len(text) || flags&M != 0)
 		})
 	case '.':
 		p.at++
-		one = func(c rune) bool { return c != '\n' || p.re.flags&S != 0 }
+		one = func(c rune) bool { return c != '\n' || flags&S != 0 }
 	case '[':
 		one = p.set()
 	case '\\':
@@ -268,6 +302,8 @@ func (p *parser) item() (node, int) {
 			})
 		} else if p.sees("Z") {
 			n = place(func(text string, at int) bool { return at == len(text) })
+		} else if p.at < len(p.in) && p.in[p.at] >= '1' && p.in[p.at] <= '9' {
+			n, width = p.again(int(p.in[p.at]-'0')), -1
 		} else if one = p.class(); one == nil {
 			one = p.same(p.escaped())
 		}
@@ -298,6 +334,26 @@ func (p *parser) item() (node, int) {
 		return repeatOne(one, low, high, lazy), width
 	}
 	return repeat(n, low, high, lazy), width
+}
+
+// again is \1 to \9: the text of that group once more.
+func (p *parser) again(number int) node {
+	p.at++
+	flags := p.flags
+	return func(r *run, at int, then next) bool {
+		if r.spans[2*number] < 0 {
+			return false
+		}
+		end := at
+		for _, want := range r.text[r.spans[2*number]:r.spans[2*number+1]] {
+			c, size := utf8.DecodeRuneInString(r.text[end:])
+			if size == 0 || c != want && (flags&I == 0 || unicode.ToLower(c) != unicode.ToLower(want)) {
+				return false
+			}
+			end += size
+		}
+		return then(end)
+	}
 }
 
 func place(good func(string, int) bool) node {
@@ -345,6 +401,7 @@ func repeatOne(one func(rune) bool, low, high int, lazy bool) node {
 	return func(r *run, at int, then next) bool {
 		if lazy {
 			for n := 0; ; n++ {
+				r.step()
 				if n >= low && then(at) {
 					return true
 				}
@@ -357,6 +414,7 @@ func repeatOne(one func(rune) bool, low, high int, lazy bool) node {
 		}
 		end, n := at, 0
 		for n < high {
+			r.step()
 			c, size := utf8.DecodeRuneInString(r.text[end:])
 			if size == 0 || !one(c) {
 				break
@@ -365,6 +423,7 @@ func repeatOne(one func(rune) bool, low, high int, lazy bool) node {
 			n++
 		}
 		for ; n >= low; n-- {
+			r.step()
 			if then(end) {
 				return true
 			}
@@ -381,6 +440,7 @@ func repeat(n node, low, high int, lazy bool) node {
 	return func(r *run, at int, then next) bool {
 		var again func(at, count int) bool
 		again = func(at, count int) bool {
+			r.step()
 			more := func() bool {
 				return count < high && n(r, at, func(end int) bool {
 					return (end > at || count < low) && again(end, count+1) // an empty round leads nowhere
@@ -404,6 +464,9 @@ func (p *parser) group() (node, int) {
 	number := 0
 	switch {
 	case p.sees("?:"):
+	case p.sees("?i:"):
+		defer func(before int) { p.flags = before }(p.flags)
+		p.flags |= I
 	case p.sees("?="):
 		look, ahead = true, true
 	case p.sees("?!"):
@@ -500,7 +563,7 @@ func (p *parser) escaped() rune {
 
 func (p *parser) set() func(rune) bool {
 	p.at++
-	not := p.sees("^")
+	flags, not := p.flags, p.sees("^")
 	var parts []func(rune) bool
 	for first := true; first || !p.sees("]"); first = false {
 		if p.at >= len(p.in) {
@@ -540,7 +603,7 @@ func (p *parser) set() func(rune) bool {
 			return false
 		}
 		found := in(c)
-		if !found && p.re.flags&I != 0 {
+		if !found && flags&I != 0 {
 			low := unicode.ToLower(c)
 			found = in(low) || in(unicode.ToUpper(low))
 		}
@@ -550,7 +613,7 @@ func (p *parser) set() func(rune) bool {
 
 // same matches one character, with Python's idea of "the same letter" (the four i's of Turkish are one).
 func (p *parser) same(want rune) func(rune) bool {
-	if p.re.flags&I == 0 || !unicode.IsLetter(want) {
+	if p.flags&I == 0 || !unicode.IsLetter(want) {
 		return func(c rune) bool { return c == want }
 	}
 	all := map[rune]bool{want: true}

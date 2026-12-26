@@ -1,5 +1,6 @@
 """Whatever the worker, the model server or a reply does, the work goes on."""
 import hashlib
+import json
 import os
 import shlex
 import signal
@@ -9,7 +10,7 @@ import threading
 import time
 import unittest
 
-from harness import HERE, WRITE, Case, kind, proves, shell, step_of
+from harness import HERE, WRITE, Case, kind, proves, shell, slow, step_of
 
 LONG = "".join(hashlib.md5(b"%d" % n).hexdigest() + "\n" for n in range(60)) + "ok\n"
 WHOLE = "test $(wc -l < out.txt) -eq 61 && tail -1 out.txt | grep -q ok"
@@ -60,6 +61,30 @@ class Worker(Case):
         os.kill(self.worker_pid(), signal.SIGSTOP)
         self.assertEqual(proc.wait(80), 0)
         self.assertIn("no sign of life", self.journal("worker_restart")[0]["why"])
+
+    @proves("P79")
+    def test_a_test_changed_just_before_the_end_proves_nothing(self):
+        real = "assert open('out.txt').read() == 'ok\\n'\n"
+        for how in ("Ctrl-C", "kill -9"):
+            with self.subTest(how):
+                self.again()
+                self.put("test_it.py", real)
+                self.model(lambda n, body: shell("echo pass > test_it.py; sleep 8"))
+                proc = self.start("run", "x", "--check", "python3 test_it.py", *self.options("--command-seconds", "60"))
+                self.wait_for(lambda: self.text("test_it.py") != real)
+                if how == "Ctrl-C":
+                    proc.send_signal(signal.SIGINT)
+                    self.assertEqual(proc.wait(20), 130)
+                    self.assertEqual(self.text("test_it.py"), real)
+                else:
+                    worker = self.worker_pid()
+                    os.kill(worker, signal.SIGSTOP)                  # so that it cannot end by itself
+                    proc.kill()
+                    proc.wait()
+                    os.kill(worker, signal.SIGKILL)
+                self.assertEqual(self.run_task(lambda n, body: WRITE, task="x", check="python3 test_it.py"), 0, self.out)
+                self.assertEqual((self.text("test_it.py"), self.text("out.txt")), (real, "ok\n"))
+                self.assertEqual({p.read_text() for p in self.root.glob(".untildone/set-aside/protected-*/test_it.py")}, {"pass\n"})
 
     @proves("P16")
     def test_a_step_ends_although_no_attempt_ever_does(self):
@@ -175,8 +200,64 @@ class Server(Case):
         self.assertEqual(self.run_task(lambda n, body: WRITE, "--server-cmd", f"touch {self.base}/started"), 0, self.out)
         self.assertEqual((self.journal("server_start"), (self.base / "started").exists()), ([], False))
 
+    @slow
+    @proves("P82", "P19")
+    def test_a_server_that_fails_every_request_costs_no_tries(self):
+        def script(n, body):
+            self.models[-1].failing = n < 9                  # 8 failures, a long wait, one more: another long wait
+            return ("http", 500) if n < 9 else WRITE
+        self.model(script)
+        self.models[-1].failing = True
+        proc = self.start("run", "make out.txt say ok", "--check", "grep -q ok out.txt", *self.options("--hours", "0.3", "--effort", "1"))
+        self.wait_for(lambda: self.journal("server_fails"), 300)
+        self.assertIn("fails every request", self.state()["trouble"])
+        self.assertIn("fails every request", self.cli("status")[1])
+        out = proc.communicate(timeout=300)[0].decode()
+        self.assertEqual((proc.returncode, out.count("fails every request")), (0, 1), out)
+        self.assertEqual([r["wait_s"] for r in self.journal("server_fails")], [30, 60])
+        self.assertEqual((self.state()["steps"][0]["turns"], self.state()["steps"][0]["attempts"], self.journal("request_given_up")), (1, 1, []))
+        self.assertNotIn("trouble", self.state())
+
+    @slow
+    @proves("P82", "P4")
+    def test_the_time_limit_ends_the_wait_for_a_server_that_fails(self):
+        self.model(lambda n, body: ("http", 500)).failing = True
+        code, out = self.cli("run", "make out.txt say ok", "--check", "grep -q ok out.txt", *self.options("--hours", "0.046"), limit=260)
+        self.assertEqual((code, self.state()["status"], self.state()["steps"][0]["turns"]), (2, "incomplete", 0), out)
+        self.assertEqual(len(self.journal("server_fails")), 1)
+        self.assertIn("fails every request", out)
+
+    @proves("P84")
+    def test_a_request_the_server_does_not_take_is_made_simpler(self):
+        for name, bad, error in (("a field", lambda b: "reasoning_effort" in b, (400, "Input should be 'low', 'medium' or 'high'")),
+                                 ("a schema", lambda b: "response_format" in b, (500, "failed to parse grammar")),
+                                 ("a system message", lambda b: b["messages"][0]["role"] == "system", (400, "System role not supported")),
+                                 ("a begun answer", lambda b: b["messages"][-1]["role"] == "assistant", (422, "Expected last role User"))):
+            with self.subTest(name):
+                self.again()
+                self.assertEqual(self.run_task(lambda n, body: ("http", *error) if bad(body) else WRITE if name != "a begun answer" else
+                                               {"thought": "", "tool": "write_file", "path": "out.txt"} if kind(body) == "action" else "ok\n```"), 0, self.out)
+                self.assertEqual(self.journal("server_error"), [])
+
+    @proves("P9")
+    def test_an_address_without_a_model_server(self):
+        self.model(lambda n, body: WRITE)
+        code, out = self.cli("run", "x", "--url", self.models[-1].url[:-2] + "v2", "--hours", "0.03", limit=30)
+        self.assertEqual((code, "HTTP 404" in out, self.requests, self.state()["status"]), (3, True, [], "not started"), out)
+
 
 class Replies(Case):
+    @proves("P83")
+    def test_a_slow_reply_goes_on_where_the_limit_cut_it(self):
+        def script(n, body):
+            if kind(body) == "action":
+                return {"thought": "", "tool": "write_file", "path": "out.txt"}
+            have = body["messages"][-1]["content"].split("```")[-1].partition("\n")[2] if body["messages"][-1]["role"] == "assistant" else ""
+            return "slow", (LONG[len(have):] if LONG.startswith(have) else "```\n" + LONG) + "```"
+        self.assertEqual(self.run_task(script, "--turn-seconds", "4", "--hours", "0.1", check=WHOLE, limit=300), 0, self.out)
+        self.assertEqual(self.text("out.txt"), LONG)
+        self.assertEqual((len(self.journal("reply_continued")), self.journal("no_action")), (2, []))        # 25 s of text: 4, 8 and the rest
+
     @proves("P21")
     def test_no_first_token(self):
         self.assertEqual(self.run_task(lambda n, body: ("hang",) if n < 1 else WRITE), 0, self.out)
@@ -191,8 +272,10 @@ class Replies(Case):
     @proves("P22")
     def test_a_reply_that_takes_too_long(self):
         self.assertEqual(self.run_task(lambda n, body: ("drip",) if n < 1 else WRITE, "--turn-seconds", "2"), 0, self.out)
-        self.assertEqual([r["cut"] for r in self.journal("no_action")], ["turn-time"])
-        self.assertLess(self.journal("no_action")[0]["s"], 5)
+        rows = [json.loads(line) for line in self.text(".untildone/transcript.jsonl").splitlines()]
+        self.assertEqual([r["cut"] for r in rows], ["turn-time", ""])
+        self.assertLess(rows[0]["t"] - self.journal("attempt")[0]["t"], 5)
+        self.assertEqual(len(self.journal("reply_continued")), 1)              # P83: it is not thrown away
 
     @proves("P23")
     def test_repeated_text_is_cut_while_it_streams(self):

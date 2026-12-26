@@ -76,9 +76,9 @@ func (c *conversation) learn(promptTokens int) {
 	}
 }
 
-// overflowed: the server refused the prompt, so the estimate was too kind for this text.
-func (c *conversation) overflowed() *packed {
-	c.ratio = max(1.2, c.ratio*0.7)
+// overflowed: the server refused the prompt, so the window is another one, or the estimate was too kind for this text.
+func (c *conversation) overflowed(ctx, reply int) *packed {
+	c.ctx, c.reply, c.ratio = ctx, reply, max(1.2, c.ratio*0.7)
 	return c.compact(true)
 }
 

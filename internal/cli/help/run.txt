@@ -18,7 +18,8 @@ positional arguments:
 options:
   -h, --help            show this help message and exit
   --check CHECK         command that exits 0 when the goal is reached
-  --dir DIR             the workspace (default: here)
+  --dir DIR             the workspace (default: the current folder, also when
+                        the task file is in another one)
   --url URL             OpenAI-compatible endpoint
   --model MODEL         default: the server's first model
   --server-cmd SERVER_CMD
@@ -49,7 +50,7 @@ options:
   --idle-seconds IDLE_SECONDS
                         longest silence inside a reply
   --turn-seconds TURN_SECONDS
-                        longest reply
+                        longest reply; doubles each time it is hit
   --think THINK         let the model think up to this many characters per
                         turn (default: off)
   --no-constrain        do not send the action schema (servers without

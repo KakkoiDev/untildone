@@ -7,9 +7,12 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/KakkoiDev/untildone/internal/py"
@@ -29,11 +32,14 @@ type Client struct {
 	TurnS       float64
 	Beat        func(due float64, note string) // called often: alive now, and again within due seconds
 	Extra       *py.Object                     // added to every request
+	Window      int                            // the context size, once known
+	Left        func() float64                 // seconds until everything has to end; a reply is then cut with "over"
 
 	url        *url.URL
 	apiKey     string
 	thinkChars int
-	patience   int // characters of thinking; grows for a model that thinks although it was told not to
+	patience   int             // characters of thinking; grows for a model that thinks although it was told not to
+	without    map[string]bool // what this server does not take in a request
 	http       *http.Client
 }
 
@@ -50,8 +56,8 @@ func New(address, model, apiKey string, thinkChars int) *Client {
 	}
 	parsed = &url.URL{Scheme: parsed.Scheme, Host: parsed.Host, Path: parsed.Path, RawPath: parsed.RawPath}
 	return &Client{
-		Model: model, FirstTokenS: 180, IdleS: 45, TurnS: 300, Beat: func(float64, string) {},
-		url: parsed, apiKey: apiKey, thinkChars: thinkChars, patience: max(thinkChars, 400),
+		Model: model, FirstTokenS: 180, IdleS: 45, TurnS: 300, Beat: func(float64, string) {}, Left: func() float64 { return 1e9 },
+		url: parsed, apiKey: apiKey, thinkChars: thinkChars, patience: max(thinkChars, 400), without: map[string]bool{},
 		// Nothing between us and the server: no proxy, no redirect, a connection for each request that ends with it.
 		http: &http.Client{
 			Transport: &http.Transport{DisableKeepAlives: true, DisableCompression: true,
@@ -82,28 +88,39 @@ func (c *Client) request(ctx context.Context, method, path, body string) (*http.
 // api is a path below the address the user gave.
 func (c *Client) api(path string) string { return c.url.EscapedPath() + path }
 
-// ask is a small question: status and body within the time limit, or an error.
+// ask is a small question: status and body within the time limit, or an error. Status 0 without an error: the server took the call
+// and said nothing.
 func (c *Client) ask(method, path, body string, limit time.Duration) (int, string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	res, err := c.request(ctx, method, path, body)
+	var connected atomic.Bool
+	traced := httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { connected.Store(true) }})
+	res, err := c.request(traced, method, path, body)
 	if err != nil {
+		if connected.Load() && ctx.Err() != nil {
+			err = nil
+		}
 		return 0, "", err
 	}
 	defer res.Body.Close()
 	answer, err := io.ReadAll(io.LimitReader(res.Body, largest))
+	if ctx.Err() != nil {
+		return res.StatusCode, "", nil
+	}
 	return res.StatusCode, string(answer), err
 }
 
-// Healthy says whether the server answers.
+// Healthy: is something there to ask? Not every server has a list of models; one that is still loading says 503.
 func (c *Client) Healthy() bool {
 	status, _, err := c.ask("GET", c.api("/models"), "", quick)
-	return err == nil && status == http.StatusOK
+	return err == nil && (status < 502 || status > 504)
 }
 
-// ContextSize is the window the server really gives the model: llama-server /props, else Ollama /api/ps. 0 if unknown.
+// ContextSize is the window the server really gives the model: llama-server /props, LM Studio /api/v0/models, Ollama /api/ps. 0 if
+// unknown.
 //
-// Ollama silently drops the start of a prompt that is too long, so guessing high would lose the task itself.
+// Ollama silently drops the start of a prompt that is too long, so guessing high would lose the task itself: 4096, its default, if it
+// does not say.
 func (c *Client) ContextSize() int {
 	if status, body, err := c.ask("GET", "/props", "", quick); err == nil && status == http.StatusOK {
 		settings, _ := object(body).Get("default_generation_settings").(*py.Object)
@@ -111,15 +128,19 @@ func (c *Client) ContextSize() int {
 			return n
 		}
 	}
+	if n := c.studioSize(); n > 0 {
+		return n
+	}
 	// an empty request loads the model without generating
 	if _, _, err := c.ask("POST", "/api/generate", py.Dumps(py.NewObject("model", c.Model), true), seconds(c.FirstTokenS)); err != nil {
 		return 0
 	}
 	status, body, err := c.ask("GET", "/api/ps", "", quick)
-	if err != nil || status != http.StatusOK {
+	loaded, isList := object(body).Get("models").([]any)
+	if err != nil || status != http.StatusOK || !isList {
 		return 0
 	}
-	for _, row := range rows(object(body).Get("models")) {
+	for _, row := range rows(loaded) {
 		for _, name := range []string{row.String("name"), row.String("model")} {
 			// Ollama calls "qwen3" "qwen3:latest"
 			if name != "" && (name == c.Model || name == c.Model+":latest") {
@@ -129,15 +150,26 @@ func (c *Client) ContextSize() int {
 			}
 		}
 	}
+	return 4096
+}
+
+func (c *Client) studioSize() int {
+	_, body, _ := c.ask("GET", "/api/v0/models", "", quick)
+	for _, row := range rows(object(body).Get("data")) {
+		if row.String("id") != c.Model {
+			continue
+		}
+		if row.String("state") == "loaded" {
+			return whole(row.Get("loaded_context_length"))
+		}
+		return min(8192, whole(row.Get("max_context_length")))
+	}
 	return 0
 }
 
 // Models are the names the server lists.
 func (c *Client) Models() []string {
-	_, body, err := c.ask("GET", c.api("/models"), "", quick)
-	if err != nil {
-		return nil
-	}
+	_, body, _ := c.ask("GET", c.api("/models"), "", quick)
 	var out []string
 	for _, row := range rows(object(body).Get("data")) {
 		if id := row.String("id"); id != "" {
@@ -147,19 +179,48 @@ func (c *Client) Models() []string {
 	return out
 }
 
-// FirstModel is "" when there is none.
+var cannotChat = regexp.MustCompile(`(?i)embed|rerank`)
+
+// FirstModel is "" when there is none. LM Studio lists its embedding model too.
 func (c *Client) FirstModel() string {
-	if names := c.Models(); len(names) > 0 {
+	names := c.Models()
+	for _, name := range names {
+		if !cannotChat.MatchString(name) {
+			return name
+		}
+	}
+	if len(names) > 0 {
 		return names[0]
 	}
 	return ""
 }
 
-// Refuses: a name that is not in the list can still work (llama-server takes any), so ask.
-func (c *Client) Refuses(model string) bool {
-	body := py.NewObject("model", model, "max_tokens", 1, "messages", []Message{{"user", "hi"}})
-	status, _, err := c.ask("POST", c.api("/chat/completions"), py.Dumps(body, true), seconds(c.FirstTokenS))
-	return err == nil && status == http.StatusNotFound
+// WantsKey: llama-server gives the list to anyone, and nothing else.
+func (c *Client) WantsKey() bool {
+	for _, path := range []string{c.api("/models"), "/props"} {
+		if status, _, _ := c.ask("GET", path, "", quick); status == http.StatusUnauthorized || status == http.StatusForbidden {
+			return true
+		}
+	}
+	return false
+}
+
+// Trial is what the server says to the smallest request there is, status 0 if nothing. A name that is not in the list can still work:
+// llama-server takes any.
+func (c *Client) Trial(model string) (int, string) {
+	var name any
+	if model != "" {
+		name = model
+	}
+	body := py.NewObject("model", name, "max_tokens", 1, "messages", []Message{{"user", "hi"}})
+	status, answer, _ := c.ask("POST", c.api("/chat/completions"), py.Dumps(body, true), seconds(max(0, min(c.FirstTokenS, c.Left()))))
+	return status, answer
+}
+
+// Works: does the server do the smallest request there is?
+func (c *Client) Works() bool {
+	status, said := c.Trial(c.Model)
+	return status == http.StatusOK && said != "" && !py.Truthy(object(said).Get("error"))
 }
 
 func object(text string) *py.Object {

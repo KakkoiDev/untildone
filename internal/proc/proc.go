@@ -21,9 +21,9 @@ const (
 	Largest = 5 << 30 // bytes of one file a command writes
 )
 
-// full says that the machine has no room for the moment.
+// full says that the machine has no room for the moment. On a full disk the number of a new process cannot be written down.
 func full(err error) bool {
-	for _, short := range []syscall.Errno{syscall.EAGAIN, syscall.ENOMEM, syscall.EMFILE, syscall.ENFILE} {
+	for _, short := range []syscall.Errno{syscall.EAGAIN, syscall.ENOMEM, syscall.EMFILE, syscall.ENFILE, syscall.ENOSPC, syscall.EDQUOT} {
 		if errors.Is(err, short) {
 			return true
 		}
@@ -83,11 +83,6 @@ func SmallFiles(cmd *exec.Cmd) error {
 	return cmd.Start()
 }
 
-// StartSmall is Start with the limit of SmallFiles.
-func StartSmall(make func() *exec.Cmd, tries int, waiting func(seconds int, err error)) (*exec.Cmd, error) {
-	return start(make, tries, waiting, SmallFiles)
-}
-
 // Code is the exit code of a program that ended, or minus the number of the signal that ended it.
 func Code(state *os.ProcessState) int {
 	if status, ok := state.Sys().(syscall.WaitStatus); ok && status.Signaled() {
@@ -104,26 +99,18 @@ func KillGroup(pid int) error {
 	return syscall.Kill(-pid, syscall.SIGKILL)
 }
 
-// size is (processes, bytes of memory) of a process group. It stops counting above Most: they multiply meanwhile.
-func size(group int) (int, uint64) {
+// size is (processes, bytes of memory) of a process group and of what left it. It stops counting above Most: they multiply meanwhile.
+func size(group int, left *Marked) (int, uint64) {
 	if _, err := os.Stat("/proc/self/stat"); err == nil {
-		return sizeProc(group)
+		return sizeProc(group, left)
 	}
 	return sizePs(group)
 }
 
-func sizeProc(group int) (count int, used uint64) {
-	folder, err := os.Open("/proc")
-	if err != nil {
-		return 0, 0
-	}
-	names, _ := folder.Readdirnames(-1)
-	folder.Close()
+func sizeProc(group int, left *Marked) (count int, used uint64) {
+	names := processes()
 	wanted, page, data := strconv.Itoa(group), uint64(os.Getpagesize()), make([]byte, 1024) // it runs often: on a full machine it must not add to the trouble
 	for i := len(names) - 1; i >= 0 && count <= Most; i-- {                                 // the newest first
-		if names[i][0] < '0' || names[i][0] > '9' {
-			continue
-		}
 		file, err := syscall.Open("/proc/"+names[i]+"/stat", syscall.O_RDONLY|syscall.O_CLOEXEC, 0)
 		if err != nil { // it ended meanwhile
 			continue
@@ -133,7 +120,7 @@ func sizeProc(group int) (count int, used uint64) {
 		text := data[:max(n, 0)]
 		field := 0 // the name in front may hold spaces and brackets
 		for value := range bytes.FieldsSeq(text[bytes.LastIndexByte(text, ')')+1:]) {
-			if field == 2 && string(value) != wanted {
+			if field == 2 && string(value) != wanted && !left.has(names[i]) {
 				break
 			}
 			if field == 21 {
@@ -188,8 +175,9 @@ func Born(pid int) string {
 }
 
 // Runaway says why this command has to be stopped now, or "". A small model wrote a script that starts itself: the whole machine stood still.
-func Runaway(group int) string {
-	count, used := size(group)
+// left: what is counted although it is in another group; nil: nothing.
+func Runaway(group int, left *Marked) string {
+	count, used := size(group, left)
 	return judge(count, used, memory())
 }
 

@@ -2,7 +2,7 @@
 "stories": [
 {
 "name": "write",
-"setup": "echo old > a.txt; mkdir d; printf 'one\\r\\ntwo\\r\\n' > crlf.txt; printf 'caf\\xe9\\n' > latin.txt; ln -s a.txt link; ln -s /etc out",
+"setup": "echo old > a.txt; mkdir d; printf 'one\\r\\ntwo\\r\\n' > crlf.txt; printf 'caf\\xe9\\n' > latin.txt; ln -s a.txt link; mkdir ../outside; ln -s ../outside out",
 "steps": [
 [
 [
@@ -363,14 +363,14 @@ true,
 "listing",
 40
 ],
-"a.txt (8 bytes)\ncrlf.txt (8 bytes)\ncut.py (10 bytes)\ndash.md (2 bytes)\nempty (2 bytes)\nlatin.txt (6 bytes)\nnew\nline (1 bytes)\nnew.py (18 bytes)\nuni.txt (8 bytes)\na/b/c.txt (5 bytes)\nd/ (an empty FOLDER, not a file)"
+"a.txt (8 bytes)\ncrlf.txt (8 bytes)\ncut.py (10 bytes)\ndash.md (2 bytes)\nempty (2 bytes)\nlatin.txt (6 bytes)\nnew\nline (1 bytes)\nnew.py (18 bytes)\nuni.txt (8 bytes)\na/b/c.txt (5 bytes)\nd/ (an empty FOLDER, not a file)\nout/ (an empty FOLDER, not a file)"
 ],
 [
 [
 "listing",
 3
 ],
-"a.txt (8 bytes)\ncrlf.txt (8 bytes)\ncut.py (10 bytes)\nd/ (an empty FOLDER, not a file)\n... and 7 more"
+"a.txt (8 bytes)\ncrlf.txt (8 bytes)\ncut.py (10 bytes)\nd/ (an empty FOLDER, not a file)\nout/ (an empty FOLDER, not a file)\n... and 7 more"
 ],
 [
 [
@@ -1641,9 +1641,9 @@ false,
 [
 [
 "resolve",
-"/etc/passwd"
+"/no/such/file"
 ],
-"error: use a file path inside the workspace, like src/app.py (got '/etc/passwd')"
+"error: use a file path inside the workspace, like src/app.py (got '/no/such/file')"
 ],
 [
 [

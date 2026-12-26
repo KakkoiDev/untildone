@@ -40,7 +40,8 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 	if strings.Contains(command, "\x00") {
 		return NotStarted, "could not start: embedded null byte"
 	}
-	env := append(os.Environ(), "CI=1", "PAGER=cat", "GIT_PAGER=cat", "GIT_TERMINAL_PROMPT=0", "TERM=dumb",
+	own := proc.FromNow(s.Root)
+	env := append(os.Environ(), own.Env(), "CI=1", "PAGER=cat", "GIT_PAGER=cat", "GIT_TERMINAL_PROMPT=0", "TERM=dumb",
 		"PYTHONDONTWRITEBYTECODE=1", "DEBIAN_FRONTEND=noninteractive")
 	if locale := utf8Locale(runtime.GOOS); locale != "" {
 		env = append(env, "LC_CTYPE="+locale)
@@ -67,7 +68,15 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 		cmd := proc.Command(s.Root, words...)
 		cmd.Env, cmd.Stdout, cmd.Stderr = env, out, out
 		return cmd
-	}, 8, s.waitForRoom)
+	}, 8, s.waitForRoom, s.OnChild)
+	if unknown := (*proc.NotKnown)(nil); errors.As(err, &unknown) {
+		s.OnChild(0)
+		var code syscall.Errno
+		if errors.As(err, &code) { // without the name of our own file
+			err = code
+		}
+		return NotStarted, "could not start: " + proc.Error(err)
+	}
 	if err != nil {
 		name := words[0]
 		if !isDir(s.Root) {
@@ -81,7 +90,7 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 		}
 		return NotStarted, "could not start: " + proc.Error(err)
 	}
-	code, wrong := s.watch(cmd, out, timeout)
+	code, wrong := s.watch(cmd, own, out, timeout)
 	text := strings.ReplaceAll(py.Strip(py.Decode(ends(out))), s.Root+"/", "") // long absolute paths cost tokens, and small models copy them (wrongly) into their next command
 	if wrong != "" {
 		text = fmt.Sprintf("%s\n[stopped: %s]", py.Tail(text, 1500), wrong)
@@ -108,7 +117,7 @@ func utf8Locale(platform string) string {
 }
 
 // watch waits for the command and ends it when it takes too long, prints too much or multiplies.
-func (s *Space) watch(cmd *exec.Cmd, out *os.File, timeout float64) (code int, wrong string) {
+func (s *Space) watch(cmd *exec.Cmd, own *proc.Marked, out *os.File, timeout float64) (code int, wrong string) {
 	pid, ended, started := cmd.Process.Pid, make(chan struct{}), time.Now()
 	go func() {
 		cmd.Wait()
@@ -120,10 +129,10 @@ func (s *Space) watch(cmd *exec.Cmd, out *os.File, timeout float64) (code int, w
 				break
 			}
 		}
+		own.End() // and what left the group
 		<-ended
 		s.OnChild(0)
 	}()
-	s.OnChild(pid)
 	for {
 		s.Beat(15, "tool")
 		pause := 500 * time.Millisecond
@@ -135,10 +144,13 @@ func (s *Space) watch(cmd *exec.Cmd, out *os.File, timeout float64) (code int, w
 			return proc.Code(cmd.ProcessState), ""
 		case <-time.After(pause):
 		}
-		if wrong := proc.Runaway(pid); wrong != "" {
+		if wrong := proc.Runaway(pid, own); wrong != "" {
 			return RanAway, wrong
 		}
-		if info, err := out.Stat(); time.Since(started).Seconds() > timeout || err == nil && info.Size() > mostOutput {
+		if info, err := out.Stat(); err == nil && info.Size() > mostOutput {
+			return RanAway, "it printed more than 50 MB. Print only what is needed, with head, tail or grep"
+		}
+		if time.Since(started).Seconds() > timeout {
 			return TimedOut, ""
 		}
 	}

@@ -5,12 +5,14 @@ import (
 	"bytes"
 	"compress/gzip"
 	"errors"
+	"fmt"
 	"io"
 	"math/rand"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -24,6 +26,19 @@ type replay struct {
 	status string
 	raw    string
 	asked  string
+	times  int
+
+	refuses                []any // parts of a request that it does not take
+	refusal, refusalStatus string
+}
+
+// takes says whether the request is without the parts that the server refuses. The same as parts in cases.py.
+func (r *replay) takes(body string) bool {
+	asked := object(body)
+	messages := rows(asked.Get("messages"))
+	there := map[string]bool{"switches": asked.Has("reasoning_budget_tokens"), "schema": asked.Has("response_format"),
+		"system": messages[0].String("role") == "system", "last": messages[len(messages)-1].String("role") == "assistant"}
+	return !slices.ContainsFunc(r.refuses, func(part any) bool { return there[part.(string)] })
 }
 
 func newReplay(t *testing.T) *replay {
@@ -53,7 +68,11 @@ func (r *replay) answer(conn net.Conn) {
 	}
 	body, _ := io.ReadAll(req.Body)
 	r.asked = string(body)
+	r.times++
 	raw := "HTTP/1.0 " + r.status + " X\r\n\r\n" + r.raw
+	if !r.takes(r.asked) {
+		raw = "HTTP/1.0 " + r.refusalStatus + " X\r\n\r\n" + r.refusal
+	}
 	for raw != "" {
 		n := min(len(raw), 1+rand.Intn(4000))
 		if _, err := io.WriteString(conn, raw[:n]); err != nil {
@@ -119,6 +138,8 @@ func same(t *testing.T, seed string, in io.Reader) {
 		case "chat":
 			client := New("http://"+server.Addr().String()+"/v1/", row.String("model"), "key", int(row.Get("think").(int64)))
 			client.Extra = row.Get("extra").(*py.Object)
+			client.Window = int(row.Get("window").(int64))
+			server.refuses = row.Get("refuses").([]any)
 			for _, turn := range row.Get("turns").([]any) {
 				count["turns"]++
 				if !sameTurn(t, client, server, turn.(*py.Object)) {
@@ -136,6 +157,8 @@ func same(t *testing.T, seed string, in io.Reader) {
 func sameTurn(t *testing.T, client *Client, server *replay, turn *py.Object) bool {
 	t.Helper()
 	server.status, server.raw = py.Str(turn.Get("status")), turn.String("raw")
+	refusal := turn.Get("refusal").([]any)
+	server.refusalStatus, server.refusal, server.times = py.Str(refusal[0]), refusal[1].(string), 0
 	var stops []Stop
 	for _, stop := range turn.Get("stops").([]any) {
 		stop := stop.([]any)
@@ -149,10 +172,10 @@ func sameTurn(t *testing.T, client *Client, server *replay, turn *py.Object) boo
 	problem := ""
 	switch {
 	case errors.As(err, &overflow):
-		problem = "overflow " + err.Error()
+		problem = fmt.Sprintf("overflow %d %s", overflow.Window, err)
 	case errors.As(err, &down):
 		problem = "down "
-		if strings.HasPrefix(err.Error(), "HTTP") {
+		if !strings.HasPrefix(err.Error(), "not a chat") {
 			problem += err.Error()
 		}
 	}
@@ -164,6 +187,15 @@ func sameTurn(t *testing.T, client *Client, server *replay, turn *py.Object) boo
 		}
 	}
 	check("error", problem, turn.String("error"))
+	var without []string
+	for part, is := range client.without {
+		if is {
+			without = append(without, part)
+		}
+	}
+	slices.Sort(without)
+	check("without", append([]string{}, without...), turn.Get("without"))
+	check("requests", server.times, turn.Get("times"))
 	check("request", server.asked, turn.String("asked"))
 	check("patience", client.patience, turn.Get("patience"))
 	check("kept", []any{kept, last, now}, []any{turn.Get("kept"), turn.Get("last"), turn.Get("now")})

@@ -3,32 +3,42 @@ package task
 import (
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/KakkoiDev/untildone/internal/py"
 )
 
-func cases(t *testing.T, kind string) [][]any {
-	data, err := os.ReadFile("testdata/cases.json")
+func stored(t *testing.T, name string, into any) {
+	data, err := os.ReadFile("testdata/" + name)
+	if err == nil {
+		err = json.Unmarshal(data, into)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+func cases(t *testing.T, kind string) [][]any {
 	var all map[string][][]any
-	if err := json.Unmarshal(data, &all); err != nil {
-		t.Fatal(err)
-	}
+	stored(t, "cases.json", &all)
 	t.Log(kind, len(all[kind]))
 	return all[kind]
 }
 
-func TestMarkdownOfPython(t *testing.T) {
-	for _, row := range cases(t, "markdown") {
+// testdata/markdown.json: [the file, its goal, its steps], most of them put together by chance.
+func TestMarkdown(t *testing.T) {
+	var rows [][]any
+	stored(t, "markdown.json", &rows)
+	for _, row := range rows {
 		goal, steps := ParseMarkdown(row[0].(string))
 		got := []any{}
 		for _, s := range steps {
@@ -86,7 +96,11 @@ func TestQueueIsChangedByManyAtOnce(t *testing.T) {
 	if len(ids) != 30 {
 		t.Error(len(ids))
 	}
-	q.Update(7, func(r *Row) { r.Status, r.Rounds = "finished", 2 })
+	for _, r := range must(q.Rows()) {
+		if r.ID == 7 {
+			q.Update(r, func(r *Row) { r.Status, r.Rounds = "finished", 2 })
+		}
+	}
 	if gone, err := q.Remove(8); gone != 1 || err != nil || len(must(q.Rows())) != 29 {
 		t.Error(gone, err)
 	}
@@ -98,7 +112,85 @@ func TestQueueIsChangedByManyAtOnce(t *testing.T) {
 	}
 }
 
+func TestTheResultOfARemovedTaskIsNotThatOfTheNextOne(t *testing.T) {
+	q, _ := OpenQueue(filepath.Join(t.TempDir(), "queue.json"))
+	q.Add("old", "/a", "", false)
+	old := must(q.Next())
+	q.Remove(old.ID)
+	if n, _ := q.Add("new", "/b", "", false); n != old.ID {
+		t.Fatal(n)
+	}
+	q.Update(old, func(r *Row) { r.Status = "finished" })
+	if rows := must(q.Rows()); rows[0].Status != "waiting" {
+		t.Error(rows[0])
+	}
+	os.WriteFile(q.Path, []byte(`[{"id": 1, "task": "by an older version", "dir": "/a", "status": "waiting"}]`), 0o666)
+	q.Update(must(q.Next()), func(r *Row) { r.Status = "finished" })
+	if rows := must(q.Rows()); rows[0].Status != "finished" {
+		t.Error(rows[0])
+	}
+}
+
+func quickly(t *testing.T, d time.Duration) {
+	old := settle
+	settle = d
+	t.Cleanup(func() { settle = old })
+}
+
+func TestADamagedQueueComesBackWithEveryTask(t *testing.T) {
+	quickly(t, 50*time.Millisecond)
+	path := filepath.Join(t.TempDir(), "queue.json")
+	var told []string
+	runner, _ := OpenQueue(path)
+	runner.Say = func(text string) { told = append(told, text) }
+	other, _ := OpenQueue(path)
+	runner.Add("one", "/a", "", false)
+	one, _ := runner.Next()
+	other.Add("two", "/b", "", false) // the runner has not seen this one
+	os.WriteFile(path, []byte("[{"), 0o666)
+	if err := runner.Update(one, func(r *Row) { r.Status = "finished" }); err != nil {
+		t.Fatal(err)
+	}
+	if next, err := runner.Next(); err != nil || next == nil || next.Task != "two" || len(told) != 1 {
+		t.Fatal(next, err, told)
+	}
+	kept, _ := filepath.Glob(filepath.Join(filepath.Dir(path), "queue.damaged-*"))
+	if len(kept) != 1 || string(must(os.ReadFile(kept[0]))) != "[{" || !strings.Contains(told[0], filepath.Base(kept[0])) {
+		t.Error(kept, told)
+	}
+	// a person added a third by hand, the runner saw it, and then the file broke
+	time.Sleep(20 * time.Millisecond)
+	os.WriteFile(path, []byte(`[{"id": 2, "task": "two", "dir": "/b", "status": "waiting"}, {"id": 7, "task": "by hand", "dir": "/c", "status": "waiting"}]`), 0o666)
+	runner.Next()
+	os.WriteFile(path, nil, 0o666)
+	if rows, err := runner.Rows(); err != nil || len(rows) != 2 || rows[1].Task != "by hand" {
+		t.Error(rows, err)
+	}
+	os.Remove(path)
+	if err := runner.Update(&Row{ID: 7}, func(r *Row) { r.Status = "finished" }); err != nil {
+		t.Error(err)
+	}
+	if rows, err := other.Rows(); err != nil || len(rows) != 2 || rows[1].Status != "finished" {
+		t.Error(rows, err)
+	}
+}
+
+func TestAHalfWrittenQueueHealsByItself(t *testing.T) {
+	quickly(t, 5*time.Second)
+	q, _ := OpenQueue(filepath.Join(t.TempDir(), "queue.json"))
+	q.Say = func(text string) { t.Error(text) }
+	q.Add("one", "/a", "", false)
+	os.WriteFile(q.Path, []byte(`[{"id": 1, `), 0o666)
+	time.AfterFunc(300*time.Millisecond, func() {
+		os.WriteFile(q.Path, []byte(`[{"id": 1, "task": "edited", "dir": "/a", "status": "waiting"}]`), 0o666)
+	})
+	if next, err := q.Next(); err != nil || next == nil || next.Task != "edited" {
+		t.Error(next, err)
+	}
+}
+
 func TestADamagedQueueIsLeftAlone(t *testing.T) {
+	quickly(t, 10*time.Millisecond)
 	q, _ := OpenQueue(filepath.Join(t.TempDir(), "queue.json"))
 	for _, text := range []string{`[{"id": 1, "task": "a"`, "", `{"id": 1}`, `[1]`, `[{"id": "1", "task": "a", "dir": "/", "status": "waiting"}]`} {
 		os.WriteFile(q.Path, []byte(text), 0o666)
@@ -106,7 +198,7 @@ func TestADamagedQueueIsLeftAlone(t *testing.T) {
 		_, next := q.Next()
 		_, show := q.Show()
 		_, add := q.Add("x", "/", "", false)
-		if rows == nil || next == nil || show == nil || add == nil || q.Update(1, func(*Row) {}) == nil || string(must(os.ReadFile(q.Path))) != text {
+		if rows == nil || next == nil || show == nil || add == nil || q.Update(&Row{ID: 1}, func(*Row) {}) == nil || string(must(os.ReadFile(q.Path))) != text {
 			t.Error(text)
 		}
 	}
@@ -281,9 +373,13 @@ func TestTheKeyStaysPrivate(t *testing.T) {
 func TestAFailedSaveKeepsTheOldState(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.json")
 	WriteJSON(path, []int{1})
-	os.Mkdir(filepath.Join(filepath.Dir(path), "state.tmp"), 0o777)
-	os.WriteFile(filepath.Join(filepath.Dir(path), "state.tmp", "x"), nil, 0o666)
-	if WriteJSON(path, []int{2}) == nil || !reflect.DeepEqual(ReadJSON(path), []any{int64(1)}) {
+	var before syscall.Rlimit
+	syscall.Getrlimit(syscall.RLIMIT_NOFILE, &before)
+	none := syscall.Rlimit{Cur: 0, Max: before.Max} // no file can be opened
+	syscall.Setrlimit(syscall.RLIMIT_NOFILE, &none)
+	err := WriteJSON(path, []int{2})
+	syscall.Setrlimit(syscall.RLIMIT_NOFILE, &before)
+	if err == nil || !reflect.DeepEqual(ReadJSON(path), []any{int64(1)}) {
 		t.Error("lost")
 	}
 	if ReadJSON(path+"x") != nil || ReadObject(path).Len() != 0 {
@@ -318,7 +414,7 @@ s.save()`)
 		t.Errorf("%s\n%s", before, after)
 	}
 	again := &Store{Dir: s.Dir, Path: s.Path + "2"}
-	again.Create(s.State.Goal, []Item{{"a", "b"}, {"c", ""}}, s.State.Protect, s.State.Config)
+	again.Create(s.State.Goal, []Item{{Text: "a", Check: "b"}, {Text: "c"}}, s.State.Protect, s.State.Config)
 	again.State.Created, again.State.Seed = s.State.Created, s.State.Seed
 	one, zero := again.State.Steps[0], 0
 	one.Score, one.Draws, one.Cost, one.Line, one.Creates, one.Aim, one.Tried = []int{1, 0, 2}, 1.25, 0.123, &zero, []string{}, Aim{File: "f", Text: "x"}, []string{"é"}
@@ -330,5 +426,62 @@ s.save()`)
 	call(`assert s.state["steps"][0]["saved"] == 1 and s.state["steps"][0]["creates"] == [] and s.state["config"]["turn_s"] == 300.5; s.log("x", a=1)`)
 	if rows := s.Journal(); len(rows) != 1 || rows[0].Get("a") != int64(1) {
 		t.Error(rows)
+	}
+}
+
+func TestTheFolderIsMadeAgain(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "proj")
+	s, err := Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Create("goal", nil, nil, Config{})
+	write := func() {
+		t.Helper()
+		if err := errors.Join(s.Log("x"), s.Save(), Transcript(s, []string{"a"})); err != nil {
+			t.Error(err)
+		}
+	}
+	os.RemoveAll(s.Dir)
+	write()
+	os.RemoveAll(root)
+	write()
+	if len(s.Journal()) != 1 || ReadState(s.Path) == nil {
+		t.Error("not written")
+	}
+	for _, path := range []string{filepath.Join(s.Dir, "journal.jsonl"), s.Dir, root} {
+		os.Chmod(path, 0)
+	}
+	write() // root may do it anyway
+	if len(s.Journal()) != 2 {
+		t.Error("not written")
+	}
+	// Something of another kind in the place of ours: it gets another name.
+	journal := filepath.Join(s.Dir, "journal.jsonl")
+	for _, path := range []string{journal, s.Path, s.Path[:len(s.Path)-len("json")] + "tmp", filepath.Join(s.Dir, "transcript.jsonl")} {
+		os.Remove(path)
+		os.MkdirAll(filepath.Join(path, "sub"), 0o777)
+	}
+	write()
+	if left, _ := filepath.Glob(filepath.Join(s.Dir, "set-aside/in-the-way-*/*/sub")); len(left) != 4 || ReadState(s.Path) == nil || len(s.Journal()) != 1 {
+		t.Error(left)
+	}
+	os.RemoveAll(s.Dir)
+	os.WriteFile(s.Dir, []byte("mine"), 0o666)
+	write()
+	os.RemoveAll(s.Dir)
+	os.WriteFile(s.Dir, []byte("mine"), 0o666)
+	if _, err := Open(root); err != nil {
+		t.Error(err)
+	}
+	if left, _ := filepath.Glob(s.Dir + "-in-the-way-*"); len(left) != 2 {
+		t.Error(left)
+	}
+	calls := 0
+	if err := Insist(s.Path, func() error { calls++; return fs.ErrPermission }); err != fs.ErrPermission || calls != 2 {
+		t.Error(err, calls)
+	}
+	if err := Insist(s.Path, func() error { calls++; return fs.ErrClosed }); err != fs.ErrClosed || calls != 3 {
+		t.Error(err, calls)
 	}
 }

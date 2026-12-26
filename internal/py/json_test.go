@@ -64,3 +64,19 @@ func TestObjectIsADict(t *testing.T) {
 		t.Error("nil is an empty one")
 	}
 }
+
+func TestHalvesOfAPair(t *testing.T) {
+	joined, rest := "", ""
+	for _, piece := range []string{`"a \ud83d"`, `"\ude00 b"`, `"\ude00"`, `"\ud83dx"`, `"é퟿\ud83d\ude00"`, `"\ud83d"`, `"\ud83d"`} {
+		value, err := LoadsHalves(piece)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var whole string
+		whole, rest = JoinHalves(rest + value.(string))
+		joined += whole
+	}
+	if want := "a 😀 b\uFFFD\uFFFDxé\uD7FF😀\uFFFD"; joined != want || rest != "\xED\xA0\xBD" {
+		t.Errorf("%q %q", joined, rest)
+	}
+}

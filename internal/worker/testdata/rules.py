@@ -1,24 +1,16 @@
-"""Writes rules.json: what the rules of worker.py answer, for rules_test.go. Run it here: python3 rules.py"""
+"""Writes rules.json: what the rules of worker.py answer, for rules_test.go. What a step says about files is no longer the same as in Python: steps.json. Run it here: python3 rules.py"""
 import json
 import random
-import sys
 import tempfile
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from untildone import worker as w  # noqa: E402
+from fixed import worker as w
 from untildone.workspace import Workspace  # noqa: E402
 
 random.seed(11)
 FILES = {"a.txt": "a\n", "old.txt": "x", "empty.txt": "", "src/main.py": "print(1)\n", "old/final.txt": "f", "photos/x.jpg": "j", "überblick.txt": "ü", "notes": "n", "TASK.md": "t"}
 FOLDERS = ["out", "photos/new"]
-STEPS = """Delete old.txt|Delete a.txt and old.txt|Remove the file a.txt, old.txt, and empty.txt.|Remove the function x from main.py|Remove a.txt from list.md|Never delete a.txt|Do not ever remove a.txt|Don't delete old.txt
-remove the folder old|Remove the empty folder out/|Delete the directory that holds photos|Move the .jpg files into photos|Move old/final.txt to final.txt|Rename get_px in shop.py and main.py|Rename a.txt to b.txt|Clean up the folder out
-Tidy the notes|Sort photos by date|Move everything from old to new|Get rid of the .tmp files|Write überblick.txt and delete a.txt|Create a new folder called results|Make a folder named out/data and copy a.txt there|Create an empty file x.log
-Write demo.py using src/main.py|Make a new directory for the photos|Put the pictures in the folder named "pics"|Create an empty new folder `x-y`|Erase the old files a.txt,old.txt|Without deleting a.txt write b.txt|Delete ./a.txt|remove .bashrc
-Write README.md, e.g. with an example|Write a page index.html with style.css|Rename the .JPEG files to .jpg|DELETE OLD.TXT|Deleting old files: a.txt|Remove the debug line from app.ini|Move final.txt into old|purge the logs folder""".replace("\n", "|").split("|")
-NAMES = ["a.txt", "old.txt", "old/final.txt", "final.txt", "photos/x.jpg", "photos", "out", "out/", "notes", "src/main.py", "./a.txt", "/abs/old.txt", ".bashrc", "x.tmp", "überblick.txt", "src/../a.txt", "a.", "shop.py", "old", "empty.txt", "x.JPG"]
 CHECKS = """test ! -e old.txt|! test -f a.txt|[ ! -e 'old.txt' ] && test -s b.txt|! [ -d old ]|! ls a.txt|! cat nothing.txt|test -e a.txt|test ! -e ./src/main.py; ! stat photos|(test ! -e "a.txt")|test ! -r a.txt
 python3 main.py | grep -q 42|cat a.txt | grep x && ls src | grep main|echo 'a | grep b' | grep c|! python3 x.py | grep -q y || false | grep z|a=1; echo "x; y" | grep x|grep -q x a.txt|ls|grep a|python3 -c 'print("|")' | grep '|'
 ( cat a.txt | grep a ) | grep b|cat a.txt | grep a; cat a.txt | grep b|test ! -e TASK.md""".replace("\n", "|").split("|") + ["ls|grep a", "python3 -c 'print(\"|\")' | grep '|'", "python3 main.py | grep -q 42", "cat a.txt | grep x && ls src | grep main", "echo 'a | grep b' | grep c",
@@ -34,10 +26,6 @@ def rows(function, *lists):
     return [[*args, function(*args)] for args in zip(*lists)]
 
 
-def every(function, one, two):
-    return [[a, b, function(a, b)] for a in one for b in two]
-
-
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp).resolve()
     for name, text in FILES.items():
@@ -47,15 +35,6 @@ with tempfile.TemporaryDirectory() as temp:
         (root / name).mkdir(parents=True)
     space = Workspace(root)
     space.protect([], ["src/*"])
-    maker = w.Worker.__new__(w.Worker)
-    maker.space = space
-    makes, named = [], []
-    for text in STEPS:
-        for extra in ({}, {"creates": []}, {"creates": ["b.txt", "a.txt"]}, {"folder": "out"}):
-            step = {"id": 1, "text": text, "check": "", **json.loads(json.dumps(extra))}
-            before = maker.named(step)
-            made, needs = maker.makes(step)
-            makes.append([text, extra, before, made, needs, step.get("folder", "")])
     # Only builtins of the shell and programs that say nothing: the words of ls, grep and bash itself are others on another system.
     commands = ["true", "test -e b.txt", "test -s a.txt", "echo \"bash: -c: line 1: unexpected EOF while looking for matching \\`''\"; exit 2", "echo 'bash: nosuchcommand: command not found'; exit 127",
                 "echo \"python3: can't open file 'nofile.py': [Errno 2] No such file or directory\"; exit 2", "echo 'bash: nofile.sh: No such file or directory'; exit 127", "echo 'first'; echo 'x: UNEXPECTED EOF'; echo last; exit 1",
@@ -99,7 +78,7 @@ with tempfile.TemporaryDirectory() as temp:
                "digest": [[list(parts), w.digest(*parts)] for parts in (["a", "b"], [0, 3, "x", -2], [""], ["é", 2**31])],
                "steady": rows(w.steady, OUTPUTS), "bare": rows(w.bare, ["```py\nx = 1\n", "  ```\n\n  a", "x\n```\ny", "\n\n```txt\nq", "``` a\nb", "```héy\nz"]),
                "contains": [[name, words, w.contains(name, words)] for name in ("a.txt", "it's.py", "", "-x.txt") for words in WORDS],
-               "may_go": every(w.may_go, STEPS, NAMES), "to_delete": rows(w.to_delete, STEPS), "wants_gone": [[c, w.wants_gone(c, root)] for c in CHECKS],
-               "plainly": [[t, *w.plainly(t, root)] for t in TRACES], "searched": rows(w.searched, CHECKS), "judge": judged, "makes": makes,
+               "wants_gone": [[c, w.wants_gone(c, root)] for c in CHECKS],
+               "plainly": [[t, *w.plainly(t, root)] for t in TRACES], "searched": rows(w.searched, CHECKS), "judge": judged,
                "planned": [[plan, [[k, *v] for k, v in w.Worker.planned(plan).items()]] for plan in plans], "talk": talk},
               open(Path(__file__).with_name("rules.json"), "w"), indent=0)

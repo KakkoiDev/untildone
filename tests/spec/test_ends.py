@@ -183,6 +183,7 @@ class Stopped(Case):
                 self.model(lambda n, body: [{**WRITE, "path": "one.txt"}, LOOK, ("hang",)][min(n, 2)])
                 proc = self.start("run", "TASK.md", *self.options("--first-token-seconds", "60"))
                 self.wait_for(lambda: len(self.requests) == 3)
+                time.sleep(0.5)                                              # the check just before could have sent it
                 proc.send_signal(sign)
                 self.assertEqual(proc.wait(15), 130)
                 self.assertFalse(alive(self.worker_pid()))
@@ -191,6 +192,40 @@ class Stopped(Case):
                 self.assertEqual({step_of(r) for r in self.requests if kind(r) == "action"}, {2})
                 self.assertEqual(self.state()["turns"], 3)
                 (self.root / "one.txt").unlink()
+
+    @proves("P78")
+    def test_a_command_that_stops_everything(self):
+        """What `pkill untildone` does, or a number that the model found with ps."""
+        run, given = "$(ps -o ppid= -p $PPID)", []
+
+        def script(n, body):
+            if given:
+                return WRITE
+            given.append(1)
+            return shell(f"kill {run} $PPID; sleep 5")
+        self.assertEqual(self.run_task(script), 0, self.out)
+        self.assertEqual(self.text("out.txt"), "ok\n")
+        self.assertEqual(len(self.journal("interrupted")), 0)
+
+    @proves("P78")
+    def test_a_second_signal_or_ctrl_c_is_from_a_person(self):
+        for signs in ([signal.SIGTERM, signal.SIGTERM], [signal.SIGINT]):
+            with self.subTest(signs=signs):
+                self.again()
+                (self.root / "begun").unlink(missing_ok=True)
+                self.model(lambda n, body: shell("touch begun; sleep 60"))
+                proc = self.start("run", "x", "--check", "false", *self.options("--command-seconds", "70"))
+                self.wait_for((self.root / "begun").exists)
+                for sign in signs:
+                    proc.send_signal(sign)
+                    time.sleep(0.7)
+                self.assertEqual(proc.wait(10), 130)
+                self.assertFalse(alive(self.worker_pid()))
+
+    @proves("P80")
+    def test_the_time_ends_before_a_server_answers(self):
+        code, out = self.cli("run", "x", "--check", "false", "--url", "http://127.0.0.1:9/v1", "--hours", "0.0005")
+        self.assertEqual((code, self.state()["status"], [e["status"] for e in self.journal("end")]), (2, "incomplete", ["incomplete"]), out)
 
     @proves("P11")
     def test_closing_the_terminal_does_not_stop_the_work(self):

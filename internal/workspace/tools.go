@@ -14,7 +14,7 @@ import (
 	"github.com/KakkoiDev/untildone/internal/py"
 )
 
-const tooLarge = 100_000_000 // bytes; reading more would fill the memory
+const tooLarge = 10_000_000 // bytes; reading more would fill the memory
 
 // Act executes a file tool or command. It gives ok and the text for the model.
 func (s *Space) Act(a *actions.Action) (bool, string) {
@@ -42,13 +42,14 @@ func (s *Space) Act(a *actions.Action) (bool, string) {
 
 func (s *Space) act(a *actions.Action, path, rel string) (bool, string, error) {
 	info, err := os.Stat(path)
-	if err == nil && !info.IsDir() && a.Tool != "delete" {
-		if !info.Mode().IsRegular() { // reading a pipe never ends
-			return false, "error: " + rel + " is not a normal file", nil
-		}
-		if info.Size() > tooLarge {
-			return false, fmt.Sprintf("error: %s is too large for this (%d bytes). Use run with head, tail or grep.", rel, info.Size()), nil
-		}
+	there, _ := os.Lstat(path)
+	odd := there != nil && (err != nil || !info.IsDir() && !info.Mode().IsRegular()) // opening a pipe waits for ever
+	if odd && a.Tool != "write_file" && a.Tool != "delete" {
+		return false, "error: " + rel + " is a pipe, a socket or a link to nothing, not a file", nil
+	}
+	large := info != nil && !info.IsDir() && info.Size() > tooLarge
+	if large && (a.Tool == "read_file" || a.Tool == "edit_lines") {
+		return false, fmt.Sprintf("error: %s is too large for this (%d bytes). Use run with head, tail or grep.", rel, info.Size()), nil
 	}
 	if a.Tool == "read_file" {
 		return s.read(a, path)
@@ -64,7 +65,11 @@ func (s *Space) act(a *actions.Action, path, rel string) (bool, string, error) {
 			return false, "", err
 		}
 		before := ""
-		if info != nil && !info.IsDir() {
+		if odd {
+			if err := os.Remove(path); err != nil {
+				return false, "", err
+			}
+		} else if info != nil && !info.IsDir() && !large {
 			if before, err = py.ReadText(path); err != nil {
 				return false, "", err
 			}
@@ -181,7 +186,11 @@ func mkdir(folder string) error {
 
 // overwrite puts text into the file. When that fails half way (a full disk), what was there comes back.
 func overwrite(path, text string) error {
-	before, old := os.ReadFile(path)
+	var before []byte
+	old := errors.New("too large to keep")
+	if info, err := os.Stat(path); err != nil || info.Size() <= tooLarge {
+		before, old = os.ReadFile(path)
+	}
 	err := os.WriteFile(path, []byte(text), 0o666)
 	if old == nil && err != nil && !errors.Is(err, fs.ErrPermission) {
 		os.WriteFile(path, before, 0o666)

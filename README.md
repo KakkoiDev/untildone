@@ -97,6 +97,10 @@ The address is Ollama's unless you give `--url` (llama-server: `http://127.0.0.1
   check: `python3 main.py | grep -q 42`
 ```
 
+A step can have more than one `check:` line; all of them must pass. `- [ ]` items are steps wherever they are in the file, and a list
+with checks is one even without the heading. A step that you tick (`- [x]`) before the task begins counts as done if it has no check; with a check,
+the check decides. `untildone check` shows what was understood.
+
 One goal, one check: `untildone run "make hello.txt" --check "grep -q hello hello.txt"`.
 Continue after an interruption or a reboot: `untildone run`. Progress: `untildone status`.
 
@@ -124,15 +128,17 @@ untildone queue add TASK.md --dir my-project
 untildone queue run --url http://127.0.0.1:11434/v1 --model qwen3:1.7b
 ```
 
-Tasks run one after the other, so one model in memory is enough. You can add more while it runs (`--first` jumps the line). A task without an answer
+Tasks run one after the other, so one model in memory is enough. You can add more while it runs (`--first` jumps the line).
+A queued task works in the folder of its `TASK.md` unless you give `--dir`; `untildone run other/TASK.md` works in the current folder unless you give `--dir`.
+A task without an answer
 after an hour (`--slice`) goes to the back of the line and later continues where it was, so it cannot block the others.
-`untildone queue` shows the line; `untildone queue run --watch` waits for new tasks.
+A task that cannot run, or stops before its time, is given up after three times. `untildone queue` shows the line; `untildone queue run --watch` waits for new tasks.
 
 | Exit code | Meaning |
 |---|---|
 | 0 | every check passed, all together, at the end |
 | 2 | only with `--hours` or `--attempts`: the limit was reached, not finished |
-| 3 | the harness could not run, or crashed again and again before its first turn |
+| 3 | the harness could not run (wrong address, no key, no such model), or crashed again and again before its first turn |
 | 5 | finished: every step was worked on, but the check of some does not pass. They are listed, and their best version was kept |
 | 4 | finished, but for some step nobody checked the content: only that the file is there (or gone), or not even that |
 | 130 | interrupted; run again to continue |
@@ -147,7 +153,7 @@ result gets 90 tries, is reported as given up (`[!]`), and the work moves on too
 `--strict` it never moves on before the check passes, which can take for ever.
 
 **Steps without a check.** The model proposes one. It is rejected if it already passes, never ends, cannot run, or wants a file
-gone that the step does not ask to remove. A file or new folder that the step names must exist in any case, and one that it deletes must be gone. If the
+gone that the step does not ask to remove. A file or new folder that the step plainly says to make must exist in any case, and one that it says to delete must be gone. If the
 model's own check fails for a whole round, only that remains. The report says which it was: "the model wrote this check",
 "checked only that the file or folder is there, or gone", or "only the model's word". Such checks are weak: write your own where the result matters.
 
@@ -159,6 +165,8 @@ until the system killed it. Without that cache the same server stayed flat for 8
 **The model runs shell commands without asking.** There is no sandbox here. Use a container or VM, or pass one with
 `--shell-prefix`. File tools stay inside the workspace; shell commands do not.
 The files as they were before the run stay in `.untildone/original/files`, and the report names those that were changed.
+Not copied: what goes beyond 200 MB or 20,000 files in all (the report warns when such a large file was changed), and folders
+like `node_modules`, `venv`, `build` and `dist`.
 
 ## How it works
 
@@ -187,26 +195,29 @@ direction from agentbox's reliability review.
 | Goes round in circles | Progress is a workspace state or check output never seen before. Four turns without any: a fresh conversation, warmer sampling, and a list of what failed |
 | Works on the wrong file | When the check says which file lacks what, only that file can be written, or one line added to it. For a file that must be gone there is a `delete` tool, which moves it to `set-aside/` |
 | Copies its prompt into the file | The file is first tried as it is, because copying can be the job. When the check refuses it, it is tried without the copied part |
-| Its files break the harness | A `json.py` in the project folder is not what the worker imports |
+| Its files break the harness | A `json.py` in the project folder is not what the worker imports. Pipes, sockets, unreadable files and names that are not UTF-8 are passed over |
+| A command deletes or changes `.untildone` (`git clean -fdx`, `sed -i` on every file) | The folder is made again. The supervisor holds a second copy of your original files and of the tests, out of reach, and puts it back |
 | Tries the same way again | Attempts take turns: the files the step names, a shell command only, then anything. When a file fails the old way, other versions of it are drawn and the check chooses |
 | Loses good work | How far the check got is measured. The version that got farthest is kept, and the next attempt starts from it. Finished steps that a later step breaks are restored |
 | Starts on a later step | Only finished steps and the current one are shown |
 | Cannot read the failure | A failed `assert` also shows the actual value and what differs; a silent `grep` or `test` is explained in words |
 | Repeats text for ever | Detected while it streams; the connection is cut |
 | Thinks and does not act | Each reply is constrained to one tool call by a JSON schema. Thinking is off by default. When on (`--think`), llama-server ends the thought at the limit and the model must answer; with other servers the turn is cut, and the limit doubles each time so that a slow thinker still gets to act. `done` is not offered when there is a check, and `note` only after progress |
-| Model or server stalls | Limits on the first token, on silence and on the whole reply. The server is restarted when it dies or keeps failing (`--server-cmd`) |
+| Model or server stalls | Limits on the first token, on silence and on the whole reply. They double for a server that is only slow, and a long reply goes on where it was cut. The server is restarted when it dies or keeps failing (`--server-cmd`) |
+| The server does not take the request | An unknown field, a schema or a system message it refuses is left out. A context window that is smaller than expected is learned from the refusal |
+| The server answers, but fails every request | That uses up no tries: the harness waits, up to 5 minutes at a time, and `status` says why |
 | Worker crashes or freezes, the terminal is closed | It promises when it will next show life. A broken promise means kill and replace; the new one continues from `state.json` |
-| One step or request breaks it every time | A request that fails 8 times on a healthy server counts as an empty reply, so the next one differs. A step on which the worker crashes 8 times in a row is given up. An error inside the harness costs one attempt |
+| One step or request breaks it every time | A request that fails 8 times on a server that still does the smallest one counts as an empty reply, so the next one differs. A step on which the worker crashes 8 times in a row is given up. An error inside the harness costs one attempt |
 | Killed before any attempt ends | Tries are counted before the work, not after it, for steps, plans and proposed checks alike |
 | A crash in the middle of a reply | The text is saved while it arrives; the next worker continues it instead of starting again |
-| A command hangs | No stdin, a time limit, and the whole process group is killed |
+| A command hangs | No stdin, a time limit, and the whole process group is killed; on Linux also a daemon that has left the group |
 | A command runs away | Stopped when it has more than 300 processes (a script that starts itself) or half of the memory, and no file it writes may pass 5 GB |
 | The machine is full | If no program can be started, it waits and tries again |
 | Broken tool calls | The schema prevents most. File content and reasoning are asked for as plain text outside the JSON, where a quote cannot cut them off. Otherwise the parser accepts the usual other shapes, and keeps the complete lines of a file that was cut off |
 | Long context | Messages only grow, so the server's cache stays valid. When full, they are rebuilt from facts: goal, step, check output, notes, changed files, one line per action, latest turns. No model call |
 | Stops too early | Only the check ends a step. All checks run again at the end, and a step that broke is reopened |
 | Never stops | The check runs after every change, so it stops on the turn that finishes the work |
-| Edits the test to pass | Test files used by a check are restored before it runs (`--protect` for others) |
+| Edits the test to pass | Test files used by a check are restored before it runs, also after a crash (`--protect` for others) |
 | One impossible step | After 30 tries its best version is kept and the work moves on; without any result, after 90. After 16 turns without getting farther it starts again from the original files |
 
 ## Logs

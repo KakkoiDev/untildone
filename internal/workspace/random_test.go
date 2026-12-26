@@ -80,7 +80,7 @@ func TestNothingIsEverLost(t *testing.T) {
 			if newFiles && !links && s.Fingerprint() != before {
 				t.Fatalf("seed %d: not as it was; undone %v\n%s\n%s", seed, undone, list, bash(t, s.Root, "ls -lR ."))
 			}
-			if changed := s.ChangedSince(snap); len(changed) != 0 {
+			if changed, _ := s.ChangedSince(snap); len(changed) != 0 {
 				t.Fatalf("seed %d: still changed: %v", seed, changed)
 			}
 		}

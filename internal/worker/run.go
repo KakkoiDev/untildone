@@ -22,14 +22,19 @@ func (w *Worker) Run() string {
 			checks = append(checks, s.Check)
 		}
 	}
-	must(w.space.ProtectFrom(filepath.Join(w.store.Dir, "protected"), checks, state.Protect))
+	w.lookAround()
 	if original := filepath.Join(w.store.Dir, "original"); !exists(filepath.Join(original, "list.json")) {
-		must(w.space.Save(original)) // stays: whatever the model does to a file of yours can be undone
+		must(w.space.SaveOriginal(original)) // stays: whatever the model does to a file of yours can be undone
 	}
+	must(w.space.ProtectFrom(filepath.Join(w.store.Dir, "protected"), checks, state.Protect))
 	if len(state.Steps) == 0 {
 		state.Plans++ // counted before the work: a worker that is killed halfway must not start over for ever
 		w.save()
 		w.Plan(state.Plans <= 3)
+		if len(state.Steps) == 0 { // the time was over: the next run asks again
+			state.Plans--
+			return w.close("incomplete")
+		}
 	}
 	if skip := filepath.Join(w.store.Dir, "skip"); exists(skip) { // the supervisor: the worker crashed on this step every time
 		must(os.Remove(skip))
@@ -42,6 +47,7 @@ func (w *Worker) Run() string {
 		w.settle(step, "the worker crashed on it again and again")
 	}
 	for {
+		w.lookAround()
 		open := w.open()
 		if len(open) == 0 {
 			if status := w.lastLook(); status != "" {
@@ -49,11 +55,11 @@ func (w *Worker) Run() string {
 			}
 			continue
 		}
-		over := task.Now() > w.cfg.Deadline
+		over := w.cfg.Over(0)
 		if over && w.finishPassing(open) {
 			continue
 		}
-		if over || w.cfg.MaxAttempts > 0 && !slices.ContainsFunc(open, func(s *task.Step) bool { return s.Attempts < w.cfg.MaxAttempts }) {
+		if open = w.withAttempts(open); over || len(open) == 0 {
 			return w.close("incomplete")
 		}
 		// In order, but a step that has used up its round waits while the others get theirs.
@@ -64,6 +70,15 @@ func (w *Worker) Run() string {
 			return a.ID - b.ID
 		}))
 	}
+}
+
+// lookAround: a folder like dist/ is only looked into when a step or its check names it.
+func (w *Worker) lookAround() {
+	var texts []string
+	for _, step := range w.state.Steps {
+		texts = append(texts, step.Text, step.Check)
+	}
+	w.space.LookAt(texts)
 }
 
 // open lists the steps that still need work.
@@ -80,21 +95,34 @@ func (w *Worker) finishPassing(open []*task.Step) bool {
 	return len(passing) > 0
 }
 
+// withAttempts leaves the steps that --attempts still allows to be worked on. A check that passes now and then uses no attempt when
+// its step is done again, so that counts too.
+func (w *Worker) withAttempts(open []*task.Step) []*task.Step {
+	most := w.cfg.MaxAttempts
+	return slices.DeleteFunc(open, func(s *task.Step) bool { return most > 0 && (s.Attempts >= most || s.Regressed > most) })
+}
+
 // lastLook runs every check again. It returns the final status, "" when a step has to be done again.
 func (w *Worker) lastLook() string {
 	state := w.state
 	var broken []*task.Step
-	for _, s := range state.Steps {
-		passes := s.Check == "" || w.check(s)
-		switch {
-		case s.Status == "settled": // it had its chance; later work may have repaired it
-			if passes && s.Check != "" {
-				s.Status = "done"
+	for range 2 { // again when the checks themselves changed files: the last one may have undone what the first one saw
+		before := w.space.Fingerprint()
+		for _, s := range state.Steps {
+			passes := s.Check == "" || w.check(s)
+			switch {
+			case s.Status == "settled": // it had its chance; later work may have repaired it
+				if passes && s.Check != "" {
+					s.Status = "done"
+				}
+			case !passes && w.cfg.Effort > 0 && s.Regressed >= 3:
+				w.settle(s, "other steps keep breaking it")
+			case !passes:
+				broken = append(broken, s)
 			}
-		case !passes && w.cfg.Effort > 0 && s.Regressed >= 3:
-			w.settle(s, "other steps keep breaking it")
-		case !passes:
-			broken = append(broken, s)
+		}
+		if len(broken) > 0 || w.space.Fingerprint() == before {
+			break
 		}
 	}
 	if len(broken) == 0 {
@@ -119,6 +147,9 @@ func (w *Worker) lastLook() string {
 		state.Why = "checks contradict each other: finishing the other steps keeps breaking step " + strings.Join(ids, ", ")
 		w.log("contradiction", "why", state.Why)
 	}
+	if w.cfg.Over(0) || len(w.withAttempts(broken)) == 0 { // a check that passes every second time would go on after the limit
+		return "incomplete"
+	}
 	w.save()
 	return ""
 }
@@ -127,6 +158,9 @@ func (w *Worker) lastLook() string {
 func (w *Worker) workOn(step *task.Step) {
 	if step.Check == "" && step.CheckFrom != "none" {
 		w.MakeCheck(step)
+		if w.cfg.Over(0) {
+			return
+		}
 	}
 	if step.Check != "" && w.check(step) {
 		how := "check"
@@ -148,6 +182,12 @@ func (w *Worker) workOn(step *task.Step) {
 			how = "check"
 		}
 		w.finish(step, how)
+		return
+	}
+	if outcome == outOfTime && step.Turns == step.Since { // the model never had a chance
+		step.Attempts--
+		step.Status = "todo"
+		w.save()
 		return
 	}
 	w.learnFrom(step, outcome)
@@ -197,7 +237,7 @@ func (w *Worker) prepare(step *task.Step) {
 		step.Began = w.space.Fingerprint()
 	}
 	if step.Creates == nil {
-		step.Creates = w.missing(w.named(step))
+		step.Creates = w.missing(step)
 	}
 }
 
@@ -263,13 +303,12 @@ func (w *Worker) spent(step *task.Step) bool {
 	return limit > 0 && tries(step) >= float64(limit)
 }
 
-// produced: is there an answer at all? The files the step names exist, and something is different from when it began.
+// produced: is there an answer at all? The files the step asks for exist, and something is different from when it began.
 func (w *Worker) produced(step *task.Step) bool {
-	names := w.named(step)
-	if step.Folder != "" {
-		names = append(names, step.Folder)
+	if step.Folder != "" && !w.exists(step.Folder) {
+		return false
 	}
-	return len(w.missing(names)) == 0 && w.space.Fingerprint() != step.Began
+	return len(w.missing(step)) == 0 && w.space.Fingerprint() != step.Began
 }
 
 func (w *Worker) close(status string) string {

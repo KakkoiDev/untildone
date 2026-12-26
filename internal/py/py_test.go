@@ -101,3 +101,17 @@ func TestTextAsInPython(t *testing.T) {
 		}
 	}
 }
+
+func TestALimitedSearchGivesUp(t *testing.T) {
+	bad := Compile(`(?:a|a)*b`)
+	if re := bad.Limited(1000); re.Search("xxaab") == nil || re.Search("xx") != nil {
+		t.Error("the limit is too low")
+	}
+	defer func() {
+		if why, _ := recover().(TooLong); why.Pattern != `(?:a|a)*b` {
+			t.Errorf("%v", why)
+		}
+	}()
+	bad.Limited(1000).Search("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+	t.Error("it came to an end")
+}

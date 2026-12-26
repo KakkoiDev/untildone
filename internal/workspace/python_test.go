@@ -143,7 +143,8 @@ func play(t *testing.T, s *Space, step []any) any {
 		fail(s.Save(inside(1)))
 		return nil
 	case "changed":
-		return s.ChangedSince(inside(1))
+		names, _ := s.ChangedSince(inside(1))
+		return names
 	case "back":
 		names, err := s.BackTo(inside(1), inside(2), step[3].(bool))
 		fail(err)

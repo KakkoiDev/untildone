@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/supervisor"
 )
 
 // say prints a line. When the terminal is gone the work goes on, and what is still to be printed goes nowhere.
@@ -24,7 +25,7 @@ func say(text string) {
 // signals gives the wish to stop: Ctrl-C and `kill`. Closing the terminal is no reason to stop, and nor is an output that nobody reads.
 func signals() <-chan os.Signal {
 	stop := make(chan os.Signal, 1)
-	wanted := []os.Signal{syscall.SIGTERM}
+	wanted := []os.Signal{syscall.SIGTERM, supervisor.Stop, supervisor.Doubt}
 	if !signal.Ignored(syscall.SIGINT) { // started in the background by a script: Ctrl-C is meant for others
 		wanted = append(wanted, syscall.SIGINT)
 	}
