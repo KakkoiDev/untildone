@@ -5,6 +5,7 @@ import os
 import shlex
 import signal
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -247,6 +248,30 @@ class Server(Case):
         code, out = self.cli("draft", "make out.txt", "--url", self.models[-1].url, limit=60)
         self.assertEqual((code, "the model server does not answer" in out, self.there("TASK.md")), (3, True, [False]), out)
 
+<<<<<<< HEAD
+=======
+    @unittest.skipUnless(sys.platform == "linux" and os.geteuid() == 0, "needs root, to make a small disk")
+    @proves("P73", "P4")
+    def test_the_time_limit_ends_the_wait_for_room(self):
+        """The disk is full, so the server cannot be started again, and there is no worker that keeps the time."""
+        records = self.root / ".untildone"
+        records.mkdir()
+        if subprocess.run(["mount", "-t", "tmpfs", "-o", "size=256k", "tmpfs", str(records)], capture_output=True).returncode:
+            self.skipTest("no small disk here")
+        self.addCleanup(subprocess.run, ["umount", "-l", str(records)])
+        self.env["UNTILDONE_TEST_SETTINGS"] = json.dumps({"server_wait": 2})
+        proc = self.start("run", "make out.txt say ok", "--check", "grep -q ok out.txt", "--url", "http://127.0.0.1:9/v1", "--hours", "0.003",
+                          "--server-cmd", "sleep 1; false")
+        self.wait_for(lambda: self.journal("server_start") if (records / "journal.jsonl").exists() else None, 10)
+        with open(records / "fill", "wb", buffering=0) as file, self.assertRaises(OSError):
+            while True:
+                file.write(b"x" * 1024)
+        out = proc.communicate(timeout=60)[0].decode()
+        self.assertEqual(proc.returncode, 2, out)
+        self.assertIn("cannot start another program", out)
+
+    @slow
+>>>>>>> 15f2e73e7b3fb237d629436712b3eb8c16b1d0c5
     @proves("P82", "P19")
     def test_a_server_that_fails_every_request_costs_no_tries(self):
         self.in_minutes_or_with(second=0.05)

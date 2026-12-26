@@ -25,6 +25,9 @@ func difference(before, after string) string {
 		}
 	}
 	a, b := py.Splitlines(before), py.Splitlines(after)
+	if len(a)+len(b) > manyLines { // what is the same at both ends says nothing, and with lines that come again and again costs minutes
+		a, b = middle(a, b)
+	}
 	i, j := 0, 0
 	for _, m := range append(matching(a, b), block{len(a), len(b), 0}) {
 		add("-", a[i:m.a])
@@ -35,6 +38,19 @@ func difference(before, after string) string {
 		return ""
 	}
 	return "\nLines removed (-) and added (+):\n" + Clip(strings.Join(rows, "\n"), 900, 0.6)
+}
+
+const manyLines = 10_000
+
+// middle leaves out the lines that are the same at the beginning and at the end.
+func middle(a, b []string) ([]string, []string) {
+	for len(a) > 0 && len(b) > 0 && a[0] == b[0] {
+		a, b = a[1:], b[1:]
+	}
+	for len(a) > 0 && len(b) > 0 && a[len(a)-1] == b[len(b)-1] {
+		a, b = a[:len(a)-1], b[:len(b)-1]
+	}
+	return a, b
 }
 
 type block struct{ a, b, size int }
