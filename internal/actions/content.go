@@ -10,6 +10,7 @@ import (
 var (
 	fence     = regexp.MustCompile("(?m)^[ \t]*(?:`{3,}|~{3,})[^\n]*$")
 	ownFence  = regexp.MustCompile("\\A[^\n]{0,80}\n?[ \t]*```[\\p{L}\\p{N}_]*\n")
+	fileEnd   = regexp.MustCompile("\\A[ \t]*```[ \t]*\n[ \t]*(?:\n|\\z)")
 	languages = map[string]string{"py": "python", "js": "javascript", "ts": "typescript", "sh": "bash", "md": "markdown", "yml": "yaml", "htm": "html", "txt": "text"}
 )
 
@@ -51,8 +52,11 @@ func Opening(path string) string {
 // started is the opening we wrote for the model. A server that ignores it returns a whole block of its own.
 func Body(text string, cut bool, started string) (string, bool) {
 	text = strings.Trim(thinking.ReplaceAllLiteralString(text, ""), "\n")
-	if started != "" && !ownFence.MatchString(text) {
-		text = started + text
+	if started != "" {
+		own := ownFence.FindString(text)
+		if own == "" || fileEnd.MatchString(own[strings.LastIndexByte(strings.TrimSuffix(own, "\n"), '\n')+1:]+text[len(own):]) { // a file of one line, and its end
+			text = started + text
+		}
 	}
 	if isAction(FirstObject(text)) {
 		return "", false // another action instead of the file: never save that as the file
@@ -60,8 +64,11 @@ func Body(text string, cut bool, started string) (string, bool) {
 	content := text
 	if fences := fence.FindAllStringIndex(text, -1); len(fences) > 0 {
 		begin, end, even := min(fences[0][1]+1, len(text)), len(text), len(fences)%2 == 0
-		// a file may hold code blocks of its own (markdown): the last fence is the end only when the count is even
-		if len(fences) > 1 && (even || !cut) {
+		if len(fences) > 1 && fileEnd.MatchString(text[fences[1][0]:]) {
+			// Nobody begins a code block with an empty line, so this is the end of the file. What follows is a second answer.
+			end, cut = max(begin, fences[1][0]), false
+		} else if len(fences) > 1 && (even || !cut) {
+			// a file may hold code blocks of its own (markdown): the last fence is the end only when the count is even
 			end = max(begin, fences[len(fences)-1][0])
 		}
 		content = text[begin:end]

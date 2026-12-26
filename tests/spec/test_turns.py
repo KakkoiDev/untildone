@@ -312,6 +312,13 @@ class Repairs(Case):
         self.assertIn("+ grep -q k out.txt", told)
         self.assertIn('In words: the file out.txt must contain the text "k". Now it does not.', told)
 
+    @proves("P66")
+    def test_what_must_not_be_in_a_file_is_not_asked_for(self):
+        """The trace of the shell does not show the `!`: the model was told to put in what had to go."""
+        told = self.told_after("ok\ndebug = yes\n", "grep -q ok out.txt && ! grep -q debug out.txt")
+        self.assertIn('In words: the file out.txt must NOT contain the text "debug". Now it does: take it out.', told)
+        self.assertNotIn("must contain", told)
+
 
 if __name__ == "__main__":
     unittest.main()

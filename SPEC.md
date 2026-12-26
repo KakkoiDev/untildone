@@ -336,7 +336,7 @@ turns in a row without a state of the files or an output of the check that is ne
 - *The way*: attempts take turns. Twice only the files that the step names (the missing ones first) may be written, then only `run`, then everything. If the check says which file lacks a text, only that file.
 - *Temperature*: 0.2 + 0.2 for each attempt before (0 to 4, then again 0), + 0.25 per useless reply in a row, + 0.1 per idle turn (up to 4); at most 1.2. The seed is different in every run and turn, and the same when a turn is repeated after a crash.
 
-8.4 **Files are written in two replies.** The action names the file. Then a request without a schema asks for the content; its last message is the opening of the code block.
+8.4 **Files are written in two replies.** The action names the file. Then a request without a schema asks for the content; its last message is the opening of the code block. A bare ``` with an empty line after it ends the file: what follows is a second answer (`tests/cases/file_content.json`).
 For `write_file` it is a conversation of its own with only the job, for the other two it goes on in the same one. The reply ends early where it copies the prompt:
 at once at the harness' own words, or when it is longer than all there was to copy. If the check refuses a file with a copied part, it is tried without it.
 
@@ -550,7 +550,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P65** `report.txt` holds the report, also with `--quiet`.
 
-**P66** A failed Python `assert` shows the actual value, the expected one and the difference. A `grep` or `test` that fails in silence is explained in words, and what a command printed into `grep` is shown.
+**P66** A failed Python `assert` shows the actual value, the expected one and the difference. A `grep` or `test` that fails in silence is explained in words (for `! grep` too: the text must NOT be in the file), and what a command printed into `grep` is shown.
 
 **P67** Commands and checks run through `--shell-prefix`.
 

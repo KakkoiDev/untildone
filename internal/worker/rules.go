@@ -105,7 +105,18 @@ func plainly(trace, root string) (string, task.Aim) {
 				names = append(names, word)
 			}
 		}
-		if len(names) == 2 && special.Search(names[0]) == nil && !strings.ContainsAny(flags, "vc") && isFile(under(root, names[1])) {
+		if len(names) == 2 && special.Search(names[0]) == nil && !strings.ContainsAny(flags, "vcL") && isFile(under(root, names[1])) {
+			text, _ := py.ReadText(under(root, names[1]))
+			word := names[0]
+			if strings.Contains(flags, "i") {
+				text, word = py.Lower(text), py.Lower(word)
+			}
+			if strings.Contains(text, word) { // the trace of `! grep -q x a.txt` does not show the `!`
+				if strings.ContainsAny(flags, "xw") {
+					return "", task.Aim{}
+				}
+				return fmt.Sprintf("\nIn words: the file %s must NOT contain the text \"%s\". Now it does: take it out.", names[1], names[0]), task.Aim{}
+			}
 			return fmt.Sprintf("\nIn words: the file %s must contain the text \"%s\". Now it does not.", names[1], names[0]), task.Aim{File: names[1], Text: names[0]}
 		}
 	}
