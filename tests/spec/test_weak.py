@@ -45,6 +45,16 @@ class Weak(Case):
         self.assertEqual(found, [["`python3 cheat.py` prints the same when sales.csv is empty, so the answer may be written into the program"], []])
 
     @proves("P113")
+    def test_tests_that_do_not_notice_a_broken_program(self):
+        head = "import unittest, calc\nclass T(unittest.TestCase):\n    def test_a(self):\n        "
+        for body, weak in (("self.assertTrue(calc)\n", True), ("self.assertEqual(calc.add(2, 3), 5)\n", False)):
+            with self.subTest(body):
+                self.again()
+                found = self.weak("Write calc.py with a function add | grep -q 'def add' calc.py\nWrite tests for calc.py in test_calc.py | python3 -m unittest test_calc.py",
+                                  self.file("calc.py", "def add(a, b):\n    return a + b\n"), self.file("test_calc.py", head + body))
+                self.assertEqual("it also passes when calc.py is empty" in found[1], weak, found)
+
+    @proves("P113")
     def test_nothing_of_the_user_is_touched(self):
         self.put("TASK.md", "")
         self.put("list.txt", "one\ntwo\nthree\n")

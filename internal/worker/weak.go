@@ -62,6 +62,11 @@ func (w *Worker) weakness(step *task.Step, where string, until time.Time) (found
 		return nil // it would look at the real files, and git at the real repository (a : ends the name of a ceiling)
 	}
 	results := w.results(step)
+	for _, name := range w.tested(step) { // tests must notice when the program is broken, not only when they are gone themselves
+		if !slices.Contains(results, name) {
+			results = append(results, name)
+		}
+	}
 	if len(results) == 0 {
 		return nil
 	}
@@ -129,6 +134,22 @@ func (w *Worker) weakness(step *task.Step, where string, until time.Time) (found
 func (w *Worker) leads(pair string) bool {
 	name, value, _ := strings.Cut(pair, "=")
 	return !slices.Contains([]string{"PWD", "OLDPWD", "PATH", "VIRTUAL_ENV", "_"}, name) && w.space.Leads(value)
+}
+
+// tested are the programs that the tests in the check of a step are about, as far as this task has written them.
+func (w *Worker) tested(step *task.Step) (names []string) {
+	for _, test := range keepIf(unique(fileNames(step.Check)), isTest) {
+		text, _ := readStrict(under(w.space.Root, test))
+		for _, other := range w.state.Steps {
+			for _, name := range slices.Concat(other.Creates, other.Touched) {
+				module := strings.TrimSuffix(filepath.Base(name), ".py")
+				if strings.HasSuffix(name, ".py") && !isTest(name) && strings.Contains(text, module) && w.exists(name) && !w.unwritable(name) {
+					names = append(names, name)
+				}
+			}
+		}
+	}
+	return firstOf(unique(names), 3)
 }
 
 // results are the files a step made or changed. A file that it only brought to another place is not one: that is compared elsewhere.
