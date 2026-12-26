@@ -91,6 +91,15 @@ func (w *Worker) Plan(ask bool) {
 			steps = slices.DeleteFunc(steps, func(s part) bool { return s == step })
 		}
 	}
+	if len(steps) > 0 {
+		steps = append(steps, w.forgotten(steps)...)
+	}
+	steps = testsLast(steps)
+	for n := range steps {
+		if check := runsTests(steps[n].key); check != "" {
+			steps[n].check = check
+		}
+	}
 	names := []string{}
 	for _, step := range steps {
 		names = append(names, step.do)
@@ -134,7 +143,7 @@ func planned(rows any) []part {
 		if do == "" {
 			continue
 		}
-		name := strings.TrimLeft(words(row.Get("file")), "/")
+		name := bareName(strings.TrimLeft(words(row.Get("file")), "/"))
 		if !strings.Contains(do, name) {
 			do = fmt.Sprintf("Write %s: %s", name, do)
 		}
@@ -188,6 +197,15 @@ func (w *Worker) onlyRead(name string) bool {
 func (w *Worker) MakeCheck(step *task.Step) {
 	// What the step asks for by name is required by the harness, whatever the model proposes: a 1.7B model asked to write the.py that
 	// counts words in story.txt proposed `test ! -e story.txt`, and then deleted the story.
+	if check := w.testCheck(step); check != "" && !slices.Contains(step.RejectedChecks, check) {
+		reason := w.useless(step, check)
+		w.log("check_proposed", "step", step.ID, "check", check, "rejected", reason)
+		if reason == "" {
+			w.settleCheck(step, check, "model")
+			return
+		}
+		step.RejectedChecks = append(step.RejectedChecks, check)
+	}
 	made, needs := w.makes(step)
 	if needs != "" && (len(step.RejectedChecks) > 0 || made == "") { // its own words failed for a whole round, or there are no words to look for
 		w.settleCheck(step, needs, "file")
@@ -232,7 +250,7 @@ func (w *Worker) propose(step *task.Step, made, needs, prompt string, shape *py.
 	for value := range w.structured(prompt, shape, tries) {
 		check := strings.Trim(words(value.Get("check")), "`")
 		if check == "" {
-			check = contains(words(value.Get("file")), value.Get("contains"))
+			check = contains(bareName(words(value.Get("file"))), value.Get("contains"))
 		}
 		reason := w.useless(step, check)
 		w.log("check_proposed", "step", step.ID, "check", check, "rejected", reason)

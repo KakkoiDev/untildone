@@ -54,7 +54,7 @@ func contains(name string, words any) string {
 		if !ok || strings.Contains(word, "\n") {
 			continue
 		}
-		if word = strings.Trim(word, " '\"`,;:."); py.Len(word) < 2 {
+		if word = strings.Trim(word, " '\"`,;:."); py.Len(word) < 2 || word == name && program.Search(name) != nil { // that a program contains its own name proves nothing
 			continue
 		}
 		if part := "grep -qiF -- " + py.Quote(word) + " " + py.Quote(name); !slices.Contains(parts, part) {
