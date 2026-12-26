@@ -133,6 +133,14 @@ class Worker(Case):
         self.assertGreaterEqual(len(self.journal("worker_restart")), 5)
         self.assertGreaterEqual(len(self.journal("reply_continued")), 5)
 
+    @proves("P17", "P74")
+    def test_a_growing_reply_is_progress(self):
+        """More deaths in a row than are allowed without progress, but each time there is more of the file."""
+        self.settings(max_crashes=2)
+        self.assertEqual(self.run_task(self.piecemeal(self.kill), "--hours", "0.1", check=WHOLE, limit=300), 0, self.out)
+        self.assertGreaterEqual(len(self.journal("worker_restart")), 5)
+        self.assertEqual(self.journal("settled"), [])
+
     @proves("P17")
     def test_a_reply_goes_on_after_the_server_broke_it_off(self):
         self.assertEqual(self.run_task(self.piecemeal(lambda: None), "--hours", "0.1", check=WHOLE, limit=300), 0, self.out)
