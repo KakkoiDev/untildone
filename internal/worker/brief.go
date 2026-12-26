@@ -157,7 +157,9 @@ func (w *Worker) job(step *task.Step, last, path string) string {
 	if known := w.forTests(step); known != "" {
 		out = append(out, known)
 	}
-	if step.Check != "" {
+	if step.Check != "" && w.unseen != "" { // how the file that is not shown fails says nothing to who has not seen it
+		out = append(out, "It is right when this command succeeds: "+step.Check)
+	} else if step.Check != "" {
 		out = append(out, fmt.Sprintf("It is right when this command succeeds: %s\nNow it fails:\n%s", step.Check, clip(step.LastCheck, share(room, 0.1))))
 	}
 	return strings.Join(append(out, last), "\n\n")
@@ -181,7 +183,7 @@ func (w *Worker) sources(step *task.Step, room int) []string {
 		if info, err := os.Stat(path); err == nil {
 			size = int(info.Size())
 		}
-		if size <= 0 || size > room || slices.Contains(w.state.Protect, rel) {
+		if size <= 0 || size > room || slices.Contains(w.state.Protect, rel) || rel == w.unseen {
 			continue
 		}
 		row := source{2, size, rel, path}

@@ -26,14 +26,16 @@ func (w *Worker) otherVersions(step *task.Step, system, start string, action *ac
 	kept := "" // the version to go on from, if there is a better one
 	tried, doubles := map[string]bool{base: true}, 0
 	best, failure, aim := step.Score, step.LastCheck, step.Aim
-	// Small changes first: they are cheap. A 0.8B model can write the line that is missing, but not the whole page again with it.
+	// Small changes are cheap, and a 0.8B model can write the line that is missing but not the whole page again with it. For a
+	// 1.7B and an 8B model one whole version in six passed the check, one changed line in thirty: so they take turns, a whole
+	// version first.
 	small := 12
 	if len(py.Splitlines(base)) < 2 {
 		small = 0
 	} else if step.Aim.File != "" {
 		small = 4
 	}
-	for n := -small; n < w.cfg.Versions; n++ {
+	for _, n := range drawOrder(small, w.cfg.Versions) {
 		text, seconds, good := w.version(step, system, start, name, n)
 		if tried[text] && n >= 0 {
 			if doubles++; doubles == 2 {
@@ -88,6 +90,32 @@ func (w *Worker) otherVersions(step *task.Step, system, start string, action *ac
 	return base, false
 }
 
+// drawOrder: whole versions are 0 and up (the odd ones start from an empty page), changed lines are below 0. A whole one, four
+// lines, a whole one, and so on.
+func drawOrder(small, whole int) []int {
+	var order []int
+	wholes := make([]int, whole)
+	for n := range wholes {
+		wholes[n] = n
+	}
+	if whole > 1 {
+		wholes[0], wholes[1] = 1, 0
+	}
+	line := -small
+	for len(wholes) > 0 || line < 0 {
+		if len(wholes) > 0 {
+			order, wholes = append(order, wholes[0]), wholes[1:]
+		}
+		for range 4 {
+			if line < 0 {
+				order = append(order, line)
+				line++
+			}
+		}
+	}
+	return order
+}
+
 // version asks for one, and how long that took: small changes for n < 0, the whole file for the others. False if it is not usable.
 func (w *Worker) version(step *task.Step, system, start, name string, n int) (string, float64, bool) {
 	seed := w.seed(step.ID, step.Turns, "v", n)
@@ -103,7 +131,13 @@ func (w *Worker) version(step *task.Step, system, start, name string, n int) (st
 	heat := []float64{0.4, 0.8, 0.6, 1.0}[n%4]
 	var reply llm.Reply
 	if n%2 == 1 { // two ways to ask, because each model does better with a different one
+		// This one starts from an empty page when the file is the step's own: a model that is shown its wrong file repairs it for
+		// ever, with the same wrong idea in every version; the first draft of another run had only one line missing.
+		if slices.Contains(step.Creates, name) {
+			w.unseen = name
+		}
 		reply = w.written(step, name, start, "", heat, seed)
+		w.unseen = ""
 	} else {
 		fresh := newConversation(system, w.brief(step, ""), w.cfg.Ctx, w.cfg.ReplyTokens)
 		asked := contentOf(actions.New("write_file", "", "path", name)) + lacks(step, name) + oneBlock

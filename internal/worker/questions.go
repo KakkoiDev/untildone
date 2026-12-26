@@ -63,7 +63,7 @@ func (w *Worker) content(talk *conversation, said []string, start string, temper
 // otherThan says that the file as it is fails, and which change was decided on. "" for a new file.
 func (w *Worker) otherThan(step *task.Step, path, change string) string {
 	full, err := w.space.Resolve(path)
-	if err != nil || step.Check == "" || step.LastCheck == "" || !isFile(full) {
+	if err != nil || step.Check == "" || step.LastCheck == "" || !isFile(full) || path == w.unseen {
 		return ""
 	}
 	out := ""

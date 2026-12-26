@@ -75,6 +75,7 @@ func (w *Worker) measure(step *task.Step) bool {
 	reached, said := filepath.Join(w.store.Dir, "reached"), filepath.Join(w.store.Dir, "said")
 	os.Remove(reached)
 	os.Remove(said)
+	before := w.space.Files()
 	started := time.Now()
 	code, output := w.space.Prove(step.Check, w.cfg.CheckTimeout, true)
 	w.recheckCost = time.Since(started).Seconds()
@@ -108,7 +109,7 @@ func (w *Worker) measure(step *task.Step) bool {
 	}
 	step.LastCheck = fmt.Sprintf("exit %d\n%s", code, clip(output, 1800))
 	if code != 0 {
-		step.LastCheck += overheard(said)
+		step.LastCheck += inWords(step.Check, output) + overheard(said) + w.appeared(before)
 	}
 	if lines := examplesIn(step.Check); code != 0 && len(lines) > 0 {
 		step.LastCheck += "\nIn words: it is right when " + strings.Join(lines, ", and ") + ". Above, < is what the program printed, > is what is missing."
@@ -121,6 +122,50 @@ func (w *Worker) measure(step *task.Step) bool {
 		step.LastCheck += fmt.Sprintf("\n(note: %s belongs to the check; your change to it was undone)", strings.Join(restored, ", "))
 	}
 	return code == 0
+}
+
+// inWords says what a diff shows, when the check compares what was printed with a file. A small model reads "1c1,3" and "<" badly.
+func inWords(check, output string) string {
+	if !strings.Contains(check, "| diff ") {
+		return ""
+	}
+	printed, wanted, something := 0, 0, false
+	for _, line := range py.Splitlines(output) {
+		if rest, is := strings.CutPrefix(line, "<"); is {
+			printed++
+			something = something || py.Strip(rest) != ""
+		} else if strings.HasPrefix(line, ">") {
+			wanted++
+		}
+	}
+	switch {
+	case wanted == 0 && printed == 0:
+		return ""
+	case !something:
+		return "\nIn words: NOTHING was printed. The lines marked > must be printed."
+	case wanted == 0:
+		return "\nIn words: the lines marked < were printed and are too much."
+	}
+	return "\nIn words: the lines marked < were printed and are wrong. The lines marked > must be printed instead."
+}
+
+// appeared: files that are new since the check started. A program that writes its answer to a file instead of printing it, or to
+// a file with another name, prints nothing wrong; only the new file says where the answer went.
+func (w *Worker) appeared(before []string) string {
+	var names []string
+	for _, path := range w.space.Files() {
+		if !slices.Contains(before, path) {
+			names = append(names, w.space.Rel(path))
+		}
+	}
+	if len(names) == 0 || len(names) > 20 {
+		return ""
+	}
+	out := "\nWhile the check ran, new files appeared here: " + strings.Join(firstOf(names, 5), ", ")
+	if text, isText := readStrict(under(w.space.Root, names[0])); isText && py.Strip(text) != "" {
+		out += fmt.Sprintf("\n%s starts with: %s", names[0], py.Head(flat(text), 120))
+	}
+	return out
 }
 
 // overheard: the commands that the program started, that failed, and whose words the program kept to itself. An 8B model whose

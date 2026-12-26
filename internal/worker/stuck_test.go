@@ -137,7 +137,7 @@ func TestWhatAStuckModelIsTold(t *testing.T) {
 			}
 		}
 	}
-	if withThought == 0 || differ < writers-3 { // the first write is of a new file, as is the one after a clean start; a version drawn by the harness has no thought
+	if withThought == 0 || differ < withThought { // a version drawn by the harness has no thought, and one from an empty page nothing to differ from
 		t.Errorf("of %d prompts for the file, %d hold the change that was decided and %d say that it must differ", writers, withThought, differ)
 	}
 	if withVerdict != unchanged {
@@ -207,5 +207,69 @@ func TestWhatOnlyLooks(t *testing.T) {
 	}
 	if !looksOnly(actions.New("read_file", "", "path", "a")) || looksOnly(actions.New("write_file", "", "path", "a")) {
 		t.Error("read_file looks, write_file does not")
+	}
+}
+
+// TestWhereTheAnswerWent: the program writes its answer to a file and prints nothing.
+func TestWhereTheAnswerWent(t *testing.T) {
+	s := scene{goal: "x", cfg: settings(), window: 8192, files: map[string]string{"want.txt": "hello\n"},
+		steps: []task.Item{{Text: "Write say.py that prints hello", Check: "python3 say.py | diff -wB - want.txt"}}}
+	s.cfg.MaxAttempts, s.cfg.AttemptTurns, s.cfg.Versions = 1, 2, 0
+	s.script = turnsAndTexts(func(int) string { return "say.py" }, func(int) string { return "open('out.txt', 'w').write('hello\\n')" })
+	told := strings.Join(play(t, s, 1).requests, "\n")
+	for _, want := range []string{"In words: NOTHING was printed. The lines marked > must be printed.", "While the check ran, new files appeared here: out.txt", "out.txt starts with: hello"} {
+		if !strings.Contains(told, want) {
+			t.Errorf("not told: %s", want)
+		}
+	}
+}
+
+func TestADiffInWords(t *testing.T) {
+	for _, c := range [][3]string{
+		{"p | diff - a", "1c1\n< \n---\n> hello", "NOTHING was printed"},
+		{"p | diff - a", "0a1\n> hello", "NOTHING was printed"},
+		{"p | diff - a", "1c1\n< hi\n---\n> hello", "are wrong"},
+		{"p | diff - a", "2d1\n< more", "are too much"},
+		{"p | diff - a", "Traceback", ""},
+		{"test -f a", "< x", ""},
+	} {
+		if got := inWords(c[0], c[1]); c[2] == "" && got != "" || !strings.Contains(got, c[2]) {
+			t.Errorf("%q, %q: %q", c[0], c[1], got)
+		}
+	}
+}
+
+// TestAVersionFromAnEmptyPage: every second whole version of a file that the step creates is asked for without showing the file.
+func TestAVersionFromAnEmptyPage(t *testing.T) {
+	s := scene{goal: "x", files: map[string]string{}, cfg: settings(), window: 8192, steps: []task.Item{{Text: "Write two.py", Check: "python3 -c 'import two; two.start()'"}}}
+	s.cfg.AttemptTurns, s.cfg.MaxAttempts = 2, 1
+	wrong := "def start():\n    raise ValueError('the same wrong idea')"
+	n := 0
+	s.script = turnsAndTexts(func(int) string { return "two.py" }, func(int) string { n++; return fmt.Sprintf("# %d\n%s", n, wrong) })
+	shown, empty := 0, 0
+	for _, request := range play(t, s, 1).requests {
+		if q := read(request); strings.HasPrefix(q.system, "You write one file") {
+			if strings.Contains(q.last, "the same wrong idea") {
+				shown++
+			} else if strings.Contains(q.last, "It is right when this command succeeds") && !strings.Contains(q.last, "Now it fails") {
+				empty++
+			}
+		}
+	}
+	if shown == 0 || empty == 0 {
+		t.Errorf("%d prompts showed the wrong file, %d started from an empty page", shown, empty)
+	}
+}
+
+func TestTheOrderOfVersions(t *testing.T) {
+	for _, c := range []struct {
+		small, whole int
+		want         string
+	}{
+		{12, 3, "[1 -12 -11 -10 -9 0 -8 -7 -6 -5 2 -4 -3 -2 -1]"}, {4, 3, "[1 -4 -3 -2 -1 0 2]"}, {0, 3, "[1 0 2]"}, {4, 0, "[-4 -3 -2 -1]"}, {0, 1, "[0]"}, {0, 0, "[]"},
+	} {
+		if got := fmt.Sprint(drawOrder(c.small, c.whole)); got != c.want {
+			t.Errorf("%d, %d: %s, want %s", c.small, c.whole, got, c.want)
+		}
 	}
 }
