@@ -16,6 +16,8 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	os.Setenv("TERM", "xterm-256color") // the drawing library picks its control sequences by it, and not every machine that runs tests has one
+	os.Unsetenv("COLORTERM")
 	time.Local = time.UTC
 	os.Exit(m.Run())
 }
