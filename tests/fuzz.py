@@ -2,8 +2,8 @@
 
     python3 tests/fuzz.py                    a small fixed set, for every push
     python3 tests/fuzz.py 0 800              these seeds; KEEP=1 keeps every folder, not only those with a problem
-    JOBS=4 UNTILDONE_BIN=/path/to/untildone  the program to try (else it is built), and how many runs at a time
-                                             It must be built as in binary.py, build(): without that it waits up to minutes after a few crashes.
+    JOBS=4 UNTILDONE_BIN=/path/to/untildone  the program to try (else that of this clone is built, which needs Go), and how many runs at a time
+                                             It must be built as in program.py, build(): without that it waits up to minutes after a few crashes.
 
 A run may end in many ways, but: it ends by itself, no step gets lost, what it reports is true (the checks are tried again), the user's
 test is as it was, no attempt is lost to a mistake of the program, and no process stays behind. One line for each run, and exit 1 if any
@@ -25,8 +25,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE.parent), str(HERE)]
+sys.path.insert(0, str(HERE))
 from bad_model import BadModel  # noqa: E402
+from program import choose  # noqa: E402
+
 signal.signal(signal.SIGINT, signal.default_int_handler)   # a script that starts this with & has it ignored, and untildone respects that
 
 LIMIT = 240             # seconds; no run needs that long
@@ -338,13 +340,10 @@ def one(program, seed, folder):
 
 def main():
     seeds = range(int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else SMALL
-    program = os.environ.get("UNTILDONE_BIN", "")
     folder = Path(tempfile.mkdtemp(prefix="untildone-fuzz-"))
-    if not program:
-        from binary import build
-        program = build(folder)
+    program = choose(folder)
     with ThreadPoolExecutor(int(os.environ.get("JOBS", 0)) or 2 * (os.cpu_count() or 2)) as pool:
-        done = list(pool.map(lambda seed: one(str(Path(program).resolve()), seed, folder), seeds))
+        done = list(pool.map(lambda seed: one(program, seed, folder), seeds))
     bad = [row for row in done if row.get("problems")]
     print(f"{len(done)} runs, {len(bad)} with a problem; exit codes {dict(sorted(collections.Counter(str(row['code']) for row in done).items()))}, "
           f"{sum(row['killed'] for row in done)} workers and {sum(row['stopped'] for row in done)} supervisors killed or stopped, {sum(row['requests'] for row in done)} requests")

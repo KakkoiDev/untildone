@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/KakkoiDev/untildone/internal/tables"
 )
 
 // named gives the values the names argparse uses.
@@ -40,7 +42,7 @@ func (a *Args) named() map[string]any {
 // Lines that mean something now and were a mistake for Python: help is given behind a mistake, and `status` knows --dir.
 var newer = map[string]bool{"run a --hours x -h": true, "status --dir d": true}
 
-// Every line of testdata/args.json was read by the Python version. The texts of help and mistakes are our own.
+// Every line of testdata/args.json.bz2 was read by the first version (in Python). The texts of help and mistakes are our own.
 func TestCommandLineIsReadAsPythonDoes(t *testing.T) {
 	t.Setenv("UNTILDONE_URL", "")
 	t.Setenv("UNTILDONE_MODEL", "")
@@ -53,11 +55,7 @@ func TestCommandLineIsReadAsPythonDoes(t *testing.T) {
 		Args     map[string]any
 		Rest     []string
 	}
-	data, err := os.ReadFile("testdata/args.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(data, &cases); err != nil {
+	if err := json.Unmarshal(tables.Read(t, "testdata/args.json.bz2"), &cases); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range cases {

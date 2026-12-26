@@ -34,7 +34,7 @@
 
 
 
- untildone is not installed, or this shell does not find it. Install it with: pipx install
- git+https://github.com/KakkoiDev/untildone
+ untildone is not installed, or this shell does not find it. Install it with: go install
+ github.com/KakkoiDev/untildone/cmd/untildone@latest
 
  enter open  n new  s stop  ? help  q quit  x remove  / filter  o settings

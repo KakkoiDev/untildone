@@ -187,16 +187,6 @@ assert f() == 'Hello, Ana!', 'greets'"`, 0, true)
 	os.RemoveAll(s.probe)
 }
 
-func TestTheProbeIsTheOneOfPython(t *testing.T) {
-	data, err := os.ReadFile("../../untildone/probe/sitecustomize.py")
-	if err != nil {
-		t.Skip(err)
-	}
-	if string(data) != probeCode {
-		t.Error("copy untildone/probe/sitecustomize.py to internal/workspace/probe/")
-	}
-}
-
 func TestCommandsHaveAUTF8Locale(t *testing.T) {
 	s := newSpace(t, ":")
 	for _, c := range [][4]string{{"", "", "", "C.UTF-8"}, {"", "", "C", "C.UTF-8"}, {"", "POSIX", "en_US.UTF-8", "C.UTF-8"}, {"C", "", "", ""}, {"", "", "en_US.UTF-8", ""}, {"", "de_DE", "C", "de_DE"}} {

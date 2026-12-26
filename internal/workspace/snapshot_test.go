@@ -3,8 +3,6 @@ package workspace
 import (
 	"fmt"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"reflect"
 	"runtime"
 	"slices"
@@ -169,57 +167,48 @@ func TestProtectedFilesComeBackWhateverHappened(t *testing.T) {
 	}
 }
 
-// Both programs read each other's snapshots, also with names that are not UTF-8, and agree about the state of the work.
-func TestSnapshotsArePythonsToo(t *testing.T) {
-	python, err := exec.LookPath("python3")
-	engine := must(filepath.Abs("../.."))
-	if err != nil || !exists(engine+"/untildone/workspace.py") {
-		t.Skip("no Python program here")
+// A snapshot of the first version (in Python) is still read: a run that began with it goes on. What it answered is written here.
+func TestOldSnapshotsAreRead(t *testing.T) {
+	const print = "b971144fd7d8e24932be848c44c0d2fce00d493b14379cb080823b937f1ac1c9"
+	const list = `{"files": {"a": true, "back\\slash": true, "big": true, "caf\u00e9": true, "x\\udce9": true, "\ud83d\ude00": true, "d/deep": true}, "folders": ["d", "empty"]`
+	s := newSpace(t, `mkdir -p d empty; for f in a 'café' '😀' 'back\slash' 'x\udce9' d/deep; do echo 1 > "$f"; done; head -c 1000001 /dev/zero > big; TZ=UTC touch -t 202601020304.05 big`)
+	snap := s.at(".untildone/s")
+	if got := s.Fingerprint(); got != print {
+		t.Error(got)
 	}
-	call := func(s *Space, code string) string {
-		cmd := exec.Command(python, "-c", "import sys, os\nfrom pathlib import Path\nfrom untildone.workspace import Workspace\nroot = Path(sys.argv[1])\nspace = Workspace(root)\nsnap, aside = root / '.untildone/s', root / '.untildone/aside'\n"+code, s.Root)
-		cmd.Env = append(os.Environ(), "PYTHONPATH="+engine, "PYTHONDONTWRITEBYTECODE=1", "LC_ALL=C.UTF-8")
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("%v\n%s", err, out)
-		}
-		return string(out)
+	s.Save(snap)
+	if got := read(t, snap+"/list.json"); got != list+`, "without": {}}` {
+		t.Error(got)
 	}
-	names := "a 'caf\u00e9' '\U0001F600' 'back\\slash' 'x\\udce9' d/deep"
-	bad := ""
-	if runtime.GOOS == "linux" {
-		names, bad = names+" $'latin\\xe9' $'\\xed\\xa0\\x80'", ` $'latin\xe9'`
+	if err := os.WriteFile(snap+"/list.json", []byte(list+"}"), 0o666); err != nil {
+		t.Fatal(err)
 	}
-	setup, harm := "mkdir -p d empty; for f in "+names+"; do echo 1 > \"$f\"; done; head -c 1000001 /dev/zero > big", "echo 2 > a; rm -r d empty; echo n > new; echo 3 > 'x\\udce9'"
-	if bad != "" {
-		harm += "; echo 4 >" + bad
+	bash(t, s.Root, `echo 2 > a; rm -r d empty; echo n > new; echo 3 > 'x\udce9'`)
+	if got := first(s.ChangedSince(snap)); !slices.Equal(got, []string{"a", "d/deep", `x\udce9`}) {
+		t.Errorf("%q", got)
 	}
-	print := "sys.stdout.buffer.write(b'\\n'.join(os.fsencode(n) for n in %s))"
+	if got := must(s.BackTo(snap, s.at(".untildone/aside"), true)); !slices.Equal(got, []string{"a", "d/deep", "new", `x\udce9`}) {
+		t.Errorf("%q", got)
+	}
+	if got := s.Fingerprint(); got != print || bash(t, s.Root, "cat a d/deep; ls -d empty; cat .untildone/aside*/new") != "1\n1\nempty\nn\n" {
+		t.Error(got, bash(t, s.Root, "ls -R .untildone"))
+	}
+}
 
-	one := newSpace(t, setup)
-	call(one, "space.save(snap)")
-	bash(t, one.Root, harm)
-	if got, want := strings.Join(first(one.ChangedSince(one.at(".untildone/s"))), "\n"), call(one, fmt.Sprintf(print, "space.changed_since(snap)")); got != want {
-		t.Errorf("%q\n%q", got, want)
+func TestNamesThatAreNotUTF8(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the file systems of a Mac refuse such names")
 	}
-	first := must(one.BackTo(one.at(".untildone/s"), one.at(".untildone/aside"), true))
-
-	two := newSpace(t, setup)
-	two.Save(two.at(".untildone/s"))
-	bash(t, two.Root, harm)
-	second := call(two, fmt.Sprintf(print, "space.back_to(snap, aside)"))
-	if got := strings.Join(first, "\n"); got != second || !slices.Contains(first, "new") {
-		t.Errorf("%q\n%q", got, second)
+	s := newSpace(t, `for f in $'latin\xe9' $'\xed\xa0\x80'; do echo 1 > "$f"; done`)
+	before := s.Fingerprint()
+	s.Save(s.at(".untildone/s"))
+	bash(t, s.Root, `echo 4 > $'latin\xe9'; rm $'\xed\xa0\x80'`)
+	want := []string{"latin\xe9", "\xed\xa0\x80"}
+	if got := first(s.ChangedSince(s.at(".untildone/s"))); !slices.Equal(got, want) {
+		t.Errorf("%q", got)
 	}
-	if bad != "" {
-		for _, name := range []string{"latin\xe9", "\xed\xa0\x80"} { // Python cannot take the fingerprint of these
-			os.Remove(one.at(name))
-			os.Remove(two.at(name))
-		}
-	}
-	os.Chtimes(one.at("big"), must(os.Stat(two.at("big"))).ModTime(), must(os.Stat(two.at("big"))).ModTime())
-	if got, a, b := one.Fingerprint(), two.Fingerprint(), call(two, "print(space.fingerprint(), end='')"); got != a || a != b {
-		t.Error(got, a, b)
+	if got := must(s.BackTo(s.at(".untildone/s"), s.at(".untildone/aside"), true)); !slices.Equal(got, want) || s.Fingerprint() != before {
+		t.Errorf("%q", got)
 	}
 }
 

@@ -1,7 +1,7 @@
-"""The contract of SPEC.md, tried from the outside on any implementation.
+"""The contract of SPEC.md, tried from the outside. Needs Python 3.9 or newer (standard library only), and Go to build the program.
 
-    python3 tests/spec/run.py                                    the Python one in this clone
-    UNTILDONE_BIN=/path/to/untildone python3 tests/spec/run.py   another one
+    python3 tests/spec/run.py                                    all of it, on the program of this clone
+    UNTILDONE_BIN=/path/to/untildone python3 tests/spec/run.py   on another program
     python3 tests/spec/run.py P7 queue                           only the tests with these promises, or these words in their name
 
 Some tests need shorter waits or lower limits than the program has. They run with a program that was built for tests: UNTILDONE_TEST_BIN,
@@ -26,7 +26,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path[:0] = [str(HERE), str(HERE.parent)]
+from program import choose  # noqa: E402
+
 signal.signal(signal.SIGINT, signal.default_int_handler)   # a script that starts this with & has it ignored, and untildone respects that
 LIMIT = 900          # seconds for one test
 
@@ -115,4 +117,8 @@ def main(words):
 
 
 if __name__ == "__main__":
-    one(sys.argv[2]) if sys.argv[1:2] == ["--one"] else main(sys.argv[1:])
+    if sys.argv[1:2] == ["--one"]:
+        one(sys.argv[2])
+    with tempfile.TemporaryDirectory() as temp:
+        choose(temp)
+        main(sys.argv[1:])

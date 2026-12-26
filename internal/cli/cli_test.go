@@ -135,7 +135,7 @@ func slowly(d time.Duration) func(int) string {
 	return func(int) string { time.Sleep(d); return write }
 }
 
-// testdata/project was shown by the Python version.
+// testdata/records.json: what the first version (in Python) showed of testdata/project.
 func TestReportAndLogAsPythonShowsThem(t *testing.T) {
 	var want map[string]string
 	data, err := os.ReadFile("testdata/records.json")

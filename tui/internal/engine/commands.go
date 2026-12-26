@@ -26,7 +26,7 @@ const (
 	update  = "go install github.com/KakkoiDev/untildone/cmd/untildone@latest"
 )
 
-// command finds untildone: $UNTILDONE_BIN, the PATH, or where pipx puts it.
+// command finds untildone: $UNTILDONE_BIN, the PATH, or ~/.local/bin, which not every shell looks into.
 func (l *Local) command() ([]string, error) {
 	words := []string{"untildone"}
 	if l.bin != "" {

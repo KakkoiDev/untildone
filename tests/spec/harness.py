@@ -2,7 +2,6 @@
 import json
 import os
 import re
-import shlex
 import shutil
 import signal
 import subprocess
@@ -17,9 +16,7 @@ CLONE = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 from fake_model import FakeModel  # noqa: E402
 
-BIN = shlex.split(os.environ.get("UNTILDONE_BIN", "")) or [sys.executable, "-m", "untildone"]
-if len(BIN) and os.sep in BIN[0]:
-    BIN[0] = os.path.abspath(BIN[0])
+BIN = os.environ.get("UNTILDONE_BIN") or sys.exit("Run the tests with python3 tests/spec/run.py, which builds the program, or set UNTILDONE_BIN.")
 SLOW = bool(os.environ.get("UNTILDONE_SPEC_SLOW"))
 TEST_BIN = shlex.split(os.environ.get("UNTILDONE_TEST_BIN", ""))        # built for tests: it takes UNTILDONE_TEST_SETTINGS; run.py finds out
 
@@ -84,9 +81,7 @@ class Case(unittest.TestCase):
         self.put("a.txt", "a\n")
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("UNTILDONE_")}
         self.env.update(HOME=str(self.home), UNTILDONE_QUEUE=str(self.base / "line/queue.json"))
-        if not os.environ.get("UNTILDONE_BIN"):
-            self.env["PYTHONPATH"] = str(CLONE)
-        self.models, self.started, self.out, self.bin = [], [], "", BIN
+        self.models, self.started, self.out, self.bin = [], [], "", [BIN]
 
     def tearDown(self):
         for proc in self.started:

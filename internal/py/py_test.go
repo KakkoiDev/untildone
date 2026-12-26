@@ -2,12 +2,13 @@ package py
 
 import (
 	"encoding/json"
-	"os"
 	"reflect"
 	"testing"
+
+	"github.com/KakkoiDev/untildone/internal/tables"
 )
 
-// testdata/cases.json is what Python answered (testdata/cases.py).
+// testdata/cases.json.bz2 is what Python answered (testdata/cases.py).
 type cases struct {
 	Regex []struct {
 		Pattern, Flags, Text, Sub string
@@ -24,11 +25,7 @@ type cases struct {
 }
 
 func load(t *testing.T) (out cases) {
-	raw, err := os.ReadFile("testdata/cases.json")
-	if err == nil {
-		err = json.Unmarshal(raw, &out)
-	}
-	if err != nil {
+	if err := json.Unmarshal(tables.Read(t, "testdata/cases.json.bz2"), &out); err != nil {
 		t.Fatal(err)
 	}
 	return out

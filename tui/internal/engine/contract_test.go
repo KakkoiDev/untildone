@@ -529,7 +529,7 @@ func TestCommandThatIsMissingOldOrBroken(t *testing.T) {
 	l := local(t)
 	_ = os.Chmod(write(t, filepath.Join(l.home, ".local/bin/untildone"), "#!/bin/sh\necho untildone 1.0\n"), 0o755)
 	if v, err := l.Version(); v != "untildone 1.0" {
-		t.Error("where pipx puts it", v, err)
+		t.Error("in ~/.local/bin", v, err)
 	}
 }
 

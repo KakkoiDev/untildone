@@ -55,7 +55,7 @@ var scenes = []scene{
 	{"tasks-server-down", with(func(f *engine.Fake) { f.Servers = nil }), func(x *terminal) { x.see("does not answer") }},
 	{"tasks-no-model", with(func(f *engine.Fake) { f.Config.Model = "mistral:7b" }), func(x *terminal) { x.see("does not have the model") }},
 	{"tasks-no-engine", with(func(f *engine.Fake) {
-		f.SetError("Version", errors.New("untildone is not installed, or this shell does not find it. Install it with: pipx install git+https://github.com/KakkoiDev/untildone"))
+		f.SetError("Version", errors.New("untildone is not installed, or this shell does not find it. Install it with: go install github.com/KakkoiDev/untildone/cmd/untildone@latest"))
 	}), func(x *terminal) { x.see("not installed") }},
 	{"tasks-unreadable", with(func(f *engine.Fake) {
 		f.TaskList = nil

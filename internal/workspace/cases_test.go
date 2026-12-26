@@ -11,7 +11,7 @@ import (
 func table(t *testing.T, name string, rows any) {
 	data, err := os.ReadFile("../../tests/cases/" + name + ".json")
 	if err != nil {
-		t.Skip(err)
+		t.Fatal(err)
 	}
 	if err := json.Unmarshal(data, rows); err != nil {
 		t.Fatal(err)

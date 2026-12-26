@@ -3,7 +3,6 @@ package llm
 import (
 	"bufio"
 	"bytes"
-	"compress/gzip"
 	"errors"
 	"fmt"
 	"io"
@@ -11,13 +10,13 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/tables"
 )
 
 // replay is a server that sends exactly these bytes, in pieces of any size, and remembers what it was asked.
@@ -32,7 +31,7 @@ type replay struct {
 	refusal, refusalStatus string
 }
 
-// takes says whether the request is without the parts that the server refuses. The same as parts in cases.py.
+// takes says whether the request is without the parts that the server refuses.
 func (r *replay) takes(body string) bool {
 	asked := object(body)
 	messages := rows(asked.Get("messages"))
@@ -82,27 +81,6 @@ func (r *replay) answer(conn net.Conn) {
 	}
 }
 
-// TestSameAsPython replays streams of every kind and compares with what the Python client made of them. More of them:
-// UNTILDONE_SEEDS="2 3 4".
-func TestSameAsPython(t *testing.T) {
-	packed, err := os.ReadFile("testdata/cases.jsonl.gz")
-	if err != nil {
-		t.Fatal(err)
-	}
-	in, err := gzip.NewReader(bytes.NewReader(packed))
-	if err != nil {
-		t.Fatal(err)
-	}
-	same(t, "1", in)
-	for _, seed := range strings.Fields(os.Getenv("UNTILDONE_SEEDS")) {
-		out, err := exec.Command("python3", "testdata/cases.py", seed, "3000").Output()
-		if err != nil {
-			t.Fatal(err)
-		}
-		same(t, seed, bytes.NewReader(out))
-	}
-}
-
 func conversation(value any) []Message {
 	out := []Message{}
 	for _, m := range value.([]any) {
@@ -111,8 +89,10 @@ func conversation(value any) []Message {
 	return out
 }
 
-func same(t *testing.T, seed string, in io.Reader) {
-	server, lines, count := newReplay(t), bufio.NewReader(in), map[string]int{}
+// TestSameAsPython replays streams of every kind, put together by chance, and compares with what the client of the first version (in Python)
+// made of them.
+func TestSameAsPython(t *testing.T) {
+	server, lines, count := newReplay(t), bufio.NewReader(bytes.NewReader(tables.Read(t, "testdata/cases.jsonl.bz2"))), map[string]int{}
 	for {
 		line, err := lines.ReadString('\n')
 		if err == io.EOF {
@@ -127,11 +107,11 @@ func same(t *testing.T, seed string, in io.Reader) {
 		switch row.String("kind") {
 		case "repetition":
 			if got := Repetition(row.String("text")); got != row.String("unit") {
-				t.Errorf("seed %s, repetition in %q\n got %q\nwant %q", seed, row.String("text"), got, row.String("unit"))
+				t.Errorf("repetition in %q\n got %q\nwant %q", row.String("text"), got, row.String("unit"))
 			}
 		case "key":
 			if got := Key(conversation(row.Get("messages"))); got != row.String("key") {
-				t.Errorf("seed %s, key of %s: %s", seed, line, got)
+				t.Errorf("key of %s: %s", line, got)
 			}
 		case "kept":
 			count["steps"] += sameKept(t, row.Get("steps").([]any))
@@ -143,12 +123,12 @@ func same(t *testing.T, seed string, in io.Reader) {
 			for _, turn := range row.Get("turns").([]any) {
 				count["turns"]++
 				if !sameTurn(t, client, server, turn.(*py.Object)) {
-					t.Fatalf("seed %s, chat %d", seed, count["chat"])
+					t.Fatalf("chat %d", count["chat"])
 				}
 			}
 		}
 	}
-	t.Log("seed", seed, count)
+	t.Log(count)
 	if count["turns"] < 100 {
 		t.Error("where are the cases?")
 	}

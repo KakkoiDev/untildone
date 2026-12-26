@@ -10,20 +10,17 @@ import (
 	"time"
 
 	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/tables"
 	"github.com/KakkoiDev/untildone/internal/task"
 	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
-// testdata/rules.json is what worker.py answered (testdata/rules.py); each row holds the arguments and then the result.
+// testdata/rules.json.bz2 is what the first version (in Python) answered; each row holds the arguments and then the result.
 func rulesTable(t *testing.T) *py.Object { return readTable(t, "rules.json") }
 
 func readTable(t *testing.T, name string) *py.Object {
 	t.Helper()
-	raw, err := os.ReadFile("testdata/" + name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	value, err := py.Loads(string(raw))
+	value, err := py.Loads(string(tables.Read(t, "testdata/"+name+".bz2")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +63,7 @@ func strs(value any) []string {
 	return out
 }
 
-// testdata/steps.json: what a step says about files, in the folder of rules.json. The sentences of tests/cases/step_rules.json say
+// testdata/steps.json.bz2: what a step says about files, in the folder of rules.json. The sentences of tests/cases/step_rules.json say
 // whether that is right; these rows also hold what the step knew before, and names that nobody mentioned.
 func TestStepRows(t *testing.T) {
 	table := readTable(t, "steps.json")

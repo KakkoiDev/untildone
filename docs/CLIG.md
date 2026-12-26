@@ -7,7 +7,7 @@ Every section of [clig.dev](https://clig.dev), tried with the real program (`u` 
 
 | Rule | Before | Now | Tried, and what it printed |
 |---|---|---|---|
-| **Basics.** An argument library | part | part | Our own parser (`args.go`), which reads as Python's argparse did: 107 lines of `testdata/args.json`. Kept for that reason |
+| **Basics.** An argument library | part | part | Our own parser (`args.go`), which reads as Python's argparse did: 107 lines of `internal/cli/testdata/args.json.bz2`. Kept for that reason |
 | Exit code 0 only on success | ok | ok | `u status` in an empty folder: 1; `u bogus`: 2; `u run NO.md`: 3 |
 | Result on stdout, messages on stderr | no | ok | `u status 2>/dev/null` in an empty folder: before `nothing has run here`, now nothing |
 | **Help.** `-h`, `--help` everywhere, also behind mistakes | part | ok | `u run x --hours y -h`: before `invalid float value`, now the help |

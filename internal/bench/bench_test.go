@@ -633,7 +633,7 @@ func TestTypingMistakes(t *testing.T) {
 	}
 }
 
-// bench/cases are the tasks of experiments/tasks.py. The checks that the model sees must be possible, too.
+// TestTheCasesOfThisRepository: every solution in bench/cases passes its hidden checks, and the folder as it is given does not. The checks that the model sees must be possible, too.
 func TestTheCasesOfThisRepository(t *testing.T) {
 	b := newBed(t)
 	root, _ := filepath.Abs("../../bench")

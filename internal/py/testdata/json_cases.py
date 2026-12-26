@@ -1,4 +1,4 @@
-"""JSON texts, good and broken, and what Python's json makes of them: json_cases.py | gzip -9n > json.jsonl.gz"""
+"""JSON texts, good and broken, and what Python's json makes of them: python3 json_cases.py | bzip2 -9 > json.jsonl.bz2"""
 import json
 import random
 import re

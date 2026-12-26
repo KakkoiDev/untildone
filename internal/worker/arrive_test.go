@@ -161,7 +161,7 @@ func TestAWriteInPlaceOfAMove(t *testing.T) {
 	s := scene{goal: "x", cfg: settings(), window: 8192, files: map[string]string{"p.jpg": "real"}, steps: []task.Item{{Text: "Move p.jpg into photos and write index.txt", Check: "test -s photos/p.jpg && test -s index.txt"}}}
 	s.cfg.AttemptTurns, s.cfg.StallTurns, s.cfg.MaxAttempts, s.cfg.Constrain = 6, 6, 2, true
 	s.script = turnsAndTexts(func(n int) string { return []string{"index.txt", "photos/p.jpg"}[1/n] }, func(n int) string { return fmt.Sprint("a text ", n) })
-	got := play(t, s, 1, false)
+	got := play(t, s, 1)
 	journal := strings.Join(got.journal, "\n")
 	if undone := strings.Count(journal, `"event": "put_back"`); undone != 1 || strings.Contains(journal, `"event": "version"`) || !strings.Contains(got.files, "== p.jpg\nreal") {
 		t.Errorf("put back %d times\n%s\n%s", undone, journal, got.files)

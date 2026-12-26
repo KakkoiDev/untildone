@@ -24,7 +24,7 @@ import (
 	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
-// forTests is set by the linker in the program that the tests build (tests/binary.py): UNTILDONE_TEST_SETTINGS then changes
+// forTests is set by the linker in the program that the tests build (tests/program.py): UNTILDONE_TEST_SETTINGS then changes
 // waiting times that have no option.
 var forTests string
 

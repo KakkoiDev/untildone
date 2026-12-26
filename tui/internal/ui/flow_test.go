@@ -380,7 +380,7 @@ func TestStartWithoutServerSaysWhatToDo(t *testing.T) {
 func TestStartWithoutEngine(t *testing.T) {
 	f := fakeAt()
 	f.Update(stopped)
-	f.SetError("Version", errors.New("untildone is not installed. Install it with: pipx install untildone"))
+	f.SetError("Version", errors.New("untildone is not installed. Install it with: go install github.com/KakkoiDev/untildone/cmd/untildone@latest"))
 	s := newSim(t, f, 80, 24)
 	s.see("untildone is not installed")
 	s.press("s")
