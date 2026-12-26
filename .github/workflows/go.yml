@@ -32,6 +32,8 @@ jobs:
           python-version: "3.14"
       - name: build
         run: tests/annotate.sh build go build -trimpath -ldflags "-s -w" -o "$RUNNER_TEMP/untildone" ./cmd/untildone
+      - name: build for the tests that need short waits and low limits
+        run: go build -ldflags "-X github.com/KakkoiDev/untildone/internal/cli.forTests=yes" -o "$RUNNER_TEMP/untildone-test" ./cmd/untildone
       - name: vet and gofmt
         if: always()
         run: |
@@ -49,7 +51,9 @@ jobs:
         if: always()
         env:
           UNTILDONE_BIN: ${{ runner.temp }}/untildone
-        run: JOBS=4 tests/annotate.sh spec python tests/spec/run.py
+          UNTILDONE_TEST_BIN: ${{ runner.temp }}/untildone-test
+          SLOW: ${{ github.event_name == 'schedule' && '--slow' || '' }}   # once a week with the real waiting times
+        run: JOBS=4 tests/annotate.sh spec python tests/spec/run.py $SLOW
       - name: random runs with kills
         if: always()
         run: JOBS=4 tests/annotate.sh fuzz python tests/fuzz.py

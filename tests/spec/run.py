@@ -31,6 +31,10 @@ from program import choose  # noqa: E402
 
 signal.signal(signal.SIGINT, signal.default_int_handler)   # a script that starts this with & has it ignored, and untildone respects that
 LIMIT = 900          # seconds for one test
+ELSEWHERE = {        # what cannot be tried from the outside on every system, and the Go test that tries it on all of them
+    "P71": "TestAMacIsKeptAwake in internal/proc",
+    "P73": "TestAMachineWithoutRoomIsWaitedFor in internal/proc",
+}
 
 
 def promises():
@@ -112,7 +116,8 @@ def main(words):
                           ("Promises whose only tests were skipped (they need a program built for tests, or another system)", skipped - proven - {p for n in failed for p in wanted[n]}),
                           ("Promises without a test", set(known) - {p for ps in all_tests.values() for p in ps})):
         rows = sorted(numbers, key=lambda p: int(p[1:]))
-        print(f"\n{what}: {'none' if not rows else ''}" + "".join(f"\n  {p}  {known.get(p, '')[:140]}" for p in rows))
+        print(f"\n{what}: {'none' if not rows else ''}" + "".join(
+            f"\n  {p}  {known.get(p, '')[:140]}" + (f"\n       proved on this system by {ELSEWHERE[p]}" if p in ELSEWHERE else "") for p in rows))
     sys.exit(bool(failed))
 
 
