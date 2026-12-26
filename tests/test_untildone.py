@@ -332,7 +332,7 @@ class Line(Case):
         folder.mkdir(parents=True)
         (folder / "TASK.md").write_text("G\n## Steps\n- write out.txt\n  check: `grep -q ok out.txt`\n")
         code, out = self.queue("add", str(folder / "TASK.md"))
-        self.assertEqual((code, f"in {folder}" in out), (0, True), out)
+        self.assertEqual((code, f"in {folder.resolve()}" in out), (0, True), out)          # on a Mac /var is a link
         self.assertEqual(self.go(lambda n, body: WRITE, task=str(folder / "TASK.md"), check=""), 0, self.out)
         self.assertEqual(self.store.state["goal"], "G")
 

@@ -105,9 +105,10 @@ class FakeModel:
                             self.send(content=hashlib.md5(b"%d" % n).hexdigest() + " ")
                             time.sleep(0.2)
                     if kind == "slow":
+                        began = time.monotonic()
                         for at in range(0, len(what[1]), 40):
-                            self.send(content=what[1][at:at + 40])
-                            time.sleep(0.5)
+                            self.send(content=what[1][at:at + 40])     # by the clock: a sleep can take longer than it should
+                            time.sleep(max(0, began + 0.5 * (at // 40 + 1) - time.monotonic()))
                         return self.send(finish="stop")
                     if kind == "breaks":
                         self.send(content=what[1][:-100])
