@@ -98,6 +98,8 @@ func (w *Worker) Plan(ask bool) {
 	for n := range steps {
 		if check := runsTests(steps[n].key); check != "" {
 			steps[n].check = check
+		} else if program.Search(steps[n].key) != nil {
+			steps[n].check = "" // MakeCheck asks for a command that runs it
 		}
 	}
 	names := []string{}
@@ -223,12 +225,21 @@ func (w *Worker) MakeCheck(step *task.Step) {
 	step.Asked++ // saved first, for the same reason as in Run
 	w.save()
 	if step.Asked <= 3 {
-		if w.propose(step, made, needs, about+"Which file does this step write or change, and which one or two short words will surely be in it when the step is "+
-			"done, and are not in it now?", easy, 2) ||
-			w.propose(step, made, needs, about+"Write one shell command that exits 0 only when this step is done, and fails now. Name the main file the step "+
+		byWords := func() bool {
+			return w.propose(step, made, needs, about+"Which file does this step write or change, and which one or two short words will surely be in it when the step "+
+				"is done, and are not in it now?", easy, 2)
+		}
+		byCommand := func() bool {
+			return w.propose(step, made, needs, about+"Write one shell command that exits 0 only when this step is done, and fails now. Name the main file the step "+
 				"produces or changes. The command must only look at or run the result, never create it. Run a program with what is in FILES NOW, and look for "+
 				"a word that must come out. Examples: "+
-				"`grep -q 'def add' calc.py`, `python3 hello.py | grep -qi hello`, `test ! -e old.txt`.", hard, 4) {
+				"`grep -q 'def add' calc.py`, `python3 hello.py | grep -qi hello`, `test ! -e old.txt`.", hard, 4)
+		}
+		first, then := byWords, byCommand
+		if program.Search(made) != nil { // words prove little there: an 8B model damaged a good program to get "tesseract integration" into it
+			first, then = byCommand, byWords
+		}
+		if first() || then() {
 			return
 		}
 	}
