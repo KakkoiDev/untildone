@@ -81,6 +81,14 @@ func (p private) clean(text string) string {
 	return text
 }
 
+// model: a server names a model by its file, too. The folders say something about the person and nothing about the model.
+func (p private) model(name string) string {
+	if filepath.IsAbs(name) {
+		name = filepath.Base(name)
+	}
+	return p.clean(name)
+}
+
 // address is the server without user, password, and what may follow a question mark.
 func (p private) address(given string) string {
 	u, err := url.Parse(given)

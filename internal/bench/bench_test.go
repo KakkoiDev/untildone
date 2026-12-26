@@ -457,7 +457,7 @@ func TestNothingAboutThePersonIsKept(t *testing.T) {
 	if len(host) > 3 && strings.Contains(b.text("bench-results.jsonl"), host) {
 		t.Error("the name of the machine")
 	}
-	if r := b.rows()[0]; r.Model != "~/models/tiny.gguf" || r.Machine.Cores < 1 || r.Machine.Memory < 1 || r.Setup.Version == "" || len(r.Setup.Build) != 12 {
+	if r := b.rows()[0]; r.Model != "tiny.gguf" || r.Machine.Cores < 1 || r.Machine.Memory < 1 || r.Setup.Version == "" || len(r.Setup.Build) != 12 {
 		t.Errorf("%+v", r)
 	}
 	b.says(0, "run", "--runs", "1", "--url", strings.Replace(b.url, "http://", "http://zoe:hunter2@", 1), "--", "--protect", b.home+"/x", "--protect", "api-key=openme")

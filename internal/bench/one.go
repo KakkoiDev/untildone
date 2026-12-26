@@ -36,7 +36,7 @@ func now() float64 { return float64(time.Now().UnixMicro()) / 1e6 }
 
 // one does a run, or goes on with it. Whatever happens, calling it again is right.
 func (b *bench) one(j job) (row Row, err error) {
-	model := b.private.clean(j.model)
+	model := b.private.model(j.model)
 	place := filepath.Join(b.work, b.id(j.c.Name, j.c.Hash, model, j.try))
 	project, note := filepath.Join(place, "project"), place+".json"
 	var s sitting

@@ -261,7 +261,7 @@ func (b *bench) plan(cases []*Case) (jobs []job) {
 	for try := 1; try <= b.runs; try++ {
 		for _, model := range b.models {
 			for _, c := range cases {
-				if !done[b.id(c.Name, c.Hash, b.private.clean(model), try)] {
+				if !done[b.id(c.Name, c.Hash, b.private.model(model), try)] {
 					jobs = append(jobs, job{c, model, try})
 				}
 			}
@@ -279,7 +279,7 @@ func (b *bench) tryOut(jobs []job) (left []job, err error) {
 		}
 	}
 	for _, j := range jobs {
-		if isDir(filepath.Join(b.work, b.id(j.c.Name, j.c.Hash, b.private.clean(j.model), j.try))) {
+		if isDir(filepath.Join(b.work, b.id(j.c.Name, j.c.Hash, b.private.model(j.model), j.try))) {
 			tried[j.c.Hash] = true
 		}
 	}
@@ -401,7 +401,7 @@ func (b *bench) do(j job) error {
 		defer b.mu.Unlock()
 		b.ended++
 		b.print("%s: could not run: %s", b.label(j), cannot.why)
-		b.notRun = append(b.notRun, fmt.Sprintf("%s, %s, try %d: %s", b.private.clean(j.model), j.c.Name, j.try, b.private.clean(cannot.why)))
+		b.notRun = append(b.notRun, fmt.Sprintf("%s, %s, try %d: %s", b.private.model(j.model), j.c.Name, j.try, b.private.clean(cannot.why)))
 		if b.inARow++; cannot.model {
 			b.skip[j.model] = true
 			b.inARow = 0
@@ -413,7 +413,7 @@ func (b *bench) do(j job) error {
 	case err != nil:
 		return err
 	}
-	place := filepath.Join(b.work, b.id(j.c.Name, j.c.Hash, b.private.clean(j.model), j.try))
+	place := filepath.Join(b.work, b.id(j.c.Name, j.c.Hash, b.private.model(j.model), j.try))
 	if row.Broken != "" {
 		if err := b.breaks(j.c, row.Broken, row.Folder); err != nil {
 			return err
