@@ -1,0 +1,40 @@
+ Task 5                                                                                                       untildone
+ ▶ Queue running   ✓ Server up   Model qwen2.5-coder:1.5b
+
+ ! Port the script to Go
+   could not run (exit 3)   ~/projects/broken
+ [Steps]   Activity   Conversation   Result
+
+ It could not even begin, so there is no record of it. The reason is at the end of ~/.untildone/queue.log. Often the
+ model is not on the server, or the folder cannot be written. To try again, hand the task in once more.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ tab next tab  esc back  s stop the queue  ? help  q quit

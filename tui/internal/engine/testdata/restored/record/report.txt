@@ -1,0 +1,5 @@
+done: 3/3 steps, 41 turns, model /models/qwen3.5-0.8b-q4_K_M.gguf
+  [x] 1. Move the two .jpg files into a new folder photos  attempts 21, turns 25
+  [x] 2. Move old/final.txt to final.txt, then remove the folder old  attempts 9, turns 3
+  [x] 3. Write index.txt that names every file in photos  attempts 14, turns 13
+  the harness stepped in: 1 fresh conversations; 12 replies that were no action; 3 replies cut (repetition); 5 server errors waited out; 5 worker restarts; 4 server restarts; 1 finished work restored; 1 other versions of a file tried

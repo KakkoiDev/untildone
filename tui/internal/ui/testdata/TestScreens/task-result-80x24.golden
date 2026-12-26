@@ -1,0 +1,24 @@
+ Task 2                                                               untildone
+ ▶ Queue running   ✓ Server up   Model qwen2.5-coder:1.5b
+
+ ! Turn my recipe notes into a small website
+   finished: 1 check does not pass, 1 step given up, took 47 min   …cts/recipes
+ Steps   Activity   Conversation   [Result]
+
+ ! finished: 1 check does not pass, 1 step given up
+   took 47 min, 61 turns of the model qwen2.5-coder:1.5b, untildone stepped in
+   9 times
+
+   Your folder
+   ~/projects/recipes
+   Your files as they were before
+   ~/projects/recipes/.untildone/original/files
+   Every prompt, answer and action
+   ~/projects/recipes/.untildone
+
+   Report
+   finished: 2/4 steps, 61 turns, model qwen2.5-coder:1.5b
+     [x] 1. Write index.html with a list of all recipes  attempts 2, turns 9
+
+
+ tab next tab  esc back  ↑↓ scroll  s stop the queue  ? help  q quit

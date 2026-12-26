@@ -1,0 +1,12 @@
+ Task 1                       untildone
+ ▶ Queue running   ✓ Server up
+ ✓ Say hello in three languages
+   done, every check passed, took 7 min
+ [Steps] Activity Conversation Result
+ ✓ 1. Write hello.py that prints Hello
+   done, its check passes
+   check: python3 hello.py | grep -q
+   Hello
+ Press 4 for the result and where your
+ files are, 2 for what happened.
+ tab next tab  esc back  ↑↓ scroll …

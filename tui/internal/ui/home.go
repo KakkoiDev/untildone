@@ -1,0 +1,335 @@
+package ui
+
+import (
+	"cmp"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/list"
+	tea "charm.land/bubbletea/v2"
+	"github.com/KakkoiDev/untildone/tui/internal/engine"
+)
+
+type home struct {
+	app  *App
+	list list.Model
+	want int // go to this task when it is there
+	w, h int
+}
+
+type row struct{ engine.Task }
+
+func (r row) FilterValue() string { return r.Goal + " " + r.Dir }
+
+func newHome(a *App) *home {
+	h := &home{app: a, list: list.New(nil, rowPainter{a, 1}, 80, 20)}
+	l := &h.list
+	l.SetShowTitle(false)
+	l.SetShowFilter(false)
+	l.SetShowStatusBar(false)
+	l.SetShowPagination(false)
+	l.SetShowHelp(false)
+	l.DisableQuitKeybindings()
+	l.KeyMap.ShowFullHelp.SetEnabled(false)
+	l.KeyMap.CloseFullHelp.SetEnabled(false)
+	l.FilterInput.Prompt = ""
+	return h
+}
+
+func (h *home) open() tea.Cmd { return nil }
+func (h *home) tick() tea.Cmd { return nil }
+func (h *home) working() bool { return false }
+func (h *home) typing() bool  { return h.list.SettingFilter() }
+
+func (h *home) title() string {
+	n := len(h.list.VisibleItems())
+	if n > h.list.Paginator.PerPage {
+		return fmt.Sprintf("Tasks  %d of %d", h.list.Index()+1, n)
+	}
+	return "Tasks"
+}
+
+func (h *home) selected() *engine.Task {
+	if r, ok := h.list.SelectedItem().(row); ok {
+		return &r.Task
+	}
+	return nil
+}
+
+// fill takes over the tasks: at work, in line, over (newest first). The cursor stays on its task.
+func (h *home) fill() {
+	id := 0
+	if t := h.selected(); t != nil {
+		id = t.ID
+	}
+	tasks := slices.Clone(h.app.tasks)
+	rank := func(t engine.Task) int {
+		switch t.Status {
+		case engine.Running:
+			return 0
+		case engine.Waiting:
+			return 1
+		}
+		return 2
+	}
+	first := func(t engine.Task) int {
+		if t.First {
+			return 0
+		}
+		return 1
+	}
+	slices.SortStableFunc(tasks, func(x, y engine.Task) int {
+		if d := cmp.Compare(rank(x), rank(y)); d != 0 {
+			return d
+		}
+		if rank(x) == 2 {
+			return cmp.Compare(y.ID, x.ID)
+		}
+		return cmp.Or(cmp.Compare(x.Rounds, y.Rounds), cmp.Compare(first(x), first(y)), cmp.Compare(x.ID, y.ID))
+	})
+	items := make([]list.Item, len(tasks))
+	for i, t := range tasks {
+		items[i] = row{t}
+	}
+	h.set(items)
+	if h.want != 0 && h.app.find(h.want) != nil {
+		id, h.want = h.want, 0
+	}
+	if id != 0 {
+		h.choose(id)
+	}
+}
+
+// set filters at once. The list would do it with a command: later, and for quick typing in any order.
+func (h *home) set(items []list.Item) {
+	if filter := h.list.SetItems(items); filter != nil {
+		h.list, _ = h.list.Update(filter())
+	}
+}
+
+func (h *home) choose(id int) {
+	for i, item := range h.list.VisibleItems() {
+		if item.(row).ID == id {
+			h.list.Select(i)
+			return
+		}
+	}
+	if n := len(h.list.VisibleItems()); h.list.Index() >= n {
+		h.list.Select(max(0, n-1))
+	}
+}
+
+func (h *home) update(msg tea.Msg) tea.Cmd {
+	press, ok := msg.(tea.KeyPressMsg)
+	if ok && !h.typing() {
+		a := h.app
+		switch press.String() {
+		case "enter", "right", "l":
+			if t := h.selected(); t != nil {
+				return a.goTo(newTaskPage(a, *t))
+			}
+			return nil
+		case "n":
+			if a.create == nil {
+				a.create = newCreate(a)
+			}
+			return a.goTo(a.create)
+		case "s":
+			return a.toggle()
+		case "o":
+			return a.goTo(newSetup(a))
+		case "x", "delete":
+			return h.remove()
+		}
+	}
+	before := h.list.FilterValue()
+	var cmd tea.Cmd
+	h.list, cmd = h.list.Update(msg)
+	if h.list.FilterValue() != before {
+		h.set(h.list.Items())
+		return nil
+	}
+	return cmd
+}
+
+func (h *home) remove() tea.Cmd {
+	t, a := h.selected(), h.app
+	if t == nil {
+		return nil
+	}
+	if t.Status == engine.Running && a.running {
+		a.say(warn, "This task is being worked on. Stop the queue first (press s), then remove it.")
+		return nil
+	}
+	id, goal := t.ID, t.Goal
+	a.ask = &question{
+		text: "Remove “" + cut(goal, 50) + "” from the list? Its folder and all files stay.",
+		yes:  "remove",
+		do: func() tea.Cmd {
+			return a.act("Removing the task", func() (string, error) { return "Removed. Its folder and files are still there.", a.engine.Remove(id) })
+		},
+	}
+	return nil
+}
+
+func (h *home) keys() []key.Binding {
+	if h.typing() {
+		return []key.Binding{bind("enter", "keep the filter", "enter"), bind("esc", "show all", "esc")}
+	}
+	start := bind("s", "start", "s")
+	if h.app.running {
+		start = bind("s", "stop", "s")
+	}
+	if len(h.app.tasks) == 0 {
+		return []key.Binding{bind("n", "new task", "n"), bind("o", "settings", "o"), bind("?", "help", "?"), bind("q", "quit", "q")}
+	}
+	start.SetEnabled(h.app.running || h.app.count(engine.Waiting) > 0)
+	keys := []key.Binding{bind("enter", "open", "enter"), bind("n", "new", "n"), start, bind("?", "help", "?"), bind("q", "quit", "q"),
+		bind("x", "remove", "x"), bind("/", "filter", "/"), bind("o", "settings", "o")}
+	if h.list.IsFiltered() {
+		keys = append([]key.Binding{bind("esc", "show all", "esc")}, keys...)
+	}
+	return keys
+}
+
+func (h *home) note() note {
+	a := h.app
+	waiting := a.count(engine.Waiting)
+	if h.typing() {
+		return note{plain, "Show only tasks with: " + h.list.FilterInput.Value() + "▏"}
+	}
+	switch {
+	case !a.loaded:
+		return note{}
+	case h.trouble() != "" && len(a.tasks) == 0: // it is in the middle of the page
+		return note{}
+	case h.trouble() != "":
+		return note{bad, h.trouble()}
+	case a.known() && !a.server.Up && (a.settings.ServerCmd == "" || a.running):
+		return note{warn, noServer(a.settings.URL)}
+	case a.lacksModel():
+		text := "The server does not have the model " + a.model() + ". Press o to choose one that it has"
+		if strings.Contains(a.settings.URL, ":11434") {
+			text += ", or get it with: ollama pull " + a.model()
+		}
+		return note{warn, text}
+	case len(a.tasks) == 0:
+		return note{}
+	case h.list.IsFiltered():
+		return note{plain, fmt.Sprintf("Only tasks with “%s”: %d of %d.", h.list.FilterValue(), len(h.list.VisibleItems()), len(a.tasks))}
+	case !a.running && waiting > 0:
+		return note{plain, "The queue is stopped, and " + plural(waiting, "task") + " wait" + map[bool]string{true: "s"}[waiting == 1] + ". Press s to start."}
+	case a.running:
+		return note{dim, "You may close this screen (q): the work goes on without it."}
+	}
+	return note{dim, "All work is over. Press enter to see how a task went, or n for a new one."}
+}
+
+// trouble is why nothing can work at all.
+func (h *home) trouble() string {
+	switch a := h.app; {
+	case a.readErr != "":
+		return "The queue could not be read: " + a.readErr
+	case a.missing != "":
+		return a.missing
+	}
+	return ""
+}
+
+const welcome = `Hand in a task, and a small model on your own machine works on it until it is finished. That can take minutes or a whole night; you can leave.
+
+1. Press n and say what you want.
+2. Look at the steps, and at how each one is checked.
+3. Press s to start. Come back later and read what happened.`
+
+func (h *home) resize(w, height int) {
+	if w == h.w && height == h.h {
+		return
+	}
+	h.w, h.h = w, height
+	gap := 1
+	if height < 14 {
+		gap = 0
+	}
+	h.list.SetDelegate(rowPainter{h.app, gap})
+	h.list.SetSize(w, height+gap)
+}
+
+func (h *home) view() string {
+	a := h.app
+	if !a.loaded {
+		return ""
+	}
+	if len(a.tasks) == 0 {
+		if text := h.trouble(); text != "" {
+			lines := wrap(text, min(h.w-2, 78))
+			for i, l := range lines {
+				lines[i] = " " + a.theme.bad.Render(l)
+			}
+			return strings.Join(lines, "\n")
+		}
+		lines := []string{" " + a.theme.bold.Render("No tasks yet"), ""}
+		for _, l := range wrap(welcome, min(h.w-3, 76)) {
+			lines = append(lines, " "+l)
+		}
+		if len(lines) > h.h { // the steps matter more than the introduction
+			lines = lines[:2]
+			for _, l := range wrap(welcome[strings.Index(welcome, "1."):], h.w-3) {
+				lines = append(lines, " "+l)
+			}
+		}
+		return strings.Join(lines, "\n")
+	}
+	if len(h.list.VisibleItems()) == 0 {
+		return " " + a.theme.dim.Render("No task matches.")
+	}
+	return h.list.View()
+}
+
+// wide is where lines for reading end on a very wide window; the eye loses longer ones.
+const wide = 110
+
+// rowPainter draws a task in two lines.
+type rowPainter struct {
+	app *App
+	gap int
+}
+
+func (p rowPainter) Height() int                         { return 2 }
+func (p rowPainter) Spacing() int                        { return p.gap }
+func (p rowPainter) Update(tea.Msg, *list.Model) tea.Cmd { return nil }
+
+func (p rowPainter) Render(out io.Writer, m list.Model, index int, item list.Item) {
+	r, ok := item.(row)
+	if !ok {
+		return
+	}
+	t, w := p.app.theme, min(m.Width(), wide)
+	s := taskState(&r.Task)
+	bar, goalStyle := "  ", t.plain
+	if index == m.Index() {
+		bar, goalStyle = t.accent.Render("▌")+" ", t.bold
+	}
+	right := ""
+	if w >= 60 {
+		right = fmt.Sprintf("  %11s  %11s ", progress(&r.Project), howLong(&r.Task, p.app.now()))
+	} else if n := progress(&r.Project); n != "" {
+		right = " " + strings.TrimSuffix(n, " steps") + " "
+	}
+	room := w - 4 - width(right)
+	fmt.Fprint(out, bar, t.tone(s.tone).Render(s.mark), " ", goalStyle.Render(fit(r.Goal, room)), t.dim.Render(right), "\n")
+
+	room = w - 5
+	words := cut(s.words, room)
+	if index == m.Index() {
+		bar = t.accent.Render("▌") + " "
+	}
+	second := bar + "  " + t.tone(s.tone).Render(words)
+	if left := room - width(words) - 3; left >= 12 {
+		second += t.dim.Render("   " + shortPath(r.Dir, p.app.opt.Home, left))
+	}
+	fmt.Fprint(out, second)
+}

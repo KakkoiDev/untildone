@@ -1,0 +1,40 @@
+ Task 1                                                                                                       untildone
+ ▶ Queue running   ✓ Server up   Model qwen2.5-coder:1.5b
+
+ ✓ Say hello in three languages
+   done, every check passed, took 7 min   ~/projects/hello
+ [Steps]   Activity   Conversation   Result
+
+ ✓ 1. Write hello.py that prints Hello
+   done, its check passes
+   check: python3 hello.py | grep -q Hello
+
+ ✓ 2. Also print Bonjour and Hallo
+   done, its check passes
+   check, written by the model: python3 hello.py | grep -q Bonjour
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Press 4 for the result and where your files are, 2 for what happened.
+
+ tab next tab  esc back  s stop the queue  ? help  q quit

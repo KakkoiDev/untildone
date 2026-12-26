@@ -1,0 +1,12 @@
+ Tasks  2 of 5                untildone
+ ▶ Queue running   ✓ Server up
+  ▶ A command that counts words in… 1/4
+    working: the model is writing
+▌ · Sort the diary entries by date
+▌   waiting   ~/projects/diary
+  ! Port the script to Go
+    could not run (exit 3)
+ Remove “Sort the diary entries by
+ date” from the list? Its folder and
+ all files stay.
+ y yes, remove  n no

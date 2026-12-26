@@ -1,0 +1,73 @@
+name: tui
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  tui:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    name: tui-${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: tui
+        shell: bash
+    env:
+      E2E_PATIENCE: "90"
+      E2E_NUMBERS: ${{ github.workspace }}/numbers.txt
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tui/go.mod
+          cache-dependency-path: tui/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: install untildone, as a person would
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q "$GITHUB_WORKSPACE"
+          echo "E2E_ENGINE=$RUNNER_TEMP/venv/bin/untildone" >> "$GITHUB_ENV"
+          echo "UNTILDONE_BIN=$RUNNER_TEMP/venv/bin/untildone" >> "$GITHUB_ENV"
+      - run: go build ./...
+      - run: go vet ./...
+      - name: gofmt
+        run: |
+          bad=$(gofmt -l .)
+          for file in $bad; do echo "::error file=tui/$file::not formatted, run gofmt -w"; done
+          test -z "$bad"
+      - name: tests
+        run: |
+          code=0
+          go test -race -timeout 30m -json ./... > "$RUNNER_TEMP/test.json" || code=$?
+          jq -rj 'select(.Action == "output") | .Output' "$RUNNER_TEMP/test.json" || true
+          jq -rRn -f e2e/annotate.jq < "$RUNNER_TEMP/test.json"
+          skipped=$(jq -rR 'fromjson? | select(.Action == "skip" and .Test and (.Test | startswith("TestSpeed") | not)) | .Test' "$RUNNER_TEMP/test.json" | paste -sd ' ' -)
+          if [ -n "$skipped" ]; then echo "::error title=skipped tests::$skipped"; code=1; fi
+          exit $code
+      - name: fuzz
+        if: always()
+        run: |
+          code=0
+          for target in $(grep -rhoE '^func Fuzz[A-Za-z]+' internal/engine | cut -c6-); do
+            go test ./internal/engine -run '^$' -fuzz "^$target\$" -fuzztime 5s -json > "$RUNNER_TEMP/fuzz.json" || code=1
+            jq -rRn -f e2e/annotate.jq < "$RUNNER_TEMP/fuzz.json"
+          done
+          exit $code
+      - name: speed
+        if: always()
+        run: |
+          code=0
+          go test -run Speed -count=1 -p 1 -timeout 15m -json ./... > "$RUNNER_TEMP/speed.json" || code=$?
+          jq -rRn -f e2e/annotate.jq < "$RUNNER_TEMP/speed.json"
+          if [ -f "$E2E_NUMBERS" ]; then
+            { echo '```'; cat "$E2E_NUMBERS"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=speed on ${{ matrix.os }}::$(awk '{printf "%s%%0A", $0}' "$E2E_NUMBERS")"
+          fi
+          exit $code

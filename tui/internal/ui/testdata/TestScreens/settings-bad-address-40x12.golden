@@ -1,0 +1,12 @@
+ Settings                     untildone
+ ▶ Queue running   ✓ Server up
+ ┃ Address of the model server
+ ┃ Ollama: http://127.0.0.1:11434/v1
+ ┃ my computer
+
+   Model
+     The first one the server has
+   › qwen2.5-coder:1.5b
+ This is not an address. It looks like
+ this: http://127.0.0.1:11434/v1
+ enter next  ctrl+s save  esc leave …

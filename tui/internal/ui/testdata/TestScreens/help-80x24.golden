@@ -1,0 +1,24 @@
+ Help                                                                 untildone
+ ▶ Queue running   ✓ Server up   Model qwen2.5-coder:1.5b
+
+ You hand in a task. A model on your machine works on it in small steps, and a
+ command checks every step. The queue takes one task after the other, also
+ while this screen is closed.
+
+ Marks
+   ✓          done
+   ~          finished, but a check does not pass
+   !          given up, or it could not run
+   ▶          being worked on
+   ·          waiting
+   ↻          untildone stepped in, so that the work went on
+
+ Everywhere
+   ↑↓ or j k  move
+   enter      open
+   esc        back
+   ?          this page
+
+ There is more below.
+
+ esc back  ↑↓ scroll  q quit

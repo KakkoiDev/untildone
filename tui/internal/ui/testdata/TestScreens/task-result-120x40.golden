@@ -1,0 +1,40 @@
+ Task 2                                                                                                       untildone
+ ▶ Queue running   ✓ Server up   Model qwen2.5-coder:1.5b
+
+ ! Turn my recipe notes into a small website
+   finished: 1 check does not pass, 1 step given up, took 47 min   ~/projects/recipes
+ Steps   Activity   Conversation   [Result]
+
+ ! finished: 1 check does not pass, 1 step given up
+   took 47 min, 61 turns of the model qwen2.5-coder:1.5b, untildone stepped in 9 times
+
+   Your folder
+   ~/projects/recipes
+   Your files as they were before
+   ~/projects/recipes/.untildone/original/files
+   Every prompt, answer and action
+   ~/projects/recipes/.untildone
+
+   Report
+   finished: 2/4 steps, 61 turns, model qwen2.5-coder:1.5b
+     [x] 1. Write index.html with a list of all recipes  attempts 2, turns 9 (the model wrote this check)
+     [~] 2. Write one page for each recipe  attempts 4, turns 30 (the model wrote this check)
+           last check: exit 1 AssertionError: 11 pages, but there are 12 recipes
+     [x] 3. Describe the site in README.md  attempts 1, turns 2 (no check: only the model's word)
+     [!] 4. Draw a logo  attempts 3, turns 20 (checked only that the file or folder is there, or gone)
+     [!] = given up: the model produced nothing for it
+     [~] = worked on and finished, but the check does not pass (1): the model's best version was kept
+     existing files changed: notes.txt (as they were: .untildone/original/files)
+     the harness stepped in: 6 fresh conversations; 2 repeats refused; 1 worker restarts
+
+
+
+
+
+
+
+
+
+
+
+ tab next tab  esc back  s stop the queue  ? help  q quit

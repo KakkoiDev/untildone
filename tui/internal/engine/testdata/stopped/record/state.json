@@ -1,0 +1,286 @@
+{
+ "goal": "Write a tiny library of unit converters, one file each",
+ "created": 1798258993.5542321,
+ "status": "running",
+ "protect": [
+  "TASK.md"
+ ],
+ "config": {
+  "url": "http://127.0.0.1:8080/v1",
+  "model": "",
+  "api_key": "",
+  "server_cmd": "llama-server -m /models/x.gguf",
+  "deadline": 1000000000000.0,
+  "max_attempts": 0,
+  "effort": 30,
+  "ctx": 8192,
+  "shell_prefix": "",
+  "attempt_turns": 8,
+  "stall_turns": 4,
+  "command_s": 120,
+  "check_timeout": 300,
+  "first_token_s": 40.0,
+  "idle_s": 10.0,
+  "turn_s": 300,
+  "think": 0,
+  "constrain": true,
+  "temperature": 0.2,
+  "round_turns": 30,
+  "versions": 3,
+  "clean_turns": 16,
+  "poll": 1.0,
+  "grace": 20,
+  "max_crashes": 8,
+  "max_wait": 300,
+  "server_wait": 300,
+  "reply_tokens": 2048
+ },
+ "seed": 1380376316,
+ "turns": 28,
+ "notes": [],
+ "steps": [
+  {
+   "id": 1,
+   "text": "Write km_to_m.py with the function km_to_m(x) that returns x * 1000",
+   "check": "grep -qiF -- 'def km_to_m(x)' km_to_m.py && grep -qiF -- 'return x * 1000' km_to_m.py && python3 -m py_compile km_to_m.py",
+   "check_from": "model",
+   "status": "done",
+   "attempts": 1,
+   "turns": 1,
+   "tried": [],
+   "last_check": "exit 0\n",
+   "asked": 0,
+   "rejected_checks": [],
+   "score": [
+    0,
+    0,
+    0
+   ],
+   "aim": {},
+   "best": [
+    1,
+    0,
+    0
+   ],
+   "began": "126e885e231839ddf071fe54031f36a48c98178cacf5b22b407511614edb8669",
+   "creates": [
+    "km_to_m.py"
+   ],
+   "since": 0,
+   "touched": [
+    "km_to_m.py"
+   ],
+   "cost": 0.07236159899912309,
+   "prints": []
+  },
+  {
+   "id": 2,
+   "text": "Write m_to_cm.py with the function m_to_cm(x) that returns x * 100",
+   "check": "grep -qiF -- m_to_cm m_to_cm.py && grep -qiF -- 'x * 100' m_to_cm.py && python3 -m py_compile m_to_cm.py",
+   "check_from": "model",
+   "status": "done",
+   "attempts": 1,
+   "turns": 1,
+   "tried": [],
+   "last_check": "exit 0\n",
+   "asked": 0,
+   "rejected_checks": [],
+   "score": [
+    0,
+    0,
+    0
+   ],
+   "aim": {},
+   "best": [
+    1,
+    0,
+    0
+   ],
+   "began": "a711613f7d287123f5913c6e638cccf23b8de1c98bd8acef625fbd594b8eebe8",
+   "creates": [
+    "m_to_cm.py"
+   ],
+   "since": 0,
+   "touched": [
+    "m_to_cm.py"
+   ],
+   "cost": 0.07318780101195443,
+   "prints": []
+  },
+  {
+   "id": 3,
+   "text": "Write kg_to_g.py with the function kg_to_g(x) that returns x * 1000",
+   "check": "grep -qiF -- kg_to_g kg_to_g.py && grep -qiF -- 1000 kg_to_g.py && python3 -m py_compile kg_to_g.py",
+   "check_from": "model",
+   "status": "done",
+   "attempts": 1,
+   "turns": 1,
+   "tried": [],
+   "last_check": "exit 0\n",
+   "asked": 0,
+   "rejected_checks": [],
+   "score": [
+    0,
+    0,
+    0
+   ],
+   "aim": {},
+   "best": [
+    1,
+    0,
+    0
+   ],
+   "began": "acf7df7da2b296815a911a93a93ce5fd2b496642d010eb8b428ce925cf979bfa",
+   "creates": [
+    "kg_to_g.py"
+   ],
+   "since": 0,
+   "touched": [
+    "kg_to_g.py"
+   ],
+   "cost": 0.03633967500354629,
+   "prints": []
+  },
+  {
+   "id": 4,
+   "text": "Write hours_to_minutes.py with the function hours_to_minutes(x) that returns x * 60",
+   "check": "grep -qiF -- 'def hours_to_minutes(x)' hours_to_minutes.py && grep -qiF -- 'return x * 60' hours_to_minutes.py && python3 -m py_compile hours_to_minutes.py",
+   "check_from": "model",
+   "status": "done",
+   "attempts": 1,
+   "turns": 1,
+   "tried": [],
+   "last_check": "exit 0\n",
+   "asked": 0,
+   "rejected_checks": [],
+   "score": [
+    0,
+    0,
+    0
+   ],
+   "aim": {},
+   "best": [
+    1,
+    0,
+    0
+   ],
+   "began": "319113f76fbd2263c4bad0131f8c75db9489035433a6b544dfb7e96f4681f507",
+   "creates": [
+    "hours_to_minutes.py"
+   ],
+   "since": 0,
+   "touched": [
+    "hours_to_minutes.py"
+   ],
+   "cost": 0.06751499699021224,
+   "prints": []
+  },
+  {
+   "id": 5,
+   "text": "Write days_to_hours.py with the function days_to_hours(x) that returns x * 24",
+   "check": "grep -qiF -- 'days_to_hours(x) that returns x * 24' days_to_hours.py && grep -qiF -- 'hours_to_minutes(x) that returns x * 60' days_to_hours.py && python3 -m py_compile days_to_hours.py",
+   "check_from": "model",
+   "status": "active",
+   "attempts": 14,
+   "turns": 24,
+   "tried": [
+    "attempt 3 ended because 4 turns without any new result; the check then said: exit 1 | the check printed nothing; the last command below is the one that failed: | + grep -qiF -- 'days_to_hours(x) that returns x * 24' days_to_hours.py",
+    "attempt 9 ended because 4 turns without any new result; the check then said: exit 1 | the check printed nothing; the last command below is the one that failed: | + grep -qiF -- 'days_to_hours(x) that returns x * 24' days_to_hours.py"
+   ],
+   "last_check": "exit 1\nthe check printed nothing; the last command below is the one that failed:\n+ grep -qiF -- 'days_to_hours(x) that returns x * 24' days_to_hours.py",
+   "asked": 0,
+   "rejected_checks": [],
+   "score": [
+    1,
+    0,
+    0
+   ],
+   "aim": {},
+   "best": [
+    1,
+    0,
+    0
+   ],
+   "saved": 5,
+   "began": "9366323d558c9e4c4e33e38746e06de01d665e9a2b412206393184dbc82e79f9",
+   "creates": [
+    "days_to_hours.py"
+   ],
+   "since": 22,
+   "touched": [
+    "days_to_hours.py"
+   ],
+   "fails": 10,
+   "cleaned": 18,
+   "last_edit": "in days_to_hours.py: -def days_to_hours(x): / -    return x * 24 / +Great question! I will now carefully think about how to approach this task.",
+   "draws": 1
+  },
+  {
+   "id": 6,
+   "text": "Write c_to_f.py with the function c_to_f(x) that returns x * 9 / 5 + 32",
+   "check": "",
+   "check_from": "",
+   "status": "todo",
+   "attempts": 0,
+   "turns": 0,
+   "tried": [],
+   "last_check": ""
+  },
+  {
+   "id": 7,
+   "text": "Write f_to_c.py with the function f_to_c(x) that returns x minus 32, times 5 / 9",
+   "check": "",
+   "check_from": "",
+   "status": "todo",
+   "attempts": 0,
+   "turns": 0,
+   "tried": [],
+   "last_check": ""
+  },
+  {
+   "id": 8,
+   "text": "Write dozen_to_units.py with the function dozen_to_units(x) that returns x * 12",
+   "check": "",
+   "check_from": "",
+   "status": "todo",
+   "attempts": 0,
+   "turns": 0,
+   "tried": [],
+   "last_check": ""
+  },
+  {
+   "id": 9,
+   "text": "Write half.py with the function half(x) that returns x / 2",
+   "check": "",
+   "check_from": "",
+   "status": "todo",
+   "attempts": 0,
+   "turns": 0,
+   "tried": [],
+   "last_check": ""
+  },
+  {
+   "id": 10,
+   "text": "Write square.py with the function square(x) that returns x * x",
+   "check": "",
+   "check_from": "",
+   "status": "todo",
+   "attempts": 0,
+   "turns": 0,
+   "tried": [],
+   "last_check": ""
+  },
+  {
+   "id": 11,
+   "text": "Write README.md that lists all ten functions",
+   "check": "",
+   "check_from": "",
+   "status": "todo",
+   "attempts": 0,
+   "turns": 0,
+   "tried": [],
+   "last_check": ""
+  }
+ ],
+ "model": "/models/qwen3.5-0.8b-q4_K_M.gguf"
+}

@@ -1,0 +1,691 @@
+// Package ui is the terminal screen of untildone. It knows the engine only through engine.Engine.
+package ui
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"charm.land/bubbles/v2/help"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/spinner"
+	tea "charm.land/bubbletea/v2"
+	"github.com/KakkoiDev/untildone/tui/internal/engine"
+	"github.com/charmbracelet/x/ansi"
+)
+
+const (
+	busyPoll   = time.Second
+	idlePoll   = 3 * time.Second
+	probeUp    = 30 * time.Second
+	probeDown  = 5 * time.Second
+	probeLimit = 4 * time.Second
+	stale      = 8 * time.Second // older than this, what is shown is called old
+	noticeTime = 10 * time.Second
+	minWidth   = 24
+	minHeight  = 8
+)
+
+type Options struct {
+	Home string           // shown as ~
+	Dir  string           // where the program was started
+	Now  func() time.Time // for tests; nil = the clock
+	Calm bool             // the spinner stands still
+}
+
+// screen is one of the pages. Its methods run on the event loop: anything that may take time belongs in a tea.Cmd.
+type screen interface {
+	title() string
+	open() tea.Cmd
+	update(tea.Msg) tea.Cmd
+	tick() tea.Cmd
+	resize(w, h int)
+	view() string // at most the size given to resize
+	note() note   // the one next step
+	keys() []key.Binding
+	typing() bool // letters are text
+	working() bool
+}
+
+type note struct {
+	tone tone
+	text string
+}
+
+// App is the whole program: the pages, and what they share.
+type App struct {
+	engine engine.Engine
+	opt    Options
+	theme  *theme
+	help   help.Model
+	spin   spinner.Model
+	turns  bool // the spinner is turning
+
+	w, h    int
+	home    *home
+	current screen
+	create  *create // kept when the person leaves it half written
+
+	tasks    []engine.Task
+	settings engine.Settings
+	running  bool
+	loaded   bool
+	readErr  string
+	reading  poll
+
+	server    engine.Server
+	serverURL string // the address that server is about
+	probed    bool
+	probing   poll
+	probeAt   time.Time
+
+	missing   string // why the untildone command cannot be used
+	version   poll
+	versionAt time.Time
+
+	doing    string // "Starting the queue", ...
+	notice   note
+	noticeAt time.Time
+	ask      *question
+	leaving  bool // ctrl+c was pressed once over unsaved text
+}
+
+// question is a yes or no before something that cannot be undone.
+type question struct {
+	text string
+	yes  string
+	do   func() tea.Cmd
+}
+
+type (
+	tickMsg     struct{}
+	restMsg     struct{} // some tasks were not read to the end yet
+	snapshotMsg struct {
+		tasks    []engine.Task
+		running  bool
+		settings engine.Settings
+		err      error
+	}
+	probeMsg struct {
+		url    string
+		server engine.Server
+	}
+	versionMsg struct{ err error }
+	doneMsg    struct { // an action of the person is over
+		say string
+		err error
+	}
+	pageMsg struct { // for this page, also when another one is in front of it
+		page screen
+		msg  tea.Msg
+	}
+)
+
+func to(page screen, do func() tea.Msg) tea.Cmd {
+	return func() tea.Msg { return pageMsg{page, do()} }
+}
+
+// poll keeps reads of one thing from overlapping.
+type poll struct {
+	busy, again bool
+	ok          time.Time
+}
+
+// start says whether to read now. While a read is under way another is dropped; sure asks for a new one right after it, whose
+// result counts instead.
+func (p *poll) start(sure bool) bool {
+	if p.busy {
+		p.again = p.again || sure
+		return false
+	}
+	p.busy = true
+	return true
+}
+
+// done says whether the result is still wanted; if not, read again.
+func (p *poll) done(now time.Time) bool {
+	p.busy = false
+	if p.again {
+		p.again = false
+		return false
+	}
+	p.ok = now
+	return true
+}
+
+func New(e engine.Engine, opt Options) *App {
+	if opt.Now == nil {
+		opt.Now = time.Now
+	}
+	a := &App{engine: e, opt: opt, theme: newTheme(true), help: help.New(), probeAt: opt.Now()}
+	a.help.Styles = a.theme.help
+	a.help.ShortSeparator = "  "
+	a.spin = spinner.New(spinner.WithSpinner(spinner.Spinner{Frames: spinner.MiniDot.Frames, FPS: time.Second / 5}))
+	if opt.Calm {
+		a.spin.Spinner.Frames = a.spin.Spinner.Frames[:1]
+	}
+	a.reading.ok = opt.Now()
+	a.home = newHome(a)
+	a.current = a.home
+	return a
+}
+
+func (a *App) now() time.Time { return a.opt.Now() }
+
+func (a *App) Init() tea.Cmd {
+	return tea.Batch(tea.RequestBackgroundColor, a.read(false), a.checkVersion(), a.next())
+}
+
+func (a *App) next() tea.Cmd {
+	wait := idlePoll
+	if a.running {
+		wait = busyPoll
+	}
+	return tea.Tick(wait, func(time.Time) tea.Msg { return tickMsg{} })
+}
+
+// read gets the queue; sure = something was just changed, so an answer already on its way is too old.
+func (a *App) read(sure bool) tea.Cmd {
+	if !a.reading.start(sure) {
+		return nil
+	}
+	e := a.engine
+	return func() tea.Msg {
+		m := snapshotMsg{running: e.QueueRunning(), settings: e.Settings()}
+		m.tasks, m.err = e.Tasks()
+		for i := range m.tasks {
+			t := &m.tasks[i]
+			t.Goal, t.Result, t.Project.Now = oneLine(t.Goal), oneLine(t.Result), oneLine(t.Project.Now)
+		}
+		return m
+	}
+}
+
+func (a *App) probe(sure bool) tea.Cmd {
+	if !a.probing.start(sure) {
+		return nil
+	}
+	e, url := a.engine, a.settings.URL
+	return func() tea.Msg {
+		ctx, stop := context.WithTimeout(context.Background(), probeLimit)
+		defer stop()
+		return probeMsg{url, cleanServer(e.Probe(ctx, url))}
+	}
+}
+
+func cleanServer(s engine.Server) engine.Server {
+	s.Error = oneLine(s.Error)
+	models := make([]string, len(s.Models))
+	for i, m := range s.Models {
+		models[i] = oneLine(m)
+	}
+	s.Models = models
+	return s
+}
+
+func (a *App) checkVersion() tea.Cmd {
+	if !a.version.start(false) {
+		return nil
+	}
+	e := a.engine
+	return func() tea.Msg {
+		_, err := e.Version()
+		return versionMsg{err}
+	}
+}
+
+// act runs something the person asked for, one at a time.
+func (a *App) act(doing string, do func() (string, error)) tea.Cmd {
+	if a.doing != "" {
+		return nil
+	}
+	a.doing, a.notice = doing, note{}
+	return func() tea.Msg {
+		say, err := do()
+		return doneMsg{say, err}
+	}
+}
+
+func (a *App) say(k tone, text string) { a.notice, a.noticeAt = note{k, text}, a.now() }
+
+func (a *App) goTo(s screen) tea.Cmd {
+	a.current = s
+	return s.open()
+}
+
+// known tells whether the state of the server is known for the address in use.
+func (a *App) known() bool { return a.probed && a.serverURL == a.settings.URL }
+
+func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	cmd := a.handle(msg)
+	if a.busy() && !a.turns {
+		a.turns = true
+		cmd = tea.Batch(cmd, a.spin.Tick)
+	}
+	a.layout()
+	if p, ok := a.current.(interface{ after() tea.Cmd }); ok { // the size is known only now
+		cmd = tea.Batch(cmd, p.after())
+	}
+	return a, cmd
+}
+
+func (a *App) busy() bool { return a.doing != "" || a.current.working() }
+
+func (a *App) handle(msg tea.Msg) tea.Cmd {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		a.w, a.h = msg.Width, msg.Height
+		return nil
+	case tea.BackgroundColorMsg:
+		if dark := msg.IsDark(); dark != a.theme.dark {
+			*a.theme = *newTheme(dark)
+			a.help.Styles = a.theme.help
+		}
+		return nil
+	case tea.ModeReportMsg:
+		if msg.Mode == ansi.ModeUnicodeCore {
+			graphemes.Store(msg.Value == ansi.ModeReset || msg.Value == ansi.ModeSet || msg.Value == ansi.ModePermanentlySet)
+		}
+		return nil
+	case spinner.TickMsg:
+		if msg.ID != a.spin.ID() {
+			break
+		}
+		if !a.busy() {
+			a.turns = false
+			return nil
+		}
+		var cmd tea.Cmd
+		a.spin, cmd = a.spin.Update(msg)
+		return cmd
+	case pageMsg:
+		return msg.page.update(msg.msg)
+	case tickMsg:
+		return tea.Batch(a.next(), a.poll())
+	case restMsg:
+		return a.read(false)
+	case snapshotMsg:
+		return a.snapshot(msg)
+	case probeMsg:
+		if !a.probing.done(a.now()) || msg.url != a.settings.URL {
+			return a.probe(true)
+		}
+		a.server, a.serverURL, a.probed = msg.server, msg.url, true
+		a.probeAt = a.now().Add(probeUp)
+		if !a.server.Up {
+			a.probeAt = a.now().Add(probeDown)
+		}
+		return nil
+	case versionMsg:
+		a.version.done(a.now())
+		a.versionAt, a.missing = a.now(), ""
+		if msg.err != nil {
+			a.missing = sentence(msg.err)
+		}
+		return nil
+	case doneMsg:
+		a.doing = ""
+		if msg.err != nil {
+			a.say(bad, sentence(msg.err))
+		} else {
+			a.say(good, msg.say)
+		}
+		return a.read(true)
+	case tea.KeyPressMsg:
+		return a.key(msg)
+	case tea.PasteMsg:
+		if a.ask != nil {
+			return nil
+		}
+		msg.Content = clean(msg.Content)
+		return a.current.update(msg)
+	}
+	return a.current.update(msg)
+}
+
+func (a *App) poll() tea.Cmd {
+	now := a.now()
+	if a.notice.tone == good && now.Sub(a.noticeAt) > noticeTime {
+		a.notice = note{}
+	}
+	cmds := []tea.Cmd{a.read(false), a.current.tick()}
+	if a.loaded && !now.Before(a.probeAt) {
+		cmds = append(cmds, a.probe(false))
+	}
+	if a.missing != "" && now.Sub(a.versionAt) > 30*time.Second {
+		cmds = append(cmds, a.checkVersion())
+	}
+	return tea.Batch(cmds...)
+}
+
+func (a *App) snapshot(m snapshotMsg) tea.Cmd {
+	before := a.reading.ok
+	if !a.reading.done(a.now()) {
+		return a.read(false)
+	}
+	moved := !a.loaded || m.settings.URL != a.settings.URL
+	a.running, a.settings, a.readErr = m.running, m.settings, ""
+	if m.err != nil {
+		a.readErr = sentence(m.err)
+		a.reading.ok = before // what is shown gets older
+	}
+	if m.err == nil || len(m.tasks) > 0 {
+		a.tasks = m.tasks
+	}
+	a.loaded = true
+	a.home.fill()
+	cmds := []tea.Cmd{a.current.update(m)}
+	if moved {
+		cmds = append(cmds, a.probe(true))
+	}
+	if slices.ContainsFunc(a.tasks, func(t engine.Task) bool { return t.Unread }) {
+		cmds = append(cmds, tea.Tick(100*time.Millisecond, func(time.Time) tea.Msg { return restMsg{} }))
+	}
+	return tea.Batch(cmds...)
+}
+
+func (a *App) key(msg tea.KeyPressMsg) tea.Cmd {
+	if a.notice.text != "" && a.now().Sub(a.noticeAt) > time.Second {
+		a.notice = note{}
+	}
+	if msg.String() == "ctrl+c" {
+		if a.unsaved() && !a.leaving {
+			a.leaving = true
+			return nil
+		}
+		return tea.Quit
+	}
+	a.leaving = false
+	if msg.String() == "ctrl+z" {
+		return tea.Suspend
+	}
+	if a.ask != nil {
+		q := a.ask
+		switch msg.String() {
+		case "y", "Y":
+			a.ask = nil
+			return q.do()
+		case "n", "N", "esc", "q", "enter":
+			a.ask = nil
+		}
+		return nil
+	}
+	if !a.current.typing() {
+		switch msg.String() {
+		case "q":
+			if a.unsaved() {
+				a.ask = &question{"Your new task is not in line yet. Quit and lose what you wrote?", "quit", func() tea.Cmd { return tea.Quit }}
+				return nil
+			}
+			return tea.Quit
+		case "?":
+			if _, open := a.current.(*helpPage); !open {
+				return a.goTo(newHelp(a, a.current))
+			}
+		}
+	}
+	return a.current.update(msg)
+}
+
+func (a *App) unsaved() bool { return a.create != nil && a.create.dirty() }
+
+func (a *App) find(id int) *engine.Task {
+	for i := range a.tasks {
+		if a.tasks[i].ID == id {
+			return &a.tasks[i]
+		}
+	}
+	return nil
+}
+
+func (a *App) count(want ...engine.Status) (n int) {
+	for i := range a.tasks {
+		for _, s := range want {
+			if a.tasks[i].Status == s {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// message is the line above the keys: a question, a warning, an answer, or the next step.
+func (a *App) message() note {
+	switch {
+	case a.leaving:
+		return note{warn, "Your new task is not in line yet. Press ctrl+c again to quit and lose what you wrote; any other key goes on."}
+	case a.ask != nil:
+		return note{warn, a.ask.text}
+	case a.doing != "":
+		return note{plain, a.spinner() + " " + a.doing + " …"}
+	case a.notice.text != "":
+		return a.notice
+	}
+	return a.current.note()
+}
+
+func (a *App) spinner() string { return ansi.Strip(a.spin.View()) }
+
+func (a *App) shownKeys() []key.Binding {
+	if a.leaving {
+		return []key.Binding{bind("ctrl+c", "quit", "ctrl+c")}
+	}
+	if a.ask != nil {
+		return []key.Binding{bind("y", "yes, "+a.ask.yes, "y"), bind("n", "no", "n", "esc")}
+	}
+	return a.current.keys()
+}
+
+func bind(show, does string, keys ...string) key.Binding {
+	return key.NewBinding(key.WithKeys(keys...), key.WithHelp(show, does))
+}
+
+func (a *App) small() bool { return a.w < minWidth || a.h < minHeight }
+
+// roomy tells whether there is space for empty lines between the parts.
+func (a *App) roomy() bool { return a.h >= 16 }
+
+// noteLines wraps the message; too many lines would push the page away.
+func (a *App) noteLines() []string {
+	n := a.message()
+	if n.text == "" {
+		return nil
+	}
+	lines := wrap(clean(n.text), a.w-2)
+	most := 3
+	if a.h >= 20 {
+		most = 5
+	}
+	if len(lines) > most {
+		lines = lines[:most]
+		lines[most-1] = cut(lines[most-1], a.w-4) + " …"
+	}
+	for i, l := range lines {
+		lines[i] = " " + a.theme.tone(n.tone).Render(l)
+	}
+	return lines
+}
+
+// layout gives the page what is left between the head and the foot.
+func (a *App) layout() {
+	if a.w <= 0 || a.small() {
+		return
+	}
+	rest := a.h - 3 - len(a.noteLines())
+	if a.roomy() {
+		rest -= 3
+	}
+	a.current.resize(a.w, max(rest, 1))
+}
+
+func (a *App) View() tea.View {
+	v := tea.NewView(a.compose())
+	v.AltScreen = true
+	v.WindowTitle = "untildone"
+	return v
+}
+
+func (a *App) compose() string {
+	if a.w <= 0 || a.h <= 0 {
+		return ""
+	}
+	if a.small() {
+		return strings.Join(limit(wrap("Please make this window larger.", a.w), a.w, a.h), "\n")
+	}
+	head := []string{
+		spread(" "+a.theme.accent.Render(a.current.title()), a.theme.dim.Render("untildone "), a.w),
+		" " + a.status(a.w-2),
+	}
+	foot := a.noteLines()
+	if a.roomy() {
+		head = append(head, "")
+		foot = append(append([]string{""}, foot...), "")
+	}
+	a.help.SetWidth(a.w - 2)
+	foot = append(foot, " "+a.help.ShortHelpView(a.shownKeys()))
+	body := limit(strings.Split(a.current.view(), "\n"), a.w, a.h-len(head)-len(foot))
+	return strings.Join(append(append(head, body...), foot...), "\n")
+}
+
+// limit makes exactly h lines, none wider than w.
+func limit(lines []string, w, h int) []string {
+	out := make([]string, max(h, 0))
+	for i := range min(len(lines), len(out)) {
+		out[i] = lines[i]
+		if width(out[i]) > w { // libraries fill up with spaces and may count joined characters differently
+			out[i] = cut(strings.TrimRight(out[i], " "), w)
+		}
+	}
+	return out
+}
+
+// status is the line about the queue, the server and the model.
+func (a *App) status(w int) string {
+	t := a.theme
+	if !a.loaded {
+		return t.dim.Render(cut("Reading the queue …", w))
+	}
+	var parts []string
+	if age := a.now().Sub(a.reading.ok); age > stale {
+		parts = append(parts, t.warn.Render("! Read "+span(age)+" ago"))
+	}
+	if a.running {
+		parts = append(parts, t.good.Render("▶ Queue running"))
+	} else {
+		parts = append(parts, t.dim.Render("· Queue stopped"))
+	}
+	switch {
+	case !a.known():
+		parts = append(parts, t.dim.Render("· Looking for server"))
+	case a.server.Up:
+		parts = append(parts, t.good.Render("✓ Server up"))
+	default:
+		parts = append(parts, t.warn.Render("! No server"))
+	}
+	if m := a.model(); m != "" {
+		if a.lacksModel() {
+			parts = append(parts, t.warn.Render("! No model "+m))
+		} else {
+			parts = append(parts, t.dim.Render("Model "+m))
+		}
+	}
+	out := cut(parts[0], w)
+	for _, p := range parts[1:] {
+		if width(out)+3+width(p) > w {
+			break
+		}
+		out += "   " + p
+	}
+	return out
+}
+
+// model is the one that will do the work: the chosen one, or else the server's first.
+func (a *App) model() string {
+	if a.settings.Model != "" {
+		return oneLine(a.settings.Model)
+	}
+	if a.known() && a.server.Up && len(a.server.Models) > 0 {
+		return a.server.Models[0]
+	}
+	return ""
+}
+
+func (a *App) lacksModel() bool {
+	if a.settings.Model == "" || !a.known() || !a.server.Up || len(a.server.Models) == 0 {
+		return false
+	}
+	for _, m := range a.server.Models {
+		if m == a.settings.Model || m == a.settings.Model+":latest" {
+			return false
+		}
+	}
+	return true
+}
+
+func noServer(url string) string {
+	who := "No model server answers"
+	if strings.Contains(url, ":11434") {
+		who = "Ollama does not answer"
+	}
+	return who + " at " + oneLine(url) + ". Start it, or change the address in Settings (press o)."
+}
+
+// toggle starts or stops the queue.
+func (a *App) toggle() tea.Cmd {
+	e, s := a.engine, a.settings
+	if a.running {
+		return a.act("Stopping the queue; the task saves its work first", func() (string, error) {
+			return "The queue is stopped. Nothing is lost: started again, it goes on where it was.", e.StopQueue()
+		})
+	}
+	if a.missing != "" {
+		a.say(bad, a.missing)
+		return nil
+	}
+	if a.count(engine.Waiting, engine.Running) == 0 {
+		a.say(warn, "Nothing waits in line. Press n to hand in a task.")
+		return nil
+	}
+	return a.act("Starting the queue", func() (string, error) {
+		if s.ServerCmd == "" {
+			ctx, stop := context.WithTimeout(context.Background(), probeLimit)
+			defer stop()
+			if !e.Probe(ctx, s.URL).Up {
+				return "", errors.New(noServer(s.URL))
+			}
+		}
+		return "The queue is running. You may close this screen: the work goes on.", e.StartQueue()
+	})
+}
+
+// sentence makes an error a line for people.
+func sentence(err error) string {
+	s := strings.TrimSpace(clean(err.Error()))
+	if s == "" {
+		return "Something went wrong, and there is no message about it."
+	}
+	if r, n := utf8.DecodeRuneInString(s); !strings.HasPrefix(s, "untildone") && !strings.HasPrefix(s, "http") {
+		s = string(unicode.ToUpper(r)) + s[n:]
+	}
+	last, _ := utf8.DecodeLastRuneInString(s)
+	if words := strings.Fields(s); !strings.ContainsRune(".!?…)", last) && !strings.Contains(words[len(words)-1], "/") { // a path or address is copied
+		s += "."
+	}
+	return s
+}
+
+// Farewell is what stays on the terminal after the screen is closed.
+func (a *App) Farewell() string {
+	waiting := a.count(engine.Waiting)
+	switch {
+	case a.running:
+		return "The queue goes on working. Look again at any time with: untildone-tui"
+	case waiting > 0:
+		return "The queue is stopped; " + plural(waiting, "task") + " in line. Open untildone-tui and press s to go on."
+	}
+	return ""
+}

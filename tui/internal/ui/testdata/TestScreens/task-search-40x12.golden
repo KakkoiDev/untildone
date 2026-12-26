@@ -1,0 +1,12 @@
+ Task 3                       untildone
+ ▶ Queue running   ✓ Server up
+ ▶ A command that counts words in text…
+   working: the model is writing
+ Steps Activity [Conversation] Result
+ To the model
+   The check failed:
+   AssertionError: expected 'total 18',
+   got ''
+ The model answers
+ “check”: 1 of 1.
+ n next  N previous  esc end the search

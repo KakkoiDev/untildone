@@ -1,0 +1,40 @@
+ Tasks                                                                                                        untildone
+ ▶ Queue running   ✓ Server up   Model qwen2.5-coder:1.5b
+
+  ▶ A command that counts words in text files                                          1/4 steps       38 min
+    working: the model is writing   ~/projects/wordcount
+
+▌ · Sort the diary entries by date
+▌   waiting   ~/projects/diary
+
+  ! Port the script to Go
+    could not run (exit 3)   ~/projects/broken
+
+  ! Turn my recipe notes into a small website                                          4/4 steps       47 min
+    finished: 1 check does not pass, 1 step given up   ~/projects/recipes
+
+  ✓ Say hello in three languages                                                       2/2 steps        7 min
+    done, every check passed   ~/projects/hello
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Remove “Sort the diary entries by date” from the list? Its folder and all files stay.
+
+ y yes, remove  n no

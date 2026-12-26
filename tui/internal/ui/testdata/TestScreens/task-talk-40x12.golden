@@ -1,0 +1,12 @@
+ Task 3                       untildone
+ ▶ Queue running   ✓ Server up
+ ▶ A command that counts words in text…
+   working: the model is writing
+ Steps Activity [Conversation] Result
+ The model answers
+   {"thought":"I must add I must add I
+   must add I must add
+ ! The answer was cut off: it repeated
+   itself
+ New lines appear by themselves.
+ tab next tab  esc back  ↑↓ scroll …

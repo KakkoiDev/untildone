@@ -1,0 +1,24 @@
+ New task  3 of 3: checks                                             untildone
+ ▶ Queue running   ✓ Server up   Model qwen2.5-coder:1.5b
+
+ ✓ Write main.py
+   check: python3 main.py
+ ! Write README.md that explains how to run it
+   check: true
+   it passes already, before anything is done
+ · Add tests
+   no check: the model will propose one
+
+ ┃ › Put it in line
+ ┃   Put it first in line
+ ┃   Change the steps
+
+
+
+
+
+
+ 1 check with a problem. Better change the steps first: a bad check lets bad
+ work through.
+
+ enter choose  ↑↓ move  esc back

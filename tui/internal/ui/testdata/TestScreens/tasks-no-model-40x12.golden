@@ -1,0 +1,12 @@
+ Tasks  1 of 5                untildone
+ ▶ Queue running   ✓ Server up
+▌ ▶ A command that counts words in… 1/4
+▌   working: the model is writing
+  · Sort the diary entries by date
+    waiting   ~/projects/diary
+  ! Port the script to Go
+    could not run (exit 3)
+ The server does not have the model
+ mistral:7b. Press o to choose one that
+ it has, or get it with: ollama pull …
+ enter open  n new  s stop  ? help …
