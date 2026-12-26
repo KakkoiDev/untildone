@@ -122,6 +122,7 @@ type records struct {
 
 type state struct {
 	Status string
+	Why    string
 	Turns  int
 	Steps  []struct {
 		Status string
