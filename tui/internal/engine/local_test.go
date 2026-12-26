@@ -187,6 +187,13 @@ func TestSentences(t *testing.T) {
 		{`{"event":"broke","step":2,"broken":[1,3]}`, "This change broke finished work (step 1, 3). The model has to repair it.", false, true},
 		{`{"event":"finished_work_restored","step":3,"files":["a","b","c","d","e","f"]}`, "Step 3 had damaged finished work, so that was put back (a, b, c, d and 2 more).", true, false},
 		{`{"event":"protected_restored","files":["test_a.py"]}`, "The model changed what belongs to a check (test_a.py). It was put back.", true, false},
+		{`{"event":"server_fails","n":9,"wait_s":30,"error":"HTTP 500: {\"error\": \"Compute error\"}"}`, "The model server answers, but fails every request (Compute error, HTTP 500); the next try is in 30 seconds.", false, true},
+		{`{"event":"server_works"}`, "The model server works again.", false, false},
+		{`{"event":"put_back","step":2,"files":["a.md"],"kept_in":"/x"}`, "Step 2 had to move files, but the model replaced or deleted them (a.md). They were put back.", false, false},
+		{`{"event":"content_may_change","step":2,"files":["a.md"]}`, "Step 2 may change what is in the files that it moves (a.md): its check asks for that.", false, false},
+		{`{"event":"copies_restored","files":2}`, "A command had changed the copies that untildone keeps for itself. They were put back.", false, false},
+		{`{"event":"copies_not_restored","error":"no space left on device"}`, "The copies that untildone keeps for itself were damaged and could not be put back (no space left on device).", false, true},
+		{`{"event":"no_second_copy","error":"no space left on device"}`, "There is no second copy of the protected files (no space left on device). The work goes on.", false, true},
 		{`{"event":"back_to_best","step":3,"files":[]}`, "Step 3 goes back to its best version so far.", false, false},
 		{`{"event":"start_clean","step":3,"files":["a"],"kept_in":"/x"}`, "Step 3 begins again with the files as they were. The later ones are kept in .untildone/set-aside.", false, false},
 		{`{"event":"step_done","step":4,"how":"check"}`, "Step 4 is done: its check passes.", false, false},
@@ -215,16 +222,16 @@ func TestSentences(t *testing.T) {
 	}
 }
 
-// The engine of this clone may have learned to write something new.
+// The program may have learned to write something new into the journal.
 func TestEveryKindOfTheEngineHasASentence(t *testing.T) {
-	files, _ := filepath.Glob("../../../untildone/*.py")
-	if len(files) == 0 {
-		t.Skip("no source of the engine here")
-	}
+	files, _ := filepath.Glob("../../../internal/*/*.go")
 	kinds := 0
 	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
 		data, _ := os.ReadFile(file)
-		for _, m := range regexp.MustCompile(`store\.log\("(\w+)"`).FindAllSubmatch(data, -1) {
+		for _, m := range regexp.MustCompile(`\.[lL]og\("(\w+)"`).FindAllSubmatch(data, -1) {
 			kinds++
 			known, _ := sentence(row{"event": string(m[1])})
 			if other, _ := unknown(row{"event": string(m[1])}); known == other {

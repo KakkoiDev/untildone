@@ -244,6 +244,10 @@ func sentence(r row) (string, bool) {
 		return fmt.Sprintf("The model did not begin to answer; asking again, and waiting up to %d seconds.", r.count("next_wait_s")), true
 	case "request_given_up":
 		return "The server fails on this request every time, so another one is tried.", true
+	case "server_fails":
+		return fmt.Sprintf("The model server answers, but fails every request%s; the next try is in %d seconds.", because(serverSays(r.str("error"))), r.count("wait_s")), true
+	case "server_works":
+		return "The model server works again.", false
 	case "no_room":
 		return fmt.Sprintf("The machine cannot start another program now%s; trying again in %d seconds.", because(clip(r.str("error"), 120)), r.count("wait_s")), true
 	case "gave_up":
@@ -320,6 +324,16 @@ func sentence(r row) (string, bool) {
 		return fmt.Sprintf("Step %d had damaged finished work, so that was put back%s.", r.count("step"), because(files)), false
 	case "protected_restored":
 		return "The model changed what belongs to a check" + because(files) + ". It was put back.", false
+	case "put_back":
+		return step + " had to move files, but the model replaced or deleted them" + because(files) + ". They were put back.", false
+	case "content_may_change":
+		return step + " may change what is in the files that it moves" + because(files) + ": its check asks for that.", false
+	case "copies_restored":
+		return "A command had changed the copies that untildone keeps for itself. They were put back.", false
+	case "copies_not_restored":
+		return "The copies that untildone keeps for itself were damaged and could not be put back" + because(clip(r.str("error"), 120)) + ".", true
+	case "no_second_copy":
+		return "There is no second copy of the protected files" + because(clip(r.str("error"), 120)) + ". The work goes on.", true
 	case "back_to_best":
 		return step + " goes back to its best version so far.", false
 	case "start_clean":
