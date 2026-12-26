@@ -1067,8 +1067,7 @@ null,
 [
 "cat a.txt | grep a; cat a.txt | grep b",
 [
-"cat a.txt",
-"cat a.txt | grep a; cat a.txt"
+"cat a.txt"
 ]
 ],
 [

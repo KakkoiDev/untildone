@@ -464,7 +464,7 @@ index 1a63df0..143ca3a 100644
 +        reply.text = reply.text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")       # an emoji can arrive in two halves
          return reply
 diff --git a/untildone/worker.py b/untildone/worker.py
-index 141e7d1..ba9af0f 100644
+index 141e7d1..ce558c5 100644
 --- a/untildone/worker.py
 +++ b/untildone/worker.py
 @@ -157,7 +157,12 @@ def plainly(trace, root):
@@ -481,7 +481,19 @@ index 141e7d1..ba9af0f 100644
              return f"\nIn words: the file {names[1]} must contain the text \"{names[0]}\". Now it does not.", {"file": names[1], "text": names[0]}
      found = re.fullmatch(r"\+ (?:test|\[) ('!' |! )?-([efsd]) (\S+)(?: \])?", last)
      if not found:
-@@ -316,9 +321,10 @@ class Worker:
+@@ -178,8 +183,9 @@ def searched(check):
+         starts = [m.end() for m in re.finditer(r"&&|\|\||;", before)]
+         for command in (before[start:].strip(" !") for start in [*reversed(starts), 0]):
+             try:
+-                if command and shlex.split(command) and command not in out:
+-                    out.append(command)
++                if command and shlex.split(command):
++                    if command not in out:
++                        out.append(command)
+                     break
+             except ValueError:
+                 pass                           # cut inside a quoted string: take a longer piece
+@@ -316,9 +322,10 @@ class Worker:
          if whole:
              self.store.log("reply_reused", chars=len(whole["whole"]))
              return Reply(text=whole["whole"], finish=whole["finish"])
@@ -494,7 +506,7 @@ index 141e7d1..ba9af0f 100644
              if len(half) > 5 * room:                  # as long as a reply may be, in pieces
                  self.kept.complete(key, Reply(cut="length"))
                  return Reply(text=half, cut="length")
-@@ -327,18 +333,22 @@ class Worker:
+@@ -327,18 +334,22 @@ class Worker:
              if half:
                  self.store.log("reply_continued", chars=len(half))
              try:
@@ -521,7 +533,7 @@ index 141e7d1..ba9af0f 100644
                      return self.no_reply()
                  continue
              self.store.transcript(messages, model=self.client.model, thinking=reply.thinking, reply=reply.text, cut=reply.cut, temperature=round(temperature, 2), seed=seed)
-@@ -349,16 +359,27 @@ class Worker:
+@@ -349,16 +360,27 @@ class Worker:
                  if self.failures >= 3:
                      self.client.beat(60, "sick")
                      time.sleep(1)
@@ -550,7 +562,7 @@ index 141e7d1..ba9af0f 100644
      def no_reply(self):
          """The server is up, but fails on this request every time. Then it counts as an empty reply, so that the next request is another one."""
          self.store.log("request_given_up", n=self.failures)
-@@ -532,9 +553,8 @@ class Worker:
+@@ -532,9 +554,8 @@ class Worker:
                  paths = focus or (self.writable(step) if off_limits else None)
                  reply = self.ask(talk.messages(), actions.schema(allowed, thought, long_files, paths, gone), min(1.2, heat + 0.25 * bad + 0.1 * min(idle, 4)),
                                   self.seed(step["id"], step["attempts"], turn, bad))
@@ -562,7 +574,7 @@ index 141e7d1..ba9af0f 100644
                  bad += 1
                  if bad >= 6:
                      return "the prompt did not fit"
-@@ -700,12 +720,17 @@ class Worker:
+@@ -700,12 +721,17 @@ class Worker:
  
      def written(self, step, path, start, temperature, seed):
          """The content of one file, from a prompt that holds nothing but the job."""
@@ -586,7 +598,7 @@ index 141e7d1..ba9af0f 100644
  
      @staticmethod
      def lacks(step, path):
-@@ -741,14 +766,13 @@ class Worker:
+@@ -741,14 +767,13 @@ class Worker:
  
      def content(self, talk, said, start, temperature, seed):
          """The second half of a write: the file as plain text, no JSON around it."""

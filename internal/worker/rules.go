@@ -164,8 +164,10 @@ func searched(check string) []string {
 		for _, start := range slices.Backward(starts) {
 			command := strings.Trim(before[start:], " !")
 			words, err := py.ShlexSplit(command) // an error: cut inside a quoted string, so take a longer piece
-			if err == nil && len(words) > 0 && !slices.Contains(out, command) {
-				out = append(out, command)
+			if err == nil && len(words) > 0 {
+				if !slices.Contains(out, command) {
+					out = append(out, command)
+				}
 				break
 			}
 		}
