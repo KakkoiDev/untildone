@@ -176,6 +176,26 @@ class Line(Case):
         self.assertEqual(code, 0, out)
         self.assertIn("2/2 tasks finished", out)
 
+    def test_the_queue_can_be_stopped_from_elsewhere(self):
+        self.assertEqual(self.queue("stop")[0], 0)            # nothing runs
+        self.tasks("one")
+
+        def script(n, body):
+            time.sleep(1.5)
+            return WRITE
+        model = BadModel(script)
+        try:
+            proc = self.queue("run", "--url", model.url, "--quiet", wait=False)
+            time.sleep(1.5)
+            self.assertEqual(self.queue("stop")[0], 0)
+            self.assertEqual(proc.wait(5), 130)
+            self.assertIn("waiting", self.queue()[1])
+            code, out = self.queue("run", "--url", model.url, "--quiet")
+        finally:
+            model.close()
+            proc.stdout.close()
+        self.assertEqual(code, 0, out)
+
     def test_an_urgent_task_goes_first(self):
         line = Queue(self.root / "q.json")
         line.add("a", "/a")

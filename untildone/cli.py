@@ -26,15 +26,17 @@ HELP = """Keep a small local model working on a task until executable checks pas
   untildone queue add TASK.md --dir project     put a task in line; as many as you like, also while it runs
   untildone queue run                           work through them one by one, on one model
   untildone queue                               the line
+  untildone queue stop                          stop working; `queue run` goes on later
   untildone log                                 what happened, turn by turn; --full adds every word of the model
   untildone status                              where it is
 
 Exit codes: 0 every check passed; 2 out of time, not finished; 3 the harness could not run;
-4 finished, but some step had no check, so only the model says so; 130 interrupted (run again to continue)."""
+4 finished, but some step had no check, so only the model says so; 5 finished, but some check does not pass; 130 interrupted (run again to continue)."""
 
 
 def parser():
     top = argparse.ArgumentParser(prog="untildone", description=HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
+    top.add_argument("--version", action="version", version=f"untildone {__version__}")
     sub = top.add_subparsers(dest="cmd", required=True)
     run = sub.add_parser("run", help="start or continue")
     run.add_argument("task", nargs="?", help="a markdown file, or the goal itself")
@@ -80,6 +82,7 @@ def parser():
     go = todo.add_parser("run", help="work through the line; options it does not know go to every `untildone run`")
     go.add_argument("--slice", type=float, default=1, help="hours before a task without an answer lets the others go first (default 1)")
     go.add_argument("--watch", action="store_true", help="when the line is empty, wait for new tasks")
+    todo.add_parser("stop", help="stop the runner; its task goes back in line and continues later")
     remove = todo.add_parser("remove")
     remove.add_argument("id", type=int)
     log = sub.add_parser("log", help="what happened, turn by turn")
@@ -191,6 +194,10 @@ def line_up(args, options):
         return 0
     if args.action == "remove":
         return 0 if line.remove(args.id) else 1
+    if args.action == "stop":
+        stopped = line.stop()
+        print("the queue is not running" if stopped else "the runner does not stop")
+        return 0 if stopped else 1
     if args.action == "run":
         stay_awake()
         return line.run(options, args.slice, args.watch, lambda text: print(text, flush=True))

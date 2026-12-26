@@ -76,13 +76,46 @@ class Queue:
         return "\n".join(out)
 
     def run(self, options, hours=1.0, watch=False, say=print):
-        lock = open(self.path.with_suffix(".running"), "w")
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
+        lock = self.lock()
+        if not lock:
             say("this queue is already running")
             return 3
         signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
+        lock.truncate(0)
+        lock.write(str(os.getpid()))                       # for stop()
+        lock.flush()
+        try:
+            return self.work(options, hours, watch, say)
+        except KeyboardInterrupt:
+            self.change(lambda rows: [r.update(status="waiting") for r in rows if r["status"] == "running"])
+            say("stopped; `untildone queue run` continues")
+            return 130
+
+    def lock(self):
+        """The open file that makes this process the only runner, or None when there is one already."""
+        lock = open(self.path.with_suffix(".running"), "a+")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return lock
+        except OSError:
+            lock.close()
+
+    def stop(self, seconds=60):
+        """Ends the runner; its task goes back in line and loses nothing. True when none runs any more."""
+        told, end = 0, time.monotonic() + seconds
+        while not (lock := self.lock()):
+            text = self.path.with_suffix(".running").read_text().strip()
+            if text.isdigit() and int(text) != told:       # the lock is held, so this process is alive and it is the runner
+                told = int(text)
+                os.kill(told, signal.SIGTERM)
+            if time.monotonic() > end:
+                return False
+            time.sleep(0.1)
+        lock.close()
+        return True
+
+    def work(self, options, hours, watch, say):
         while True:
             row = self.next()
             if not row:
@@ -97,13 +130,11 @@ class Queue:
             try:
                 code = process.wait()
             except KeyboardInterrupt:
-                process.send_signal(signal.SIGINT)         # it saves its state and stops the worker
+                process.terminate()                        # it saves its state and stops the worker
                 process.wait()
-                code = 130
+                raise
             if code == 130:
-                self.update(row["id"], status="waiting")
-                say("stopped; `untildone queue run` continues")
-                return 130
+                raise KeyboardInterrupt
             if code in RESULT:
                 self.update(row["id"], status="finished", result=RESULT[code])
             elif code == 2:                                # its time is up without an answer: the others first
