@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -109,6 +110,9 @@ func (w *Worker) measure(step *task.Step) bool {
 		}
 	}
 	step.LastCheck = fmt.Sprintf("exit %d\n%s", code, clip(output, 1800))
+	if code != 0 && output != "" && !strings.HasPrefix(output, "the check printed nothing") {
+		step.LastCheck += failedCommand(trace)
+	}
 	if code != 0 {
 		words := inWords(step.Check, output)
 		if strings.Contains(words, "NOTHING was printed") {
@@ -150,6 +154,31 @@ var (
 	ranProgram = regexp.MustCompile(`\bpython3?\s+([\w./-]+\.py)\b`)
 	printer    = regexp.MustCompile(`\bprint\s*\(|stdout|\bpprint\b|\blogging\b|\becho\b`)
 )
+
+// failedCommand: the commands of a check with several that ran, the last of which failed. An 8B model's program said that a file
+// does not exist; that the check had given it a folder, which was the point of the step, only the commands show.
+func failedCommand(trace string) string {
+	ran := keepIf(py.Splitlines(trace), func(line string) bool { return strings.HasPrefix(line, "+") })
+	if len(ran) < 2 {
+		return ""
+	}
+	out := "\nThe commands of the check that ran, with their values; the last one is the one that failed:\n" + clip(strings.Join(lastOf(ran, 5), "\n"), 700)
+	for _, word := range firstOf(keepIf(strings.Fields(ran[len(ran)-1]), func(word string) bool { return strings.HasPrefix(word, "/") }), 3) {
+		// what the check made for the command is nowhere in the project: say what it is
+		if info, err := os.Stat(word); err == nil && info.IsDir() {
+			names := []string{}
+			if entries, err := os.ReadDir(word); err == nil {
+				for _, entry := range firstOf(entries, 8) {
+					names = append(names, entry.Name())
+				}
+			}
+			out += fmt.Sprintf("\n%s is a FOLDER. In it: %s", word, cmp.Or(strings.Join(names, ", "), "nothing"))
+		} else if err == nil && !strings.HasPrefix(word, "/usr/") && !strings.HasPrefix(word, "/bin/") {
+			out += fmt.Sprintf("\n%s is a file of %d bytes", word, info.Size())
+		}
+	}
+	return out
+}
 
 func inWords(check, output string) string {
 	if !strings.Contains(check, "| diff ") || strings.Contains(output, "Traceback (most recent call last)") {
@@ -200,14 +229,28 @@ func (w *Worker) appeared(before []string) string {
 func overheard(path string) string {
 	text, _ := py.ReadText(path)
 	var rows []string
-	for _, line := range lastOf(py.Splitlines(text), 2) {
+	left := ""
+	for _, line := range py.Splitlines(text) {
 		value, err := py.Loads(line)
-		if one, is := value.(*py.Object); err == nil && is {
-			rows = slices.DeleteFunc(rows, func(row string) bool { return strings.Contains(row, "said: "+one.String("said")) }) // the same again
-			rows = append(rows, fmt.Sprintf("\nA command that the program started failed: %s\nIt ended with exit code %v and said: %s", one.String("command"), one.Get("exit"), one.String("said")))
+		one, is := value.(*py.Object)
+		if err != nil || !is {
+			continue
 		}
+		if file := one.String("left"); file != "" { // only the last one: the commands of the check before it passed
+			left = fmt.Sprintf("\nThe program ended itself: %s line %v, in %s, called sys.exit(%s).", file, one.Get("line"), one.String("in"), one.String("code"))
+			if values, is := one.Get("values").(*py.Object); is && len(values.Keys()) > 0 {
+				var held []string
+				for _, name := range values.Keys() {
+					held = append(held, fmt.Sprintf("%s = %s", name, values.String(name)))
+				}
+				left += " There, " + strings.Join(held, ", ")
+			}
+			continue
+		}
+		rows = slices.DeleteFunc(rows, func(row string) bool { return strings.Contains(row, "said: "+one.String("said")) }) // the same again
+		rows = append(rows, fmt.Sprintf("\nA command that the program started failed: %s\nIt ended with exit code %v and said: %s", one.String("command"), one.Get("exit"), one.String("said")))
 	}
-	return strings.Join(rows, "")
+	return strings.Join(lastOf(rows, 2), "") + left
 }
 
 // howFar says how far a failing check got: parts of the command, tests passed, line of the test script. More is closer.

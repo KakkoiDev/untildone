@@ -124,6 +124,28 @@ func sameLines(a, b []string) bool {
 	return slices.EqualFunc(a, b, func(x, y string) bool { return py.Strip(x) == py.Strip(y) })
 }
 
+// leftAt is the line with the condition under which the program ended itself, as the probe noted it; 0 when it did not.
+func leftAt(output, name string, lines []string) int {
+	found := regexp.MustCompile(`The program ended itself: (?:\S*/)?` + regexp.QuoteMeta(filepath.Base(name)) + ` line (\d+),`).FindStringSubmatch(output)
+	if found == nil {
+		return 0
+	}
+	at, _ := strconv.Atoi(found[1])
+	if at < 1 || at > len(lines) {
+		return 0
+	}
+	depth := func(line string) int { return len(line) - len(py.Lstrip(line)) }
+	for n := at - 1; n >= 1; n-- {
+		if line := lines[n-1]; py.Strip(line) != "" && depth(line) < depth(lines[at-1]) {
+			if word := py.Strip(line); strings.HasPrefix(word, "if ") || strings.HasPrefix(word, "elif ") {
+				return n
+			}
+			break
+		}
+	}
+	return at
+}
+
 // failedAt is the last line of the file that the output of the check names, as a traceback does; 0 when it names none.
 func failedAt(output, name string) int {
 	at := 0
@@ -260,7 +282,11 @@ func (w *Worker) oneLine(step *task.Step, name string, inTurn bool, heat float64
 	about += fmt.Sprintf("To do: %s\n\nNow this fails: %s\n%s\n\n%s with line numbers:\n%s\n\n", clipHead(step.Text, 600), clip(step.Check, 300),
 		clipMostHead(step.LastCheck, 900), name, numbered(lines))
 	at, spent := 0, 0.0
-	if named := failedAt(step.LastCheck, name); named > 0 && named <= len(lines) && py.Strip(lines[named-1]) != "" && w.aimed[step.LastCheck] < 2 {
+	named, what := failedAt(step.LastCheck, name), "The error is at"
+	if left := leftAt(step.LastCheck, name, lines); named == 0 && left > 0 {
+		named, what = left, "The program ended itself with an error because of"
+	}
+	if named > 0 && named <= len(lines) && py.Strip(lines[named-1]) != "" && w.aimed[step.LastCheck] < 2 {
 		// The error names the line: no need to ask which, and what is missing often has to happen before it.
 		if w.aimed == nil {
 			w.aimed = map[string]int{}
@@ -268,8 +294,8 @@ func (w *Worker) oneLine(step *task.Step, name string, inTurn bool, heat float64
 		w.aimed[step.LastCheck]++
 		old := lines[named-1]
 		indent, opening := old[:len(old)-len(py.Lstrip(old))], actions.Opening(name)
-		reply := w.small(about+fmt.Sprintf("The error is at line %d:\n%s\n\nWrite what must stand in its place: the line corrected, or up to 4 lines when something "+
-			"has to be done before it. Reply with those lines only.", named, old), opening+indent, heat, seed, nil)
+		reply := w.small(about+fmt.Sprintf("%s line %d:\n%s\n\nWrite what must stand in its place: the line corrected, or up to 8 lines when something "+
+			"has to be done before it. Reply with those lines only.", what, named, old), opening+indent, heat, seed, nil)
 		answer, _, _ := strings.Cut(strings.Trim(strings.TrimPrefix(reply.Text, opening), "\n"), "```")
 		rows := strings.Split(py.Rstrip(answer), "\n")
 		for len(rows) > 1 && named-1+len(rows)-1 < len(lines) && sameLines(rows[1:], lines[named:named+len(rows)-1]) {
@@ -278,7 +304,7 @@ func (w *Worker) oneLine(step *task.Step, name string, inTurn bool, heat float64
 		for n := len(rows) - 1; n > 0 && named < len(lines) && py.Strip(rows[n]) == py.Strip(lines[named]); n-- {
 			rows = rows[:n] // the line after it, written once more
 		}
-		if py.Strip(rows[0]) == "" || len(rows) > 4 || len(rows) == 1 && py.Strip(rows[0]) == py.Strip(old) {
+		if py.Strip(rows[0]) == "" || len(rows) > 8 || len(rows) == 1 && py.Strip(rows[0]) == py.Strip(old) {
 			return "", reply.Seconds
 		}
 		rows[0] = indent + py.Strip(rows[0])

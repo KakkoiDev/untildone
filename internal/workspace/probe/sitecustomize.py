@@ -202,8 +202,37 @@ def _overhear():
     subprocess.CompletedProcess.__init__, subprocess.CalledProcessError.__init__ = completed, called
 
 
+def _leaves():
+    """Notes where the program ended itself with an error, and with which values: a traceback for an exit that was meant."""
+    import os
+    path = os.environ.get("UNTILDONE_SAID")
+    if not path:
+        return
+    leave = sys.exit
+
+    def exit(code=None):
+        try:
+            frame = sys._getframe(1)
+            file = os.path.abspath(frame.f_code.co_filename)
+            if code not in (None, 0) and file.startswith(os.getcwd() + os.sep):
+                import json
+                import types
+                values = {}
+                for name, value in frame.f_locals.items():
+                    if not name.startswith("_") and not isinstance(value, (types.ModuleType, types.FunctionType, type)) and len(values) < 5:
+                        values[name] = repr(value)[:160]
+                with open(path, "a") as out:
+                    out.write(json.dumps({"left": os.path.relpath(file), "line": frame.f_lineno, "in": frame.f_code.co_name, "code": repr(code)[:120], "values": values}) + "\n")
+        except Exception:
+            pass
+        leave(code)
+
+    sys.exit = exit
+
+
 sys.excepthook = _explain
 try:
     _overhear()
+    _leaves()
 except Exception:
     pass

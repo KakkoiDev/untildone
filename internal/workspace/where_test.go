@@ -82,3 +82,36 @@ func TestTheValuesWhereItFailed(t *testing.T) {
 		}
 	}
 }
+
+// TestWhereAProgramEndedItself is left for the harness, with the values there; what the program prints and how it ends stay.
+func TestWhereAProgramEndedItself(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("no python3")
+	}
+	for name, c := range map[string]struct {
+		program, printed, said string
+		exit                   int
+	}{
+		"with a code":    {"import sys\ndef f(path):\n    if path:\n        sys.stderr.write('bad\\n')\n        sys.exit(3)\nf('a/b')\n", "bad", `{"left": "p.py", "line": 5, "in": "f", "code": "3", "values": {"path": "'a/b'"}}`, 3},
+		"with a message": {"import sys\nsys.exit('usage')\n", "usage", `"line": 2, "in": "<module>", "code": "'usage'"`, 1},
+		"all well":       {"import sys\nprint('ok')\nsys.exit(0)\n", "ok", "", 0},
+		"no code":        {"import sys\nsys.exit()\n", "", "", 0},
+		"caught":         {"import sys\ntry:\n    sys.exit(2)\nexcept SystemExit:\n    print('went on')\n", "went on", `"code": "2"`, 0},
+	} {
+		s := New(t.TempDir(), nil, 30)
+		if err := os.Mkdir(filepath.Join(s.Root, ".untildone"), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(s.Root, "p.py"), []byte(c.program), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		code, out := s.Run("python3 p.py", 30, true)
+		said, _ := os.ReadFile(filepath.Join(s.Root, ".untildone", "said"))
+		if code != c.exit || strings.TrimSpace(out) != c.printed {
+			t.Errorf("%s: exit %d, printed %q", name, code, out)
+		}
+		if c.said == "" && len(said) > 0 || !strings.Contains(string(said), c.said) {
+			t.Errorf("%s: left %q, want %q", name, said, c.said)
+		}
+	}
+}

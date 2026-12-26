@@ -302,9 +302,24 @@ func TestTheLineThatTheErrorNames(t *testing.T) {
 	if !strings.Contains(got.files, "== sum.py\n"+want) || !strings.Contains(got.state, `"status": "done"`) {
 		t.Errorf("the file:\n%s", got.files)
 	}
-	for _, part := range []string{"The error is at line 4:\n        n += float(row)", "VALUES at sum.py line 4", "row = 'conf'", "up to 4 lines"} {
+	for _, part := range []string{"The error is at line 4:\n        n += float(row)", "VALUES at sum.py line 4", "row = 'conf'", "up to 8 lines"} {
 		if !strings.Contains(question, part) {
 			t.Errorf("the question lacks %q:\n%s", part, question)
+		}
+	}
+}
+
+func TestTheConditionUnderWhichAProgramEndedItself(t *testing.T) {
+	lines := strings.Split("import sys\ndef f(p):\n    if not ok(p):\n        sys.stderr.write('no')\n        sys.exit(1)\n    return p\nsys.exit(2)", "\n")
+	for output, want := range map[string]int{
+		"The program ended itself: a.py line 5, in f, called sys.exit(1).":     3,
+		"The program ended itself: src/a.py line 7, in f, called sys.exit(2).": 7,
+		"The program ended itself: b.py line 5, in f, called sys.exit(1).":     0,
+		"The program ended itself: a.py line 50, in f, called sys.exit(1).":    0,
+		"exit 1": 0,
+	} {
+		if got := leftAt(output, "a.py", lines); got != want {
+			t.Errorf("%q: line %d, want %d", output, got, want)
 		}
 	}
 }
@@ -374,5 +389,25 @@ func TestAProgramThatCannotPrint(t *testing.T) {
 		if has := strings.Contains(got.state, "say.py has no print(...) in it: nothing in it can print."); has != want {
 			t.Errorf("%q: told %v\n%s", program, has, got.state)
 		}
+	}
+}
+
+// TestTheCommandOfTheCheckThatFailed is shown when the check has several and printed something.
+func TestTheCommandOfTheCheckThatFailed(t *testing.T) {
+	s := scene{goal: "x", files: map[string]string{"want.txt": "a\n"}, cfg: settings(), window: 8192,
+		steps: []task.Item{{Text: "Write say.py: it prints its argument, or the names in a folder", Check: "python3 say.py a | diff - want.txt && d=$(mktemp -d) && python3 say.py $d"}}}
+	s.cfg.AttemptTurns, s.cfg.MaxAttempts, s.cfg.Versions = 1, 1, 0
+	s.script = turnsAndTexts(func(int) string { return "say.py" }, func(int) string {
+		return "import os, sys\nif os.path.isdir(sys.argv[1]):\n    sys.exit('no such file')\nprint(sys.argv[1])"
+	})
+	got := play(t, s, 1)
+	for _, want := range []string{"no such file", "the last one is the one that failed:", "++ mktemp -d", "+ python3 say.py /", " is a FOLDER. In it: nothing",
+		"The program ended itself: say.py line 3, in <module>, called sys.exit('no such file')."} {
+		if !strings.Contains(got.state, want) {
+			t.Errorf("no %q in\n%s", want, got.state)
+		}
+	}
+	if got := failedCommand("only output\n+ one command\n"); got != "" {
+		t.Errorf("one command: %q", got)
 	}
 }
