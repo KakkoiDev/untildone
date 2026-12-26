@@ -1,10 +1,20 @@
 # untildone
 
-Keeps a small local model working on a task, unattended, until executable checks pass.
+[![tests](https://github.com/KakkoiDev/untildone/actions/workflows/tests.yml/badge.svg)](https://github.com/KakkoiDev/untildone/actions/workflows/tests.yml)
 
-It does not make the model smarter. It makes sure that the model keeps acting, that nothing can hang or loop for ever,
-and that "finished" means a command said so. By default there is no time limit: it works until every step is finished or you
-stop it (Ctrl-C). With `--hours` it stops at the limit, says "not finished" and shows what is left.
+Keeps a small local model working on a task, unattended, until it is finished. For anyone, on their own machine.
+
+It is not as smart as a large cloud model, and it does not make a small model smarter. It gets the most out of the model you have:
+
+- **Reliable.** Whatever the model, the model server or the machine does (loop, stall, hesitate, crash), the run goes on and ends by
+  itself. Every step is either done or given up, never silently dropped.
+- **Honest.** "Done" means that a command said so, not the model. What was not checked, or does not pass, is reported as such.
+- **Auditable.** Every prompt, reply, action and rescue is in plain files in your project folder, and your original files are kept.
+- **Local.** Nothing leaves your machine except the prompts to the model server that you choose.
+- **Simple.** Python and nothing else. Small enough to read in an afternoon.
+
+By default there is no time limit; Ctrl-C stops it, and the same command goes on later. With `--hours` it stops at the limit, says
+"not finished" and shows what is left.
 
 Python 3.9+, standard library only. Works with any OpenAI-compatible server: Ollama, llama-server, LM Studio.
 
@@ -214,10 +224,11 @@ test: put the reply that caused it into a script for `tests/bad_model.py`, then 
 ## Tests
 
 ```bash
-python3 -m unittest discover -s tests
+python3 tests/run.py
 ```
 
-Each test is one way an unattended agent fails, run against a fake model that fails that way.
+Each test is one way an unattended agent fails, run against a fake model that fails that way; no model is needed. Every failure seen in
+a real run becomes one. They run on every push, on Linux and macOS, with the oldest and the newest Python (`.github/workflows/tests.yml`).
 `experiments/` compares it with stock pi on real models (`compare.py`) and breaks a real run on purpose (`chaos.py`).
 
 ## Results so far
