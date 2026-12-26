@@ -1,4 +1,4 @@
 package cli
 
-// Version is the one of pyproject.toml.
+// Version is what `untildone --version` says.
 const Version = "0.1.0"

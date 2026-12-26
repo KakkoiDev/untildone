@@ -21,7 +21,6 @@ COMMANDS = ("run", "draft", "check", "status", "log", "queue", "queue add", "que
             "bench show", "bench compare", "ui")
 
 
-@unittest.skipUnless(os.environ.get("UNTILDONE_BIN"), "the Python version is not changed any more")
 class People(Case):
     def setUp(self):
         super().setUp()
@@ -31,7 +30,7 @@ class People(Case):
 
     def two(self, *args, stdin=None, code=0, **env):
         """(stdout, stderr) of a command without a terminal."""
-        done = subprocess.run([*BIN, *map(str, args)], cwd=self.root, env={**self.env, **env}, input=stdin, stdin=subprocess.DEVNULL if stdin is None else None,
+        done = subprocess.run([BIN, *map(str, args)], cwd=self.root, env={**self.env, **env}, input=stdin, stdin=subprocess.DEVNULL if stdin is None else None,
                               capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, code, (args, done.stdout, done.stderr))
         return done.stdout, done.stderr
@@ -45,7 +44,7 @@ class People(Case):
         def own():
             os.setsid()
             fcntl.ioctl(0, termios.TIOCSCTTY, 0)
-        proc = subprocess.Popen([*BIN, *map(str, args)], cwd=self.root, env={**self.env, **env}, stdin=slave, stdout=slave, stderr=slave, preexec_fn=own)
+        proc = subprocess.Popen([BIN, *map(str, args)], cwd=self.root, env={**self.env, **env}, stdin=slave, stdout=slave, stderr=slave, preexec_fn=own)
         self.started.append(proc)
         os.close(slave)
         while time.monotonic() - start < limit:

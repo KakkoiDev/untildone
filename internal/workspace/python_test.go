@@ -11,19 +11,16 @@ import (
 	"testing"
 
 	"github.com/KakkoiDev/untildone/internal/actions"
+	"github.com/KakkoiDev/untildone/internal/tables"
 )
 
-// load reads cases.json, what the Python program answered; cases.py makes it.
+// load reads what the first version (in Python) answered.
 func load(t *testing.T) (stories []map[string]any, texts map[string]any) {
-	data, err := os.ReadFile("testdata/cases.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var all struct {
 		Stories []map[string]any
 		Texts   map[string]any
 	}
-	if err := json.Unmarshal(data, &all); err != nil {
+	if err := json.Unmarshal(tables.Read(t, "testdata/cases.json.bz2"), &all); err != nil {
 		t.Fatal(err)
 	}
 	return all.Stories, all.Texts

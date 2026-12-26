@@ -3,7 +3,6 @@ package actions
 import (
 	"bufio"
 	"bytes"
-	"compress/gzip"
 	"io"
 	"os"
 	"os/exec"
@@ -11,33 +10,15 @@ import (
 	"testing"
 
 	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/tables"
 )
 
-// TestSameAsPython reads replies of every kind and what the Python program made of them. More: UNTILDONE_SEEDS="2 3 4".
+// TestSameAsPython reads replies of every kind, put together by chance, and what the first version (in Python) made of them.
 func TestSameAsPython(t *testing.T) {
 	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("no python3")
+		t.Skip("no python3, which says whether the text of a .py file is whole")
 	}
-	packed, err := os.ReadFile("testdata/cases.jsonl.gz")
-	if err != nil {
-		t.Fatal(err)
-	}
-	in, err := gzip.NewReader(bytes.NewReader(packed))
-	if err != nil {
-		t.Fatal(err)
-	}
-	same(t, "1", in)
-	for _, seed := range strings.Fields(os.Getenv("UNTILDONE_SEEDS")) {
-		out, err := exec.Command("python3", "testdata/cases.py", seed, "20000").Output()
-		if err != nil {
-			t.Fatal(err)
-		}
-		same(t, seed, bytes.NewReader(out))
-	}
-}
-
-func same(t *testing.T, seed string, in io.Reader) {
-	lines, count := bufio.NewReader(in), map[string]int{}
+	lines, count := bufio.NewReader(bytes.NewReader(tables.Read(t, "testdata/cases.jsonl.bz2"))), map[string]int{}
 	for {
 		line, err := lines.ReadString('\n')
 		if err == io.EOF {
@@ -90,10 +71,10 @@ func same(t *testing.T, seed string, in io.Reader) {
 		}
 		count[row.String("kind")]++
 		if got != want || partial != flag("partial") {
-			t.Errorf("seed %s, %s of %q\n got %q %v\nwant %q %v", seed, row.String("kind"), text, got, partial, want, flag("partial"))
+			t.Errorf("%s of %q\n got %q %v\nwant %q %v", row.String("kind"), text, got, partial, want, flag("partial"))
 		}
 	}
-	t.Log("seed", seed, count)
+	t.Log(count)
 	if count["parse"] < 1000 || count["body"] < 1000 {
 		t.Error("where are the cases?")
 	}

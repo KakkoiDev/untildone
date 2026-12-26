@@ -2,17 +2,14 @@ package py
 
 import (
 	"encoding/json"
-	"os"
 	"testing"
+
+	"github.com/KakkoiDev/untildone/internal/tables"
 )
 
 func TestDecodeAndRoundOfPython(t *testing.T) {
-	data, err := os.ReadFile("testdata/decode.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var all struct{ Decode, Round [][]any }
-	if err := json.Unmarshal(data, &all); err != nil {
+	if err := json.Unmarshal(tables.Read(t, "testdata/decode.json.bz2"), &all); err != nil {
 		t.Fatal(err)
 	}
 	for _, row := range all.Decode {

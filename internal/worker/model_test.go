@@ -145,6 +145,23 @@ func serve(window int, script func(int, *asked) answer) *badModel {
 
 // ---- a model of chance ----
 
+// world is what the model knows: the commands it gives, and the files and checks it proposes in a plan.
+type world struct{ commands, names, checks []string }
+
+// plain says the same on every system: no text of a program, of bash or of Python that differs between versions.
+var plain = world{
+	commands: []string{"ls", "cat a.txt 2>/dev/null", "echo ok > out.txt", "mkdir -p keep; test ! -f a.txt || mv a.txt keep/", "rm -f old.txt", "false", "mkdir -p results; cp story.txt results/ 2>/dev/null",
+		"echo two > x.txt", "echo one > x.txt", "touch done.log", "echo hi there", "echo 'port = 1' > config.json", "cat old.txt > keep.txt 2>/dev/null; rm -f old.txt", "echo '<title>Tea</title>' > index.html",
+		"rm -rf keep results", "cat /workspace/a.txt 2>/dev/null", "exit 3", "echo ok >> x.txt"},
+	names: []string{"out.txt", "words.txt", "README.md", "story.txt", "x.txt", "a.txt", "results/story.txt"},
+	checks: []string{"grep -q ok out.txt", "test ! -e story.txt", "`grep -q 5 words.txt`", "true", "echo x > made.txt", "grep -q TASK TASK.md", "test -s x.txt; test -s out.txt",
+		"test ! -e old.txt", "", "test -s README.md && grep -q words README.md"},
+}
+
+var everywhere = world{commands: commands, names: []string{"out.txt", "words.py", "README.md", "story.txt", "x.txt", "a.txt", "results/story.txt"},
+	checks: []string{"grep -q ok out.txt", "test ! -e story.txt", "`python3 words.py | grep -q 5`", "true", "echo x > made.txt", "nosuch x", "grep -q TASK TASK.md", "test -s x.txt; test -s out.txt",
+		"test ! -e old.txt", "grep -q 'words README.md", "", "test -s README.md && grep -q words README.md"}}
+
 var commands = []string{"ls", "cat a.txt", "echo ok > out.txt", "mkdir -p keep && mv a.txt keep/", "rm old.txt", "python3 main.py", "false", "nosuchcommand x", "cp story.txt results/",
 	"mkdir results", "mkdir results && cp story.txt results/", "echo broken > calc.py", "cat test_calc.py", "sed -i s/o/0/ out.txt", "echo two > x.txt", "echo one > x.txt", "touch done.log", "echo hi there",
 	"python3 -c 'print(1/0)'", "grep -n def *.py", "echo 'port = 1' > config.json", "sed -i 's/line 100/line 100 fixed/' big.txt", "cat old.txt > keep.txt; rm -f old.txt", "echo '<title>Tea</title>' > index.html",
@@ -174,7 +191,9 @@ var prose = []string{"I will now write the file.", "", "The function returns the
 func pick[T any](r *rand.Rand, from []T) T { return from[r.IntN(len(from))] }
 
 // chance makes a model with a temper of its own: how often it is wrong, repeats itself, fails.
-func chance(seed uint64) func(int, *asked) answer {
+func chance(seed uint64) func(int, *asked) answer { return chanceIn(everywhere, seed) }
+
+func chanceIn(in world, seed uint64) func(int, *asked) answer {
 	temper := rand.New(rand.NewPCG(seed, 99))
 	wrong, stuck, broken, few := 0.05+0.3*temper.Float64(), 0.5*temper.Float64(), 0.0, temper.IntN(3) == 0
 	if temper.IntN(3) == 0 {
@@ -200,11 +219,11 @@ func chance(seed uint64) func(int, *asked) answer {
 		case strings.HasPrefix(q.system, "You edit files one line"):
 			a.text = line(r, q, wrong)
 		case strings.HasPrefix(q.system, "You plan work"):
-			a.text = plan(r, q, wrong)
+			a.text = plan(r, q, wrong, in)
 		case strings.HasPrefix(q.system, "You write one file") || strings.Contains(q.last, "Reply with one ``` code block and nothing else."):
 			a.text, a.how = body(r, q, wrong)
 		default:
-			a.text, a.how, a.thinking = action(r, q, wrong)
+			a.text, a.how, a.thinking = action(r, q, wrong, in)
 		}
 		if off {
 			a.how = "off"
@@ -213,7 +232,7 @@ func chance(seed uint64) func(int, *asked) answer {
 	}
 }
 
-func action(r *rand.Rand, q *asked, wrong float64) (text, how, thinking string) {
+func action(r *rand.Rand, q *asked, wrong float64, in world) (text, how, thinking string) {
 	if r.Float64() < wrong {
 		switch r.IntN(6) {
 		case 0:
@@ -246,7 +265,7 @@ func action(r *rand.Rand, q *asked, wrong float64) (text, how, thinking string) 
 	out := py.NewObject("thought", pick(r, []string{"", "Do it.", "It's \"needed\"", "ü"}), "tool", tool)
 	switch tool {
 	case "run":
-		out.Set("command", pick(r, commands))
+		out.Set("command", pick(r, in.commands))
 	case "note":
 		out.Set("text", pick(r, []string{"the port is 8080", "a  fact\nin two lines", "", "x"}))
 	case "done":
@@ -334,24 +353,22 @@ func line(r *rand.Rand, q *asked, wrong float64) string {
 		"\"port\": 8080", "return 'Hello, ' + name", "print(add(20, 22))", "", "style.css"})
 }
 
-func plan(r *rand.Rand, q *asked, wrong float64) string {
+func plan(r *rand.Rand, q *asked, wrong float64, in world) string {
 	if r.Float64() < wrong {
 		return pick(r, append([]string{`{"steps": []}`, `{"steps": ["Write out.txt with ok", "Say hello"]}`, `{"steps": [{"file": 3, "do": 4}, null]}`, `{"file": 1, "check": 2}`, `{"answer": null}`}, prose...))
 	}
-	names := []string{"out.txt", "words.py", "README.md", "story.txt", "x.txt", "a.txt", "results/story.txt"}
 	words := [][]string{{"ok"}, {"import", "print"}, {"words"}, {"it's", "one"}, {"zz", "zz"}, {"a"}}
 	switch {
 	case strings.Contains(q.last, "Answer change or read") || strings.Contains(q.last, "now (read)"):
 		return fmt.Sprintf(`{"answer": "%s"}`, pick(r, []string{"read", "read", "change"}))
 	case strings.Contains(q.last, "Write one shell command"):
-		return py.Dumps(py.NewObject("file", pick(r, names), "check", pick(r, []string{"grep -q ok out.txt", "test ! -e story.txt", "`python3 words.py | grep -q 5`", "true", "echo x > made.txt", "nosuch x", "grep -q TASK TASK.md", "test -s x.txt; test -s out.txt",
-			"test ! -e old.txt", "grep -q 'words README.md", "", "test -s README.md && grep -q words README.md"})), false)
+		return py.Dumps(py.NewObject("file", pick(r, in.names), "check", pick(r, in.checks)), false)
 	case strings.Contains(q.last, "which one or two short words"):
-		return py.Dumps(py.NewObject("file", pick(r, names), "contains", pick(r, words)), false)
+		return py.Dumps(py.NewObject("file", pick(r, in.names), "contains", pick(r, words)), false)
 	}
 	steps := []any{}
 	for range 1 + r.IntN(4) {
-		name := pick(r, names)
+		name := pick(r, in.names)
 		steps = append(steps, py.NewObject("asked", "it", "file", name, "do", pick(r, []string{"Write " + name + " with ok", "Count the words", "Put one line in it"}), "contains", pick(r, words)))
 	}
 	return py.Dumps(py.NewObject("steps", steps), false)

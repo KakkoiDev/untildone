@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -15,14 +14,11 @@ import (
 	"time"
 
 	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/tables"
 )
 
 func stored(t *testing.T, name string, into any) {
-	data, err := os.ReadFile("testdata/" + name)
-	if err == nil {
-		err = json.Unmarshal(data, into)
-	}
-	if err != nil {
+	if err := json.Unmarshal(tables.Read(t, "testdata/"+name+".bz2"), into); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -34,7 +30,7 @@ func cases(t *testing.T, kind string) [][]any {
 	return all[kind]
 }
 
-// testdata/markdown.json: [the file, its goal, its steps], most of them put together by chance.
+// testdata/markdown.json.bz2: [the file, its goal, its steps], most of them put together by chance.
 func TestMarkdown(t *testing.T) {
 	var rows [][]any
 	stored(t, "markdown.json", &rows)
@@ -387,27 +383,13 @@ func TestAFailedSaveKeepsTheOldState(t *testing.T) {
 	}
 }
 
-// The same file, written by both programs, byte for byte; and each goes on with the state of the other.
-func TestStateIsPythonsToo(t *testing.T) {
-	engine := must(filepath.Abs("../.."))
-	if _, err := os.Stat(engine + "/untildone/task.py"); err != nil {
-		t.Skip("no Python program here")
-	}
+// testdata/old-state.json was written by the first version (in Python): a task that began with it goes on, and the file stays the same byte for byte.
+func TestAnOldStateIsRead(t *testing.T) {
+	before := must(os.ReadFile("testdata/old-state.json"))
 	folder := t.TempDir()
-	call := func(code string) {
-		t.Helper()
-		cmd := exec.Command("python3", "-c", "import sys\nfrom untildone.task import Store\ns = Store(sys.argv[1])\n"+code, folder)
-		cmd.Env = append(os.Environ(), "PYTHONPATH="+engine, "PYTHONDONTWRITEBYTECODE=1")
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("%v\n%s", err, out)
-		}
-	}
-	call(`s.create("gé", [{"text": "a", "check": "b"}, {"text": "c"}], ["p"], {"url": "http://x/v1", "model": "", "api_key": "", "server_cmd": "", "deadline": 1e12, "max_attempts": 0, "effort": 30, "ctx": 0, "shell_prefix": "",
-              "attempt_turns": 8, "stall_turns": 4, "command_s": 120, "check_timeout": 300, "first_token_s": 180, "idle_s": 45, "turn_s": 300.5, "think": 0,
-              "constrain": True, "temperature": 0.2, "round_turns": 30, "versions": 3, "clean_turns": 16, "poll": 1, "grace": 20, "max_crashes": 8, "max_wait": 300, "server_wait": 300})
-s.state["steps"][0].update(score=[1, 0, 2], draws=1.25, cost=0.123, line=0, creates=[], aim={"file": "f", "text": "x"}, tried=["é"])
-s.save()`)
-	before := must(os.ReadFile(folder + "/.untildone/state.json"))
+	os.Mkdir(folder+"/.untildone", 0o777)
+	os.WriteFile(folder+"/.untildone/state.json", before, 0o666)
+	os.WriteFile(folder+"/.untildone/journal.jsonl", []byte(`{"t": 1766764800.123, "event": "x", "a": 1}`+"\n"), 0o666)
 	s := must(Open(folder))
 	s.Save()
 	if after := must(os.ReadFile(s.Path)); string(before) != string(after) {
@@ -421,9 +403,9 @@ s.save()`)
 	if !reflect.DeepEqual(flat(again.State), flat(s.State)) {
 		t.Errorf("%s\n%s", py.Dumps(again.State, true), before)
 	}
-	s.State.Steps[0].Saved = 1
-	s.Save()
-	call(`assert s.state["steps"][0]["saved"] == 1 and s.state["steps"][0]["creates"] == [] and s.state["config"]["turn_s"] == 300.5; s.log("x", a=1)`)
+	if s.State.Config.TurnS != 300.5 || s.State.Config.Deadline != 1e12 || !s.State.Config.Constrain || s.State.Goal != "gé" {
+		t.Error(s.State)
+	}
 	if rows := s.Journal(); len(rows) != 1 || rows[0].Get("a") != int64(1) {
 		t.Error(rows)
 	}

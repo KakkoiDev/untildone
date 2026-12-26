@@ -1,27 +1,14 @@
 package py
 
 import (
-	"bytes"
-	"compress/gzip"
-	"io"
-	"os"
 	"strings"
 	"testing"
+
+	"github.com/KakkoiDev/untildone/internal/tables"
 )
 
 func TestJSONSameAsPython(t *testing.T) {
-	packed, err := os.ReadFile("testdata/json.jsonl.gz")
-	if err != nil {
-		t.Fatal(err)
-	}
-	in, err := gzip.NewReader(bytes.NewReader(packed))
-	if err != nil {
-		t.Fatal(err)
-	}
-	all, err := io.ReadAll(in)
-	if err != nil {
-		t.Fatal(err)
-	}
+	all := tables.Read(t, "testdata/json.jsonl.bz2")
 	good := 0
 	for _, line := range strings.Split(strings.TrimSpace(string(all)), "\n") {
 		value, err := Loads(line)

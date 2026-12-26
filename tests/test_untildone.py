@@ -1,17 +1,18 @@
 """Each test is one way an unattended agent fails, against a fake model that fails that way every time.
 
-Run: python3 -m unittest discover -s tests   (standard library only, about 30 s)
+    python3 tests/run.py failures [class or part of its name ...]
+
+Only the command line, the fake server and files are used, and Python only for the tests themselves (standard library, 3.9 or newer).
 """
-import errno
 import hashlib
 import json
-import shlex
-import shutil
-import socket
 import os
 import pty
 import re
+import shlex
+import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -22,22 +23,37 @@ from pathlib import Path
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE.parent), str(HERE)]
+sys.path.insert(0, str(HERE))
 from bad_model import BadModel  # noqa: E402
-import untildone.cli as cli
-import untildone.supervisor as sup
-from untildone import actions, process  # noqa: E402
-from untildone.kept import Kept  # noqa: E402
-from untildone.llm import Reply, repetition  # noqa: E402
-from untildone.supervisor import stay_awake  # noqa: E402
-from untildone.task import Store, parse_markdown  # noqa: E402
-from untildone.tasklist import Queue  # noqa: E402
-from untildone.worker import Conversation  # noqa: E402
-from untildone.workspace import Workspace  # noqa: E402
 
+BIN = os.environ.get("UNTILDONE_BIN") or sys.exit(__doc__)      # the program, built by run.py
 WRITE = {"thought": "", "tool": "write_file", "path": "out.txt", "content": "ok\n"}
 LONG = "".join(hashlib.md5(b"%d" % n).hexdigest() + "\n" for n in range(60)) + "ok\n"
 LOOK = {"thought": "", "tool": "read_file", "path": "a.txt"}
+
+
+class Records:
+    """What a run wrote in .untildone, as SPEC.md section 5 describes it."""
+
+    def __init__(self, root):
+        self.dir = Path(root) / ".untildone"
+        try:
+            self.state = json.loads((self.dir / "state.json").read_text("utf-8"))
+        except (OSError, ValueError):
+            self.state = None
+
+    def journal(self):
+        path = self.dir / "journal.jsonl"
+        for line in path.read_text("utf-8").splitlines() if path.exists() else []:
+            try:
+                yield json.loads(line)
+            except ValueError:                              # the program was killed while it wrote this one
+                pass
+
+
+def waits(**seconds):
+    """An environment with other waiting times. Only a program built for tests looks at it (run.py)."""
+    return {**os.environ, "UNTILDONE_TEST_SETTINGS": json.dumps(seconds)}
 
 
 class Case(unittest.TestCase):
@@ -51,7 +67,7 @@ class Case(unittest.TestCase):
         self.temp.cleanup()
 
     def command(self, model, *extra, task="make out.txt say ok", check="grep -q ok out.txt"):
-        return [sys.executable, "-m", "untildone", "run", *([task] if task else []), *(["--check", check] if check else []), "--dir",
+        return [BIN, "run", *([task] if task else []), *(["--check", check] if check else []), "--dir",
                 str(self.root), "--url", model.url, "--hours", "0.02", "--first-token-seconds", "2", "--idle-seconds", "2",
                 "--turn-seconds", "6", *extra]
 
@@ -61,7 +77,7 @@ class Case(unittest.TestCase):
             done = subprocess.run(self.command(model, *extra, **kw), cwd=HERE.parent, capture_output=True, text=True, timeout=limit)
         finally:
             model.close()
-        self.out, self.model, self.store = done.stdout + done.stderr, model, Store(self.root)
+        self.out, self.model, self.store = done.stdout + done.stderr, model, Records(self.root)
         return done.returncode
 
     def events(self, name):
@@ -72,7 +88,7 @@ class Prepare(Case):
     """draft and check: the way to a TASK.md that the harness can use."""
 
     def cli(self, *args):
-        done = subprocess.run([sys.executable, "-m", "untildone", *args, "--dir", str(self.root)], cwd=HERE.parent, capture_output=True, text=True, timeout=60)
+        done = subprocess.run([BIN, *args, "--dir", str(self.root)], cwd=HERE.parent, capture_output=True, text=True, timeout=60)
         return done.returncode, done.stdout + done.stderr
 
     def test_a_draft_has_steps_and_only_usable_checks(self):
@@ -89,10 +105,16 @@ class Prepare(Case):
         finally:
             model.close()
         self.assertEqual(code, 0, out)
-        goal, steps = parse_markdown((self.root / "TASK.md").read_text())
-        self.assertEqual(goal, "Make two files")
-        self.assertEqual(steps, [{"text": "Write out.txt with ok", "check": "grep -q ok out.txt"}, {"text": "Write b.sh", "check": "bash b.sh | grep -q 3"},
-                                 {"text": "Write it.py: Say it's fine", "check": """grep -qiF -- 'it'"'"'s' it.py && grep -qiF -- 'def f' it.py && python3 -m py_compile it.py"""}])
+        self.assertEqual((self.root / "TASK.md").read_text(), """# Make two files
+
+## Steps
+- [ ] Write out.txt with ok
+  check: `grep -q ok out.txt`
+- [ ] Write b.sh
+  check: `bash b.sh | grep -q 3`
+- [ ] Write it.py: Say it's fine
+  check: `grep -qiF -- 'it'"'"'s' it.py && grep -qiF -- 'def f' it.py && python3 -m py_compile it.py`
+""")
         self.assertFalse((self.root / ".untildone").exists())
         self.assertEqual(self.cli("check")[0], 0)
         self.assertEqual(self.cli("draft", "again")[0], 3)            # never over an existing file
@@ -141,7 +163,7 @@ class Line(Case):
 
     def queue(self, *args, wait=True):
         env = {**os.environ, "UNTILDONE_QUEUE": str(self.root / "line/queue.json")}
-        proc = subprocess.Popen([sys.executable, "-m", "untildone", "queue", *args], cwd=HERE.parent, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        proc = subprocess.Popen([BIN, "queue", *args], cwd=HERE.parent, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         if not wait:
             return proc
         out = proc.communicate(timeout=100)[0]
@@ -175,12 +197,11 @@ class Line(Case):
         self.tasks("one")
 
         def script(n, body):
-            time.sleep(1.5)
-            return WRITE
+            return ("hang",) if n == 0 else WRITE
         model = BadModel(script)
         try:
             proc = self.queue("run", "--url", model.url, "--quiet", wait=False)
-            time.sleep(1.2)
+            model.asked()
             self.tasks("two")
             proc.send_signal(signal.SIGINT)
             self.assertEqual(proc.wait(30), 130)
@@ -196,12 +217,11 @@ class Line(Case):
         self.tasks("one")
 
         def script(n, body):
-            time.sleep(1.5)
-            return WRITE
+            return ("hang",) if n == 0 else WRITE
         model = BadModel(script)
         try:
             proc = self.queue("run", "--url", model.url, "--quiet", wait=False)
-            time.sleep(1.5)
+            model.asked()
             self.assertEqual(self.queue("stop")[0], 0)
             self.assertEqual(proc.wait(5), 130)
             self.assertIn("waiting", self.queue()[1])
@@ -231,10 +251,10 @@ class Line(Case):
             return WRITE
         model, (mine, its) = BadModel(script), pty.openpty()
         try:
-            proc = subprocess.Popen([sys.executable, "-m", "untildone", "queue", "run", "--url", model.url], cwd=HERE.parent, stdout=its, stderr=its,
+            proc = subprocess.Popen([BIN, "queue", "run", "--url", model.url], cwd=HERE.parent, stdout=its, stderr=its,
                                     env={**os.environ, "UNTILDONE_QUEUE": str(self.root / "line/queue.json")})
             os.close(its)
-            time.sleep(1)
+            model.asked()
             os.close(mine)
             code = proc.wait(60)
         finally:
@@ -245,15 +265,14 @@ class Line(Case):
         """The queue was started in the folder of the first task, which then wrote a json.py there."""
         self.tasks("one", "two")
         model = BadModel(lambda n, body: {"thought": "", "tool": "run", "command": "echo x = 1 > json.py; echo ok > out.txt"} if n == 0 else WRITE)
-        installed = f"import sys; sys.path[0] = {str(HERE.parent)!r}; from untildone.cli import main; sys.exit(main())"
         try:
-            done = subprocess.run([sys.executable, "-c", installed, "queue", "run", "--url", model.url, "--quiet"], cwd=self.root / "one", capture_output=True, text=True, timeout=100,
-                                  env={**os.environ, "UNTILDONE_QUEUE": str(self.root / "line/queue.json"), "PYTHONPATH": str(HERE.parent)})
+            done = subprocess.run([BIN, "queue", "run", "--url", model.url, "--quiet"], cwd=self.root / "one", capture_output=True, text=True, timeout=100,
+                                  env={**os.environ, "UNTILDONE_QUEUE": str(self.root / "line/queue.json")})
         finally:
             model.close()
         self.assertEqual((done.returncode, (self.root / "one/json.py").exists()), (0, True), done.stdout + done.stderr)
         for args in (["status"], ["run", str(self.root / "one/TASK.md"), "--dir", str(self.root / "one"), "--url", "http://127.0.0.1:9/v1", "--hours", "0.0005"]):
-            done = subprocess.run([sys.executable, "-m", "untildone", *args], cwd=self.root / "one", capture_output=True, text=True, timeout=60, env={**os.environ, "PYTHONPATH": str(HERE.parent)})
+            done = subprocess.run([BIN, *args], cwd=self.root / "one", capture_output=True, text=True, timeout=60)
             self.assertEqual((done.returncode, "Traceback" in done.stderr), (0 if args == ["status"] else 2, False), done.stderr)
 
     def test_the_line_is_not_lost_with_its_file(self):
@@ -265,7 +284,7 @@ class Line(Case):
         path, model = self.root / "line/queue.json", BadModel(script)
         try:
             proc = self.queue("run", "--url", model.url, "--quiet", wait=False)
-            time.sleep(1.2)
+            model.asked()
             path.unlink()
             out = proc.communicate(timeout=60)[0]
         finally:
@@ -299,7 +318,7 @@ class Line(Case):
         model = BadModel(script)
         try:
             proc = self.queue("run", "--url", model.url, "--quiet", wait=False)
-            time.sleep(1)
+            model.asked()
             self.assertEqual(self.queue("remove", "1")[0], 0)
             self.tasks("two")
             out = proc.communicate(timeout=60)[0]
@@ -317,7 +336,7 @@ class Line(Case):
         model = BadModel(script)
         try:
             proc = self.queue("run", "--url", model.url, "--quiet", wait=False)
-            time.sleep(2)
+            model.asked()
             proc.kill()
             proc.wait()
             proc.stdout.close()
@@ -337,24 +356,16 @@ class Line(Case):
         self.assertEqual(self.store.state["goal"], "G")
 
     def test_an_urgent_task_goes_first(self):
-        line = Queue(self.root / "q.json")
-        line.add("a", "/a")
-        line.add("b", "/b", first=True)
-        self.assertEqual(line.next()["task"], "b")
-
-    def test_a_mac_is_kept_awake(self):
-        """With a stand-in for caffeinate: this has not run on a real Mac."""
-        fake = self.root / "caffeinate"
-        fake.write_text(f"#!/bin/sh\necho \"$@\" > {self.root}/called\n")
-        fake.chmod(0o755)
-        with mock.patch.dict(os.environ, {"PATH": f"{self.root}:{os.environ['PATH']}"}):
-            self.assertTrue(stay_awake("darwin"))
-            self.assertFalse(stay_awake("linux"))
-        for _ in range(50):
-            if (self.root / "called").exists() and (self.root / "called").read_text():
-                break
-            time.sleep(0.1)
-        self.assertEqual((self.root / "called").read_text().split(), ["-i", "-s", "-w", str(os.getpid())])
+        self.tasks("one")
+        (self.root / "two").mkdir()
+        (self.root / "two/TASK.md").write_text("two\n## Steps\n- write out.txt for two\n  check: `grep -q ok out.txt`\n")
+        self.assertEqual(self.queue("add", str(self.root / "two/TASK.md"), "--first")[0], 0)
+        model = BadModel(lambda n, body: WRITE)
+        try:
+            code, out = self.queue("run", "--url", model.url, "--quiet")
+        finally:
+            model.close()
+        self.assertEqual((code, ["for two" in body["messages"][1]["content"] for body in model.requests]), (0, [True, False]), out)
 
     def test_mistakes_show_at_once(self):
         self.assertEqual(self.queue("add", "nothere.md")[0], 3)
@@ -441,13 +452,12 @@ class Stalls(Case):
         self.assertGreaterEqual(len(self.events("worker_restart")), 1)
 
     def test_a_file_called_json_py_does_not_stop_the_worker(self):
-        # Python imports from the current folder first; the harness runs in the folder where the model writes
+        # the harness runs in the folder where the model writes, and once it imported these
         def script(n, body):
             return {"thought": "", "tool": "run", "command": ["echo 'x = 1' | tee json.py re.py subprocess.py; kill -9 $PPID", "echo ok > out.txt"][min(n, 1)]}
         model = BadModel(script)
         try:
-            done = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, {str(HERE.parent)!r}); from untildone.cli import main; sys.exit(main())",
-                                   *self.command(model)[3:]], cwd=self.root, capture_output=True, text=True, timeout=60)
+            done = subprocess.run(self.command(model), cwd=self.root, capture_output=True, text=True, timeout=60)
         finally:
             model.close()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
@@ -467,9 +477,7 @@ class Stalls(Case):
     def test_frozen_worker_is_replaced(self):
         """SIGSTOP: alive, but doing nothing. Only the broken promise in the heartbeat shows it."""
         model = BadModel(lambda n, body: ("hang",) if n < 1 else WRITE)
-        command = self.command(model)
-        code = f"import untildone.cli as c, untildone.supervisor as s; old=s.Supervisor.__init__\ndef new(self,st,cfg,say=print):\n cfg.update(grace=1); old(self,st,cfg,say)\ns.Supervisor.__init__=new; raise SystemExit(c.main({command[3:]!r}))"
-        proc = subprocess.Popen([sys.executable, "-c", code], cwd=HERE.parent, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        proc = subprocess.Popen(self.command(model), env=waits(grace=1), cwd=HERE.parent, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         try:
             for _ in range(100):
                 time.sleep(0.1)
@@ -909,17 +917,10 @@ class Stopping(Case):
             if n:
                 os.kill(json.loads((self.root / ".untildone/heartbeat.json").read_text())["pid"], signal.SIGKILL)
             return LOOK
-        old = sup.Supervisor.__init__
-        def quick(me, store, cfg, say=print):
-            cfg.update(max_wait=0.2, max_crashes=3, poll=0.1)
-            old(me, store, cfg, say)
-        model, sup.Supervisor.__init__ = BadModel(script), quick
-        handler = signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGHUP)
+        model = BadModel(script)
         try:
-            code = cli.main(self.command(model, task=str(self.root / "TASK.md"), check="")[3:])
+            code = subprocess.run(self.command(model, task=str(self.root / "TASK.md"), check=""), env=waits(max_wait=0.2, max_crashes=3, poll=0.1), timeout=300).returncode
         finally:
-            sup.Supervisor.__init__ = old
-            signal.signal(signal.SIGTERM, handler[0]), signal.signal(signal.SIGHUP, handler[1])
             model.close()
         self.assertEqual(code, 5)
         self.assertEqual((self.root / "b.txt").exists(), True)
@@ -930,23 +931,16 @@ class Stopping(Case):
             if n % every == every - 1:
                 os.kill(json.loads((self.root / ".untildone/heartbeat.json").read_text())["pid"], signal.SIGKILL)
             return script(n, body)
-        old = sup.Supervisor.__init__
-        def quick(me, store, cfg, say=print):
-            cfg.update(max_wait=0.1, poll=0.05)
-            old(me, store, cfg, say)
-        model, sup.Supervisor.__init__ = BadModel(deadly), quick
-        handler = signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGHUP)
+        model = BadModel(deadly)
         try:
-            return cli.main(self.command(model, *extra, task=task, check=checks)[3:])
+            return subprocess.run(self.command(model, *extra, task=task, check=checks), env=waits(max_wait=0.1, poll=0.05), timeout=300).returncode
         finally:
-            sup.Supervisor.__init__ = old
-            signal.signal(signal.SIGTERM, handler[0]), signal.signal(signal.SIGHUP, handler[1])
             model.close()
 
     def test_a_step_ends_although_no_attempt_ever_does(self):
         """Seen with a 1.7B: a turn took 20 s, the worker was killed every 45 s, and the limit was only looked at after an attempt."""
         self.assertEqual(self.killed_at(lambda n, body: {**WRITE, "content": f"{n}\n"}, 2, "make out.txt say ok", "--effort", "6", checks="grep -q ok out.txt"), 5)
-        self.store = Store(self.root)
+        self.store = Records(self.root)
         self.assertLessEqual(self.store.state["steps"][0]["turns"], 8)
         self.assertTrue(self.events("interrupted_attempt"))
 
@@ -966,7 +960,7 @@ class Stopping(Case):
         def kill():
             os.kill(json.loads((self.root / ".untildone/heartbeat.json").read_text())["pid"], signal.SIGKILL)
         self.assertEqual(self.killed_at(self.piecemeal(kill), 10 ** 6, "make out.txt say ok", checks="test $(wc -l < out.txt) -eq 61 && tail -1 out.txt | grep -q ok"), 0)
-        self.store = Store(self.root)
+        self.store = Records(self.root)
         self.assertEqual((self.root / "out.txt").read_text(), LONG)
         self.assertGreaterEqual(len(self.events("worker_restart")), 5)
         self.assertGreaterEqual(len(self.events("reply_continued")), 5)
@@ -979,22 +973,6 @@ class Stopping(Case):
     def test_a_server_that_starts_again_instead_of_going_on(self):
         self.assertEqual(self.go(self.piecemeal(lambda: None, goes_on=False), "--hours", "0.1", limit=200, check="test $(wc -l < out.txt) -eq 61"), 0)
         self.assertEqual((self.root / "out.txt").read_text(), LONG)
-
-    def test_a_kept_reply_is_not_used_for_ever(self):
-        path = self.root / "replies.json"
-        kept = Kept(path)
-        kept.complete("k", Reply(text="x", finish="stop"))
-        self.assertIsNone(kept.whole("k"))                      # only after a crash: the same question again wants another answer
-        self.assertEqual([bool(Kept(path).whole("k")) for _ in range(5)], [True, True, True, False, False])
-        kept.grow("h", "some text", True)
-        self.assertEqual([kept.half("h") for _ in range(5)], ["some text"] * 3 + ["", ""])
-        kept.complete("old", Reply(text="x", finish="stop"))
-        kept = Kept(path)
-        for n in range(8):
-            kept.complete(str(n), Reply(text="y"))
-        self.assertIsNone(kept.whole("old"))                    # pushed out by eight newer ones
-        path.write_text("[")                                    # a damaged file is no reason to stop
-        self.assertEqual(Kept(path).half("h"), "")
 
     def test_planning_and_proposing_a_check_end_although_the_worker_is_killed(self):
         def script(n, body):
@@ -1011,58 +989,6 @@ class Stopping(Case):
         self.assertLess(time.time() - started, 40)
         self.assertIn("Does a script start itself?", json.dumps([r["messages"] for r in self.model.requests]))
 
-    def test_the_last_round_of_checks_cannot_hold_up_the_end(self):
-        from untildone.worker import Worker
-        worker = Worker.__new__(Worker)
-        worker.cfg, worker.space, worker.store = {}, mock.MagicMock(), Store(self.root)
-        worker.store.dir.mkdir(exist_ok=True)
-        worker.state = worker.store.state = {"steps": [{"id": 1, "status": "settled", "check": "x", "check_from": "user"}], "protect": []}
-        (worker.store.dir / "skip").touch()
-        with mock.patch.object(Worker, "check", side_effect=AssertionError("not again")):
-            self.assertEqual(worker.run(), "finished")
-
-    def test_a_machine_without_room_for_a_process_is_waited_for(self):
-        from untildone import process
-        real, full, waits = subprocess.Popen, [BlockingIOError(errno.EAGAIN, "Resource temporarily unavailable")] * 3, []
-        def popen(*args, **kw):
-            if full:
-                raise full.pop()
-            return real(*args, **kw)
-        with mock.patch.object(process.subprocess, "Popen", popen):
-            done = process.start(["true"], waiting=lambda seconds, error: waits.append(seconds))
-            self.assertEqual((done.wait(), waits), (0, [1, 2, 4]))
-            with self.assertRaises(FileNotFoundError):       # that is not a matter of waiting
-                process.start(["no-such-program-x"])
-
-    def test_a_request_that_always_breaks_the_server_is_not_sent_for_ever(self):
-        from untildone.llm import ServerDown
-        from untildone.worker import Worker
-        worker, tries = Worker.__new__(Worker), []
-        class Client:
-            model = "m"
-            def chat(self, *_):
-                tries.append(1)
-                raise ServerDown("HTTP 500")
-            def beat(self, *_): pass
-            def healthy(self): return True
-        class Log:
-            def log(self, *_, **__): pass
-        worker.client, worker.store, worker.failures, worker.cfg = Client(), Log(), 0, {"constrain": True, "reply_tokens": 10, "think": 0}
-        worker.kept = Kept(self.root / "replies.json")
-        with mock.patch("untildone.worker.time.monotonic", side_effect=(n * 10.0 for n in range(10 ** 6))), mock.patch("untildone.worker.time.sleep"):
-            self.assertEqual(worker.ask([], None, 0, 0).text, "")
-        self.assertEqual(len(tries), 8)
-
-    def test_an_error_in_the_harness_costs_one_attempt(self):
-        with mock.patch.dict(os.environ, {}):
-            worker_error = "import untildone.worker as w\nold = w.Worker.brief\ndef bad(self, step, way=''):\n    if step['attempts'] < 2: raise KeyError('x')\n    return old(self, step, way)\nw.Worker.brief = bad\n"
-            (self.root / ".plug").mkdir()
-            (self.root / ".plug/sitecustomize.py").write_text(f"import sys; sys.path.insert(0, {str(HERE.parent)!r})\nif '_work' in getattr(sys, 'orig_argv', ['_work']):\n" + "".join("    " + l + "\n" for l in worker_error.splitlines()))
-            os.environ["PYTHONPATH"] = str(self.root / ".plug")
-            self.assertEqual(self.go(lambda n, body: WRITE), 0)
-        self.assertEqual(len(self.events("harness_error")), 1)
-        self.assertFalse(self.events("worker_restart"))
-
     def test_every_word_is_logged(self):
         self.go(lambda n, body: LOOK if n < 3 else WRITE)
         rows = [json.loads(x) for x in (self.root / ".untildone/transcript.jsonl").read_text().splitlines()]
@@ -1070,7 +996,7 @@ class Stopping(Case):
         self.assertGreaterEqual(rows[1]["kept"], 2)          # the brief is not written again on every turn
         self.assertIn("write_file", rows[-1]["reply"])
         for extra, word in (((), "turn"), (("--full",), "--- REPLY")):
-            out = subprocess.run([sys.executable, "-m", "untildone", "log", "--dir", str(self.root), *extra], cwd=HERE.parent, capture_output=True, text=True)
+            out = subprocess.run([BIN, "log", "--dir", str(self.root), *extra], cwd=HERE.parent, capture_output=True, text=True)
             self.assertIn(word, out.stdout, out.stderr)
 
     def test_changed_files_are_named_and_the_originals_kept(self):
@@ -1150,19 +1076,6 @@ class Stopping(Case):
         code = self.own_check("Move old/final.txt to final.txt, then remove the folder old", "true", act)
         self.assertEqual((code, (self.root / "final.txt").exists(), (self.root / "old").exists()), (4, True, False), self.out)
 
-    def test_only_what_the_step_says_to_delete_must_go(self):
-        from untildone.worker import may_go, to_delete
-        for text, gone in {"Delete old.tmp": ["old.tmp"], "Delete a.tmp, b.tmp and c/d.tmp": ["a.tmp", "b.tmp", "c/d.tmp"],
-                           "Move old/final.txt to final.txt, then remove the folder old": ["old"], "Remove the file x.txt": ["x.txt"],
-                           "Remove the debug line from app.ini": [], "Remove a.txt from list.md": [], "Never delete a.txt": [],
-                           "Do not remove the file a.txt": [], "Move a.txt to b.txt": [], "Remove duplicate lines in names.txt": [],
-                           "Remove the folder for me": []}.items():
-            self.assertEqual(to_delete(text), gone, text)
-        for text, name, may in (("Move old/final.txt to final.txt", "final.txt", False), ("Move old/final.txt to final.txt", "old/final.txt", True),
-                                ("Move the two .jpg files into a new folder photos", "a.jpg", True), ("Delete skip.tmp", "notes/skip.tmp", True),
-                                ("Rename a.txt to b.txt", "a.txt", True), ("Rename a.txt to b.txt", "b.txt", False)):
-            self.assertEqual(may_go(text, name), may, (text, name))
-
     def test_a_long_output_into_grep_does_not_fail_by_chance(self):
         """With pipefail `python3 a.py | grep -q Hello` failed half of the time: grep ends at the first match, and the program died of the closed pipe."""
         names = [f"p{n}.py" for n in range(1, 7)]
@@ -1178,7 +1091,7 @@ class Stopping(Case):
         for name, word in (("a.sh", "ok"), ("b.sh", "no"), ("c.sh", "ok")):
             (self.root / name).write_text(word + "\n")
         (self.root / "TASK.md").write_text("G\n## Steps\n- a\n  check: `ls *.sh | while read f; do grep -q ok $f || exit 1; done`\n- b\n  check: `ls *.sh | while read f; do head -1 $f; done | grep -c . | grep -q 4`\n")
-        done = subprocess.run([sys.executable, "-m", "untildone", "check", "--dir", str(self.root)], cwd=HERE.parent, capture_output=True, text=True, timeout=60)
+        done = subprocess.run([BIN, "check", "--dir", str(self.root)], cwd=HERE.parent, capture_output=True, text=True, timeout=60)
         self.assertEqual((done.returncode, done.stdout.count("ok: it runs, and fails now")), (0, 2), done.stdout)
 
     def test_every_file_that_a_step_says_to_write_must_exist(self):
@@ -1370,8 +1283,6 @@ class Brief(Case):
     def test_a_failed_grep_shows_what_the_command_printed(self):
         self.go(lambda n, body: {**WRITE, "content": "no\n"} if n < 1 else WRITE, check="cat out.txt | grep -q ok")
         self.assertIn("The command `cat out.txt` printed:\nno", self.model.requests[1]["messages"][-1]["content"])
-        from untildone.worker import searched
-        self.assertEqual(searched("""test -f a && python3 -c "x=1; print(x)" | grep -q 2"""), ['python3 -c "x=1; print(x)"'])
 
     def enum(self, request):
         options = request["response_format"]["json_schema"]["schema"]["anyOf"]
@@ -1505,7 +1416,8 @@ class Brief(Case):
         self.assertNotEqual(*seeds)
 
     def test_the_difference_of_two_strings_is_said_in_words(self):
-        code = (Path(__file__).parent.parent / "untildone/probe/sitecustomize.py").read_text().replace("sys.excepthook = _explain", "")
+        """The one piece of the program that is Python: it explains the failed assert of a check."""
+        code = (HERE.parent / "internal/workspace/probe/sitecustomize.py").read_text().replace("sys.excepthook = _explain", "")
         space = {}
         exec(code, space)
         for actual, wanted, words in (("Hello, Ana!", "Hello, Ana", "'!' at the end is too much"), ("hello, ana!", "HELLO, ANA!", "only this: all letters must be CAPITALS"),
@@ -1562,71 +1474,6 @@ class Context(Case):
             self.assertLess(len(text) / 4, 4096)
         self.assertFalse(self.events("overflow"))
 
-    def test_messages_only_grow_between_compactions(self):
-        """The server can reuse its cache only if the start of the prompt does not change."""
-        talk = Conversation("s", lambda ledger, budget: "brief", 100_000, 1000)
-        before = talk.messages()
-        talk.add(["a", "b"], "l")
-        self.assertEqual(talk.messages()[:len(before)], before)
-
-
-class Parsing(unittest.TestCase):
-    def test_shapes_models_use(self):
-        for text in ('{"tool":"run","command":"ls"}', '<tool_call>{"name":"bash","arguments":{"command":"ls"}}</tool_call>',
-                     'Sure!\n```json\n{"name":"run","arguments":"{\\"cmd\\":\\"ls\\"}"}\n```', "```bash\nls\n```",
-                     '{"action":{"tool":"shell","command":"ls"}}', '<think>hm {"tool":"done"}</think>{"tool":"run","command":"ls"}'):
-            action, problem = actions.parse(text)
-            self.assertIsNone(problem, text)
-            self.assertEqual((action["tool"], action["command"]), ("run", "ls"), text)
-
-    def test_a_cut_off_file_keeps_its_complete_lines(self):
-        action, _ = actions.parse('{"thought":"x","tool":"write_file","path":"a.py","content":"1\\n2\\n3\\n4\\nhalf a li', True)
-        self.assertEqual((action["content"], action["partial"]), ("1\n2\n3\n4\n", True))
-
-    def test_a_cut_off_command_never_runs(self):
-        self.assertIsNone(actions.parse('{"tool":"run","command":"rm -rf build/tm', True)[0])
-
-    def test_double_escaped_file(self):
-        self.assertEqual(actions.parse(json.dumps({"tool": "write_file", "path": "a", "content": "a\\nb\\nc"}))[0]["content"], "a\nb\nc")
-
-    def test_literal_line_breaks_are_repaired_only_when_the_code_is_broken_without(self):
-        self.assertEqual(actions.unescaped("a.py", "def f():\\n    return 1"), "def f():\n    return 1")
-        self.assertEqual(actions.unescaped("a.py", 'print("a\\nb")\n'), 'print("a\\nb")\n')
-
-    def test_content_replies(self):
-        for reply, cut, want in (("```python\nx = 1\n```", False, ("x = 1\n", False)), ("x = 1", False, ("x = 1\n", False)),
-                                 ("Sure:\n```\n1\n2\nhal", True, ("1\n2\n", True)), ("```\n1\n```\nThis fi", True, ("1\n", False)),
-                                 ("```markdown\n# A\n```bash\nls\n```\nend\n```", False, ("# A\n```bash\nls\n```\nend\n", False))):
-            self.assertEqual(actions.body(reply, cut), want, reply)
-
-    def test_an_action_is_never_saved_as_file_content(self):
-        self.assertEqual(actions.body('{"thought": "it exists now", "path": "show.py"}', False, "```json\n"), ("", False))
-        self.assertEqual(actions.body('{"name": "demo", "version": 3}', False, "```json\n"), ('{"name": "demo", "version": 3}\n', False))
-        self.assertEqual(actions.body('{"tool": "write_file", "path": "a.py", "thought": "x"}', False, "```python\n"), ("", False))
-
-    def test_the_opening_we_wrote_is_part_of_the_reply(self):
-        for reply in ("x = 1\n```", "```python\nx = 1\n```", "Sure:\n```python\nx = 1\n```", "x = 1"):
-            self.assertEqual(actions.body(reply, False, "```python\n"), ("x = 1\n", False), reply)
-
-    def test_a_loop_with_a_counter_is_a_loop(self):
-        self.assertTrue(repetition("\n".join(f"{n}. the {'cat sat on the mat' if n % 2 else 'dog ran over'}" for n in range(60))))
-        self.assertFalse(repetition("\n".join(f"{n},item{n},{n * 7}" for n in range(60))))
-
-    def test_repetition_leaves_normal_text_alone(self):
-        self.assertTrue(repetition("I should check. " * 40))
-        self.assertTrue(repetition("start " + "a" * 400))
-        for path in (HERE.parent / "untildone").glob("*.py"):
-            text = path.read_text()
-            for end in range(200, len(text), 397):
-                self.assertFalse(repetition(text[:end]), f"{path.name}:{end}")
-
-    def test_markdown(self):
-        goal, steps = parse_markdown("# Build it\nSome words\n- a bullet\n\n## Steps\n1. first\n   more\n   check: `test -f a`\n- [ ] second\n")
-        self.assertIn("a bullet", goal)
-        self.assertEqual(steps, [{"text": "first\nmore", "check": "test -f a"}, {"text": "second", "check": ""}])
-
-
-@unittest.skipUnless(os.environ.get("UNTILDONE_BIN"), "written for the Go program; the Python one has these repairs in part")
 class Crashes(Case):
     """Killed at the worst moment, or with its own files damaged: the same command goes on, and the report stays true."""
 
@@ -1791,7 +1638,7 @@ class Crashes(Case):
 
     def test_a_command_that_stops_the_queue(self):
         env = {**os.environ, "UNTILDONE_QUEUE": str(self.root.parent / "q/queue.json")}
-        begin = [sys.executable, "-m", "untildone", "queue"]
+        begin = [BIN, "queue"]
         subprocess.run([*begin, "add", "make out.txt say ok", "--dir", str(self.root), "--check", "grep -q ok out.txt"], cwd=HERE.parent, env=env, check=True, capture_output=True)
         model = BadModel(self.run_command(f"run={self.SUPERVISOR}; kill $(ps -o ppid= -p $run) $run $PPID; sleep 5"))
         self.addCleanup(model.close)
@@ -1818,7 +1665,7 @@ class Crashes(Case):
             with self.subTest(damaged[:60]):
                 (self.root / ".untildone/state.json").write_text(damaged)
                 (self.root / "out.txt").unlink(missing_ok=True)
-                status = subprocess.run([sys.executable, "-m", "untildone", "status", str(self.root)], cwd=HERE.parent, capture_output=True, text=True, timeout=30)
+                status = subprocess.run([BIN, "status", str(self.root)], cwd=HERE.parent, capture_output=True, text=True, timeout=30)
                 self.assertEqual((status.returncode, status.stdout + status.stderr), (1, "nothing has run here\n"))
                 self.assertEqual(self.go(lambda n, body: WRITE), 0, self.out)
                 self.assertTrue((self.root / "out.txt").exists())
@@ -1921,7 +1768,7 @@ time.sleep(600)
         self.addCleanup(model.close)
         done = subprocess.run([*nobody, *self.command(model)], cwd=self.root, env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual((done.returncode, (self.root / "out.txt").read_text()), (0, "ok\n"), done.stdout + done.stderr)
-        queue = subprocess.run([*nobody, sys.executable, "-m", "untildone", "queue"], cwd=self.root, env=env, capture_output=True, text=True, timeout=60)
+        queue = subprocess.run([*nobody, BIN, "queue"], cwd=self.root, env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual((queue.returncode, "UNTILDONE_QUEUE" in queue.stdout + queue.stderr), (3, True), queue.stdout + queue.stderr)
 
     def test_two_other_tasks_within_one_second(self):
@@ -1950,7 +1797,7 @@ time.sleep(600)
         class Nobody:
             url = "http://127.0.0.1:9/v1"
         done = subprocess.run(self.command(Nobody, "--hours", "0.0003"), cwd=HERE.parent, capture_output=True, text=True, timeout=60)
-        self.store = Store(self.root)
+        self.store = Records(self.root)
         self.assertEqual(done.returncode, 2)
         self.assertIn("incomplete: 0/1 steps", done.stdout)
         self.assertEqual((self.store.state["status"], [e["status"] for e in self.events("end")]), ("incomplete", ["incomplete"]))
@@ -1962,14 +1809,6 @@ time.sleep(600)
         self.assertEqual(code, 0, self.out)
         self.assertFalse(self.events("worker_restart") or self.events("harness_error"))
 
-    @unittest.skipIf(os.environ.get("UNTILDONE_BIN"), "only Python has an encoding of its own for the terminal")
-    def test_output_that_cannot_show_every_letter(self):
-        with mock.patch.dict(os.environ, {"PYTHONIOENCODING": "ascii"}):
-            self.assertEqual(self.go(lambda n, body: WRITE, task="écris out.txt"), 0, self.out)
-        self.assertIn("?cris out.txt", self.out)
-
-
-@unittest.skipUnless(os.environ.get("UNTILDONE_BIN") or hasattr(process, "MARK"), "this Python program does not have these repairs yet")
 class Machine(Case):
     """What a command can do to the folder, to .untildone and to the harness itself. Only the command line, the fake server and files are used."""
 
@@ -2142,60 +1981,6 @@ class Machine(Case):
                 self.again()
                 self.go(lambda n, body: WRITE, "--effort", "1", check=check)
                 self.assertIn(words, self.model.requests[0]["messages"][1]["content"])
-
-
-class Files(Case):
-    def test_the_imagined_workspace_folder_is_this_folder(self):
-        from untildone.workspace import unrooted
-        space = Workspace(self.root)
-        self.assertEqual(space.resolve("/workspace/src/a.py"), space.resolve("src/a.py"))
-        self.assertEqual(space.act({"tool": "run", "command": "cd /workspace && cat /workspace/a.txt"})[0], True)
-        self.assertEqual(unrooted("ls my/workspace /workspaces"), "ls my/workspace /workspaces")
-
-    def test_snapshot_undoes_everything_and_keeps_a_copy(self):
-        space, snap, aside = Workspace(self.root), self.root / ".untildone/s", self.root / ".untildone/aside"
-        (self.root / "d").mkdir()
-        (self.root / "d/b.txt").write_text("b")
-        space.save(snap)
-        before = space.fingerprint()
-        space.run("echo x > a.txt; rm -r d; echo file > d; echo n > new.txt")
-        self.assertEqual(space.back_to(snap, aside), ["a.txt", "d", "d/b.txt", "new.txt"])
-        self.assertEqual(space.fingerprint(), before)
-        self.assertEqual((aside / "new.txt").read_text(), "n\n")
-        # empty folders count too: `mkdir -p logs/c.txt` once made a step impossible for good
-        (self.root / "keep").mkdir()
-        space.save(snap)
-        before = space.fingerprint()
-        space.run("mkdir -p logs/c.txt; rmdir keep")
-        self.assertNotEqual(space.fingerprint(), before)
-        self.assertIn("logs/c.txt/ (an empty FOLDER", space.listing())
-        self.assertEqual(space.back_to(snap, aside), ["logs/c.txt/", "logs/"])
-        self.assertEqual(space.fingerprint(), before)
-
-    def test_a_silent_test_is_explained_in_words(self):
-        from untildone.worker import plainly
-        (self.root / "logs/c.txt").mkdir(parents=True)
-        for line, words in (("+ test '!' -e logs/c.txt", "logs/c.txt must NOT exist. Now it exists and is a FOLDER."),
-                            ("+ test -s logs/x", "logs/x must exist as a file with content. Now it does not exist."),
-                            ("+ [ -f a.txt ]", "a.txt must exist as a file. Now it exists."), ("+ grep -q a b", ""),
-                            ("+ grep -qi 'x y' a.txt", 'the file a.txt must contain the text "x y". Now it does not.')):
-            self.assertIn(words, plainly(line, self.root)[0])
-        self.assertEqual(plainly("+ test '!' -e a.txt", self.root)[1], {"gone": "a.txt"})
-        self.assertEqual(plainly("+ test '!' -e logs/x", self.root)[1], {})
-        self.assertEqual(plainly("+ grep -qi 'x y' a.txt", self.root)[1], {"file": "a.txt", "text": "x y"})
-
-    def test_paths_stay_inside(self):
-        space = Workspace(self.root)
-        for name in ("../x", str(self.root.parent / "elsewhere"), ".untildone/state.json", ".", ""):
-            self.assertFalse(space.act({"tool": "write_file", "path": name, "content": "x"})[0], name)
-        self.assertTrue(space.act({"tool": "write_file", "path": f"{self.root}/b/c.txt", "content": "x"})[0])
-
-    def test_a_write_reports_what_it_really_changed(self):
-        space = Workspace(self.root)
-        (self.root / "b.py").write_text("def one(): pass\ndef two(): pass\n")
-        write = {"tool": "write_file", "path": "b.py", "content": "def one(): pass\n"}
-        self.assertIn("-def two(): pass", space.act(write)[1])
-        self.assertIn("NOTHING CHANGED", space.act(write)[1])
 
 
 if __name__ == "__main__":

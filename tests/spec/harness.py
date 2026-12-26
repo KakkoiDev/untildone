@@ -2,7 +2,6 @@
 import json
 import os
 import re
-import shlex
 import shutil
 import signal
 import subprocess
@@ -17,9 +16,7 @@ CLONE = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 from fake_model import FakeModel  # noqa: E402
 
-BIN = shlex.split(os.environ.get("UNTILDONE_BIN", "")) or [sys.executable, "-m", "untildone"]
-if len(BIN) and os.sep in BIN[0]:
-    BIN[0] = os.path.abspath(BIN[0])
+BIN = os.environ.get("UNTILDONE_BIN") or sys.exit("Run the tests with python3 tests/spec/run.py, which builds the program, or set UNTILDONE_BIN.")
 SLOW = bool(os.environ.get("UNTILDONE_SPEC_SLOW"))
 
 WRITE = {"thought": "", "tool": "write_file", "path": "out.txt", "content": "ok\n"}
@@ -86,8 +83,6 @@ class Case(unittest.TestCase):
         self.put("a.txt", "a\n")
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("UNTILDONE_")}
         self.env.update(HOME=str(self.home), UNTILDONE_QUEUE=str(self.base / "line/queue.json"))
-        if not os.environ.get("UNTILDONE_BIN"):
-            self.env["PYTHONPATH"] = str(CLONE)
         self.models, self.started, self.out = [], [], ""
 
     def tearDown(self):
@@ -147,7 +142,7 @@ class Case(unittest.TestCase):
 
     def start(self, *args, cwd=None, **options):
         options = {"stdout": subprocess.PIPE, "stderr": subprocess.STDOUT, "stdin": subprocess.DEVNULL, "env": self.env, **options}
-        self.started.append(subprocess.Popen([*BIN, *map(str, args)], cwd=cwd or self.root, **options))
+        self.started.append(subprocess.Popen([BIN, *map(str, args)], cwd=cwd or self.root, **options))
         return self.started[-1]
 
     def ended(self, proc, seconds):

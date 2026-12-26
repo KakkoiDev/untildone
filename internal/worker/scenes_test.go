@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -23,10 +22,8 @@ import (
 	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
-// The same task, the same seed and the same model for the Python worker and for this one: they have to ask the same questions in the
-// same order, write the same journal and leave the same files and the same state.
-//
-// The two seconds of a machine under load are not the same, so nothing here depends on time.
+// Whole runs with a fake model that makes every mistake a small model makes, on tasks of every kind, with accidents. What is random depends
+// only on the number of the scene, so each can be played again.
 
 // TestMain: this program is also the worker process, so that it can be killed like one.
 func TestMain(m *testing.M) {
@@ -70,7 +67,7 @@ func bigFile() string {
 	return out.String()
 }
 
-// projects are the tasks; each is a way in which work is described. None of them moves or copies a file: worker.py has no tool for that.
+// projects are the tasks; each is a way in which work is described. None of them moves or copies a file: tests/cases/carry_rules.json does.
 var projects = []scene{
 	{goal: "make out.txt say ok", steps: []task.Item{{Text: "make out.txt say ok", Check: "grep -q ok out.txt"}}},
 	{goal: "A calculator", files: map[string]string{"test_calc.py": testCalc}, steps: []task.Item{{Text: "Write calc.py with the functions add and sub", Check: "python3 test_calc.py"},
@@ -88,7 +85,9 @@ var projects = []scene{
 }
 
 // randomScene is a project with settings, a model and accidents that depend on the number only.
-func randomScene(seed uint64) scene {
+func randomScene(seed uint64) scene { return sceneIn(everywhere, projects, seed) }
+
+func sceneIn(in world, projects []scene, seed uint64) scene {
 	r := rand.New(rand.NewPCG(seed, 5))
 	s := projects[int(seed)%len(projects)]
 	s.cfg = settings()
@@ -101,7 +100,7 @@ func randomScene(seed uint64) scene {
 		s.cfg.Think = 400
 	}
 	if r.IntN(5) == 0 {
-		if most := 1 + r.IntN(4); len(s.steps) == 1 { // of several steps worker.py gives one more than it may have
+		if most := 1 + r.IntN(4); len(s.steps) == 1 { // with several steps: TestNoStepGetsMoreAttemptsThanAllowed
 			s.cfg.MaxAttempts = most
 		}
 	}
@@ -114,7 +113,7 @@ func randomScene(seed uint64) scene {
 			s.kills = append(s.kills, n)
 		}
 	}
-	s.script = chance(seed)
+	s.script = chanceIn(in, seed)
 	return s
 }
 
@@ -124,18 +123,14 @@ func settings() task.Config {
 }
 
 // record is everything that a run leaves behind.
-type record struct {
+type played struct {
 	status                     string
 	requests, journal, history []string
 	saved                      []string // state.json at each request: what a worker that is killed there would leave
 	files, state               string
 }
 
-var pythonHere = sync.OnceValue(func() bool {
-	return exec.Command("python3", "-c", "").Run() == nil && isFile("../../untildone/worker.py")
-})
-
-func play(t *testing.T, s scene, seed int, python bool) record {
+func play(t *testing.T, s scene, seed int) played {
 	t.Helper()
 	root := filepath.Join(folder(t), "ws") // the name of the folder is not the same everywhere, but it is as long
 	for name, text := range s.files {
@@ -168,12 +163,8 @@ func play(t *testing.T, s scene, seed int, python bool) record {
 	}
 	var out strings.Builder
 	for {
-		if python {
-			worker = exec.Command("python3", "testdata/reference.py", root)
-		} else {
-			worker = exec.Command(os.Args[0])
-			worker.Env = append(os.Environ(), "UNTILDONE_TEST_WORKER="+root)
-		}
+		worker = exec.Command(os.Args[0])
+		worker.Env = append(os.Environ(), "LC_ALL=C.UTF-8", "UNTILDONE_TEST_WORKER="+root)
 		out.Reset()
 		worker.Stdout, worker.Stderr = &out, &out
 		must(worker.Start())
@@ -188,10 +179,10 @@ func play(t *testing.T, s scene, seed int, python bool) record {
 			break
 		}
 		if worker.ProcessState.ExitCode() != -1 { // not killed
-			t.Fatalf("python=%v: %v\n%s", python, err, out.String())
+			t.Fatalf("%v\n%s", err, out.String())
 		}
 	}
-	return record{status: py.Strip(out.String()), requests: plainRequests(model.requests, root), journal: rows(root, "journal.jsonl"), history: rows(root, "transcript.jsonl"), files: tree(root), state: plainState(root), saved: saved}
+	return played{status: py.Strip(out.String()), requests: plainRequests(model.requests, root), journal: rows(root, "journal.jsonl"), history: rows(root, "transcript.jsonl"), files: tree(root), state: plainState(root), saved: saved}
 }
 
 var (
@@ -274,85 +265,18 @@ func tree(root string) string {
 	return out.String()
 }
 
-// sameAsPython plays a scene with both. When there is a difference it plays it again, up to four times: which side of a pipe comes
-// first in the trace of bash is chance (see piped), and that can make a result a new one. Then any two runs that are the same will do.
-func sameAsPython(t *testing.T, s scene, seed int) {
-	t.Helper()
-	var pythons, ours []record
-	var different string
-	for range 4 {
-		pythons, ours = append(pythons, play(t, s, seed, true)), append(ours, play(t, s, seed, false))
-		for _, python := range pythons {
-			for _, here := range ours {
-				if different = compare(python, here); different == "" {
-					t.Logf("%s after %d requests, %d events, %d runs", python.status, len(python.requests), len(python.journal), len(ours))
-					return
-				}
-			}
-		}
-	}
-	t.Error(different)
-}
-
-var (
-	pipe     = regexp.MustCompile(`(\+ grep -q \d+)(\\*n|\n| \| )(\+ python3 \w+\.py)`)
-	pipeSaid = regexp.MustCompile(`(said: )\+ (grep -q \d+|python3 \w+\.py) \|`)
-)
-
-// piped puts the two sides of a pipe into one order. In the trace of bash that is chance.
-func piped(texts []string) []string {
-	out := make([]string, len(texts))
-	for n, text := range texts {
-		out[n] = pipeSaid.ReplaceAllString(pipe.ReplaceAllString(text, "$3$2$1"), "$1+ PIPE |")
-	}
-	return out
-}
-
-// compare says what is different, "" if nothing is.
-func compare(python, here record) string {
-	var out strings.Builder
-	list := func(what string, want, got []string) {
-		want, got = piped(want), piped(got)
-		for n := range max(len(want), len(got)) {
-			a, b := "(nothing)", "(nothing)"
-			if n < len(want) {
-				a = want[n]
-			}
-			if n < len(got) {
-				b = got[n]
-			}
-			if a != b {
-				fmt.Fprintf(&out, "%s %d of %d/%d differs\n%s\n", what, n, len(want), len(got), firstDifference(a, b))
-				return
-			}
-		}
-	}
-	list("journal line", python.journal, here.journal)
-	list("request", python.requests, here.requests)
-	list("state at request", python.saved, here.saved)
-	list("transcript line", python.history, here.history)
-	list("file", strings.Split(python.files, "\n"), strings.Split(here.files, "\n"))
-	list("state line", strings.Split(python.state, "\n"), strings.Split(here.state, "\n"))
-	if python.status != here.status {
-		fmt.Fprintf(&out, "status %q, Python says %q\n", here.status, python.status)
-	}
-	return out.String()
-}
-
 func firstDifference(a, b string) string {
 	at := 0
 	for at < min(len(a), len(b)) && a[at] == b[at] {
 		at++
 	}
 	cut := func(s string) string { return strconv.Quote(s[max(0, at-200):min(len(s), at+300)]) }
-	return "Python: ..." + cut(a) + "\n    Go: ..." + cut(b)
+	return "before: ..." + cut(a) + "\n   now: ..." + cut(b)
 }
 
-// TestLikeThePythonWorker: UNTILDONE_SEEDS=100-300 plays other scenes than the usual ones.
-func TestLikeThePythonWorker(t *testing.T) {
-	if !pythonHere() {
-		t.Skip("no Python version to compare with")
-	}
+// TestScenes plays every scene, also those that recorded leaves out: they need Python or time, and say other words on another system.
+// UNTILDONE_SEEDS=100-300 plays other random scenes than the usual ones.
+func TestScenes(t *testing.T) {
 	from, to := 0, 22
 	if testing.Short() {
 		to = 4
@@ -361,17 +285,72 @@ func TestLikeThePythonWorker(t *testing.T) {
 	for seed := from; seed < to; seed++ {
 		t.Run(strconv.Itoa(seed), func(t *testing.T) {
 			t.Parallel()
-			sameAsPython(t, randomScene(uint64(seed)), seed)
+			s := randomScene(uint64(seed))
+			holds(t, s, play(t, s, seed))
+		})
+	}
+	for name, s := range allAccidents(everywhere) {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			holds(t, s, play(t, s, 7))
 		})
 	}
 }
 
-// TestAccidentsLikeThePythonWorker: what chance does not bring about often enough.
-func TestAccidentsLikeThePythonWorker(t *testing.T) {
-	if !pythonHere() {
-		t.Skip("no Python version to compare with")
+// holds is what is true at the end of every run, whatever the model did.
+func holds(t *testing.T, s scene, got played) {
+	t.Helper()
+	if len(got.journal) == 0 || got.journal[len(got.journal)-1] != `{"event": "end", "status": "`+got.status+`"}` {
+		t.Errorf("status %q, but the journal ends with %q", got.status, got.journal[max(0, len(got.journal)-1):])
 	}
-	good := chance(1)
+	if strings.Contains(strings.Join(got.journal, "\n"), "harness_error") {
+		t.Errorf("an error inside:\n%s", strings.Join(got.journal, "\n"))
+	}
+	value, err := py.Loads(got.state)
+	must(err)
+	state := value.(*py.Object)
+	if state.String("status") != got.status {
+		t.Errorf("status %q, but %q in state.json", got.status, state.String("status"))
+	}
+	statuses := map[string]int{}
+	steps, _ := state.Get("steps").([]any)
+	for _, one := range steps {
+		statuses[one.(*py.Object).String("status")]++
+	}
+	switch got.status {
+	case "done": // only when every check passed
+		if len(steps) == 0 || statuses["done"] != len(steps) {
+			t.Errorf("done, but the steps are %v", statuses)
+		}
+	case "finished": // nothing is open
+		if statuses["todo"]+statuses["active"] > 0 {
+			t.Errorf("finished, but the steps are %v", statuses)
+		}
+	case "incomplete":
+	default:
+		t.Errorf("status %q", got.status)
+	}
+	for _, name := range append([]string{"test_calc.py", "test_greet.py"}, s.protect...) { // files that the checks run, or that the user protects
+		if text, there := s.files[name]; there && !strings.Contains(got.files, "== "+name+"\n"+text+"\n") {
+			t.Errorf("%s was changed:\n%s", name, got.files)
+		}
+	}
+}
+
+func allAccidents(in world) map[string]scene {
+	out := map[string]scene{}
+	for name, change := range accidents(chanceIn(in, 1)) {
+		s := projects[0]
+		s.steps = slices.Clone(s.steps)
+		s.cfg, s.window, s.script = settings(), 8192, chanceIn(in, 1)
+		change(&s)
+		out[name] = s
+	}
+	return out
+}
+
+// accidents is what chance does not bring about often enough. good: the model when nothing is wrong.
+func accidents(good func(int, *asked) answer) map[string]func(*scene) {
 	// first gives these to every request of the first n, then answers as usual
 	first := func(n int, a answer) func(int, *asked) answer {
 		return func(i int, q *asked) answer {
@@ -394,7 +373,7 @@ func TestAccidentsLikeThePythonWorker(t *testing.T) {
 	}
 	long := "first line of the file\nsecond line\n" + strings.Repeat("no more than this\nand that\nand 3 of\n", 12)
 	short := func(s *scene) { s.cfg.FirstTokenS, s.cfg.IdleS, s.cfg.TurnS = 1, 1.5, 30 }
-	for name, change := range map[string]func(*scene){
+	return map[string]func(*scene){
 		"the server is down for a while": func(s *scene) { s.script = first(5, answer{how: "http"}) },
 		// a request that always fails: ask_test.go, because this one tells a prompt from a server
 		"not a word":            func(s *scene) { short(s); s.script = first(2, answer{how: "hang"}) },
@@ -497,15 +476,6 @@ func TestAccidentsLikeThePythonWorker(t *testing.T) {
 			s.cfg.Ctx, s.window = 2048, 2048
 			s.cfg.Effort = 8
 		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			s := projects[0]
-			s.steps = slices.Clone(s.steps)
-			s.cfg, s.window, s.script = settings(), 8192, good
-			change(&s)
-			sameAsPython(t, s, 7)
-		})
 	}
 }
 
@@ -526,8 +496,8 @@ var everything = func() []int {
 	return out
 }()
 
-// TestTheTestThatWasChangedBeforeACrash: worker.py takes the changed file for the original (the worker was killed between the
-// change and the next check) and ends with "done". Here the first worker of a run keeps the originals.
+// TestTheTestThatWasChangedBeforeACrash: the worker was killed between the change and the next check. The next one once took the
+// changed file for the original, and the run ended with "done". So the first worker of a run keeps the originals.
 func TestTheTestThatWasChangedBeforeACrash(t *testing.T) {
 	s := projects[10]
 	s.cfg, s.window = settings(), 8192
@@ -538,7 +508,7 @@ func TestTheTestThatWasChangedBeforeACrash(t *testing.T) {
 		}
 		return answer{text: `{"thought":"","tool":"run","command":"echo > test_greet.py; kill -9 $PPID"}`}
 	}
-	got := play(t, s, 1, false)
+	got := play(t, s, 1)
 	if got.status != "finished" || !strings.Contains(got.files, testGreet) {
 		t.Errorf("%s\n%s", got.status, got.files)
 	}
@@ -559,7 +529,7 @@ func TestAPanicCostsOneAttempt(t *testing.T) {
 	}
 }
 
-// TestDistIsLookedIntoWhenItIsAskedFor: worker.py never sees what is in such a folder, so a step there has no result it could keep.
+// TestDistIsLookedIntoWhenItIsAskedFor: other folders of that name are not looked into, and then a step there has no result to keep.
 func TestDistIsLookedIntoWhenItIsAskedFor(t *testing.T) {
 	s := scene{goal: "x", steps: []task.Item{{Text: "Write dist/app.js", Check: "grep -q ok dist/app.js"}}, files: map[string]string{"dist/app.js": "no\n"}, cfg: settings(), window: 8192}
 	s.script = func(_ int, q *asked) answer {
@@ -568,13 +538,13 @@ func TestDistIsLookedIntoWhenItIsAskedFor(t *testing.T) {
 		}
 		return answer{text: `{"thought":"","tool":"write_file","path":"dist/app.js"}`}
 	}
-	got := play(t, s, 1, false)
+	got := play(t, s, 1)
 	if got.status != "done" || !strings.Contains(got.requests[0], "--- dist/app.js") || !strings.Contains(got.files, "original/files/dist/app.js") {
 		t.Errorf("%s\n%s\n%s", got.status, got.requests[0], got.files)
 	}
 }
 
-// TestNoStepGetsMoreAttemptsThanAllowed: with several steps, worker.py gave the first one attempts until all had enough.
+// TestNoStepGetsMoreAttemptsThanAllowed: with several steps, the first one once got attempts until all had enough.
 func TestNoStepGetsMoreAttemptsThanAllowed(t *testing.T) {
 	for name, s := range map[string]scene{
 		"impossible":   {steps: []task.Item{{Text: "a", Check: "false"}, {Text: "b", Check: "false; false"}, {Text: "c", Check: "echo; false"}}, script: chance(3)},
@@ -585,7 +555,7 @@ func TestNoStepGetsMoreAttemptsThanAllowed(t *testing.T) {
 			t.Parallel()
 			s.goal, s.cfg, s.window = "x", settings(), 8192
 			s.cfg.Effort, s.cfg.MaxAttempts = 0, 2
-			got := play(t, s, 1, false)
+			got := play(t, s, 1)
 			if got.status != "incomplete" || strings.Contains(got.state, `"attempts": 3`) {
 				t.Errorf("%s\n%s", got.status, got.state)
 			}
@@ -609,7 +579,7 @@ func TestAProgramOfALaterStepThatEmptiesAnEarlierFile(t *testing.T) {
 		}
 		return answer{text: `{"thought":"","tool":"write_file","path":"out.txt"}`}
 	}
-	if got := play(t, s, 1, false); got.status != "finished" || !strings.Contains(got.state, `"status": "settled"`) {
+	if got := play(t, s, 1); got.status != "finished" || !strings.Contains(got.state, `"status": "settled"`) {
 		t.Errorf("%s\n%s", got.status, got.state)
 	}
 }
@@ -639,7 +609,7 @@ func TestTheFirstVersionThatFailsInANewWayIsKept(t *testing.T) {
 	s.cfg.AttemptTurns, s.cfg.MaxAttempts = 2, 1
 	way := func(n int) string { return fmt.Sprintf("def start():\n    raise ValueError('way %c')", 'a'+rune(n)) }
 	s.script = turnsAndTexts(func(int) string { return "two.py" }, func(n int) string { return way(max(0, n-2)) }) // the same twice, then three others
-	got := play(t, s, 1, false)
+	got := play(t, s, 1)
 	if drawn := strings.Count(strings.Join(got.journal, "\n"), `"event": "version"`); drawn != 3 || !strings.Contains(got.files, "== two.py\n"+way(1)) {
 		t.Errorf("%d versions\n%s", drawn, got.files)
 	}
@@ -652,7 +622,7 @@ func TestAFileWrittenAgainUnchangedIsLeftOut(t *testing.T) {
 	names := []string{"", "one.txt", "two.txt", "one.txt", "two.txt", "one.txt"}
 	s.script = turnsAndTexts(func(n int) string { return names[n] }, func(int) string { return "text" })
 	var offered []string
-	for _, request := range play(t, s, 1, false).requests {
+	for _, request := range play(t, s, 1).requests {
 		q := read(request)
 		if !strings.HasPrefix(q.system, "You are a worker") {
 			continue
@@ -677,7 +647,7 @@ func TestFourRepeatedCallsEndTheAttempt(t *testing.T) {
 	s.cfg.AttemptTurns, s.cfg.StallTurns, s.cfg.MaxAttempts = 20, 20, 1
 	calls := []string{"", "a.txt", "a.txt", "echo hi", "a.txt", "echo hi", "a.txt"} // new, 1, new, 2, 3, 4
 	s.script = turnsAndTexts(func(n int) string { return calls[min(n, len(calls)-1)] }, func(int) string { return "text" })
-	journal := strings.Join(play(t, s, 1, false).journal, "\n")
+	journal := strings.Join(play(t, s, 1).journal, "\n")
 	if turns := strings.Count(journal, `"event": "turn"`); turns != 6 || !strings.Contains(journal, `"why": "it kept repeating the same actions"`) {
 		t.Errorf("%d turns\n%s", turns, journal)
 	}
@@ -693,7 +663,7 @@ func TestARefusedWriteWhileACheckChangesFiles(t *testing.T) {
 		}
 		return answer{text: `{"thought":"","tool":"write_file","path":"../up.txt","content":"x"}`}
 	}
-	if got := play(t, s, 1, false); strings.Contains(strings.Join(got.journal, "\n"), "harness_error") {
+	if got := play(t, s, 1); strings.Contains(strings.Join(got.journal, "\n"), "harness_error") {
 		t.Error(strings.Join(got.journal, "\n"))
 	}
 }
@@ -703,7 +673,7 @@ func TestARefusedWriteThatIsRepeated(t *testing.T) {
 	s := scene{goal: "x", cfg: settings(), window: 8192, steps: []task.Item{{Text: "Think", Check: "false"}}}
 	s.cfg.MaxAttempts, s.cfg.AttemptTurns, s.cfg.Constrain = 1, 4, false
 	s.script = turnsAndTexts(func(int) string { return strings.Repeat("a", 300) + ".txt" }, func(int) string { return "text" })
-	got := play(t, s, 1, false)
+	got := play(t, s, 1)
 	journal, told := strings.Join(got.journal, "\n"), strings.Join(got.requests, "\n")
 	if strings.Contains(journal, "harness_error") || strings.Contains(told, "you wrote exactly the same") || !strings.Contains(told, "REFUSED: you already did exactly this") {
 		t.Errorf("%s\n%s", journal, told)
@@ -717,7 +687,7 @@ func TestTheTimeLimitCostsNoTry(t *testing.T) {
 			s := scene{goal: "x", cfg: settings(), window: 8192, steps: steps}
 			s.cfg.Deadline = task.Now() + 0.7
 			s.script = func(int, *asked) answer { time.Sleep(time.Second); return answer{text: "too late"} }
-			got := play(t, s, 1, false)
+			got := play(t, s, 1)
 			if len(got.requests) == 0 || got.status != "incomplete" {
 				t.Fatalf("%d requests, %s", len(got.requests), got.status)
 			}

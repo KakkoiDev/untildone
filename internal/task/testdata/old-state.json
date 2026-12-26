@@ -1,0 +1,79 @@
+{
+ "goal": "g\u00e9",
+ "created": 1798301882.6637924,
+ "status": "running",
+ "protect": [
+  "p"
+ ],
+ "config": {
+  "url": "http://x/v1",
+  "model": "",
+  "api_key": "",
+  "server_cmd": "",
+  "deadline": 1000000000000.0,
+  "max_attempts": 0,
+  "effort": 30,
+  "ctx": 0,
+  "shell_prefix": "",
+  "attempt_turns": 8,
+  "stall_turns": 4,
+  "command_s": 120,
+  "check_timeout": 300,
+  "first_token_s": 180,
+  "idle_s": 45,
+  "turn_s": 300.5,
+  "think": 0,
+  "constrain": true,
+  "temperature": 0.2,
+  "round_turns": 30,
+  "versions": 3,
+  "clean_turns": 16,
+  "poll": 1,
+  "grace": 20,
+  "max_crashes": 8,
+  "max_wait": 300,
+  "server_wait": 300
+ },
+ "seed": 1686097674,
+ "turns": 0,
+ "notes": [],
+ "steps": [
+  {
+   "id": 1,
+   "text": "a",
+   "check": "b",
+   "check_from": "user",
+   "status": "todo",
+   "attempts": 0,
+   "turns": 0,
+   "tried": [
+    "\u00e9"
+   ],
+   "last_check": "",
+   "score": [
+    1,
+    0,
+    2
+   ],
+   "draws": 1.25,
+   "cost": 0.123,
+   "line": 0,
+   "creates": [],
+   "aim": {
+    "file": "f",
+    "text": "x"
+   }
+  },
+  {
+   "id": 2,
+   "text": "c",
+   "check": "",
+   "check_from": "",
+   "status": "todo",
+   "attempts": 0,
+   "turns": 0,
+   "tried": [],
+   "last_check": ""
+  }
+ ]
+}

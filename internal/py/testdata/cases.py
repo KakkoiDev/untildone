@@ -1,4 +1,5 @@
-"""Writes cases.json: what Python itself answers, for py_test.go. Run it in this folder: python3 cases.py"""
+"""Writes cases.json.bz2: what Python itself answers, for py_test.go. Run it in this folder: python3 cases.py"""
+import bz2
 import json
 import random
 import re
@@ -60,5 +61,5 @@ for _ in range(600):
     texts.append({"text": text, "n": n, "lines": text.splitlines(), "keep": text.splitlines(keepends=True), "split": text.split(), "strip": text.strip(), "lstrip": text.lstrip(), "rstrip": text.rstrip(),
                   "len": len(text), "head": text[:n], "tail": text[-n:] if n else "", "quote": shlex.quote(text), "shlex": split(text), "repr": repr(text), "escape": re.escape(text)})
 numbers = [[x, f"{x:g}"] for x in [0, 1, 1.25, 2.5, 10, 30, 100, 120, 0.5, 99999.0, 123456.0, 1234567.0, 3.0001, 0.00001, 17.75]]
-json.dump({"regex": rows, "texts": texts, "numbers": numbers}, open("cases.json", "w"), indent=0)
+json.dump({"regex": rows, "texts": texts, "numbers": numbers}, bz2.open("cases.json.bz2", "wt"), indent=0)
 print(len(rows), len(texts))

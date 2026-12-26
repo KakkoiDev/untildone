@@ -114,6 +114,14 @@ class BadModel:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}/v1"
 
+    def asked(self, times=1, seconds=60):
+        """Waits until so many requests came."""
+        end = time.monotonic() + seconds
+        while len(self.requests) < times:
+            if time.monotonic() > end:
+                raise AssertionError(f"{len(self.requests)} requests in {seconds} s")
+            time.sleep(0.02)
+
     def close(self):
         self.server.shutdown()
         self.server.server_close()

@@ -14,7 +14,7 @@ import (
 func TestTableTaskMD(t *testing.T) {
 	data, err := os.ReadFile("../../tests/cases/task_md.json")
 	if err != nil {
-		t.Skip(err)
+		t.Fatal(err)
 	}
 	var all struct {
 		Cases []struct {
