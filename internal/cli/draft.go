@@ -67,7 +67,7 @@ func draftSteps(root, goal string, client *llm.Client, cfg task.Config) (text st
 	}
 	defer func() {
 		if why := recover(); why == broken {
-			err = fmt.Errorf("the model server keeps failing: %s\nIts own output may say why. `untildone draft` without a goal gives a template and needs no model",
+			err = fmt.Errorf("the model server keeps failing: %s. Its own output may say why",
 				cmp.Or(lastError(filepath.Join(store.Dir, "journal.jsonl")), "not a word came back"))
 		} else if why != nil {
 			panic(why)
@@ -208,7 +208,9 @@ func prepare(a *Args, root string) int {
 		cfg.Ctx, cfg.ReplyTokens = window(client)
 		var err error
 		if text, err = draftSteps(root, a.Goal, client, cfg); err != nil {
-			return problem("%s", proc.Error(err))
+			problem("%s", proc.Error(err))
+			hint("Without a model you can fill in a template: untildone draft")
+			return 3
 		}
 	}
 	if print {

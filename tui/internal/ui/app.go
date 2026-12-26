@@ -582,7 +582,7 @@ func (a *App) status(w int) string {
 	case !a.known():
 		parts = append(parts, t.dim.Render("· Looking for server"))
 	case a.server.Up:
-		if len(a.server.Models) == 0 && a.settings.Model == "" {
+		if a.emptyServer() {
 			parts = append(parts, t.warn.Render("! Server up, but it has no model"))
 		} else {
 			parts = append(parts, t.good.Render("✓ Server up"))
@@ -616,6 +616,11 @@ func (a *App) model() string {
 		return a.server.Models[0]
 	}
 	return ""
+}
+
+// emptyServer: it is new and has no model at all. Others than Ollama may only not say what they have.
+func (a *App) emptyServer() bool {
+	return a.known() && a.server.Up && len(a.server.Models) == 0 && (a.settings.Model == "" || strings.Contains(a.settings.URL, ":11434"))
 }
 
 func (a *App) lacksModel() bool {
