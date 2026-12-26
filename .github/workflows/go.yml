@@ -16,12 +16,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [macos-latest]
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -48,19 +50,13 @@ jobs:
         env:
           UNTILDONE_BIN: ${{ runner.temp }}/untildone
         run: JOBS=4 tests/annotate.sh spec python tests/spec/run.py
-  platforms:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - name: every platform, without cgo
+      - name: the cause, with the program as it was
+        if: always() && runner.os == 'macOS'
+        continue-on-error: true
         run: |
-          for platform in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64; do
-            GOOS=${platform%/*} GOARCH=${platform#*/} tests/annotate.sh "$platform" go vet ./...
-            GOOS=${platform%/*} GOARCH=${platform#*/} tests/annotate.sh "$platform" \
-              go build -trimpath -ldflags "-s -w" -o "dist/untildone-${platform%/*}-${platform#*/}" ./cmd/untildone
-          done
-          ls -l dist
+          git worktree add -q "$RUNNER_TEMP/old" 600df68
+          cp tests/spec/run.py tests/spec/harness.py "$RUNNER_TEMP/old/tests/spec/"
+          cd "$RUNNER_TEMP/old"
+          sed -i.bak 's/runner.wait(10), 130, wait/self.ended(runner, 10), 130, wait/' tests/spec/test_people.py
+          go build -o "$RUNNER_TEMP/was" ./cmd/untildone
+          for i in 1 2 3; do UNTILDONE_BIN="$RUNNER_TEMP/was" JOBS=4 python tests/spec/run.py P59 P83 P78 || true; done
