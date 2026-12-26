@@ -67,16 +67,25 @@ func (w *Worker) right(to, from string) bool {
 	if !isFile(under(w.space.Root, to)) {
 		return false
 	}
-	return w.start.files.Is(to, from) || slices.ContainsFunc(w.start.arrivals, func(a arrival) bool {
-		return a.from != from && slices.Contains(a.to, to) && w.start.files.Is(to, a.from)
+	return w.still(to, from) || slices.ContainsFunc(w.start.arrivals, func(a arrival) bool {
+		return a.from != from && slices.Contains(a.to, to) && w.still(to, a.from)
 	})
+}
+
+// still: does the file at path have the content of from? When the step also adds something, that content must be in it.
+func (w *Worker) still(path, from string) bool {
+	return w.start.files.Is(path, from) || w.grows(from) && w.start.files.Holds(path, from)
+}
+
+func (w *Worker) grows(from string) bool {
+	return slices.ContainsFunc(w.start.arrivals, func(a arrival) bool { return a.from == from && a.adds })
 }
 
 // elsewhere: is the content of this file in another file, that was not there before with the same content? Those in but do not count.
 func (w *Worker) elsewhere(from string, but ...string) bool {
 	return slices.ContainsFunc(w.space.Files(), func(path string) bool {
 		name := w.space.Rel(path)
-		return name != from && !slices.Contains(but, name) && w.start.files.Is(name, from) && !w.untouched(name)
+		return name != from && !slices.Contains(but, name) && !w.untouched(name) && w.still(name, from)
 	})
 }
 
@@ -111,7 +120,7 @@ func (w *Worker) lost(step *task.Step) []astray {
 		switch {
 		case at >= 0:
 			out = append(out, astray{a.from, a.to[at], true})
-		case (w.gone(a.from) || !w.untouched(a.from) && !w.isGoal(a.from)) && !w.elsewhere(a.from): // `echo x > photo1.jpg`, to have something to move
+		case (w.gone(a.from) || !w.still(a.from, a.from) && !w.isGoal(a.from)) && !w.elsewhere(a.from): // `echo x > photo1.jpg`, to have something to move
 			out = append(out, astray{a.from, "", true})
 		}
 	}
@@ -188,6 +197,9 @@ func (w *Worker) setRight(step *task.Step, passed bool) (text string, changed bo
 			what := fmt.Sprintf("%s was deleted, but this step has to move it.", one.from)
 			if one.to != "" {
 				what = fmt.Sprintf("%s was not the file %s, but a new text in its place.", one.to, one.from)
+				if w.grows(one.from) {
+					what = fmt.Sprintf("%s did not have the old text of %s in it any more.", one.to, one.from)
+				}
 			} else if !w.gone(one.from) {
 				what = fmt.Sprintf("%s was overwritten with a new text, but this step has to move it.", one.from)
 			}
@@ -211,7 +223,7 @@ func (w *Worker) setRight(step *task.Step, passed bool) (text string, changed bo
 		}
 		w.log("put_back", "step", step.ID, "files", namesOf(wrong), "kept_in", aside)
 		return strings.Join(firstOf(rows, 3), " ") + fmt.Sprintf(" The real file is back at %s. Do not write or delete it: move it as it is, with this action: %s",
-			strings.Join(firstOf(namesOf(wrong), 3), ", "), strings.Join(firstOf(all, 2), " and then ")), true
+			strings.Join(firstOf(namesOf(wrong), 3), ", "), strings.Join(firstOf(all, 2), " and then ")) + w.thenAdd(wrong), true
 	}
 	if w.began(step) == nil || step.Rewrites {
 		return "", false
@@ -228,6 +240,13 @@ func (w *Worker) setRight(step *task.Step, passed bool) (text string, changed bo
 		return "", false
 	}
 	return fmt.Sprintf("Not moved yet: %s. Next action: %s", strings.Join(firstOf(rows, 5), ", "), all[0]), false
+}
+
+func (w *Worker) thenAdd(wrong []astray) string {
+	if !slices.ContainsFunc(wrong, func(one astray) bool { return w.grows(one.from) }) {
+		return ""
+	}
+	return " After that, add to it with append_file, so that the old text stays."
 }
 
 // sayFrom: "photos/a.jpg must exist as a file with content" makes a small model write one. So the output of the check also says where it is.
@@ -320,6 +339,9 @@ func (w *Worker) wantsOther(step *task.Step, wrong []astray, passed bool) bool {
 			ready = false
 			break
 		}
+		if w.grows(one.from) { // the old text, and what the model wrote: so it could be
+			w.trouble(step, join(under(w.space.Root, one.to), place))
+		}
 	}
 	less := false
 	if ready && len(held) > 0 {
@@ -331,6 +353,18 @@ func (w *Worker) wantsOther(step *task.Step, wrong []astray, passed bool) bool {
 	}
 	step.Score, step.Aim, step.LastCheck = score, aim, last
 	return less
+}
+
+func join(path, more string) error {
+	one, err := os.ReadFile(path)
+	two, err2 := os.ReadFile(more)
+	if err = errors.Join(err, err2); err != nil {
+		return err
+	}
+	if len(one) > 0 && one[len(one)-1] != '\n' {
+		one = append(one, '\n')
+	}
+	return os.WriteFile(path, append(one, two...), 0o666)
 }
 
 func says(what *py.Regexp, text string) (yes bool) {
@@ -353,7 +387,7 @@ func (w *Worker) carries(step *task.Step, tool string) bool {
 // onlyCarries: files still have to be moved, and the step names no others. Then there is nothing to write.
 func (w *Worker) onlyCarries(step *task.Step) bool {
 	owing := w.owing(step)
-	if len(owing) == 0 {
+	if len(owing) == 0 || len(step.Owed) == 0 && w.grows(owing[0].from) { // it may as well write the old text and the new one there
 		return false
 	}
 	return !slices.ContainsFunc(fileNames(step.Text), func(name string) bool {

@@ -228,6 +228,87 @@ class Moves(Case):
                 self.assertEqual(self.run_task(lambda n, body: shell("mkdir src; cp new.txt src/util.py; rm util.py"), task="TASK.md"), 0, self.out)
                 self.assertEqual((self.text("src/util.py"), self.journal("put_back")), (new, []))
 
+    # ---- moved, and something added ----
+    MEMO = "buy milk\ncall Ann at 5\n"
+    ADDS = "Move memo.txt to todo.txt and add the line: buy tea | grep -q 'buy tea' todo.txt && test ! -e memo.txt"
+
+    @proves("P111")
+    def test_the_old_text_stays_when_something_is_added(self):
+        """What a 1.7B model did: a new todo.txt with only the new line. The check was content."""
+        self.put("memo.txt", self.MEMO)
+        self.steps(self.ADDS)
+        script = [shell("echo buy tea > todo.txt; rm memo.txt"), move("memo.txt", "todo.txt"), shell("echo buy tea >> todo.txt")]
+        self.assertEqual(self.run_task(lambda n, body: script[min(n, 2)], task="TASK.md"), 0, self.out)
+        self.assertEqual((self.text("todo.txt"), self.there("memo.txt"), len(self.requests)), (self.MEMO + "buy tea\n", [False], 3))
+        said = self.requests[1]["messages"][-1]["content"]
+        self.assertIn("todo.txt did not have the old text of memo.txt in it any more", said)
+        self.assertIn('{"tool": "move", "path": "memo.txt", "to": "todo.txt"}', said)
+        self.assertIn("After that, add to it", said)
+        self.assertEqual(self.aside("todo.txt"), ["buy tea\n"])
+        self.assertNotIn("LOST?", self.out)
+
+    @proves("P111")
+    def test_any_way_that_keeps_the_old_text_is_right(self):
+        for command in ("mv memo.txt todo.txt; echo buy tea >> todo.txt", "echo buy tea >> memo.txt; mv memo.txt todo.txt",
+                        "(echo buy tea; sed 's/^/- /' memo.txt) > todo.txt; rm memo.txt", "printf 'buy milk\\ncall Ann at 5\\nbuy tea' > todo.txt; rm memo.txt"):
+            with self.subTest(command):
+                self.setUp()
+                self.put("memo.txt", self.MEMO)
+                self.steps(self.ADDS)
+                self.assertEqual(self.run_task(lambda n, body: shell(command), task="TASK.md"), 0, self.out)
+                self.assertEqual((len(self.requests), self.journal("put_back")), (1, []))
+
+    @proves("P111", "P99")
+    def test_the_check_cannot_be_passed_with_the_old_text(self):
+        self.put("memo.txt", self.MEMO)
+        self.steps("Move memo.txt to todo.txt and add the line: buy tea | test \"$(cat todo.txt)\" = 'buy tea'")
+        self.assertEqual(self.run_task(lambda n, body: shell("echo buy tea > todo.txt; rm memo.txt"), task="TASK.md"), 0, self.out)
+        self.assertEqual((len(self.requests), len(self.journal("content_may_change"))), (1, 1))
+
+    @proves("P111", "P5")
+    def test_a_model_that_never_keeps_the_old_text_ends_as_always(self):
+        self.put("memo.txt", self.MEMO)
+        self.steps(self.ADDS)
+
+        def script(n, body):
+            return shell(f"echo buy tea {n} > todo.txt; rm -f memo.txt") if kind(body) == "action" and "run" in offered(body) else move("nothing", "x") if kind(body) == "action" else "no idea"
+        self.assertEqual(self.run_task(script, "--effort", "6", task="TASK.md"), 5, self.out)
+        self.assertEqual(self.text("memo.txt"), self.MEMO)
+
+    # ---- the report names what is lost ----
+    def lost(self):
+        return [line.split()[1] for line in self.out.splitlines() if line.startswith("  LOST?")]
+
+    @proves("P112")
+    def test_the_report_names_what_is_nowhere_any_more(self):
+        self.put("notes.txt", "one long story\nabout a cat\n")
+        self.put("p.jpg", PICTURE)
+        self.put("list.txt", "red\ngreen\nblue\n")
+        self.assertEqual(self.run_task(lambda n, body: shell("echo ok > out.txt; rm notes.txt; echo png > p.jpg; echo black >> list.txt; mkdir sub; mv a.txt sub")), 0, self.out)
+        self.assertEqual(self.lost(), ["notes.txt", "p.jpg"], self.out)
+        self.assertIn("LOST? notes.txt is gone, and most of its content is nowhere else. No step says to delete it. As it was: .untildone/original/files/notes.txt\n", self.out)
+        self.assertEqual(self.text(".untildone/original/files/notes.txt"), "one long story\nabout a cat\n")
+        self.assertEqual(self.requests[0]["messages"][0]["content"].count("LOST"), 0)
+
+    @proves("P112")
+    def test_what_a_step_said_to_delete_is_not_named(self):
+        for name in ("a.tmp", "old/x.txt", "poem.txt", "keep.txt"):
+            self.put(name, f"the text of {name}, which is long enough\n")
+        self.steps("Delete a.tmp and remove the folder old | test ! -e a.tmp && test ! -e old", "Translate poem.txt to Japanese | grep -q 詩 poem.txt")
+        self.assertEqual(self.run_task(lambda n, body: shell("rm -r a.tmp old keep.txt; echo 詩 > poem.txt"), task="TASK.md"), 0, self.out)
+        self.assertEqual(self.lost(), ["keep.txt"], self.out)
+
+    @proves("P112")
+    def test_at_most_ten_are_named_and_none_when_nothing_is_lost(self):
+        self.assertEqual(self.run_task(lambda n, body: shell("echo ok > out.txt; echo more >> a.txt")), 0, self.out)
+        self.assertEqual(self.lost(), [], self.out)
+        self.setUp()
+        for n in range(13):
+            self.put(f"f{n:02}.txt", f"number {n} of many files\n")
+        self.assertEqual(self.run_task(lambda n, body: shell("echo ok > out.txt; rm f*.txt")), 0, self.out)
+        self.assertEqual(self.lost(), [f"f{n:02}.txt" for n in range(10)] + ["and"], self.out)
+        self.assertIn("LOST? and 3 more, all kept in .untildone/original/files", self.out)
+
 
 if __name__ == "__main__":
     unittest.main()

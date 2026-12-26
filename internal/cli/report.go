@@ -87,6 +87,7 @@ func report(store *task.Store) string {
 	if len(changed) > 0 {
 		out = append(out, fmt.Sprintf("  existing files changed: %s (as they were: .untildone/original/files)", some(changed)))
 	}
+	out = append(out, lossLines(losses(store))...)
 	if len(lost) > 0 {
 		out = append(out, "  WARNING: changed or gone, and there is NO copy (too large, or not readable): "+some(lost))
 	}

@@ -164,7 +164,8 @@ until the system killed it. Without that cache the same server stayed flat for 8
 
 **The model runs shell commands without asking.** There is no sandbox here. Use a container or VM, or pass one with
 `--shell-prefix`. File tools stay inside the workspace; shell commands do not.
-The files as they were before the run stay in `.untildone/original/files`, and the report names those that were changed.
+The files as they were before the run stay in `.untildone/original/files`, and the report names those that were changed. A line
+with `LOST?` names a file of whose content most is nowhere in the folder any more although no step said so, and where its copy is.
 Not copied: what goes beyond 200 MB or 20,000 files in all (the report warns when such a large file was changed), and folders
 like `node_modules`, `venv`, `build` and `dist`.
 
@@ -194,7 +195,7 @@ direction from agentbox's reliability review.
 | Repeats an action | Same call with no file change since: refused with the earlier result, and the tool is removed from the next turn |
 | Goes round in circles | Progress is a workspace state or check output never seen before. Four turns without any: a fresh conversation, warmer sampling, and a list of what failed |
 | Works on the wrong file | When the check says which file lacks what, only that file can be written, or one line added to it. For a file that must be gone there is a `delete` tool, which moves it to `set-aside/` |
-| "Moves" a picture by writing a new file with that name and deleting the real one | There is a `move` tool. What a step moves, renames or copies is compared with the file from the start of the step; when it is something else, the real one is put back and the step goes on |
+| "Moves" a picture by writing a new file with that name and deleting the real one | There is a `move` tool. What a step moves, renames or copies is compared with the file from the start of the step; when it is something else, the real one is put back and the step goes on. "Move a.txt to b.txt and add a line": the old text must still be there |
 | Copies its prompt into the file | The file is first tried as it is, because copying can be the job. When the check refuses it, it is tried without the copied part |
 | Its files break the harness | A `json.py` in the project folder is not what the worker imports. Pipes, sockets, unreadable files and names that are not UTF-8 are passed over |
 | A command deletes or changes `.untildone` (`git clean -fdx`, `sed -i` on every file) | The folder is made again. The supervisor holds a second copy of your original files and of the tests, out of reach, and puts it back |

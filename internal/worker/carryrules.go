@@ -13,7 +13,7 @@ import (
 // a new photos/photo1.jpg with the text "photo1.jpg", and deleted the real one. The check (test -s) was content.
 //
 // The rule holds only when the whole step is understood: every part of it moves, renames, copies, deletes or makes something else. "Move
-// a.txt to b.txt and add a line" gets no rule. See tests/cases/carry_rules.json.
+// a.txt to b.txt and shorten it" gets no rule. With "and add a line" the old text must still be in it. See tests/cases/carry_rules.json.
 
 const (
 	somewhere = `(?:[\w-]|\.(?=[\w-]))[\w.-]*(?:/[\w.-]+)*`
@@ -56,6 +56,27 @@ var (
 	carryOther   = rule(`(?:\W|\d)*(?:(?:then|finally|also)\s+)?(?:update|change|edit|fix|adapt|adjust|modify)\s+(?:the\s+)?(?:`+oneFile+`(?!'s).*|(?:(?!FILE|\b(?:it|its|them|their|each)\b).)*\sin\s+(?:the\s+)?`+oneFile+`[\s.!]*)$`, py.I, py.S)
 	refersBack   = rule(`\b(?:it|its|them|their|each|every\s+(?:copy|one|file)|both|copies|there|(?:moved|copied|renamed)\s+(?:files?|ones?)|the\s+(?:file|cop(?:y|ies)))\b|それ|各|コピー先|移動先`, py.I)
 
+	// "and add the line: buy tea": what was in the file stays in it. All of that part has to be understood: what is added, its text, and where.
+	// "a line in place of the first one", "the text in German" and "5 to each number" say something else.
+	carryAdds = rule(`(?:\W|\d)*(?:(?:then|finally|also|afterwards|please)\s+)*(?:add|append|insert)\s+(?:QUOTED|(?:the\s+)?text\s*(?::.*$|\s+QUOTED)|`+
+		`(?:(?:a|an|the|one|two|three|four|five|\d+|another|new|short|single|final|closing|first|last|extra|more|further|following|some|empty|blank|small|little|markdown)\s+)*`+
+		`(?:lines?|rows?|sentences?|paragraphs?|words?|headings?|headlines?|header|titles?|comments?|notes?|remarks?|sections?|chapters?|footer|entry|entries|items?|bullets?|functions?|methods?|class|docstrings?|imports?|`+
+		`examples?|tasks?|reminders?|signature|introduction|date|type\s+hints)(?:\s+lines?)?(?!\w)`+
+		`(?:\s*:.*$|(?:\s+(?:called|named|saying|that\s+says|with|for|about|of))?\s+(?:the\s+(?:text|words?|line|name|date)\s+)?(?:QUOTED|(?!(?:to|in|into|at|on|as|for|from|of|with|after|above|below|before|that|which|so|until|over|each|every)\b)[^\s,;:]+)(?:\s+(?:date|time))?)?)`+
+		`(?:,?\s+(?:to|at|on|in)\s+(?:(?:the|its)\s+)?(?:very\s+)?(?:end|top|bottom|start|beginning|it|them|each|both|each\s+(?:file|one|copy|of\s+them)|file|copy|copies|new\s+file|functions?|<Q>FILE<Q>)(?:\s+of\s+(?:it|them|each|(?:the|each)\s+(?:new\s+)?(?:file|copy)|<Q>FILE<Q>))?|`+
+		`\s+as\s+(?:the|its)\s+(?:first|last)\s+line|\s+(?:above|below|before|after)\s+(?:the|its)\s+(?:functions?|title|heading|header|text|list|(?:first|last)\s+line)){0,2}(?:\s*:.*|[\s.!]*)$`, py.I, py.S)
+	inQuotes = rule("`[^`]+`|\"[^\"]+\"|(?<!\\w)'[^']+'(?!\\w)|“[^”]+”|「[^」]+」|『[^』]+』")
+	// The rest of that part takes something away, or changes every bit.
+	addsHarm = rule(`\b(?:replac|rewrit|regenerat|recreat|convert|translat|merg|combin|split|extract|new\s+version|from\s+scratch|chang|edit|updat|modif|adapt|adjust|fix|format|uppercas|lowercas|summari|shorten|clean|strip|trim|sort|turn|`+
+		`minif|compress|correct|improv|simplif|delet|remov|eras|empt|drop|omit|skip|cut|clear|discard|overwrit|swap)\w*|\b(?:nothing|no|all\s+of|but|only|just|instead|not|never|without|between|rather)\b|n't\b|`+
+		`\b(?:each|every|all|the)\s+(?:\w+\s+)?(?:words?|numbers?|characters?|letters?|values?|digits?|prices?|names?)\b`, py.I)
+	nothingMore = rule(`\b(?:nothing|no\s+other|not\s+anything)\b`, py.I) // "and add a title: something short, nothing else"
+	// "and add the text of log.txt": to what was moved
+	addsFrom = rule(`(?:\W|\d)*(?:(?:then|finally|also)\s+)?(?:add|append|insert)\b(?:(?!\b(?:to|in|into)\b).)*\b(?:of|from|with|like|as)\s+(?:the\s+)?(?:file\s+)?<Q>FILE`, py.I, py.S)
+	jaAdds   = rule(`(?:\s|それぞれ|また|さらに|そして)*(?:(?:最後|末尾|文末|先頭|冒頭|一番[上下]|最初|そこ|それ|ファイル|各ファイル|QUOTED|` + jaQ + `FILE` + jaQ + `)(?:の(?:最後|末尾|先頭|冒頭|一番[上下]))?(?:に|へ)(?:は)?\s*)*` +
+		`(?:QUOTED(?:という|と(?:書いた|いう)|の)?|(?:新しい|短い)?)(?:[0-9一二三]行)?(?:の)?(?:行|文|文章|段落|見出し|タイトル|題名|コメント|注釈|注記|メモ|署名|項目|一言|関数)?(?:を|と)?(?:[0-9一二三](?:行|つ|文)(?:だけ)?)?(?:追加|追記|付け加え|付け足|書き足|挿入)[ぁ-ん]*(?:ください|下さい)?\s*$`)
+	jaAddsHarm = rule(`各(?!ファイル)|要約|翻訳|だけ|のみ|代わり|数値|文字|単語|空白|改行|の間|置き?換|変換|変更|削|消|整|並べ|書き(?:換|直)|除|空に|ない|ずに`)
+
 	jaClause = rule(`[、。\n]|(?<=して)(?!くだ|下さ)(?=\S)|(?<=した後)|(?<=してから)`)
 	jaFirst  = rule(`(?:\s|\d+[.)]|[-*]|まず|次に|つぎに|その後|それから|最後に|そして|また)*`)
 	jaPlace  = `(?:フォルダー?|ディレクトリ)`
@@ -81,9 +102,10 @@ var (
 	// The file is not to be what it was: then a new text in its place is no mistake.
 	saysChange = rule(`\b(?:replac|rewrit|regenerat|recreat|redo|re-?implement|refactor|convert|translat|merg|combin|concatenat|split|extract|port|new\s+version|from\s+scratch|chang|edit|updat|modif|adapt|adjust|fix|add|insert|append|format|`+
 		`uppercas|lowercas|summari|shorten|clean|strip|trim|sort|turn|minif|compress|zip|correct|improv|simplif)\w*|\bwithout\b|変換|書き(?:換|直)|置き?換|追加|追記|編集|更新|修正|翻訳|結合|まとめ|分割|並べ替|整形|抽出|圧縮|作り直|(?<!名前を)(?<!名を)変更`, py.I)
-	packedUp = map[string]bool{".gz": true, ".zip": true, ".tgz": true, ".bz2": true, ".xz": true, ".tar": true, ".7z": true, ".zst": true}
-	aRole    = wordSet("root main current top parent same other project home working right correct this that target destination first second next previous following matching respective") // "the root folder"
-	backup   = map[string]bool{".bak": true, ".old": true, ".orig": true, ".backup": true, ".save": true}
+	packedUp  = map[string]bool{".gz": true, ".zip": true, ".tgz": true, ".bz2": true, ".xz": true, ".tar": true, ".7z": true, ".zst": true}
+	proseLike = map[string]bool{".txt": true, ".md": true, ".markdown": true, ".rst": true, ".text": true, ".log": true}
+	aRole     = wordSet("root main current top parent same other project home working right correct this that target destination first second next previous following matching respective") // "the root folder"
+	backup    = map[string]bool{".bak": true, ".old": true, ".orig": true, ".backup": true, ".save": true}
 )
 
 // errand is one "move these there" of a step.
@@ -98,6 +120,33 @@ type errand struct {
 	sure   bool   // to is a folder; else it may be one
 	isFile bool   // to is the new name of the file
 	ending string // to is another ending
+	adds   bool   // and something is added to it
+}
+
+// onlyAdds: does this part of the step put something in the files that were moved, and nothing more?
+func onlyAdds(clause string, found []errand) bool {
+	plain := inQuotes.Sub("QUOTED", clause)
+	if kana.Search(clause) != nil {
+		if jaAdds.Match(plain) == nil || jaAddsHarm.Search(plain) != nil {
+			return false
+		}
+	} else if carryAdds.Match(plain) == nil || addsHarm.Search(plain) != nil {
+		return false
+	}
+	if slices.ContainsFunc(found, func(e errand) bool { // "Rename a.py to a.js and add a function" is to write it anew
+		return e.ending != "" || e.isFile && !sameKind(e.files[0], e.to) && !(proseLike[suffix(e.files[0])] && proseLike[suffix(e.to)])
+	}) {
+		return false
+	}
+	for _, name := range fileName.FindAll(clause) { // "and add a line to log.txt" is about another file
+		if !slices.ContainsFunc(found, func(e errand) bool {
+			same := func(one string) bool { return filepath.Base(one) == filepath.Base(name) }
+			return e.isFile && same(e.to) || slices.ContainsFunc(e.files, same)
+		}) {
+			return false
+		}
+	}
+	return true
 }
 
 // errands lists what the step moves and copies, nil when it may also change it, or when a part of it is not understood.
@@ -108,7 +157,7 @@ func errands(text string) (out []errand) {
 	}
 	text = sentences(text)
 	var found []errand
-	var others, apart []string
+	var others, apart, adds []string
 	for _, sentence := range split(sentenceEnd, text) {
 		clauses := split(carryAgain, sentence)
 		if kana.Search(sentence) != nil {
@@ -122,14 +171,31 @@ func errands(text string) (out []errand) {
 			switch {
 			case good:
 				found = append(found, some...)
+			case carryAdds.Match(inQuotes.Sub("QUOTED", clause)) != nil || kana.Search(clause) != nil && jaAdds.Match(inQuotes.Sub("QUOTED", clause)) != nil:
+				adds = append(adds, clause)
 			case carryOther.Match(clause) != nil:
 				apart = append(apart, clause)
-			case carryWrites.Match(clause) != nil || kana.Search(clause) != nil && jaWrites.Match(clause) != nil:
+			case carryWrites.Match(clause) != nil && addsFrom.Match(clause) == nil || kana.Search(clause) != nil && jaWrites.Match(clause) != nil:
 				others = append(others, clause)
 			case carryDeletes.Match(clause) == nil && carryFolders.Match(clause) == nil && carryKeeps.Match(clause) == nil &&
 				(kana.Search(clause) == nil || jaDeletes.Match(clause) == nil && jaHarm.Match(clause) == nil):
 				return nil
 			}
+		}
+	}
+	if len(adds) > 0 && nothingMore.Search(text) != nil {
+		return nil
+	}
+	for _, clause := range adds {
+		switch {
+		case onlyAdds(clause, found):
+			for n := range found {
+				found[n].adds = true
+			}
+		case carryWrites.Match(clause) != nil && addsFrom.Match(clause) == nil:
+			others = append(others, clause)
+		default:
+			return nil
 		}
 	}
 	for _, clause := range others { // "and write index.txt" is another file; "and add a title to each" is not
@@ -292,11 +358,13 @@ func sameKind(from, to string) bool {
 type arrival struct {
 	from string
 	to   []string
+	adds bool // with something added to it
 }
 
 // arrivals are the files that the step brings to another place, with the files as they were when it began.
 func arrivals(text string, began *workspace.Began) []arrival {
 	var out []arrival
+	adds := false
 	add := func(from string, to ...string) {
 		var clean []string
 		for _, name := range to {
@@ -305,10 +373,11 @@ func arrivals(text string, began *workspace.Began) []arrival {
 			}
 		}
 		if began.File(from) && len(clean) > 0 {
-			out = append(out, arrival{from, unique(clean)})
+			out = append(out, arrival{from, unique(clean), adds})
 		}
 	}
 	for _, e := range errands(text) {
+		adds = e.adds
 		place := pathText(e.place)
 		inPlace := func(name string) string { // relative to the place, "" when it is not there
 			if place == "." {
