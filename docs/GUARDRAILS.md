@@ -14,7 +14,12 @@ Every line here was seen in a real run, or made to happen on purpose, and has a 
 | Tries the same way again | Attempts take turns: the files the step names, a shell command only, then anything. When a file fails the old way, other versions of it are drawn and the check chooses |
 | Loses good work | How far the check got is measured. The version that got farthest is kept, and the next attempt starts from it. Finished steps that a later step breaks are restored |
 | Starts on a later step | Only finished steps and the current one are shown |
-| Cannot read the failure | A failed `assert` also shows the actual value and what differs; a silent `grep` or `test` is explained in words |
+| Cannot read the failure | A failed `assert` also shows the actual value and what differs; a silent `grep` or `test` is explained in words; a `diff` is said in words ("NOTHING was printed") |
+| The error does not say why | The harness adds what the machine knows and the message leaves out: the values of the names in the line that failed; where a missing module is installed (`from PIL import ImageChops`); what a command that the program started said before it failed; the line where the program ended itself with `sys.exit`, and its values; which command of the check failed and what it was given ("is a FOLDER, in it: ..."); files that appeared while the check ran; that a program which must print has no `print` in it |
+| Repairs the wrong thing | The question of what is wrong says which files have passed the checks of finished steps, and what was answered before without help. The model's answer goes to the request that writes the file |
+| Writes the same wrong file again | A write that changes nothing is answered with "it FAILS the check: a different content is needed", and other versions are drawn at once: a whole one first, every second one from an empty page, and changed lines that aim at the line the error names |
+| Looks around instead of writing | After three turns that only looked (`ls`, `cat`, `which`, `read_file`), a step that names a file to create is offered only the tools that write; otherwise the look is refused |
+| The failure looks new each time | A temporary name or a number in the output is not progress: a failure that looks new is measured twice, and only what both outputs share counts |
 | Repeats text for ever | Detected while it streams; the connection is cut |
 | Thinks and does not act | Each reply is constrained to one tool call by a JSON schema. Thinking is off by default. When on (`--think`), llama-server ends the thought at the limit and the model must answer; with other servers the turn is cut, and the limit doubles each time so that a slow thinker still gets to act. `done` is not offered when there is a check, and `note` only after progress |
 | Model or server stalls | Limits on the first token, on silence and on the whole reply. They double for a server that is only slow, and a long reply goes on where it was cut. The server is restarted when it dies or keeps failing (`--server-cmd`) |
@@ -32,7 +37,7 @@ Every line here was seen in a real run, or made to happen on purpose, and has a 
 | Stops too early | Only the check ends a step. All checks run again at the end, and a step that broke is reopened |
 | Never stops | The check runs after every change, so it stops on the turn that finishes the work |
 | Edits the test to pass | Test files used by a check are restored before it runs, also after a crash (`--protect` for others) |
-| One impossible step | After 30 tries its best version is kept and the work moves on; without any result, after 90. After 16 turns without getting farther it starts again from the original files |
+| One impossible step | After 30 tries its best version is kept and the work moves on; without any result, after 90. After 16 turns without getting farther it starts again from the original files. With `--hours`, when all other steps have ended and time is left, it is taken up again, twice at most |
 
 ## When is a step finished?
 

@@ -373,7 +373,14 @@ A check of the model that still fails after a third of `--effort` is replaced, o
 The model sees `exit N` and the output: the first and last 20,000 bytes, shortened to fit, without the path of the project folder. 124: too slow, 125: ran away or printed more than 50 MB, 126: could not start.
 A command begins only after its process group is in `heartbeat.json`, and the model server only after it is in `server.json`: else a kill in between leaves them running for ever. Its environment holds `UNTILDONE_WORKS_IN=<project folder>`: on Linux this also finds, counts and ends what has left the group.
 In a check the pipe into `grep` and `head` is read to its end (at most 50 MB) in the background unless they have a file, else `program | grep -q x` fails by chance: grep ends at the first match, the program dies of the closed pipe.
-A check also gets the folder `internal/workspace/probe` (the program carries it with it) in front of `PYTHONPATH`: it makes Python print the actual value of a failed `assert`. If a check fails without output, `set -x` shows the command that failed, explained in words.
+A check also gets the folder `internal/workspace/probe` (the program carries it with it) in front of `PYTHONPATH`: it makes Python print the actual value of a failed `assert`;
+for another error that nothing caught, `VALUES at FILE line N:` with up to 5 names of the innermost line of a file of the project and what they held; for a module or name
+that is not there, `WHERE IT IS:` with the installed package that holds it. Into `.untildone/said` (the harness reads it, nothing the program prints changes) it notes a command that the program started with `subprocess`, that
+failed and whose output the program caught, and where the program called `sys.exit` with an error code (file, line, function, up to 5 values). To the output of a failing check the harness adds: for a check that pipes into `diff`, `In words:` what was
+printed (`NOTHING was printed`, and `FILE has no print(...) in it` when that is so); for a check with `&&` that printed something, the last 5 commands that ran with their values, and for an absolute path in the last one whether it is a folder (with up to 8 names in it) or a file;
+`A command that the program started failed:` and `The program ended itself:` from the notes; `While the check ran, new files appeared here:` with their names.
+A failure that looks new is measured a second time when the check takes less than 10 seconds: only what both outputs have in common names the failure, and a second measurement that passes ends the step.
+With `--hours`, when every step has ended, time is left (2 minutes or more) and a step was given up, it is `todo` again with all its tries (`once_more` in the journal): at most twice per step. If a check fails without output, `set -x` shows the command that failed, explained in words.
 
 8.10 **The window.** A prompt has (window − reply − 256) tokens, at first at 3 characters each, then as the server counts (1.2 to 4.5). Messages are only added. When they do not fit, the newest turns stay (30% of the room) and the rest becomes one line each in a new brief.
 
