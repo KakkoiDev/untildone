@@ -55,7 +55,7 @@ Five other tasks (`words`, `cart`, `backup`, `page`, `fizz`), written before unt
   kept making mistakes in the right one. It never said that it was finished.
 - "In a loop" is not how pi and CLU work by themselves: the test script starts them again until the checks of the task pass.
 - The runs were not sealed off from each other. In 4 of the 100, all pi's, the model looked into the folder of another run; one
-  of those four passed (`cart` with the 0.8B, pi in a loop). `compare.py --hide` now gives every run a file system view of its own.
+  of those four passed (`cart` with the 0.8B, pi in a loop). `compare.py --hide` later gave every run a file system view of its own.
 - Ten runs per cell are few: a difference of one or two says nothing.
 
 ## When things break on purpose
@@ -71,5 +71,5 @@ error 500), the agent was killed every 20 seconds and the model server every 40 
 | Model server killed | 145 times | 328 times |
 | Median time (longest) | 2 min (26 min) | 9 min (48 min) |
 
-Not tested: a real Mac, tasks that take a whole night. The rows are in `experiments/results/`; `experiments/summary.py` makes the tables of the
-comparison, `experiments/chaos.py` breaks things.
+Not tested: a real Mac, tasks that take a whole night. The rows are in [bench/history](../bench/history). The scripts that made them drove the
+Python version; they went with it: `git show bfac128:experiments/compare.py` (also `chaos.py`, `summary.py`).
