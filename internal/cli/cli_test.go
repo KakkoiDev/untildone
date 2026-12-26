@@ -394,17 +394,21 @@ func TestTheTimeEndsWhileThereIsNoServer(t *testing.T) {
 	}
 }
 
-func TestAKeyIsForItsOwnerOnly(t *testing.T) {
-	p := newProject(t)
-	url, _ := model(t, always(write))
-	cmd := p.command("run", "make out.txt", "--check", "grep -q ok out.txt", "--url", url)
-	cmd.Env = append(cmd.Env, "UNTILDONE_API_KEY=secret")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%v %s", err, out)
-	}
-	info, err := os.Stat(filepath.Join(p.root, ".untildone/state.json"))
-	if err != nil || info.Mode().Perm() != 0o600 || !strings.Contains(p.text(".untildone/state.json"), "secret") {
-		t.Error(info.Mode(), err)
+// An older version kept the key in state.json. The next run takes it out, also of the records it puts aside.
+func TestTheKeyOfAnOlderVersionGoes(t *testing.T) {
+	for _, goal := range []string{"make out.txt", "another task"} {
+		p := newProject(t)
+		url, _ := model(t, always(write))
+		p.says(0, "run", "make out.txt", "--check", "grep -q ok out.txt", "--url", url)
+		old := strings.Replace(p.text(".untildone/state.json"), `"api_key": ""`, `"api_key": "sk-from-long-ago"`, 1)
+		if !strings.Contains(old, "long-ago") {
+			t.Fatal(old)
+		}
+		p.put(".untildone/state.json", old)
+		p.says(0, "run", goal, "--check", "grep -q ok out.txt", "--url", url)
+		if out, _ := exec.Command("grep", "-rl", "long-ago", p.root).Output(); len(out) != 0 {
+			t.Errorf("%s: %s", goal, out)
+		}
 	}
 }
 

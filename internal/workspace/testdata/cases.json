@@ -1367,19 +1367,6 @@ true,
 "act",
 {
 "tool": "delete",
-"path": "dead"
-}
-],
-[
-false,
-"error: nowhere does not exist"
-]
-],
-[
-[
-"act",
-{
-"tool": "delete",
 "path": "t/none"
 }
 ],

@@ -179,7 +179,7 @@ do not know.
 | `turns` | number | all steps together |
 | `notes` | list of text | the last 30 |
 | `why` | text, optional | needs a person: checks that contradict each other |
-| `trouble` | text, optional | what the worker waits for: a server that answers, but fails every request |
+| `trouble` | text, optional | what the worker waits for: a server that is gone, says nothing, or fails every request |
 | `steps` | list | empty until there is a plan |
 | `steps[].id` | number | 1, 2, 3 ... |
 | `steps[].text`, `.check`, `.last_check` | text | the last check: `exit N`, line break, output |
@@ -190,7 +190,7 @@ do not know.
 | `steps[].ticked` | true, optional | ticked by the user, no check: 3 |
 | `steps[].attempts`, `.turns` | number | |
 
-Everything else in it (`config`, `seed`, `protect`, `plans`, `score` and so on) is private. `config` holds the API key.
+Everything else in it (`config`, `seed`, `protect`, `plans`, `score` and so on) is private. No file holds the API key.
 
 **`heartbeat.json`**: `due` (number: the time before which it promises to write again), `note` (`start`, `wait` for the server, `model`, `tool`, `sick`: the
 server keeps failing, `failing`: also the smallest request), `pid` (of the worker; missing until it has started), `child` (process group of the running command, or null), `in` (seconds: how long
@@ -240,7 +240,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `no_first_token` | `n` `next_wait_s` | |
 | `request_given_up` | `n` | counts as an empty reply |
 | `server_fails` | `n` `wait_s` `error` | the server fails the smallest request too; a long wait begins |
-| `server_works` | | the first reply after that |
+| `server_works` | | the first reply after `trouble` in `state.json` |
 | `reply_reused`, `reply_continued` | `chars` | a reply that an earlier worker or connection got |
 | `server_start` | `again` | `--server-cmd` was started |
 | `worker_restart` | `why` `n` | |
@@ -357,7 +357,7 @@ at the temperatures 0.4, 0.8, 0.6. The one that gets farthest stays. *How far* a
 8.7 **Undoing.** Before a step begins, the files are saved. The version that got farthest is saved too, and the next attempt starts from it if the last one ended worse. If finished steps are broken at the end of an attempt, what was there comes back
 and new files stay. After 16 turns without getting farther, everything goes back to the beginning of the step. What is undone goes to `set-aside/`.
 
-8.7a **Weak checks.** After the last look at all checks, for each step that is `done` by a check of the user or the model (none that takes longer than 5 s, looks at `..` or holds the path of the project): the project (at most 1000 files, 50 MB) is copied to `.untildone/spoiled/`, and the check must pass there, else nothing is said. Then, for at most 4 files that the step made or changed (not: only moved, protected, over 200 KB): the file empty; and without each of its up to 6 parts (weak when more than half are not noticed). What the check itself makes again does not count. For each other file that the step names, what the check pipes into `grep` is run with that file empty: the same output is weak. The checks run with `GIT_CEILING_DIRECTORIES`, so git does not find the repository from there. 60 s for all steps together.
+8.7a **Weak checks.** After the last look at all checks, for each step that is `done` by a check of the user or the model (none that takes longer than 5 s, or looks at `..`): the project (at most 1000 files, 50 MB) is copied to `.untildone/spoiled/`, and the check must pass there, else nothing is said. Then, for at most 4 files that the step made or changed (not: only moved, protected, over 200 KB): the file empty; and without each of its up to 6 parts (weak when more than half are not noticed). What the check itself makes again does not count. For each other file that the step names, what the check pipes into `grep` is run with that file empty: the same output is weak. The checks run with `GIT_CEILING_DIRECTORIES` and without `GIT_DIR` and its like, so git does not find the repository from there. A check that can reach the real files is not tried: when it, a file of the project or a variable of the environment (except `PATH`) names the project by its full path or by one like `~/project`. A link is never written to. 60 s for all steps together, and never past `--hours`.
 
 8.8 **Plans and checks.** A goal without steps is planned with two questions; the plan with more new files counts. An existing file gets a step only if the model says that it is changed. A step becomes `Write <file>: <do>` and its check `check_from_words`.
 A step without a check gets one: up to 2 questions for words, then up to 4 for a command. It is refused if it already passes, does not end in 30 s, cannot run, changes files, wants a file gone that the step does not ask to remove, or looks at TASK.md.
@@ -613,6 +613,10 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P108** Settings are taken from the option, else the environment, else the file of the project, else the file of the user. The file of a project cannot choose the server, the key or a program to start, and the model cannot change it.
 
 **P109** The key can come from a file or stdin, the task from stdin, and a draft can go to stdout.
+
+**P115** A run does not wait in silence. When the server has failed 3 times in a row, or said nothing twice within `--first-token-seconds`, the run says so, also in `status` (`trouble`), and says when it works again. `draft` ends then (3).
+
+**P114** The API key goes to the model server and nowhere else: it is in no file of `.untildone/` (a key of 12 characters or more that a command or the server prints becomes `***`), in no message, in no list of processes, and the commands of the model do not get it.
 
 **P110** A file that the step does not say to delete is not lost because the model wrote a new one with its name elsewhere.
 

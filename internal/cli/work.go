@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"os"
 	"path/filepath"
 	"time"
 
@@ -21,6 +22,8 @@ func work(folder string, supervisorPid int) int {
 		return problem("no task in %s", folder)
 	}
 	cfg := store.State.Config
+	cfg.APIKey = os.Getenv(workspace.KeyName)
+	store.Key = cfg.APIKey
 	heart := proc.NewHeart(filepath.Join(store.Dir, "heartbeat.json")).For(supervisorPid)
 	go heart.Watch()
 	client := llm.New(cfg.URL, cfg.Model, cfg.APIKey, cfg.Think)

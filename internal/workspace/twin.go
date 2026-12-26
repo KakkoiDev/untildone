@@ -3,6 +3,8 @@ package workspace
 import (
 	"errors"
 	"os"
+	"path/filepath"
+	"regexp"
 )
 
 const (
@@ -41,8 +43,24 @@ func (s *Space) Twin(where string) (*Space, error) {
 		if err := copy2(path, twin.at(s.Rel(path))); err != nil {
 			return nil, err
 		}
+		if text, err := os.ReadFile(twin.at(s.Rel(path))); err != nil || s.Leads(string(text)) {
+			return nil, errors.New("a file here leads back to the project")
+		}
 	}
 	return twin, nil
+}
+
+// Leads: does this text name the project by a full path, or by one like ~/project? What does so works on the real files, also from a copy.
+func (s *Space) Leads(text string) bool {
+	const before, after = `(^|[^\w./-])`, `($|[^\w.-])`
+	root, name := regexp.QuoteMeta(s.Root), regexp.QuoteMeta(filepath.Base(s.Root))
+	return regexp.MustCompile(before+root+after).MatchString(text) || regexp.MustCompile(before+`[~$/][^\s:;]*/`+name+after).MatchString(text)
+}
+
+// Holds: is this a file in here, and no link?
+func (s *Space) Holds(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode().IsRegular() && realpath(path) == filepath.Join(realpath(s.Root), s.Rel(path))
 }
 
 // Same says whether two files have the same content.

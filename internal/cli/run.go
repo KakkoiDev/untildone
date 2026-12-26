@@ -223,6 +223,7 @@ func run(a *Args, root string) int {
 		say, tell, hint = func(string) {}, func(string) {}, func(string, ...any) {}
 		live = func(func() string) func() { return func() {} }
 	}
+	store.Key = cfg.APIKey
 	if a.Task != "" {
 		goal, steps, protect, wrong := assignment(a, root)
 		if wrong != "" {
@@ -231,6 +232,9 @@ func run(a *Args, root string) int {
 		if !same(store.State, goal, steps) {
 			if store.State != nil {
 				tell("a new task begins here; the records of the one before are kept in .untildone/previous-*")
+				if store.State.Config.APIKey != "" { // from an older version, which kept it there
+					store.Save()
+				}
 				err = setAside(store)
 			}
 			if err == nil {
@@ -243,7 +247,7 @@ func run(a *Args, root string) int {
 		return problem("nothing to continue here; give a task, for example: untildone run \"make hello.txt\". Or write one with: untildone draft")
 	}
 	if err == nil {
-		store.State.Config, store.State.Status = cfg, "running"
+		store.State.Config, store.State.Status, store.State.Trouble = cfg, "running", ""
 		err = store.Save()
 	}
 	if err != nil {

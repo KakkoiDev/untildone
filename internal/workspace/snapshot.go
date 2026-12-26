@@ -251,9 +251,17 @@ func (s *Space) BackTo(where, aside string, newFiles bool) ([]string, error) {
 	}
 	// When the snapshot or this list is cut short, a file that is missing in it may be an old one.
 	if newFiles && len(now) < mostFiles && len(saved.kept) < mostFiles {
+		respelled := s.respelled(saved, now)
 		for _, path := range now {
-			if _, old := saved.kept[s.Rel(path)]; !old && !saved.unseen(s.Rel(path)) {
+			if _, old := saved.kept[s.Rel(path)]; old || saved.unseen(s.Rel(path)) {
+				continue
+			}
+			if name := sameFile(path, respelled); name == "" {
 				names = append(names, s.Rel(path))
+			} else if err := os.Rename(path, name); err != nil {
+				problems = append(problems, err)
+			} else {
+				undone = append(undone, s.Rel(path))
 			}
 		}
 	}
@@ -317,6 +325,37 @@ func (s *Space) BackTo(where, aside string, newFiles bool) ([]string, error) {
 		}
 	}
 	return undone, errors.Join(problems...)
+}
+
+// respelled are the files of the snapshot that are there, but under another name: on a Mac README.md is the same file as readme.md, and é can
+// be one character or two. A command may have changed that. To set readme.md aside as a new file would take away README.md.
+func (s *Space) respelled(saved *snapshot, now []string) map[string]fs.FileInfo {
+	listed, out := map[string]bool{}, map[string]fs.FileInfo{}
+	for _, path := range now {
+		listed[path] = true
+	}
+	for rel := range saved.kept {
+		if path := s.at(rel); !listed[path] {
+			if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() && s.block(rel) == "" {
+				out[path] = info
+			}
+		}
+	}
+	return out
+}
+
+// sameFile is the one of these names that means the file at path, or "".
+func sameFile(path string, names map[string]fs.FileInfo) string {
+	if len(names) == 0 {
+		return ""
+	}
+	info, err := os.Lstat(path)
+	for name, one := range names {
+		if err == nil && os.SameFile(info, one) {
+			return name
+		}
+	}
+	return ""
 }
 
 // block is the parent of rel that is no real folder (a file, or a link to somewhere else), or "".

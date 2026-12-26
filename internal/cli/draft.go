@@ -55,12 +55,13 @@ func draftSteps(root, goal string, client *llm.Client, cfg task.Config) (text st
 	if err != nil {
 		return "", err
 	}
+	store.Key = cfg.APIKey
 	if err := store.Create(goal, nil, []string{}, cfg); err != nil {
 		return "", err
 	}
 	broken := errors.New("the server fails")
 	client.Beat = func(_ float64, note string) {
-		if note == "failing" { // a run waits for the server; here somebody sits and waits for us
+		if note == "failing" || note == "sick" { // a run waits for the server; here somebody sits and waits for us
 			panic(broken)
 		}
 	}

@@ -2,6 +2,7 @@
 import json
 import os
 import subprocess
+import time
 import unittest
 
 from harness import WRITE, Case, proves, shell, step_of
@@ -70,6 +71,44 @@ class Weak(Case):
         self.weak("Write out.txt | test -f out.txt && git add out.txt", self.file("out.txt", "ok\n"))
         names = subprocess.run(["git", "ls-files"], cwd=self.root, capture_output=True, text=True).stdout.split()
         self.assertEqual(names, ["a.txt", "out.txt"])
+
+    @proves("P113")
+    def test_a_check_that_looks_at_the_real_files_is_not_tried(self):
+        """A copy proves nothing about it, and what it does there it does to the user."""
+        there, home = self.root, self.root.parent
+        for name, check, env in (("a script", "sh check.sh", {}), ("the home folder", f"grep -q hello $HOME/{there.name}/out.txt", {}),
+                                 ("a variable", "sh $PLACE/yes.sh && grep -q hello $PLACE/out.txt", {"PLACE": str(there)})):
+            with self.subTest(name):
+                self.again()
+                self.put("check.sh", f"cd {there} && grep -q hello out.txt\n")
+                self.put("yes.sh", "true\n")
+                self.env.update(env, HOME=str(home))
+                self.assertEqual(self.weak(f"Write out.txt | {check}", self.file("out.txt", "hello\n")), [[]])
+
+    @proves("P113")
+    def test_a_link_that_the_check_makes_is_not_written_through(self):
+        self.put("real.txt", "precious\n")
+        self.put("check.sh", "[ ! -e ../../real.txt ] || { [ -s ../../real.txt ] || echo x > ../../emptied; ln -sf ../../real.txt out.txt; }; test -e out.txt\n")
+        when = os.stat(self.root / "real.txt").st_mtime_ns
+        self.weak("Write out.txt | sh check.sh", self.file("out.txt", "hello\n"))
+        self.assertEqual((self.text("real.txt"), os.stat(self.root / "real.txt").st_mtime_ns, self.there("emptied")), ("precious\n", when, [False]))
+
+    @proves("P113")
+    def test_a_repository_that_the_environment_names(self):
+        where = str(self.base / "repository")                                  # not in the project, as with a work tree of its own
+        self.assertEqual(subprocess.run(["git", "init", "-q", "--bare", where]).returncode, 0)
+        self.env.update(GIT_DIR=where, GIT_WORK_TREE=".")
+        self.weak("Write out.txt | test -f out.txt && git add out.txt", self.file("out.txt", "ok\n"))
+        blobs = subprocess.run(["git", "--git-dir", where, "count-objects"], capture_output=True, text=True).stdout
+        self.assertTrue(blobs.startswith("1 objects"), blobs)                   # and not the empty out.txt too
+
+    @proves("P113", "P4")
+    def test_the_time_limit_holds_there(self):
+        rows = "".join(f"line {n}\n" for n in range(12))
+        self.steps("Write out.txt | case $PWD in */spoiled) [ $(wc -l < out.txt) = 12 ] || sleep 300;; esac; test -f out.txt")
+        began = time.monotonic()
+        self.assertEqual(self.run_task(lambda n, body: self.file("out.txt", rows), "--hours", "0.003", task="TASK.md"), 0, self.out)
+        self.assertLess(time.monotonic() - began, 28)                           # 11 s and the end; without the limit 7 times 5 s
 
     @proves("P113", "P13")
     def test_a_worker_that_dies_there_each_time_still_ends_the_run(self):

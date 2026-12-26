@@ -39,7 +39,7 @@ func (w *Worker) FindWeakChecks() {
 	}
 	w.state.Spoiled++
 	w.save()
-	until := time.Now().Add(weakTime)
+	until := time.Now().Add(min(weakTime, time.Duration(max(0, min(1e6, w.cfg.Left()))*float64(time.Second)))) // --hours holds here too
 	for _, step := range w.state.Steps {
 		step.Weak = nil
 		if left := time.Until(until).Seconds(); left > 0 && !w.cfg.Over(0) {
@@ -58,8 +58,8 @@ func (w *Worker) weakness(step *task.Step, where string, until time.Time) (found
 	if step.Status != "done" || step.Check == "" || step.CheckFrom == "file" || step.CheckFrom == "none" || step.Cost > weakSlow {
 		return nil
 	}
-	if strings.Contains(step.Check, w.space.Root) || strings.Contains(step.Check, "..") { // it would look at the real files
-		return nil
+	if strings.Contains(step.Check, "..") || strings.Contains(where, ":") || w.space.Leads(step.Check) || slices.ContainsFunc(os.Environ(), w.leads) {
+		return nil // it would look at the real files, and git at the real repository (a : ends the name of a ceiling)
 	}
 	results := w.results(step)
 	if len(results) == 0 {
@@ -69,9 +69,10 @@ func (w *Worker) weakness(step *task.Step, where string, until time.Time) (found
 	if err != nil {
 		return nil
 	}
-	guard := "export GIT_CEILING_DIRECTORIES=" + py.Quote(w.store.Dir) + "; " // git must not find the repository of the user from there
-	limit := min(30, 5*step.Cost+5)
-	passes := func() bool { code, _ := twin.Prove(guard+step.Check, limit, false); return code == 0 }
+	// git must not find the repository of the user from there
+	guard := "unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY; export GIT_CEILING_DIRECTORIES=" + py.Quote(w.store.Dir) + "; "
+	limit := func() float64 { return max(1, min(30, 5*step.Cost+5, time.Until(until).Seconds())) }
+	passes := func() bool { code, _ := twin.Prove(guard+step.Check, limit(), false); return code == 0 }
 	if !passes() { // it needs something that is not in the copy
 		return nil
 	}
@@ -79,14 +80,15 @@ func (w *Worker) weakness(step *task.Step, where string, until time.Time) (found
 	with := func(name string, content []byte, try func() bool) bool {
 		path := under(twin.Root, name)
 		whole, err := os.ReadFile(path)
-		if err != nil || time.Now().After(until) {
+		if err != nil || time.Now().After(until) || !twin.Holds(path) { // the check can have put a link there, to a file of the user
 			return false
 		}
-		must(os.WriteFile(path, content, 0o666))
+		if os.WriteFile(path, content, 0o666) != nil {
+			return false
+		}
 		same := try()
 		now, err := os.ReadFile(path)
-		must(os.WriteFile(path, whole, 0o666))
-		return same && err == nil && bytes.Equal(now, content)
+		return twin.Holds(path) && os.WriteFile(path, whole, 0o666) == nil && same && err == nil && bytes.Equal(now, content)
 	}
 	for _, name := range results {
 		if with(name, nil, passes) {
@@ -108,11 +110,11 @@ func (w *Worker) weakness(step *task.Step, where string, until time.Time) (found
 			continue
 		}
 		for _, command := range firstOf(searched(step.Check), 2) {
-			code, before := twin.Run(guard+command, limit, false)
+			code, before := twin.Run(guard+command, limit(), false)
 			if code != 0 || py.Strip(before) == "" {
 				continue
 			}
-			if with(name, nil, func() bool { code, now := twin.Run(guard+command, limit, false); return code == 0 && now == before }) {
+			if with(name, nil, func() bool { code, now := twin.Run(guard+command, limit(), false); return code == 0 && now == before }) {
 				found = append(found, fmt.Sprintf("`%s` prints the same when %s is empty, so the answer may be written into the program", command, name))
 			}
 		}
@@ -121,6 +123,12 @@ func (w *Worker) weakness(step *task.Step, where string, until time.Time) (found
 		return nil
 	}
 	return found
+}
+
+// leads: does this variable send programs to the project, wherever they run? PYTHONPATH can. Those left out here do not.
+func (w *Worker) leads(pair string) bool {
+	name, value, _ := strings.Cut(pair, "=")
+	return !slices.Contains([]string{"PWD", "OLDPWD", "PATH", "VIRTUAL_ENV", "_"}, name) && w.space.Leads(value)
 }
 
 // results are the files a step made or changed. A file that it only brought to another place is not one: that is compared elsewhere.

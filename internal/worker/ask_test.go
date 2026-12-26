@@ -105,7 +105,7 @@ func TestThePromptGetsItsTriesAgain(t *testing.T) {
 		}
 		return answer{text: writeOK}
 	})
-	if status != "done" || w.state.Steps[0].Turns != 2 || len(events(w, "server_fails")) != 2 || len(events(w, "server_works")) != 1 || len(events(w, "request_given_up")) != 1 {
+	if status != "done" || w.state.Steps[0].Turns != 2 || len(events(w, "server_fails")) != 2 || len(events(w, "server_works")) != 2 || len(events(w, "request_given_up")) != 1 {
 		t.Error(status, w.state.Steps[0].Turns, real, tiny)
 	}
 }

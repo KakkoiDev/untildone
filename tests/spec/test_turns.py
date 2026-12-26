@@ -1,6 +1,8 @@
 """One turn: what is sent, what may be answered, and what stops a model that does not get anywhere."""
 import json
 import shutil
+import subprocess
+import time
 import unittest
 
 from harness import LOOK, WRITE, Case, head, kind, offered, proves, shell, step_of
@@ -52,6 +54,33 @@ class Requests(Case):
                 started = self.journal("worker_start")[0]
                 self.assertEqual((started["ctx"], started["model"], self.requests[0]["model"], self.requests[0]["max_tokens"]), (ctx, "one", "one", min(2048, ctx // 4)))
                 self.assertEqual(self.models[-1].headers[0].get("Authorization"), "Bearer secret")
+
+    @proves("P114")
+    def test_the_key_goes_to_the_server_and_nowhere_else(self):
+        key = "sk-SECRET123456"
+
+        def script(n, body):
+            if n < 2:
+                return "http", 401, "Incorrect API key provided: " + key
+            if kind(body) != "action":
+                return "x"
+            return shell(("env", "grep -rn . .untildone", "printf 'sk-%s\\n' SECRET123456; false")[n - 2]) if n < 5 else WRITE
+        self.env["UNTILDONE_API_KEY"] = key
+        self.model(script)
+        proc = self.start("run", "make out.txt say ok", "--check", "grep -q ok out.txt", *self.options("--hours", "0.1"))
+        args = set()
+        while proc.poll() is None:
+            args.add(subprocess.run(["ps", "-A", "-o", "args="], capture_output=True, text=True).stdout)
+            time.sleep(0.1)
+        out = proc.communicate()[0].decode()
+        self.assertEqual(proc.returncode, 0, out)
+        self.assertTrue(all(h.get("Authorization") == "Bearer " + key for h in self.models[-1].headers))
+        self.assertNotIn(key, out + self.cli("status", "--json")[1] + self.cli("log")[1])
+        self.assertFalse([text for text in args if key in text])
+        self.assertEqual([str(p) for p in self.root.rglob("*") if p.is_file() and key.encode() in p.read_bytes()], [])
+        said = [json.dumps(r["messages"]) for r in self.requests]
+        self.assertFalse([text for text in said if "UNTILDONE_API_KEY=" in text])
+        self.assertIn("provided: ***", self.text(".untildone/journal.jsonl"))
 
     @proves("P36")
     def test_address_and_model_from_the_environment(self):

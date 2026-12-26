@@ -260,3 +260,26 @@ func TestProtectionOutlivesTheWorker(t *testing.T) {
 }
 
 func first(names, _ []string) []string { return names }
+
+// On a Mac README.md and readme.md are one file, and so are the two ways to write é. When a command had changed the spelling, the file
+// passed for a new one: it was set aside, and README.md was gone.
+func TestAFileWithAnotherSpellingIsNotANewOne(t *testing.T) {
+	s := newSpace(t, "echo x > Aa")
+	if _, err := os.Lstat(s.at("aA")); err != nil {
+		t.Skip("this disk knows A from a") // TMPDIR can name another one
+	}
+	for _, c := range [][2]string{{"README.md", "readme.md"}, {"readme.md", "README.md"}, {"e\u0301.txt", "\u00e9.txt"}, {"\u00e9.txt", "e\u0301.txt"}} {
+		for _, text := range []string{"precious", "changed"} {
+			s := newSpace(t, "echo precious > "+c[0])
+			snap := s.at(".untildone/s")
+			if err := s.Save(snap); err != nil {
+				t.Fatal(err)
+			}
+			bash(t, s.Root, fmt.Sprintf("mv %s t; mv t %s; echo %s > %s; echo new > new", c[0], c[1], text, c[1]))
+			must(s.BackTo(snap, s.at(".untildone/aside"), true))
+			if got := bash(t, s.Root, "ls; cat *"); got != c[0]+"\nprecious\n" {
+				t.Errorf("%q %s: %q", c, text, got)
+			}
+		}
+	}
+}

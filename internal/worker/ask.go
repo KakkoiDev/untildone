@@ -2,6 +2,8 @@ package worker
 
 import (
 	"errors"
+	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -72,6 +74,9 @@ func (w *Worker) ask(q request) (llm.Reply, error) {
 				w.failures = 1 // it does get somewhere
 			}
 			w.log("server_error", "n", w.failures, "error", py.Head(err.Error(), 300))
+			if w.failures >= 3 && w.pauses == 0 {
+				w.tell("the model server does not answer: " + py.Head(flat(err.Error()), 200))
+			}
 			if w.pauses == 0 {
 				w.waitForServer()
 			}
@@ -92,6 +97,9 @@ func (w *Worker) ask(q request) (llm.Reply, error) {
 			w.failures++
 			w.client.FirstTokenS = min(1800, w.client.FirstTokenS*2) // a slow machine, or a hang
 			w.log("no_first_token", "n", w.failures, "next_wait_s", w.client.FirstTokenS)
+			if w.failures >= 2 && w.pauses == 0 { // each time takes twice as long as the one before: hours, with a server that hangs
+				w.tell(fmt.Sprintf("the model server takes requests, but says nothing: not a word in the last %s seconds", py.G(math.Round(reply.Seconds))))
+			}
 			if w.failures >= 3 {
 				w.client.Beat(60, "sick")
 				time.Sleep(w.second)
@@ -188,12 +196,19 @@ func (w *Worker) givenUp(why string) bool {
 	pause := min(longest, 30<<min(w.pauses, 4))
 	w.pauses++
 	w.log("server_fails", "n", w.failures, "wait_s", pause, "error", py.Head(why, 300))
-	if w.state.Trouble == "" {
-		w.state.Trouble = "the model server answers, but fails every request: " + py.Head(flat(why), 200)
-		w.save()
+	if w.pauses == 1 {
+		w.tell("the model server answers, but fails every request: " + py.Head(flat(why), 200))
 	}
 	w.wait(pause, "failing")
 	return w.cfg.Over(0)
+}
+
+// tell writes down for a person what the worker waits for. The supervisor says it, and the report.
+func (w *Worker) tell(trouble string) {
+	if w.state.Trouble != trouble {
+		w.state.Trouble = trouble
+		w.save()
+	}
 }
 
 // works: a reply arrived.

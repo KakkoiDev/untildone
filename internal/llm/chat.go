@@ -275,7 +275,7 @@ func down(format string, args ...any) error { return ServerDown{fmt.Sprintf(form
 func (s *stream) take(got row) error {
 	switch got.kind {
 	case 'h':
-		return failed(got.status, py.Head(strings.ToValidUTF8(string(got.text), "\uFFFD"), 2000))
+		return failed(got.status, py.Head(strings.ToValidUTF8(s.c.hide(string(got.text)), "\uFFFD"), 2000))
 	case 'e', '.':
 		if s.reply.Finish != "" {
 			s.ended = true // the reply is whole, however the connection ended
@@ -337,7 +337,7 @@ func (s *stream) chunk(value any) error {
 		}
 	}
 	if problem := chunk.Get("error"); py.Truthy(problem) {
-		return failed(0, joined(py.Dumps(problem, false)))
+		return failed(0, s.c.hide(joined(py.Dumps(problem, false))))
 	}
 	if usage, good := chunk.Get("usage").(*py.Object); good && usage.Len() > 0 {
 		s.reply.Usage = Usage{}

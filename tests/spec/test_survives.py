@@ -201,6 +201,25 @@ class Server(Case):
         self.assertEqual(self.run_task(lambda n, body: WRITE, "--server-cmd", f"touch {self.base}/started"), 0, self.out)
         self.assertEqual((self.journal("server_start"), (self.base / "started").exists()), ([], False))
 
+    @proves("P115")
+    def test_a_server_that_goes_away_in_the_night_is_no_secret(self):
+        for name, what in (("gone", ("drop",)), ("hangs", ("hang",))):
+            with self.subTest(name):
+                self.again()
+                self.model(lambda n, body: shell("touch b; false") if n < 1 else what if n < 4 else shell("touch c; sleep 4; false") if n < 5 else WRITE)
+                proc = self.start("run", "make out.txt say ok", "--check", "grep -q ok out.txt", *self.options("--hours", "0.1", "--first-token-seconds", "1"))
+                self.wait_for(lambda: (self.root / ".untildone/state.json").exists() and self.state().get("trouble"), 30)
+                self.assertIn("  WAITING: the model server", self.cli("status")[1])
+                out = proc.communicate(timeout=120)[0].decode()
+                self.assertEqual((proc.returncode, out.count("the model server "), out.count("the model server works again")), (0, 2, 1), out)
+                self.assertNotIn("trouble", self.state())
+
+    @proves("P115")
+    def test_a_draft_does_not_wait_for_a_server_that_is_gone(self):
+        self.model(lambda n, body: ("drop",))
+        code, out = self.cli("draft", "make out.txt", "--url", self.models[-1].url, limit=60)
+        self.assertEqual((code, "the model server does not answer" in out, self.there("TASK.md")), (3, True, [False]), out)
+
     @slow
     @proves("P82", "P19")
     def test_a_server_that_fails_every_request_costs_no_tries(self):
