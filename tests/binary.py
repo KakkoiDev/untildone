@@ -10,6 +10,7 @@ import ast
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE)]
 import test_untildone as original  # noqa: E402
+signal.signal(signal.SIGINT, signal.default_int_handler)   # a script that starts this with & has it ignored, and untildone respects that
 
 # These look at the inside.
 INSIDE = {"test_an_urgent_task_goes_first", "test_a_mac_is_kept_awake", "test_a_kept_reply_is_not_used_for_ever", "test_the_last_round_of_checks_cannot_hold_up_the_end",
