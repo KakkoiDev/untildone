@@ -108,6 +108,10 @@ class Prepare(Case):
         self.assertEqual(code, 3)
         self.assertIn("model 'nope' is not on this server", out)
 
+    def test_a_task_file_that_is_not_there_is_said_at_once(self):
+        code, out = self.cli("run", "NIGHT.md", "--url", "http://127.0.0.1:9/v1")
+        self.assertEqual((code, "NIGHT.md does not exist" in out), (3, True), out)
+
     def test_check_finds_what_would_go_wrong_at_night(self):
         (self.root / "TASK.md").write_text("Goal\n## Steps\n- a\n  check: `test -s a.txt`\n- b\n  check: `grep -q 'x out.txt`\n- c\n  check: `grepp x`\n- d\n- e\n  check: `test -f e.txt`\n")
         code, out = self.cli("check")
@@ -681,6 +685,50 @@ class Stopping(Case):
             return WRITE if n < 20 and not (self.root / "out.txt").exists() else {"thought": "", "tool": "done"}
         self.assertEqual(self.go(script, check=""), 4)
         self.assertEqual({r["rejected"] for r in self.events("check_proposed")} - {"it says nothing"}, {"it already passes, before any work"})
+
+    def own_check(self, task, proposal, act):
+        """A step without a check: the model proposes `proposal` whenever it is asked for a command, and never has words."""
+        def script(n, body):
+            asked = body["messages"][1]["content"]
+            if "Which file does this step" in asked:
+                return {"file": "", "contains": []}
+            if "Write one shell command" in asked:
+                return {"file": "x", "check": proposal}
+            return act(n, body)
+        (self.root / "TASK.md").write_text(f"Goal\n\n## Steps\n- {task}\n")
+        return self.go(script, task=str(self.root / "TASK.md"), check="")
+
+    def test_a_check_of_its_own_cannot_ask_for_the_users_file_to_go(self):
+        """Real: "count the words in story.txt" became `test ! -e story.txt`, and the 1.7B model deleted the story to pass it."""
+        (self.root / "story.txt").write_text("the cat\n")
+        code = self.own_check("Write out.txt with the number of words in story.txt", "test ! -e story.txt", lambda n, body: WRITE)
+        self.assertEqual((code, (self.root / "story.txt").exists(), (self.root / "out.txt").exists()), (4, True, True), self.out)
+        self.assertIn("it wants story.txt gone, and the step does not ask for that", {r["rejected"] for r in self.events("check_proposed")})
+        self.assertIn("checked only that the file or folder is there", self.out)
+
+    def test_what_the_step_deletes_must_be_gone(self):
+        (self.root / "old.tmp").write_text("x")
+        code = self.own_check("Delete old.tmp", "true", lambda n, body: {"thought": "", "tool": "run", "command": "rm old.tmp"})
+        self.assertEqual((code, (self.root / "old.tmp").exists()), (4, False), self.out)
+
+    def test_the_file_a_step_names_must_exist_whatever_its_own_check_says(self):
+        """Real: the step asked for count_errors.sh, the check looked at errors.txt, and the script was never written."""
+        (self.root / "in.txt").write_text("a\n")
+        code = self.own_check("Write out.txt from in.txt", "grep -q b in.txt", lambda n, body:
+                              {"thought": "", "tool": "run", "command": "echo b >> in.txt"} if not (self.root / "in.txt").read_text().count("b") else WRITE)
+        self.assertEqual((code, (self.root / "out.txt").exists()), (0, True), self.out)
+
+    def test_a_new_folder_must_exist_with_something_in_it(self):
+        (self.root / "a.md").write_text("a\n")
+        commands = ["mkdir -p backup", "mkdir -p backup && cp a.md backup"]
+        code = self.own_check("Copy the .md files to a new folder backup", "true", lambda n, body: {"thought": "", "tool": "run", "command": commands[min(n, 1)]})
+        self.assertEqual((code, (self.root / "backup/a.md").exists()), (4, True), self.out)
+
+    def test_an_impossible_check_of_its_own_gives_way_to_the_file(self):
+        """Real: `grep 'x minus 32'` on a function that says x - 32 cost thirty tries."""
+        code = self.own_check("Write out.txt with ok", "grep -q never out.txt", lambda n, body: WRITE)
+        self.assertEqual(code, 4, self.out)
+        self.assertLess(self.store.state["steps"][0]["turns"], 20)
 
 
 class Brief(Case):

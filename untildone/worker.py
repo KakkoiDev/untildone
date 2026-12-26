@@ -108,6 +108,28 @@ def judge(space, command, seconds=30):
     return ""
 
 
+FILE = r"[\w-]+(?:[./][\w-]+)*\.[A-Za-z]\w{0,7}\b"
+NO_NAME = {"for", "with", "in", "and", "that", "of", "where", "to", "from", "which", "the", "a", "an", "next", "structure", "called", "named", "if", "or", "on", "at"}
+
+
+def may_go(text, name):
+    """Does the step itself ask for this file to disappear? "Delete old.txt" and "Move the .jpg files" do; "Remove the function x
+    from main.py" and "Rename get_px in shop.py and main.py" do not."""
+    if not re.search(r"\b(delet\w*|remov\w*|eras\w*|purg\w*|mov(e|es|ing)|renam\w*|clean\w*|clear\w*|tidy\w*|sort\w*|get rid)\b", text, re.I):
+        return False
+    kept = re.sub(rf"\b(?:from|in|into|inside|of|to)\s+(?:the\s+)?(?:files?\s+)?{FILE}(?:\s*(?:,|and|,\s*and)\s*{FILE})*", " ", text, flags=re.I)
+    path = Path(name)
+    folders = {part.lower() for part in path.parts[:-1]} | ({path.name.lower()} if not path.suffix else set())
+    return (path.name.lower() in kept.lower() or bool(path.suffix) and re.search(rf"(?<!\w){re.escape(path.suffix)}\b", kept, re.I) is not None
+            or bool(folders & set(re.findall(r"[\w-]+", kept.lower()))) and not re.search(FILE + r"|(?<!\w)\.\w+", kept))
+
+
+def wants_gone(check, root):
+    """The existing files that this check wants to disappear."""
+    names = re.findall(r"(?:! *test +-|(?:test|\[) +! +-|! *\[ +-)[efsdr]\s+(\S+)|! *(?:ls|cat|stat) +(\S+)", check)
+    return [n for n in ((a or b).strip("'\"`;)]") for a, b in names) if n and (root / n).exists()]
+
+
 def plainly(trace, root):
     """The last `test` or `grep` of a shell trace in words: small models misread `test '!' -e x`, and a silent grep.
 
@@ -978,6 +1000,14 @@ class Worker:
         words = {"type": "object", "properties": {"file": name, "contains": WORDS}, "required": ["file", "contains"], "additionalProperties": False}
         command = {"type": "object", "properties": {"file": name, "check": {"type": "string", "minLength": 3, "maxLength": 300}},
                    "required": ["file", "check"], "additionalProperties": False}
+        # What the step asks for by name is required by the harness, whatever the model proposes: a 1.7B model asked to write the.py
+        # that counts words in story.txt proposed `test ! -e story.txt`, and then deleted the story.
+        made, needs = self.makes(step)
+        if needs and (step.get("rejected_checks") or not made):       # its own words failed for a whole round, or there are no words to look for
+            return self.settled_check(step, needs, "file")
+        have = [] if made else self.named(step)
+        if made or have:
+            words["properties"]["file"] = {"type": "string", "enum": [made] if made else have}
         about = f"TASK\n{clip(self.state['goal'], 3000, 0.3)}\n\nSTEP\n{step['text']}\n\nFILES NOW\n{self.space.listing(40)}\n\n"
         easy = about + ("Which file does this step write or change, and which one or two short words will surely be in it when the step is "
                         "done, and are not in it now?")
@@ -990,15 +1020,41 @@ class Worker:
         for prompt, shape, tries in ((easy, words, 2), (hard, command, 4)) if step["asked"] <= 3 else ():
             for value in self.structured(prompt + "".join(f"\nNot this one: {c}" for c in rejected[-4:]), shape, tries):
                 check = str(value.get("check") or "").strip().strip("`") or contains(str(value.get("file") or "").strip(), value.get("contains"))
-                reason = judge(self.space, check) if check else "it says nothing"
+                gone = [n for n in wants_gone(check, self.space.root) if not may_go(step["text"], n)]
+                reason = ("it says nothing" if not check else f"it wants {gone[0]} gone, and the step does not ask for that" if gone
+                          else "it looks at the assignment, not at the work" if re.search(r"(?<![\w/.-])TASK\.md\b", check) and "TASK.md" not in step["text"]
+                          else judge(self.space, check))
                 self.store.log("check_proposed", step=step["id"], check=check, rejected=reason)
                 if not reason:
-                    step["check"], step["check_from"], step["rejected_checks"], step["asked"] = check, "model", rejected, 0
-                    self.store.save()
-                    return
+                    step["rejected_checks"] = rejected
+                    alone = check if not re.search(r"\|\||;|\n", check) else f"( {check} )"
+                    return self.settled_check(step, check if not needs or made in check else f"{needs} && {alone}", "model")
                 rejected.append(check)
-        step["check_from"], step["rejected_checks"] = "none", rejected
+        step["rejected_checks"] = rejected
+        self.settled_check(step, needs, "file" if needs else "none")
+
+    def settled_check(self, step, check, source):
+        step["check"], step["check_from"], step["asked"] = check, source, 0 if check else step.get("asked", 0)
         self.store.save()
+
+    def makes(self, step):
+        """(file, command): the first thing the step names that is not there yet, and the command that proves it is. A folder, or files to delete: no file name."""
+        names = [n for n in dict.fromkeys(re.findall(FILE, step["text"])) if n not in ("e.g", "i.e") and not self.unwritable(n)]
+        new = [n for n in step.get("creates", [n for n in names if not (self.space.root / n).exists()]) if not may_go(step["text"], n)]
+        empty = re.search(r"\bempty\b", step["text"], re.I)
+        if new:
+            return new[0], f"test -{'e' if empty else 's'} {shlex.quote(new[0])}"
+        gone = [n for n in names if re.search(r"\b(delet|remov|eras)\w*", step["text"], re.I) and may_go(step["text"], n)]
+        if gone:
+            return "", " && ".join(f"test ! -e {shlex.quote(n)}" for n in gone)
+        found = re.search(r"\bnew (?:folder|directory) (?:called |named )?[`'\"]?([\w-][\w/-]*)|\b(?:folder|directory) (?:called|named) [`'\"]?([\w-][\w/-]*)", step["text"], re.I)
+        folder = (found.group(1) or found.group(2)).rstrip("/") if found else ""
+        if not folder or folder.lower() in NO_NAME or step.get("folder") != folder and (self.space.root / folder).exists():
+            return "", ""
+        step["folder"] = folder                       # still the thing to make once it exists
+        filled = re.search(r"\b(cop(y|ies)|mov(e|es)|put|save|collect)\b", step["text"], re.I) and not empty
+        name = shlex.quote(folder)
+        return "", f'test -n "$(ls {name})"' if filled else f"test -d {name}"
 
     # ---- the whole task ----------------------------------------------------------------------------------------------
     def run(self):
@@ -1108,20 +1164,23 @@ class Worker:
                 if not step["check"] or not self.check(step):
                     self.settle(step, f"{step['turns']} turns, {step.get('draws', 0):g} other versions")
                     continue
-            if step["check_from"] == "model" and step["turns"] - step.get("check_turn", 0) >= cfg["round_turns"]:
-                step["check_turn"] = step["turns"]
+            if step["check_from"] == "model" and self.tries(step) - step.get("check_turn", 0) >= (cfg["effort"] or 30) // 3:
+                step["check_turn"] = self.tries(step)
                 step.setdefault("rejected_checks", []).append(step["check"])      # its own check may be the impossible part
                 step["check"], step["check_from"], step["last_check"] = "", "", ""
             self.store.save()
 
+    @staticmethod
+    def tries(step):
+        return max(step["turns"] + step.get("draws", 0), step["attempts"])
+
     def spent(self, step):
         """With an answer a step ends after `effort` tries. Without any it gets three times as long, and then ends too: nothing goes on for ever."""
-        tries = max(step["turns"] + step.get("draws", 0), step["attempts"])
-        return bool(self.cfg["effort"]) and tries >= self.cfg["effort"] * (1 if self.produced(step) else 3)
+        return bool(self.cfg["effort"]) and self.tries(step) >= self.cfg["effort"] * (1 if self.produced(step) else 3)
 
     def produced(self, step):
         """Is there an answer at all? The files the step names exist, and something is different from when it began."""
-        missing = [n for n in self.named(step) if not (self.space.root / n).exists()]
+        missing = [n for n in [*self.named(step), *([step["folder"]] if step.get("folder") else [])] if not (self.space.root / n).exists()]
         return not missing and self.space.fingerprint() != step.get("began")
 
     def settle(self, step, why):

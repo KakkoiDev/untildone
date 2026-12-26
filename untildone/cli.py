@@ -99,7 +99,7 @@ def report(store):
     cuts = collections.Counter(r["cut"] for r in rows if r.get("cut"))
     out = [f"{state['status']}: {sum(s['status'] == 'done' for s in state['steps'])}/{len(state['steps'])} steps, {state['turns']} turns" + (f", model {state['model']}" if state.get("model") else "")]
     for s in state["steps"]:
-        trust = {"user": "", "model": " (the model wrote this check)", "none": " (no check: only the model's word)", "": ""}[s["check_from"]]
+        trust = {"user": "", "model": " (the model wrote this check)", "file": " (checked only that the file or folder is there, or gone)", "none": " (no check: only the model's word)", "": ""}[s["check_from"]]
         mark = "x" if s["status"] == "done" else " " if s["status"] != "settled" else "!" if s.get("empty") else "~"
         out.append(f"  [{mark}] {s['id']}. {s['text'].splitlines()[0][:90]}  "
                    f"attempts {s['attempts']}, turns {s['turns']}{trust}")
@@ -270,6 +270,9 @@ def main(argv=None):
     if args.task:
         source = Path(args.task)
         is_file = source.is_file() if len(args.task) < 250 and "\n" not in args.task else False
+        if not is_file and args.task.endswith(".md") and " " not in args.task.strip():
+            print(f"{args.task} does not exist")          # else the name itself would become the goal
+            return 3
         goal, steps = parse_markdown(source.read_text()) if is_file else (args.task, [])
         if args.check:
             steps = steps or [{"text": goal, "check": ""}]
@@ -311,7 +314,7 @@ def main(argv=None):
         say(problem)
     code = Supervisor(store, config, say).run()
     store = Store(root)
-    if code == 0 and any(s["check_from"] == "none" for s in store.state["steps"]):
+    if code == 0 and any(s["check_from"] in ("none", "file") for s in store.state["steps"]):
         code = 4
     (store.dir / "report.txt").write_text(report(store) + "\n")
     say(report(store))

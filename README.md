@@ -123,7 +123,7 @@ after an hour (`--slice`) goes to the back of the line and later continues where
 | 2 | only with `--hours` or `--attempts`: the limit was reached, not finished |
 | 3 | the harness could not run, or crashed again and again before its first turn |
 | 5 | finished: every step was worked on, but the check of some does not pass. They are listed, and their best version was kept |
-| 4 | finished, but some step has no check, so only the model says so |
+| 4 | finished, but for some step nobody checked the content: only that the file is there (or gone), or not even that |
 | 130 | interrupted; run again to continue |
 
 **The checks are the guarantee.** A weak check lets weak work through: asked for a script that counts lines, a 0.8B model
@@ -133,7 +133,12 @@ wrote `count=3` and passed a check that only looked for a 3. Try more than one i
 is a try, and so is another version of a file) and the model has
 produced something, the best version is kept, reported as not passing (`[~]`), and the work moves on. A step without any
 result gets 90 tries, is reported as given up (`[!]`), and the work moves on too. So every run ends by itself. With
-`--strict` it never moves on before the check passes, which can take for ever. Without checks the model proposes its own; one that already passes, never ends or cannot run is rejected, and the report marks the rest as "the model wrote this check".
+`--strict` it never moves on before the check passes, which can take for ever.
+
+**Steps without a check.** The model proposes one. It is rejected if it already passes, never ends, cannot run, or wants a file
+gone that the step does not ask to remove. A file or new folder that the step names must exist in any case, and one that it deletes must be gone. If the
+model's own check fails for a whole round, only that remains. The report says which it was: "the model wrote this check",
+"checked only that the file or folder is there, or gone", or "only the model's word". Such checks are weak: write your own where the result matters.
 
 **On a Mac** it keeps the machine awake while it works (`caffeinate`; not yet tried on a real Mac). The lid of a laptop must stay open.
 

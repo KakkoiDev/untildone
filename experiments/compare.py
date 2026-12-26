@@ -42,8 +42,10 @@ def answered(folder, steps, passed, before):
         there = [folder / n for n in names]
         new = [n for n in names if (folder / n).is_file() and (folder / n).read_text("utf-8", "replace") != before.get(n)]
         if not names:                                    # "Move the .jpg files": then any change in the folder counts
-            now = {str(p.relative_to(folder)) for p in folder.rglob('*') if p.is_file() and '.untildone' not in p.parts}
-            out.append(ok or any(n not in now or (folder / n).read_text('utf-8', 'replace') != t for n, t in before.items() if n != 'TASK.md'))
+            now = {str(p.relative_to(folder)) for p in folder.rglob("*") if p.is_file() and not {".untildone", "__pycache__"} & set(p.parts)}
+            new = re.search(r"new folder ([\w-]+)", step["text"])          # then something must be in it
+            changed = any(n not in now or (folder / n).read_text("utf-8", "replace") != t for n, t in before.items() if n != "TASK.md")
+            out.append(ok or (any(n.startswith(new.group(1) + "/") for n in now) if new else changed))
             continue
         out.append(ok or bool(names) and all(p.is_file() for p in there) and bool(new))
     return out
