@@ -97,7 +97,6 @@ func Start(t testing.TB, o Options, name string, args ...string) *Term {
 
 func (p *Term) read() {
 	defer close(p.closed)
-	defer p.master.Close()
 	buf, fd := make([]byte, 64*1024), int(p.master.Fd())
 	for {
 		// A blocked read would keep the master open, also after Close. The timeout only limits how late a hangup comes.
@@ -338,6 +337,7 @@ func (p *Term) Hangup() {
 	_ = p.slave.Close()
 	p.hung.Store(true)
 	<-p.closed
+	_ = p.master.Close() // not before: on a Mac reading ends with the program, and then the settings are still to be read
 }
 
 // Exit waits for the end of the program and returns its exit code; -1 after a signal.

@@ -89,7 +89,11 @@ func TestRealVersion(t *testing.T) {
 }
 
 func TestRealLine(t *testing.T) {
-	l, dir := real(t), t.TempDir()
+	l := real(t)
+	dir, err := filepath.EvalSymlinks(t.TempDir()) // on a Mac /var is a link, and the engine names the real folder
+	if err != nil {
+		t.Fatal(err)
+	}
 	path, err := l.SaveTask(oneStep, filepath.Join(dir, "new", "project"))
 	if err != nil {
 		t.Fatal(err)
@@ -182,8 +186,11 @@ func TestRealCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for i := range got { // the bash 3.2 of a Mac names no line
+		got[i].Problem = strings.Replace(got[i].Problem, "bash: line 1: ", "bash: ", 1)
+	}
 	want := []CheckResult{{"Good one", "grep -q a new.txt", ""}, {"Passes already", "test -e there.txt", "it already passes, before any work"}, {"No check", "", ""},
-		{"Cannot run", "nosuchcommand --x", "it cannot run: bash: line 1: nosuchcommand: command not found"}, {"Weak", "test -s other.txt", ""},
+		{"Cannot run", "nosuchcommand --x", "it cannot run: bash: nosuchcommand: command not found"}, {"Weak", "test -s other.txt", ""},
 		{"Changes something", "touch made.txt; false", "it changes files; a check may only look at or run the result"}}
 	if !slices.Equal(got, want) {
 		t.Errorf("%q", got)
