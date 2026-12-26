@@ -1054,7 +1054,7 @@ class Worker:
         step["folder"] = folder                       # still the thing to make once it exists
         filled = re.search(r"\b(cop(y|ies)|mov(e|es)|put|save|collect)\b", step["text"], re.I) and not empty
         name = shlex.quote(folder)
-        return "", f'test -n "$(ls {name})"' if filled else f"test -d {name}"
+        return "", f'test -n "$(ls {name}/)"' if filled else f"test -d {name}"
 
     # ---- the whole task ----------------------------------------------------------------------------------------------
     def run(self):

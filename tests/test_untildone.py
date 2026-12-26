@@ -720,8 +720,8 @@ class Stopping(Case):
 
     def test_a_new_folder_must_exist_with_something_in_it(self):
         (self.root / "a.md").write_text("a\n")
-        commands = ["mkdir -p backup", "mkdir -p backup && cp a.md backup"]
-        code = self.own_check("Copy the .md files to a new folder backup", "true", lambda n, body: {"thought": "", "tool": "run", "command": commands[min(n, 1)]})
+        commands = ["echo x > backup", "rm backup; mkdir backup", "cp a.md backup/"]      # real: a file with the name of the folder
+        code = self.own_check("Copy the .md files to a new folder backup", "true", lambda n, body: {"thought": "", "tool": "run", "command": commands[min(n, 2)]})
         self.assertEqual((code, (self.root / "backup/a.md").exists()), (4, True), self.out)
 
     def test_an_impossible_check_of_its_own_gives_way_to_the_file(self):
