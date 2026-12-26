@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: linux-3.9, os: ubuntu-latest, python: "3.9" }
+          - { name: linux-3.9, os: ubuntu-22.04, python: "3.9" }
           - { name: linux-3.14, os: ubuntu-latest, python: "3.14" }
           - { name: mac-3.14, os: macos-latest, python: "3.14" }
           - { name: mac-own-python, os: macos-latest, python: "" }

@@ -2,6 +2,7 @@
 
 Run: python3 -m unittest discover -s tests   (standard library only, about 30 s)
 """
+import errno
 import hashlib
 import json
 import shutil
@@ -597,7 +598,7 @@ class Stopping(Case):
 
     def test_a_machine_without_room_for_a_process_is_waited_for(self):
         from untildone import process
-        real, full, waits = subprocess.Popen, [BlockingIOError(11, "Resource temporarily unavailable")] * 3, []
+        real, full, waits = subprocess.Popen, [BlockingIOError(errno.EAGAIN, "Resource temporarily unavailable")] * 3, []
         def popen(*args, **kw):
             if full:
                 raise full.pop()
@@ -631,7 +632,7 @@ class Stopping(Case):
         with mock.patch.dict(os.environ, {}):
             worker_error = "import untildone.worker as w\nold = w.Worker.brief\ndef bad(self, step, way=''):\n    if step['attempts'] < 2: raise KeyError('x')\n    return old(self, step, way)\nw.Worker.brief = bad\n"
             (self.root / ".plug").mkdir()
-            (self.root / ".plug/sitecustomize.py").write_text(f"import sys; sys.path.insert(0, {str(HERE.parent)!r})\nif '_work' in sys.orig_argv:\n" + "".join("    " + l + "\n" for l in worker_error.splitlines()))
+            (self.root / ".plug/sitecustomize.py").write_text(f"import sys; sys.path.insert(0, {str(HERE.parent)!r})\nif '_work' in getattr(sys, 'orig_argv', ['_work']):\n" + "".join("    " + l + "\n" for l in worker_error.splitlines()))
             os.environ["PYTHONPATH"] = str(self.root / ".plug")
             self.assertEqual(self.go(lambda n, body: WRITE), 0)
         self.assertEqual(len(self.events("harness_error")), 1)

@@ -10,7 +10,8 @@ It is not as smart as a large cloud model, and it does not make a small model sm
   itself. Every step is either done or given up, never silently dropped.
 - **Honest.** "Done" means that a command said so, not the model. What was not checked, or does not pass, is reported as such.
 - **Auditable.** Every prompt, reply, action and rescue is in plain files in your project folder, and your original files are kept.
-- **Local.** Nothing leaves your machine except the prompts to the model server that you choose.
+- **Local.** untildone sends nothing anywhere, except the prompts to the model server that you choose. (There is no sandbox: a command
+  that the model runs can still use the network.)
 - **Simple.** Python and nothing else. Small enough to read in an afternoon.
 
 By default there is no time limit; Ctrl-C stops it, and the same command goes on later. With `--hours` it stops at the limit, says
