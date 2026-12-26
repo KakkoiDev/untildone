@@ -447,10 +447,11 @@ func TestKilledRunner(t *testing.T) {
 		t.Fatal(err)
 	}
 	stopAtTheEnd(t, l)
-	runner := pidIn(l.runningPath())
-	if runner == 0 {
-		t.Skip("this engine does not say who runs")
-	}
+	runner := 0
+	until(t, "the process number of the runner", func() bool { // it has the lock a moment before it writes the number
+		runner = pidIn(l.runningPath())
+		return runner != 0
+	})
 	until(t, "a working task", func() bool { return only(t, l).Project.Alive })
 	group, _ := exec.Command("pgrep", "-g", fmt.Sprint(runner)).Output()
 	_ = syscall.Kill(runner, syscall.SIGKILL)

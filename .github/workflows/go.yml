@@ -20,6 +20,8 @@ jobs:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    concurrency: # Macs are scarce, and a job that finds none for 15 minutes is thrown away: one after the other
+      group: ${{ matrix.os == 'macos-latest' && format('mac-{0}', github.ref) || format('{0}-{1}-{2}', github.workflow, github.run_id, matrix.os) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
