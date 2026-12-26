@@ -39,7 +39,7 @@ jobs:
         if: always()
         env:
           CGO_ENABLED: "1"            # -race needs it
-        run: tests/annotate.sh "go test" go test -race ./...
+        run: tests/annotate.sh "go test" go test -race $(go list ./... | grep -v /tui/)   # the screen has a job of its own
       - name: tests from the outside
         if: always()
         run: JOBS=4 python tests/binary.py

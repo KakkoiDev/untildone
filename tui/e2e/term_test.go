@@ -74,7 +74,7 @@ func Start(t testing.TB, o Options, name string, args ...string) *Term {
 	if err := pty.Setsize(master, &pty.Winsize{Rows: uint16(o.Height), Cols: uint16(o.Width)}); err != nil {
 		t.Fatal(err)
 	}
-	if p.before, err = term.GetState(slave.Fd()); err != nil {
+	if p.before, err = state(master); err != nil {
 		t.Fatal(err)
 	}
 	p.cmd = exec.Command(name, args...)
@@ -378,7 +378,7 @@ func (p *Term) Restored() error {
 			bad = append(bad, fmt.Errorf("mode %d (%s) is still on", mode, what))
 		}
 	}
-	now, err := term.GetState(p.slave.Fd())
+	now, err := state(p.master)
 	if err != nil {
 		bad = append(bad, err)
 	} else if fmt.Sprint(*now) != fmt.Sprint(*p.before) {
@@ -396,4 +396,16 @@ func (p *Term) Released() error {
 	case <-time.After(3 * time.Second):
 		return errors.New("some process still holds the terminal")
 	}
+}
+
+// state asks through the master: on a Mac the other side is cut off when the program ends. Not with Fd(), which makes reading block.
+func state(master *os.File) (now *term.State, err error) {
+	raw, err := master.SyscallConn()
+	if err != nil {
+		return nil, err
+	}
+	if failed := raw.Control(func(fd uintptr) { now, err = term.GetState(fd) }); failed != nil {
+		return nil, failed
+	}
+	return now, err
 }

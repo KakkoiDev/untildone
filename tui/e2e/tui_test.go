@@ -792,14 +792,14 @@ func TestTheQueueDoesNotLiveWhereTheScreenWasOpened(t *testing.T) {
 	p.See("Write a.txt")
 	p.Press("s")
 	p.See("working")
-	if out, _ := exec.Command("sh", "-c", "lsof -a -d cwd -Fpn 2>/dev/null || ls -l /proc/[0-9]*/cwd 2>/dev/null").Output(); strings.Count(string(out), here) != 1 {
-		t.Errorf("only the screen itself may work in %s, not the queue:\n%s", here, out)
+	p.Press("q")
+	p.Exit(patience)
+	if out, _ := exec.Command("sh", "-c", "lsof -a -d cwd -Fpn 2>/dev/null || ls -l /proc/[0-9]*/cwd 2>/dev/null").Output(); strings.Count(string(out), here) != 0 {
+		t.Errorf("the screen is closed, and something still works in %s:\n%s", here, out)
 	}
 	if err := os.RemoveAll(here); err != nil {
 		t.Fatal(err)
 	}
-	p.Press("q")
-	p.Exit(patience)
 	w.Model.Set(fakemodel.Good)
 	for end := time.Now().Add(patience); ; time.Sleep(200 * time.Millisecond) {
 		if data, _ := os.ReadFile(w.Queue); strings.Contains(string(data), `"finished"`) {
