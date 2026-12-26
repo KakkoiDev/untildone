@@ -63,7 +63,7 @@ func (c *Case) check(folder string, limit seconds, stop <-chan struct{}) (v verd
 
 // `python3 main.py | grep -q 42` must not fail by chance because grep ends first and the program writes into a closed pipe. So the pipe of grep and
 // head is read to its end, as in a run (SPEC.md P91). On the line of the command: bash names lines in its errors.
-const whole = `rest() { [ -p /dev/stdin ] && command head -c 50000000 <&0 > /dev/null 2>&1 & }; ` +
+const whole = `rest() { if [ -p /dev/stdin ]; then command head -c 50000000 <&0 > /dev/null 2>&1 & fi; }; ` +
 	`grep() { command grep "$@"; local code=$? n=0 word; for word; do case "$word" in -*) ;; *) n=$((n + 1)) ;; esac; done; [ $n -lt 2 ] && rest; return $code; }; ` +
 	`head() { command head "$@"; local code=$?; [ -f "${!#}" ] || rest; return $code; }; `
 

@@ -134,7 +134,7 @@ class People(Case):
         now = json.loads(self.two("status", "--json")[0])
         step, state = now.pop("steps")[0], self.state()
         self.assertEqual(now, {"status": "done", "active": False, "folder": str(self.root), "goal": "make a.txt say <ok>", "model": "bad", "turns": 1, "created": state["created"],
-                               "ended": state["ended"], "why": "", "trouble": "", "changed": ["a.txt"], "lost": []})
+                               "ended": state["ended"], "why": "", "trouble": "", "changed": ["a.txt"], "no_copy": [], "lost": []})
         self.assertEqual(step, {"id": 1, "text": "make a.txt say <ok>", "check": "grep -q ok a.txt", "check_from": "user", "status": "done", "empty": False, "ticked": False, "attempts": 1, "turns": 1,
                                 "last_check": state["steps"][0]["last_check"]})
         rows = [json.loads(line) for line in self.two("log", "--json")[0].splitlines()]

@@ -3,6 +3,7 @@
     python3 tests/fuzz.py                    a small fixed set, for every push
     python3 tests/fuzz.py 0 800              these seeds; KEEP=1 keeps every folder, not only those with a problem
     JOBS=4 UNTILDONE_BIN=/path/to/untildone  the program to try (else it is built), and how many runs at a time
+                                             It must be built as in binary.py, build(): without that it waits up to minutes after a few crashes.
 
 A run may end in many ways, but: it ends by itself, no step gets lost, what it reports is true (the checks are tried again), the user's
 test is as it was, no attempt is lost to a mistake of the program, and no process stays behind. One line for each run, and exit 1 if any

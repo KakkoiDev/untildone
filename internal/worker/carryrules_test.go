@@ -11,7 +11,7 @@ import (
 )
 
 // tests/cases/carry_rules.json: which files a step only brings elsewhere, and where to. No rows in must_arrive: the step changes them, or it
-// is not plain, and no demand may be made. missed: such a step has a demand that is not made, which costs little.
+// is not plain, and no demand may be made. must_keep: it adds something to them, so the old text must still be there. missed: such a step has a demand that is not made, which costs little.
 func TestWhatAStepOnlyMoves(t *testing.T) {
 	name := "../../tests/cases/carry_rules.json"
 	if other := os.Getenv("CARRY_CASES"); other != "" {
@@ -24,6 +24,7 @@ func TestWhatAStepOnlyMoves(t *testing.T) {
 			Step        string
 			Files_there []string
 			Must_arrive [][2]string
+			Must_keep   [][2]string
 			Missed      bool
 		}
 	}
@@ -35,9 +36,10 @@ func TestWhatAStepOnlyMoves(t *testing.T) {
 		space := workspace.New(root, nil, 120)
 		must(space.Save(filepath.Join(root, ".untildone/s")))
 		found := arrivals(c.Step, space.Began(filepath.Join(root, ".untildone/s")))
-		bad := len(found) != len(c.Must_arrive)
-		for _, want := range c.Must_arrive {
-			bad = bad || !slices.ContainsFunc(found, func(a arrival) bool { return a.from == want[0] && slices.Contains(a.to, want[1]) })
+		bad := len(found) != len(c.Must_arrive)+len(c.Must_keep)
+		for n, want := range append(slices.Clone(c.Must_arrive), c.Must_keep...) {
+			adds := n >= len(c.Must_arrive)
+			bad = bad || !slices.ContainsFunc(found, func(a arrival) bool { return a.from == want[0] && slices.Contains(a.to, want[1]) && a.adds == adds })
 		}
 		switch {
 		case !bad && c.Missed:
@@ -48,7 +50,7 @@ func TestWhatAStepOnlyMoves(t *testing.T) {
 			}
 		case bad:
 			wrong++
-			t.Errorf("a wrong demand for %q: %v, not %v", c.Step, found, c.Must_arrive)
+			t.Errorf("a wrong demand for %q: %v, not %v, and with something added %v", c.Step, found, c.Must_arrive, c.Must_keep)
 		}
 	}
 	t.Logf("%d steps, %d wrong demands, %d without the demand they could have", len(all.Cases), wrong, missed)

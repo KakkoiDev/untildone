@@ -83,7 +83,7 @@ files of sections 4 and 5; the texts for people may change.
 - **stdout** has the result: the report, the log, the line, the findings of `check`, help that was asked for. Everything else is on **stderr**.
 - `status --json`: an object with `status` `goal` `model` `turns` `created` `ended` `why` `trouble` as in `state.json` (`""` or 0 when not there), `active` (true: a run works
   here now), `folder` (full path), `changed` (the user's files that are different or gone
-  now, and have a copy in `original/files`), `lost` (the same, without a copy), and `steps`, each with `id` `text` `check` `check_from` `status` `empty` `ticked` `attempts` `turns` `last_check`.
+  now, and have a copy in `original/files`), `no_copy` (the same, without a copy), `lost` (the files that the report names with `LOST?`: `name`, `gone`: deleted or not, `copy`: where it still is), and `steps`, each with `id` `text` `check` `check_from` `status` `empty` `ticked` `attempts` `turns` `last_check`.
 - `log --json`: the lines of `journal.jsonl` (section 6), one object per line; with `--full` those of `transcript.jsonl` (section 5). `--last` counts as always.
 - `queue --json`: the list of section 4, `[]` when it is empty.
 - When there is nothing to show, stdout is empty and the exit code says why. New fields may be added; none is renamed or taken away.
@@ -372,7 +372,13 @@ A check also gets the folder `untildone/probe` in front of `PYTHONPATH`: it make
 A step that only moves, renames or copies files (one, several, all `.txt` files, a folder) is not done while something else is at the place where a file has to arrive, or while the file is gone or overwritten and its content is nowhere. Then what the model wrote goes to `set-aside/`, the real file is put back,
 and the message says so, with the action to take, before the output of the check. After that the step is not done before the file has arrived, whatever the check says; the tries count as always, and in the end the step is given up as always.
 The same holds, at most 3 times in a step, for a file that is gone while a new one with its name and other content is elsewhere, unless the step speaks of deleting or changing, or the new one has half of its words.
-No such demand is made when any part of the step may change the file ("and add a line", "convert"), when a part of the step is not understood (`tests/cases/carry_rules.json`), or when the check gets less far with the real file in that place.
+When the step also adds something ("and add the line: buy tea"), the old text must still be in the new file: every old line, or every old word as often as before. With anything that is no UTF-8 text, or larger than 5 MB, that is not looked at.
+No such demand is made when any part of the step may change the file otherwise ("and shorten it", "convert"), when a part of the step is not understood (`tests/cases/carry_rules.json`), or when the check gets less far with the real file in that place.
+
+8.12 **What is lost is named.** The report compares the files with `original/`, without any demand on the model. A file is named when it is gone or has another content, the old content is in no file (byte by byte), less than a tenth of its lines are in the file itself, less than half of them in new or changed files, less than nine tenths in the other files,
+and less than 40% of its words are in the file itself and less than half of them in one new file. Of a file with one or two different words only the lines count, and it is not named when it was changed in its place. What is no text is named when it is gone, or begins with other 4 bytes than before and less than a tenth of its 16-byte blocks are where they were.
+Not named: what a step plainly says to delete (the file, its folder, its ending) unless a step moves it, and what a step says to rewrite, translate, convert, shorten, empty or replace as a whole, unless it is gone. When a new packed file is there, files that are gone are not named.
+A file that lost only a part is not named, and one without a copy has its own line. One line each, in the order of the names, at most ten.
 
 ## 9. Rules in tables
 
@@ -390,7 +396,7 @@ Each file in `tests/cases/` is `{"about", "cases": [{"name"?, "odd"?, "in", "out
 | `path`, `workspace_folder` | which file is meant, and which names are refused |
 | `task_files` | a plain list of `why`, `file`, `encoding`, `steps`: first line and check of each step |
 | `step_rules` | a plain list of `step`, `files_there`, `must_exist`, `must_be_gone`: what is there before and after, 8.8 |
-| `carry_rules` | `step`, `files_there`, `must_arrive`: pairs of a file and its new place, 8.11. `missed`: the demand would be right, but need not be made |
+| `carry_rules` | `step`, `files_there`, `must_arrive`: pairs of a file and its new place, 8.11; `must_keep`: the same, but something is added to it. `missed`: the demand would be right, but need not be made |
 
 ## 10. The promises
 
@@ -605,6 +611,10 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P109** The key can come from a file or stdin, the task from stdin, and a draft can go to stdout.
 
 **P110** A file that the step does not say to delete is not lost because the model wrote a new one with its name elsewhere.
+
+**P111** A step that says to move, rename or copy a file and to add something to it is not done while the old text is missing in the new file.
+
+**P112** The report names, at most ten, the files from before the run whose content is, for the most part, nowhere in the folder any more, unless a step plainly said so, and where their copy is. It is silent about edited, moved, split, merged, converted and packed files.
 
 ## Appendix: the texts of the prompts
 

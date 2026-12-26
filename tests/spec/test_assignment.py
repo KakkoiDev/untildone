@@ -44,6 +44,13 @@ class Assignment(Case):
         self.assertEqual((self.run_task(script, "--hours", "0.1", task="TASK.md"), len(self.requests)), (0, len(names)), self.out)
 
     @proves("P91")
+    def test_a_program_that_writes_on_after_grep_has_ended(self):
+        """Not by chance here, but each time. The bash 3.2 of a Mac did not read the rest."""
+        slow = "(cat out.txt; sleep 0.3; echo more; echo more)"
+        self.steps(f"Write out.txt | {slow} | grep -q ok && {slow} | head -n 1 | grep -q ok")
+        self.assertEqual((self.run_task(lambda n, body: WRITE, task="TASK.md"), len(self.requests)), (0, 1), self.out)
+
+    @proves("P91")
     def test_a_program_that_holds_the_pipe_open_is_not_waited_for(self):
         self.steps("Write out.txt | test -s out.txt && (sleep 60 & cat out.txt) | grep -q ok")
         started = time.monotonic()

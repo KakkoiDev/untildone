@@ -18,19 +18,20 @@ import (
 // The same facts as the report and the queue, for other programs; what to do next; and what a run would do.
 
 type statusJSON struct {
-	Status  string     `json:"status"`
-	Active  bool       `json:"active"` // a run works here now
-	Folder  string     `json:"folder"`
-	Goal    string     `json:"goal"`
-	Model   string     `json:"model"`
-	Turns   int        `json:"turns"`
-	Created float64    `json:"created"`
-	Ended   float64    `json:"ended"`
-	Why     string     `json:"why"`
-	Trouble string     `json:"trouble"`
-	Steps   []stepJSON `json:"steps"`
-	Changed []string   `json:"changed"`
-	Lost    []string   `json:"lost"`
+	Status  string           `json:"status"`
+	Active  bool             `json:"active"` // a run works here now
+	Folder  string           `json:"folder"`
+	Goal    string           `json:"goal"`
+	Model   string           `json:"model"`
+	Turns   int              `json:"turns"`
+	Created float64          `json:"created"`
+	Ended   float64          `json:"ended"`
+	Why     string           `json:"why"`
+	Trouble string           `json:"trouble"`
+	Steps   []stepJSON       `json:"steps"`
+	Changed []string         `json:"changed"`
+	NoCopy  []string         `json:"no_copy"` // changed, and too large to have been copied
+	Lost    []workspace.Loss `json:"lost"`
 }
 
 type stepJSON struct {
@@ -48,11 +49,12 @@ type stepJSON struct {
 
 func statusOf(store *task.Store) statusJSON {
 	s, root := store.State, filepath.Dir(store.Dir)
-	out := statusJSON{s.Status, !free(root), root, s.Goal, s.Model, s.Turns, s.Created, s.Ended, s.Why, s.Trouble, []stepJSON{}, nil, nil}
+	out := statusJSON{s.Status, !free(root), root, s.Goal, s.Model, s.Turns, s.Created, s.Ended, s.Why, s.Trouble, []stepJSON{}, nil, nil, []workspace.Loss{}}
 	for _, step := range s.Steps {
 		out.Steps = append(out.Steps, stepJSON{step.ID, step.Text, step.Check, step.CheckFrom, step.Status, step.Empty, step.Ticked, step.Attempts, step.Turns, step.LastCheck})
 	}
-	out.Changed, out.Lost = workspace.New(root, nil, 120).ChangedSince(filepath.Join(store.Dir, "original"))
+	out.Lost = append(out.Lost, losses(store)...)
+	out.Changed, out.NoCopy = workspace.New(root, nil, 120).ChangedSince(filepath.Join(store.Dir, "original"))
 	return out
 }
 
