@@ -155,7 +155,7 @@ class Prepare(Case):
                 out = self.cli("check")[1]
                 found = re.findall(r"^\d+\. (.*)\n   check: ((?:.|\n)*?)\n   (?:ok|PROBLEM)", out, re.M)
                 self.assertEqual([list(row) for row in found], case["steps"], out)
-                self.assertIn(f"{len(case['steps'])} steps, ", out)
+                self.assertRegex(out, rf"(?m)^{len(case['steps'])} steps?, ")
 
 
 class Line(Case):
