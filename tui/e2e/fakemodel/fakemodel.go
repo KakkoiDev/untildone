@@ -28,6 +28,8 @@ const (
 
 type Model struct {
 	Names []string
+	// Key is what every request has to bring; "": nothing. To be set before the first one.
+	Key string
 	// Write gives the content of a file; nil: words that the prompt greps for.
 	Write func(path, prompt string) string
 
@@ -64,7 +66,13 @@ func (m *Model) Start() error {
 		reply(w, map[string]any{"object": "list", "data": rows})
 	})
 	mux.HandleFunc("POST /v1/chat/completions", m.chat)
-	m.addr, m.server = l.Addr().String(), &http.Server{Handler: mux}
+	m.addr, m.server = l.Addr().String(), &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if m.Key != "" && r.Header.Get("Authorization") != "Bearer "+m.Key {
+			http.Error(w, "no key", http.StatusUnauthorized)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})}
 	go func(s *http.Server) { _ = s.Serve(l) }(m.server)
 	return nil
 }

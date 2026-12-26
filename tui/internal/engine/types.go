@@ -86,9 +86,10 @@ type Settings struct {
 }
 
 type Server struct {
-	Up     bool
-	Models []string
-	Error  string
+	Up       bool
+	Models   []string
+	Error    string
+	WantsKey bool // it is there, but the key is missing or wrong; Error says it
 }
 
 // CheckResult is one line of `untildone check`.

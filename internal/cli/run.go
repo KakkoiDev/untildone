@@ -178,11 +178,6 @@ func setAside(store *task.Store) error {
 
 // run works on a task until it is done, or continues with it.
 func run(a *Args, root string) int {
-	say, tell, hint, live := say, tell, hint, live
-	if a.Quiet {
-		say, tell, hint = func(string) {}, func(string) {}, func(string, ...any) {}
-		live = func(func() string) func() { return func() {} }
-	}
 	if a.DryRun {
 		return rehearse(a, root)
 	}
@@ -216,6 +211,20 @@ func run(a *Args, root string) int {
 	}
 	if len(users) > 0 {
 		problem("changed after the last run was killed, taken as yours: %s", strings.Join(users, ", "))
+	}
+	if a.again != nil {
+		again, err := a.again()
+		if err != nil {
+			tell(strings.TrimRight(err.Error(), "\n"))
+			return 2
+		}
+		again.APIKey, again.Text = a.APIKey, a.Text
+		a, cfg = again, configuration(again)
+	}
+	say, tell, hint, live := say, tell, hint, live
+	if a.Quiet {
+		say, tell, hint = func(string) {}, func(string) {}, func(string, ...any) {}
+		live = func(func() string) func() { return func() {} }
 	}
 	if a.Task != "" {
 		goal, steps, protect, wrong := assignment(a, root)

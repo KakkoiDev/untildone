@@ -44,7 +44,9 @@ type bench struct {
 	notRun  []string
 	inARow  int // runs that could not run, one after the other
 	fatal   error
-	live    string // the line on the terminal that is written again and again
+	live    string          // the line on the terminal that is written again and again
+	atWork  map[string]bool // the project folders of the runs that go on now
+	excused map[string]bool // the commands of models that ran at the last SIGTERM
 }
 
 func (b *bench) run() (code int, err error) {
@@ -337,6 +339,22 @@ func (b *bench) add(row Row) error {
 	}
 	b.rows = append(b.rows, row)
 	return nil
+}
+
+// blamed: `pkill untildone` as a command of a model hits the bench too, and the system does not say who sent a signal. So, as in a run (SPEC.md P78),
+// SIGTERM does not count while such a command runs. The run ends it at once; if one is still there at the next SIGTERM, somebody else wants something.
+func (b *bench) blamed() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	running, again := map[string]bool{}, false
+	for project, works := range b.atWork {
+		if command := commandOf(project); works && command != "" {
+			running[project+command] = true
+			again = again || b.excused[project+command]
+		}
+	}
+	b.excused = running
+	return len(running) > 0 && !again
 }
 
 // all does the runs, --jobs at a time.

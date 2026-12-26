@@ -168,6 +168,8 @@ func (b *bench) sit(j job, project string, s *sitting, keep func() error) (code 
 	if err := cmd.Start(); err != nil { // no room on the machine: like a run that broke down at once
 		return -1, err.Error(), nil
 	}
+	b.works(project, true)
+	defer b.works(project, false)
 	begin, before := time.Now(), s.Seconds
 	s.Pid = cmd.Process.Pid
 	if err := keep(); err != nil {
@@ -215,6 +217,15 @@ func (b *bench) sit(j job, project string, s *sitting, keep func() error) (code 
 			}
 		}
 	}
+}
+
+func (b *bench) works(project string, yes bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.atWork == nil {
+		b.atWork = map[string]bool{}
+	}
+	b.atWork[project] = yes
 }
 
 func (b *bench) number() int {

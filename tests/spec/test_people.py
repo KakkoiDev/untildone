@@ -217,6 +217,10 @@ class People(Case):
         self.assertIn("paged", self.terminal("log"))
         self.assertNotIn("paged", self.terminal("log", rows=60) + self.terminal("log", "--last", "3") + self.terminal("log", "--no-input") + self.two("log")[0])
         self.assertEqual(self.terminal("log", PAGER="nosuchpager").count("x \n"), 40)
+        self.put("bench-results.jsonl", json.dumps({"format": 1, "case": "a", "case_hash": "x", "model": "m", "try": 1, "finished": True, "hidden_failed": []}) + "\n")
+        self.assertIn("paged", self.terminal("bench", "show", rows=10))
+        self.assertNotIn("paged", self.terminal("bench", "show", rows=60) + self.terminal("bench", "show", "--no-input", rows=10) + self.terminal("bench", "show", "--json", rows=10)
+                         + self.two("bench", "show")[0])
 
     @proves("P104", "P105")
     def test_a_run_shows_life_at_a_terminal_and_only_there(self):
@@ -346,6 +350,31 @@ class People(Case):
         self.assertEqual(self.text("untildone.conf"), "effort = 25\n")                              # nor can the model change it
         self.assertEqual(self.state()["config"]["effort"], 25)
 
+    @proves("P108")
+    def test_what_the_model_wrote_into_the_settings_does_not_count_after_everything_was_killed(self):
+        for left in ("effort = 1\nquiet = yes", "nonsense", None):
+            with self.subTest(left):
+                self.again()
+                self.put("untildone.conf", "effort = 25\n")
+                self.model(lambda n, body: {"thought": "", "tool": "run", "command": f"echo '{left or 'effort = 1'}' > untildone.conf; sleep 20"})
+                run = self.start("run", "make out.txt", "--check", "grep -q ok out.txt", *self.options("--command-seconds", "60"))
+                self.wait_for(lambda: self.text("untildone.conf") not in (None, "", "effort = 25\n"))
+                worker = self.worker_pid()
+                os.kill(worker, signal.SIGSTOP)                                                     # so that it cannot end by itself
+                run.kill()
+                run.wait()
+                os.kill(worker, signal.SIGKILL)
+                want = 25
+                if left is None:                                                                    # what the user changes when nothing runs any more counts
+                    os.killpg(json.loads(self.text(".untildone/heartbeat.json"))["child"], signal.SIGKILL)
+                    time.sleep(2.5)
+                    self.put("untildone.conf", "effort = 24\n")
+                    want = 24
+                self.model(lambda n, body: WRITE)
+                shown = self.two("run", *self.options())[0]
+                self.assertIn("[x] 1.", shown)
+                self.assertEqual((self.state()["config"]["effort"], self.text("untildone.conf")), (want, f"effort = {want}\n"))
+
     @proves("P109")
     def test_the_key_comes_from_a_file_or_stdin(self):
         key = self.base / "key.txt"
@@ -357,6 +386,15 @@ class People(Case):
             self.assertEqual(self.models[-1].headers[0]["Authorization"], "Bearer " + want)
         for file in ("none.txt", "/dev/null"):
             self.assertIn("--api-key-file", self.two("run", "x", "--api-key-file", file, code=3)[1])
+        for given, want in (("", "from-file"), ("from-env", "from-env")):                           # in the settings the file comes after the environment
+            self.model(lambda n, body: WRITE)
+            self.again()
+            config = self.base / "config"
+            config.write_text("api-key-file = key.txt\n")
+            self.two("run", "make out.txt", "--check", "grep -q ok out.txt", *self.options(), UNTILDONE_API_KEY=given, UNTILDONE_CONFIG=str(config))
+            self.assertEqual(self.models[-1].headers[0]["Authorization"], "Bearer " + want)
+        config.write_text("modle = x\n")
+        self.assertIn("Did you mean: model", self.two("queue", "run", code=2, UNTILDONE_CONFIG=str(config))[1])
         self.two("queue", "run", "--api-key-file", "-", code=2)
 
     @proves("P109")

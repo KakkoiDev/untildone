@@ -54,13 +54,14 @@ func (e *usageError) Error() string {
 }
 
 // Main runs `untildone bench ...` and returns the exit code: 0 done, 1 done but some case or run could not be used, 2 a typing mistake,
-// 3 it could not run, 130 interrupted. settings gives what the user has in the settings file, as options of `untildone run`.
-func Main(argv []string, settings func() ([]string, error)) int {
+// 3 it could not run, 130 interrupted. settings gives what the user has in the settings file, as options of `untildone run`; page shows a
+// long text to a person at a terminal, and prints it otherwise.
+func Main(argv []string, settings func() ([]string, error), page func(text string, ask bool)) int {
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE, syscall.SIGHUP) // a closed terminal is no reason to stop, and is not passed on
 	if len(argv) == 2 && argv[0] == "_go" {
 		return goOn(argv[1], settings)
 	}
-	code, err := dispatch(argv, settings)
+	code, err := dispatch(argv, settings, page)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "untildone bench: "+plain(err.Error()))
 	}
@@ -73,7 +74,7 @@ var commands = []string{"init", "check", "run", "show", "compare"}
 var synonyms = map[string]string{"start": "run", "go": "run", "continue": "run", "report": "show", "status": "show", "results": "show", "list": "show", "diff": "compare",
 	"test": "check", "verify": "check", "new": "init", "create": "init"}
 
-func dispatch(argv []string, settings func() ([]string, error)) (int, error) {
+func dispatch(argv []string, settings func() ([]string, error), page func(string, bool)) (int, error) {
 	if len(argv) > 0 && strings.HasPrefix(argv[0], "-") && argv[0] != "-h" && argv[0] != "--help" { // options may stand before the command
 		if at := slices.IndexFunc(argv, func(word string) bool { return slices.Contains(commands, word) }); at > 0 {
 			argv = append([]string{argv[at]}, slices.Delete(slices.Clone(argv), at, at+1)...)
@@ -115,7 +116,7 @@ func dispatch(argv []string, settings func() ([]string, error)) (int, error) {
 	case "check":
 		return checkCommand(rest)
 	case "show":
-		return showCommand(rest)
+		return showCommand(rest, page)
 	case "compare":
 		return compareCommand(rest)
 	}
@@ -141,7 +142,9 @@ func parse(command string, argv []string, define func(*flag.FlagSet)) (found []s
 	set.SetOutput(io.Discard)
 	define(set)
 	set.Bool("no-color", false, "") // there are none, and no questions; every command knows these two
-	set.Bool("no-input", false, "")
+	if set.Lookup("no-input") == nil {
+		set.Bool("no-input", false, "")
+	}
 	for {
 		if err := set.Parse(argv); err != nil {
 			if name, unknown := strings.CutPrefix(err.Error(), "flag provided but not defined: -"); unknown {
@@ -386,7 +389,7 @@ func goOn(number string, settings func() ([]string, error)) int {
 	code := 3
 	if err == nil {
 		b := &bench{runOptions: o, outName: o.out}
-		b.stop = signals()
+		b.stop = signals(b.blamed)
 		if err = b.places(); err == nil {
 			code, err = b.run()
 		}
@@ -400,15 +403,17 @@ func goOn(number string, settings func() ([]string, error)) int {
 	return code
 }
 
-// signals gives the wish to stop. A second Ctrl-C does not wait: the run was told to end, and is found again if it does not.
-func signals() <-chan struct{} {
+// signals gives the wish to stop. A second Ctrl-C does not wait: the run was told to end, and is found again if it does not. blamed is asked at a SIGTERM.
+func signals(blamed func() bool) <-chan struct{} {
 	wanted, got, stop := []os.Signal{syscall.SIGTERM}, make(chan os.Signal, 2), make(chan struct{})
 	if !signal.Ignored(syscall.SIGINT) { // started in the background by a script: Ctrl-C is meant for others
 		wanted = append(wanted, syscall.SIGINT)
 	}
 	signal.Notify(got, wanted...)
 	go func() {
-		<-got
+		for <-got == syscall.SIGTERM && blamed() {
+			fmt.Fprintln(os.Stderr, "\nA SIGTERM came while a command of the model runs. It may have sent it (pkill untildone), so the bench goes on. Another one stops it.")
+		}
 		fmt.Fprintln(os.Stderr, "\nStopping; what is done is kept. (Ctrl-C again: at once)")
 		close(stop)
 		<-got
@@ -485,7 +490,7 @@ func checkCommand(argv []string) (int, error) {
 		Broken   string `json:"broken"`
 		Solution bool   `json:"has_solution"`
 	}
-	stop, results, broken := signals(), []result{}, 0
+	stop, results, broken := signals(func() bool { return false }), []result{}, 0
 	for _, dir := range dirs {
 		c, problem, err := readCase(dir)
 		if err == nil && problem == "" {
@@ -521,9 +526,12 @@ func checkCommand(argv []string) (int, error) {
 	return 0, nil
 }
 
-func showCommand(argv []string) (int, error) {
-	asJSON := false
-	names, err := parse("show", argv, func(set *flag.FlagSet) { set.BoolVar(&asJSON, "json", false, "") })
+func showCommand(argv []string, page func(string, bool)) (int, error) {
+	asJSON, noInput := false, false
+	names, err := parse("show", argv, func(set *flag.FlagSet) {
+		set.BoolVar(&asJSON, "json", false, "")
+		set.BoolVar(&noInput, "no-input", false, "")
+	})
 	if err != nil {
 		return 2, err
 	}
@@ -537,7 +545,11 @@ func showCommand(argv []string) (int, error) {
 	if err != nil {
 		return 3, err
 	}
-	show(report, asJSON)
+	if asJSON {
+		printJSON(report)
+	} else {
+		page(strings.TrimRight(plain(report.String()), "\n"), !noInput)
+	}
 	return 0, nil
 }
 

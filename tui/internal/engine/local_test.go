@@ -25,7 +25,7 @@ func local(t testing.TB) *Local {
 	t.Setenv("UNTILDONE_QUEUE", filepath.Join(home, "q", "queue.json"))
 	t.Setenv("UNTILDONE_URL", "")
 	t.Setenv("UNTILDONE_MODEL", "")
-	l := NewLocal("")
+	l := NewLocal("", nil)
 	l.patience = time.Hour
 	return l
 }
@@ -666,6 +666,34 @@ func TestSettings(t *testing.T) {
 	if s := l.Settings(); s != want {
 		t.Fatalf("%+v", s)
 	}
+	options := []string{"--url=http://user/v1", "--model=old", "--model=mine", "--server-cmd=serve"}
+	l.user = func() ([]string, error) { return options, nil }
+	if s := l.Settings(); s != want {
+		t.Fatalf("%+v", s)
+	}
+	t.Setenv("UNTILDONE_URL", "")
+	t.Setenv("UNTILDONE_MODEL", "")
+	mine := Settings{URL: "http://user/v1", Model: "mine", Hours: 1, ServerCmd: "serve"}
+	if err := l.Save(mine); err != nil || l.Settings() != mine {
+		t.Fatalf("%v %+v", err, l.Settings())
+	}
+	if got := strings.Join(l.options(), " "); got != "--url=http://user/v1" { // a project may have its own model
+		t.Error(got)
+	}
+	options = []string{"--url=http://new/v1"} // nothing was chosen, so the file goes on counting
+	if s := l.Settings(); s.URL != "http://new/v1" || s.Model != "" || s.ServerCmd != "" {
+		t.Fatalf("%+v", s)
+	}
+	options = []string{"--model=mine"}
+	if err := l.Save(Settings{URL: "http://other/v1", Hours: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(l.options(), " "); got != "--url=http://other/v1 --model=" { // the first of the server was chosen, against the file
+		t.Error(got)
+	}
+	l.user = nil
+	t.Setenv("UNTILDONE_URL", "http://a/v1")
+	t.Setenv("UNTILDONE_MODEL", "m")
 	info, _ := os.Stat(l.settingsPath())
 	if info.Mode().Perm() != 0o600 {
 		t.Error(info.Mode())

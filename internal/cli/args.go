@@ -58,7 +58,8 @@ type Args struct {
 	Text                           string   // what came through stdin, when Task is "-"
 	Outside                        []string // everything behind `bench` or `ui`
 
-	at *command // the last command that was named
+	at    *command              // the last command that was named
+	again func() (*Args, error) // not nil: the file of the project was left out, because the last run was killed and the model may have changed it
 }
 
 // usageError is a typing mistake: said in plain words, with the way to the help; exit code 2.

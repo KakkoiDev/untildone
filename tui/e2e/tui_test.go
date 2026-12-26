@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -702,6 +703,62 @@ func TestSettingsSaved(t *testing.T) {
 	p = w.Screen()
 	p.See("Server up")
 	p.QuitClean()
+}
+
+// The settings file of the user reaches the screen and what it starts, in the order of the command line: chosen here, environment, project, user.
+func TestSettingsFileOfTheUser(t *testing.T) {
+	t.Parallel()
+	w := NewWorld(t)
+	w.Model.Key = "sesame-7"
+	config := filepath.Join(w.Home, ".config", "untildone", "config")
+	if err := os.MkdirAll(filepath.Dir(config), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w.Set("UNTILDONE_URL", "")
+	write(t, config, "url = "+w.Model.URL()+"\nmodel = fake-large\n")
+	one, two := w.Line("alpha"), w.Line("beta")
+	write(t, filepath.Join(two, "untildone.conf"), "model = fake-small\n")
+	p := w.Screen()
+	p.See("wants a key", "api-key-file")
+	write(t, filepath.Join(filepath.Dir(config), "key"), "sesame-7\n")
+	write(t, config, "url = "+w.Model.URL()+"\nmodel = fake-large\napi-key-file = key\n")
+	p.See("Server up", "fake-large")
+	p.Press("o")
+	p.See("Settings", w.Model.URL(), "The server answers")
+	p.Press("ctrl+s")
+	p.See("Settings saved")
+	p.Press("s")
+	w.Wait("two finished tasks", long, w.Finished(2))
+	models := func(want ...string) {
+		t.Helper()
+		for i, dir := range []string{one, two} {
+			var state struct{ Config struct{ Model, URL string } }
+			data, _ := os.ReadFile(filepath.Join(dir, ".untildone", "state.json"))
+			if json.Unmarshal(data, &state) != nil || state.Config.Model != want[i] || state.Config.URL != w.Model.URL() {
+				t.Errorf("%s: %+v, not %s", dir, state, want[i])
+			}
+		}
+	}
+	models("fake-large", "fake-small")
+	p.QuitClean()
+
+	write(t, config, "url = http://127.0.0.1:1/v1\nmodel = fake-large\n") // the environment comes first
+	w.Set("UNTILDONE_URL", w.Model.URL())
+	w.Set("UNTILDONE_MODEL", "fake-small")
+	w.Set("UNTILDONE_API_KEY", "sesame-7")
+	p = w.Screen()
+	p.See("Server up", "fake-small")
+	p.QuitClean()
+	write(t, filepath.Join(w.Home, ".untildone", "tui.json"), `{"model": "fake-large"}`) // and what was chosen here before that
+	p = w.Screen()
+	p.See("Server up", "fake-large")
+	p.QuitClean()
+
+	write(t, config, "modle = x\n")
+	p = w.Screen()
+	if code := p.Exit(patience); code != 2 || !strings.Contains(p.Screen(), "Did you mean: model") {
+		t.Errorf("exit code %d:\n%s", code, p.Picture())
+	}
 }
 
 func TestRunnerKilled(t *testing.T) {

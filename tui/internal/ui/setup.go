@@ -229,6 +229,8 @@ func (p *setup) note() note {
 		return note{plain, p.app.spinner() + " Trying " + p.tried + " …"}
 	case p.tried == "":
 		return note{}
+	case p.server.WantsKey:
+		return note{warn, "! " + p.server.Error}
 	case !p.server.Up && strings.Contains(p.tried, ":11434"):
 		return note{warn, "! Ollama does not answer at " + p.tried + ". Start it, then press ctrl+t to try again."}
 	case !p.server.Up:

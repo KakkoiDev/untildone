@@ -12,6 +12,10 @@ untildone bench compare small.jsonl large.jsonl         # is one better, or is i
 
 Ctrl-C, a crash or a reboot cost nothing: the same command goes on where it was.
 
+A model may stop everything with the name untildone (`pkill untildone`), and the system does not say who sent a signal. So a SIGTERM that comes while a
+command of a model runs does not stop the bench; it says so, and the next one does. Ctrl-C always stops it. `pkill -9` cannot be survived: the same
+command goes on.
+
 ## A case
 
 ```
@@ -32,7 +36,8 @@ printf '1\n2\n4\n' > numbers.txt && python3 sum.py | grep -qx 7
 Before, after, and how to tell: more is not needed, and all of it can be written by hand.
 
 - **One command per line, and not a script**, because in a script only the last line would count, and `set -e` passes over `! grep`. Each line stands
-  alone (`cd` and variables do not last). For more, put a program into the case: `python3 "$CASE/test.py"`. `$CASE` is the folder of the case.
+  alone (`cd` and variables do not last). As in a run, the pipe into `grep` and `head` is read to its end, so `program | grep -q x` does not fail by
+  chance because `grep` was through first. For more, put a program into the case: `python3 "$CASE/test.py"`. `$CASE` is the folder of the case.
 - The lines run in a copy of the finished folder, so they may change files. That is the way to find out whether a program really reads its input.
 - **Ask only what TASK.md asks.** A hidden check that wants more measures your wording, not the model.
 - **Write a solution.** Without one nobody knows whether the check can pass at all. `cp -r start solution`, then do the work yourself.

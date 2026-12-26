@@ -94,7 +94,8 @@ files of sections 4 and 5; the texts for people may change.
 - **Settings.** `$XDG_CONFIG_HOME/untildone/config` (else `~/.config/untildone/config`) is for the user (`UNTILDONE_CONFIG` names another file; empty: none), `untildone.conf` in the project folder for the project. One
   `name = value` per line, `#` begins a comment line; the names are the long options of `run` without `--`; an option without a value is `yes` or `no`. `draft` takes from them what
   it knows. The option comes first, then the environment, the project, the user; `protect` adds up. The project file cannot set `url`, `api-key-file`,
-  `server-cmd` or `shell-prefix`, neither file `check` or `dir`. A mistake in a file exits with 2. `untildone.conf` is protected like TASK.md (8.5).
+  `server-cmd` or `shell-prefix`, neither file `check` or `dir`. A mistake in a file exits with 2. `untildone.conf` is protected like TASK.md (8.5); after a run that was killed it is read when it is as the user left it.
+  In `ui` what the user chose on its page Settings counts as an option.
 
 ## 3. TASK.md
 

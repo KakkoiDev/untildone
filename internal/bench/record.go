@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/url"
 	"os"
 	"os/exec"
@@ -152,6 +153,23 @@ func readRecords(project string) (r records) {
 		}
 	})
 	return r
+}
+
+// commandOf names the command of the model that runs in a project folder, or has just ended; "" is none.
+func commandOf(project string) string {
+	var beat struct {
+		Child *int
+		Ended float64
+	}
+	data, _ := os.ReadFile(filepath.Join(project, recordsDir, "heartbeat.json"))
+	json.Unmarshal(data, &beat)
+	switch {
+	case beat.Child != nil:
+		return fmt.Sprint(" command ", *beat.Child)
+	case math.Abs(now()-beat.Ended) < 0.3:
+		return fmt.Sprint(" ended ", beat.Ended)
+	}
+	return ""
 }
 
 // kinds are the events that mean: without the harness, the run would have gone wrong here. The same as in the report of `untildone status`.

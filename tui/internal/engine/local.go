@@ -20,10 +20,11 @@ import (
 //
 // It keeps what it has read and reads a file again only when its size, time or identity changed, so asking all the time is cheap.
 type Local struct {
-	home, folder, queue string        // the home folder, ~/.untildone, the queue file
-	bin                 string        // $UNTILDONE_BIN, else the program this screen is part of
-	own                 bool          // the second of these
-	patience            time.Duration // for counting rescues, per call; twice that for reading records
+	home, folder, queue string                   // the home folder, ~/.untildone, the queue file
+	bin                 string                   // $UNTILDONE_BIN, else the program this screen is part of
+	own                 bool                     // the second of these
+	user                func() ([]string, error) // the settings file of the user, as options of `untildone run`
+	patience            time.Duration            // for counting rescues, per call; twice that for reading records
 
 	mu      sync.Mutex
 	line    lineFile
@@ -41,10 +42,11 @@ type Local struct {
 var _ Engine = (*Local)(nil)
 
 // NewLocal reads the files and runs program, the path of untildone. $UNTILDONE_BIN wins; without both the PATH decides.
-func NewLocal(program string) *Local {
+// user may be nil.
+func NewLocal(program string, user func() ([]string, error)) *Local {
 	home, _ := os.UserHomeDir()
 	l := &Local{home: home, folder: filepath.Join(home, ".untildone"), queue: os.Getenv("UNTILDONE_QUEUE"), bin: strings.TrimSpace(os.Getenv("UNTILDONE_BIN")),
-		patience: 15 * time.Millisecond, records: map[string]*record{}, looked: map[string]bool{}, goals: map[string]*goalFile{}, tallies: map[string]*tally{}, quiet: map[string]quiet{},
+		user: user, patience: 15 * time.Millisecond, records: map[string]*record{}, looked: map[string]bool{}, goals: map[string]*goalFile{}, tallies: map[string]*tally{}, quiet: map[string]quiet{},
 		buffer: make([]byte, chunk)}
 	if l.queue == "" {
 		l.queue = filepath.Join(l.folder, "queue.json")

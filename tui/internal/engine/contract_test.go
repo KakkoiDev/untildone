@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -18,22 +19,32 @@ import (
 	"github.com/KakkoiDev/untildone/tui/e2e/fakemodel"
 )
 
-// These tests run the real command: $UNTILDONE_BIN when it is set, else the Python one of this clone.
+// These tests run the real command: $UNTILDONE_BIN when it is set, else the program of this clone.
+
+var programDir string
+
+var program = sync.OnceValues(func() (string, error) {
+	dir, err := os.MkdirTemp("", "untildone-contract-")
+	programDir = dir
+	if err != nil {
+		return "", err
+	}
+	bin := filepath.Join(dir, "untildone")
+	out, err := exec.Command("go", "build", "-o", bin, "../../../cmd/untildone").CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("%w: %s", err, out)
+	}
+	return bin, nil
+})
 
 func real(t testing.TB) *Local {
 	t.Helper()
 	bin := os.Getenv("UNTILDONE_BIN")
 	if bin == "" {
-		root, _ := filepath.Abs("../../..")
-		if _, err := os.Stat(filepath.Join(root, "untildone", "cli.py")); err != nil {
-			t.Skip("the engine is not here; set UNTILDONE_BIN")
+		var err error
+		if bin, err = program(); err != nil {
+			t.Fatal(err)
 		}
-		if _, err := exec.LookPath("python3"); err != nil {
-			t.Skip("no python3")
-		}
-		t.Setenv("PYTHONPATH", root)
-		t.Setenv("PYTHONDONTWRITEBYTECODE", "1")
-		bin = "python3 -m untildone"
 	}
 	t.Setenv("UNTILDONE_BIN", bin)
 	return local(t)
@@ -363,7 +374,7 @@ func TestRealQueueFromStartToEnd(t *testing.T) {
 // A test binary with this set is a screen: it starts the queue and waits to be killed.
 func TestMain(m *testing.M) {
 	if os.Getenv("ENGINE_TEST_SCREEN") != "" {
-		if err := NewLocal("").StartQueue(); err != nil {
+		if err := NewLocal("", nil).StartQueue(); err != nil {
 			fmt.Println(err)
 			os.Exit(1)
 		}
@@ -371,7 +382,11 @@ func TestMain(m *testing.M) {
 		time.Sleep(time.Minute)
 		os.Exit(0)
 	}
-	os.Exit(m.Run())
+	code := m.Run()
+	if programDir != "" {
+		_ = os.RemoveAll(programDir)
+	}
+	os.Exit(code)
 }
 
 func TestRunnerOutlivesTheScreenAndItsTerminal(t *testing.T) {
@@ -568,7 +583,7 @@ func TestLookingDoesNotDisturb(t *testing.T) {
 func TestQueueNames(t *testing.T) {
 	for path, want := range map[string]string{"/a/queue.json": "/a/queue.running", "/a/queue": "/a/queue.running", "/a/.queue": "/a/.queue.running", "/a.b/q.x.json": "/a.b/q.x.running"} {
 		t.Setenv("UNTILDONE_QUEUE", path)
-		if got := NewLocal("").runningPath(); got != want {
+		if got := NewLocal("", nil).runningPath(); got != want {
 			t.Error(path, got)
 		}
 	}

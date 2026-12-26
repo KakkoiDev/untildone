@@ -24,7 +24,7 @@ var UI func(args []string) int
 // Main runs one command and returns its exit code.
 func Main(argv []string) int {
 	if len(argv) > 0 && argv[0] == "bench" {
-		return bench.Main(argv[1:], userOptions)
+		return bench.Main(argv[1:], UserOptions, pageForBench)
 	}
 	proc.Warm()
 	log.SetOutput(io.Discard)                 // net/http tells the terminal about strange servers
@@ -34,6 +34,8 @@ func Main(argv []string) int {
 	}
 	return withoutTrace(func() int { return dispatch(argv) })
 }
+
+func pageForBench(text string, ask bool) { page(&Args{NoInput: !ask}, text) }
 
 // withoutTrace tells a person what to do about a mistake in the program itself.
 func withoutTrace(work func() int) (code int) {
@@ -56,7 +58,7 @@ func dispatch(argv []string) int {
 	switch {
 	case err != nil:
 	case a.Cmd == "bench":
-		return bench.Main(a.Outside, userOptions)
+		return bench.Main(a.Outside, UserOptions, pageForBench)
 	case a.Cmd == "ui":
 		return UI(a.Outside)
 	case a.Cmd == "queue" && a.Action == "run":
@@ -124,6 +126,9 @@ func dispatch(argv []string) int {
 func checkRunOptions(a *Args, options []string) (float64, error) {
 	usageOf := func(text string) error { return a.at.fail("%s", text) }
 	given, unknown, err := parse(append([]string{"run"}, options...))
+	if err == nil {
+		_, err = UserOptions()
+	}
 	switch {
 	case err != nil:
 		return 0, err

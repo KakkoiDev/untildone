@@ -651,9 +651,7 @@ func TestTheCasesOfThisRepository(t *testing.T) {
 			}
 			data, _ := os.ReadFile(name)
 			for _, check := range visible.FindAllStringSubmatch(string(data), -1) {
-				cmd := exec.Command("bash", "-o", "pipefail", "-c", check[1])
-				cmd.Dir, cmd.Env = folder, append(os.Environ(), "PYTHONDONTWRITEBYTECODE=1")
-				if said, err := cmd.CombinedOutput(); err != nil {
+				if said, code, _ := shell(check[1], folder, "", 60, nil); code != 0 {
 					t.Errorf("%s: its solution does not pass %s: %s", name, check[1], said)
 				}
 			}

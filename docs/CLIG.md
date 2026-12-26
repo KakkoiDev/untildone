@@ -89,7 +89,7 @@ They came later and read their own words. *Before* is commit `7465d6d`. Tests: `
 | No secrets in options | part | ok | `u bench run --api-key-file FILE` or `-` |
 | Configuration | no | ok | Your own file counts, is read once and is in the results: `From your settings file: --effort=3`, `options: --effort=3`. See docs/BENCH.md |
 | Confirm before danger | ok | ok | `u bench init` twice: `bench/cases is there already, and nothing is overwritten` (3) |
-| Pager | no | no | The report of the bench goes to the terminal as it is: about 25 lines for each model. Left |
+| Pager | no | part | `u bench show`, 10 lines: as for `u log`; not in a pipe, with `--json` or `--no-input`. `run` and `compare` print as they are |
 | `ui` without a terminal | ok | ok | `u ui \| cat`: 1, `needs a terminal window. In scripts, use the command untildone instead` |
 
 ## What does not apply

@@ -11,4 +11,6 @@ USAGE
 
 OPTIONS
   --json        for programs
+  --no-input    never open a pager ($PAGER, else less; only at a terminal, and
+                when the report is longer than it)
   -h, --help    show this help

@@ -19,21 +19,64 @@ import (
 
 func (l *Local) settingsPath() string { return filepath.Join(l.folder, "tui.json") }
 
+// Settings are, in the order of the command line: what was chosen on this screen, which counts like an option, the environment, the file of the user.
+// The file of a project is read by the command that works there.
 func (l *Local) Settings() Settings {
-	s := Settings{URL: cmp.Or(os.Getenv("UNTILDONE_URL"), "http://127.0.0.1:11434/v1"), Model: os.Getenv("UNTILDONE_MODEL"), Hours: 1}
-	if r, ok := decodeRow(small(l.settingsPath())); ok {
-		s.URL = cmp.Or(r.str("url"), s.URL)
-		if model, ok := r["model"].(string); ok {
-			s.Model = model
-		}
-		if hours := r.num("hours"); hours > 0 {
-			s.Hours = hours
-		}
-		s.ServerCmd = r.str("server_cmd")
-	}
+	s, _ := l.chosen()
 	return s
 }
 
+// chosen also says which of them were chosen on this screen.
+func (l *Local) chosen() (Settings, row) {
+	s, r := l.given(), l.saved()
+	s.URL = cmp.Or(r.str("url"), s.URL)
+	if model, ok := r["model"].(string); ok {
+		s.Model = model
+	}
+	if hours := r.num("hours"); hours > 0 {
+		s.Hours = hours
+	}
+	if command, ok := r["server_cmd"].(string); ok {
+		s.ServerCmd = command
+	}
+	return s, r
+}
+
+func (l *Local) saved() row {
+	r, _ := decodeRow(small(l.settingsPath()))
+	return r
+}
+
+// given is what counts when nothing was chosen.
+func (l *Local) given() Settings {
+	return Settings{URL: cmp.Or(os.Getenv("UNTILDONE_URL"), l.fromUser("url"), "http://127.0.0.1:11434/v1"), Model: cmp.Or(os.Getenv("UNTILDONE_MODEL"), l.fromUser("model")),
+		Hours: 1, ServerCmd: l.fromUser("server-cmd")}
+}
+
+func (l *Local) fromUser(name string) (value string) {
+	if l.user == nil {
+		return ""
+	}
+	options, _ := l.user() // what is wrong with it is said at the start, and by the runs
+	for _, option := range options {
+		if found, ok := strings.CutPrefix(option, "--"+name+"="); ok {
+			value = found
+		}
+	}
+	return value
+}
+
+// options hands the settings to a command. It reads the other places itself, so a model that was not chosen here is left to it: a project may have its own.
+func (l *Local) options() []string {
+	s, r := l.chosen()
+	out := []string{"--url=" + s.URL}
+	if _, chosen := r["model"].(string); chosen {
+		out = append(out, "--model="+s.Model)
+	}
+	return out
+}
+
+// Save keeps what differs from the environment and the file of the user: the rest goes on following these.
 func (l *Local) Save(s Settings) error {
 	address, err := address(s.URL)
 	if err != nil {
@@ -42,8 +85,20 @@ func (l *Local) Save(s Settings) error {
 	if !(s.Hours > 0) || math.IsInf(s.Hours, 0) {
 		return errors.New("the hours for one turn must be more than 0, for example 1 or 0.5")
 	}
-	s.URL, s.Model, s.ServerCmd = address, strings.TrimSpace(s.Model), strings.TrimSpace(s.ServerCmd)
-	data, err := json.MarshalIndent(s, "", " ")
+	given, keep := l.given(), row{}
+	if address != given.URL {
+		keep["url"] = address
+	}
+	if s.Model = strings.TrimSpace(s.Model); s.Model != given.Model {
+		keep["model"] = s.Model
+	}
+	if s.Hours != given.Hours {
+		keep["hours"] = s.Hours
+	}
+	if s.ServerCmd = strings.TrimSpace(s.ServerCmd); s.ServerCmd != given.ServerCmd {
+		keep["server_cmd"] = s.ServerCmd
+	}
+	data, err := json.MarshalIndent(keep, "", " ")
 	if err != nil {
 		return err
 	}
@@ -95,7 +150,15 @@ func (l *Local) Probe(ctx context.Context, text string) Server {
 	if err != nil {
 		return Server{Error: err.Error()}
 	}
-	if key := os.Getenv("UNTILDONE_API_KEY"); key != "" {
+	key := os.Getenv("UNTILDONE_API_KEY")
+	if file := l.fromUser("api-key-file"); key == "" && file != "" {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return Server{WantsKey: true, Error: "The file with the key cannot be read: " + problem(file, err).Error()}
+		}
+		key = strings.TrimSpace(string(data))
+	}
+	if key != "" {
 		request.Header.Set("Authorization", "Bearer "+key)
 	}
 	answer, err := client.Do(request)
@@ -119,7 +182,7 @@ func (l *Local) Probe(ctx context.Context, text string) Server {
 	switch answer.StatusCode {
 	case http.StatusOK:
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return Server{Error: "The server at " + base + " wants an API key. Set UNTILDONE_API_KEY before you start this program."}
+		return Server{WantsKey: true, Error: "The server at " + base + " wants a key. Write api-key-file = PATH into ~/.config/untildone/config, or set UNTILDONE_API_KEY before you open this screen."}
 	case http.StatusNotFound:
 		if strings.HasSuffix(base, "/v1") {
 			return Server{Error: "Something answers at " + base + ", but it has no list of models."}

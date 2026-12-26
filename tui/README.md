@@ -32,7 +32,9 @@ untildone ui
 ```
 
 If the shell does not find it, add `$(go env GOPATH)/bin` to your `PATH`. Set `UNTILDONE_BIN` to let the screen use another `untildone`.
-The settings are in `~/.untildone/tui.json`; the output of the queue is in `~/.untildone/queue.log`.
+What you choose on the page Settings is in `~/.untildone/tui.json` and counts like an option on the command line. For the rest the environment comes first
+(`UNTILDONE_URL`, `UNTILDONE_MODEL`, `UNTILDONE_API_KEY`), then your settings file, `~/.config/untildone/config` (`url`, `model`, `server-cmd`, `api-key-file`). A project can have its own
+model in `untildone.conf`, unless you choose one on the page. The output of the queue is in `~/.untildone/queue.log`.
 
 ## Keys
 

@@ -27,7 +27,7 @@ func BenchmarkFirstLook(b *testing.B) {
 	l, _ := busy(b)
 	b.ResetTimer()
 	for range b.N {
-		fresh := NewLocal("")
+		fresh := NewLocal("", nil)
 		fresh.queue = l.queue
 		if list, err := fresh.Tasks(); len(list) != 501 || err != nil {
 			b.Fatal(len(list), err)

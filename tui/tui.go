@@ -4,6 +4,7 @@ package tui
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/KakkoiDev/untildone/tui/internal/engine"
@@ -29,8 +30,9 @@ OPTIONS
   It needs a terminal. In scripts use the other commands: untildone --help
 `
 
-// Run opens the screen. program is the untildone that does the work, normally this same file.
-func Run(program string, args []string) int {
+// Run opens the screen. program is the untildone that does the work, normally this same file; user gives what is in the settings
+// file of the user, as options of `untildone run`.
+func Run(program string, args []string, user func() ([]string, error)) int {
 	for _, arg := range args {
 		switch arg {
 		case "--no-color":
@@ -47,9 +49,13 @@ func Run(program string, args []string) int {
 		fmt.Fprintln(os.Stderr, "untildone ui needs a terminal window. In scripts, use the command untildone instead, for example: untildone queue")
 		return 1
 	}
+	if _, err := user(); err != nil {
+		fmt.Fprintln(os.Stderr, strings.TrimSpace(err.Error()))
+		return 2
+	}
 	home, _ := os.UserHomeDir()
 	here, _ := os.Getwd()
-	app := ui.New(engine.NewLocal(program), ui.Options{Home: home, Dir: here})
+	app := ui.New(engine.NewLocal(program, user), ui.Options{Home: home, Dir: here})
 	if _, err := tea.NewProgram(app).Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "untildone ui stopped:", err)
 		fmt.Fprintln(os.Stderr, "The work of the queue is not touched by this. Open the screen again with: untildone ui")

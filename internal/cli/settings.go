@@ -42,8 +42,21 @@ func userFile() string {
 	return filepath.Join(folder, "untildone", "config")
 }
 
-// withSettings reads the command line of `run` and `draft` again, on top of the two files.
+// withSettings reads the command line of `run` and `draft` again, on top of the two files. When the last run was killed, the file of the project may be
+// as the model left it: then `run` first gives back what the user had, and reads it after that.
 func withSettings(argv []string, first *Args) (*Args, error) {
+	files := []string{userFile(), filepath.Join(resolve(first.Dir), projectFile)}
+	if first.Cmd != "run" || first.DryRun || !exists(filepath.Join(resolve(first.Dir), ".untildone", "protected", "list.json")) {
+		return withFiles(argv, first, files)
+	}
+	a, err := withFiles(argv, first, files[:1])
+	if err == nil {
+		a.again = func() (*Args, error) { return withFiles(argv, first, files) }
+	}
+	return a, err
+}
+
+func withFiles(argv []string, first *Args, files []string) (*Args, error) {
 	a, _, err := parseWith(argv, func(top *command) error {
 		a := top.args
 		url, model := a.URL, a.Model
@@ -56,7 +69,7 @@ func withSettings(argv []string, first *Args) (*Args, error) {
 				wanted = c.options
 			}
 		}
-		for _, file := range []string{userFile(), filepath.Join(resolve(first.Dir), projectFile)} {
+		for _, file := range files {
 			if _, err := settings(file, known, wanted); err != nil {
 				return err
 			}
@@ -67,13 +80,16 @@ func withSettings(argv []string, first *Args) (*Args, error) {
 		if os.Getenv("UNTILDONE_MODEL") != "" {
 			a.Model = model
 		}
+		if os.Getenv("UNTILDONE_API_KEY") != "" { // so there is no key file, unless the command line names one
+			a.KeyFile = ""
+		}
 		return nil
 	})
 	return a, err
 }
 
-// userOptions is the file of the user, written as options of `run`, for the bench.
-func userOptions() ([]string, error) {
+// UserOptions is the file of the user, written as options of `run`, for the bench and the screen.
+func UserOptions() ([]string, error) {
 	for _, c := range commands(&Args{}).subs {
 		if c.name == "run" {
 			return settings(userFile(), c.options, c.options)

@@ -204,8 +204,8 @@ func (l *Local) Draft(ctx context.Context, goal, dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	s, file := l.Settings(), filepath.Join(temp, "TASK.md")
-	args := append([]string{"draft", "--out=" + file, "--dir=" + look, "--url=" + s.URL, "--model=" + s.Model}, positional(goal)...)
+	file := filepath.Join(temp, "TASK.md")
+	args := append([]string{"draft", "--out=" + file, "--dir=" + look}, append(l.options(), positional(goal)...)...)
 	out, code, err := l.run(ctx, args...)
 	if err != nil {
 		return "", err
@@ -375,7 +375,7 @@ func (l *Local) Remove(id int) error {
 	if err != nil {
 		return err
 	}
-	if code == 1 && strings.TrimSpace(out) == "" {
+	if code == 1 && !strings.Contains(out, "Traceback") {
 		return fmt.Errorf("task %d is not in line any more", id)
 	}
 	if code != 0 {
@@ -408,11 +408,8 @@ func (l *Local) StartQueue() error {
 		return errors.New("nothing is waiting in line. Add a task first")
 	}
 	s := l.Settings()
-	args := []string{"queue", "run", "--slice=" + strconv.FormatFloat(s.Hours, 'f', -1, 64), "--url=" + s.URL}
-	if s.Model != "" {
-		args = append(args, "--model="+s.Model)
-	}
-	if s.ServerCmd != "" {
+	args := append([]string{"queue", "run", "--slice=" + strconv.FormatFloat(s.Hours, 'f', -1, 64)}, l.options()...)
+	if s.ServerCmd != "" || l.fromUser("server-cmd") != "" { // empty: chosen here, against the file
 		args = append(args, "--server-cmd="+s.ServerCmd)
 	}
 	cmd, err := l.prepare(context.Background(), args...)

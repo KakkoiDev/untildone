@@ -626,7 +626,10 @@ func (a *App) lacksModel() bool {
 	return true
 }
 
-func noServer(url string) string {
+func noServer(url string, server engine.Server) string {
+	if server.WantsKey {
+		return server.Error
+	}
 	who := "No model server answers"
 	if strings.Contains(url, ":11434") {
 		who = "Ollama does not answer"
@@ -654,8 +657,8 @@ func (a *App) toggle() tea.Cmd {
 		if s.ServerCmd == "" {
 			ctx, stop := context.WithTimeout(context.Background(), probeLimit)
 			defer stop()
-			if !e.Probe(ctx, s.URL).Up {
-				return "", errors.New(noServer(s.URL))
+			if server := e.Probe(ctx, s.URL); !server.Up {
+				return "", errors.New(noServer(s.URL, server))
 			}
 		}
 		return "The queue is running. You may close this screen: the work goes on.", e.StartQueue()

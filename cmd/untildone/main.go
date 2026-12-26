@@ -11,7 +11,7 @@ import (
 func main() {
 	cli.UI = func(args []string) int {
 		self, _ := os.Executable()
-		return tui.Run(self, args)
+		return tui.Run(self, args, cli.UserOptions)
 	}
 	if len(os.Args) > 1 && os.Args[1] == "ui" {
 		os.Exit(cli.UI(os.Args[2:]))

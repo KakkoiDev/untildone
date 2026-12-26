@@ -1,9 +1,12 @@
 package bench
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -136,6 +139,83 @@ func TestCtrlCWhileACommandOfTheModelRuns(t *testing.T) {
 	cmd.Wait()
 	if code, took := cmd.ProcessState.ExitCode(), time.Since(begin); code != 130 || took > 8*time.Second || len(b.left()) > 0 {
 		t.Errorf("%d after %v, left %v", code, took, b.left())
+	}
+}
+
+// `pkill untildone` reaches the bench, too. Here by number, because others may be at work on this machine.
+func TestAModelThatStopsUntildone(t *testing.T) {
+	b := newBed(t)
+	b.simple("a", "b")
+	var cmd *exec.Cmd
+	tries, started := 0, make(chan struct{})
+	b.act = func(string, string) string {
+		<-started
+		if tries++; tries == 1 {
+			return fmt.Sprintf("kill %d %d; sleep 5; echo wrong > out.txt", cmd.Process.Pid, b.left()[0])
+		}
+		return "echo right > out.txt"
+	}
+	var messages bytes.Buffer
+	cmd = b.command("run", "cases", "--model", "good", "--runs", "1")
+	cmd.Stdout, cmd.Stderr = &messages, &messages
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	close(started)
+	err := cmd.Wait()
+	out := messages.String()
+	b.has(out, "It may have sent it", "Hidden check passed                           2/2 ")
+	if err != nil || strings.Contains(out, "Stopping") || tries < 3 {
+		t.Errorf("%v after %d requests\n%s", err, tries, out)
+	}
+}
+
+// Without such a command one SIGTERM is enough; with one, the second.
+func TestSIGTERMStopsTheBench(t *testing.T) {
+	for _, signals := range []int{1, 2} {
+		b := newBed(t)
+		b.simple("a")
+		b.act = func(string, string) string { return "touch began; sleep 77" }
+		if signals == 1 {
+			b.delay = time.Minute
+		}
+		cmd := b.command("run", "cases", "--model", "good", "--runs", "1")
+		var messages bytes.Buffer
+		cmd.Stderr = &messages
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		if signals == 1 {
+			b.until(func() bool { return len(b.left()) > 0 })
+		} else {
+			b.until(func() bool { return len(b.inWork("*/*/project/began")) > 0 })
+			cmd.Process.Signal(syscall.SIGTERM)
+			time.Sleep(500 * time.Millisecond) // two at once are one for the system
+			if len(b.left()) == 0 {
+				t.Error("the first one ended the run")
+			}
+		}
+		begin := time.Now()
+		cmd.Process.Signal(syscall.SIGTERM)
+		cmd.Wait()
+		if code, took := cmd.ProcessState.ExitCode(), time.Since(begin); code != 130 || took > 8*time.Second || len(b.left()) > 0 || strings.Count(messages.String(), "It may have sent it") != signals-1 {
+			t.Errorf("%d signals: %d after %v, left %v\n%s", signals, code, took, b.left(), messages.String())
+		}
+	}
+}
+
+// The program writes on after grep has found the word, and dies of the closed pipe: as in a run, that is no failure (SPEC.md P91).
+func TestAHiddenCheckWithAPipeIntoGrep(t *testing.T) {
+	b := newBed(t)
+	prints := "(echo yes; sleep 0.3; echo more; echo more)"
+	b.put("cases/a/TASK.md", "# Write a file\n\n## Steps\n- [ ] Write out.txt\n  check: `test -s out.txt`\n")
+	b.put("cases/a/hidden-check.txt", "grep -qx right out.txt\n"+prints+" | grep -q yes\n"+prints+" | head -n 1 | grep yes\n! "+prints+" | grep -q no\n")
+	b.put("cases/a/solution/out.txt", "right\n")
+	out, _ := b.says(0, "check", "cases")
+	b.has(out, "ok      a\n")
+	b.says(0, "run", "cases", "--model", "good", "--runs", "1")
+	if r := b.rows(); len(r) != 1 || !r[0].Passed {
+		t.Errorf("%+v", r)
 	}
 }
 
