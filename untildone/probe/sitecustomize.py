@@ -41,6 +41,16 @@ def _difference(actual, wanted):
     return "; ".join(out) if len(out) <= 3 else ""
 
 
+def _arguments():
+    try:
+        return sys.orig_argv
+    except AttributeError:                     # Python 3.9
+        import ctypes
+        count, values = ctypes.c_int(), ctypes.POINTER(ctypes.c_wchar_p)()
+        ctypes.pythonapi.Py_GetArgcArgv(ctypes.byref(count), ctypes.byref(values))
+        return values[:count.value]
+
+
 def _explain(kind, error, trace):
     sys.__excepthook__(kind, error, trace)
     try:
@@ -56,8 +66,8 @@ def _explain(kind, error, trace):
             trace = trace.tb_next
         frame, line = trace.tb_frame, trace.tb_lineno
         source = "".join(linecache.getlines(frame.f_code.co_filename))
-        if frame.f_code.co_filename == "<string>" and "-c" in sys.orig_argv:
-            source = sys.orig_argv[sys.orig_argv.index("-c") + 1]
+        if frame.f_code.co_filename == "<string>" and "-c" in _arguments():
+            source = _arguments()[_arguments().index("-c") + 1]
         nodes = [n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Assert) and n.lineno <= line <= n.end_lineno]
         tests = nodes[-1].test.values if isinstance(nodes[-1].test, ast.BoolOp) else [nodes[-1].test]
         for test in tests:

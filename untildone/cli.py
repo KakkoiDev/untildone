@@ -302,8 +302,8 @@ def main(argv=None):
     def say(text):
         try:
             args.quiet or print(text, flush=True)
-        except OSError:                            # the terminal was closed; the work goes on
-            pass
+        except OSError:                            # the terminal was closed; the work goes on, and what is still to be printed goes nowhere
+            os.dup2(os.open(os.devnull, os.O_WRONLY), 1)
     problem = "" if args.server_cmd else unusable(args.url, args.model, config["api_key"])
     if problem and problem.startswith("model"):
         store.state["status"] = "not started"
