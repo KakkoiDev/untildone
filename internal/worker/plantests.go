@@ -1,6 +1,8 @@
 package worker
 
 import (
+	"fmt"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -25,6 +27,69 @@ func bareName(name string) string {
 		return py.Strip(m.Group(1))
 	}
 	return name
+}
+
+// programOf is the program that a step makes, or "".
+func (w *Worker) programOf(step *task.Step, made string) string {
+	if made == "" {
+		made = strings.Join(firstOf(w.named(step), 1), "")
+	}
+	if program.Search(made) == nil || isTest(made) {
+		return ""
+	}
+	return made
+}
+
+// itReads is the least that a program must be: there, not empty, and without mistakes in its form.
+func itReads(name string) string {
+	file := py.Quote(name)
+	switch {
+	case strings.HasSuffix(name, ".py"):
+		return "test -s " + file + " && python3 -m py_compile " + file
+	case strings.HasSuffix(name, ".sh"):
+		return "test -s " + file + " && bash -n " + file
+	}
+	return "test -s " + file
+}
+
+// examples are the short texts among the files: what is in them is what a program must often read, or print.
+func (w *Worker) examples() string {
+	out := ""
+	for _, path := range w.space.FilesN(100) {
+		info, err := os.Stat(path)
+		if err != nil || info.Size() == 0 || info.Size() > 2000 || program.Search(path) != nil || w.space.IsProtected(w.space.Rel(path)) {
+			continue
+		}
+		if text, good := readStrict(path); good {
+			out += fmt.Sprintf("--- %s\n%s\n", w.space.Rel(path), clipHead(py.Strip(text), 300))
+		}
+		if len(out) > 900 {
+			break
+		}
+	}
+	if out == "" {
+		return ""
+	}
+	return "WHAT IS IN THEM\n" + out + "\n"
+}
+
+var runsFile = py.Compile(`(?:^|[\s;&|(])(?:python3?|bash|sh|node|ruby|perl|php)\s+(?:-[a-zA-Z]\s+)?([\w./-]+\.\w{1,4})\b`)
+
+// notYetThere: a check that runs a file which is not there and which this step says nothing of. Another step makes it, or nobody does.
+func (w *Worker) notYetThere(step *task.Step, check string) string {
+	own, others := fileNames(step.Text), []string{}
+	for _, other := range w.state.Steps {
+		if other != step {
+			others = append(others, fileNames(other.Text)...)
+		}
+	}
+	for _, m := range runsFile.FindIter(check) {
+		name := strings.TrimPrefix(m.Group(1), "./")
+		if !w.exists(name) && !slices.Contains(own, name) && (len(own) > 0 || slices.Contains(others, name)) { // a step without any name may mean this one
+			return name
+		}
+	}
+	return ""
 }
 
 var looksInProgram = py.Compile(`grep [^|;&]*?-- ('[^']*'|\S+) (\S+\.(?:py|sh|js|ts|rb|go|pl|php|lua))(?= |$)`)

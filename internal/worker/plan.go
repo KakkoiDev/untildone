@@ -3,6 +3,7 @@ package worker
 import (
 	"fmt"
 	"iter"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -219,9 +220,17 @@ func (w *Worker) MakeCheck(step *task.Step) {
 	} else if have := w.named(step); len(have) > 0 {
 		file = oneOf(have...)
 	}
+	aProgram := w.programOf(step, made)
+	if aProgram != "" {
+		file = oneOf(aProgram)
+	}
 	easy := object(py.NewObject("file", file, "contains", someWords()))
 	hard := object(py.NewObject("file", text(3, 80), "check", text(3, 300)))
 	about := fmt.Sprintf("TASK\n%s\n\nSTEP\n%s\n\nFILES NOW\n%s\n\n", clipHead(w.state.Goal, 3000), step.Text, w.space.Listing(40))
+	if aProgram != "" {
+		hard = object(py.NewObject("file", file, "check", text(3, 300)))
+		about += w.examples()
+	}
 	step.Asked++ // saved first, for the same reason as in Run
 	w.save()
 	if step.Asked <= 3 {
@@ -236,8 +245,11 @@ func (w *Worker) MakeCheck(step *task.Step) {
 				"`grep -q 'def add' calc.py`, `python3 hello.py | grep -qi hello`, `test ! -e old.txt`.", hard, 4)
 		}
 		first, then := byWords, byCommand
-		if program.Search(made) != nil { // words prove little there: an 8B model damaged a good program to get "tesseract integration" into it
+		if aProgram != "" { // words prove little there: an 8B model damaged a good program again and again to get "tesseract integration" into it
 			first, then = byCommand, byWords
+			if !w.exists(aProgram) {
+				then = func() bool { return w.take(step, made, needs, itReads(aProgram)) }
+			}
 		}
 		if first() || then() {
 			return
@@ -264,22 +276,29 @@ func (w *Worker) propose(step *task.Step, made, needs, prompt string, shape *py.
 		if check == "" {
 			check = contains(bareName(words(value.Get("file"))), value.Get("contains"))
 		}
-		reason := w.useless(step, check)
-		w.log("check_proposed", "step", step.ID, "check", check, "rejected", reason)
-		if reason != "" {
-			step.RejectedChecks = append(step.RejectedChecks, check)
-			continue
+		if w.take(step, made, needs, check) {
+			return true
 		}
-		if needs != "" && (!strings.Contains(check, made) || strings.Contains(needs, " && ")) {
-			if manyLines.Search(check) != nil {
-				check = "( " + check + " )"
-			}
-			check = needs + " && " + check
-		}
-		w.settleCheck(step, check, "model")
-		return true
 	}
 	return false
+}
+
+// take settles a proposed check if it is usable.
+func (w *Worker) take(step *task.Step, made, needs, check string) bool {
+	reason := w.useless(step, check)
+	w.log("check_proposed", "step", step.ID, "check", check, "rejected", reason)
+	if reason != "" {
+		step.RejectedChecks = append(step.RejectedChecks, check)
+		return false
+	}
+	if needs != "" && (!strings.Contains(check, made) || strings.Contains(needs, " && ")) {
+		if manyLines.Search(check) != nil {
+			check = "( " + check + " )"
+		}
+		check = needs + " && " + check
+	}
+	w.settleCheck(step, check, "model")
+	return true
 }
 
 // useless says why a proposed check is not taken.
@@ -294,6 +313,12 @@ func (w *Worker) useless(step *task.Step, check string) string {
 	}
 	if name := w.onlyMentions(check); name != "" {
 		return "that a program mentions " + name + " does not show that it works; run it"
+	}
+	if name := w.notYetThere(step, check); name != "" {
+		return fmt.Sprintf("%s is not there, and this step does not make it", name)
+	}
+	if name := w.programOf(step, ""); name != "" && !strings.Contains(check, strings.TrimSuffix(filepath.Base(name), filepath.Ext(name))) {
+		return "it says nothing of " + name
 	}
 	if theTask.Search(check) != nil && !strings.Contains(step.Text, "TASK.md") {
 		return "it looks at the assignment, not at the work"

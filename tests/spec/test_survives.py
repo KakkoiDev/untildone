@@ -290,7 +290,7 @@ class Server(Case):
     def test_a_draft_does_not_wait_for_a_server_that_is_gone(self):
         self.model(lambda n, body: ("drop",))
         code, out = self.cli("draft", "make out.txt", "--url", self.models[-1].url, limit=60)
-        self.assertEqual((code, "the model server does not answer" in out, self.there("TASK.md")), (3, True, [False]), out)
+        self.assertEqual((code, "the model server keeps failing" in out, self.there("TASK.md")), (3, True, [False]), out)
 
     @unittest.skipUnless(sys.platform == "linux" and os.geteuid() == 0, "needs root, to make a small disk")
     @proves("P73", "P4")

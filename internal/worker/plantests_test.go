@@ -101,3 +101,41 @@ func TestAProgramNeedNotNameTheExample(t *testing.T) {
 		}
 	}
 }
+
+func TestAStepOfManyNotesStillMakesItsFile(t *testing.T) {
+	text := "Create ocr.py with Tesseract that processes an image or a folder as specified.\nAlso: Write ocr.py: if IMAGE is given, print the text\nAlso: Write ocr.py: write a .txt file in the folder for each"
+	if got := toMake(text); len(got) == 0 || got[0].name != "ocr.py" {
+		t.Errorf("made: %v", got)
+	}
+	if got := toMake("Create temp.csv\nAlso: Delete temp.csv"); len(got) != 0 {
+		t.Errorf("what is deleted at the end need not be there: %v", got)
+	}
+}
+
+func TestTheCheckOfAProgramRunsIt(t *testing.T) {
+	w := planner(t, "")
+	os.WriteFile(under(w.space.Root, "note.txt"), []byte("Bring the blue folder\n"), 0o666)
+	one, two := &task.Step{ID: 1, Text: "Create ocr.py that reads images"}, &task.Step{ID: 2, Text: "Create test_ocr.py"}
+	w.state.Steps = []*task.Step{one, two}
+	for check, want := range map[string]string{
+		"python3 test_ocr.py note.txt":        "test_ocr.py",
+		"python3 -m pytest -q; bash other.sh": "other.sh",
+		"python3 ocr.py note.txt | grep -q b": "",
+		"python3 ./ocr.py note.txt":           "",
+	} {
+		if got := w.notYetThere(one, check); got != want {
+			t.Errorf("%s: %q, want %q", check, got, want)
+		}
+	}
+	free := &task.Step{ID: 3, Text: "Write a program that says hello"}
+	w.state.Steps = append(w.state.Steps, free)
+	if got := w.notYetThere(free, "python3 hello.py") + w.notYetThere(free, "python3 ocr.py"); got != "ocr.py" {
+		t.Errorf("a step without a name: %q", got)
+	}
+	if got := w.examples(); got != "WHAT IS IN THEM\n--- note.txt\nBring the blue folder\n\n" {
+		t.Errorf("examples: %q", got)
+	}
+	if got := w.programOf(one, "") + w.programOf(two, "test_ocr.py"); got != "ocr.py" {
+		t.Errorf("program: %q", got)
+	}
+}

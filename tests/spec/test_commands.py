@@ -139,7 +139,7 @@ class Prepare(Case):
         code, out = self.cli("draft", "Make two files", "--url", self.models[-1].url)
         self.assertEqual(code, 0, out)
         self.assertEqual(self.text("TASK.md"), "# Make two files\n\n## Steps\n- [ ] Write out.txt with ok\n  check: `grep -q ok out.txt`\n- [ ] Write b.sh\n  check: `bash b.sh | grep -q 3`\n"
-                         "- [ ] Write it.py: Say it's fine\n  check: `grep -qiF -- 'it'\"'\"'s' it.py && grep -qiF -- 'def f' it.py && python3 -m py_compile it.py`\n")
+                         "- [ ] Write it.py: Say it's fine\n  check: `test -s it.py && python3 -m py_compile it.py`\n")    # words in a program prove nothing
         self.assertEqual(self.there(".untildone", "out.txt"), [False, False])
         self.assertEqual(self.cli("check")[0], 0, self.out)
         self.assertEqual(self.cli("draft", "again", "--url", self.models[-1].url)[0], 3)            # never over an existing file

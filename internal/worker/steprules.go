@@ -209,6 +209,12 @@ type output struct {
 // toMake lists the files that the step says to write, or to copy or move something to: all of "Write a.txt and b.txt".
 func toMake(text string) (made []output) {
 	defer tooLong()
+	if parts := strings.Split(text, "\nAlso: "); len(parts) > 1 { // a plan puts its notes on one file together; an "if" in one says nothing of the others
+		for _, part := range parts {
+			made = append(made, toMake(part)...)
+		}
+		return notTakenAway(text, made)
+	}
 	var out []output
 	text = sentences(text)
 	here := place.Search(text) == nil
@@ -228,6 +234,10 @@ func toMake(text string) (made []output) {
 			out = append(out, output{name, movedJa.Search(clause) != nil})
 		}
 	}
+	return notTakenAway(text, out)
+}
+
+func notTakenAway(text string, out []output) []output {
 	if takesAway.Search(text) == nil {
 		return out
 	}
