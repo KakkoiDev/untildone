@@ -1,6 +1,7 @@
 package bench
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -75,7 +76,7 @@ func (b *bench) one(j job) (row Row, err error) {
 		case r.present && (code == 0 || code == 4 || code == 5 || code == 2 && r.Status == "incomplete"):
 			s.Exit = &code
 		case code == 3 && r.Status == "not started":
-			return row, &cannotRun{said, true}
+			return row, &cannotRun{cmp.Or(r.Why, said), true} // the last line it printed is advice
 		case code == 3 && r.Turns > 0: // it gave up: that is a result, too
 			s.Exit = &code
 		case code == 0 || code == 4 || code == 5:
