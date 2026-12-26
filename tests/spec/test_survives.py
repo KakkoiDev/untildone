@@ -248,8 +248,6 @@ class Server(Case):
         code, out = self.cli("draft", "make out.txt", "--url", self.models[-1].url, limit=60)
         self.assertEqual((code, "the model server does not answer" in out, self.there("TASK.md")), (3, True, [False]), out)
 
-<<<<<<< HEAD
-=======
     @unittest.skipUnless(sys.platform == "linux" and os.geteuid() == 0, "needs root, to make a small disk")
     @proves("P73", "P4")
     def test_the_time_limit_ends_the_wait_for_room(self):
@@ -270,8 +268,6 @@ class Server(Case):
         self.assertEqual(proc.returncode, 2, out)
         self.assertIn("cannot start another program", out)
 
-    @slow
->>>>>>> 15f2e73e7b3fb237d629436712b3eb8c16b1d0c5
     @proves("P82", "P19")
     def test_a_server_that_fails_every_request_costs_no_tries(self):
         self.in_minutes_or_with(second=0.05)
