@@ -44,9 +44,9 @@ jobs:
         run: tests/annotate.sh "go test" go test -race $(go list ./... | grep -v /tui/)   # the screen has a job of its own
       - name: tests from the outside
         if: always()
-        run: JOBS=4 python tests/binary.py
+        run: JOBS=4 python tests/run.py failures
       - name: the contract
-        if: always() && hashFiles('tests/spec/run.py') != ''
+        if: always()
         env:
           UNTILDONE_BIN: ${{ runner.temp }}/untildone
         run: JOBS=4 tests/annotate.sh spec python tests/spec/run.py

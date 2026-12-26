@@ -1,7 +1,6 @@
 __pycache__/
 *.pyc
 .untildone/
-*.egg-info/
 runs/
-.venv/
 tui/bin/
+untildone-test

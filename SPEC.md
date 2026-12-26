@@ -1,10 +1,10 @@
 # The contract of untildone
 
-What an implementation in any language does, seen from the outside: commands, files, requests to the model server. It describes the
-Python version at commit `bfac128`.
+What untildone does, seen from the outside: commands, files, requests to the model server. The first version was a Python program (its last
+commit is `bfac128`); this describes the one in Go that took its place.
 
-- **MUST** is used only for what that version does and what a test can see without knowing the language. The promises (section 10) are all MUST.
-- `tests/spec/` tries the promises on any program: `UNTILDONE_BIN=/path/to/untildone python3 tests/spec/run.py`.
+- **MUST** is used only for what a test can see from the outside. The promises (section 10) are all MUST.
+- `tests/spec/` tries the promises: `python3 tests/spec/run.py` builds the program of this folder, `UNTILDONE_BIN=/path/to/untildone` takes another one.
 - `tests/cases/*.json` holds the pure rules as tables of input and output (section 9). A row with `"odd": true` is what the code does today
   although it looks like an accident.
 - What is called *private* here may change at any time. Nothing else may read it.
@@ -368,7 +368,7 @@ A check of the model that still fails after a third of `--effort` is replaced, o
 The model sees `exit N` and the output: the first and last 20,000 bytes, shortened to fit, without the path of the project folder. 124: too slow, 125: ran away or printed more than 50 MB, 126: could not start.
 A command begins only after its process group is in `heartbeat.json`, and the model server only after it is in `server.json`: else a kill in between leaves them running for ever. Its environment holds `UNTILDONE_WORKS_IN=<project folder>`: on Linux this also finds, counts and ends what has left the group.
 In a check the pipe into `grep` and `head` is read to its end (at most 50 MB) in the background unless they have a file, else `program | grep -q x` fails by chance: grep ends at the first match, the program dies of the closed pipe.
-A check also gets the folder `untildone/probe` in front of `PYTHONPATH`: it makes Python print the actual value of a failed `assert`. It is Python in every implementation. If a check fails without output, `set -x` shows the command that failed, explained in words.
+A check also gets the folder `internal/workspace/probe` (the program carries it with it) in front of `PYTHONPATH`: it makes Python print the actual value of a failed `assert`. If a check fails without output, `set -x` shows the command that failed, explained in words.
 
 8.10 **The window.** A prompt has (window − reply − 256) tokens, at first at 3 characters each, then as the server counts (1.2 to 4.5). Messages are only added. When they do not fit, the newest turns stay (30% of the room) and the rest becomes one line each in a new brief.
 
