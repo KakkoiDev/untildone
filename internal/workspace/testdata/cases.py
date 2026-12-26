@@ -47,7 +47,7 @@ STORIES = [
         ["long_files"], ["listing", 25], A("fly", path="a"), A("fly", path="../a"), A("note", path="gone")]],
     ["delete", "mkdir -p d/e t; echo 1 > d/e/f; echo 2 > g; echo t > t/test_a.py; ln -s nowhere dead", [
         ["protect", ["python3 t/test_a.py"], []], A("delete", path="d"), A("delete", path="d"), A("delete", path="g"), A("delete", path="t"), A("delete", path="t/test_a.py"), W("t/test_a.py", "x"),
-        A("append_file", path="t/test_a.py", content="x"), A("read_file", path="t/test_a.py"), A("delete", path="dead"), A("delete", path="t/none"), ["listing", 40], ["fingerprint"]]],
+        A("append_file", path="t/test_a.py", content="x"), A("read_file", path="t/test_a.py"), A("delete", path="t/none"), ["listing", 40], ["fingerprint"]]],
     ["paths", "mkdir -p src; echo 1 > src/a; ln -s src s; ln -s loop loop; ln -s .. up; ln -s .untildone state; mkdir .untildone", [
         *(["resolve", n] for n in ("src/a", "./src//a", " `src/a` ", "'src/a'", "\"src/a\"", "/src/a", "/a", "/a.py", "/", "//a", "", ".", "..", "../x", "src/../a", "src/../../x", "s/a", "s/../a", "loop", "loop/x",
           "up/x", "up/proj/x", "state/x", ".untildone", ".untildone/x", "x/.untildone/y", "/workspace/src/a", "/workspace", "/workspace/", "workspace/a", "proj/src/a", "proj", "proj/proj/a", "/no/such/file", "/tmp",

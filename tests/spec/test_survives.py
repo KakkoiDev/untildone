@@ -201,7 +201,7 @@ class Server(Case):
         self.assertEqual(self.run_task(lambda n, body: WRITE, "--server-cmd", f"touch {self.base}/started"), 0, self.out)
         self.assertEqual((self.journal("server_start"), (self.base / "started").exists()), ([], False))
 
-    @proves("P113")
+    @proves("P115")
     def test_a_server_that_goes_away_in_the_night_is_no_secret(self):
         for name, what in (("gone", ("drop",)), ("hangs", ("hang",))):
             with self.subTest(name):
@@ -214,7 +214,7 @@ class Server(Case):
                 self.assertEqual((proc.returncode, out.count("the model server "), out.count("the model server works again")), (0, 2, 1), out)
                 self.assertNotIn("trouble", self.state())
 
-    @proves("P113")
+    @proves("P115")
     def test_a_draft_does_not_wait_for_a_server_that_is_gone(self):
         self.model(lambda n, body: ("drop",))
         code, out = self.cli("draft", "make out.txt", "--url", self.models[-1].url, limit=60)
