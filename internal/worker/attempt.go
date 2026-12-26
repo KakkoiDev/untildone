@@ -55,7 +55,7 @@ func (w *Worker) attempt(step *task.Step) string {
 	w.save()
 	w.log("attempt", "step", step.ID, "n", step.Attempts)
 	a := &attempt{Worker: w, step: step, longFiles: w.space.LongFiles(), heat: min(1, w.cfg.Temperature+float64(0.2*float64((step.Attempts-1)%5))),
-		seenStates: map[string]bool{}, seenChecks: map[string]bool{digest(steady(step.LastCheck)): true}, results: map[string]result{}, denied: map[string]bool{}}
+		seenStates: map[string]bool{}, seenChecks: map[string]bool{w.failure(step): true}, results: map[string]result{}, denied: map[string]bool{}}
 	// Retries do not only repeat, they change the way: the files the step names, a shell command, then anything goes.
 	a.way = []string{"named", "named", "command", "free"}[step.Fails%4]
 	a.talk = newConversation(fmt.Sprintf(system, a.toolbox()), w.brief(step, a.way), w.cfg.Ctx, w.cfg.ReplyTokens)
@@ -173,12 +173,20 @@ func (a *attempt) offered() []string {
 			actions.Carries(name) && !a.carries(a.step, name),
 			name == "done" && (a.step.Check != "" || !a.acted),
 			name == "note" && !a.progress,
+			name == "run" && a.mustWrite(), // it is offered again as soon as a file has changed
 			a.idle >= 3 && !actions.Writes(name) && !actions.Carries(name) && name != "run" && name != "done": // looking around has stopped paying
 		default:
 			out = append(out, name)
 		}
 	}
 	return out
+}
+
+// mustWrite: three turns in a row have changed nothing, and the step is to write a file. An 8B model asked for the place of a program
+// in one command after the other, with a file in front of it that lacked one line; each answer was new, so it looked like progress.
+// In 211 steps that got stuck, half of all turns only looked around.
+func (a *attempt) mustWrite() bool {
+	return a.looks >= 3 && a.way != "command" && !a.offLimits && !a.denied["write_file"] && len(a.step.Creates)+len(a.named(a.step)) > 0
 }
 
 // mayWrite lists the only files a write may name, none for any.

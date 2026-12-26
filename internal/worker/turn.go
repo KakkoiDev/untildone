@@ -172,7 +172,7 @@ func (a *attempt) tryCheck(c *call) bool {
 			passed = a.check(step)
 		}
 	}
-	failsTheOldWay := !passed && a.seenChecks[digest(steady(step.LastCheck))]
+	failsTheOldWay := !passed && a.seenChecks[a.failure(step)]
 	if failsTheOldWay && c.wroteAFile() && a.recheckCost < 10 && (c.again || step.Attempts > 1 || a.turn > 1) {
 		var text string
 		text, passed = a.otherVersions(step, a.talk.system, c.start, c.Action, a.seenChecks)
@@ -189,7 +189,7 @@ func (a *attempt) noteProgress(c *call, passed verdict) {
 	a.progress = !a.seenStates[a.now]
 	a.seenStates[a.now] = true
 	if fails(passed) {
-		check := digest(steady(a.step.LastCheck))
+		check := a.failure(a.step)
 		a.progress = a.progress || !a.seenChecks[check]
 		a.seenChecks[check] = true
 	}

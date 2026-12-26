@@ -66,7 +66,7 @@ func (w *Worker) otherVersions(step *task.Step, system, start string, action *ac
 			kept, base, best, failure, aim = text, text, step.Score, step.LastCheck, step.Aim
 			continue
 		}
-		if kept == "" && slices.Equal(step.Score, best) && !seenChecks[digest(steady(step.LastCheck))] {
+		if kept == "" && slices.Equal(step.Score, best) && !seenChecks[w.failure(step)] {
 			kept = text // fails in a way not seen before
 		}
 		write(path, base) // every draw answers the same question
