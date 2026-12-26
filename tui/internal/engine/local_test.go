@@ -742,3 +742,11 @@ func TestHugeFilesStaySmallInMemory(t *testing.T) {
 	runtime.KeepAlive(events)
 	runtime.KeepAlive(talk)
 }
+
+func TestTheSpacesOfAJournalLineDoNotMatter(t *testing.T) {
+	for line, want := range map[string]int{`{"t": 0, "event": "server_start", "again":true}`: 1, `{"t": 0, "event": "server_start", "again": true}`: 1, `{"t": 0, "event": "server_start", "again": false}`: 0} {
+		if got := rescuesIn([]byte(line)); got != want {
+			t.Errorf("%s: %d rescues, want %d", line, got, want)
+		}
+	}
+}

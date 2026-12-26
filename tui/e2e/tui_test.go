@@ -774,3 +774,38 @@ func TestCommandLine(t *testing.T) {
 		}
 	}
 }
+
+// The folder in which the screen was opened may be deleted while the queue works.
+func TestTheQueueDoesNotLiveWhereTheScreenWasOpened(t *testing.T) {
+	t.Parallel()
+	w := NewWorld(t)
+	w.Set("UNTILDONE_BIN", "")
+	w.Model.Set(fakemodel.Hold)
+	w.Folder("work")
+	add := exec.Command(binary(t, program), "queue", "add", "Write a.txt", "--check", "test -s a.txt", "--dir", "work")
+	add.Env, add.Dir = w.Env, w.Home
+	if out, err := add.CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	here := w.Folder("opened-here")
+	p := Start(t, Options{Env: w.Env, Dir: here}, binary(t, program), "ui")
+	p.See("Write a.txt")
+	p.Press("s")
+	p.See("working")
+	if out, _ := exec.Command("sh", "-c", "lsof -a -d cwd -Fpn 2>/dev/null || ls -l /proc/[0-9]*/cwd 2>/dev/null").Output(); strings.Count(string(out), here) != 1 {
+		t.Errorf("only the screen itself may work in %s, not the queue:\n%s", here, out)
+	}
+	if err := os.RemoveAll(here); err != nil {
+		t.Fatal(err)
+	}
+	p.Press("q")
+	p.Exit(patience)
+	w.Model.Set(fakemodel.Good)
+	for end := time.Now().Add(patience); ; time.Sleep(200 * time.Millisecond) {
+		if data, _ := os.ReadFile(w.Queue); strings.Contains(string(data), `"finished"`) {
+			return
+		} else if time.Now().After(end) {
+			t.Fatalf("the task does not finish: %s", data)
+		}
+	}
+}

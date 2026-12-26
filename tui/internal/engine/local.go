@@ -21,7 +21,8 @@ import (
 // It keeps what it has read and reads a file again only when its size, time or identity changed, so asking all the time is cheap.
 type Local struct {
 	home, folder, queue string        // the home folder, ~/.untildone, the queue file
-	bin                 string        // $UNTILDONE_BIN
+	bin                 string        // $UNTILDONE_BIN, else the program this screen is part of
+	own                 bool          // the second of these
 	patience            time.Duration // for counting rescues, per call; twice that for reading records
 
 	mu      sync.Mutex
@@ -52,7 +53,7 @@ func NewLocal(program string) *Local {
 		l.queue = full
 	}
 	if l.bin == "" {
-		l.bin = program
+		l.bin, l.own = program, true
 	}
 	return l
 }

@@ -167,7 +167,7 @@ func rescuesIn(line []byte) int {
 	line = bytes.TrimSpace(line)
 	if kind, ok := quickKind(line); ok {
 		n := 0
-		if counted[string(kind)] || string(kind) == "server_start" && bytes.Contains(line, []byte(`"again": true`)) {
+		if counted[string(kind)] || string(kind) == "server_start" && startedAgain(line) {
 			n++
 		}
 		if at := bytes.LastIndex(line, []byte(`"cut": "`)); at >= 0 && line[at+len(`"cut": "`)] != '"' {
@@ -516,4 +516,10 @@ func title(goal string) string {
 		}
 	}
 	return ""
+}
+
+// startedAgain decodes the line: there are few of these, and the spaces in it are not fixed.
+func startedAgain(line []byte) bool {
+	r, ok := decodeRow(line)
+	return ok && r.yes("again")
 }

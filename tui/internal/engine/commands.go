@@ -422,7 +422,7 @@ func (l *Local) StartQueue() error {
 	if err := os.MkdirAll(l.folder, 0o755); err != nil {
 		return problem(l.folder, err)
 	}
-	if l.bin == "" {
+	if l.own {
 		cmd.Dir = l.folder // not where the screen was opened: that folder may go away
 	}
 	if info, err := stat(l.logPath()); err == nil && info != nil && info.Size() > 5<<20 {
