@@ -7,6 +7,7 @@ package supervisor
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"math"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -47,6 +49,10 @@ type Supervisor struct {
 
 	client         *llm.Client
 	server, worker *process
+	launched       bool        // the command of the server ended, but the server answers: it works on its own (docker run -d)
+	served         bool        // the server answered once in this run
+	misses         int         // so many times in a row the command of the server ended without an answer
+	nextStart      time.Time   // not before
 	promise        time.Time   // until when the worker is waited for. Measured here: the clock on the wall can jump, and while the machine sleeps nobody is late
 	lock           os.FileInfo // the file that is locked for us
 	locked         []*os.File  // those we locked again
@@ -77,6 +83,9 @@ func (p *process) running() bool {
 }
 
 func (p *process) kill() {
+	if !p.running() && proc.Born(p.cmd.Process.Pid) != "" { // it ended long ago, and somebody else has its number now
+		return
+	}
 	proc.KillGroup(p.cmd.Process.Pid)
 	<-p.done
 }
@@ -181,13 +190,17 @@ func (s *Supervisor) serverUp(restart bool) error {
 	}
 	if restart && s.server != nil {
 		s.server.kill()
-		s.server = nil
+		s.server, s.launched = nil, false
 	}
-	if s.server != nil && s.server.running() {
+	if s.server != nil && (s.server.running() || s.launched) {
 		return nil
 	}
-	if s.server == nil && !restart && s.healthy() {
+	if !restart && s.healthy() {
+		s.launched = s.server != nil
 		return nil // someone else's server is fine
+	}
+	if time.Now().Before(s.nextStart) {
+		return nil
 	}
 	words, err := py.ShlexSplit(s.Config.ServerCmd)
 	if err == nil && len(words) == 0 {
@@ -202,11 +215,75 @@ func (s *Supervisor) serverUp(restart bool) error {
 		return err
 	}
 	s.server = server
-	until := time.Now().Add(seconds(s.Config.ServerWait))
-	for time.Now().Before(until) && !s.blamed && s.server.running() && !s.healthy() {
-		s.sleep(0.5, s.server)
+	began, wait, said := time.Now(), min(s.Config.ServerWait, max(1, s.Config.Left())), false
+	for time.Since(began) < seconds(wait) && !s.blamed {
+		if s.healthy() {
+			s.served, s.misses, s.launched = true, 0, !s.server.running()
+			return nil
+		}
+		if s.server.running() {
+			s.sleep(0.5, s.server)
+		} else if s.server.cmd.ProcessState.Success() { // a program that starts a server and ends: it may still be loading
+			s.sleep(0.5, nil)
+		} else {
+			break
+		}
+		if !said && time.Since(began) > 15*time.Second {
+			said = true
+			s.Say(fmt.Sprintf("--server-cmd was started, and does not answer yet at %s. Waiting for it, up to %.0f s", s.Config.URL, wait))
+		}
+	}
+	if s.blamed || s.server.running() {
+		return nil
+	}
+	return s.missed()
+}
+
+const mostMisses = 8 // about two minutes
+
+var missPause = time.Second
+
+// missed: the command of the server ended without an answer. Again, later each time; but one that never worked (a wrong name of the
+// model) does not get better in a night.
+func (s *Supervisor) missed() error {
+	s.misses++
+	s.nextStart = time.Now().Add(missPause << min(s.misses, 5))
+	said := end(filepath.Join(s.Store.Dir, "server.log"), 2000)
+	why := fmt.Sprintf("--server-cmd ended %d times in a row before the server answered at %s. The end of %s/server.log: %s", s.misses, s.Config.URL, s.Store.Dir,
+		py.Tail(strings.Join(strings.Fields(py.Decode(said)), " "), 300))
+	if s.misses >= mostMisses && !s.served {
+		return errors.New(why)
+	}
+	if s.misses == 2 {
+		s.Say(why + "\nTrying again, at most 32 s from one time to the next; stop with Ctrl-C.")
 	}
 	return nil
+}
+
+// mostLog is where the log of the server starts again: it can write a line for every word, for days.
+var mostLog int64 = 50_000_000
+
+// trimLog keeps the end of a long server.log in server.old.log. The server goes on writing: its file is open for adding.
+func (s *Supervisor) trimLog() {
+	path := filepath.Join(s.Store.Dir, "server.log")
+	if info, err := os.Stat(path); err == nil && info.Size() > mostLog {
+		os.WriteFile(filepath.Join(s.Store.Dir, "server.old.log"), end(path, 1_000_000), 0o666)
+		os.Truncate(path, 0)
+	}
+}
+
+// end is the last part of a file.
+func end(path string, most int64) []byte {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer file.Close()
+	if info, err := file.Stat(); err == nil && info.Size() > most {
+		file.Seek(-most, io.SeekEnd)
+	}
+	text, _ := io.ReadAll(io.LimitReader(file, most))
+	return text
 }
 
 func (s *Supervisor) expectWorker() {
@@ -444,12 +521,13 @@ func (s *Supervisor) watch() (int, error) {
 		}
 		s.look()
 		s.lockAgain()
+		s.trimLog()
 		beat := s.beat
 		if s.blamed {
 			why = "a command that was running may have sent the signal to stop"
 			s.Say(s.blame.Words())
 		} else if !ended {
-			if s.server != nil && !s.server.running() {
+			if s.server != nil && !s.server.running() && !s.launched {
 				if err := s.serverUp(false); err != nil {
 					return 0, err
 				}

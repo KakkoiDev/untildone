@@ -403,3 +403,36 @@ func TestWhatACommandDidToOurFilesIsRepaired(t *testing.T) {
 		}
 	}
 }
+
+// TestAServerCommandThatNeverWorks: it was tried again every second for ever.
+func TestAServerCommandThatNeverWorks(t *testing.T) {
+	missPause = time.Millisecond
+	defer func() { missPause = time.Second }()
+	r := prepare(t, "live")
+	r.keeper.Config.ServerCmd = "bash -c 'echo cannot open model.gguf; exit 1'"
+	r.ends(CannotRun)
+	last := r.said[len(r.said)-1]
+	if got := len(r.events("server_start")); got != mostMisses || len(r.said) != 2 || !strings.Contains(last, "giving up: --server-cmd ended 8 times") || !strings.Contains(last, "cannot open model.gguf") {
+		t.Errorf("%d starts, %q", got, r.said)
+	}
+}
+
+func TestALongServerLogStartsAgain(t *testing.T) {
+	defer func(was int64) { mostLog = was }(mostLog)
+	mostLog = 5000
+	r := prepare(t, "live")
+	log, err := task.OpenLog(filepath.Join(r.keeper.Store.Dir, "server.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	for n := range 8 {
+		fmt.Fprintf(log, "%d %s\n", n, strings.Repeat("x", 1000))
+		r.keeper.trimLog()
+	}
+	now, _ := os.ReadFile(filepath.Join(r.keeper.Store.Dir, "server.log"))
+	old, _ := os.ReadFile(filepath.Join(r.keeper.Store.Dir, "server.old.log"))
+	if len(now) > 5000 || !strings.HasPrefix(string(now), "5 ") || !strings.HasPrefix(string(old), "0 ") || !strings.Contains(string(old), "\n4 ") {
+		t.Errorf("%d %.10q, %d %.10q", len(now), now, len(old), old)
+	}
+}
