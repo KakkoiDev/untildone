@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/llm"
@@ -117,7 +118,10 @@ func tryChecks(root, text string, seconds float64) int {
 			continue
 		}
 		say("   check: " + step.Check)
-		if reason := worker.Judge(space, step.Check, seconds); reason != "" {
+		end := patient(func() string { return fmt.Sprintf("trying it, at most %v s", seconds) })
+		reason := worker.Judge(space, step.Check, seconds)
+		end()
+		if reason != "" {
 			problems++
 			say("   PROBLEM: " + reason)
 		} else if onlyExists.Match(step.Check) != nil {
@@ -227,6 +231,11 @@ func prepare(a *Args, root string) int {
 	shown, check, run := name, " "+py.Quote(name), " "+py.Quote(name)
 	if name == "TASK.md" {
 		check = ""
+	}
+	for _, o := range []struct{ name, value string }{{"--model", a.Model}, {"--url", a.URL}} { // what was only said here has to be said again
+		if a.Goal != "" && slices.ContainsFunc(os.Args[1:], func(arg string) bool { return strings.HasPrefix(arg, o.name[:4]) }) {
+			run += " " + o.name + " " + py.Quote(o.value)
+		}
 	}
 	switch {
 	case tooMuch(root):

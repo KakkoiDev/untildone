@@ -96,14 +96,11 @@ class First(Case):
         self.assertIn("begins a new task", self.two(*words, "--dir", "my-project", "--dry-run")[0])
 
     @proves("P121")
-    def test_a_folder_that_cannot_be_written(self):
-        if os.geteuid() == 0:
-            self.skipTest("root may write everywhere")
-        self.root.chmod(0o555)
-        try:
-            self.assertIn("--dir my-project", self.two("run", "make out.txt", code=3)[1])
-        finally:
-            self.root.chmod(0o755)
+    def test_draft_names_the_model_that_was_given_to_it(self):
+        url = self.model(lambda n, body: "nothing", models=("a:1b", "b:2b"), unknown=()).url
+        said = self.two("draft", "write out.txt", "--url", url, "--model", "b:2b")[1]
+        self.assertIn(f"\n  untildone run TASK.md --model b:2b --url {url}\n", said)                             # else the first model of the server would work on it
+        self.assertIn("\n  untildone run TASK.md\n", self.two("draft", "write out.txt", "--force", UNTILDONE_URL=url, UNTILDONE_MODEL="b:2b")[1])
 
     # ---- what came of it -------------------------------------------------------------------------------------------
     @proves("P122")

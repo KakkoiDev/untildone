@@ -82,7 +82,7 @@ func report(store *task.Store, active bool) string {
 		}
 	}
 	if weak > 0 {
-		out = append(out, fmt.Sprintf("  WEAK CHECK = a wrong result could pass it too (%d). Look at these yourself, or make the check stricter: other input, more than one word", weak))
+		out = append(out, fmt.Sprintf("  WEAK CHECK = a wrong result could pass it too (%d). Look at these yourself, or make the check stricter: let it try a second input, or look for more than one word", weak))
 	}
 	if empty > 0 {
 		out = append(out, "  [!] = given up: the model produced nothing for it")
@@ -131,6 +131,8 @@ func report(store *task.Store, active bool) string {
 	}
 	return strings.Join(out, "\n")
 }
+
+func comparing() string { return "comparing the files with those of before" }
 
 // some names, at most twelve. A name can hold any bytes.
 func some(names []string) string {

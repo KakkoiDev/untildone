@@ -125,12 +125,15 @@ func now(folder string, since time.Time) string {
 		}
 		return what
 	}
+	if what == "starting" {
+		return what
+	}
 	if state == nil || len(state.Steps) == 0 {
 		return "planning: " + what
 	}
 	for _, step := range state.Steps {
 		if step.Status == "active" {
-			return fmt.Sprintf("step %d of %d, turn %d: %s  %s", step.ID, len(state.Steps), step.Turns+1, what, firstLine(step.Text))
+			return fmt.Sprintf("step %d of %d, turn %d: %s | %s", step.ID, len(state.Steps), step.Turns+1, what, firstLine(step.Text))
 		}
 	}
 	return "checking: " + what

@@ -47,7 +47,7 @@ Every section of [clig.dev](https://clig.dev), tried with the real program (`u` 
 | **Subcommands** consistent, not alike | ok | ok | `queue add, run, stop, remove`; `status` and `log` differ |
 | **Robustness.** Check input early | ok | ok | `u queue run --hours x`: 2 at once, not in the night |
 | Something within 100 ms | no | ok | `u run` with a server that accepts and says nothing: before the first word after 5.0 s, now after 7 ms |
-| Progress | no | ok | `step 1 of 1, turn 1: the model writes make out.txt say ok 1s`, once a second. No estimate of the rest: nobody knows it |
+| Progress | no | ok | `step 1 of 1, turn 1: the model writes | make out.txt say ok 1s`, once a second. No estimate of the rest: nobody knows it |
 | Timeouts, with options | ok | ok | `--first-token-seconds`, `--idle-seconds`, `--turn-seconds`; P21, P22 |
 | Same command goes on; crash-only | ok | ok | Ctrl-C, then `u run`: `[x] 1. ...  attempts 2`; P10, P13 |
 | Misuse: twice at the same time, closed pipes | ok | ok | second run: `already running in this folder. See how far it is: untildone status ...`; P11, P25 |

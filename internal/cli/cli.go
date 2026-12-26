@@ -117,7 +117,7 @@ func dispatch(argv []string) int {
 					sayJSON(statusOf(store))
 				} else {
 					active := !free(root)
-					end := patient(func() string { return "comparing the files with those of before" })
+					end := patient(comparing)
 					text := report(store, active)
 					end()
 					say(text)
