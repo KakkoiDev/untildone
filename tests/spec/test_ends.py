@@ -105,11 +105,23 @@ class Ends(Case):
 
     @proves("P5")
     def test_thirty_tries_unless_told_otherwise(self):
-        self.assertEqual(self.run_task(lambda n, body: shell(f"echo {n} > out.txt"), "--hours", "0.1", limit=300), 5, self.out)
+        self.assertEqual(self.run_task(lambda n, body: shell(f"echo {n} > out.txt"), limit=300), 5, self.out)
         self.assertEqual(self.state()["steps"][0]["turns"], 30 + -30 % 8)       # looked at when an attempt (8 turns) is over
         self.again()
         self.assertEqual(self.run_task(lambda n, body: shell(f"echo {n} > out.txt"), "--effort", "8"), 5, self.out)
         self.assertEqual(self.state()["steps"][0]["turns"], 8)                  # and not one attempt more
+
+    @proves("P128")
+    def test_what_was_given_up_is_taken_up_again_when_there_is_time(self):
+        self.steps("Write one.txt | grep -q perfect one.txt\nWrite two.txt | grep -q ok two.txt")
+        script = lambda n, body: {**WRITE, "path": "two.txt"} if step_of(body) == 2 else shell(f"echo {n} > one.txt")
+        self.assertEqual(self.run_task(script, "--effort", "8", "--hours", "0.1", task="TASK.md", limit=300), 5, self.out)
+        self.assertEqual([r["steps"] for r in self.journal("once_more")], [[1], [1]])           # twice, after the other step
+        self.assertEqual((self.state()["steps"][0]["turns"], [s["status"] for s in self.state()["steps"]]), (24, ["settled", "done"]))
+        self.again()
+        self.steps("Write one.txt | grep -q perfect one.txt\nWrite two.txt | grep -q ok two.txt")
+        self.assertEqual(self.run_task(script, "--effort", "8", task="TASK.md"), 5, self.out)   # no time limit to speak of: as before
+        self.assertEqual((self.state()["steps"][0]["turns"], self.journal("once_more")), (8, []))
 
     @proves("P6")
     def test_strict_never_settles_but_lets_the_others_have_their_turn(self):

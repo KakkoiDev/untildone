@@ -44,6 +44,7 @@ func (w *Worker) Run() string {
 			return w.close("finished")
 		}
 		step := open[max(0, slices.IndexFunc(open, func(s *task.Step) bool { return s.Status == "active" }))]
+		step.Final = true
 		w.settle(step, "the worker crashed on it again and again")
 	}
 	for {
@@ -112,7 +113,7 @@ func (w *Worker) onceMore() bool {
 	}
 	var again []int
 	for _, s := range w.state.Steps {
-		if s.Status == "settled" && s.Check != "" && s.Rounds < 2 && (w.cfg.MaxAttempts <= 0 || s.Attempts < w.cfg.MaxAttempts) {
+		if s.Status == "settled" && !s.Final && s.Check != "" && s.Rounds < 2 && (w.cfg.MaxAttempts <= 0 || s.Attempts < w.cfg.MaxAttempts) {
 			s.Status, s.Before, s.Empty = "todo", tries(s), false
 			s.Rounds++
 			again = append(again, s.ID)
@@ -146,6 +147,7 @@ func (w *Worker) lastLook() string {
 					s.Status = "done"
 				}
 			case !passes && w.cfg.Effort > 0 && s.Regressed >= 3:
+				s.Final = true
 				w.settle(s, "other steps keep breaking it")
 			case !passes:
 				broken = append(broken, s)

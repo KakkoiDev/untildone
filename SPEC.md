@@ -232,6 +232,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `attempt_over` | `step` `n` `why` | |
 | `interrupted_attempt` | `step` `n` | the attempt before had been cut off by a crash or a stop |
 | `finished_work_restored` | `step` `files` | |
+| `once_more` | `steps` `left_s` | steps that were given up are taken up again (P128) |
 | `back_to_best` | `step` `files` `score` `was` | |
 | `start_clean` | `step` `files` `kept_in` | the step starts again from the files as they were |
 | `step_done` | `step` `how` `attempts` `turns` | |
@@ -380,7 +381,7 @@ failed and whose output the program caught, and where the program called `sys.ex
 printed (`NOTHING was printed`, and `FILE has no print(...) in it` when that is so); for a check with `&&` that printed something, the last 5 commands that ran with their values, and for an absolute path in the last one whether it is a folder (with up to 8 names in it) or a file;
 `A command that the program started failed:` and `The program ended itself:` from the notes; `While the check ran, new files appeared here:` with their names.
 A failure that looks new is measured a second time when the check takes less than 10 seconds: only what both outputs have in common names the failure, and a second measurement that passes ends the step.
-With `--hours`, when every step has ended, time is left (2 minutes or more) and a step was given up, it is `todo` again with all its tries (`once_more` in the journal): at most twice per step. If a check fails without output, `set -x` shows the command that failed, explained in words.
+A step that was given up is taken up again when the time limit leaves room (P128). If a check fails without output, `set -x` shows the command that failed, explained in words.
 
 8.10 **The window.** A prompt has (window − reply − 256) tokens, at first at 3 characters each, then as the server counts (1.2 to 4.5). Messages are only added. When they do not fit, the newest turns stay (30% of the room) and the rest becomes one line each in a new brief.
 
@@ -639,6 +640,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P126** A plan of the model is made sound: a remark behind a file name is dropped, a step that writes tests comes after the programs and is done when at least one test runs and all pass, a file that a sentence of the goal plainly says to write has a step, and the check of a program runs it, or, without a usable proposal, reads it as a program; it never looks for words in its text.
 
 **P127** Two files of the user in one folder with the same name but for the ending (`note.png`, `note.txt`), that the goal names or whose folder it names, are an example: if the model says that the program prints the second when it gets the first, that is the check, for up to three such pairs. White space does not count, and a program that writes over an answer fails. A later step that writes tests is told of them.
+
+**P128** With `--hours`, when every step has ended, 2 minutes or more are left and a step was given up after its tries, that step is worked on again with all its tries (`once_more` in the journal): at most twice per step. A step that was given up because the worker crashed on it, or because other steps keep breaking it, is not. Without `--hours` nothing is taken up again.
 
 **P113** When all is done, the result is spoiled in a copy, to see whether the checks notice. The report and `status --json` say `WEAK CHECK` for a step whose check also passes when a file that the step made is empty, or when most of its parts are missing one at a time, and when a program prints the same although the file that the step names as its input is empty. Neither the files of the user, nor the status, nor the exit code change; it takes at most about a minute, and a run that dies there twice ends without it.
 
