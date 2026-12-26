@@ -2,7 +2,10 @@ package worker
 
 import (
 	"fmt"
+	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/actions"
@@ -114,6 +117,20 @@ func drawOrder(small, whole int) []int {
 		}
 	}
 	return order
+}
+
+// sameLines: equal but for the space around each.
+func sameLines(a, b []string) bool {
+	return slices.EqualFunc(a, b, func(x, y string) bool { return py.Strip(x) == py.Strip(y) })
+}
+
+// failedAt is the last line of the file that the output of the check names, as a traceback does; 0 when it names none.
+func failedAt(output, name string) int {
+	at := 0
+	for _, found := range regexp.MustCompile(`File "(?:[^"]*/)?`+regexp.QuoteMeta(filepath.Base(name))+`", line (\d+)`).FindAllStringSubmatch(output, -1) {
+		at, _ = strconv.Atoi(found[1])
+	}
+	return at
 }
 
 // version asks for one, and how long that took: small changes for n < 0, the whole file for the others. False if it is not usable.
@@ -243,6 +260,30 @@ func (w *Worker) oneLine(step *task.Step, name string, inTurn bool, heat float64
 	about += fmt.Sprintf("To do: %s\n\nNow this fails: %s\n%s\n\n%s with line numbers:\n%s\n\n", clipHead(step.Text, 600), clip(step.Check, 300),
 		clipMostHead(step.LastCheck, 900), name, numbered(lines))
 	at, spent := 0, 0.0
+	if named := failedAt(step.LastCheck, name); named > 0 && named <= len(lines) && py.Strip(lines[named-1]) != "" && w.aimed[step.LastCheck] < 2 {
+		// The error names the line: no need to ask which, and what is missing often has to happen before it.
+		if w.aimed == nil {
+			w.aimed = map[string]int{}
+		}
+		w.aimed[step.LastCheck]++
+		old := lines[named-1]
+		indent, opening := old[:len(old)-len(py.Lstrip(old))], actions.Opening(name)
+		reply := w.small(about+fmt.Sprintf("The error is at line %d:\n%s\n\nWrite what must stand in its place: the line corrected, or up to 4 lines when something "+
+			"has to be done before it. Reply with those lines only.", named, old), opening+indent, heat, seed, nil)
+		answer, _, _ := strings.Cut(strings.Trim(strings.TrimPrefix(reply.Text, opening), "\n"), "```")
+		rows := strings.Split(py.Rstrip(answer), "\n")
+		for len(rows) > 1 && named-1+len(rows)-1 < len(lines) && sameLines(rows[1:], lines[named:named+len(rows)-1]) {
+			rows = rows[:1] // it went on with the lines that follow
+		}
+		for n := len(rows) - 1; n > 0 && named < len(lines) && py.Strip(rows[n]) == py.Strip(lines[named]); n-- {
+			rows = rows[:n] // the line after it, written once more
+		}
+		if py.Strip(rows[0]) == "" || len(rows) > 4 || len(rows) == 1 && py.Strip(rows[0]) == py.Strip(old) {
+			return "", reply.Seconds
+		}
+		rows[0] = indent + py.Strip(rows[0])
+		return strings.Join(slices.Concat(lines[:named-1], rows, lines[named:]), "\n") + "\n", reply.Seconds
+	}
 	if inTurn {
 		next := 0
 		if step.Line != nil {

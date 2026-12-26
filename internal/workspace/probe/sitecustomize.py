@@ -91,6 +91,35 @@ def _where(kind, error):
             print(f'WHERE IT IS: {name} is a module of {package} that was not imported: add "from {package} import {name}"', file=sys.stderr)
 
 
+def _values(trace):
+    """What the names in the line that failed held, in the innermost line of a file of this project: what a debugger shows."""
+    import linecache
+    import os
+    import re
+    import types
+    here, frames = os.getcwd() + os.sep, []
+    while trace:
+        frames.append((trace.tb_frame, trace.tb_lineno))
+        trace = trace.tb_next
+    for frame, number in reversed(frames):
+        path = os.path.abspath(frame.f_code.co_filename)
+        if not path.startswith(here) or os.sep + ".untildone" + os.sep in path or "site-packages" in path:
+            continue
+        line, shown = linecache.getline(path, number).strip(), 0
+        for name in dict.fromkeys(re.findall(r"[A-Za-z_]\w*", re.sub(r"""(["']).*?\1""", "", line))):
+            if name not in frame.f_locals and (frame.f_code.co_name != "<module>" or name not in frame.f_globals):
+                continue
+            value = frame.f_locals.get(name, frame.f_globals.get(name))
+            if isinstance(value, (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, type)) or shown >= 5:
+                continue
+            text = repr(value)
+            if shown == 0:
+                print(f"VALUES at {os.path.relpath(path)} line {number}: {line}"[:300], file=sys.stderr)
+            print(f"  {name} = {text[:240]}{' ...' if len(text) > 240 else ''}", file=sys.stderr)
+            shown += 1
+        return
+
+
 def _explain(kind, error, trace):
     sys.__excepthook__(kind, error, trace)
     try:
@@ -101,6 +130,8 @@ def _explain(kind, error, trace):
         if issubclass(kind, (ImportError, NameError)):
             _where(kind, error)
         if not issubclass(kind, AssertionError):
+            if not issubclass(kind, (ImportError, SyntaxError, KeyboardInterrupt)):
+                _values(trace)
             return
         import ast
         import linecache

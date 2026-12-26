@@ -42,3 +42,43 @@ func TestWhereAModuleIs(t *testing.T) {
 		}
 	}
 }
+
+// TestTheValuesWhereItFailed: an error names the line; what its names held is what explains it. An 8B model read "could not
+// convert string to float: 'conf'" as a wrong column, four times: the row was the header line, which only the values show.
+func TestTheValuesWhereItFailed(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("no python3")
+	}
+	for name, c := range map[string]struct {
+		program string
+		want    []string
+		not     string
+	}{
+		"in a function":      {"def f(rows):\n    for row in rows:\n        parts = row.split()\n        n = float(parts[1])\nf(['a conf', 'b 2'])\n", []string{"VALUES at p.py line 4: n = float(parts[1])", "  parts = ['a', 'conf']"}, "rows ="},
+		"at the top":         {"import os\nwords = {'a': 1}\nkey = 'b'\nprint(words[key], os.sep)\n", []string{"VALUES at p.py line 4: print(words[key], os.sep)", "  words = {'a': 1}", "  key = 'b'"}, "os ="},
+		"a long value":       {"data = list(range(1000))\nprint(data[2000])\n", []string{"  data = [0, 1, 2", " ..."}, "999"},
+		"a word in a text":   {"x = 1\nprint('x' + x)\n", []string{"  x = 1"}, ""},
+		"in a library":       {"import json\ntext = '{'\njson.loads(text)\n", []string{"VALUES at p.py line 3: json.loads(text)", "  text = '{'"}, "  s ="},
+		"nothing to show":    {"raise ValueError('no')\n", nil, "VALUES"},
+		"a failed assert":    {"x = 1\nassert x == 2\n", []string{"ACTUAL VALUE: x is 1"}, "VALUES"},
+		"it works":           {"x = 1\nprint(x)\n", nil, "VALUES"},
+		"an error is caught": {"x = 'a'\ntry:\n    int(x)\nexcept ValueError:\n    print('fine')\n", nil, "VALUES"},
+	} {
+		s := New(t.TempDir(), nil, 30)
+		if err := os.Mkdir(filepath.Join(s.Root, ".untildone"), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(s.Root, "p.py"), []byte(c.program), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		_, out := s.Run("python3 p.py", 30, true)
+		for _, want := range c.want {
+			if !strings.Contains(out, want) {
+				t.Errorf("%s: printed %q, want %q", name, out, want)
+			}
+		}
+		if c.not != "" && strings.Contains(out, c.not) {
+			t.Errorf("%s: printed %q, which has %q", name, out, c.not)
+		}
+	}
+}

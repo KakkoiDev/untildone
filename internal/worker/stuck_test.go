@@ -273,3 +273,50 @@ func TestTheOrderOfVersions(t *testing.T) {
 		}
 	}
 }
+
+// TestTheLineThatTheErrorNames is rewritten first, and lines may be added before it: an 8B model had a file that lacked one line
+// before the line that failed, said so itself, and wrote the whole file anew in another way, and worse.
+func TestTheLineThatTheErrorNames(t *testing.T) {
+	wrong := "def total(rows):\n    n = 0\n    for row in rows:\n        n += float(row)\n    return n"
+	s := scene{goal: "x", files: map[string]string{}, cfg: settings(), window: 8192,
+		steps: []task.Item{{Text: "Write sum.py with total(rows)", Check: `python3 -c "import sum; assert sum.total(['conf', '1', '2']) == 3"`}}}
+	s.cfg.AttemptTurns, s.cfg.MaxAttempts = 2, 1
+	question, whole := "", 0
+	s.script = func(_ int, q *asked) answer {
+		switch {
+		case strings.HasPrefix(q.system, "You edit files one line"):
+			question = q.last
+			return answer{text: "if row == 'conf':\n            continue\n        n += float(row)\n    return n\n```"} // and it goes on with the next line
+		case strings.HasPrefix(q.system, "You write one file"), strings.HasSuffix(q.last, "one ``` code block and nothing else."):
+			if whole++; whole > 1 {
+				return answer{text: wrong + "  # again\n```"}
+			}
+			return answer{text: wrong + "\n```"}
+		case strings.HasPrefix(q.system, "You are a worker"):
+			return answer{text: `{"thought":"","tool":"write_file","path":"sum.py"}`}
+		}
+		return answer{}
+	}
+	got := play(t, s, 1)
+	want := "def total(rows):\n    n = 0\n    for row in rows:\n        if row == 'conf':\n            continue\n        n += float(row)\n    return n\n"
+	if !strings.Contains(got.files, "== sum.py\n"+want) || !strings.Contains(got.state, `"status": "done"`) {
+		t.Errorf("the file:\n%s", got.files)
+	}
+	for _, part := range []string{"The error is at line 4:\n        n += float(row)", "VALUES at sum.py line 4", "row = 'conf'", "up to 4 lines"} {
+		if !strings.Contains(question, part) {
+			t.Errorf("the question lacks %q:\n%s", part, question)
+		}
+	}
+}
+
+func TestWhereTheOutputSaysItFailed(t *testing.T) {
+	for output, want := range map[string]int{
+		"Traceback\n  File \"a.py\", line 3, in f\n  File \"/x/y/b.py\", line 22, in g\nValueError": 22,
+		"  File \"b.py\", line 5, in g\n  File \"b.py\", line 9, in h\n":                            9,
+		"  File \"ab.py\", line 5\n": 0, "b.py line 5": 0, "": 0,
+	} {
+		if got := failedAt(output, "src/b.py"); got != want {
+			t.Errorf("%q: line %d, want %d", output, got, want)
+		}
+	}
+}

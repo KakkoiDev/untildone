@@ -183,7 +183,7 @@ func (a *attempt) offered() []string {
 			name == "done" && (a.step.Check != "" || !a.acted),
 			name == "note" && !a.progress,
 			(name == "run" || name == "note" || !actions.Writes(name) && !actions.Carries(name) && name != "done") && a.mustWrite(), // offered again as soon as a file has changed
-			a.idle >= 3 && !actions.Writes(name) && !actions.Carries(name) && name != "run" && name != "done": // looking around has stopped paying
+			a.idle >= 3 && !actions.Writes(name) && !actions.Carries(name) && name != "run" && name != "done":                       // looking around has stopped paying
 		default:
 			out = append(out, name)
 		}
