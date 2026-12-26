@@ -107,7 +107,15 @@ func (c *Client) ask(method, path, body string, limit time.Duration) (int, strin
 	if ctx.Err() != nil {
 		return res.StatusCode, "", nil
 	}
-	return res.StatusCode, string(answer), err
+	return res.StatusCode, c.hide(string(answer)), err
+}
+
+// hide takes the key out of what a server says: some repeat it in their errors, which end up in logs and on terminals.
+func (c *Client) hide(text string) string {
+	if len(c.apiKey) < 12 {
+		return text
+	}
+	return strings.ReplaceAll(text, c.apiKey, "***")
 }
 
 // Healthy: is something there to ask? Not every server has a list of models; one that is still loading says 503.

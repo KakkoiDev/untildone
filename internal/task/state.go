@@ -27,7 +27,7 @@ type State struct {
 	Plans   int      `json:"plans,omitempty"`
 	Why     string   `json:"why,omitempty"`
 	Model   string   `json:"model,omitempty"`
-	Trouble string   `json:"trouble,omitempty"` // what the worker waits for: a server that fails every request
+	Trouble string   `json:"trouble,omitempty"` // what the worker waits for: a server that is gone, says nothing or fails every request
 	Ended   float64  `json:"ended,omitempty"`
 	Spoiled int      `json:"spoiled,omitempty"` // how often the search for weak checks was begun and not ended
 
@@ -93,7 +93,7 @@ type Aim struct {
 type Config struct {
 	URL          string  `json:"url"`
 	Model        string  `json:"model"`
-	APIKey       string  `json:"api_key"`
+	APIKey       string  `json:"api_key"` // never written
 	ServerCmd    string  `json:"server_cmd"`
 	Deadline     float64 `json:"deadline"`
 	MaxAttempts  int     `json:"max_attempts"`
@@ -126,10 +126,13 @@ type Config struct {
 
 func (s *State) JSONValue() any { return object(reflect.ValueOf(*s), s.read) }
 func (s *Step) JSONValue() any  { return object(reflect.ValueOf(*s), s.read) }
-func (c Config) JSONValue() any { return object(reflect.ValueOf(c), c.read) }
-func (a Aim) JSONValue() any    { return object(reflect.ValueOf(a), nil) }
-func (o Owed) JSONValue() any   { return object(reflect.ValueOf(o), nil) }
-func (r *Row) JSONValue() any   { return object(reflect.ValueOf(*r), r.read) }
+func (c Config) JSONValue() any {
+	c.APIKey = "" // only in the memory and the environment of our own processes
+	return object(reflect.ValueOf(c), c.read)
+}
+func (a Aim) JSONValue() any  { return object(reflect.ValueOf(a), nil) }
+func (o Owed) JSONValue() any { return object(reflect.ValueOf(o), nil) }
+func (r *Row) JSONValue() any { return object(reflect.ValueOf(*r), r.read) }
 
 // ReadState is the state in this file, or nil when it cannot be worked with: every worker would crash on it.
 func ReadState(path string) *State {

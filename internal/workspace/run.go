@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -22,6 +23,9 @@ const (
 	RanAway    = 125
 	NotStarted = 126
 )
+
+// KeyName is the variable with the key of the model server. Commands do not get it: what they print goes into prompts and logs.
+const KeyName = "UNTILDONE_API_KEY"
 
 const mostOutput = 50_000_000 // bytes a command may print
 
@@ -41,7 +45,8 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 		return NotStarted, "could not start: embedded null byte"
 	}
 	own := proc.FromNow(s.Root)
-	env := append(os.Environ(), own.Env(), "CI=1", "PAGER=cat", "GIT_PAGER=cat", "GIT_TERMINAL_PROMPT=0", "TERM=dumb",
+	env := slices.DeleteFunc(os.Environ(), func(pair string) bool { return strings.HasPrefix(pair, KeyName+"=") })
+	env = append(env, own.Env(), "CI=1", "PAGER=cat", "GIT_PAGER=cat", "GIT_TERMINAL_PROMPT=0", "TERM=dumb",
 		"PYTHONDONTWRITEBYTECODE=1", "DEBIAN_FRONTEND=noninteractive")
 	if locale := utf8Locale(runtime.GOOS); locale != "" {
 		env = append(env, "LC_CTYPE="+locale)

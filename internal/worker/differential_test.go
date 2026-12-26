@@ -196,7 +196,8 @@ func play(t *testing.T, s scene, seed int, python bool) record {
 
 var (
 	deleted  = regexp.MustCompile(`deleted-\d+`)
-	anyDraws = map[string]bool{"t": true, "s": true, "first_s": true, "ms": true, "error": true, "cost": true, "created": true, "ended": true, "config": true}
+	anyDraws = map[string]bool{"t": true, "s": true, "first_s": true, "ms": true, "error": true, "cost": true, "created": true, "ended": true, "config": true,
+		"trouble": true} // worker.py waits for a server in silence
 )
 
 func plainRequests(requests []string, root string) []string {
@@ -245,6 +246,9 @@ func rows(root, name string) []string {
 	for line := range strings.Lines(string(raw)) {
 		value, err := py.Loads(line)
 		must(err)
+		if row, ok := value.(*py.Object); ok && row.String("event") == "server_works" { // see trouble
+			continue
+		}
 		out = append(out, strings.ReplaceAll(py.Dumps(without(value, false), false), root, "ROOT"))
 	}
 	return out

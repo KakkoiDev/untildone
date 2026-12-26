@@ -1932,18 +1932,11 @@ time.sleep(600)
         self.assertEqual(self.go(lambda n, body: WRITE, task="another task"), 0, self.out)
         self.assertEqual(len(list(self.root.glob(".untildone/previous-*/state.json"))), 1)
 
-    def test_the_key_can_only_be_read_by_its_owner(self):
-        seen = set()
-
-        def script(n, body):
-            seen.add((self.root / ".untildone/state.json").stat().st_mode & 0o777)
-            return LOOK if n < 2 else WRITE
+    def test_the_key_is_in_no_file(self):
         with mock.patch.dict(os.environ, {"UNTILDONE_API_KEY": "secret-key"}):
-            self.assertEqual(self.go(script), 0)
-        self.assertIn("secret-key", (self.root / ".untildone/state.json").read_text())
-        self.assertEqual(seen | {(self.root / ".untildone/state.json").stat().st_mode & 0o777}, {0o600})
+            self.assertEqual(self.go(lambda n, body: LOOK if n < 2 else WRITE), 0)
         for path in self.root.rglob("*"):
-            if path.is_file() and path.name != "state.json":
+            if path.is_file():
                 self.assertNotIn(b"secret-key", path.read_bytes(), path)
 
     def test_a_time_limit_without_a_server_is_an_end(self):

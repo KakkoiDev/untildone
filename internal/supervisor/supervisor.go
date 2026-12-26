@@ -125,7 +125,7 @@ func (s *Supervisor) sleep(wait float64, until *process) {
 func (s *Supervisor) beatPath() string { return filepath.Join(s.Store.Dir, "heartbeat.json") }
 
 // start runs words in a session of its own, with its output added to a log file. It begins when known has written its number down.
-func (s *Supervisor) start(log string, words []string, known func(pid int) error) (*process, error) {
+func (s *Supervisor) start(log string, words, env []string, known func(pid int) error) (*process, error) {
 	out, err := task.OpenLog(filepath.Join(s.Store.Dir, log))
 	if err != nil { // a full disk ends no run; the worker says when it cannot work
 		if out, err = os.OpenFile(os.DevNull, os.O_WRONLY, 0); err != nil {
@@ -135,7 +135,7 @@ func (s *Supervisor) start(log string, words []string, known func(pid int) error
 	defer out.Close()
 	cmd, err := proc.StartHeld(func() *exec.Cmd {
 		cmd := proc.Command("", words...)
-		cmd.Stdout, cmd.Stderr = out, out
+		cmd.Env, cmd.Stdout, cmd.Stderr = env, out, out
 		return cmd
 	}, 0, s.noRoom, known)
 	if err != nil {
@@ -197,7 +197,7 @@ func (s *Supervisor) serverUp(restart bool) error {
 		return fmt.Errorf("--server-cmd: %w", err)
 	}
 	s.Store.Log("server_start", "again", restart || s.server != nil)
-	server, err := s.start("server.log", words, func(pid int) error { return task.WriteJSON(s.serverPath(), [][]any{{pid, proc.Born(pid)}}) })
+	server, err := s.start("server.log", words, nil, func(pid int) error { return task.WriteJSON(s.serverPath(), [][]any{{pid, proc.Born(pid)}}) })
 	if err != nil {
 		return err
 	}
@@ -258,11 +258,12 @@ func (s *Supervisor) startWorker() error {
 		s.Store.Save()
 	}
 	words := append(slices.Clone(s.Worker), filepath.Dir(s.Store.Dir), strconv.Itoa(os.Getpid()))
-	known := func(int) error { return nil } // it knows us, and ends itself when we are gone
-	worker, err := s.start("worker.log", words, known)
+	known := func(int) error { return nil }                            // it knows us, and ends itself when we are gone
+	env := append(os.Environ(), workspace.KeyName+"="+s.Config.APIKey) // not in its arguments or the state, which others can read
+	worker, err := s.start("worker.log", words, env, known)
 	if errors.Is(err, fs.ErrNotExist) && runtime.GOOS == "linux" { // somebody removed our own file while we run
 		words[0] = "/proc/self/exe"
-		worker, err = s.start("worker.log", words, known)
+		worker, err = s.start("worker.log", words, env, known)
 	}
 	if err == nil {
 		s.worker, s.atWork, s.blamed = worker, true, false
@@ -423,7 +424,8 @@ func (s *Supervisor) watch() (int, error) {
 	if err := s.begin(); err != nil {
 		return 0, err
 	}
-	crashes, then, sickAt, told := 0, progress{turns: -1}, time.Time{}, false
+	crashes, then, sickAt := 0, progress{turns: -1}, time.Time{}
+	told := 0 // what the user knows of the server. 1: it does not answer; 2: it fails every request
 	for {
 		began := time.Now()
 		s.sleep(s.Config.Poll, s.worker)
@@ -459,11 +461,14 @@ func (s *Supervisor) watch() (int, error) {
 					return 0, err
 				}
 			}
-			if failing && !told {
-				told = true
-				s.Say(s.state().Trouble + "\nWaiting for it, at most 5 minutes from one request to the next. This uses up no tries; stop with Ctrl-C.")
-			} else if told && !failing && s.state().Trouble == "" {
-				told = false
+			if trouble := s.state().Trouble; failing && told < 2 {
+				told = 2
+				s.Say(trouble + "\nWaiting for it, at most 5 minutes from one request to the next. This uses up no tries; stop with Ctrl-C.")
+			} else if trouble != "" && told == 0 {
+				told = 1
+				s.Say(trouble + "\nTrying again until it works; stop with Ctrl-C.")
+			} else if trouble == "" && told > 0 && !failing {
+				told = 0
 				s.Say("the model server works again")
 			}
 			if stood > 5*time.Second { // we were stopped ourselves (a virtual machine, a container that was paused), and the worker with us

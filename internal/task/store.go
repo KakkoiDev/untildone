@@ -11,26 +11,25 @@ import (
 	"github.com/KakkoiDev/untildone/internal/py"
 )
 
-// WriteJSON writes the whole file or nothing: a kill in the middle of a save cannot lose the state.
-// The file keeps its permissions; private makes it readable for its owner only.
-func WriteJSON(path string, value any) error { return writeJSON(path, value, false) }
+// WriteJSON writes the whole file or nothing: a kill in the middle of a save cannot lose the state. The file keeps its permissions.
+func WriteJSON(path string, value any) error { return writeText(path, py.DumpsIndent(value, 1)) }
 
-func writeJSON(path string, value any, private bool) error {
+func writeText(path, text string) error {
 	mode := os.FileMode(0o666)
-	if info, err := os.Stat(path); private || err == nil && info.Mode().Perm()&0o077 == 0 {
+	if info, err := os.Stat(path); err == nil && info.Mode().Perm()&0o077 == 0 {
 		mode = 0o600
 	}
 	temp := WithSuffix(path, ".tmp")
-	return insist(func() error { return write(temp, path, value, mode) }, path, temp)
+	return insist(func() error { return write(temp, path, text, mode) }, path, temp)
 }
 
-func write(temp, path string, value any, mode os.FileMode) error {
+func write(temp, path, text string, mode os.FileMode) error {
 	os.Remove(temp) // left by a kill, perhaps with other permissions
 	out, err := os.OpenFile(temp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
 	if err != nil {
 		return err
 	}
-	_, err = out.WriteString(py.DumpsIndent(value, 1))
+	_, err = out.WriteString(text)
 	if err == nil {
 		err = out.Sync()
 	}
@@ -78,6 +77,7 @@ type Store struct {
 	Dir   string // .../.untildone
 	Path  string // .../.untildone/state.json
 	State *State // nil: nothing has run here
+	Key   string // of the model server: it goes into no file here, whoever says it (the server in an error, a command that shows a file)
 
 	seen    []string
 	checked bool
@@ -121,14 +121,22 @@ func (s *Store) AddStep(number int, text, check, source string) {
 	s.State.Steps = append(s.State.Steps, &Step{ID: number, Text: text, Check: check, CheckFrom: source, Status: "todo"})
 }
 
-func (s *Store) Save() error { return writeJSON(s.Path, s.State, s.State.Config.APIKey != "") }
+func (s *Store) Save() error { return writeText(s.Path, s.hide(py.DumpsIndent(s.State, 1))) }
+
+// hide leaves short keys alone: "ollama" and "none" are words that some servers want, and no secrets.
+func (s *Store) hide(text string) string {
+	if len(s.Key) < 12 {
+		return text
+	}
+	return strings.ReplaceAll(strings.ReplaceAll(text, s.Key, "***"), strings.Trim(py.Dumps(s.Key, true), `"`), "***")
+}
 
 // Log adds one line to the journal: Log("turn", "tool", tool, "ok", true). The keys keep this order.
 // An error (a full disk) is no reason to stop working.
 func (s *Store) Log(event string, pairs ...any) error {
 	row := py.NewObject(append([]any{"t", py.Round(Now(), 2), "event", event}, pairs...)...)
 	path := filepath.Join(s.Dir, "journal.jsonl")
-	line := py.Dumps(row, true) + "\n"
+	line := s.hide(py.Dumps(row, true)) + "\n"
 	if !s.checked && cut(path) {
 		line = "\n" + line
 	}
@@ -193,7 +201,7 @@ func Transcript[M any](s *Store, messages []M, pairs ...any) error {
 			return err
 		}
 	}
-	return appendTo(path, py.Dumps(py.NewObject(append([]any{"t", py.Round(Now(), 2), "kept", known, "new", messages[known:]}, pairs...)...), true)+"\n")
+	return appendTo(path, s.hide(py.Dumps(py.NewObject(append([]any{"t", py.Round(Now(), 2), "kept", known, "new", messages[known:]}, pairs...)...), true))+"\n")
 }
 
 // Journal is every event so far, without lines that were cut.

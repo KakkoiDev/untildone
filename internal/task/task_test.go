@@ -351,22 +351,21 @@ func TestTranscript(t *testing.T) {
 	}
 }
 
-func TestTheKeyStaysPrivate(t *testing.T) {
-	s, _ := Open(t.TempDir())
-	mode := func() os.FileMode { return must(os.Stat(s.Path)).Mode().Perm() }
-	s.Create("g", nil, nil, Config{})
-	if mode() != 0o644 {
-		t.Skip("umask")
-	}
-	s.State.Config.APIKey = "secret"
-	s.Save()
-	if mode() != 0o600 {
-		t.Error(mode())
-	}
-	// Somebody else writes it, without knowing about the key.
-	WriteJSON(s.Path, ReadJSON(s.Path))
-	if mode() != 0o600 {
-		t.Error(mode())
+func TestTheKeyIsInNoFile(t *testing.T) {
+	for _, key := range []string{"sk-0123456789", `sk-"quoted"\<&>-é`} {
+		s, _ := Open(t.TempDir())
+		s.Key = key
+		s.Create("g", nil, nil, Config{APIKey: key})
+		s.State.Trouble = "wrong key: " + key
+		s.Save()
+		s.Log("server_error", "error", "wrong key: "+key)
+		Transcript(s, []*py.Object{py.NewObject("role", "user", "content", "wrong key: "+key)}, "reply", key)
+		for _, name := range []string{"state.json", "journal.jsonl", "transcript.jsonl"} {
+			text := string(must(os.ReadFile(filepath.Join(s.Dir, name))))
+			if strings.Contains(text, "0123456789") || strings.Contains(text, "quoted") || !strings.Contains(text, "wrong key: ***") {
+				t.Errorf("%s: %s", name, text)
+			}
+		}
 	}
 }
 

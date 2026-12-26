@@ -179,7 +179,7 @@ do not know.
 | `turns` | number | all steps together |
 | `notes` | list of text | the last 30 |
 | `why` | text, optional | needs a person: checks that contradict each other |
-| `trouble` | text, optional | what the worker waits for: a server that answers, but fails every request |
+| `trouble` | text, optional | what the worker waits for: a server that is gone, says nothing, or fails every request |
 | `steps` | list | empty until there is a plan |
 | `steps[].id` | number | 1, 2, 3 ... |
 | `steps[].text`, `.check`, `.last_check` | text | the last check: `exit N`, line break, output |
@@ -190,7 +190,7 @@ do not know.
 | `steps[].ticked` | true, optional | ticked by the user, no check: 3 |
 | `steps[].attempts`, `.turns` | number | |
 
-Everything else in it (`config`, `seed`, `protect`, `plans`, `score` and so on) is private. `config` holds the API key.
+Everything else in it (`config`, `seed`, `protect`, `plans`, `score` and so on) is private. No file holds the API key.
 
 **`heartbeat.json`**: `due` (number: the time before which it promises to write again), `note` (`start`, `wait` for the server, `model`, `tool`, `sick`: the
 server keeps failing, `failing`: also the smallest request), `pid` (of the worker; missing until it has started), `child` (process group of the running command, or null), `in` (seconds: how long
@@ -240,7 +240,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `no_first_token` | `n` `next_wait_s` | |
 | `request_given_up` | `n` | counts as an empty reply |
 | `server_fails` | `n` `wait_s` `error` | the server fails the smallest request too; a long wait begins |
-| `server_works` | | the first reply after that |
+| `server_works` | | the first reply after `trouble` in `state.json` |
 | `reply_reused`, `reply_continued` | `chars` | a reply that an earlier worker or connection got |
 | `server_start` | `again` | `--server-cmd` was started |
 | `worker_restart` | `why` `n` | |
@@ -613,6 +613,10 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P108** Settings are taken from the option, else the environment, else the file of the project, else the file of the user. The file of a project cannot choose the server, the key or a program to start, and the model cannot change it.
 
 **P109** The key can come from a file or stdin, the task from stdin, and a draft can go to stdout.
+
+**P113** A run does not wait in silence. When the server has failed 3 times in a row, or said nothing twice within `--first-token-seconds`, the run says so, also in `status` (`trouble`), and says when it works again. `draft` ends then (3).
+
+**P114** The API key goes to the model server and nowhere else: it is in no file of `.untildone/` (a key of 12 characters or more that a command or the server prints becomes `***`), in no message, in no list of processes, and the commands of the model do not get it.
 
 **P110** A file that the step does not say to delete is not lost because the model wrote a new one with its name elsewhere.
 
