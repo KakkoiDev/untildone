@@ -11,6 +11,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -560,5 +562,31 @@ func TestOnlyTheTicksOfTheBeginningCount(t *testing.T) {
 	store.State.Steps[1].Status = "done"
 	if note := lateTicks(store.State, []task.Item{steps[0], {Text: "b", Ticked: true}, steps[2]}); note != "" {
 		t.Error(note)
+	}
+}
+
+// A rewritten README takes its headings along: the help must not point to one that is gone.
+func TestTheLinksOfTheHelpLeadSomewhere(t *testing.T) {
+	readme, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	there := map[string]bool{"readme": true} // of the page itself
+	for line := range strings.Lines(string(readme)) {
+		if title, is := strings.CutPrefix(line, "## "); is {
+			there[strings.ReplaceAll(regexp.MustCompile(`[^a-z0-9 -]`).ReplaceAllString(strings.ToLower(strings.TrimSpace(title)), ""), " ", "-")] = true
+		}
+	}
+	files, _ := filepath.Glob("help/*.txt")
+	if len(files) < 8 {
+		t.Fatal(files)
+	}
+	for _, file := range files {
+		text, _ := os.ReadFile(file)
+		for _, link := range regexp.MustCompile(`untildone#([a-z0-9-]+)`).FindAllStringSubmatch(string(text), -1) {
+			if !there[link[1]] {
+				t.Errorf("%s: README.md has no #%s", file, link[1])
+			}
+		}
 	}
 }

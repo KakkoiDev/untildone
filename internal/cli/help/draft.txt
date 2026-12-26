@@ -22,4 +22,4 @@ OPTIONS
   --no-input           never ask a question
 
 MORE
-  https://github.com/KakkoiDev/untildone#help-with-taskmd
+  https://github.com/KakkoiDev/untildone#first-steps

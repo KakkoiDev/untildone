@@ -65,7 +65,8 @@ class Assignment(Case):
                 out = self.cli("check")[1]
                 found = re.findall(r"^\d+\. (.*)\n   check: ((?:.|\n)*?)\n   (?:ok|PROBLEM)", out, re.M)
                 self.assertEqual([list(row) for row in found], case["steps"], out)
-                self.assertRegex(out, rf"(?m)^{len(case['steps'])} steps?, ")
+                n = len(case["steps"])
+                self.assertRegex(out, rf"(?m)^{n} step{'s' * (n != 1)}, ")
 
     @proves("P53")
     def test_a_step_with_two_files_is_not_done_with_the_first(self):

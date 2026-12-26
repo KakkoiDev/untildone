@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from harness import HERE, LOOK, SLOW, WRITE, Case, kind, proves, shell, step_of
 
@@ -319,7 +320,25 @@ class Server(Case):
     def test_an_address_without_a_model_server(self):
         self.model(lambda n, body: WRITE)
         code, out = self.cli("run", "x", "--url", self.models[-1].url[:-2] + "v2", "--hours", "0.03", limit=30)
-        self.assertEqual((code, "HTTP 404" in out, self.requests, self.state()["status"]), (3, True, [], "not started"), out)
+        said = "/v1 does" if os.environ.get("UNTILDONE_BIN") else "HTTP 404"                                  # the right address is known: it is named
+        self.assertEqual((code, said in out, self.requests, self.state()["status"]), (3, True, [], "not started"), out)
+
+    @proves("P9")
+    @unittest.skipUnless(os.environ.get("UNTILDONE_BIN"), "the Python version is not changed any more")
+    def test_a_web_server_without_any_model_server(self):
+        class Quiet(BaseHTTPRequestHandler):                                                                    # answers a POST with 501, as `python3 -m http.server`
+            def log_message(self, *_):
+                pass
+
+            def do_GET(self):
+                self.send_error(404)
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Quiet)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        code, out = self.cli("run", "x", "--url", f"http://127.0.0.1:{server.server_port}/v1", "--hours", "0.03", limit=60)
+        self.assertEqual((code, "does not work as a model server" in out, self.state()["status"]), (3, True, "not started"), out)
 
 
 class Replies(Case):

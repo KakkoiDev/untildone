@@ -226,6 +226,9 @@ func TestCheckOutput(t *testing.T) {
 	if len(got) != 2 || got[0] != (CheckResult{"a", "x", "it cannot run: one\n2 more\nthree"}) || got[1] != (CheckResult{Step: "b"}) {
 		t.Errorf("%q", got)
 	}
+	if got = checksIn("1. a\n   check: x\n   PROBLEM: it cannot run\n1 step, 1 with a problem\n"); len(got) != 1 || got[0].Problem != "it cannot run" {
+		t.Errorf("%q", got)
+	}
 }
 
 func TestCancelledCheckEndsWhatItStarted(t *testing.T) {

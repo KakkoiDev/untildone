@@ -249,7 +249,7 @@ func (l *Local) Check(ctx context.Context, markdown, dir string) ([]CheckResult,
 	return checksIn(out), nil
 }
 
-var summary = regexp.MustCompile(`^\d+ steps, `)
+var summary = regexp.MustCompile(`^\d+ steps?, `)
 
 // checksIn reads what `untildone check` prints: "1. text", then indented "check: command", "PROBLEM: reason" and the like.
 func checksIn(output string) []CheckResult {
