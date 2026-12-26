@@ -276,6 +276,18 @@ Five other tasks (`words`, `cart`, `backup`, `page`, `fizz`), written before unt
   of those four passed (`cart` with the 0.8B, pi in a loop). `compare.py --hide` now gives every run a file system view of its own.
 - Ten runs per cell are few: a difference of one or two says nothing.
 
-Since then untildone lets the model write only the file that the failing check names, and moves on sooner. Running now: a third set of new tasks with
-that change, for all five. The rows are in `experiments/results/`; `experiments/summary.py` makes these tables. Next: runs where
-the agent and the model server are killed on purpose. Not tested: Ollama, a real Mac, tasks that take a whole night.
+### When things break on purpose
+
+Twenty tasks per model, untildone at commit `5cc545a`, no time limit. Three of ten replies were broken (dropped, cut, silent, repeated, prose,
+error 500), the agent was killed every 20 seconds and the model server every 40 seconds, until the task ended.
+
+| | Qwen3-1.7B | Qwen3.5-0.8B |
+|---|---|---|
+| Finished by itself, every step answered | **20/20** | **20/20** |
+| Every check passing | 16/20 | 13/20 |
+| Agent killed | 294 times | 674 times |
+| Model server killed | 145 times | 328 times |
+| Median time (longest) | 2 min (26 min) | 9 min (48 min) |
+
+Not tested: a real Mac, tasks that take a whole night. The rows are in `experiments/results/`; `experiments/summary.py` makes the tables of the
+comparison, `experiments/chaos.py` breaks things.
