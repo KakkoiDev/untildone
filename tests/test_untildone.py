@@ -711,6 +711,29 @@ class Stopping(Case):
         code = self.own_check("Delete old.tmp", "true", lambda n, body: {"thought": "", "tool": "run", "command": "rm old.tmp"})
         self.assertEqual((code, (self.root / "old.tmp").exists()), (4, False), self.out)
 
+    def test_where_a_file_moves_to_must_be_there(self):
+        """Real: "Move old/final.txt to final.txt, then remove the folder old" became `test ! -e final.txt`, a rule of the harness itself."""
+        (self.root / "old").mkdir()
+        (self.root / "old/final.txt").write_text("final\n")
+        def act(n, body):
+            there = [(self.root / name).exists() for name in ("old/final.txt", "final.txt")]
+            return {"thought": "", "tool": "run", "command": {(True, False): "rm old/final.txt", (False, False): "echo final > final.txt"}.get(tuple(there), "rm -r old")}
+        code = self.own_check("Move old/final.txt to final.txt, then remove the folder old", "true", act)
+        self.assertEqual((code, (self.root / "final.txt").exists(), (self.root / "old").exists()), (4, True, False), self.out)
+
+    def test_only_what_the_step_says_to_delete_must_go(self):
+        from untildone.worker import may_go, to_delete
+        for text, gone in {"Delete old.tmp": ["old.tmp"], "Delete a.tmp, b.tmp and c/d.tmp": ["a.tmp", "b.tmp", "c/d.tmp"],
+                           "Move old/final.txt to final.txt, then remove the folder old": ["old"], "Remove the file x.txt": ["x.txt"],
+                           "Remove the debug line from app.ini": [], "Remove a.txt from list.md": [], "Never delete a.txt": [],
+                           "Do not remove the file a.txt": [], "Move a.txt to b.txt": [], "Remove duplicate lines in names.txt": [],
+                           "Remove the folder for me": []}.items():
+            self.assertEqual(to_delete(text), gone, text)
+        for text, name, may in (("Move old/final.txt to final.txt", "final.txt", False), ("Move old/final.txt to final.txt", "old/final.txt", True),
+                                ("Move the two .jpg files into a new folder photos", "a.jpg", True), ("Delete skip.tmp", "notes/skip.tmp", True),
+                                ("Rename a.txt to b.txt", "a.txt", True), ("Rename a.txt to b.txt", "b.txt", False)):
+            self.assertEqual(may_go(text, name), may, (text, name))
+
     def test_the_file_a_step_names_must_exist_whatever_its_own_check_says(self):
         """Real: the step asked for count_errors.sh, the check looked at errors.txt, and the script was never written."""
         (self.root / "in.txt").write_text("a\n")

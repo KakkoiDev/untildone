@@ -119,9 +119,23 @@ def may_go(text, name):
         return False
     kept = re.sub(rf"\b(?:from|in|into|inside|of|to)\s+(?:the\s+)?(?:files?\s+)?{FILE}(?:\s*(?:,|and|,\s*and)\s*{FILE})*", " ", text, flags=re.I)
     path = Path(name)
+    named = {n.lower() for n in re.findall(FILE, kept)}       # whole names: "Move old/final.txt to final.txt" says nothing against final.txt
     folders = {part.lower() for part in path.parts[:-1]} | ({path.name.lower()} if not path.suffix else set())
-    return (path.name.lower() in kept.lower() or bool(path.suffix) and re.search(rf"(?<!\w){re.escape(path.suffix)}\b", kept, re.I) is not None
+    return (bool({str(path).lower(), path.name.lower()} & named) or bool(path.suffix) and re.search(rf"(?<!\w){re.escape(path.suffix)}\b", kept, re.I) is not None
             or bool(folders & set(re.findall(r"[\w-]+", kept.lower()))) and not re.search(FILE + r"|(?<!\w)\.\w+", kept))
+
+
+def to_delete(text):
+    """What the step says to delete, in so many words: "Delete a.tmp and b.tmp", "remove the folder old". Only the thing right after
+    the verb: "Remove the debug line from app.ini", "Remove a.txt from list.md" and "Never delete a.txt" name nothing."""
+    names = []
+    for verb in re.finditer(r"\b(?:delet|remov|eras)(?:e|es|ing)\s+(?:the\s+)?", text, re.I):
+        if re.search(r"(?:\bnot|n't|\bnever|\bwithout)\s+(?:\w+\s+)?$", text[:verb.start()], re.I):
+            continue
+        thing = re.match(rf"(?:old\s+|empty\s+)?(?:files?\s+)?({FILE}(?:\s*(?:,\s*and|,|and)\s*{FILE})*)|(?:empty\s+)?(?:folder|directory)\s+([\w-][\w/-]*)", text[verb.end():], re.I)
+        if thing and not re.match(r"\s+(?:from|in|out of)\b", text[verb.end() + thing.end():], re.I):
+            names += re.findall(FILE, thing.group(1)) if thing.group(1) else [n for n in [thing.group(2).rstrip("/")] if n.lower() not in NO_NAME]
+    return names
 
 
 def wants_gone(check, root):
@@ -1042,11 +1056,9 @@ class Worker:
         names = [n for n in dict.fromkeys(re.findall(FILE, step["text"])) if n not in ("e.g", "i.e") and not self.unwritable(n)]
         new = [n for n in step.get("creates", [n for n in names if not (self.space.root / n).exists()]) if not may_go(step["text"], n)]
         empty = re.search(r"\bempty\b", step["text"], re.I)
-        if new:
-            return new[0], f"test -{'e' if empty else 's'} {shlex.quote(new[0])}"
-        gone = [n for n in names if re.search(r"\b(delet|remov|eras)\w*", step["text"], re.I) and may_go(step["text"], n)]
-        if gone:
-            return "", " && ".join(f"test ! -e {shlex.quote(n)}" for n in gone)
+        gone = [f"test ! -e {shlex.quote(n)}" for n in to_delete(step["text"]) if n not in new]
+        if new or gone:
+            return new[0] if new else "", " && ".join([f"test -{'e' if empty else 's'} {shlex.quote(n)}" for n in new[:1]] + gone)
         found = re.search(r"\bnew (?:folder|directory) (?:called |named )?[`'\"]?([\w-][\w/-]*)|\b(?:folder|directory) (?:called|named) [`'\"]?([\w-][\w/-]*)", step["text"], re.I)
         folder = (found.group(1) or found.group(2)).rstrip("/") if found else ""
         if not folder or folder.lower() in NO_NAME or step.get("folder") != folder and (self.space.root / folder).exists():

@@ -47,7 +47,8 @@ def answered(folder, steps, passed, before):
             changed = any(n not in now or (folder / n).read_text("utf-8", "replace") != t for n, t in before.items() if n != "TASK.md")
             out.append(ok or (any(n.startswith(new.group(1) + "/") for n in now) if new else changed))
             continue
-        out.append(ok or bool(names) and all(p.is_file() for p in there) and bool(new))
+        away = re.search(r"\b(mov|renam|delet|remov)", step["text"], re.I)            # then a file that was there may be gone
+        out.append(ok or all(p.is_file() or away and n in before for n, p in zip(names, there)) and bool(new or away and not all(p.is_file() for p in there)))
     return out
 
 
