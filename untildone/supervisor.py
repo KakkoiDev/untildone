@@ -143,7 +143,8 @@ class Supervisor:
                 state = read_json(self.store.path, {}) or {}
                 turns, steps = state.get("turns", 0), state.get("steps", [])
                 # progress is a turn, a plan, or a step that ended (also one that was left because of the crashes)
-                now = (turns, len(steps), sum(s["status"] in ("done", "settled") for s in steps))
+                now = (turns, len(steps), sum(s["status"] in ("done", "settled") for s in steps),
+                       (read_json(self.store.dir / "replies.json", {}) or {}).get("grown", 0))       # or more of a reply than there was
                 crashes = 1 if now != then else crashes + 1
                 then = now
                 self.store.log("worker_restart", why=why, n=self.restarts)

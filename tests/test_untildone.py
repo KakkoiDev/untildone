@@ -2,6 +2,7 @@
 
 Run: python3 -m unittest discover -s tests   (standard library only, about 30 s)
 """
+import hashlib
 import json
 import shutil
 import os
@@ -21,7 +22,8 @@ from bad_model import BadModel  # noqa: E402
 import untildone.cli as cli
 import untildone.supervisor as sup
 from untildone import actions  # noqa: E402
-from untildone.llm import repetition  # noqa: E402
+from untildone.kept import Kept  # noqa: E402
+from untildone.llm import Reply, repetition  # noqa: E402
 from untildone.supervisor import stay_awake  # noqa: E402
 from untildone.task import Store, parse_markdown  # noqa: E402
 from untildone.tasklist import Queue  # noqa: E402
@@ -521,6 +523,49 @@ class Stopping(Case):
         self.assertLessEqual(self.store.state["steps"][0]["turns"], 8)
         self.assertTrue(self.events("interrupted_attempt"))
 
+    LONG = "".join(hashlib.md5(b"%d" % n).hexdigest() + "\n" for n in range(60)) + "ok\n"
+
+    def piecemeal(self, death, goes_on=True):
+        """A server that gets through 300 characters of a file before `death` happens, every time."""
+        def script(n, body):
+            if "response_format" in body:
+                return {"thought": "", "tool": "write_file", "path": "out.txt"}
+            last = body["messages"][-1]
+            have = last["content"].split("```")[-1].partition("\n")[2] if last["role"] == "assistant" else ""
+            rest = self.LONG[len(have):] if goes_on and self.LONG.startswith(have) else "```\n" + self.LONG
+            return rest + "```" if len(rest) <= 300 or not goes_on and have else ("breaks", rest[:300], death)
+        return script
+
+    def test_a_file_that_takes_longer_than_the_worker_lives_is_still_written(self):
+        """Seen with a 1.7B: a file took 25 s, the worker was killed every 20 s, and after 8 times the step ended with nothing."""
+        def kill():
+            os.kill(json.loads((self.root / ".untildone/heartbeat.json").read_text())["pid"], signal.SIGKILL)
+        self.assertEqual(self.killed_at(self.piecemeal(kill), 10 ** 6, "make out.txt say ok", checks="test $(wc -l < out.txt) -eq 61 && tail -1 out.txt | grep -q ok"), 0)
+        self.store = Store(self.root)
+        self.assertEqual((self.root / "out.txt").read_text(), self.LONG)
+        self.assertGreaterEqual(len(self.events("worker_restart")), 5)
+        self.assertGreaterEqual(len(self.events("reply_continued")), 5)
+
+    def test_a_reply_goes_on_after_the_server_broke_it_off(self):
+        self.assertEqual(self.go(self.piecemeal(lambda: None), "--hours", "0.1", limit=200, check="test $(wc -l < out.txt) -eq 61 && tail -1 out.txt | grep -q ok"), 0)
+        self.assertEqual((self.root / "out.txt").read_text(), self.LONG)
+        self.assertFalse(self.events("worker_restart"))
+
+    def test_a_server_that_starts_again_instead_of_going_on(self):
+        self.assertEqual(self.go(self.piecemeal(lambda: None, goes_on=False), "--hours", "0.1", limit=200, check="test $(wc -l < out.txt) -eq 61"), 0)
+        self.assertEqual((self.root / "out.txt").read_text(), self.LONG)
+
+    def test_a_kept_reply_is_not_used_for_ever(self):
+        path = self.root / "replies.json"
+        kept = Kept(path)
+        kept.complete("k", Reply(text="x", finish="stop"))
+        self.assertIsNone(kept.whole("k"))                      # only after a crash: the same question again wants another answer
+        self.assertEqual([bool(Kept(path).whole("k")) for _ in range(5)], [True, True, True, False, False])
+        kept.grow("h", "some text", True)
+        self.assertEqual([kept.half("h") for _ in range(5)], ["some text"] * 3 + ["", ""])
+        path.write_text("[")                                    # a damaged file is no reason to stop
+        self.assertEqual(Kept(path).half("h"), "")
+
     def test_planning_and_proposing_a_check_end_although_the_worker_is_killed(self):
         def script(n, body):
             return WRITE if "YOUR STEP NOW" in body["messages"][1]["content"] else "no idea"
@@ -572,7 +617,8 @@ class Stopping(Case):
             def healthy(self): return True
         class Log:
             def log(self, *_, **__): pass
-        worker.client, worker.store, worker.failures, worker.cfg = Client(), Log(), 0, {"constrain": True, "reply_tokens": 10}
+        worker.client, worker.store, worker.failures, worker.cfg = Client(), Log(), 0, {"constrain": True, "reply_tokens": 10, "think": 0}
+        worker.kept = Kept(self.root / "replies.json")
         with mock.patch("untildone.worker.time.monotonic", side_effect=(n * 10.0 for n in range(10 ** 6))), mock.patch("untildone.worker.time.sleep"):
             self.assertEqual(worker.ask([], None, 0, 0).text, "")
         self.assertEqual(len(tries), 8)

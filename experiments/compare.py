@@ -41,6 +41,10 @@ def answered(folder, steps, passed, before):
         names = [n for n in re.findall(r"[\w-]+(?:[./][\w-]+)*\.[A-Za-z]\w{0,7}\b", step["text"])]
         there = [folder / n for n in names]
         new = [n for n in names if (folder / n).is_file() and (folder / n).read_text("utf-8", "replace") != before.get(n)]
+        if not names:                                    # "Move the .jpg files": then any change in the folder counts
+            now = {str(p.relative_to(folder)) for p in folder.rglob('*') if p.is_file() and '.untildone' not in p.parts}
+            out.append(ok or any(n not in now or (folder / n).read_text('utf-8', 'replace') != t for n, t in before.items() if n != 'TASK.md'))
+            continue
         out.append(ok or bool(names) and all(p.is_file() for p in there) and bool(new))
     return out
 

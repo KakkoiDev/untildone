@@ -141,8 +141,9 @@ class Client:
         except (OSError, http.client.HTTPException, ValueError, KeyError, IndexError, TypeError):
             return None
 
-    def chat(self, messages, schema=None, max_tokens=1500, temperature=0.2, seed=0, stops=()):
-        """`stops`: {text: (cut, room)} ends the reply once it has gone on for `room` characters after the start of that text."""
+    def chat(self, messages, schema=None, max_tokens=1500, temperature=0.2, seed=0, stops=(), so_far="", keep=lambda text, now=False: None):
+        """`stops`: {text: (cut, room)} ends the reply once it has gone on for `room` characters after the start of that text.
+        `so_far`: the beginning of the reply, when the messages already end with it. `keep` gets the text while it arrives."""
         max_tokens += self.patience // 3 if self.patience > 400 else 0          # thinking must not use up the answer
         body = {"model": self.model, "messages": messages, "stream": True, "max_tokens": max_tokens,
                 "temperature": temperature, "seed": seed, "stream_options": {"include_usage": True}}
@@ -174,7 +175,7 @@ class Client:
                 rows.put(("error", repr(error)))
 
         threading.Thread(target=read, daemon=True).start()
-        reply, last, seen, checked, done = Reply(), started, False, 0, False
+        reply, last, seen, checked, done = Reply(text=so_far), started, False, 0, False
         try:
             while True:
                 now = time.monotonic()
@@ -232,6 +233,7 @@ class Client:
                 if over:
                     reply.cut = over[0]
                     break
+                keep(reply.text)
                 if size - checked >= 120:
                     checked = size
                     if repetition(reply.text or reply.thinking):
@@ -244,6 +246,9 @@ class Client:
                 if seen and time.monotonic() - started > reply.first_token_s + self.turn_s:
                     reply.cut = "turn-time"
                     break
+        except ServerDown:
+            keep(reply.text, True)
+            raise
         finally:
             try:
                 if conn.sock:

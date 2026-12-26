@@ -1,7 +1,7 @@
 """An OpenAI-compatible server that misbehaves on purpose. `script(n, body)` decides what request n gets:
 
 a dict (an action), a string (raw text), or a tuple: ("http", 500), ("drop",), ("hang",), ("stall", text),
-("think", chars), ("forever", text), ("cut", text).
+("think", chars), ("forever", text), ("cut", text), ("breaks", text, function).
 """
 import json
 import threading
@@ -65,6 +65,13 @@ class BadModel:
                     if kind == "forever":
                         while True:
                             self.send(content=what[1])
+                    if kind == "breaks":                   # ("breaks", text, what happens then): dies in the middle of a reply
+                        self.send(content=what[1][:-100])
+                        time.sleep(1.1)
+                        self.send(content=what[1][-100:])
+                        time.sleep(0.2)
+                        what[2]()
+                        return self.connection.close()
                     if kind == "slow-thinker":             # ("slow-thinker", chars, action, inline)
                         thought = "".join(f"Option {i * 7919 % 9973}: maybe line {i}. " for i in range(what[1] // 25))[:what[1]]
                         if what[3]:

@@ -182,6 +182,7 @@ direction from agentbox's reliability review.
 | Worker crashes or freezes, the terminal is closed | It promises when it will next show life. A broken promise means kill and replace; the new one continues from `state.json` |
 | One step or request breaks it every time | A request that fails 8 times on a healthy server counts as an empty reply, so the next one differs. A step on which the worker crashes 8 times in a row is given up. An error inside the harness costs one attempt |
 | Killed before any attempt ends | Tries are counted before the work, not after it, for steps, plans and proposed checks alike |
+| A crash in the middle of a reply | The text is saved while it arrives; the next worker continues it instead of starting again |
 | A command hangs | No stdin, a time limit, and the whole process group is killed |
 | A command runs away | Stopped when it has more than 300 processes (a script that starts itself) or half of the memory, and no file it writes may pass 5 GB |
 | The machine is full | If no program can be started, it waits and tries again |

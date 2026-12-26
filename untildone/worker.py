@@ -12,6 +12,7 @@ import traceback
 from pathlib import Path
 
 from . import actions
+from .kept import Kept
 from .llm import ContextOverflow, Reply, ServerDown
 from .workspace import clip
 
@@ -63,6 +64,11 @@ RAN_ON = ("copying", "repetition", "length", "turn-time")        # the reply did
 
 def digest(*parts):
     return hashlib.sha256("\0".join(map(str, parts)).encode()).hexdigest()[:16]
+
+
+def bare(text):
+    """Without the line that opens a code block."""
+    return re.sub(r"^\s*```\w*\n", "", text).lstrip()
 
 
 def steady(text):
@@ -204,6 +210,7 @@ class Worker:
     def __init__(self, store, space, client, cfg):
         self.store, self.space, self.client, self.cfg = store, space, client, cfg
         self.state = store.state
+        self.kept = Kept(store.dir / "replies.json")
         self.failures = 0               # server failures in a row
         self.copied = []                # what the content of a file may have been copied from, see `ends`
         self.recheck_cost = 0.0
@@ -268,11 +275,26 @@ class Worker:
     # ---- the model ------------------------------------------------------------------------------------------------
     def ask(self, messages, schema, temperature, seed, tokens=0, stops=()):
         """One reply. Waits out a dead server (the supervisor restarts it) instead of failing the task."""
+        key, room = self.kept.key(messages), tokens or self.cfg["reply_tokens"]
+        whole = self.kept.whole(key)
+        if whole:
+            self.store.log("reply_reused", chars=len(whole["whole"]))
+            return Reply(text=whole["whole"], finish=whole["finish"])
+        goes_on = not schema and not self.cfg["think"]        # a forced format or a thought cannot be taken up in the middle
         while True:
+            half = self.kept.half(key) if goes_on else ""
+            if len(half) > 5 * room:                  # as long as a reply may be, in pieces
+                self.kept.complete(key, Reply(cut="length"))
+                return Reply(text=half, cut="length")
+            opening = messages[-1]["content"] if messages and messages[-1]["role"] == "assistant" else ""
+            asked = messages[:len(messages) - bool(opening)] + [{"role": "assistant", "content": opening + half}] if half else messages
+            if half:
+                self.store.log("reply_continued", chars=len(half))
             try:
-                reply = self.client.chat(messages, schema if self.cfg["constrain"] else None, tokens or self.cfg["reply_tokens"], temperature, seed, stops)
+                reply = self.client.chat(asked, schema if self.cfg["constrain"] else None, max(200, room - len(half) // 4) if half else room, temperature, seed, stops,
+                                         half, (lambda text, now=False: self.kept.grow(key, text, now)) if goes_on else (lambda text, now=False: None))
             except ServerDown as error:
-                self.failures += 1
+                self.failures = 1 if goes_on and self.kept.longer(key, half) else self.failures + 1       # it does get somewhere
                 self.store.log("server_error", n=self.failures, error=str(error)[:300])
                 wait = min(30, 2 ** min(self.failures, 5))
                 # `sick` asks the supervisor to restart the server: alive but failing every request counts as dead
@@ -295,6 +317,10 @@ class Worker:
                     return self.no_reply()
                 continue
             self.failures = 0
+            added, begin = reply.text[len(half):], bare(half)[:30]
+            if len(begin) > 12 and bare(added).startswith(begin):         # a server that does not go on, but starts again
+                reply.text = added
+            self.kept.complete(key, reply)
             return reply
 
     def no_reply(self):
@@ -629,6 +655,7 @@ class Worker:
             talk.add([*said, message],
                      f"turn {turn}: {brief_call} -> {'ok' if ok else 'failed'}: {' '.join(result.split())[:90]}")
             self.store.save()
+            self.kept.turn_over()
             if strikes >= 4:
                 return "it kept repeating the same actions"
             if idle >= cfg["stall_turns"]:
