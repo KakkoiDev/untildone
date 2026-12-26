@@ -92,6 +92,9 @@ func (w *Worker) notYetThere(step *task.Step, check string) string {
 	return ""
 }
 
+// onlySearches: nothing but searches in files, and looks whether they are there.
+var onlySearches = py.Compile(`\s*(?:(?:grep|test|\[)\s[^|;&]*(?:&&\s*|;\s*)?)*(?:grep|test|\[)\s[^|;&]*`)
+
 var looksInProgram = py.Compile(`grep [^|;&]*?-- ('[^']*'|\S+) (\S+\.(?:py|sh|js|ts|rb|go|pl|php|lua))(?= |$)`)
 
 // onlyMentions: a check from words that wants the name of a file that is there in the text of a program. A program that gets its input as an

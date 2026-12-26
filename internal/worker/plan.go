@@ -320,6 +320,9 @@ func (w *Worker) useless(step *task.Step, check string) string {
 	if name := w.programOf(step, ""); name != "" && !strings.Contains(check, strings.TrimSuffix(filepath.Base(name), filepath.Ext(name))) {
 		return "it says nothing of " + name
 	}
+	if onlySearches.Fullmatch(check) != nil && w.programOf(step, "") != "" && !w.exists(w.programOf(step, "")) {
+		return "it only looks for words in the program; run it"
+	}
 	if theTask.Search(check) != nil && !strings.Contains(step.Text, "TASK.md") {
 		return "it looks at the assignment, not at the work"
 	}

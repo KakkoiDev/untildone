@@ -3,6 +3,7 @@ package worker
 import (
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/KakkoiDev/untildone/internal/task"
@@ -109,6 +110,26 @@ func TestAStepOfManyNotesStillMakesItsFile(t *testing.T) {
 	}
 	if got := toMake("Create temp.csv\nAlso: Delete temp.csv"); len(got) != 0 {
 		t.Errorf("what is deleted at the end need not be there: %v", got)
+	}
+}
+
+func TestAProgramIsNotSearchedForWords(t *testing.T) {
+	w := planner(t, "")
+	step := &task.Step{ID: 1, Text: "Create ocr.py that reads images"}
+	w.state.Steps = []*task.Step{step}
+	for check, bad := range map[string]bool{
+		"grep -q 'import' ocr.py":                        true,
+		"test -s ocr.py && grep -q 'def main' ocr.py":    true,
+		"python3 ocr.py x.png | grep -q blue":            false,
+		"test -s ocr.py && python3 -m py_compile ocr.py": false,
+	} {
+		if got := strings.Contains(w.useless(step, check), "only looks for words"); got != bad {
+			t.Errorf("%s: refused %v, want %v", check, got, bad)
+		}
+	}
+	os.WriteFile(under(w.space.Root, "ocr.py"), []byte("x = 1\n"), 0o666)
+	if got := w.useless(step, "grep -q 'def scale' ocr.py"); strings.Contains(got, "only looks") {
+		t.Errorf("for a change in a program that is there, a new name says something: %s", got)
 	}
 }
 
