@@ -1,0 +1,118 @@
+// Package engine is everything the screen knows about untildone: the files it writes and the commands it has.
+package engine
+
+import (
+	"context"
+	"time"
+)
+
+type Status string
+
+const (
+	Waiting  Status = "waiting"
+	Running  Status = "running"
+	Finished Status = "finished" // every step has an end; Result says how good
+	Failed   Status = "failed"   // could not run
+)
+
+// Task is one row of the queue file, together with what its folder says.
+type Task struct {
+	ID      int
+	Goal    string // the first line for people; a task given as TASK.md: its title
+	Source  string // as handed in: a path or the goal itself
+	Dir     string
+	Status  Status
+	Result  string // "done, every check passed", ...
+	Rounds  int    // times back in line
+	First   bool
+	Project Project
+}
+
+// Project is .untildone/ in one folder. The zero value: nothing has run there yet.
+type Project struct {
+	Exists  bool
+	Goal    string
+	Status  string // running, done, finished, incomplete, interrupted, ...
+	Model   string
+	Created time.Time
+	Ended   time.Time // zero while it is not over
+	Turns   int
+	Steps   []Step
+	Alive   bool   // a worker shows life now
+	Now     string // plain words: "waiting for the model", "running a command", ...
+	Rescues int    // times the harness stepped in
+}
+
+type Step struct {
+	ID        int
+	Text      string
+	Check     string
+	CheckFrom string // user, model, file, none, ""
+	Status    string // todo, active, done, settled
+	Empty     bool   // settled without any answer
+	Attempts  int
+	Turns     int
+	LastCheck string
+}
+
+// Event is one line of the journal. Text is a sentence for people; Rescue marks a moment at which the harness stepped in.
+type Event struct {
+	Time   time.Time
+	Kind   string
+	Step   int
+	Text   string
+	Rescue bool
+	Bad    bool // an error or a failing check
+	Raw    string
+}
+
+// Exchange is one request to the model and its reply.
+type Exchange struct {
+	Time     time.Time
+	New      []Message // messages the model had not seen before
+	Thinking string
+	Reply    string
+	Cut      string // why the reply was cut off, or ""
+}
+
+type Message struct{ Role, Content string }
+
+type Settings struct {
+	URL       string  `json:"url"`
+	Model     string  `json:"model"`
+	Hours     float64 `json:"hours"`      // per turn in line
+	ServerCmd string  `json:"server_cmd"` // "" = the user starts the server
+}
+
+type Server struct {
+	Up     bool
+	Models []string
+	Error  string
+}
+
+// CheckResult is one line of `untildone check`.
+type CheckResult struct {
+	Step, Check, Problem string // Problem "" = usable
+}
+
+// Engine never blocks for long unless it has a context, and never panics on damaged files: it returns what can be read.
+type Engine interface {
+	Tasks() ([]Task, error)
+	QueueRunning() bool
+	Project(dir string) (Project, error)
+	Report(dir string) string
+	Events(dir string, after int64) (events []Event, next int64, err error)     // from this byte on; complete lines only; a shrunken file starts again at 0
+	Exchanges(dir string, after int64) (list []Exchange, next int64, err error) // the same for the transcript, at most the last few MB on the first call
+
+	Draft(ctx context.Context, goal, dir string) (markdown string, err error)
+	Check(ctx context.Context, markdown, dir string) ([]CheckResult, error)
+	Add(goalOrFile, dir string, first bool) (int, error)
+	Remove(id int) error
+	StartQueue() error // detached: survives the screen, its terminal and its shell
+	StopQueue() error  // finishes nothing, loses nothing; `untildone queue stop`
+
+	Settings() Settings
+	Save(Settings) error
+	Probe(ctx context.Context, url string) Server
+	Version() (string, error) // error: the command is missing or too old
+}
