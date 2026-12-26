@@ -300,15 +300,16 @@ func (r *runner) one(row *task.Row) (int, error) {
 		cmd.Wait()
 		close(done)
 	}()
+	blame := supervisor.Blame{}
 	for running := true; running; {
 		select {
 		case <-done:
 			running = false
 		case sign := <-r.stop:
-			// `pkill untildone` as a command of the model reaches us, too. Its run ends that command: the next signal is from somebody else.
-			if sign == syscall.SIGTERM && supervisor.CommandRuns(filepath.Join(row.Dir, ".untildone")) {
+			// `pkill untildone` as a command of the model reaches us, too. Its run ends that command.
+			if sign == syscall.SIGTERM && blame.On(row.Dir, task.ReadObject(filepath.Join(row.Dir, ".untildone/heartbeat.json"))) {
 				cmd.Process.Signal(supervisor.Doubt)
-				say("a signal to stop came while a command of the model was running, perhaps from it. To stop the queue send it again now, or press Ctrl-C")
+				say(blame.Words())
 				continue
 			}
 			cmd.Process.Signal(supervisor.Stop) // it saves its state and stops the worker

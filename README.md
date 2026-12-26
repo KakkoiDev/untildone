@@ -194,6 +194,7 @@ direction from agentbox's reliability review.
 | Repeats an action | Same call with no file change since: refused with the earlier result, and the tool is removed from the next turn |
 | Goes round in circles | Progress is a workspace state or check output never seen before. Four turns without any: a fresh conversation, warmer sampling, and a list of what failed |
 | Works on the wrong file | When the check says which file lacks what, only that file can be written, or one line added to it. For a file that must be gone there is a `delete` tool, which moves it to `set-aside/` |
+| "Moves" a picture by writing a new file with that name and deleting the real one | There is a `move` tool. What a step moves, renames or copies is compared with the file from the start of the step; when it is something else, the real one is put back and the step goes on |
 | Copies its prompt into the file | The file is first tried as it is, because copying can be the job. When the check refuses it, it is tried without the copied part |
 | Its files break the harness | A `json.py` in the project folder is not what the worker imports. Pipes, sockets, unreadable files and names that are not UTF-8 are passed over |
 | A command deletes or changes `.untildone` (`git clean -fdx`, `sed -i` on every file) | The folder is made again. The supervisor holds a second copy of your original files and of the tests, out of reach, and puts it back |

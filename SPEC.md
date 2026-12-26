@@ -113,7 +113,7 @@ The file is `$UNTILDONE_QUEUE`, else `~/.untildone/queue.json`: a JSON list, in 
 
 All fields may be read by other programs. A program that writes MUST hold an exclusive `flock` on the same path with the suffix `.lock`, read the
 file, and replace it whole (write another file, then rename). The runner holds a `flock` on the suffix `.running` as long as it lives; that file
-holds its process id, and SIGTERM ends it (while a command of the model runs, the second one: 8.1). (`queue.json` → `queue.lock`, `queue.running`.)
+holds its process id, and SIGTERM ends it (not when a command of the model may have sent it: 8.1). (`queue.json` → `queue.lock`, `queue.running`.)
 
 Every change also writes the same list to the suffix `.last`. When the file cannot be read, a command waits about 2 s, because an editor may still be
 writing. After that it keeps the damaged file under the suffix `.damaged-<number>`, puts the line back as it was last seen, and says so. Without
@@ -171,7 +171,8 @@ Everything else in it (`config`, `seed`, `protect`, `plans`, `score` and so on) 
 
 **`heartbeat.json`**: `due` (number: the time before which it promises to write again), `note` (`start`, `wait` for the server, `model`, `tool`, `sick`: the
 server keeps failing, `failing`: also the smallest request), `pid` (of the worker; missing until it has started), `child` (process group of the running command, or null), `in` (seconds: how long
-the promise was for, when it was made), `ended` (when the last command ended).
+the promise was for, when it was made), `commands`
+(list of [text, when it ended or null]: the one that runs, and those that ended just before).
 Nobody works here when `lock` is free, or when `due` + 20 s has passed.
 
 **`transcript.jsonl`**: `t`, `kept` (how many messages at the start are the same as in the line before), `new` (the other messages, `role` and
@@ -193,6 +194,8 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `no_action` | `step` `attempt` `turn` `problem` `text` `thinking`? `s` `first_s` `tokens` `prompt` `cut` | a reply that could not be used. `thinking`: characters |
 | `repeat_refused` | `step` `call` `strikes` | the same action again |
 | `protected_restored` | `files` | files of the check had been changed |
+| `put_back` | `step` `files` `kept_in` | the model had put something else in the place of these files, or deleted them, where they were to be moved: 8.11 |
+| `content_may_change` | `step` `files` | the same, but the check wants another content than these files have: they are left as the model made them |
 | `farther` | `step` `score` | the check got farther than ever before |
 | `version` | `step` `n` `path` `check` `s` | another version of a file was tried; `n`: 1 to 3, or `"line"` |
 | `copied_part_left_out` | `step` `path` `check` `kept` | a file was tried without what was copied from the prompt |
@@ -278,6 +281,7 @@ beginning instead is understood too.
 | `write_file` | `path` | writes a whole file | `content` |
 | `edit_lines` | `path` `first` `last` | replaces lines; `last` = `first` - 1 inserts | `content` |
 | `append_file` | `path` | adds at the end | `content` |
+| `move` `copy` | `path` `to` | brings a file or folder there as it is: makes the folders it needs; a folder as `to` (also one that ends in `/`, or the plain word `photos` for `a.jpg`) means into it; `*` in `path`, or several names with commas, means all of them; a file with other content in its place goes to `set-aside/`. Refused for files of the check, links, and places outside of the project | `rename` `mv` `cp`; `from` `source` `src`, `dest` `destination` `target` `new_name` |
 | `delete` | `path` | moves it to `set-aside/` | |
 | `note` | `text` | remembers a fact (200 characters) | |
 | `done` | | the step is finished | |
@@ -289,8 +293,11 @@ A worker that ended without a result, or has not kept the promise in `heartbeat.
 0.5 × 2^n seconds (at most 300), n being the crashes in a row without progress. Progress is a turn, a planned or ended step, or a longer piece of a reply.
 At the 8th such crash the step is given up; at the 17th, or the 9th when no worker ever got as far as a step, the run ends with 3.
 `--hours` is the time that passes, also while the machine sleeps; setting the clock changes nothing.
-SIGTERM while a command runs, or up to 0.3 s after it, may be from that command (`pkill untildone`): it counts as a crash, the command is ended, the
-user is told, and the run goes on. The next SIGTERM, when no command runs, ends it. SIGINT always ends it. (SIGKILL cannot be refused: the same command continues the run.)
+SIGTERM ends the run, but not when a command may have sent it (`pkill untildone`): one runs, or ended up to 1 s ago, and it or a file of the project holds
+a word like `kill`, `stop` or `SIGTERM`. Then the command is ended, the user is told, and the run goes on; only a command that does it each time counts as
+a crash. Any other SIGTERM ends the
+run, also a second one within 10 s when the word is only in a file that the command does not name. SIGINT and SIGUSR1 always do. (SIGKILL cannot be refused: the
+same command continues the run.)
 
 8.2 **Which step.** An open step (not `done`, not `settled`) with the smallest (turns / 30 rounded down, id). It is done as soon as its check passes, also before
 any work. If it has no check: 8.8. If its tries are used up, it is given up. When no step is open, all checks run once more: a failing one is opened
@@ -303,7 +310,7 @@ the check runs. The message after an action begins with `RESULT: `, and with a f
 turns in a row without a state of the files or an output of the check that is new (numbers of time aside); after 4 useless replies in a row; at the 4th refusal; or after 6 prompts that did not fit.
 
 - *Tools offered*: all, except `done` with a check or before anything was done; `note` unless the last turn brought something new; `edit_lines` unless there is a file of more than 5000 bytes; `delete`
-  unless the check wants a file gone that exists, and then only `run` and `delete`, next time only `delete`; the tool of a refused action (`run` only from the second refusal). After 3 idle turns only the tools that change something; after 4 that only looked, no `read_file`.
+  unless the check wants a file gone that exists, and then only `run` and `delete`, next time only `delete`; `move` when the step says move, rename or tidy, or the check wants a file gone that the step does not say to delete, then also beside `delete` and, while a file has to be moved that did not arrive (8.11), instead of it; `copy` when it says copy or back up; no tool that writes while 8.11 waits for files and the step names no others; the tool of a refused action (`run` only from the second refusal). After 3 idle turns only the tools that change something; after 4 that only looked, no `read_file`.
 - *The way*: attempts take turns. Twice only the files that the step names (the missing ones first) may be written, then only `run`, then everything. If the check says which file lacks a text, only that file.
 - *Temperature*: 0.2 + 0.2 for each attempt before (0 to 4, then again 0), + 0.25 per useless reply in a row, + 0.1 per idle turn (up to 4); at most 1.2. The seed is different in every run and turn, and the same when a turn is repeated after a crash.
 
@@ -316,6 +323,8 @@ and pipes, sockets and what cannot be read. A path in such a folder counts when 
 What a command does to `.untildone` is repaired: the folder is made again, and the supervisor holds a second copy of `original/` and of the protected files, out of reach, which it puts back before each worker and at the end.
 Protected are TASK.md, what matches `--protect`, and the files with a test-like name (`test`, `tests`, `spec`, `check`, `verify` at the start of a part of the path, or `_test`, `_spec`, `.test`, `.spec` before the ending) that a check of the user names, or all of
 these when it calls a test runner (pytest, unittest, npm/pnpm/yarn/bun/cargo/go test, node --test). They are read when a worker starts and restored before every check.
+`untildone.conf` in the project folder is for the user's settings. When it is there it is protected too. When it is not there, the tools refuse to make it, and one that a command makes during a run goes to `set-aside/` before the next check, at the latest at the end of the run
+(`protected_restored`, and a line in the report). One that is made between two runs is the user's.
 
 8.6 **Versions.** When a file that was just written fails the check in a way seen before, other versions are drawn at once, each tried with the check:
 with a file of 2 to 80 lines, 12 times one changed line (the model names the line, or each gets its turn); if the check says which text is missing, 4 times one added line; then 3 whole files
@@ -337,6 +346,12 @@ A check also gets the folder `untildone/probe` in front of `PYTHONPATH`: it make
 
 8.10 **The window.** A prompt has (window − reply − 256) tokens, at first at 3 characters each, then as the server counts (1.2 to 4.5). Messages are only added. When they do not fit, the newest turns stay (30% of the room) and the rest becomes one line each in a new brief.
 
+8.11 **What is moved stays what it is.** `test -s photos/a.jpg` passes with any text, so files are compared with those from the beginning of the step (byte by byte), at every check.
+A step that only moves, renames or copies files (one, several, all `.txt` files, a folder) is not done while something else is at the place where a file has to arrive, or while the file is gone or overwritten and its content is nowhere. Then what the model wrote goes to `set-aside/`, the real file is put back,
+and the message says so, with the action to take, before the output of the check. After that the step is not done before the file has arrived, whatever the check says; the tries count as always, and in the end the step is given up as always.
+The same holds, at most 3 times in a step, for a file that is gone while a new one with its name and other content is elsewhere, unless the step speaks of deleting or changing, or the new one has half of its words.
+No such demand is made when any part of the step may change the file ("and add a line", "convert"), when a part of the step is not understood (`tests/cases/carry_rules.json`), or when the check gets less far with the real file in that place.
+
 ## 9. Rules in tables
 
 Each file in `tests/cases/` is `{"about", "cases": [{"name"?, "odd"?, "in", "out"}]}`; `about` says the rule in words.
@@ -353,6 +368,7 @@ Each file in `tests/cases/` is `{"about", "cases": [{"name"?, "odd"?, "in", "out
 | `path`, `workspace_folder` | which file is meant, and which names are refused |
 | `task_files` | a plain list of `why`, `file`, `encoding`, `steps`: first line and check of each step |
 | `step_rules` | a plain list of `step`, `files_there`, `must_exist`, `must_be_gone`: what is there before and after, 8.8 |
+| `carry_rules` | `step`, `files_there`, `must_arrive`: pairs of a file and its new place, 8.11. `missed`: the demand would be right, but need not be made |
 
 ## 10. The promises
 
@@ -376,7 +392,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P9** With exit 3, and without asking the model for anything: a task file that does not exist or is empty, nothing to continue, the home folder or `/`, a model that the server does not have, a server that wants a key, an address where no model server is. A model that is not listed but works is used.
 
-**P10** SIGINT and SIGTERM end the run and its worker with 130 (SIGTERM while a command runs: 8.1). `run` without a task goes on: finished steps and counted turns stay.
+**P10** SIGINT and SIGTERM end the run and its worker with 130 (SIGTERM that a command may have sent: 8.1). `run` without a task goes on: finished steps and counted turns stay.
 
 **P11** A closed terminal (SIGHUP, output that nobody reads) does not stop a run.
 
@@ -480,7 +496,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P77** A queue file that is damaged, half written or deleted while the queue runs ends nothing: the running task is finished, no task is lost, the damaged text is kept, and the user is told.
 
-**P78** A command that sends SIGTERM to the run, its worker or the queue does not end them. A second SIGTERM, `queue stop` and Ctrl-C do.
+**P78** A command that sends SIGTERM to the run, its worker or the queue does not end them. A SIGTERM from somebody else, `queue stop` and Ctrl-C do.
 
 **P79** Protected files, TASK.md too, are as the user left them after a stop, and at the next start after everything was killed; the changed version is in `set-aside`. What the user changed in between counts.
 
@@ -540,6 +556,14 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P96** Closing the terminal does not end the queue.
 
+**P97** Files and folders are moved, renamed and copied with their content; a file that was in the way is kept in `set-aside/`; the protections are those of the other tools; and only steps that can need these tools see them.
+
+**P98** A step that says to move, rename or copy a file is not done with a new text in its place: the real file is put back, the model is told, and the step ends as always.
+
+**P99** No such demand is made when the step or its check wants the content changed.
+
+**P110** A file that the step does not say to delete is not lost because the model wrote a new one with its name elsewhere.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
@@ -568,6 +592,8 @@ read_file(path): read a file
 write_file(path): create a file, or replace the whole file
 edit_lines(path, first, last): replace lines first..last of a long file (last = first - 1 inserts)
 append_file(path): add text to the end of a file
+move(path, to): move or rename a file or folder; its content stays as it is
+copy(path, to): copy a file or folder as it is
 delete(path): remove a file or folder
 note(text): remember one fact for later; notes survive when old messages are dropped
 done(): say the step is finished; the check decides

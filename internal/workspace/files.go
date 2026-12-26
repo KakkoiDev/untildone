@@ -28,11 +28,14 @@ type Space struct {
 	Prefix  []string
 	Timeout float64 // seconds of one command
 	Beat    func(due float64, note string)
-	OnChild func(pid int) error // 0: none any more; a command only begins when this gave no error
+	Running func(command string) // told before OnChild
+	OnChild func(pid int) error  // 0: none any more; a command only begins when this gave no error
 
 	protected map[string]frozen
-	wanted    []string // see LookAt
-	probe     string
+
+	noSettings bool     // the run began without untildone.conf
+	wanted     []string // see LookAt
+	probe      string
 }
 
 // New prepares the folder root for work. Beat and OnChild may be set afterwards.
@@ -43,7 +46,7 @@ func New(root string, prefix []string, timeout float64) *Space {
 	if timeout == 0 {
 		timeout = 120
 	}
-	return &Space{Root: realpath(root), Prefix: prefix, Timeout: timeout, Beat: func(float64, string) {}, OnChild: func(int) error { return nil }, protected: map[string]frozen{}}
+	return &Space{Root: realpath(root), Prefix: prefix, Timeout: timeout, Beat: func(float64, string) {}, Running: func(string) {}, OnChild: func(int) error { return nil }, protected: map[string]frozen{}}
 }
 
 // Rel is the name of a file as the model sees it.

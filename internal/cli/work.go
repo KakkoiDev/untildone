@@ -55,7 +55,7 @@ func work(folder string, supervisorPid int) int {
 		return problem("--shell-prefix: %v", err)
 	}
 	space := workspace.New(folder, prefix, cfg.CommandS)
-	space.Beat, space.OnChild = heart.Beat, heart.OnChild
+	space.Beat, space.OnChild, space.Running = heart.Beat, heart.OnChild, heart.Running
 	switch worker.New(store, space, client, &store.State.Config).Run() {
 	case "done":
 		return supervisor.Done

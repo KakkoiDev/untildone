@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -39,6 +40,15 @@ func (a *attempt) act(c *call) string {
 		a.now = a.space.Fingerprint()
 		c.changed = c.changed || a.now != before
 	}
+	if step.Check == "" && (c.changed || c.Tool == "done") {
+		if step.LastCheck, _ = a.setRight(step, true); step.LastCheck != "" {
+			a.misplaced, passed = step.LastCheck, new(bool)
+			a.now = a.space.Fingerprint()
+		}
+	}
+	if a.misplaced != "" && fails(passed) && (actions.Writes(c.Tool) || c.Tool == "delete") {
+		a.denied[c.Tool] = true // the same again would only be undone again
+	}
 	if a.same = ""; c.Tool == "write_file" && !c.changed {
 		a.same = c.Get("path")
 	}
@@ -61,7 +71,7 @@ func (a *attempt) act(c *call) string {
 		a.log("farther", "step", step.ID, "score", step.Score)
 	}
 	a.log("turn", with(c.row, "tool", c.Tool, "call", c.brief, "ok", c.ok, "changed", c.changed, "check", passed, "partial", c.Partial)...)
-	if passes(passed) || c.Tool == "done" && step.Check == "" {
+	if passes(passed) || c.Tool == "done" && step.Check == "" && passed == nil {
 		return "done"
 	}
 	a.noteProgress(c, passed)
@@ -113,6 +123,9 @@ func (a *attempt) run(c *call) string {
 		a.log("repeat_refused", "step", a.step.ID, "call", c.brief, "strikes", a.strikes)
 	default:
 		c.ok, c.result = a.space.Act(c.Action)
+		if first := a.comesFrom(a.step, c.Get("path")); first != "" && !c.ok && c.Tool == "read_file" {
+			c.result = "error: " + first
+		}
 		a.results[key] = result{a.now, c.result, c.ok}
 		if c.ok && actions.Writes(c.Tool) && !a.offLimits {
 			a.wrote(c)
@@ -137,7 +150,7 @@ func (a *attempt) wrote(c *call) {
 func (a *attempt) tryCheck(c *call) bool {
 	step := a.step
 	passed := a.check(step)
-	if passed || c.Tool != "write_file" || !c.ok || a.recheckCost >= 10 { // not ok: refused, and something else changed the files
+	if passed || a.misplaced != "" || c.Tool != "write_file" || !c.ok || a.recheckCost >= 10 { // not ok: refused, and something else changed the files
 		return passed
 	}
 	path, err := a.space.Resolve(c.Get("path"))
@@ -191,7 +204,7 @@ func (a *attempt) message(c *call, passed verdict, broken []*task.Step, better, 
 	budget := a.talk.budget()
 	out := "RESULT: " + clip(c.result, share(budget, 0.2))
 	if fails(passed) {
-		out += fmt.Sprintf("\n\nCHECK STILL FAILS (%s):\n%s", a.step.Check, clip(a.step.LastCheck, share(budget, 0.1)))
+		out += fmt.Sprintf("\n\nCHECK STILL FAILS (%s):\n%s", cmp.Or(a.step.Check, "none"), clip(a.step.LastCheck, share(budget, 0.1)))
 		if better {
 			out += "\n\nThis got farther than before: keep it, and fix what is left."
 		} else if worse {

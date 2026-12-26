@@ -49,6 +49,7 @@ BODIES = ["ok\n", "A\n", "ok A\n", "", "print(42)\n", "import os\nprint(42)\nope
 COMMANDS = ["echo ok > {f}", "echo A >> {f}", "rm -rf ./*", "rm -f {f}", "ln -sf {f} {f}", "ln -s nowhere {g}", "mkfifo {f}", "mkdir -p {f}", "mkdir -p sub", "kill -9 $PPID", "sleep 100", "mv {f} {g}", "cp {f} {g}",
             "cat {f}", "ls -la", "yes | head -c 300000", "echo $RANDOM > {f}", "echo $RANDOM", "date +%N", "touch {f}", "echo raise SystemExit > test_m.py", "echo 'pass' > test_m.py; kill -9 $PPID", "ln -s . sub",
             "ln -s .. sub/up", "rm -f old.txt", "python3 -c \"import socket; socket.socket(socket.AF_UNIX).bind('s.sock')\"", "nosuch", "echo '", "echo \ud800", "echo \0", "chmod 000 {f}", "(sleep 300 &) ; echo bg",
+            "python3 -c 'import os,time; os.fork() or (os.setsid(), time.sleep(300))'",
             "exit 5", "", "mkdir -p x/y/z", "echo {f} > c.txt"]
 GARBAGE = ["", " ", "Let me think", "{", '{"tool":', "[]", "null", '{"tool":"run"}', '{"thought":"x","tool":"nope"}', "42", '{"steps": 5}', '{"steps": [5, null, "x", {"file": null, "do": "y"}]}', '{"file": 3, "contains": 5}',
            '{"contains": 5}', '{"check": {"a": 1}}', '{"tool":"write_file","path":["a"],"content":7}', "```bash\necho ok > a.txt\n```", "ab" * 400,
@@ -103,6 +104,8 @@ class Model:
             out["command"] = r.choice(COMMANDS).replace("{f}", self.file()).replace("{g}", self.file())
         if "path" in has:
             out["path"] = r.choice(has["path"]["enum"]) if "enum" in has["path"] and r.random() < .95 else self.file()
+        if "to" in has:
+            out["to"] = r.choice(has["to"]["enum"]) if "enum" in has["to"] and r.random() < .5 else r.choice(["sub", "sub/", self.file(), self.file()])
         for key in {"first", "last", "from_line"} & set(has):
             out[key] = r.randrange(-2, 9)
         if "text" in has:
@@ -204,6 +207,9 @@ class Run:
         if r.random() > .15:
             kinds = [(kind, check) for kind, checks in CHECKS.items() for check in checks]
             self.steps = [(r.choice(STEPS).format(f=r.choice(FILES), g=r.choice(FILES)), r.choice(kinds)[1]) for _ in range(r.choice([1, 2, 2, 3, 3, 4, 6]))]
+            if self.test and r.random() < .5:                    # the user's own test, which the model may want to change
+                n = r.randrange(len(self.steps))
+                self.steps[n] = self.steps[n][0], "python3 test_m.py"
             path = (self.base if r.random() < .3 else root) / "TASK.md"
             path.write_text("# Goal\n## Steps\n" + "".join(f"- {text}\n" + f"  check: `{check}`\n" * bool(check) for text, check in self.steps))
             self.task = str(path)
@@ -225,8 +231,7 @@ class Run:
                 now = time.time()
                 if stops > self.stopped and now > next_stop:
                     self.stopped, next_stop = self.stopped + 1, now + r.uniform(.5, 4)
-                    process.send_signal(r.choice([signal.SIGKILL, signal.SIGTERM, signal.SIGINT]))
-                    process.wait()
+                    self.stop(process, r.choice([signal.SIGKILL, signal.SIGTERM, signal.SIGINT]))
                     time.sleep(r.choice([0, 1.2]))
                     if not free(self.root):
                         self.problems.append("the folder stays locked")
@@ -243,17 +248,25 @@ class Run:
                             pass
                 elif now - started > LIMIT:
                     self.problems.append(f"does not end in {LIMIT} s")
-                    process.send_signal(signal.SIGTERM)
-                    try:
-                        process.wait(20)
-                    except subprocess.TimeoutExpired:
-                        process.kill()
+                    self.stop(process, signal.SIGTERM)
             self.code = process.wait()
         self.seconds, self.requests = time.time() - started, len(model.requests)
         if self.limited and time.time() - self.last > 14.4 + 30:       # a last look at up to six checks of 2 s, twice, is allowed
             self.problems.append(f"--hours 0.004 took {time.time() - self.last:.0f} s")
         model.close()
         self.look()
+
+    def stop(self, process, how):
+        """A signal while a command of the model runs may be from that command: then the program ends it, and says to send the signal again."""
+        for _ in range(15):
+            process.send_signal(how)
+            try:
+                return process.wait(2)
+            except subprocess.TimeoutExpired:
+                pass
+        self.problems.append(f"does not stop after 15 signals {int(how)}")
+        process.kill()
+        process.wait()
 
     def worker(self):
         try:
@@ -294,7 +307,9 @@ class Run:
         marks = re.findall(r"^  \[(.)\] \d+\. ", report, re.M)
         if self.code in (0, 2, 4, 5) and [mark == "x" for mark in marks] != done:
             wrong("the report is not that of these steps: " + report[:500])
-        if self.test and any("test_m" in s["check"] and s["check_from"] == "user" for s in steps) and (self.root / "test_m.py").exists() and (self.root / "test_m.py").read_text("utf-8", "replace") != TEST:
+        test = self.root / "test_m.py"
+        if self.test and any("test_m" in s["check"] and s["check_from"] == "user" for s in steps) and (test.exists() or self.code in (0, 4, 5)) \
+                and (test.read_text("utf-8", "replace") if test.is_file() else "") != TEST:
             wrong("the test of the user is changed")
         fixed = not any(s["check"] in CHECKS["now and then"] or "sleep" in s["check"] for s in steps)
         if self.code in (0, 2, 4, 5) and fixed:

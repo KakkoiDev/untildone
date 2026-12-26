@@ -64,6 +64,7 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 	os.Remove(out.Name())
 
 	words := append(append([]string{}, s.Prefix...), "bash", "-o", "pipefail", "-c", command)
+	s.Running(command)
 	cmd, err := proc.StartSmall(func() *exec.Cmd {
 		cmd := proc.Command(s.Root, words...)
 		cmd.Env, cmd.Stdout, cmd.Stderr = env, out, out

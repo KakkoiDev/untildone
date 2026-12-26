@@ -183,7 +183,6 @@ class Stopped(Case):
                 self.model(lambda n, body: [{**WRITE, "path": "one.txt"}, LOOK, ("hang",)][min(n, 2)])
                 proc = self.start("run", "TASK.md", *self.options("--first-token-seconds", "60"))
                 self.wait_for(lambda: len(self.requests) == 3)
-                time.sleep(0.5)                                              # the check just before could have sent it
                 proc.send_signal(sign)
                 self.assertEqual(proc.wait(15), 130)
                 self.assertFalse(alive(self.worker_pid()))
@@ -208,12 +207,12 @@ class Stopped(Case):
         self.assertEqual(len(self.journal("interrupted")), 0)
 
     @proves("P78")
-    def test_a_second_signal_or_ctrl_c_is_from_a_person(self):
-        for signs in ([signal.SIGTERM, signal.SIGTERM], [signal.SIGINT]):
-            with self.subTest(signs=signs):
+    def test_a_signal_from_a_person(self):
+        for command, signs in (("touch begun; sleep 60", [signal.SIGTERM]), ("touch begun; sleep 60; kill 0", [signal.SIGTERM, signal.SIGTERM]), ("touch begun; sleep 60; kill 0", [signal.SIGINT])):
+            with self.subTest(command=command, signs=signs):
                 self.again()
                 (self.root / "begun").unlink(missing_ok=True)
-                self.model(lambda n, body: shell("touch begun; sleep 60"))
+                self.model(lambda n, body: shell(command))
                 proc = self.start("run", "x", "--check", "false", *self.options("--command-seconds", "70"))
                 self.wait_for((self.root / "begun").exists)
                 for sign in signs:

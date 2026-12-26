@@ -51,7 +51,9 @@ type Supervisor struct {
 	lock           os.FileInfo // the file that is locked for us
 	locked         []*os.File  // those we locked again
 	atWork         bool        // from the start of a worker until everything it started was ended
-	blamed         bool        // its command sent us a signal
+	blamed         bool        // its command may have sent us a signal
+	blame          Blame
+	cut            time.Time // when we last ended a worker with a command that can send signals
 	restarts       int
 	beat           *py.Object      // the last good heartbeat.json: a command can delete the file; the last promise still counts
 	safe           *workspace.Safe // a second copy of what the commands could change in .untildone
@@ -82,30 +84,17 @@ func (p *process) kill() {
 // interrupted goes up as a panic, from wherever it waits, to Run.
 type interrupted struct{}
 
-// Signals that only our own programs send.
-const (
-	Stop  = syscall.SIGUSR1 // a wish to stop that is certainly not from the model
-	Doubt = syscall.SIGUSR2 // the queue got a SIGTERM: end the command that may have sent it, and go on
-)
-
-// justNow is how long after its end a command can still be the one that sent a signal.
-const justNow = 0.3
-
-// CommandRuns says whether a command of the model runs in this folder, or did a moment ago.
-func CommandRuns(store string) bool {
-	return commandRuns(task.ReadObject(filepath.Join(store, "heartbeat.json")))
-}
-
-func commandRuns(beat *py.Object) bool {
-	return beat.Get("child") != nil || math.Abs(task.Now()-decimal(beat.Get("ended"))) < justNow
-}
-
-// stopped is told of a signal. `pkill untildone` as a command of the model must not end the run, and the system does not say who sent a
-// signal. So SIGTERM counts as a crash while a command runs. That command is ended at once, and what comes next is from somebody else.
+// stopped is told of a signal.
 func (s *Supervisor) stopped(sign os.Signal) {
-	if s.atWork && (sign == syscall.SIGTERM || sign == Doubt) {
-		if s.look(); commandRuns(s.beat) {
-			s.blamed = true
+	if sign == syscall.SIGTERM || sign == Doubt {
+		folder := filepath.Dir(s.Store.Dir)
+		if s.atWork {
+			s.look()
+			if s.blame.On(folder, s.beat) {
+				s.blamed = true
+				return
+			}
+		} else if time.Since(s.cut) < late { // it was on its way when we ended the command
 			return
 		}
 	}
@@ -265,11 +254,15 @@ func (s *Supervisor) stopWorker() {
 	proc.KillGroup(integer(s.beat.Get("child"))) // read when nobody writes it any more
 	s.own.End()
 	s.atWork = false
+	if s.blamed || new(Blame).On(filepath.Dir(s.Store.Dir), s.beat) {
+		s.cut = time.Now()
+	}
 }
 
-// forgive forgets the other signals of the command that sent one.
+// forgive forgets the other signals of the command that sent one, and its reply: the next worker would do the same without asking the model.
 func (s *Supervisor) forgive() {
 	s.blamed = false
+	os.Remove(filepath.Join(s.Store.Dir, "replies.json"))
 	for {
 		select {
 		case sign := <-s.stop:
@@ -277,7 +270,10 @@ func (s *Supervisor) forgive() {
 				panic(interrupted{})
 			}
 		default:
-			s.expectWorker() // the queue reads there that no command runs any more
+			// The queue reads there that no command runs any more, only a moment later: its signal may still be on its way.
+			s.beat = py.NewObject()
+			task.WriteJSON(s.beatPath(), py.NewObject("due", task.Now()+60, "in", 60, "note", "start", "child", nil,
+				"commands", [][]any{{s.blame.command, task.Now() - proc.JustNow + late.Seconds()}}))
 			return
 		}
 	}
@@ -340,7 +336,9 @@ func (s *Supervisor) Run(stop <-chan os.Signal) (code int) {
 			s.stopWorker()
 		}
 		s.putBack()
-		workspace.GiveBack(filepath.Dir(s.Store.Dir), false)
+		if undone, _ := workspace.GiveBack(filepath.Dir(s.Store.Dir), false); len(undone) > 0 {
+			s.Store.Log("protected_restored", "files", undone)
+		}
 		s.safe.Close()
 		if s.server != nil {
 			s.server.kill()
@@ -421,7 +419,7 @@ func (s *Supervisor) watch() (int, error) {
 		beat := s.beat
 		if s.blamed {
 			why = "a command that was running may have sent the signal to stop"
-			s.Say("a signal to stop came while a command of the model was running, perhaps from it. To stop the run send it again now, or press Ctrl-C")
+			s.Say(s.blame.Words())
 		} else if !ended {
 			if s.server != nil && !s.server.running() {
 				if err := s.serverUp(false); err != nil {
@@ -450,13 +448,14 @@ func (s *Supervisor) watch() (int, error) {
 			}
 			why = fmt.Sprintf("no sign of life (last: %s)", py.Str(beat.Get("note")))
 		}
+		other := s.blamed && !s.blame.again // no crash, and not a command that does it each time
 		s.stopWorker()
 		if s.blamed {
 			s.forgive()
 		}
 		s.restarts++
 		now := s.progress()
-		if now != then {
+		if now != then || other {
 			crashes, then = 0, now
 		}
 		crashes++

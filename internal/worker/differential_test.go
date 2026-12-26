@@ -70,12 +70,12 @@ func bigFile() string {
 	return out.String()
 }
 
-// projects are the tasks; each is a way in which work is described.
+// projects are the tasks; each is a way in which work is described. None of them moves or copies a file: worker.py has no tool for that.
 var projects = []scene{
 	{goal: "make out.txt say ok", steps: []task.Item{{Text: "make out.txt say ok", Check: "grep -q ok out.txt"}}},
 	{goal: "A calculator", files: map[string]string{"test_calc.py": testCalc}, steps: []task.Item{{Text: "Write calc.py with the functions add and sub", Check: "python3 test_calc.py"},
 		{Text: "Write main.py that prints add(20, 22)", Check: "python3 main.py | grep -q 42"}}},
-	{goal: "Tidy up", files: map[string]string{"old.txt": "old\n", "a.txt": "a\n"}, steps: []task.Item{{Text: "Delete old.txt", Check: "test ! -e old.txt"}, {Text: "Move a.txt into keep", Check: "test -s keep/a.txt && test ! -e a.txt"}}},
+	{goal: "Tidy up", files: map[string]string{"old.txt": "old\n", "a.txt": "a\n"}, steps: []task.Item{{Text: "Delete old.txt", Check: "test ! -e old.txt"}, {Text: "Write keep/a.txt and remove a.txt", Check: "test -s keep/a.txt && test ! -e a.txt"}}},
 	{goal: "A page about tea", steps: []task.Item{{Text: "Write index.html with the title Tea and a footer", Check: "grep -q '<title>Tea' index.html && grep -q footer index.html"},
 		{Text: "Write style.css with a color and link it in the page", Check: "grep -q color style.css && grep -q style.css index.html"}}},
 	{goal: "Words", files: map[string]string{"story.txt": "once upon a time there\n"}, steps: []task.Item{{Text: "Write words.py that counts the words in story.txt"}, {Text: "Write README.md, e.g. with an example"}}},
@@ -83,7 +83,7 @@ var projects = []scene{
 	{goal: "Both", files: map[string]string{"x.txt": "zero\n"}, steps: []task.Item{{Text: "x.txt says one", Check: "grep -q one x.txt && ! grep -q two x.txt"}, {Text: "x.txt says two", Check: "grep -q two x.txt && ! grep -q one x.txt"}}},
 	{goal: "Settings\n\nThe port is 8080.", steps: []task.Item{{Text: "Write config.json with the port", Check: "python3 -c \"import json; assert json.load(open('config.json'))['port'] == 8080\""}}},
 	{goal: "Repair the long file", files: map[string]string{"big.txt": bigFile()}, steps: []task.Item{{Text: "Change line 100 of big.txt to: line 100 fixed", Check: "grep -q 'line 100 fixed' big.txt"}}},
-	{goal: "Folders", files: map[string]string{"story.txt": "once\n"}, steps: []task.Item{{Text: "Make a new folder called results and copy story.txt there"}, {Text: "Create an empty file done.log"}, {Text: "Delete story.txt"}, {Text: "Think about it"}}},
+	{goal: "Folders", files: map[string]string{"story.txt": "once\n"}, steps: []task.Item{{Text: "Make a new folder called results and put the text of story.txt there"}, {Text: "Create an empty file done.log"}, {Text: "Delete story.txt"}, {Text: "Think about it"}}},
 	{goal: "Greet", files: map[string]string{"test_greet.py": testGreet, "greet.py": "def greet(name):\n    return 'Hi ' + name\n"}, steps: []task.Item{{Text: "Repair greet.py so that the test passes", Check: "python3 test_greet.py"}}},
 }
 
@@ -707,5 +707,28 @@ func TestARefusedWriteThatIsRepeated(t *testing.T) {
 	journal, told := strings.Join(got.journal, "\n"), strings.Join(got.requests, "\n")
 	if strings.Contains(journal, "harness_error") || strings.Contains(told, "you wrote exactly the same") || !strings.Contains(told, "REFUSED: you already did exactly this") {
 		t.Errorf("%s\n%s", journal, told)
+	}
+}
+
+// TestTheTimeLimitCostsNoTry: a question that the limit cut off was not answered, so the next run asks again as if it had not been asked.
+func TestTheTimeLimitCostsNoTry(t *testing.T) {
+	for name, steps := range map[string][]task.Item{"plan": nil, "check": {{Text: "Think"}}, "attempt": {{Text: "Think", Check: "false"}}} {
+		t.Run(name, func(t *testing.T) {
+			s := scene{goal: "x", cfg: settings(), window: 8192, steps: steps}
+			s.cfg.Deadline = task.Now() + 0.7
+			s.script = func(int, *asked) answer { time.Sleep(time.Second); return answer{text: "too late"} }
+			got := play(t, s, 1, false)
+			if len(got.requests) == 0 || got.status != "incomplete" {
+				t.Fatalf("%d requests, %s", len(got.requests), got.status)
+			}
+			for _, counter := range []string{`"plans"`, `"asked"`, `"attempts"`, `"fails"`, `"turns"`, `"rejected_checks"`} {
+				if strings.Contains(got.state, counter) { // left out of got.state when nothing is in it
+					t.Errorf("%s in\n%s", counter, got.state)
+				}
+			}
+			if name == "plan" && strings.Contains(got.state, `"steps"`) {
+				t.Error("a step without a plan")
+			}
+		})
 	}
 }

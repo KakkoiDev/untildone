@@ -106,7 +106,7 @@ func TestTheHeart(t *testing.T) {
 		t.Error("written again within half a second")
 	}
 	h.OnChild(0)
-	if got := task.ReadObject(path); got.Get("child") != nil || got.Len() != 7 || got.Get("ended").(float64) < task.Now()-5 {
+	if got := task.ReadObject(path); got.Get("child") != nil || got.Len() != 7 {
 		t.Error(got)
 	}
 	h.OnChild(os.Getppid())
