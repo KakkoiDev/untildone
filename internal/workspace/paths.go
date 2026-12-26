@@ -87,7 +87,7 @@ func (s *Space) Resolve(name string) (string, error) {
 		names = names[1:]
 	}
 	full := realpath(s.Root + "/" + strings.Join(names, "/"))
-	if _, ok := s.under(full); !ok || !inside || strings.Contains(full+"/", "/.untildone/") {
+	if _, ok := s.under(full); !ok || !inside || strings.Contains(strings.ToLower(full)+"/", "/.untildone/") {
 		return "", errors.New("use a file path inside the workspace, like src/app.py (got " + py.Repr(name) + ")")
 	}
 	return full, nil
