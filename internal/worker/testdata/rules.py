@@ -56,8 +56,11 @@ with tempfile.TemporaryDirectory() as temp:
             before = maker.named(step)
             made, needs = maker.makes(step)
             makes.append([text, extra, before, made, needs, step.get("folder", "")])
-    commands = ["true", "test -e b.txt", "test -s a.txt", "grep -q 'x a.txt", "nosuchcommand x", "python3 nofile.py", "bash nofile.sh", "./nofile.sh", "echo x > made.txt; false", "sleep 5", "touch a.txt; false", "ls --nosuchoption", "echo usage: me; exit 3", "echo aaaa; exit 126", "./a.txt",
-                "mkdir made; false", "exit 127", "grep -z", "head -c 400 /dev/zero | tr '\\0' x; exit 127"]
+    # Only builtins of the shell and programs that say nothing: the words of ls, grep and bash itself are others on another system.
+    commands = ["true", "test -e b.txt", "test -s a.txt", "echo \"bash: -c: line 1: unexpected EOF while looking for matching \\`''\"; exit 2", "echo 'bash: nosuchcommand: command not found'; exit 127",
+                "echo \"python3: can't open file 'nofile.py': [Errno 2] No such file or directory\"; exit 2", "echo 'bash: nofile.sh: No such file or directory'; exit 127", "echo 'first'; echo 'x: UNEXPECTED EOF'; echo last; exit 1",
+                "echo x > made.txt; false", "sleep 5", "touch a.txt; false", "echo \"ls: unrecognized option '--x'\"; exit 2", "echo \"ls: unrecognized option '--x'\"; echo 'Usage: ls [OPTION]...'; exit 2", "echo 'grep: invalid option -- z'; exit 2",
+                "echo usage: me; exit 3", "echo usage: me", "echo aaaa; exit 126", "echo 'bash: ./a.txt: Permission denied'; exit 126", "echo 'x: No such file'; exit 126", "mkdir made; false", "exit 127", "printf '%0400d' 0; exit 127", "printf 'usage: %0400d' 0; exit 1"]
     judged = []
     for command in commands:
         judged.append([command, w.judge(space, command, 1)])

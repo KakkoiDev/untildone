@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/KakkoiDev/untildone/internal/py"
@@ -29,7 +30,7 @@ func rulesTable(t *testing.T) *py.Object {
 // project makes the folder that the table was made in.
 func project(t *testing.T, table *py.Object) *workspace.Space {
 	t.Helper()
-	root := t.TempDir()
+	root := folder(t)
 	files := table.Get("files").(*py.Object)
 	for _, name := range files.Keys() {
 		os.MkdirAll(filepath.Dir(filepath.Join(root, name)), 0o777)
@@ -41,6 +42,16 @@ func project(t *testing.T, table *py.Object) *workspace.Space {
 	space := workspace.New(root, nil, 120)
 	space.Protect(nil, []string{"src/*"})
 	return space
+}
+
+// folder is a new one, without links in its path (the temporary folder of macOS is behind one).
+func folder(t *testing.T) string {
+	t.Helper()
+	real, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return real
 }
 
 func strs(value any) []string {
@@ -113,6 +124,17 @@ func TestRulesAsInPython(t *testing.T) {
 		return []any{out}
 	})
 	t.Logf("%d cases", cases)
+}
+
+// TestJudgeWithTheShellOfThisSystem: what bash says differs between versions, what is concluded from it does not.
+func TestJudgeWithTheShellOfThisSystem(t *testing.T) {
+	space := project(t, rulesTable(t))
+	for command, want := range map[string]string{"grep -q 'x a.txt": "unexpected EOF", "nosuchcommand x": "command not found", "./a.txt": "ermission denied", "bash nofile.sh": "", "./nofile.sh": ""} {
+		got := Judge(space, command, 30)
+		if want == "" && got != "" || want != "" && !(strings.HasPrefix(got, "it cannot run: ") && strings.Contains(got, want)) {
+			t.Errorf("%s: %q, want %q", command, got, want)
+		}
+	}
 }
 
 func TestPlansThatAreNoPlans(t *testing.T) {

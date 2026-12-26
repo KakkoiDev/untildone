@@ -135,7 +135,7 @@ var pythonHere = sync.OnceValue(func() bool {
 
 func play(t *testing.T, s scene, seed int, python bool) record {
 	t.Helper()
-	root := filepath.Join(t.TempDir(), "ws") // the name of the folder is not the same everywhere, but it is as long
+	root := filepath.Join(folder(t), "ws") // the name of the folder is not the same everywhere, but it is as long
 	for name, text := range s.files {
 		must(os.MkdirAll(filepath.Dir(filepath.Join(root, name)), 0o777))
 		must(os.WriteFile(filepath.Join(root, name), []byte(text), 0o666))
@@ -272,18 +272,22 @@ func tree(root string) string {
 	return out.String()
 }
 
-// sameAsPython plays a scene twice. Up to three times when there is a difference: see piped, whose chance also decides what is cut out
-// of the middle of a long text.
+// sameAsPython plays a scene with both. When there is a difference it plays it again, up to four times: which side of a pipe comes
+// first in the trace of bash is chance (see piped), and that can make a result a new one. Then any two runs that are the same will do.
 func sameAsPython(t *testing.T, s scene, seed int) {
 	t.Helper()
+	var pythons, ours []record
 	var different string
-	for range 3 {
-		python := play(t, s, seed, true)
-		if different = compare(python, play(t, s, seed, false)); different == "" {
-			t.Logf("%s after %d requests, %d events", python.status, len(python.requests), len(python.journal))
-			return
+	for range 4 {
+		pythons, ours = append(pythons, play(t, s, seed, true)), append(ours, play(t, s, seed, false))
+		for _, python := range pythons {
+			for _, here := range ours {
+				if different = compare(python, here); different == "" {
+					t.Logf("%s after %d requests, %d events, %d runs", python.status, len(python.requests), len(python.journal), len(ours))
+					return
+				}
+			}
 		}
-		t.Log("different; once more")
 	}
 	t.Error(different)
 }
@@ -426,6 +430,25 @@ func TestAccidentsLikeThePythonWorker(t *testing.T) {
 			s.window, s.cfg.Effort = 9000, 9
 			s.script = chance(4)
 		},
+		"steps that contradict each other": func(s *scene) {
+			s.goal, s.files, s.steps, s.script = projects[6].goal, projects[6].files, projects[6].steps, obeys
+		},
+		"steps that contradict each other for ever": func(s *scene) {
+			s.goal, s.files, s.steps, s.script = projects[6].goal, projects[6].files, projects[6].steps, obeys
+			s.cfg.Effort, s.cfg.MaxAttempts = 0, 40
+		},
+		"many files of all sizes": func(s *scene) {
+			s.files, s.cfg.Effort = map[string]string{}, 6
+			for n := range 60 {
+				s.files[fmt.Sprintf("f%d.txt", n)] = strings.Repeat("x", 5+n*n)
+			}
+		},
+		"many small files": func(s *scene) {
+			s.files, s.cfg.Effort, s.cfg.Ctx = map[string]string{}, 6, 4096
+			for n := range 330 {
+				s.files[fmt.Sprintf("d%d/f%d.txt", n%7, n)] = strings.Repeat("x", 1+n%40)
+			}
+		},
 		"a very small window": func(s *scene) { s.cfg.Ctx, s.window, s.cfg.Effort = 700, 230, 6 },
 		"a goal longer than the window": func(s *scene) {
 			s.goal = strings.Repeat("Say ok in the file, übrigens. ", 600)
@@ -442,6 +465,15 @@ func TestAccidentsLikeThePythonWorker(t *testing.T) {
 			sameAsPython(t, s, 7)
 		})
 	}
+}
+
+// obeys writes what the step says, whatever that does to the other steps.
+func obeys(_ int, q *asked) answer {
+	word := "one"
+	if strings.Contains(py.Dumps(q.body, false), "YOUR STEP NOW (2)") {
+		word = "two"
+	}
+	return answer{text: `{"thought":"","tool":"run","command":"echo ` + word + ` > x.txt"}`}
 }
 
 var everything = func() []int {
@@ -471,7 +503,7 @@ func TestTheTestThatWasChangedBeforeACrash(t *testing.T) {
 }
 
 func TestAPanicCostsOneAttempt(t *testing.T) {
-	root := t.TempDir()
+	root := folder(t)
 	store, err := task.Open(root)
 	must(err)
 	must(store.Create("x", []task.Item{{Text: "x", Check: "false"}}, nil, settings()))

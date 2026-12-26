@@ -16,7 +16,7 @@ func TestSharedCases(t *testing.T) {
 			return contains(in.(*py.Object).String("file"), in.(*py.Object).Get("contains"))
 		},
 		"explain_check": func(t *testing.T, in any) any {
-			given, root := in.(*py.Object), t.TempDir()
+			given, root := in.(*py.Object), folder(t)
 			files, _ := given.Get("files").(*py.Object)
 			for _, name := range files.Keys() {
 				must(os.MkdirAll(filepath.Dir(filepath.Join(root, name)), 0o777))

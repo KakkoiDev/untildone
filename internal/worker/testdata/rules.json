@@ -5477,24 +5477,24 @@ false
 "it already passes, before any work"
 ],
 [
-"grep -q 'x a.txt",
+"echo \"bash: -c: line 1: unexpected EOF while looking for matching \\`''\"; exit 2",
 "it cannot run: bash: -c: line 1: unexpected EOF while looking for matching `''"
 ],
 [
-"nosuchcommand x",
-"it cannot run: bash: line 1: nosuchcommand: command not found"
+"echo 'bash: nosuchcommand: command not found'; exit 127",
+"it cannot run: bash: nosuchcommand: command not found"
 ],
 [
-"python3 nofile.py",
+"echo \"python3: can't open file 'nofile.py': [Errno 2] No such file or directory\"; exit 2",
 ""
 ],
 [
-"bash nofile.sh",
+"echo 'bash: nofile.sh: No such file or directory'; exit 127",
 ""
 ],
 [
-"./nofile.sh",
-""
+"echo 'first'; echo 'x: UNEXPECTED EOF'; echo last; exit 1",
+"it cannot run: x: UNEXPECTED EOF"
 ],
 [
 "echo x > made.txt; false",
@@ -5509,20 +5509,36 @@ false
 ""
 ],
 [
-"ls --nosuchoption",
+"echo \"ls: unrecognized option '--x'\"; exit 2",
 ""
+],
+[
+"echo \"ls: unrecognized option '--x'\"; echo 'Usage: ls [OPTION]...'; exit 2",
+"it cannot run: Usage: ls [OPTION]..."
+],
+[
+"echo 'grep: invalid option -- z'; exit 2",
+"it cannot run: grep: invalid option -- z"
 ],
 [
 "echo usage: me; exit 3",
 "it cannot run: usage: me"
 ],
 [
+"echo usage: me",
+"it already passes, before any work"
+],
+[
 "echo aaaa; exit 126",
 "it cannot run: aaaa"
 ],
 [
-"./a.txt",
-"it cannot run: bash: line 1: ./a.txt: Permission denied"
+"echo 'bash: ./a.txt: Permission denied'; exit 126",
+"it cannot run: bash: ./a.txt: Permission denied"
+],
+[
+"echo 'x: No such file'; exit 126",
+"it cannot run: x: No such file"
 ],
 [
 "mkdir made; false",
@@ -5533,12 +5549,12 @@ false
 "it cannot run: "
 ],
 [
-"grep -z",
-"it cannot run: Usage: grep [OPTION]... PATTERNS [FILE]..."
+"printf '%0400d' 0; exit 127",
+"it cannot run: 0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
 ],
 [
-"head -c 400 /dev/zero | tr '\\0' x; exit 127",
-"it cannot run: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+"printf 'usage: %0400d' 0; exit 1",
+"it cannot run: usage: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
 ]
 ],
 "makes": [
