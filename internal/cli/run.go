@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/KakkoiDev/untildone/internal/llm"
 	"github.com/KakkoiDev/untildone/internal/proc"
@@ -21,7 +22,7 @@ import (
 var forTests string
 
 func configuration(a *Args) task.Config {
-	cfg := task.Config{URL: a.URL, Model: a.Model, APIKey: os.Getenv("UNTILDONE_API_KEY"), ServerCmd: a.ServerCmd, Deadline: 1e12,
+	cfg := task.Config{URL: a.URL, Model: a.Model, APIKey: a.APIKey, ServerCmd: a.ServerCmd, Deadline: 1e12,
 		MaxAttempts: a.Attempts, Effort: a.Effort, Ctx: a.Ctx, ShellPrefix: a.ShellPrefix, AttemptTurns: a.Turns, StallTurns: a.StallTurns,
 		CommandS: a.CommandSeconds, CheckTimeout: a.CheckSeconds, FirstTokenS: a.FirstToken, IdleS: a.IdleSeconds, TurnS: a.TurnSecond,
 		Think: a.Think, Constrain: !a.NoConstrain, Temperature: 0.2, RoundTurns: 30, Versions: 3, CleanTurns: 16, Poll: 1, Grace: 20,
@@ -59,7 +60,7 @@ func goalOf(words string) (file bool, problem string) {
 // unusable is what a first run stumbles over: no server, or a model it does not have. "" is fine.
 func unusable(client *llm.Client, a *Args) (problem string, wait bool) {
 	if !client.Healthy() {
-		return fmt.Sprintf("No model server answers at %s. Waiting for it; start it, or stop with Ctrl-C and give another --url.", a.URL), true
+		return fmt.Sprintf("No model server answers at %s. Waiting for it; start it (with Ollama: ollama serve), or stop with Ctrl-C and give another --url.", a.URL), true
 	}
 	names := client.Models()
 	if a.Model != "" && len(names) > 0 && !slices.Contains(names, a.Model) && !slices.Contains(names, a.Model+":latest") && client.Refuses(a.Model) {
@@ -75,7 +76,10 @@ func assignment(a *Args, root string) (goal string, steps []task.Item, protect [
 		return "", nil, nil, problem
 	}
 	goal, protect = a.Task, append([]string{}, a.Protect...)
-	if isFile {
+	if a.Task == "-" && !isFile {
+		goal, steps = task.ParseMarkdown(a.Text)
+		isFile = true
+	} else if isFile {
 		text, err := py.ReadText(a.Task)
 		if err != nil {
 			return "", nil, nil, proc.Error(err)
@@ -84,6 +88,9 @@ func assignment(a *Args, root string) (goal string, steps []task.Item, protect [
 		if inside, err := filepath.Rel(root, resolve(a.Task)); err == nil && filepath.IsLocal(inside) {
 			protect = append(protect, inside)
 		}
+	}
+	if exists(filepath.Join(root, projectFile)) { // what the user set there is not for the model to change
+		protect = append(protect, projectFile)
 	}
 	if a.Check != "" {
 		if len(steps) == 0 {
@@ -136,9 +143,13 @@ func setAside(store *task.Store) error {
 
 // run works on a task until it is done, or continues with it.
 func run(a *Args, root string) int {
-	say := say
+	say, tell, hint, live := say, tell, hint, live
 	if a.Quiet {
-		say = func(string) {}
+		say, tell, hint = func(string) {}, func(string) {}, func(string, ...any) {}
+		live = func(func() string) func() { return func() {} }
+	}
+	if a.DryRun {
+		return rehearse(a, root)
 	}
 	if tooMuch(root) {
 		return problem("refusing to work in your home folder or /: the model runs commands there. Use a project folder.")
@@ -152,7 +163,7 @@ func run(a *Args, root string) int {
 	}
 	lock, err := supervisor.Lock(store) // before anything changes: another run may be at work here
 	if errors.Is(err, task.ErrLocked) {
-		return problem("already running in this folder")
+		return problem("already running in this folder. See how far it is: untildone status %s", py.Quote(root))
 	}
 	if err != nil {
 		return problem("%s", proc.Error(err))
@@ -170,6 +181,7 @@ func run(a *Args, root string) int {
 		}
 		if !same(store.State, goal, steps) {
 			if store.State != nil {
+				tell("a new task begins here; the records of the one before are kept in .untildone/previous-*")
 				err = setAside(store)
 			}
 			if err == nil {
@@ -177,7 +189,7 @@ func run(a *Args, root string) int {
 			}
 		}
 	} else if store.State == nil {
-		return problem("nothing to continue here; give a task")
+		return problem("nothing to continue here; give a task, for example: untildone run \"make hello.txt\". Or write one with: untildone draft")
 	}
 	if err == nil {
 		store.State.Config, store.State.Status = cfg, "running"
@@ -187,15 +199,31 @@ func run(a *Args, root string) int {
 		return problem("%s", proc.Error(err))
 	}
 	stop := signals()
+	hint("Working in %s. Ctrl-C stops it, and `untildone run` goes on later.", root)
 	if a.ServerCmd == "" {
-		wrong, wait := unusable(llm.New(a.URL, a.Model, cfg.APIKey, 0), a)
+		var wrong string
+		var wait bool
+		answered, end := make(chan struct{}), live(func() string { return "asking the model server at " + a.URL })
+		go func() {
+			wrong, wait = unusable(llm.New(a.URL, a.Model, cfg.APIKey, 0), a)
+			close(answered)
+		}()
+		select {
+		case <-answered:
+			end()
+		case <-stop:
+			end()
+			store.Log("interrupted")
+			tell("stopped; run the same command again to continue")
+			return 130
+		}
 		if !wait {
 			store.State.Status = "not started"
 			store.Save()
 			return problem("%s", wrong)
 		}
 		if wrong != "" {
-			say(wrong)
+			tell(wrong)
 		}
 	}
 	// The workers of this run keep the protected files as they are now, with what the user changed since the last run.
@@ -204,8 +232,11 @@ func run(a *Args, root string) int {
 	if err != nil {
 		return problem("%s", proc.Error(err))
 	}
-	keeper := &supervisor.Supervisor{Store: store, Config: cfg, Say: say, Worker: []string{program, "_work"}}
+	keeper := &supervisor.Supervisor{Store: store, Config: cfg, Say: tell, Worker: []string{program, "_work"}}
+	began := time.Now()
+	end := live(func() string { return now(store.Dir, began) })
 	code := keeper.Run(stop)
+	end()
 	last := store.State
 	if store, err = task.Open(root); err != nil {
 		return code
@@ -221,5 +252,8 @@ func run(a *Args, root string) int {
 	text := report(store)
 	os.WriteFile(filepath.Join(store.Dir, "report.txt"), []byte(text+"\n"), 0o666)
 	say(text)
+	if !a.Quiet {
+		next(store.State, root, false)
+	}
 	return code
 }

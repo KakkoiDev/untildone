@@ -1,7 +1,7 @@
-usage: untildone _work [-h] dir
+The worker process of untildone run. Not for people: use untildone run.
 
-positional arguments:
-  dir
+USAGE
+  untildone _work FOLDER
 
-options:
-  -h, --help  show this help message and exit
+OPTIONS
+  -h, --help  show this help

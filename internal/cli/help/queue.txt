@@ -1,12 +1,26 @@
-usage: untildone queue [-h] {add,run,stop,remove} ...
+Many tasks, one after the other, on one model. Alone it shows the line.
 
-positional arguments:
-  {add,run,stop,remove}
-    add                 put a task at the end of the line
-    run                 work through the line; options it does not know go to
-                        every `untildone run`
-    stop                stop the runner; its task goes back in line and
-                        continues later
+EXAMPLES
+  untildone queue add TASK.md --dir my-project    put a task in line
+  untildone queue run --model qwen3:1.7b          work through them
+  untildone queue                                 the line
+  untildone queue stop                            stop; goes on later
 
-options:
-  -h, --help            show this help message and exit
+USAGE
+  untildone queue [--json]
+  untildone queue COMMAND [options]
+
+COMMANDS
+  add     put a task at the end of the line, also while it runs
+  run     work through the line
+  stop    stop the runner; its task waits and goes on later
+  remove  take a task out of the line
+
+OPTIONS
+  --json      the line for other programs; the fields are described in SPEC.md
+  -h, --help  show this help
+  --no-color  no colours
+  --no-input  never ask a question, never open a pager
+
+MORE
+  https://github.com/KakkoiDev/untildone#many-tasks-one-machine

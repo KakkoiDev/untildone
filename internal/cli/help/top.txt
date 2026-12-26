@@ -1,32 +1,39 @@
-usage: untildone [-h] [--version] {run,draft,check,queue,log,status,_work} ...
+untildone keeps a small local model working on a task until it is finished.
 
-Keep a small local model working on a task until executable checks pass.
+EXAMPLES
+  untildone draft "a script that sums sales.csv"      write TASK.md, to edit
+  untildone check                                     try the checks of TASK.md
+  untildone run TASK.md --model qwen3:1.7b            work until the checks pass
+  untildone run "make x.txt" --check "test -s x.txt"  one goal, one check
+  untildone run                                       go on after a stop
+  untildone status                                    how far it is
 
-  untildone draft "make x"                      the model writes TASK.md: steps, each with a check; you edit it
-  untildone check                               try the checks of TASK.md before you start
-  untildone run TASK.md                         a file with a goal and steps, each with `check: command`
-  untildone run "make x" --check "test -s x"    one goal, one check
-  untildone run "make x"                        the model plans the steps and proposes the checks (weaker)
-  untildone run                                 continue what this folder was doing
-  untildone queue add TASK.md --dir project     put a task in line; as many as you like, also while it runs
-  untildone queue run                           work through them one by one, on one model
-  untildone queue                               the line
-  untildone queue stop                          stop working; `queue run` goes on later
-  untildone log                                 what happened, turn by turn; --full adds every word of the model
-  untildone status                              where it is
+USAGE
+  untildone COMMAND [options]
 
-Exit codes: 0 every check passed; 2 out of time, not finished; 3 the harness could not run;
-4 finished, but some step had no check, so only the model says so; 5 finished, but some check does not pass; 130 interrupted (run again to continue).
+COMMANDS
+  run       start or continue
+  draft     write a TASK.md, from a goal or as a template
+  check     try the checks of a TASK.md without doing the work
+  status    how far it is
+  log       what happened, turn by turn; --full adds every word of the model
+  queue     many tasks, one after the other: queue add, run, stop, remove
+  help      the help of a command: untildone help run
 
-positional arguments:
-  {run,draft,check,queue,log,status,_work}
-    run                 start or continue
-    draft               write a TASK.md from a goal, to edit before the run
-    check               try the checks of a TASK.md without doing the work
-    queue               many tasks, one after the other
-    log                 what happened, turn by turn
-    status              show progress
+OPTIONS
+  -h, --help    show this help; works behind every command
+  --version     show the version
+  --no-color    no colours (also: NO_COLOR=1, TERM=dumb)
+  --no-input    never ask a question, never open a pager
 
-options:
-  -h, --help            show this help message and exit
-  --version             show program's version number and exit
+EXIT CODES
+  0    every check passed
+  2    a mistake in the command line, or out of time: not finished
+  3    it could not run
+  4    finished, but nobody checked the content of some step
+  5    finished, but some check does not pass
+  130  interrupted; the same command goes on later
+
+MORE
+  https://github.com/KakkoiDev/untildone#readme
+  Questions and mistakes: https://github.com/KakkoiDev/untildone/issues

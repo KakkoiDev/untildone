@@ -33,15 +33,11 @@ func lineUp(a *Args, options []string) int {
 	case "add":
 		return add(line, a)
 	case "remove":
-		if gone, err := line.Remove(a.ID); err != nil {
-			return problem("%s", proc.Error(err))
-		} else if gone == 0 {
-			return 1
-		}
-		return 0
+		return remove(line, a)
 	case "stop":
+		hint("asking the runner to stop ...")
 		if !stopRunner(line, time.Minute) {
-			say("the runner does not stop")
+			tell("the runner does not stop. Try again; its process is in " + task.WithSuffix(line.Path, ".running"))
 			return 1
 		}
 		say("the queue is not running")
@@ -50,16 +46,55 @@ func lineUp(a *Args, options []string) int {
 		proc.StayAwake(runtime.GOOS)
 		return runQueue(line, options, cmp.Or(a.Hours, a.Slice), a.Watch)
 	}
+	if a.JSON {
+		return lineJSON(line)
+	}
 	text, err := line.Show()
 	if err != nil {
 		return problem("%s", proc.Error(err))
 	}
-	say(text)
+	page(a, text)
+	if rows, _ := line.Rows(); len(rows) == 0 {
+		hint("Put a task in line with: untildone queue add TASK.md --dir my-project")
+	}
 	return 0
+}
+
+// remove takes a task out of the line. Its folder stays as it is.
+func remove(line *task.Queue, a *Args) int {
+	rows, err := line.Rows()
+	if err != nil {
+		return problem("%s", proc.Error(err))
+	}
+	for _, row := range rows {
+		if row.ID != a.ID {
+			continue
+		}
+		what := fmt.Sprintf("task %d (%s, in %s)", row.ID, py.Head(oneLine(row.Task), 80), row.Dir)
+		if a.DryRun {
+			say(what + " would be taken out of the line")
+			return 0
+		}
+		if !a.Force && mayAsk(a) && !confirm(a, "Take %s out of the line?", what) {
+			tell("nothing was changed")
+			return 1
+		}
+		if gone, err := line.Remove(a.ID); err != nil {
+			return problem("%s", proc.Error(err))
+		} else if gone > 0 {
+			tell(what + " is out of the line. Its folder is as it was")
+			return 0
+		}
+	}
+	tell(fmt.Sprintf("there is no task %d. The numbers are shown by: untildone queue", a.ID))
+	return 1
 }
 
 func add(line *task.Queue, a *Args) int {
 	isFile, wrong := goalOf(a.Task)
+	if a.Task == "-" && !isFile {
+		wrong = "the queue takes the name of a file or a goal, not stdin"
+	}
 	if wrong != "" {
 		return problem("%s", wrong)
 	}
@@ -81,6 +116,7 @@ func add(line *task.Queue, a *Args) int {
 		return problem("%s", proc.Error(err))
 	}
 	say(fmt.Sprintf("task %d is in line, in %s", number, folder))
+	hint("Work through the line with: untildone queue run")
 	return 0
 }
 
@@ -112,7 +148,7 @@ func stopRunner(line *task.Queue, limit time.Duration) bool {
 func runQueue(line *task.Queue, options []string, hours float64, watch bool) int {
 	lock, err := runnerLock(line)
 	if errors.Is(err, task.ErrLocked) {
-		return problem("this queue is already running")
+		return problem("this queue is already running. See the line with: untildone queue. Stop it with: untildone queue stop")
 	}
 	if err != nil {
 		return problem("%s", proc.Error(err))
@@ -131,7 +167,7 @@ func runQueue(line *task.Queue, options []string, hours float64, watch bool) int
 				}
 			}
 		})
-		say("stopped; `untildone queue run` continues")
+		tell("stopped; `untildone queue run` continues")
 		return 130
 	}
 	if err != nil {
@@ -171,6 +207,7 @@ func (r *runner) sleep(d time.Duration) error {
 }
 
 func (r *runner) work() error {
+	waiting := false
 	for {
 		row, err := r.line.Next()
 		if err != nil {
@@ -180,6 +217,10 @@ func (r *runner) work() error {
 			if !r.watch {
 				return nil
 			}
+			if !waiting {
+				hint("The line is empty. Waiting for new tasks; Ctrl-C stops it.")
+				waiting = true
+			}
 			if err := r.sleep(2 * time.Second); err != nil {
 				return err
 			}
@@ -188,7 +229,8 @@ func (r *runner) work() error {
 		if err := r.line.Update(row.ID, func(row *task.Row) { row.Status = "running" }); err != nil {
 			return err
 		}
-		say(fmt.Sprintf("[%d] %s  in %s", row.ID, py.Head(oneLine(row.Task), 80), row.Dir))
+		waiting = false
+		tell(fmt.Sprintf("[%d] %s  in %s", row.ID, py.Head(oneLine(row.Task), 80), row.Dir))
 		limit := time.Duration(r.hours * float64(time.Hour))
 		wait := limit
 		if wait <= 0 {
@@ -266,7 +308,7 @@ func (r *runner) alone(folder string, limit time.Duration) (bool, error) {
 		}
 		if !told {
 			told = true
-			say(fmt.Sprintf("another run still works in %s: waiting for it", folder))
+			tell(fmt.Sprintf("another run still works in %s: waiting for it", folder))
 		}
 		if err := r.sleep(500 * time.Millisecond); err != nil {
 			return false, err

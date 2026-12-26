@@ -1,7 +1,23 @@
-usage: untildone status [-h] [dir]
+Show how far the task of a folder is.
 
-positional arguments:
-  dir
+EXAMPLES
+  untildone status
+  untildone status my-project
+  untildone status --json | jq -r .status
 
-options:
-  -h, --help  show this help message and exit
+USAGE
+  untildone status [FOLDER] [options]
+
+OPTIONS
+  --dir FOLDER  the same as FOLDER (default: here)
+  --json        for other programs; the fields are described in SPEC.md
+  -h, --help    show this help
+  --no-color    no colours
+  --no-input    never ask a question (status never does)
+
+In front of a step: [x] done, [ ] open, [~] given up, its best version was kept,
+[!] given up, nothing came out.
+Exit codes: 0; 1 nothing has run here.
+
+MORE
+  https://github.com/KakkoiDev/untildone#use

@@ -326,7 +326,7 @@ class Stalls(Case):
         model = BadModel(lambda n, body: ("hang",) if n < 1 else WRITE)
         command = self.command(model)
         code = f"import untildone.cli as c, untildone.supervisor as s; old=s.Supervisor.__init__\ndef new(self,st,cfg,say=print):\n cfg.update(grace=1); old(self,st,cfg,say)\ns.Supervisor.__init__=new; raise SystemExit(c.main({command[3:]!r}))"
-        proc = subprocess.Popen([sys.executable, "-c", code], cwd=HERE.parent, stdout=subprocess.PIPE, text=True)
+        proc = subprocess.Popen([sys.executable, "-c", code], cwd=HERE.parent, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         try:
             for _ in range(100):
                 time.sleep(0.1)

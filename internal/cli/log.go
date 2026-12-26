@@ -10,15 +10,15 @@ import (
 )
 
 // story shows the journal, one line per event, or with full every word of the transcript.
-func story(root string, full bool, last int) int {
+func story(a *Args, root string) int {
+	full, last := a.Full, a.Last
 	name := "journal.jsonl"
 	if full {
 		name = "transcript.jsonl"
 	}
 	data, err := os.ReadFile(filepath.Join(root, ".untildone", name))
 	if err != nil {
-		say("nothing has run here")
-		return 1
+		return nothingHere(root)
 	}
 	var rows []*py.Object
 	for _, line := range strings.Split(py.Decode(data), "\n") {
@@ -33,14 +33,22 @@ func story(root string, full bool, last int) int {
 	case last < 0:
 		rows = rows[min(len(rows), -last):]
 	}
+	var out []string
 	for _, row := range rows {
+		if a.JSON {
+			out = append(out, py.Dumps(row, false))
+			continue
+		}
 		when := clock(number64(row.Get("t")))
 		row.Delete("t")
 		if full {
-			say(words(when, row))
+			out = append(out, words(when, row))
 		} else {
-			say(event(when, row))
+			out = append(out, event(when, row))
 		}
+	}
+	if len(out) > 0 {
+		page(a, strings.Join(out, "\n"))
 	}
 	return 0
 }

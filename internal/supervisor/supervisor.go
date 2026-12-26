@@ -123,6 +123,18 @@ func (s *Supervisor) noRoom(seconds int, err error) {
 	s.expectWorker()
 }
 
+// healthy asks the server, which may take seconds to say nothing. A signal does not wait for that.
+func (s *Supervisor) healthy() bool {
+	answer := make(chan bool, 1)
+	go func() { answer <- s.client.Healthy() }()
+	select {
+	case <-s.stop:
+		panic(interrupted{})
+	case good := <-answer:
+		return good
+	}
+}
+
 // serverUp starts the model server when we own it. Without --server-cmd the worker just waits for it to come back.
 func (s *Supervisor) serverUp(restart bool) error {
 	if s.Config.ServerCmd == "" {
@@ -135,7 +147,7 @@ func (s *Supervisor) serverUp(restart bool) error {
 	if s.server != nil && s.server.running() {
 		return nil
 	}
-	if s.server == nil && !restart && s.client.Healthy() {
+	if s.server == nil && !restart && s.healthy() {
 		return nil // someone else's server is fine
 	}
 	words, err := py.ShlexSplit(s.Config.ServerCmd)
@@ -152,7 +164,7 @@ func (s *Supervisor) serverUp(restart bool) error {
 	pid := s.server.cmd.Process.Pid
 	task.WriteJSON(s.serverPath(), [][]any{{pid, proc.Born(pid)}})
 	until := task.Now() + s.Config.ServerWait
-	for task.Now() < until && s.server.running() && !s.client.Healthy() {
+	for task.Now() < until && s.server.running() && !s.healthy() {
 		s.sleep(0.5, s.server)
 	}
 	return nil

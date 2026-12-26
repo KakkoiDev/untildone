@@ -1,7 +1,23 @@
-usage: untildone queue run [-h] [--slice SLICE] [--watch]
+Work through the line, one task after the other.
 
-options:
-  -h, --help     show this help message and exit
-  --slice SLICE  hours before a task without an answer lets the others go
-                 first (default 1)
-  --watch        when the line is empty, wait for new tasks
+EXAMPLES
+  untildone queue run --model qwen3:1.7b
+  untildone queue run --watch
+  untildone queue run --slice 0.5 --quiet
+
+USAGE
+  untildone queue run [options] [options of `untildone run`]
+
+OPTIONS
+  --slice N   hours before a task without an answer lets the others go first
+              (default 1)
+  --watch     when the line is empty, wait for new tasks
+  -h, --help  show this help
+  --no-color  no colours
+  --no-input  never ask a question (queue run never does)
+
+All other options go to every run: untildone run --help
+Exit codes: 0 all finished; 1 some failed; 3 it runs already; 130 stopped.
+
+MORE
+  https://github.com/KakkoiDev/untildone#many-tasks-one-machine

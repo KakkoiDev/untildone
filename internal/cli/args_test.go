@@ -5,6 +5,8 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -35,7 +37,10 @@ func (a *Args) named() map[string]any {
 		"id": f(a.ID), "full": a.Full, "last": f(a.Last)}
 }
 
-// Every line of testdata/args.json was read by the Python version.
+// Lines that mean something now and were a mistake for Python: help is given behind a mistake, and `status` knows --dir.
+var newer = map[string]bool{"run a --hours x -h": true, "status --dir d": true}
+
+// Every line of testdata/args.json was read by the Python version. The texts of help and mistakes are our own.
 func TestCommandLineIsReadAsPythonDoes(t *testing.T) {
 	t.Setenv("UNTILDONE_URL", "")
 	t.Setenv("UNTILDONE_MODEL", "")
@@ -57,19 +62,16 @@ func TestCommandLineIsReadAsPythonDoes(t *testing.T) {
 	}
 	for _, c := range cases {
 		a, rest, err := parse(c.Line)
-		var wrong *usageError
-		var text shown
-		out, code, failed := "", 0, ""
-		if errors.As(err, &wrong) {
-			code, failed = 2, wrong.Error()
-		} else if errors.As(err, &text) {
-			out = string(text)
-		} else if err != nil {
-			t.Errorf("%q: %v", c.Line, err)
+		if newer[strings.Join(c.Line, " ")] {
+			continue
+		}
+		code := 2
+		if errors.As(err, new(shown)) {
+			code = 0
 		}
 		if c.Code != nil {
-			if err == nil || code != *c.Code || out != c.Out || failed != c.Err {
-				t.Errorf("%q: got %d %q %q\nwant %d %q %q", c.Line, code, out, failed, *c.Code, c.Out, c.Err)
+			if err == nil || code != *c.Code {
+				t.Errorf("%q: got %d %v, want %d", c.Line, code, err, *c.Code)
 			}
 			continue
 		}
@@ -85,6 +87,41 @@ func TestCommandLineIsReadAsPythonDoes(t *testing.T) {
 		}
 		if len(rest)+len(c.Rest) > 0 && !reflect.DeepEqual(rest, c.Rest) {
 			t.Errorf("%q: rest is %q, want %q", c.Line, rest, c.Rest)
+		}
+	}
+}
+
+// Every command has a help that begins with what it is for and an example, fits a narrow terminal and names every option.
+func TestTheHelpNamesEveryOption(t *testing.T) {
+	top := commands(&Args{})
+	all := append([]*command{top}, top.subs...)
+	for _, c := range top.subs {
+		all = append(all, c.subs...)
+	}
+	for _, c := range all {
+		text := helpText(c.file)
+		lines := strings.Split(text, "\n")
+		if c.name != "_work" && !slices.ContainsFunc(lines[:4], func(line string) bool { return line == "EXAMPLES" }) {
+			t.Errorf("%s: no example at the start", c.prog)
+		}
+		for _, line := range lines {
+			if len([]rune(line)) > 80 {
+				t.Errorf("%s: too long: %s", c.prog, line)
+			}
+		}
+		for _, o := range append(c.options, option{name: "--help", also: "-h"}) {
+			line := o.name
+			if o.also != "" {
+				line = o.also + ", " + o.name
+			}
+			if !strings.Contains(text, "\n  "+line) && c.name != "_work" {
+				t.Errorf("%s: %s is not in the help", c.prog, line)
+			}
+		}
+		for _, s := range c.subs {
+			if s.name != "_work" && !strings.Contains(text, "\n  "+s.name+" ") {
+				t.Errorf("%s: %s is not in the help", c.prog, s.name)
+			}
 		}
 	}
 }

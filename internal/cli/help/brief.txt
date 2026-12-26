@@ -1,0 +1,12 @@
+untildone keeps a small local model working on a task until it is finished.
+
+Start in an empty folder:
+
+  untildone draft                             a sample TASK.md: steps and checks
+  untildone run TASK.md --model qwen3:1.7b    work on it until the checks pass
+
+Or say what you want in one sentence:
+
+  untildone run "make hello.txt" --check "grep -q hello hello.txt"
+
+All commands: untildone --help

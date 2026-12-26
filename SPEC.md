@@ -74,6 +74,27 @@ command line, but what was given up stays given up.
 ` (the model wrote this check)`, ` (checked only that the file or folder is there, or gone)` or ` (no check: only the model's word)`.
 Then the names of the user's files that changed, and what the harness had to do.
 
+### For people and for other programs
+
+Only the version in Go does what this part and the promises P80 to P89 say; `docs/CLIG.md` has the reasons. A program SHOULD read `--json` or the
+files of sections 4 and 5; the texts for people may change.
+
+- **stdout** has the result: the report, the log, the line, the findings of `check`, help that was asked for. Everything else is on **stderr**.
+- `status --json`: an object with `status` `goal` `model` `turns` `created` `ended` `why` as in `state.json` (`""` or 0 when not there), `active` (true: a run works
+  here now), `folder` (full path), `changed` (names of the user's files that changed), and `steps`, each with `id` `text` `check` `check_from` `status` `empty`
+  `attempts` `turns` `last_check`.
+- `log --json`: the lines of `journal.jsonl` (section 6), one object per line; with `--full` those of `transcript.jsonl` (section 5). `--last` counts as always.
+- `queue --json`: the list of section 4, `[]` when it is empty.
+- When there is nothing to show, stdout is empty and the exit code says why. New fields may be added; none is renamed or taken away.
+- `--no-color` and `--no-input` go with every command. `-f` is `--force`, `-n` `--dry-run`, `-q` `--quiet`. The options named in this part are not found by
+  their beginning, so that the beginnings of the older ones keep their meaning.
+- `run -` and `check -` read the task from stdin, `draft --out -` writes to stdout.
+- `--api-key-file FILE` (`run`, `draft`): the key is the content of the file, `-` is stdin. It comes before `UNTILDONE_API_KEY`.
+- **Settings.** `$XDG_CONFIG_HOME/untildone/config` (else `~/.config/untildone/config`) is for the user, `untildone.conf` in the project folder for the project. One
+  `name = value` per line, `#` begins a comment line; the names are the long options of `run` without `--`; an option without a value is `yes` or `no`. `draft` takes from them what
+  it knows. The option comes first, then the environment, the project, the user; `protect` adds up. The project file cannot set `url`, `api-key-file`,
+  `server-cmd` or `shell-prefix`, neither file `check` or `dir`. A mistake in a file exits with 2. `untildone.conf` is protected like TASK.md (8.5).
+
 ## 3. TASK.md
 
 - A line that begins with `#`s and a space is a heading. `Steps` (any case, any level, more words may follow) begins the steps; any other heading ends
@@ -470,6 +491,26 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P74** If no worker can start (9 crashes), or 17 crashes in a row bring no progress, the run ends with 3 instead of trying for ever.
 
 **P75** An error inside the harness costs one attempt, not the run.
+
+**P80** `--help` and `-h` behind any command, whatever else is on the line, and `help COMMAND`, print its help on stdout, with an example first, and exit with 0. `untildone` alone says briefly on stderr how to begin (2).
+
+**P81** A mistake on the command line is explained on stderr, with what was probably meant. It is never done instead. Options may stand before the command.
+
+**P82** stdout has only the result; what goes on, why it could not run and what to do next is on stderr.
+
+**P83** `--json` of `status`, `log` and `queue` has the form of section 2.
+
+**P84** Colours, a moving line, hints, questions and a pager appear only at a terminal; colours not with `NO_COLOR`, `TERM=dumb` or `--no-color`. Control characters in a text are not sent to a terminal.
+
+**P85** At a terminal `run` and `draft` show at once that they work. Ctrl-C ends every command at once, also while a server does not answer, together with what it started.
+
+**P86** At a terminal, without `--force` or `--no-input`, `draft` asks before it replaces a file and `queue remove` before it takes a task out. Elsewhere nobody is asked: `draft` refuses (3), `queue remove` does it.
+
+**P87** `run --dry-run` and `queue remove --dry-run` say what would be done, and write nothing and ask no server. `queue run` refuses it (2).
+
+**P88** Settings are taken from the option, else the environment, else the file of the project, else the file of the user. The file of a project cannot choose the server, the key or a program to start, and the model cannot change it.
+
+**P89** The key can come from a file or stdin, the task from stdin, and a draft can go to stdout.
 
 ## Appendix: the texts of the prompts
 

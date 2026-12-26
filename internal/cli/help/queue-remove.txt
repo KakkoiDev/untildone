@@ -1,7 +1,21 @@
-usage: untildone queue remove [-h] id
+Take a task out of the line. Its folder, with all that was done, stays as it is.
 
-positional arguments:
-  id
+EXAMPLES
+  untildone queue remove 3
 
-options:
-  -h, --help  show this help message and exit
+USAGE
+  untildone queue remove ID [options]
+
+  The numbers are shown by: untildone queue
+
+OPTIONS
+  -f, --force    do not ask at a terminal
+  -n, --dry-run  only show what would be removed
+  -h, --help     show this help
+  --no-color     no colours
+  --no-input     do not ask, which means: remove it
+
+Exit codes: 0; 1 there is no such task.
+
+MORE
+  https://github.com/KakkoiDev/untildone#many-tasks-one-machine

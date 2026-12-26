@@ -1,14 +1,24 @@
-usage: untildone draft [-h] [--out OUT] [--force] [--dir DIR] [--url URL]
-                       [--model MODEL]
-                       [goal]
+Write a TASK.md with steps and checks, for you to edit before the run.
 
-positional arguments:
-  goal           what you want; without it you get a template to fill in
+EXAMPLES
+  untildone draft                 a template to fill in; needs no model
+  untildone draft "a script that sums sales.csv, and a README"
+  untildone draft "a haiku in haiku.md" --out haiku-task.md
 
-options:
-  -h, --help     show this help message and exit
-  --out OUT
-  --force        replace the file if it exists
-  --dir DIR      the project folder
-  --url URL      OpenAI-compatible endpoint
-  --model MODEL  default: the server's first model
+USAGE
+  untildone draft [GOAL] [options]
+
+OPTIONS
+  --model MODEL        default: UNTILDONE_MODEL, else the first of the server
+  --url URL            the model server (default: UNTILDONE_URL, else the one of
+                       Ollama)
+  --api-key-file FILE  the key is in this file; - reads it from stdin
+  --out FILE           another name than TASK.md; - prints it
+  --dir FOLDER         the project folder (default: here)
+  -f, --force          replace the file if it is there already
+  -h, --help           show this help
+  --no-color           no colours
+  --no-input           never ask a question
+
+MORE
+  https://github.com/KakkoiDev/untildone#help-with-taskmd

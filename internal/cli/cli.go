@@ -3,10 +3,13 @@ package cli
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 
@@ -22,22 +25,60 @@ func Main(argv []string) int {
 		supervisor, _ := strconv.Atoi(argv[2])
 		return work(argv[1], supervisor)
 	}
-	a, rest, err := parse(argv)
-	if err == nil && len(rest) > 0 {
-		if a.Cmd == "queue" && a.Action == "run" {
-			a.Hours, err = checkRunOptions(rest)
-		} else {
-			err = &usageError{"top", "untildone", "unknown: " + strings.Join(rest, " ")}
+	return withoutTrace(func() int { return dispatch(argv) })
+}
+
+// withoutTrace tells a person what to do about a mistake in the program itself.
+func withoutTrace(work func() int) (code int) {
+	defer func() {
+		if wrong := recover(); wrong != nil {
+			tell(fmt.Sprintf("%s\nThis is a mistake in untildone %s (%s), not in what you did. Nothing that was finished is lost: the same command goes on.\n"+
+				"Please report it, with the lines above: https://github.com/KakkoiDev/untildone/issues", debug.Stack(), Version, runtime.GOOS))
+			tell(fmt.Sprintf("What went wrong: %v", wrong))
+			code = 3
 		}
+	}()
+	return work()
+}
+
+func dispatch(argv []string) int {
+	a, rest, err := parse(argv)
+	if a.NoColor {
+		os.Setenv("NO_COLOR", "1") // also for the runs of the queue
+	}
+	switch {
+	case err != nil:
+	case a.Cmd == "queue" && a.Action == "run":
+		a.Hours, err = checkRunOptions(a, rest)
+	case len(rest) > 0:
+		err = a.at.unknown(rest, nil)
+	case a.JSON && a.Action != "":
+		err = a.at.fail("--json shows the line, so it goes with: untildone queue --json")
+	case a.Cmd == "run" || a.Cmd == "draft":
+		a, err = withSettings(argv, a)
 	}
 	var text shown
 	if errors.As(err, &text) {
-		os.Stdout.WriteString(string(text))
+		page(a, strings.TrimRight(string(text), "\n"))
 		return 0
 	}
-	if err != nil {
-		os.Stderr.WriteString(err.Error())
+	if err == errNothing {
+		tell(strings.TrimRight(helpText("brief"), "\n"))
 		return 2
+	}
+	if err != nil {
+		tell(strings.TrimRight(err.Error(), "\n"))
+		return 2
+	}
+	if a.Cmd == "run" || a.Cmd == "draft" {
+		if a.APIKey, err = key(a); err != nil {
+			return problem("%s", err)
+		}
+	}
+	if (a.Cmd == "run" || a.Cmd == "check") && a.Task == "-" {
+		if a.Text, err = stdin("the task", "untildone "+a.Cmd+" - < TASK.md"); err != nil {
+			return problem("%s", err)
+		}
 	}
 	switch a.Cmd {
 	case "queue":
@@ -50,14 +91,18 @@ func Main(argv []string) int {
 	case "status":
 		if exists(filepath.Join(root, ".untildone", "state.json")) {
 			if store, err := task.Open(root); err == nil && store.State != nil {
-				say(report(store))
+				if a.JSON {
+					sayJSON(statusOf(store))
+				} else {
+					say(report(store))
+					next(store.State, root, !free(root))
+				}
 				return 0
 			}
 		}
-		say("nothing has run here")
-		return 1
+		return nothingHere(root)
 	case "log":
-		return story(root, a.Full, a.Last)
+		return story(a, root)
 	case "draft", "check":
 		return prepare(a, root)
 	}
@@ -65,15 +110,20 @@ func Main(argv []string) int {
 }
 
 // checkRunOptions reads what `queue run` hands to every run: a typing mistake shows now, not in the night. Returns its --hours.
-func checkRunOptions(options []string) (float64, error) {
+func checkRunOptions(a *Args, options []string) (float64, error) {
+	usageOf := func(text string) error { return a.at.fail("%s", text) }
 	given, unknown, err := parse(append([]string{"run"}, options...))
 	switch {
 	case err != nil:
 		return 0, err
 	case len(unknown) > 0:
-		return 0, &usageError{"top", "untildone", "unrecognized arguments: " + strings.Join(unknown, " ")}
+		return 0, a.at.unknown(unknown, given.at.options)
 	case given.HasTask || given.Check != "" || given.Dir != ".":
-		return 0, &usageError{"top", "untildone", "`queue run` takes no task, --check or --dir; put a task in line with: untildone queue add"}
+		return 0, usageOf("it takes no task, --check or --dir. Put a task in line with: untildone queue add")
+	case given.DryRun:
+		return 0, usageOf("it has no --dry-run. The line is shown by: untildone queue")
+	case given.KeyFile == "-":
+		return 0, usageOf("it starts many runs, and a key from stdin can be read only once: give a file to --api-key-file")
 	}
 	return given.Hours, nil
 }

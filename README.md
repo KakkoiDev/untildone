@@ -83,7 +83,19 @@ untildone run TASK.md --model qwen3:1.7b
 ```
 
 The address is Ollama's unless you give `--url` (llama-server: `http://127.0.0.1:8080/v1`). `UNTILDONE_URL` and
-`UNTILDONE_MODEL` set both for good.
+`UNTILDONE_MODEL` set both for good. So does a file `~/.config/untildone/config`, for every option of `run`:
+
+```
+model = qwen3:1.7b
+hours = 8
+```
+
+`untildone.conf` in a project folder does the same for that project, except for the address, the key and programs to start: a
+project may come from somebody else. An option on the command line comes before the environment, that before both files.
+
+A server that wants a key: `--api-key-file key.txt` (or `-` for stdin). `UNTILDONE_API_KEY` works too, but every program you start can read it.
+
+`untildone run TASK.md --dry-run` shows what would be done. `status`, `log` and `queue` have `--json` for scripts; the form is in [SPEC.md](SPEC.md).
 
 `TASK.md` holds the goal, and steps with a check each:
 
