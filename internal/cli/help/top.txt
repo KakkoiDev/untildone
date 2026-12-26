@@ -1,4 +1,5 @@
 untildone keeps a small local model working on a task until it is finished.
+It needs a model server, such as Ollama with a model: ollama pull qwen3:1.7b
 
 EXAMPLES
   untildone draft "a script that sums sales.csv"      write TASK.md, to edit

@@ -56,10 +56,21 @@ func lineUp(a *Args, options []string) int {
 		return problem("%s", proc.Error(err))
 	}
 	page(a, text)
-	if rows, _ := line.Rows(); len(rows) == 0 {
+	rows, _ := line.Rows()
+	if len(rows) == 0 {
 		hint("Put a task in line with: untildone queue add TASK.md --dir my-project")
 	}
+	afterFailure(rows)
 	return 0
+}
+
+func afterFailure(rows []*task.Row) {
+	for _, row := range rows {
+		if row.Status == "failed" {
+			hint("A task with [!] is not tried again. When its reason is repaired, put it in line again: untildone queue add")
+			return
+		}
+	}
 }
 
 // remove takes a task out of the line. Its folder stays as it is.
@@ -112,6 +123,16 @@ func add(line *task.Queue, a *Args) int {
 	}
 	if folder = resolve(folder); tooMuch(folder) {
 		return problem("refusing to work in your home folder or /: use --dir with a project folder")
+	}
+	if wrong := unfit(folder); wrong != "" {
+		return problem("%s", wrong)
+	}
+	rows, _ := line.Rows()
+	for _, row := range rows {
+		if row.Task == source && row.Dir == folder && row.Check == a.Check && (row.Status == "waiting" || row.Status == "running") {
+			tell(fmt.Sprintf("note: this task is in line already, as task %d. To take one out: untildone queue remove %d", row.ID, row.ID))
+			break
+		}
 	}
 	number, err := line.Add(source, folder, a.Check, a.First)
 	if err != nil {
@@ -181,6 +202,7 @@ func runQueue(line *task.Queue, options []string, hours float64, watch bool) int
 	}
 	say(text)
 	rows, err := line.Rows()
+	afterFailure(rows)
 	for _, row := range rows {
 		if row.Status != "finished" {
 			return 1
@@ -188,6 +210,9 @@ func runQueue(line *task.Queue, options []string, hours float64, watch bool) int
 	}
 	return 0
 }
+
+// inLine tells a run that the queue started it: what a person can do next is said by the queue.
+const inLine = "UNTILDONE_IN_LINE"
 
 type runner struct {
 	line    *task.Queue
@@ -273,6 +298,9 @@ func (r *runner) work() error {
 				if code == 2 { // --attempts, for example: it would go round for ever
 					row.Result = "not finished: it stopped before its time (exit 2)"
 				}
+				if why := whyNot(row.Dir, code); why != "" {
+					row.Result = fmt.Sprintf("could not run (exit %d): %s", code, why)
+				}
 			}
 			if pause = 3 * time.Second; took > 30*time.Second {
 				pause = time.Second
@@ -287,6 +315,21 @@ func (r *runner) work() error {
 			}
 		}
 	}
+}
+
+// whyNot is what kept a task from running, as far as its folder tells: a mistake in its settings, or what the run found out at the server.
+func whyNot(folder string, code int) string {
+	if code == 2 {
+		known := runOptions()
+		_, err := settings(filepath.Join(folder, projectFile), known, known)
+		var wrong *usageError
+		if errors.As(err, &wrong) {
+			return wrong.text
+		}
+	} else if state := task.ReadState(filepath.Join(folder, ".untildone", "state.json")); code == 3 && state != nil && state.Status == "not started" {
+		return py.Head(state.Why, 300)
+	}
+	return ""
 }
 
 // free says whether no `untildone run` works in this folder.
@@ -334,6 +377,7 @@ func (r *runner) one(row *task.Row) (int, error) {
 	cmd, err := proc.Start(func() *exec.Cmd {
 		cmd := exec.Command(program, append(words, "--", row.Task)...)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		cmd.Env = append(os.Environ(), inLine+"=yes")
 		return cmd
 	}, 0, nil)
 	if err != nil {

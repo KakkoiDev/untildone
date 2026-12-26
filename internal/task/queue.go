@@ -311,6 +311,9 @@ func (q *Queue) Show() (string, error) {
 		case "finished":
 			mark = "x"
 			finished++
+			if strings.Contains(r.Result, "do not pass") { // as in the report of a run
+				mark = "~"
+			}
 		case "failed":
 			mark = "!"
 		case "running":

@@ -23,6 +23,8 @@ OPTIONS
   --dir FOLDER          where the work happens (default: here, also when TASK
                         is a file in another folder)
   --hours N             time limit (default: none, it works until it is done)
+  --fresh               begin the same task anew instead of going on with it.
+                        The files stay as they are, the old records are kept
   -n, --dry-run         show the steps and settings; do and write nothing
   -q, --quiet           print nothing, except why it could not run
 

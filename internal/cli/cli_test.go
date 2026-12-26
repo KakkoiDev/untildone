@@ -177,7 +177,7 @@ func TestRunToTheEndAndTheRecords(t *testing.T) {
 	p := newProject(t)
 	url, count := model(t, always(write))
 	out := p.says(0, "run", "make out.txt", "--check", "grep -q ok out.txt", "--url", url)
-	if out != "done: 1/1 steps, 1 turns, model tiny\n  [x] 1. make out.txt  attempts 1, turns 1\n" || p.text(".untildone/report.txt") != out || count() != 1 {
+	if out != "done: 1/1 steps, 1 turns, model tiny\n  [x] 1. make out.txt  attempts 1, turns 1\n  new files: out.txt\n" || p.text(".untildone/report.txt") != out || count() != 1 {
 		t.Errorf("%q, %d requests", out, count())
 	}
 	if out := p.says(0, "run", "--quiet", "--url", url); out != "" { // nothing left to do
@@ -202,6 +202,7 @@ func TestWhatCannotRunIsSaidAtOnce(t *testing.T) {
 		"no model server at http://127.0.0.1:9/v1":       {"draft", "x"},
 		"nothere.md does not exist":                      {"queue", "add", "nothere.md"},
 		"refusing to work in your home folder or /: use": {"queue", "add", "x", "--dir", "/"},
+		"a.txt is a file. --dir takes":                   {"queue", "add", "x", "--dir", "a.txt"},
 	} {
 		if args[0] == "run" && len(args) == 1 {
 			os.RemoveAll(filepath.Join(p.root, ".untildone"))

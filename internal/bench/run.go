@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/KakkoiDev/untildone/internal/llm"
 )
 
 var errStopped = errors.New("stopped")
@@ -105,10 +107,10 @@ func (b *bench) run() (code int, err error) {
 			return b.ends(err)
 		}
 		if len(has) == 0 {
-			return 3, fmt.Errorf("the server at %s names no model; give one with --model", b.setup.URL)
+			return 3, fmt.Errorf("the server at %s names no model; give one with --model. A new Ollama has none yet: ollama pull qwen3:1.7b", b.setup.URL)
 		}
-		b.models = has[:1]
-		b.say("No --model given: taking %s, the first of the server.", has[0])
+		b.models = []string{llm.FirstOf(has)}
+		b.say("No --model given: taking %s, the first of the server.", b.models[0])
 	}
 	for c, why := range broken {
 		if err := b.breaks(c, why, ""); err != nil {
@@ -534,6 +536,13 @@ func (b *bench) finish() (int, error) {
 
 // ready waits for the model server, so that its absence is not counted as time of a model. It returns the names of its models.
 func (b *bench) ready() ([]string, error) {
+	if wrong := llm.BadAddress(b.url); wrong != "" {
+		return nil, errors.New(wrong)
+	}
+	address := strings.TrimRight(b.url, "/")
+	if !strings.Contains(address, "://") {
+		address = "http://" + address
+	}
 	client := http.Client{Timeout: 10 * time.Second}
 	asking, end := context.WithCancel(context.Background()) // a server that says nothing does not hold up Ctrl-C
 	defer end()
@@ -546,7 +555,7 @@ func (b *bench) ready() ([]string, error) {
 	}()
 	b.progress("asking the model server at " + b.setup.URL)
 	for wait, said := time.Second, false; ; wait = min(2*wait, 10*time.Second) {
-		request, err := http.NewRequestWithContext(asking, "GET", strings.TrimRight(b.url, "/")+"/models", nil)
+		request, err := http.NewRequestWithContext(asking, "GET", address+"/models", nil)
 		if err != nil {
 			return nil, fmt.Errorf("--url: %s is no address", b.setup.URL)
 		}
@@ -570,6 +579,11 @@ func (b *bench) ready() ([]string, error) {
 			}
 			if answer.StatusCode == 401 || answer.StatusCode == 403 {
 				return nil, fmt.Errorf("the server at %s wants a key: give a file that holds it with --api-key-file, or set UNTILDONE_API_KEY", b.setup.URL)
+			}
+		}
+		if err == nil && !said {
+			if near := llm.New(b.url, "", "", 0).Meant(); near != "" {
+				return nil, fmt.Errorf("%s does not work as a model server, but %s does. Give it with --url, or set UNTILDONE_URL", b.setup.URL, near)
 			}
 		}
 		if !said {
