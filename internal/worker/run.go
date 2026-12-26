@@ -218,6 +218,7 @@ func (w *Worker) workOn(step *task.Step) {
 
 // prepare puts down what the attempt starts from.
 func (w *Worker) prepare(step *task.Step) {
+	task.ClearWay(w.store.Dir)
 	if step.Status == "active" && step.Turns > step.Since {
 		// The last attempt was cut off after it had done something, which was not enough: go another way, or the same thing happens again.
 		step.Fails++
@@ -281,6 +282,7 @@ func (w *Worker) learnFrom(step *task.Step, outcome string) {
 
 // repair brings back finished work that the attempt broke, and the best version of this step.
 func (w *Worker) repair(step *task.Step) {
+	task.ClearWay(w.store.Dir)
 	if len(w.brokenBy(step)) > 0 { // what was finished comes back; new files of this step stay
 		files := w.backTo(w.snapshot(step, ""), w.setAside(step, "-broke"), false)
 		w.log("finished_work_restored", "step", step.ID, "files", firstOf(files, 20))

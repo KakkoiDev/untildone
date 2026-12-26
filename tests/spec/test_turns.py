@@ -142,6 +142,25 @@ class Tools(Case):
         self.assertNotIn("read_file", offered(self.requests[2]))
         self.assertIn("write_file", offered(self.requests[2]))
 
+    @proves("P29")
+    def test_run_is_taken_away_at_the_second_refusal(self):
+        self.run_task(lambda n, body: shell("true") if n < 3 else WRITE)
+        self.assertEqual([r["strikes"] for r in self.journal("repeat_refused")], [1, 2])
+        self.assertEqual(["run" in offered(r) for r in self.requests], [True, True, True, False])
+
+    @proves("P28")
+    def test_looking_around_comes_to_an_end(self):
+        for name_ in "bcd":
+            self.put(f"{name_}.txt", f"{name_}\n")
+        self.run_task(lambda n, body: name("abcd"[n] + ".txt", "read_file") if n < 3 else WRITE)
+        self.assertEqual([set(offered(r)) for r in self.requests[2:4]], [{"run", "read_file", "write_file", "append_file"}, {"run", "write_file", "append_file"}])       # 3 idle turns
+        self.again()
+        # the check says something new each time, so no turn is idle; but nothing was changed
+        check = f"echo x >> {self.base}/log; sed s/x/xx/ {self.base}/log; grep -q ok out.txt"
+        self.assertEqual(self.run_task(lambda n, body: shell(f"echo {n}") if n < 4 else WRITE, check=check), 0, self.out)
+        self.assertEqual(["read_file" in offered(r) for r in self.requests], [True] * 4 + [False])
+        self.assertIn("You have looked enough", self.requests[4]["messages"][-1]["content"])
+
     @proves("P32")
     def test_file_content_is_asked_for_as_plain_text(self):
         code = 'def f():\n    return "a" + \'b\' + "\\n"\n'

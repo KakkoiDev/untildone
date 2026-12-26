@@ -44,6 +44,7 @@ func inTheWay() string { return fmt.Sprintf("in-the-way-%d", time.Now().UnixNano
 // OpenAll gives the owner back the rights in .untildone that `chmod -R a-w .` took: all rights on its folders, or `rm -r .untildone` would
 // fail, and writing on our own files, which are directly in it. Deeper files are copies, and keep the rights of the user's file.
 func OpenAll(dir string) {
+	ClearWay(dir)
 	filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
 		if e == nil {
 			return nil
@@ -60,6 +61,16 @@ func OpenAll(dir string) {
 		}
 		return nil
 	})
+}
+
+// ClearWay gives another name to a file that a command put in the place of a folder of the worker: every copy failed, and the worker crashed
+// at every step until the run was given up.
+func ClearWay(dir string) {
+	for _, name := range []string{"snapshot", "set-aside"} {
+		if info, err := os.Lstat(filepath.Join(dir, name)); err == nil && !info.IsDir() {
+			OpenFolder(filepath.Join(dir, name))
+		}
+	}
 }
 
 // OpenFolder makes the folder when it is not there, and gives its owner all rights. A file in its place gets another name.

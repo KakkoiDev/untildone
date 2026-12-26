@@ -27,8 +27,9 @@ class Quick(ThreadingHTTPServer):
 
 
 class FakeModel:
-    def __init__(self, script, n_ctx=8192, port=0, models=("bad",), unknown=(), props=True, loaded=None):
-        """`unknown`: models it answers 404 for. `props`: like llama-server; without it `loaded` is what Ollama says in /api/ps."""
+    def __init__(self, script, n_ctx=8192, port=0, models=("bad",), unknown=(), props=True, loaded=None, key=""):
+        """`unknown`: models it answers 404 for. `props`: like llama-server; without it `loaded` is what Ollama says in /api/ps.
+        `key`: without it every answer is 401."""
         self.script, self.requests, self.headers, self.paths, self.lock, outer = script, [], [], [], threading.Lock(), self
         self.sick = False                                        # True: every request is an error, /models too
         self.failing = False                                     # True: the smallest request is an error
@@ -44,8 +45,15 @@ class FakeModel:
                 self.end_headers()
                 self.wfile.write(body)
 
+            def locked(self):
+                if wrong := key and self.headers.get("Authorization") != "Bearer " + key:
+                    self.json({"error": "no key"}, 401)
+                return wrong
+
             def do_GET(self):
                 outer.paths.append(self.path)
+                if self.locked():
+                    return None
                 if outer.sick:
                     return self.json({"error": "sick"}, 503)
                 if self.path == "/props" and props:
@@ -63,6 +71,8 @@ class FakeModel:
             def do_POST(self):
                 outer.paths.append(self.path)
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if self.locked():
+                    return None
                 if self.path != "/v1/chat/completions":
                     return self.json({}, 200 if loaded else 404)
                 if outer.failing and self.path == "/v1/chat/completions" and body.get("max_tokens") == 1:
@@ -145,7 +155,7 @@ class FakeModel:
 
 def main(port, starts, wrong, text):
     """As a program, for --server-cmd. The first time it is started it goes wrong: "dies" at a request, or "fails" every one. After that it
-    answers with `text`. `starts` is a file with a line for each start."""
+    answers with `text`. With "always" it fails every one each time. `starts` is a file with a line for each start."""
     with open(starts, "a") as out:
         out.write("started\n")
     first = len(open(starts).readlines()) == 1
@@ -153,7 +163,7 @@ def main(port, starts, wrong, text):
     def script(n, body):
         if first and wrong == "dies":
             os._exit(1)
-        return ("http", 500) if first else text
+        return ("http", 500) if first or wrong == "always" else text
     FakeModel(script, port=int(port))
     time.sleep(600)
 

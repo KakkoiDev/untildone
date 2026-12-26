@@ -5,7 +5,7 @@ import threading
 import time
 import unittest
 
-from harness import LOOK, WRITE, Case, alive, kind, proves, shell, slow, step_of
+from harness import LOOK, WRITE, Case, alive, kind, proves, shell, step_of
 
 
 class Ends(Case):
@@ -27,6 +27,7 @@ class Ends(Case):
     def test_claiming_done_does_not_finish(self):
         self.assertEqual(self.run_task(lambda n, body: {"thought": "all complete", "tool": "done"} if n < 3 else WRITE), 0, self.out)
         self.assertEqual(self.text("out.txt"), "ok\n")
+        self.assertEqual((len(self.journal("step_done")), self.journal("regressed")), (1, []))         # not even for a moment
 
     @proves("P2")
     def test_saying_it_in_prose_does_not_finish(self):
@@ -49,6 +50,14 @@ class Ends(Case):
         self.assertEqual(self.run_task(lambda n, body: {**WRITE, "path": "a.txt", "content": ("one" if step_of(body) == 1 else "two") + "\n"}, "--hours", "0.1", task="TASK.md", limit=300), 5, self.out)
         self.assertIn("the check does not pass", self.out)
         self.assertLessEqual(max([r["step"] for r in self.journal("regressed")].count(k) for k in (1, 2)), 3)
+
+    @proves("P3")
+    def test_a_step_is_opened_again_three_times_and_not_for_ever(self):
+        """Its check passes every second time it is asked: when the step is done, but never in the last round."""
+        log = self.base / "asked"
+        check = f"echo x >> {log}; echo run $(wc -l < {log}); test $(( $(wc -l < {log}) % 2 )) = 1"
+        self.assertEqual(self.run_task(lambda n, body: WRITE, task="x", check=check), 5, self.out)
+        self.assertEqual((len(self.journal("regressed")), [r["why"] for r in self.journal("settled")]), (3, ["other steps keep breaking it"]))
 
     @proves("P4")
     def test_the_limit_of_attempts(self):
@@ -98,6 +107,9 @@ class Ends(Case):
     def test_thirty_tries_unless_told_otherwise(self):
         self.assertEqual(self.run_task(lambda n, body: shell(f"echo {n} > out.txt"), "--hours", "0.1", limit=300), 5, self.out)
         self.assertEqual(self.state()["steps"][0]["turns"], 30 + -30 % 8)       # looked at when an attempt (8 turns) is over
+        self.again()
+        self.assertEqual(self.run_task(lambda n, body: shell(f"echo {n} > out.txt"), "--effort", "8"), 5, self.out)
+        self.assertEqual(self.state()["steps"][0]["turns"], 8)                  # and not one attempt more
 
     @proves("P6")
     def test_strict_never_settles_but_lets_the_others_have_their_turn(self):
@@ -126,6 +138,14 @@ class Ends(Case):
         self.assertIn(self.state()["steps"][0]["turns"], range(12, 16))
         self.assertIn("  [!] 1. write c.txt", self.out)
         self.assertIn("  [x] 2. write b.txt", self.out)
+
+    @proves("P7")
+    def test_one_file_of_two_is_not_an_answer_yet(self):
+        """It gets as many tries as a step without any answer, and is then reported as [~]: there is something to look at."""
+        self.steps("Write c.txt and d.txt | test -s c.txt && test -s d.txt")
+        self.assertEqual(self.run_task(lambda n, body: shell(f"echo {n} > c.txt"), "--effort", "4", "--turns", "4", task="TASK.md"), 5, self.out)
+        self.assertEqual(self.state()["steps"][0]["turns"], 12)
+        self.assertIn("  [~] 1. Write c.txt and d.txt", self.out)
 
     @proves("P7")
     def test_endless_hesitation_ends(self):
@@ -177,6 +197,14 @@ class CannotRun(Case):
         code, out = self.cli("run", "x", *self.options("--model", "nope"))
         self.assertEqual((code, "model 'nope' is not on this server. It has: tiny, small:latest" in out), (3, True), out)
         self.assertEqual((self.state()["status"], len(self.requests)), ("not started", 0))
+
+    @proves("P9")
+    def test_a_server_that_wants_a_key(self):
+        self.model(lambda n, body: WRITE, key="secret")
+        code, out = self.cli("run", "x", *self.options())
+        self.assertEqual((code, "wants a key" in out, len(self.requests), self.state()["status"]), (3, True, 0, "not started"), out)
+        self.env["UNTILDONE_API_KEY"] = "secret"
+        self.assertEqual(self.cli("run", "make out.txt", "--check", "grep -q ok out.txt", *self.options())[0], 0, self.out)
 
     @proves("P9")
     def test_a_name_that_is_not_listed_but_works(self):
@@ -274,10 +302,10 @@ class Stopped(Case):
         self.assertEqual(self.state()["goal"], "make out.txt say two")
 
 
-class SlowEnds(Case):
-    @slow
+class LongWaits(Case):
     @proves("P15")
     def test_a_step_on_which_the_worker_dies_eight_times_is_given_up(self):
+        self.in_minutes_or_with(max_wait=0.1, poll=0.1)
         self.steps("write c.txt | test -s c.txt\nwrite b.txt | test -s b.txt")
 
         def script(n, body):
@@ -289,9 +317,9 @@ class SlowEnds(Case):
         self.assertEqual(self.run_task(script, "--hours", "0.3", task="TASK.md", limit=600), 5, self.out)
         self.assertEqual((len(self.journal("worker_restart")), self.journal("settled")[0]["step"], self.there("b.txt")), (8, 1, [True]))
 
-    @slow
     @proves("P19")
     def test_a_request_that_always_breaks_the_server_is_not_sent_for_ever(self):
+        self.in_minutes_or_with(second=0.05)
         self.assertEqual(self.run_task(lambda n, body: ("http", 500) if n < 8 else WRITE, "--hours", "0.2", limit=500), 0, self.out)
         self.assertEqual((len(self.journal("server_error")), len(self.journal("request_given_up"))), (8, 1))
         self.assertEqual(self.journal("no_action")[0]["cut"], "server")

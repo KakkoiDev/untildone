@@ -48,20 +48,28 @@ func Start(make func() *exec.Cmd, tries int, waiting func(seconds int, err error
 	return start(make, tries, waiting, (*exec.Cmd).Start)
 }
 
-func start(make func() *exec.Cmd, tries int, waiting func(int, error), begin func(*exec.Cmd) error) (*exec.Cmd, error) {
+func start(make func() *exec.Cmd, tries int, waiting func(int, error), begin func(*exec.Cmd) error) (cmd *exec.Cmd, err error) {
+	err = WithRoom(tries, waiting, func() error {
+		cmd = make()
+		return begin(cmd)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return cmd, nil
+}
+
+// WithRoom does what a program needs before it can start, and waits like Start while there is no room for it.
+func WithRoom(tries int, waiting func(seconds int, err error), do func() error) error {
 	if waiting == nil {
 		waiting = func(seconds int, _ error) { time.Sleep(time.Duration(seconds) * time.Second) }
 	}
 	for n := 1; ; n++ {
-		cmd := make()
-		err := begin(cmd)
-		if err == nil {
-			return cmd, nil
+		if err := do(); err == nil || !full(err) || n == tries {
+			return err
+		} else {
+			waiting(min(30, 1<<min(n-1, 5)), err)
 		}
-		if !full(err) || n == tries {
-			return nil, err
-		}
-		waiting(min(30, 1<<min(n-1, 5)), err)
 	}
 }
 
@@ -178,8 +186,11 @@ func Born(pid int) string {
 // left: what is counted although it is in another group; nil: nothing.
 func Runaway(group int, left *Marked) string {
 	count, used := size(group, left)
-	return judge(count, used, memory())
+	return judge(count, used, Memory())
 }
+
+// Memory is all there is in this machine, in bytes; 0 when nobody knows. Less in tests.
+var Memory = memory
 
 func judge(count int, used, all uint64) string {
 	if count > Most {

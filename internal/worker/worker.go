@@ -13,6 +13,9 @@ import (
 	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
+// Second is what the waits for the server are counted in. Shorter in tests.
+var Second = time.Second
+
 // Worker works on the task in a store until it is finished.
 type Worker struct {
 	Doubt bool // look for weak checks at the end
@@ -41,7 +44,7 @@ type Worker struct {
 func New(store *task.Store, space *workspace.Space, client *llm.Client, cfg *task.Config) *Worker {
 	client.Left = cfg.Left
 	return &Worker{store: store, space: space, client: client, cfg: cfg, state: store.State,
-		kept: llm.NewKept(filepath.Join(store.Dir, "replies.json")), second: time.Second}
+		kept: llm.NewKept(filepath.Join(store.Dir, "replies.json")), second: Second}
 }
 
 // save panics when the disk does not take it: in an attempt that costs the attempt, elsewhere the worker ends and the supervisor

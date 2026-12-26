@@ -217,6 +217,8 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `no_action` | `step` `attempt` `turn` `problem` `text` `thinking`? `s` `first_s` `tokens` `prompt` `cut` | a reply that could not be used. `thinking`: characters |
 | `repeat_refused` | `step` `call` `strikes` | the same action again |
 | `protected_restored` | `files` | files of the check had been changed |
+| `copies_restored` | `files` | a command had changed the records, and they were repaired from the second copy (8.5); `files`: how many |
+| `copies_not_restored`, `no_second_copy` | `error` | that failed; the work goes on |
 | `put_back` | `step` `files` `kept_in` | the model had put something else in the place of these files, or deleted them, where they were to be moved: 8.11 |
 | `content_may_change` | `step` `files` | the same, but the check wants another content than these files have: they are left as the model made them |
 | `farther` | `step` `score` | the check got farther than ever before |
@@ -570,7 +572,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P73** When the machine has no room to start a program, it waits 1, 2, 4 ... 30 s and tries again: for the worker without a limit, for a command 8 times.
 
-**P74** If no worker can start (9 crashes), or 17 crashes in a row bring no progress, the run ends with 3 instead of trying for ever.
+**P74** If no worker can start (9 crashes), or 17 crashes in a row bring no progress, the run ends with 3 instead of trying for ever. The same command then goes on with all steps that were open.
 
 **P75** An error inside the harness costs one attempt, not the run.
 
