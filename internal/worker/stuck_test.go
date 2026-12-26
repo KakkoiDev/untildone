@@ -320,3 +320,59 @@ func TestWhereTheOutputSaysItFailed(t *testing.T) {
 		}
 	}
 }
+
+// TestWhatIsKnownBeforeTheDiagnosis: the files of finished steps have passed their checks, and what was said before did not help.
+func TestWhatIsKnownBeforeTheDiagnosis(t *testing.T) {
+	s := scene{goal: "x", files: map[string]string{}, cfg: settings(), window: 8192, steps: []task.Item{
+		{Text: "Write part.py with f()", Check: `python3 -c "import part; assert part.f() == 1"`},
+		{Text: "Write main.py that prints part.f()", Check: `test "$(python3 main.py)" = 1`}}}
+	s.cfg.AttemptTurns, s.cfg.MaxAttempts = 1, 3
+	var questions []string
+	s.script = func(_ int, q *asked) answer {
+		switch {
+		case strings.HasPrefix(q.system, "You find mistakes"):
+			questions = append(questions, q.last)
+			return answer{text: "The function f in part.py lacks a return."}
+		case strings.HasPrefix(q.system, "You write one file"), strings.HasSuffix(q.last, "one ``` code block and nothing else."):
+			if strings.Contains(q.last, "content of part.py") {
+				return answer{text: "def f():\n    return 1\n```"}
+			}
+			return answer{text: "import part\npart.f()\n```"}
+		case strings.HasPrefix(q.system, "You are a worker"):
+			if strings.Contains(q.last, "Write main.py") {
+				return answer{text: `{"thought":"","tool":"write_file","path":"main.py"}`}
+			}
+			return answer{text: `{"thought":"","tool":"write_file","path":"part.py"}`}
+		}
+		return answer{}
+	}
+	play(t, s, 1)
+	if len(questions) < 2 {
+		t.Fatalf("%d questions", len(questions))
+	}
+	first, later := questions[0], questions[len(questions)-1]
+	if want := "part.py passed the checks of finished steps: the mistake is not there. Look for it in main.py.\n"; !strings.Contains(first, want) || strings.Contains(first, "said before") {
+		t.Errorf("the first question:\n%s", first)
+	}
+	if want := "This was said before, it was tried, and the check still fails:\n- The function f in part.py lacks a return.\nIt is something else.\nWhich line is wrong"; !strings.Contains(later, want) {
+		t.Errorf("a later question:\n%s", later)
+	}
+}
+
+// TestAProgramThatCannotPrint is told so, when its check got nothing.
+func TestAProgramThatCannotPrint(t *testing.T) {
+	for program, want := range map[string]bool{
+		"import sys\ndef f(x):\n    return x\nf(sys.argv[1])\n":          true,
+		"import sys\ndef f(x):\n    return x\nprint(f(sys.argv[1]))\n":   false,
+		"import sys\nif len(sys.argv) > 5:\n    sys.stdout.write('x')\n": false,
+	} {
+		s := scene{goal: "x", files: map[string]string{"want.txt": "a\n"}, cfg: settings(), window: 8192,
+			steps: []task.Item{{Text: "Write say.py: it prints its argument", Check: "python3 say.py a | diff - want.txt"}}}
+		s.cfg.AttemptTurns, s.cfg.MaxAttempts, s.cfg.Versions = 1, 1, 0
+		s.script = turnsAndTexts(func(int) string { return "say.py" }, func(int) string { return program })
+		got := play(t, s, 1)
+		if has := strings.Contains(got.state, "say.py has no print(...) in it: nothing in it can print."); has != want {
+			t.Errorf("%q: told %v\n%s", program, has, got.state)
+		}
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -109,7 +110,11 @@ func (w *Worker) measure(step *task.Step) bool {
 	}
 	step.LastCheck = fmt.Sprintf("exit %d\n%s", code, clip(output, 1800))
 	if code != 0 {
-		step.LastCheck += inWords(step.Check, output) + overheard(said) + w.appeared(before)
+		words := inWords(step.Check, output)
+		if strings.Contains(words, "NOTHING was printed") {
+			words += w.cannotPrint(step.Check)
+		}
+		step.LastCheck += words + overheard(said) + w.appeared(before)
 	}
 	if lines := examplesIn(step.Check); code != 0 && len(lines) > 0 {
 		step.LastCheck += "\nIn words: it is right when " + strings.Join(lines, ", and ") + ". Above, < is what the program printed, > is what is missing."
@@ -125,6 +130,27 @@ func (w *Worker) measure(step *task.Step) bool {
 }
 
 // inWords says what a diff shows, when the check compares what was printed with a file. A small model reads "1c1,3" and "<" badly.
+// cannotPrint: the programs that the check runs and that hold nothing that prints. An 8B model wrote a program that worked out
+// its answer and threw it away; told that nothing was printed, it looked for the mistake in three other files.
+func (w *Worker) cannotPrint(check string) string {
+	out := ""
+	for _, found := range ranProgram.FindAllStringSubmatch(check, 3) {
+		path, err := w.space.Resolve(found[1])
+		if err != nil {
+			continue
+		}
+		if text, isText := readStrict(path); isText && py.Strip(text) != "" && !printer.MatchString(text) {
+			out += fmt.Sprintf("\n%s has no print(...) in it: nothing in it can print. It must print its result.", found[1])
+		}
+	}
+	return out
+}
+
+var (
+	ranProgram = regexp.MustCompile(`\bpython3?\s+([\w./-]+\.py)\b`)
+	printer    = regexp.MustCompile(`\bprint\s*\(|stdout|\bpprint\b|\blogging\b|\becho\b`)
+)
+
 func inWords(check, output string) string {
 	if !strings.Contains(check, "| diff ") || strings.Contains(output, "Traceback (most recent call last)") {
 		return "" // with a traceback, that nothing was printed is not the news
