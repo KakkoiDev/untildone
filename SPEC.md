@@ -217,6 +217,8 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `no_action` | `step` `attempt` `turn` `problem` `text` `thinking`? `s` `first_s` `tokens` `prompt` `cut` | a reply that could not be used. `thinking`: characters |
 | `repeat_refused` | `step` `call` `strikes` | the same action again |
 | `protected_restored` | `files` | files of the check had been changed |
+| `copies_restored` | `files` | a command had changed the records, and they were repaired from the second copy (8.5); `files`: how many |
+| `copies_not_restored`, `no_second_copy` | `error` | that failed; the work goes on |
 | `put_back` | `step` `files` `kept_in` | the model had put something else in the place of these files, or deleted them, where they were to be moved: 8.11 |
 | `content_may_change` | `step` `files` | the same, but the check wants another content than these files have: they are left as the model made them |
 | `farther` | `step` `score` | the check got farther than ever before |

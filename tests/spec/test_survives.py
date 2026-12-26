@@ -10,7 +10,7 @@ import threading
 import time
 import unittest
 
-from harness import HERE, SLOW, WRITE, Case, kind, proves, shell, step_of
+from harness import HERE, LOOK, SLOW, WRITE, Case, kind, proves, shell, step_of
 
 LONG = "".join(hashlib.md5(b"%d" % n).hexdigest() + "\n" for n in range(60)) + "ok\n"
 WHOLE = "test $(wc -l < out.txt) -eq 61 && tail -1 out.txt | grep -q ok"
@@ -60,8 +60,10 @@ class Worker(Case):
         proc = self.start("run", "make out.txt say ok", "--check", "grep -q ok out.txt", *self.options("--hours", "0.1"))
         self.wait_for(lambda: self.requests and self.worker_pid())
         os.kill(self.worker_pid(), signal.SIGSTOP)
+        due = json.loads(self.text(".untildone/heartbeat.json"))["due"]
         self.assertEqual(proc.wait(80), 0)
         self.assertIn("no sign of life", self.journal("worker_restart")[0]["why"])
+        self.assertGreater(self.journal("worker_restart")[0]["t"], due + 18)         # and not sooner: on a busy machine it may only be late
 
     @proves("P79")
     def test_a_test_changed_just_before_the_end_proves_nothing(self):
@@ -96,6 +98,13 @@ class Worker(Case):
         self.assertEqual(self.run_task(script, "--effort", "4", "--hours", "0.1"), 5, self.out)
         self.assertLessEqual(self.state()["steps"][0]["turns"], 6)
         self.assertTrue(self.journal("interrupted_attempt"))
+
+    @proves("P16")
+    def test_a_step_ends_although_the_worker_dies_at_every_request(self):
+        """No turn is ever counted, only the attempts. (Without them it would end too, after 8 crashes: P15.)"""
+        self.settings(max_wait=0.1, poll=0.1)
+        self.assertEqual(self.run_task(lambda n, body: self.kill() or LOOK, "--effort", "2", "--hours", "0.1"), 5, self.out)
+        self.assertEqual([r["why"] for r in self.journal("settled")], ["0 turns, 6 attempts"])                # 3 x 2: there is no answer
 
     @proves("P16")
     def test_planning_ends_although_the_worker_is_killed(self):
@@ -177,6 +186,15 @@ class Server(Case):
         self.assertIn("server errors waited out", self.out)
 
     @proves("P18")
+    def test_it_waits_longer_after_each_failure(self):
+        self.settings(second=0.1)
+        self.assertEqual(self.run_task(lambda n, body: ("http", 500) if n < 7 else WRITE), 0, self.out)
+        times = [r["t"] for r in self.journal("server_error")]
+        for want, before, after in zip((2, 4, 8, 16, 30, 30), times, times[1:]):
+            self.assertGreater(after - before, 0.1 * want - 0.05)
+            self.assertLess(after - before, 0.1 * want + 5)
+
+    @proves("P18")
     def test_replies_in_a_strange_shape(self):
         self.assertEqual(self.run_task(lambda n, body: ["not", "text"] if n < 1 else WRITE), 0, self.out)        # content that is a list
         self.assertEqual(self.journal("worker_restart"), [])
@@ -195,6 +213,15 @@ class Server(Case):
                 self.assertEqual(([r["again"] for r in self.journal("server_start")], len(starts.read_text().splitlines())), ([False, True], 2))
                 with socket.socket() as probe:
                     self.assertNotEqual(probe.connect_ex(("127.0.0.1", port)), 0)
+
+    @proves("P20")
+    def test_a_server_that_always_fails_is_not_started_all_the_time(self):
+        self.settings(second=0.1)
+        port, starts = free_port(), self.base / "starts"
+        command = shlex.join([sys.executable, str(HERE / "fake_model.py"), str(port), str(starts), "always", ""])
+        code, out = self.cli("run", "make out.txt say ok", "--check", "grep -q ok out.txt", "--url", f"http://127.0.0.1:{port}/v1", "--hours", "0.006", "--server-cmd", command)
+        self.assertEqual((code, len(starts.read_text().splitlines())), (2, 2), out)                 # once a minute, and this was 22 s
+        self.assertGreater(len(self.journal("server_error")), 5)
 
     @proves("P20")
     def test_somebody_elses_server_is_left_alone(self):
@@ -259,6 +286,14 @@ class Replies(Case):
         self.assertEqual(self.text("out.txt"), LONG)
         self.assertEqual((len(self.journal("reply_continued")), self.journal("no_action")), (2, []))        # 25 s of text: 4, 8 and the rest
 
+    @proves("P83")
+    def test_a_reply_that_never_ends_is_not_gone_on_with_for_ever(self):
+        def script(n, body):
+            return WRITE if n > 60 else ("drip",) if kind(body) == "text" else {"thought": "", "tool": "write_file", "path": "out.txt"}
+        self.run_task(script, "--turn-seconds", "1", "--ctx", "1400", "--attempts", "1", "--turns", "1", "--hours", "0.02")
+        self.assertEqual([r["cut"] for r in self.journal("no_action")], ["length"], self.journal())
+        self.assertTrue(all(r["chars"] <= 5 * 350 for r in self.journal("reply_continued")))          # a reply is a quarter of the window
+
     @proves("P21")
     def test_no_first_token(self):
         self.assertEqual(self.run_task(lambda n, body: ("hang",) if n < 1 else WRITE), 0, self.out)
@@ -278,6 +313,17 @@ class Replies(Case):
         self.assertLess(rows[0]["t"] - self.journal("attempt")[0]["t"], 5)
         self.assertEqual(len(self.journal("reply_continued")), 1)              # P83: it is not thrown away
 
+    @proves("P22", "P4")
+    def test_a_reply_does_not_outlast_the_run(self):
+        self.assertEqual(self.run_task(lambda n, body: ("drip",), "--turn-seconds", "100", "--hours", "0.0015"), 2, self.out)
+        self.assertLess(self.journal("end")[0]["t"] - self.journal("worker_start")[0]["t"], 25)
+        self.assertEqual(self.state()["steps"][0]["turns"], 0)                 # nothing came, so it is no turn
+
+    @proves("P23")
+    def test_an_action_in_a_loop_is_not_taken(self):
+        self.assertEqual(self.run_task(lambda n, body: json.dumps(shell("echo x > bad.txt")) + " and so on" * 200 if n < 1 else WRITE), 0, self.out)
+        self.assertEqual(([r["problem"] for r in self.journal("no_action")], self.there("bad.txt")), (["repetition"], [False]))
+
     @proves("P23")
     def test_repeated_text_is_cut_while_it_streams(self):
         self.assertEqual(self.run_task(lambda n, body: ("forever", "didn' ") if n < 2 else WRITE), 0, self.out)
@@ -290,6 +336,12 @@ class Replies(Case):
         sizes = [r["thinking"] for r in self.journal("no_action")]
         self.assertTrue(400 < sizes[0] <= 500 and 800 < sizes[1] <= 900, sizes)
         self.assertIn("maybe option", self.requests[2]["messages"][-1]["content"])          # what it thought is given back
+
+    @proves("P24")
+    def test_the_room_to_think_has_an_end(self):
+        self.run_task(lambda n, body: ("think", 100_000) if n < 12 else WRITE)
+        sizes = [len(json.loads(line)["thinking"]) for line in self.text(".untildone/transcript.jsonl").splitlines()]
+        self.assertTrue(16000 < max(sizes) <= 16100 and sizes[:3] == sorted(sizes[:3]), sizes)
 
     @proves("P24")
     def test_a_model_that_always_thinks_long_still_gets_to_act(self):

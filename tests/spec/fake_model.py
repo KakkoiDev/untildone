@@ -155,7 +155,7 @@ class FakeModel:
 
 def main(port, starts, wrong, text):
     """As a program, for --server-cmd. The first time it is started it goes wrong: "dies" at a request, or "fails" every one. After that it
-    answers with `text`. `starts` is a file with a line for each start."""
+    answers with `text`. With "always" it fails every one each time. `starts` is a file with a line for each start."""
     with open(starts, "a") as out:
         out.write("started\n")
     first = len(open(starts).readlines()) == 1
@@ -163,7 +163,7 @@ def main(port, starts, wrong, text):
     def script(n, body):
         if first and wrong == "dies":
             os._exit(1)
-        return ("http", 500) if first else text
+        return ("http", 500) if first or wrong == "always" else text
     FakeModel(script, port=int(port))
     time.sleep(600)
 
