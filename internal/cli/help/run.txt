@@ -74,4 +74,4 @@ SETTINGS
   project cannot set url, api-key-file, server-cmd and shell-prefix.
 
 MORE
-  https://github.com/KakkoiDev/untildone#use
+  https://github.com/KakkoiDev/untildone#first-steps

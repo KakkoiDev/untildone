@@ -22,4 +22,4 @@ OPTIONS
 Exit codes: 0; 1 nothing has run here.
 
 MORE
-  https://github.com/KakkoiDev/untildone#logs
+  https://github.com/KakkoiDev/untildone#what-happened

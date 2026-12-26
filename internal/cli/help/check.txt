@@ -21,4 +21,4 @@ OPTIONS
 Exit codes: 0 ready to run; 1 some check has a problem; 3 there is no such file.
 
 MORE
-  https://github.com/KakkoiDev/untildone#help-with-taskmd
+  https://github.com/KakkoiDev/untildone#first-steps
