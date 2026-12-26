@@ -6,6 +6,7 @@ import (
 	"os/signal"
 	"os/user"
 	"path/filepath"
+	"regexp"
 	"syscall"
 	"time"
 
@@ -13,9 +14,12 @@ import (
 	"github.com/KakkoiDev/untildone/internal/supervisor"
 )
 
-// say prints a line. When the terminal is gone the work goes on, and what is still to be printed goes nowhere.
+// say prints a line of the result. When the terminal is gone the work goes on, and what is still to be printed goes nowhere.
 func say(text string) {
-	if _, err := os.Stdout.WriteString(text + "\n"); err != nil {
+	drawing.Lock()
+	defer drawing.Unlock()
+	erase()
+	if _, err := os.Stdout.WriteString(dressed(text, os.Stdout) + "\n"); err != nil {
 		if nowhere, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0); err == nil {
 			os.Stdout = nowhere
 		}
@@ -30,6 +34,14 @@ func signals() <-chan os.Signal {
 		wanted = append(wanted, syscall.SIGINT)
 	}
 	signal.Notify(stop, wanted...)
+	if first := make(chan os.Signal, 1); isTerminal(os.Stderr) && !signal.Ignored(syscall.SIGINT) { // if the end takes longer, at least it is said that it comes
+		signal.Notify(first, syscall.SIGINT)
+		go func() {
+			<-first
+			time.Sleep(300 * time.Millisecond)
+			tell("stopping ...")
+		}()
+	}
 	signal.Ignore(syscall.SIGHUP)
 	keepWriting()
 	return stop
@@ -86,7 +98,10 @@ func firstLine(text string) string {
 	return ""
 }
 
+var errno = regexp.MustCompile(`\[Errno \d+\] `)
+
+// problem says why it could not run.
 func problem(format string, args ...any) int {
-	say(fmt.Sprintf(format, args...))
+	tell(errno.ReplaceAllString(fmt.Sprintf(format, args...), ""))
 	return 3
 }

@@ -1,6 +1,14 @@
-Makes a folder with three small example cases: a script, a repair, some tidying up. Nothing is overwritten.
+Make a folder with three small example cases: a script, a repair, some tidying
+up. Nothing is overwritten.
 
+EXAMPLES
   untildone bench init                 in the folder bench
   untildone bench init my-bench
 
-Then try them:  untildone bench run bench --model qwen3:1.7b
+USAGE
+  untildone bench init [FOLDER]
+
+  Then try them: untildone bench run bench --model qwen3:1.7b
+
+OPTIONS
+  -h, --help    show this help

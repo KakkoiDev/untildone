@@ -228,7 +228,7 @@ func TestASecondRunLeavesTheFirstAlone(t *testing.T) {
 	}
 	defer lock.Close()
 	before := p.text(".untildone/state.json")
-	if out := p.says(3, "run", "second", "--check", "false"); out != "already running in this folder\n" {
+	if out := p.says(3, "run", "second", "--check", "false"); !strings.HasPrefix(out, "already running in this folder") {
 		t.Error(out)
 	}
 	if p.text(".untildone/state.json") != before {
@@ -271,7 +271,7 @@ func TestStoppingTheQueueFromElsewhere(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.until(func() bool { return count() > 0 })
-	if out := p.says(3, "queue", "run"); out != "this queue is already running\n" {
+	if out := p.says(3, "queue", "run"); !strings.HasPrefix(out, "this queue is already running") {
 		t.Error(out)
 	}
 	p.says(0, "queue", "stop")

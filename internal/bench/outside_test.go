@@ -52,6 +52,7 @@ type bed struct {
 	asked  int
 	models []string
 	away   bool
+	key    string // the server wants it
 	serve  func()
 }
 
@@ -86,6 +87,8 @@ func (b *bed) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	away, models, delay := b.away, b.models, b.delay
 	b.mu.Unlock()
 	switch {
+	case b.key != "" && r.Header.Get("Authorization") != "Bearer "+b.key:
+		http.Error(w, "no key", 401)
 	case away:
 		http.Error(w, "away", 503)
 	case r.URL.Path == "/props":

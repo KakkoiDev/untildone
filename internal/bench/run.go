@@ -1,6 +1,7 @@
 package bench
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -56,6 +57,10 @@ func (b *bench) run() (code int, err error) {
 	b.private, b.machine, b.skip = whoRuns(), machine(), map[string]bool{}
 	b.setup.URL, b.setup.Hours, b.setup.Jobs, b.setup.Options = b.private.address(b.url), b.hours, b.jobs, b.private.options(b.extra)
 	b.server = slices.ContainsFunc(b.extra, func(o string) bool { return strings.HasPrefix(o, "--server") })
+
+	if len(b.fromFile) > 0 {
+		b.say("From your settings file: %s", strings.Join(b.private.options(b.fromFile), " "))
+	}
 
 	cases, broken, err := b.readCases()
 	if err != nil {
@@ -193,6 +198,9 @@ func (b *bench) command(model string, hours float64) []string {
 	return args
 }
 
+// runEnv is the environment of a run. It does not read the settings file of the user: what is in it was read once, and is in the options.
+func (b *bench) runEnv() []string { return append(cleanEnv(b.known), "UNTILDONE_CONFIG=") }
+
 // badOptions asks untildone itself whether it understands the options, with a task that is not there: 2 is a wrong option, 3 the missing task.
 func (b *bench) badOptions() error {
 	if len(b.extra) == 0 {
@@ -204,10 +212,10 @@ func (b *bench) badOptions() error {
 	}
 	defer removeAll(empty)
 	cmd := exec.Command(b.bin, b.command("", 0)...)
-	cmd.Dir, cmd.Env = empty, cleanEnv(b.known)
+	cmd.Dir, cmd.Env = empty, b.runEnv()
 	out, _ := cmd.CombinedOutput()
 	if cmd.ProcessState != nil && cmd.ProcessState.ExitCode() == 2 {
-		return fmt.Errorf("untildone does not understand the options after `--`: %s", tail(string(out)))
+		return fmt.Errorf("untildone does not understand the options for the runs (%s): %s", shown(b.setup.Options), tail(string(out)))
 	}
 	return nil
 }
@@ -509,15 +517,29 @@ func (b *bench) finish() (int, error) {
 // ready waits for the model server, so that its absence is not counted as time of a model. It returns the names of its models.
 func (b *bench) ready() ([]string, error) {
 	client := http.Client{Timeout: 10 * time.Second}
+	asking, end := context.WithCancel(context.Background()) // a server that says nothing does not hold up Ctrl-C
+	defer end()
+	go func() {
+		select {
+		case <-b.stop:
+			end()
+		case <-asking.Done():
+		}
+	}()
+	b.progress("asking the model server at " + b.setup.URL)
 	for wait, said := time.Second, false; ; wait = min(2*wait, 10*time.Second) {
-		request, err := http.NewRequest("GET", strings.TrimRight(b.url, "/")+"/models", nil)
+		request, err := http.NewRequestWithContext(asking, "GET", strings.TrimRight(b.url, "/")+"/models", nil)
 		if err != nil {
 			return nil, fmt.Errorf("--url: %s is no address", b.setup.URL)
 		}
 		if key := os.Getenv("UNTILDONE_API_KEY"); key != "" {
 			request.Header.Set("Authorization", "Bearer "+key)
 		}
-		if answer, err := client.Do(request); err == nil {
+		answer, err := client.Do(request)
+		if b.stopped() {
+			return nil, errStopped
+		}
+		if err == nil {
 			var list struct{ Data []struct{ ID string } }
 			problem := json.NewDecoder(answer.Body).Decode(&list)
 			answer.Body.Close()
@@ -527,6 +549,9 @@ func (b *bench) ready() ([]string, error) {
 					names = append(names, m.ID)
 				}
 				return names, nil
+			}
+			if answer.StatusCode == 401 || answer.StatusCode == 403 {
+				return nil, fmt.Errorf("the server at %s wants a key: give a file that holds it with --api-key-file, or set UNTILDONE_API_KEY", b.setup.URL)
 			}
 		}
 		if !said {
@@ -553,7 +578,7 @@ func (b *bench) print(format string, args ...any) {
 	if b.quiet {
 		return
 	}
-	text := fmt.Sprintf(format, args...)
+	text := plain(fmt.Sprintf(format, args...))
 	if b.live != "" {
 		text = "\r" + strings.Repeat(" ", len([]rune(b.live))) + "\r" + text
 		b.live = ""
@@ -568,7 +593,7 @@ func (b *bench) progress(text string) {
 	if b.quiet || !b.terminal || b.jobs > 1 {
 		return
 	}
-	runes := []rune(text)
+	runes := []rune(plain(text))
 	runes = runes[:min(len(runes), 78)] // a longer line would not go away again
 	fmt.Fprint(os.Stderr, "\r"+string(runes)+strings.Repeat(" ", max(0, len([]rune(b.live))-len(runes))))
 	b.live = string(runes)

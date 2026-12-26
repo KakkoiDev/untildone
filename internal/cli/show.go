@@ -1,0 +1,165 @@
+package cli
+
+import (
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/KakkoiDev/untildone/internal/proc"
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
+	"github.com/KakkoiDev/untildone/internal/workspace"
+)
+
+// The same facts as the report and the queue, for other programs; what to do next; and what a run would do.
+
+type statusJSON struct {
+	Status  string     `json:"status"`
+	Active  bool       `json:"active"` // a run works here now
+	Folder  string     `json:"folder"`
+	Goal    string     `json:"goal"`
+	Model   string     `json:"model"`
+	Turns   int        `json:"turns"`
+	Created float64    `json:"created"`
+	Ended   float64    `json:"ended"`
+	Why     string     `json:"why"`
+	Trouble string     `json:"trouble"`
+	Steps   []stepJSON `json:"steps"`
+	Changed []string   `json:"changed"`
+	Lost    []string   `json:"lost"`
+}
+
+type stepJSON struct {
+	ID        int    `json:"id"`
+	Text      string `json:"text"`
+	Check     string `json:"check"`
+	CheckFrom string `json:"check_from"`
+	Status    string `json:"status"`
+	Empty     bool   `json:"empty"`
+	Ticked    bool   `json:"ticked"`
+	Attempts  int    `json:"attempts"`
+	Turns     int    `json:"turns"`
+	LastCheck string `json:"last_check"`
+}
+
+func statusOf(store *task.Store) statusJSON {
+	s, root := store.State, filepath.Dir(store.Dir)
+	out := statusJSON{s.Status, !free(root), root, s.Goal, s.Model, s.Turns, s.Created, s.Ended, s.Why, s.Trouble, []stepJSON{}, nil, nil}
+	for _, step := range s.Steps {
+		out.Steps = append(out.Steps, stepJSON{step.ID, step.Text, step.Check, step.CheckFrom, step.Status, step.Empty, step.Ticked, step.Attempts, step.Turns, step.LastCheck})
+	}
+	out.Changed, out.Lost = workspace.New(root, nil, 120).ChangedSince(filepath.Join(store.Dir, "original"))
+	return out
+}
+
+func sayJSON(value any) {
+	var out strings.Builder
+	to := json.NewEncoder(&out)
+	to.SetEscapeHTML(false)
+	to.SetIndent("", "  ")
+	to.Encode(value)
+	say(strings.TrimSuffix(out.String(), "\n"))
+}
+
+func lineJSON(line *task.Queue) int {
+	rows, err := line.Rows()
+	if err != nil {
+		return problem("%s", proc.Error(err))
+	}
+	sayJSON(rows)
+	return 0
+}
+
+func nothingHere(root string) int {
+	tell("nothing has run here")
+	hint("%s has no records of a run. Start with: untildone run TASK.md", root)
+	return 1
+}
+
+// next is what a person can do after the report.
+func next(state *task.State, root string, active bool) {
+	at := ""
+	if root != resolve(".") {
+		at = " --dir " + py.Quote(root)
+	}
+	switch {
+	case active:
+		hint("It is working now. What it does: untildone log%s", at)
+	case state.Status == "running" || state.Status == "incomplete":
+		hint("Not finished. Go on with: untildone run%s", at)
+	case state.Status == "finished":
+		hint("What was tried: untildone log --full%s", at)
+	}
+}
+
+var doing = map[string]string{"wait": "waiting for the model server", "model": "the model writes", "tool": "a command runs", "sick": "the model server keeps failing"}
+
+// now is what goes on, in one line, in a run that began at since.
+func now(folder string, since time.Time) string {
+	state, beat, what := task.ReadState(filepath.Join(folder, "state.json")), filepath.Join(folder, "heartbeat.json"), "starting"
+	if info, err := os.Stat(beat); err == nil && info.ModTime().After(since) { // else it is from an earlier run
+		what = cmp.Or(doing[task.ReadObject(beat).String("note")], what)
+	}
+	if state == nil || len(state.Steps) == 0 {
+		return "planning: " + what
+	}
+	for _, step := range state.Steps {
+		if step.Status == "active" {
+			return fmt.Sprintf("step %d of %d, turn %d: %s  %s", step.ID, len(state.Steps), step.Turns+1, what, firstLine(step.Text))
+		}
+	}
+	return "checking: " + what
+}
+
+// rehearse is `run --dry-run`: it reads and writes nothing but the answer.
+func rehearse(a *Args, root string) int {
+	if tooMuch(root) {
+		return problem("refusing to work in your home folder or /: the model runs commands there. Use a project folder.")
+	}
+	if !free(root) {
+		return problem("already running in this folder")
+	}
+	state := task.ReadState(filepath.Join(root, ".untildone", "state.json"))
+	how, goal, steps := "", "", []task.Item(nil)
+	if a.Task != "" {
+		var wrong string
+		if goal, steps, _, wrong = assignment(a, root); wrong != "" {
+			return problem("%s", wrong)
+		}
+	}
+	switch {
+	case a.Task == "" && state == nil:
+		return problem("nothing to continue here; give a task, for example: untildone run \"make hello.txt\"")
+	case a.Task == "" || same(state, goal, steps):
+		how, goal, steps = "goes on with the task of this folder", state.Goal, nil
+		for _, s := range state.Steps {
+			steps = append(steps, task.Item{Text: map[string]string{"done": "(done) ", "settled": "(given up) "}[s.Status] + s.Text, Check: s.Check, Ticked: s.Ticked})
+		}
+	case state != nil:
+		how = "begins a new task; the records of the other one here move to .untildone/previous-*"
+	default:
+		how = "begins a new task"
+	}
+	limit := "none"
+	if a.Hours != 0 {
+		limit = fmt.Sprintf("%v hours", a.Hours)
+	}
+	out := []string{"Nothing was done. Without --dry-run it " + how + ".", "", "folder  " + root, "server  " + a.URL,
+		"model   " + cmp.Or(a.Model, "the first one of the server"), "time    " + limit, "goal    " + py.Head(oneLine(goal), 160)}
+	if len(steps) == 0 {
+		out = append(out, "steps   the model plans them, with their checks")
+	}
+	for n, step := range steps {
+		check := cmp.Or(step.Check, "the model proposes one")
+		if step.Check == "" && step.Ticked {
+			check = "none; ticked by you, it counts as done"
+		}
+		out = append(out, fmt.Sprintf("%5d.  %s", n+1, firstLine(step.Text)), "        check: "+check)
+	}
+	say(strings.Join(out, "\n"))
+	return 0
+}

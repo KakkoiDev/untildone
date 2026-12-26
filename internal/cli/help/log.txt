@@ -1,7 +1,25 @@
-usage: untildone log [-h] [--dir DIR] [--full] [--last LAST]
+Show what happened, one line per event.
 
-options:
-  -h, --help   show this help message and exit
-  --dir DIR    the project folder
-  --full       every prompt and reply instead of one line per event
-  --last LAST  only the last N
+EXAMPLES
+  untildone log
+  untildone log --last 20
+  untildone log --full --last 5           the last five prompts and replies
+  untildone log --json | jq 'select(.event == "turn")'
+
+USAGE
+  untildone log [options]
+
+OPTIONS
+  --full        every prompt and reply instead of one line per event
+  --last N      only the last N
+  --dir FOLDER  the project folder (default: here)
+  --json        one JSON object per line; the fields are described in SPEC.md
+  -h, --help    show this help
+  --no-color    no colours
+  --no-input    never open a pager ($PAGER, else less; only at a terminal, and
+                only when it is long)
+
+Exit codes: 0; 1 nothing has run here.
+
+MORE
+  https://github.com/KakkoiDev/untildone#logs

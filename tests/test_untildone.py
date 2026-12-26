@@ -466,7 +466,7 @@ class Stalls(Case):
         model = BadModel(lambda n, body: ("hang",) if n < 1 else WRITE)
         command = self.command(model)
         code = f"import untildone.cli as c, untildone.supervisor as s; old=s.Supervisor.__init__\ndef new(self,st,cfg,say=print):\n cfg.update(grace=1); old(self,st,cfg,say)\ns.Supervisor.__init__=new; raise SystemExit(c.main({command[3:]!r}))"
-        proc = subprocess.Popen([sys.executable, "-c", code], cwd=HERE.parent, stdout=subprocess.PIPE, text=True)
+        proc = subprocess.Popen([sys.executable, "-c", code], cwd=HERE.parent, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         try:
             for _ in range(100):
                 time.sleep(0.1)
@@ -1814,7 +1814,7 @@ class Crashes(Case):
                 (self.root / ".untildone/state.json").write_text(damaged)
                 (self.root / "out.txt").unlink(missing_ok=True)
                 status = subprocess.run([sys.executable, "-m", "untildone", "status", str(self.root)], cwd=HERE.parent, capture_output=True, text=True, timeout=30)
-                self.assertEqual((status.returncode, status.stdout, status.stderr), (1, "nothing has run here\n", ""))
+                self.assertEqual((status.returncode, status.stdout + status.stderr), (1, "nothing has run here\n"))
                 self.assertEqual(self.go(lambda n, body: WRITE), 0, self.out)
                 self.assertTrue((self.root / "out.txt").exists())
 
@@ -1891,7 +1891,7 @@ time.sleep(600)
         proc, model = self.begin(lambda n, body: (time.sleep(1), LOOK if n < 4 else WRITE)[1], until=lambda: (self.root / ".untildone/original/list.json").exists())
         for task in ("something else", "make out.txt say ok"):
             other = subprocess.run(self.command(model, task=task, check="test -s other.txt"), cwd=HERE.parent, capture_output=True, text=True, timeout=30)
-            self.assertEqual((other.returncode, other.stdout), (3, "already running in this folder\n"))
+            self.assertEqual((other.returncode, "already running in this folder" in other.stdout + other.stderr), (3, True))
         self.assertEqual(json.loads((self.root / ".untildone/state.json").read_text())["steps"][0]["check"], "grep -q ok out.txt")
         self.assertFalse(list(self.root.glob(".untildone/previous-*")))
         self.assertTrue((self.root / ".untildone/original/list.json").exists())
@@ -1903,7 +1903,7 @@ time.sleep(600)
         proc, model = self.begin(self.run_command("rm -rf .untildone; touch gone; sleep 6"), until=(self.root / "gone").exists)
         time.sleep(2.5)
         other = subprocess.run(self.command(model), cwd=HERE.parent, capture_output=True, text=True, timeout=30)
-        self.assertEqual((other.returncode, other.stdout), (3, "already running in this folder\n"))
+        self.assertEqual((other.returncode, "already running in this folder" in other.stdout + other.stderr), (3, True))
         self.assertEqual(proc.wait(60), 0)
 
     @unittest.skipIf(os.geteuid() or not shutil.which("setpriv"), "needs root, to become somebody whom the system does not know")
@@ -1917,7 +1917,7 @@ time.sleep(600)
         done = subprocess.run([*nobody, *self.command(model)], cwd=self.root, env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual((done.returncode, (self.root / "out.txt").read_text()), (0, "ok\n"), done.stdout + done.stderr)
         queue = subprocess.run([*nobody, sys.executable, "-m", "untildone", "queue"], cwd=self.root, env=env, capture_output=True, text=True, timeout=60)
-        self.assertEqual((queue.returncode, "UNTILDONE_QUEUE" in queue.stdout), (3, True), queue.stdout + queue.stderr)
+        self.assertEqual((queue.returncode, "UNTILDONE_QUEUE" in queue.stdout + queue.stderr), (3, True), queue.stdout + queue.stderr)
 
     def test_two_other_tasks_within_one_second(self):
         self.assertEqual(self.go(lambda n, body: WRITE), 0)

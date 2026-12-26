@@ -160,7 +160,7 @@ func (b *bench) sit(j job, project string, s *sitting, keep func() error) (code 
 	}
 	defer out.Close()
 	cmd := exec.Command(b.bin, b.command(j.model, left)...)
-	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = project, cleanEnv(b.known), out, out
+	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = project, b.runEnv(), out, out
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // Ctrl-C is for the bench, which passes it on
 	if b.stopped() {
 		return 0, "", errStopped
@@ -196,6 +196,9 @@ func (b *bench) sit(j job, project string, s *sitting, keep func() error) (code 
 		case <-late:
 			return 0, "", errStopped // it is found again the next time
 		case <-tick.C:
+			if stop == nil { // the first signal only ends the command of the model, if one runs: it may have sent it (SPEC.md)
+				cmd.Process.Signal(syscall.SIGTERM)
+			}
 			s.Seconds = before + time.Since(begin).Seconds()
 			if n%5 == 0 {
 				keep() // when the disk is full, the time is wrong and nothing else
@@ -231,12 +234,17 @@ func (b *bench) interrupt(place string) error {
 		json.Unmarshal(data, &s)
 	}
 	b.say("A run of the last time is still at work. Interrupting it; it goes on when it is its turn.")
-	if s.Pid > 0 { // the number may belong to another program by now
-		if args, err := exec.Command("ps", "-o", "args=", "-p", strconv.Itoa(s.Pid)).Output(); err == nil && strings.Contains(string(args), "run "+taskFile) {
-			syscall.Kill(s.Pid, syscall.SIGTERM)
+	ask := func() {
+		if s.Pid > 0 { // the number may belong to another program by now
+			if args, err := exec.Command("ps", "-o", "args=", "-p", strconv.Itoa(s.Pid)).Output(); err == nil && strings.Contains(string(args), "run "+taskFile) {
+				syscall.Kill(s.Pid, syscall.SIGTERM)
+			}
 		}
 	}
-	for begin := time.Now(); locked(project); {
+	for begin, n := time.Now(), 0; locked(project); n++ {
+		if n%10 == 0 { // once may only end a command of the model
+			ask()
+		}
 		if time.Since(begin) > time.Minute {
 			return fmt.Errorf("a run of an earlier bench does not end (process %d)", s.Pid)
 		}

@@ -1,11 +1,21 @@
-usage: untildone queue add [-h] [--dir DIR] [--check CHECK] [--first] task
+Put a task at the end of the line.
 
-positional arguments:
-  task           a markdown file, or the goal itself
+EXAMPLES
+  untildone queue add TASK.md --dir my-project
+  untildone queue add "make x.txt" --check "test -s x.txt" --dir my-project
 
-options:
-  -h, --help     show this help message and exit
-  --dir DIR      its project folder (default: the folder of the task file,
-                 unlike `run`; for a goal the current folder)
-  --check CHECK
-  --first        before the other waiting tasks
+USAGE
+  untildone queue add TASK [options]
+
+  TASK is a file with a goal and steps, or the goal itself.
+
+OPTIONS
+  --dir FOLDER     its project folder (default: the one of the file, else here)
+  --check COMMAND  exits with 0 when the goal is reached
+  --first          before the other waiting tasks
+  -h, --help       show this help
+  --no-color       no colours
+  --no-input       never ask a question (queue add never does)
+
+MORE
+  https://github.com/KakkoiDev/untildone#many-tasks-one-machine

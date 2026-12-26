@@ -50,6 +50,7 @@ func draftSteps(root, goal string, client *llm.Client, cfg task.Config) (text st
 		return "", err
 	}
 	defer os.RemoveAll(temp)
+	tidy.folder.Store(&temp)
 	store, err := task.Open(temp)
 	if err != nil {
 		return "", err
@@ -70,7 +71,9 @@ func draftSteps(root, goal string, client *llm.Client, cfg task.Config) (text st
 			panic(why)
 		}
 	}()
-	w := worker.New(store, workspace.New(root, nil, 120), client, &cfg)
+	space := workspace.New(root, nil, 120)
+	space.OnChild = onChild
+	w := worker.New(store, space, client, &cfg)
 	w.Plan(true)
 	for _, step := range store.State.Steps {
 		if step.Check == "" {
@@ -80,7 +83,7 @@ func draftSteps(root, goal string, client *llm.Client, cfg task.Config) (text st
 		if check == "" {
 			check = "(no usable proposal; add one, or leave it to the run)"
 		}
-		say(fmt.Sprintf("  %d. %s\n     check: %s", step.ID, step.Text, check))
+		tell(fmt.Sprintf("  %d. %s\n     check: %s", step.ID, step.Text, check))
 	}
 	return markdown(goal, store.State.Steps), nil
 }
@@ -89,6 +92,7 @@ func draftSteps(root, goal string, client *llm.Client, cfg task.Config) (text st
 func tryChecks(root, text string, seconds float64) int {
 	goal, steps := task.ParseMarkdown(text)
 	space, problems := workspace.New(root, nil, 120), 0
+	space.OnChild = onChild
 	if len(steps) == 0 {
 		say("No steps found: the whole text is one goal, and the model will plan the steps itself.\n" +
 			"Steps are list items under a line `## Steps`, or items that start with `- [ ]`.")
@@ -130,6 +134,7 @@ func tryChecks(root, text string, seconds float64) int {
 
 // prepare is `draft` and `check`: the way to a TASK.md that the harness can use.
 func prepare(a *Args, root string) int {
+	endAtOnce()
 	path := a.Task
 	if a.Cmd == "draft" {
 		path = a.Out
@@ -137,6 +142,12 @@ func prepare(a *Args, root string) int {
 	// draft writes: with --dir only there, also when this folder has a file of that name
 	if elsewhere := a.Cmd == "draft" && a.Dir != "."; !filepath.IsAbs(path) && (elsewhere || !exists(path)) {
 		path = filepath.Join(root, path)
+	}
+	if a.Cmd == "check" && a.Task == "-" && !exists(path) {
+		if tryChecks(root, a.Text, 60) > 0 {
+			return 1
+		}
+		return 0
 	}
 	if a.Cmd == "check" {
 		if !isFile(path) {
@@ -151,14 +162,18 @@ func prepare(a *Args, root string) int {
 		}
 		return 0
 	}
-	if exists(path) && !a.Force {
+	print := a.Out == "-"
+	if exists(path) && !a.Force && !print && !confirm(a, "%s exists. Replace it?", path) {
 		return problem("%s exists; use --force to replace it, or --out for another name", path)
 	}
 	text := blank
 	if a.Goal != "" {
-		client := llm.New(a.URL, a.Model, os.Getenv("UNTILDONE_API_KEY"), 0)
+		client := llm.New(a.URL, a.Model, a.APIKey, 0)
+		end := live(func() string { return "asking the model at " + a.URL })
+		defer end()
 		if !client.Healthy() {
-			return problem("no model server at %s", a.URL)
+			end()
+			return problem("no model server at %s. Start one (with Ollama: ollama serve), or give another --url. Without a goal, `untildone draft` needs none", a.URL)
 		}
 		if wrong, _ := unusable(client, a); wrong != "" {
 			return problem("%s", wrong)
@@ -174,9 +189,17 @@ func prepare(a *Args, root string) int {
 			return problem("%s", proc.Error(err))
 		}
 	}
+	if print {
+		os.Stdout.WriteString(text)
+		return 0
+	}
 	if err := os.WriteFile(path, []byte(text), 0o666); err != nil {
 		return problem("%s", proc.Error(err))
 	}
-	say(fmt.Sprintf("\nwrote %s. Read it, change what is wrong, then:\n  untildone check %s\n  untildone run %s", path, path, path))
+	name := py.Quote(path)
+	if root != resolve(".") { // `run` works in the current folder otherwise
+		name += " --dir " + py.Quote(a.Dir)
+	}
+	tell(fmt.Sprintf("\nwrote %s. Read it, change what is wrong, then:\n  untildone check %s\n  untildone run %s", path, name, name))
 	return 0
 }

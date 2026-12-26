@@ -1,4 +1,18 @@
-usage: untildone queue stop [-h]
+Stop the runner of the queue, from anywhere. Its task waits, and
+`untildone queue run` goes on with it.
 
-options:
-  -h, --help  show this help message and exit
+EXAMPLES
+  untildone queue stop
+
+USAGE
+  untildone queue stop
+
+OPTIONS
+  -h, --help  show this help
+  --no-color  no colours
+  --no-input  never ask a question (queue stop never does)
+
+Exit codes: 0 none runs now; 1 it did not stop within a minute.
+
+MORE
+  https://github.com/KakkoiDev/untildone#many-tasks-one-machine

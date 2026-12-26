@@ -1,0 +1,171 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/KakkoiDev/untildone/internal/meant"
+	"github.com/KakkoiDev/untildone/internal/proc"
+	"github.com/KakkoiDev/untildone/internal/py"
+)
+
+// Options that are always the same can stand in two files, one `name = value` per line, with the names of the options of `run`.
+// What counts: the option, else the environment, else the file of the project, else the file of the user.
+
+const projectFile = "untildone.conf"
+
+// A project folder may come from somebody else, and the model can write in it. So its file cannot choose where the prompts and the key
+// are sent, nor which programs are started.
+var onlyUser = []string{"url", "api-key-file", "server-cmd", "shell-prefix"}
+
+// These belong to one command line.
+var onlyOption = []string{"check", "dir", "dry-run", "no-color", "no-input"}
+
+// userFile is where XDG wants it, or where UNTILDONE_CONFIG says; when that is empty there is none.
+func userFile() string {
+	if given, ok := os.LookupEnv("UNTILDONE_CONFIG"); ok {
+		return given
+	}
+	folder := os.Getenv("XDG_CONFIG_HOME")
+	if !filepath.IsAbs(folder) {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return ""
+		}
+		folder = filepath.Join(home, ".config")
+	}
+	return filepath.Join(folder, "untildone", "config")
+}
+
+// withSettings reads the command line of `run` and `draft` again, on top of the two files.
+func withSettings(argv []string, first *Args) (*Args, error) {
+	a, _, err := parseWith(argv, func(top *command) error {
+		a := top.args
+		url, model := a.URL, a.Model
+		var known, wanted []option
+		for _, c := range top.subs {
+			if c.name == "run" {
+				known = c.options
+			}
+			if c.name == first.Cmd {
+				wanted = c.options
+			}
+		}
+		for _, file := range []string{userFile(), filepath.Join(resolve(first.Dir), projectFile)} {
+			if _, err := settings(file, known, wanted); err != nil {
+				return err
+			}
+		}
+		if os.Getenv("UNTILDONE_URL") != "" {
+			a.URL = url
+		}
+		if os.Getenv("UNTILDONE_MODEL") != "" {
+			a.Model = model
+		}
+		return nil
+	})
+	return a, err
+}
+
+// userOptions is the file of the user, written as options of `run`, for the bench.
+func userOptions() ([]string, error) {
+	for _, c := range commands(&Args{}).subs {
+		if c.name == "run" {
+			return settings(userFile(), c.options, c.options)
+		}
+	}
+	return nil, nil
+}
+
+// settings sets the options that a file names, and says which.
+func settings(file string, known, wanted []option) (given []string, err error) {
+	text, err := py.ReadText(file)
+	if errors.Is(err, fs.ErrNotExist) || file == "" {
+		return nil, nil
+	} else if err != nil {
+		return nil, &usageError{file: "run", prog: "untildone run", text: proc.Error(err)}
+	}
+	for n, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || line[0] == '#' {
+			continue
+		}
+		name, value, assigned := strings.Cut(line, "=")
+		name, value = strings.TrimLeft(strings.TrimSpace(name), "-"), strings.TrimSpace(value)
+		if len(value) > 1 && strings.Contains(`"'`, value[:1]) && value[0] == value[len(value)-1] {
+			value = value[1 : len(value)-1]
+		}
+		wrong := func(format string, args ...any) error {
+			return &usageError{file: "run", prog: "untildone run", text: fmt.Sprintf("%s, line %d: ", file, n+1) + fmt.Sprintf(format, args...)}
+		}
+		byName := func(o option) bool { return o.name == "--"+name }
+		at := slices.IndexFunc(known, byName)
+		switch {
+		case !assigned:
+			return nil, wrong("write it as: name = value")
+		case slices.Contains(onlyOption, name):
+			return nil, wrong("%s cannot be set in a file, only as the option --%s", name, name)
+		case at < 0:
+			names := []string{}
+			for _, o := range known {
+				names = append(names, o.name[2:])
+			}
+			if near := meant.For(name, names); near != "" {
+				return nil, wrong("there is no setting %s. Did you mean: %s", name, near)
+			}
+			return nil, wrong("there is no setting %s", name)
+		case filepath.Base(file) == projectFile && slices.Contains(onlyUser, name):
+			return nil, wrong("%s is not taken from a project folder, which may come from somebody else. Give --%s, or put it into %s", name, name, userFile())
+		}
+		if name == "api-key-file" && value != "-" && !filepath.IsAbs(value) {
+			if inHome, yes := strings.CutPrefix(value, "~/"); yes {
+				home, _ := os.UserHomeDir()
+				value = filepath.Join(home, inHome)
+			} else {
+				value = filepath.Join(filepath.Dir(file), value)
+			}
+		}
+		if !slices.ContainsFunc(wanted, byName) {
+			continue
+		}
+		o := known[at]
+		if o.flag != nil {
+			yes, no := slices.Contains([]string{"yes", "true", "on", "1"}, value), slices.Contains([]string{"no", "false", "off", "0"}, value)
+			if !yes && !no {
+				return nil, wrong("%s is yes or no, not %s", name, py.Repr(value))
+			}
+			if *o.flag = yes; yes {
+				given = append(given, o.name)
+			}
+		} else if err := o.set(value); err != nil {
+			return nil, wrong("%s %v", name, err)
+		} else {
+			given = append(given, o.name+"="+value)
+		}
+	}
+	return given, nil
+}
+
+// key is the one for the model server. In a file it shows neither in `ps` nor in the environment of every program.
+func key(a *Args) (string, error) {
+	switch a.KeyFile {
+	case "":
+		return os.Getenv("UNTILDONE_API_KEY"), nil
+	case "-":
+		text, err := stdin("the key", "untildone "+a.Cmd+" ... --api-key-file - < key.txt")
+		return strings.TrimSpace(text), err
+	}
+	text, err := py.ReadText(a.KeyFile)
+	if err != nil {
+		return "", fmt.Errorf("--api-key-file: %s", proc.Error(err))
+	}
+	if text = strings.TrimSpace(text); text == "" {
+		return "", fmt.Errorf("--api-key-file: %s is empty", a.KeyFile)
+	}
+	return text, nil
+}

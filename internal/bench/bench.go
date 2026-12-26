@@ -5,6 +5,7 @@
 package bench
 
 import (
+	"cmp"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -16,11 +17,15 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/KakkoiDev/untildone/internal/meant"
+	"github.com/KakkoiDev/untildone/internal/py"
 )
 
 //go:embed help/*.txt
@@ -35,6 +40,8 @@ type runOptions struct {
 	checkSeconds  float64
 	json, quiet   bool
 	extra         []string // for `untildone run`
+	keyFile       string
+	fromFile      []string // what the file of the user has set
 	known         []string // folders of the cases
 	terminal      bool
 }
@@ -43,24 +50,35 @@ type runOptions struct {
 type usageError struct{ command, text string }
 
 func (e *usageError) Error() string {
-	return e.text + "\nSee: untildone bench " + strings.TrimSpace(e.command+" --help")
+	return e.text + "\nMore: untildone bench " + strings.TrimSpace(e.command+" --help")
 }
 
 // Main runs `untildone bench ...` and returns the exit code: 0 done, 1 done but some case or run could not be used, 2 a typing mistake,
-// 3 it could not run, 130 interrupted.
-func Main(argv []string) int {
+// 3 it could not run, 130 interrupted. settings gives what the user has in the settings file, as options of `untildone run`.
+func Main(argv []string, settings func() ([]string, error)) int {
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE, syscall.SIGHUP) // a closed terminal is no reason to stop, and is not passed on
 	if len(argv) == 2 && argv[0] == "_go" {
-		return goOn(argv[1])
+		return goOn(argv[1], settings)
 	}
-	code, err := dispatch(argv)
+	code, err := dispatch(argv, settings)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "untildone bench: "+err.Error())
+		fmt.Fprintln(os.Stderr, "untildone bench: "+plain(err.Error()))
 	}
 	return code
 }
 
-func dispatch(argv []string) (int, error) {
+var commands = []string{"init", "check", "run", "show", "compare"}
+
+// other words that people type for our commands
+var synonyms = map[string]string{"start": "run", "go": "run", "continue": "run", "report": "show", "status": "show", "results": "show", "list": "show", "diff": "compare",
+	"test": "check", "verify": "check", "new": "init", "create": "init"}
+
+func dispatch(argv []string, settings func() ([]string, error)) (int, error) {
+	if len(argv) > 0 && strings.HasPrefix(argv[0], "-") && argv[0] != "-h" && argv[0] != "--help" { // options may stand before the command
+		if at := slices.IndexFunc(argv, func(word string) bool { return slices.Contains(commands, word) }); at > 0 {
+			argv = append([]string{argv[at]}, slices.Delete(slices.Clone(argv), at, at+1)...)
+		}
+	}
 	command, rest := "", argv
 	if len(argv) > 0 {
 		command, rest = argv[0], argv[1:]
@@ -74,9 +92,11 @@ func dispatch(argv []string) (int, error) {
 		return 0, nil
 	case "init", "check", "run", "show", "compare":
 	default:
-		hint := "the commands are: init, check, run, show, compare"
-		if isDir(command) {
-			hint = "did you mean: untildone bench run " + command
+		hint := "the commands are: " + strings.Join(commands, ", ")
+		if near := cmp.Or(synonyms[command], meant.For(command, commands)); near != "" {
+			hint = "did you mean: untildone bench " + near
+		} else if isDir(command) {
+			hint = "did you mean: untildone bench run " + py.Quote(command)
 		}
 		return 2, &usageError{"", fmt.Sprintf("unknown command %q; %s", command, hint)}
 	}
@@ -89,7 +109,17 @@ func dispatch(argv []string) (int, error) {
 			return 0, nil
 		}
 	}
-	return map[string]func([]string) (int, error){"init": initCommand, "check": checkCommand, "run": runCommand, "show": showCommand, "compare": compareCommand}[command](rest)
+	switch command {
+	case "init":
+		return initCommand(rest)
+	case "check":
+		return checkCommand(rest)
+	case "show":
+		return showCommand(rest)
+	case "compare":
+		return compareCommand(rest)
+	}
+	return runCommand(rest, settings)
 }
 
 func help(name string) string {
@@ -110,9 +140,20 @@ func parse(command string, argv []string, define func(*flag.FlagSet)) (found []s
 	set := flag.NewFlagSet(command, flag.ContinueOnError)
 	set.SetOutput(io.Discard)
 	define(set)
+	set.Bool("no-color", false, "") // there are none, and no questions; every command knows these two
+	set.Bool("no-input", false, "")
 	for {
 		if err := set.Parse(argv); err != nil {
-			said := strings.NewReplacer("flag provided but not defined: -", "unknown option --", "flag needs an argument: -", "a value is missing after --", "for flag -", "for --", ": parse error", "")
+			if name, unknown := strings.CutPrefix(err.Error(), "flag provided but not defined: -"); unknown {
+				names := []string{"--help"}
+				set.VisitAll(func(f *flag.Flag) { names = append(names, "--"+f.Name) })
+				hint := ""
+				if near := meant.For("--"+name, names); near != "" {
+					hint = "; did you mean: " + near
+				}
+				return nil, &usageError{command, "unknown option --" + name + hint}
+			}
+			said := strings.NewReplacer("flag needs an argument: -", "a value is missing after --", "for flag -", "for --", ": parse error", "")
 			return nil, &usageError{command, said.Replace(err.Error())}
 		}
 		if set.NArg() == 0 {
@@ -125,7 +166,10 @@ func parse(command string, argv []string, define func(*flag.FlagSet)) (found []s
 // These are the bench's own, and must not be changed behind its back.
 var reserved = map[string]string{"--dir": "", "--check": "", "--url": "put it before the `--`", "--model": "put it before the `--`", "--hours": "put it before the `--`", "--quiet": ""}
 
-func runWords(argv []string) (o runOptions, err error) {
+// These are not found by their beginning.
+var reservedWhole = map[string]string{"--api-key-file": "put it before the `--`", "--dry-run": "", "-n": "", "-q": ""}
+
+func runWords(argv []string, settings func() ([]string, error)) (o runOptions, err error) {
 	for i, word := range argv {
 		if word == "--" {
 			argv, o.extra = argv[:i], argv[i+1:]
@@ -134,6 +178,9 @@ func runWords(argv []string) (o runOptions, err error) {
 	}
 	for _, word := range o.extra {
 		name, _, _ := strings.Cut(word, "=")
+		if hint, own := reservedWhole[name]; own {
+			return o, &usageError{"run", strings.TrimSuffix(name+" cannot be given to the runs; "+hint, "; ")}
+		}
 		for own, hint := range reserved {
 			if len(name) > 2 && strings.HasPrefix(own, name) { // beginnings of options count, too
 				return o, &usageError{"run", strings.TrimSpace(strings.TrimSuffix(fmt.Sprintf("%s cannot be given to the runs; %s", own, hint), "; "))}
@@ -153,8 +200,13 @@ func runWords(argv []string) (o runOptions, err error) {
 		set.Float64Var(&o.checkSeconds, "check-seconds", 300, "")
 		set.BoolVar(&o.json, "json", false, "")
 		set.BoolVar(&o.quiet, "quiet", false, "")
+		set.BoolVar(&o.quiet, "q", false, "")
+		set.StringVar(&o.keyFile, "api-key-file", "", "")
 	})
 	if err != nil {
+		return o, err
+	}
+	if err := o.fill(models, settings); err != nil {
 		return o, err
 	}
 	if len(o.cases) == 0 {
@@ -170,8 +222,10 @@ func runWords(argv []string) (o runOptions, err error) {
 			}
 		}
 	}
-	if o.models = models; len(models) == 0 && os.Getenv("UNTILDONE_MODEL") != "" {
-		o.models = []string{os.Getenv("UNTILDONE_MODEL")}
+	if len(models) > 0 {
+		o.models = models
+	} else if given := os.Getenv("UNTILDONE_MODEL"); given != "" {
+		o.models = []string{given}
 	}
 	if o.url == "" {
 		o.url = "http://127.0.0.1:11434/v1"
@@ -192,8 +246,80 @@ func runWords(argv []string) (o runOptions, err error) {
 	return o, nil
 }
 
-func runCommand(argv []string) (int, error) {
-	o, err := runWords(argv)
+// fill takes what is not on the command line, and not in the environment, from the settings file of the user. The runs get these as options and do not
+// read the file: it may change while a bench goes on for days, and the results should name everything that was different from the defaults.
+func (o *runOptions) fill(models []string, settings func() ([]string, error)) error {
+	given, err := settings()
+	var typing interface{ Usage() string }
+	if errors.As(err, &typing) {
+		return &usageError{"run", typing.Usage()}
+	} else if err != nil {
+		return err
+	}
+	slices.Sort(given) // another order in the file is no other setup
+	extra := []string{}
+	for _, option := range given {
+		name, value, _ := strings.Cut(option, "=")
+		switch name {
+		case "--quiet":
+			continue
+		case "--model":
+			if len(models) > 0 || os.Getenv("UNTILDONE_MODEL") != "" {
+				continue
+			}
+			o.models = []string{value}
+		case "--url":
+			if o.url != "" || os.Getenv("UNTILDONE_URL") != "" {
+				continue
+			}
+			o.url = value
+		case "--hours":
+			if o.hours != 0 {
+				continue
+			}
+			if o.hours, err = strconv.ParseFloat(value, 64); err != nil {
+				return &usageError{"run", "the setting hours is not a number: " + value}
+			}
+		case "--api-key-file":
+			if o.keyFile != "" || os.Getenv("UNTILDONE_API_KEY") != "" {
+				continue
+			}
+			o.keyFile = value
+		default:
+			extra = append(extra, option)
+		}
+		o.fromFile = append(o.fromFile, option)
+	}
+	o.extra = append(extra, o.extra...)
+	return nil
+}
+
+// readKey puts the key where everything below looks for it: the runs get it in their environment.
+func (o runOptions) readKey() error {
+	if o.keyFile == "" {
+		return nil
+	}
+	var data []byte
+	var err error
+	if o.keyFile != "-" {
+		data, err = os.ReadFile(o.keyFile)
+	} else if isTerminal(os.Stdin) {
+		err = errors.New("- reads the key from another program or a file, and nothing is connected")
+	} else {
+		data, err = io.ReadAll(os.Stdin)
+	}
+	key := strings.TrimSpace(string(data))
+	if err == nil && key == "" {
+		err = errors.New("it is empty")
+	}
+	if err != nil {
+		return fmt.Errorf("--api-key-file: %w", err)
+	}
+	return os.Setenv("UNTILDONE_API_KEY", key)
+}
+
+func runCommand(argv []string, settings func() ([]string, error)) (int, error) {
+	o, err := runWords(argv, settings)
 	if err != nil {
 		return 2, err
 	}
@@ -233,7 +359,7 @@ func hide(argv, cases []string) error {
 	return syscall.Exec(self, []string{"untildone", "bench", "_go", strconv.Itoa(int(f.Fd()))}, cleanEnv(cases))
 }
 
-func goOn(number string) int {
+func goOn(number string, settings func() ([]string, error)) int {
 	fd, err := strconv.Atoi(number)
 	var said order
 	if err == nil {
@@ -252,7 +378,10 @@ func goOn(number string) int {
 	}
 	var o runOptions
 	if err == nil {
-		o, err = runWords(said.Argv)
+		o, err = runWords(said.Argv, settings)
+	}
+	if err == nil {
+		err = o.readKey()
 	}
 	code := 3
 	if err == nil {
@@ -266,7 +395,7 @@ func goOn(number string) int {
 		return 130
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "untildone bench: "+err.Error())
+		fmt.Fprintln(os.Stderr, "untildone bench: "+plain(err.Error()))
 	}
 	return code
 }
@@ -290,9 +419,7 @@ func signals() <-chan struct{} {
 
 // places makes every path whole and goes to a folder that says nothing.
 func (b *bench) places() (err error) {
-	if info, err := os.Stderr.Stat(); err == nil {
-		b.terminal = info.Mode()&os.ModeCharDevice != 0
-	}
+	b.terminal = isTerminal(os.Stderr) && os.Getenv("TERM") != "dumb"
 	if b.bin == "" {
 		b.bin, err = os.Executable()
 	} else if b.bin, err = exec.LookPath(b.bin); err == nil {
@@ -448,7 +575,7 @@ func compareCommand(argv []string) (int, error) {
 		if i > 0 {
 			fmt.Println()
 		}
-		fmt.Print(c.String())
+		fmt.Print(plain(c.String()))
 	}
 	fmt.Println("\nThe ranges are 95% and about these cases only.")
 	return 0, nil
@@ -470,7 +597,22 @@ func show(report *Report, asJSON bool) {
 		printJSON(report)
 		return
 	}
-	fmt.Print(report.String())
+	fmt.Print(plain(report.String()))
+}
+
+func isTerminal(f *os.File) bool {
+	_, err := unix.IoctlGetWinsize(int(f.Fd()), unix.TIOCGWINSZ)
+	return err == nil
+}
+
+// plain makes control characters visible: what a server or a check says must not steer the terminal of the person who reads it.
+func plain(text string) string {
+	return strings.Map(func(c rune) rune {
+		if c < ' ' && c != '\n' && c != '\t' || c >= 0x7f && c < 0xa0 {
+			return '\uFFFD'
+		}
+		return c
+	}, text)
 }
 
 func printJSON(value any) {

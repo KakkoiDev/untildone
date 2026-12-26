@@ -39,7 +39,31 @@ never sees ([more](docs/BENCH.md)):
 untildone bench init && untildone bench run bench --model qwen3:1.7b
 ```
 
-If the shell does not find it, call it by its place: `$(go env GOPATH)/bin/untildone ui`. It uses the same files as the Python version.
+If the shell does not find it, call it by its place: `$(go env GOPATH)/bin/untildone ui`. It uses the same files as the Python version,
+and has the same name: when both are installed, `which untildone` shows the one you get.
+
+Options that you always give can stand in a file, `~/.config/untildone/config`, for every option of `run`:
+
+```
+model = qwen3:1.7b
+hours = 8
+```
+
+`untildone.conf` in a project folder does the same for that project, except for the address, the key and programs to start: a
+project may come from somebody else. An option on the command line comes before the environment, that before both files.
+
+A server that wants a key: `--api-key-file key.txt` (or `-` for stdin). `UNTILDONE_API_KEY` works too, but every program you start can read it.
+
+`untildone run TASK.md --dry-run` shows what would be done. `status`, `log` and `queue` have `--json` for scripts; the form is in [SPEC.md](SPEC.md).
+
+Update: the same `go install` line again. Remove: the program is one file.
+
+```bash
+rm "$(go env GOPATH)/bin/untildone"
+```
+
+What it wrote stays until you delete it: `.untildone/` in each project folder, the queue in `~/.untildone/` (the Python version uses these
+two as well), your settings in `~/.config/untildone/`, and what a stopped bench keeps, in `~/.cache/untildone/` (on a Mac `~/Library/Caches/untildone/`).
 
 ## Install
 

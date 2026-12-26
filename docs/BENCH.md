@@ -65,6 +65,17 @@ both have, each as often on both sides). Otherwise it says about how many runs i
   the runs in a container with `-- --shell-prefix`.
 - **Speed in general.** Times are about this machine, with what else it was doing. `--jobs` changes them, too.
 
+## Settings
+
+What you have in `~/.config/untildone/config` counts, because it counts when you work: the bench is about your setup. It is read once at the start,
+handed to every run as options, said on stderr and written into each line of the results (`setup.options`). So changing the file in the middle changes no run,
+and a later bench with another content does not mix with these results. `UNTILDONE_CONFIG= untildone bench run ...` leaves the file out.
+
+An `untildone.conf` in the folder where you start the bench does not count, because the runs are not there. One in the `start/` of a case belongs to the case,
+as its other files do; what is in your own file or after `--` comes before it.
+
+A server that wants a key: `--api-key-file FILE`, or `UNTILDONE_API_KEY`. The key is not kept.
+
 ## The files
 
 `bench-results.jsonl` (`--out`) gets one line per finished run and is never rewritten. A file holds one setup: the same untildone, server and options; the
@@ -77,5 +88,17 @@ of the model and your files: look before you share it. You can delete it; the re
 
 Untildone itself is only used from the outside: the program, its exit codes and the files of [SPEC.md](../SPEC.md). So `--bin PATH` can measure another
 version, and two files then say whether a change made it better. If untildone breaks down, that is written in the report, and is not blamed on the model.
+
+## For programs
+
+`--json` puts one JSON value on stdout; messages are on stderr. New fields may be added; none is renamed or taken away.
+
+- `run` and `show`: an object with `models`, `broken_cases` (`case`, `why`), `setup`, `machines`, `rows_of_older_cases`, `unreadable_lines` and perhaps
+  `could_not_run`. Each model has `model`, the rates `finished`, `answered`, `passed`, `said_done_but_check_fails` and `harness_stepped_in`, then
+  `of_these_with_a_warning`, `stepped_in` (event: how often), `untildone_broke_down`, `saw_the_hidden_check`, `median_seconds`, `longest_seconds` and `cases`.
+  A rate is `n`, `of`, `rate`, and its 95% range `low` to `high`.
+- `compare`: a list with one object per pair: `a` and `b` (models as above, with the runs that were compared), `cases`, `runs_left_out_a`, `runs_left_out_b`,
+  `passed_b_minus_a` (`value`, `low`, `high`), `verdict` (`a`, `b` or `not shown`), `setup_differs`.
+- `check`: a list of `case`, `broken` (why; empty when it is fine), `has_solution`.
 
 Exit codes: 0 all runs are done, however good; 1 done, but a case is broken or a run could not run; 2 a typing mistake; 3 it could not run; 130 interrupted.

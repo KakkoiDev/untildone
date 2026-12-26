@@ -1,9 +1,18 @@
-Compares two results files: each model that is in both, or, when each file has one model, these two. With one file: the first model in it with each other one. Only cases that are the same in both count,
-and each as often on both sides. It names a winner only when chance is an unlikely reason.
+Compare results: is one better, or is it chance?
 
+EXAMPLES
   untildone bench compare small.jsonl large.jsonl
   untildone bench compare before.jsonl after.jsonl --json
-  untildone bench compare bench-results.jsonl
+  untildone bench compare bench-results.jsonl      the models in one file
 
-Options:
-  --json              for programs
+USAGE
+  untildone bench compare FILE [FILE] [options]
+
+  With two files: each model that is in both, or, when each file has one model,
+  these two. With one file: its first model with each other one.
+  Only cases that are the same in both count, and each as often on both sides.
+  It names a winner only when chance is an unlikely reason.
+
+OPTIONS
+  --json        for programs
+  -h, --help    show this help

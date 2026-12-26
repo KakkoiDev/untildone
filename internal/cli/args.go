@@ -2,10 +2,12 @@ package cli
 
 import (
 	"embed"
+	"errors"
 	"fmt"
 	"math"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -14,6 +16,7 @@ import (
 
 // The command line, read the way Python's argparse reads it: options and words in any order, `--opt value` and
 // `--opt=value`, any beginning of an option that is clear, `--` before words that start with a dash. The help is in help/.
+// Besides, options may stand before the command, --help works behind every mistake, and a mistake names what was meant.
 
 //go:embed help/*.txt
 var helpFiles embed.FS
@@ -48,16 +51,34 @@ type Args struct {
 
 	Full bool // log
 	Last int
+
+	JSON, DryRun, NoInput, NoColor bool
+	KeyFile                        string // --api-key-file; APIKey is what is in it, or in the environment
+	APIKey                         string
+	Text                           string   // what came through stdin, when Task is "-"
+	Outside                        []string // everything behind `bench` or `ui`
+
+	at *command // the last command that was named
 }
 
-// usageError is a typing mistake: shown with the usage of the command, exit code 2.
-type usageError struct{ file, prog, text string }
+// usageError is a typing mistake: said in plain words, with the way to the help; exit code 2.
+type usageError struct {
+	file, prog, text string
+	brief            bool // something is missing: show how it is used
+	command          bool // the command itself is wrong, so there is no help for it
+}
 
 func (e *usageError) Error() string {
-	text := helpText(e.file)
-	usage, _, _ := strings.Cut(text, "\n\n")
-	return strings.TrimRight(usage, "\n") + "\n" + e.prog + ": error: " + e.text + "\n"
+	out := e.prog + ": " + e.text + "\n"
+	if e.brief {
+		use, _, _ := strings.Cut(helpText(e.file), "\nOPTIONS\n")
+		out += "\n" + strings.TrimRight(use, "\n") + "\n\n"
+	}
+	return out + "More: " + e.prog + " --help\n"
 }
+
+// Usage is only what is wrong, for the bench.
+func (e *usageError) Usage() string { return e.text }
 
 // shown is --help or --version: print it and stop.
 type shown string
@@ -74,6 +95,8 @@ func helpText(file string) string {
 
 type option struct {
 	name string
+	also string             // its one letter
+	full bool               // only as a whole: newer than the others, whose beginnings must keep their meaning
 	flag *bool              // an option without a value
 	set  func(string) error // an option with one, or a word
 }
@@ -86,23 +109,25 @@ type command struct {
 	subs       []*command
 	name       string
 	need       bool // one of subs has to follow
+	outside    bool // it reads its words itself
+	args       *Args
 	chosen     *string
-	subsName   string
 }
 
 func (c *command) fail(format string, args ...any) error {
-	return &usageError{c.file, c.prog, fmt.Sprintf(format, args...)}
+	return &usageError{file: c.file, prog: c.prog, text: fmt.Sprintf(format, args...)}
 }
 
 func text(to *string) func(string) error {
 	return func(value string) error { *to = value; return nil }
 }
 
+// These two take a number.
 func number(to *int) func(string) error {
 	return func(value string) error {
 		n, err := strconv.Atoi(digits(value))
 		if err != nil {
-			return fmt.Errorf("invalid int value: %s", py.Repr(value))
+			return fmt.Errorf("takes a whole number, not %s", py.Repr(value))
 		}
 		*to = n
 		return nil
@@ -113,7 +138,7 @@ func decimal(to *float64) func(string) error {
 	return func(value string) error {
 		n, err := strconv.ParseFloat(digits(value), 64)
 		if err != nil && !math.IsInf(n, 0) || math.IsNaN(n) || strings.ContainsAny(value, "xXpP") {
-			return fmt.Errorf("invalid float value: %s", py.Repr(value))
+			return fmt.Errorf("takes a number, not %s", py.Repr(value))
 		}
 		*to = min(max(n, -1e12), 1e12) // "inf" is a time, too, but not a number in a JSON file
 		return nil
@@ -136,10 +161,13 @@ func env(name, otherwise string) string {
 func commands(a *Args) *command {
 	server := func() []option {
 		a.URL, a.Model = env("UNTILDONE_URL", "http://127.0.0.1:11434/v1"), env("UNTILDONE_MODEL", "")
-		return []option{{name: "--url", set: text(&a.URL)}, {name: "--model", set: text(&a.Model)}}
+		return []option{{name: "--url", set: text(&a.URL)}, {name: "--model", set: text(&a.Model)}, {name: "--api-key-file", full: true, set: text(&a.KeyFile)}}
 	}
 	dir := option{name: "--dir", set: text(&a.Dir)}
 	check := option{name: "--check", set: text(&a.Check)}
+	force := option{name: "--force", also: "-f", flag: &a.Force}
+	dry := option{name: "--dry-run", also: "-n", full: true, flag: &a.DryRun}
+	asJSON := option{name: "--json", full: true, flag: &a.JSON}
 	task := []option{{name: "task", set: func(value string) error { a.Task, a.HasTask = value, true; return nil }}}
 	a.Dir, a.Effort, a.Turns, a.StallTurns = ".", 30, 8, 4
 	a.CommandSeconds, a.CheckSeconds, a.FirstToken, a.IdleSeconds, a.TurnSecond = 120, 300, 180, 45, 300
@@ -163,21 +191,23 @@ func commands(a *Args) *command {
 		option{name: "--turn-seconds", set: decimal(&a.TurnSecond)},
 		option{name: "--think", set: number(&a.Think)},
 		option{name: "--no-constrain", flag: &a.NoConstrain},
-		option{name: "--quiet", flag: &a.Quiet})...)}
+		option{name: "--quiet", also: "-q", flag: &a.Quiet}, dry)...)}
 	draft := &command{name: "draft", words: []option{{name: "goal", set: text(&a.Goal)}}, optional: true,
-		options: append([]option{{name: "--out", set: text(&a.Out)}, {name: "--force", flag: &a.Force}, dir}, server()...)}
-	queue := &command{name: "queue", chosen: &a.Action, subsName: "action", subs: []*command{
+		options: append([]option{{name: "--out", set: text(&a.Out)}, force, dir}, server()...)}
+	queue := &command{name: "queue", options: []option{asJSON}, chosen: &a.Action, subs: []*command{
 		{name: "add", words: task, options: []option{{name: "--dir", set: text(&a.Folder)}, check, {name: "--first", flag: &a.First}}},
 		{name: "run", options: []option{{name: "--slice", set: decimal(&a.Slice)}, {name: "--watch", flag: &a.Watch}}},
 		{name: "stop"},
-		{name: "remove", words: []option{{name: "id", set: number(&a.ID)}}},
+		{name: "remove", words: []option{{name: "id", set: number(&a.ID)}}, options: []option{force, dry}},
 	}}
-	top := &command{name: "untildone", file: "top", prog: "untildone", chosen: &a.Cmd, subsName: "cmd", need: true, subs: []*command{
+	top := &command{name: "untildone", file: "top", prog: "untildone", chosen: &a.Cmd, need: true, subs: []*command{
 		run, draft,
 		{name: "check", words: task, optional: true, options: []option{dir}},
 		queue,
-		{name: "log", options: []option{dir, {name: "--full", flag: &a.Full}, {name: "--last", set: number(&a.Last)}}},
-		{name: "status", words: []option{{name: "dir", set: text(&a.Dir)}}, optional: true},
+		{name: "log", options: []option{dir, {name: "--full", flag: &a.Full}, {name: "--last", set: number(&a.Last)}, asJSON}},
+		{name: "status", words: []option{{name: "dir", set: text(&a.Dir)}}, optional: true, options: []option{dir, asJSON}},
+		{name: "bench", outside: true},
+		{name: "ui", outside: true},
 		{name: "_work", words: []option{{name: "dir", set: text(&a.Dir)}}},
 	}}
 	for _, sub := range top.subs {
@@ -186,15 +216,39 @@ func commands(a *Args) *command {
 	for _, sub := range queue.subs {
 		sub.file, sub.prog = "queue-"+sub.name, "untildone queue "+sub.name
 	}
+	for _, c := range append(append([]*command{top}, top.subs...), queue.subs...) {
+		c.args = a
+		c.options = append(c.options, option{name: "--no-color", full: true, flag: &a.NoColor}, option{name: "--no-input", full: true, flag: &a.NoInput})
+	}
 	return top
 }
 
 // parse reads the command line. rest are the options it does not know.
-func parse(argv []string) (a *Args, rest []string, err error) {
+func parse(argv []string) (a *Args, rest []string, err error) { return parseWith(argv, nil) }
+
+// parseWith lets defaults change what an option is when it is not given.
+func parseWith(argv []string, defaults func(top *command) error) (a *Args, rest []string, err error) {
 	a = &Args{}
-	rest, err = commands(a).read(argv)
+	top := commands(a)
+	if defaults != nil {
+		if err := defaults(top); err != nil {
+			return a, nil, err
+		}
+	}
+	rest, err = top.read(argv)
 	if a.Cmd == "check" && !a.HasTask {
 		a.Task = "TASK.md"
+	}
+	var wrong *usageError
+	if errors.As(err, &wrong) && !wrong.command { // --help added to a line that does not work yet
+		for _, arg := range argv {
+			if arg == "--" {
+				break
+			}
+			if arg == "-h" || arg == "--help" {
+				return a, rest, shown(helpText(wrong.file))
+			}
+		}
 	}
 	return a, rest, err
 }
@@ -212,7 +266,7 @@ func (c *command) find(arg string) (found []option, value string, hasValue, isWo
 		all = append(all, option{name: "--version"})
 	}
 	for _, o := range all {
-		if o.name == arg {
+		if o.name == arg || o.also == arg && arg != "" {
 			return []option{o}, "", false, false
 		}
 		if o.name == name {
@@ -223,7 +277,7 @@ func (c *command) find(arg string) (found []option, value string, hasValue, isWo
 		return all[:1], "", false, false
 	}
 	for _, o := range all {
-		if strings.HasPrefix(arg, "--") && strings.HasPrefix(o.name, name) {
+		if !o.full && strings.HasPrefix(arg, "--") && strings.HasPrefix(o.name, name) {
 			found = append(found, o)
 		}
 	}
@@ -231,6 +285,7 @@ func (c *command) find(arg string) (found []option, value string, hasValue, isWo
 }
 
 func (c *command) read(argv []string) (rest []string, err error) {
+	c.args.at = c
 	words, wordsOnly := c.words, false
 	for i := 0; i < len(argv); i++ {
 		arg := argv[i]
@@ -241,17 +296,28 @@ func (c *command) read(argv []string) (rest []string, err error) {
 		found, value, hasValue, isWord := c.find(arg)
 		if wordsOnly || isWord {
 			if c.subs != nil {
-				return c.sub(rest, arg, argv[i+1:])
+				return c.sub(arg, argv[i+1:])
 			}
 			if len(words) == 0 {
 				rest = append(rest, arg)
 				continue
 			}
 			if err := words[0].set(arg); err != nil {
-				return rest, c.fail("argument %s: %v", words[0].name, err)
+				return rest, c.fail("%s %v", strings.ToUpper(words[0].name), err)
 			}
 			words = words[1:]
 			continue
+		}
+		if len(found) == 0 && c.subs != nil { // perhaps the command, which comes later, knows it
+			for k := i; k < len(argv); k++ {
+				if c.has(argv[k]) {
+					return c.sub(argv[k], append(slices.Clone(argv[i:k]), argv[k+1:]...))
+				}
+			}
+			if rest = append(rest, argv[i:]...); c.need {
+				return rest, c.unknown(rest, nil)
+			}
+			return rest, nil
 		}
 		if len(found) == 0 {
 			rest = append(rest, arg)
@@ -262,15 +328,11 @@ func (c *command) read(argv []string) (rest []string, err error) {
 			for _, o := range found {
 				names = append(names, o.name)
 			}
-			return rest, c.fail("ambiguous option: %s could match %s", arg, strings.Join(names, ", "))
+			return rest, c.fail("%s can mean %s: write it in full", arg, strings.Join(names, ", "))
 		}
 		o := found[0]
 		if o.set == nil && hasValue {
-			shownName := map[string]string{"--help": "-h/--help"}[o.name]
-			if shownName == "" {
-				shownName = o.name
-			}
-			return rest, c.fail("argument %s: ignored explicit argument %s", shownName, py.Repr(value))
+			return rest, c.fail("%s takes no value, so not %s", o.name, py.Repr(value))
 		}
 		switch {
 		case o.name == "--help":
@@ -286,33 +348,45 @@ func (c *command) read(argv []string) (rest []string, err error) {
 				_, _, _, isWord = c.find(argv[i+1])
 			}
 			if i+1 >= len(argv) || argv[i+1] == "--" || !isWord {
-				return rest, c.fail("argument %s: expected one argument", o.name)
+				return rest, c.fail("%s needs a value after it. If the value begins with a dash: %s=VALUE", o.name, o.name)
 			}
 			i++
 			value = argv[i]
 		}
 		if err := o.set(value); err != nil {
-			return rest, c.fail("argument %s: %v", o.name, err)
+			return rest, c.fail("%s %v", o.name, err)
 		}
 	}
 	if len(words) > 0 && !c.optional {
-		return rest, c.fail("the following arguments are required: %s", words[0].name)
+		wrong := &usageError{file: c.file, prog: c.prog, text: strings.ToUpper(words[0].name) + " is missing", brief: true}
+		return rest, wrong
 	}
-	if c.need {
-		return rest, c.fail("the following arguments are required: %s", c.subsName)
+	if c.need && len(rest) == 0 {
+		return rest, errNothing
 	}
 	return rest, nil
 }
 
-func (c *command) sub(rest []string, name string, argv []string) ([]string, error) {
-	names := []string{}
+// errNothing: `untildone` alone.
+var errNothing = errors.New("nothing was asked")
+
+func (c *command) has(name string) bool {
+	return slices.ContainsFunc(c.subs, func(s *command) bool { return s.name == name })
+}
+
+func (c *command) sub(name string, argv []string) ([]string, error) {
 	for _, s := range c.subs {
 		if s.name == name {
 			*c.chosen = name
-			more, err := s.read(argv)
-			return append(rest, more...), err
+			if s.outside {
+				c.args.at, c.args.Outside = s, argv
+				return nil, nil
+			}
+			return s.read(argv)
 		}
-		names = append(names, py.Repr(s.name))
 	}
-	return rest, c.fail("argument %s: invalid choice: %s (choose from %s)", c.subsName, py.Repr(name), strings.Join(names, ", "))
+	if name == "help" { // `help queue add` is `queue add --help`
+		return c.read(append(slices.Clone(argv), "--help"))
+	}
+	return nil, &usageError{file: c.file, prog: c.prog, text: c.noCommand(name), command: true}
 }

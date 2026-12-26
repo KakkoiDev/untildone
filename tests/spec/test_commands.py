@@ -150,7 +150,8 @@ class Prepare(Case):
     @proves("P57")
     def test_status_and_log(self):
         for command in ("status", "log"):
-            self.assertEqual(self.cli(command), (1, "nothing has run here\n"))
+            code, out = self.cli(command)
+            self.assertEqual((code, "nothing has run here" in out), (1, True), out)
         self.assertEqual(self.run_task(lambda n, body: LOOK if n < 1 else WRITE), 0, self.out)
         report = self.out
         self.assertEqual(self.cli("status"), (0, report))

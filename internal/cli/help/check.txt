@@ -1,8 +1,24 @@
-usage: untildone check [-h] [--dir DIR] [task]
+Try every check of a TASK.md as the files are now, without doing the work.
 
-positional arguments:
-  task
+EXAMPLES
+  untildone check
+  untildone check my-task.md --dir my-project
 
-options:
-  -h, --help  show this help message and exit
-  --dir DIR   the project folder
+It finds checks that pass already, cannot run, never end or change files:
+they would go wrong at night.
+
+USAGE
+  untildone check [FILE] [options]
+
+  FILE is TASK.md if you name none; - reads it from stdin.
+
+OPTIONS
+  --dir FOLDER  the project folder (default: here)
+  -h, --help    show this help
+  --no-color    no colours
+  --no-input    never ask a question (check never does)
+
+Exit codes: 0 ready to run; 1 some check has a problem; 3 there is no such file.
+
+MORE
+  https://github.com/KakkoiDev/untildone#help-with-taskmd

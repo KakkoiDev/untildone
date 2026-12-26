@@ -11,24 +11,36 @@ import (
 	"github.com/charmbracelet/x/term"
 )
 
-const usage = `untildone ui: hand in tasks for a small local model, watch the work, read what happened.
+const usage = `A screen to hand in tasks, watch the work and read what happened.
 
-  untildone ui             open the screen
-  untildone ui --help
+EXAMPLES
+  untildone ui
 
-The work is done by other processes, not by this screen: you may close it at any time.
-Press ? inside for help.
+USAGE
+  untildone ui [options]
+
+  The work is done by other processes, not by this screen: you may close it at
+  any time. Press ? inside for help, q to leave.
+
+OPTIONS
+  -h, --help    show this help
+  --no-color    no colours (also: NO_COLOR=1)
+
+  It needs a terminal. In scripts use the other commands: untildone --help
 `
 
 // Run opens the screen. program is the untildone that does the work, normally this same file.
 func Run(program string, args []string) int {
-	if len(args) > 0 {
-		switch args[0] {
+	for _, arg := range args {
+		switch arg {
+		case "--no-color":
+			os.Setenv("NO_COLOR", "1")
+			continue
 		case "--help", "-h", "help":
 			fmt.Print(usage)
 			return 0
 		}
-		fmt.Fprintf(os.Stderr, "untildone ui does not know %q.\n\n%s", args[0], usage)
+		fmt.Fprintf(os.Stderr, "untildone ui: it takes no %q\nMore: untildone ui --help\n", arg)
 		return 2
 	}
 	if !term.IsTerminal(os.Stdin.Fd()) || !term.IsTerminal(os.Stdout.Fd()) || os.Getenv("TERM") == "dumb" {

@@ -1,9 +1,14 @@
-Shows the report of a results file. Also while a bench is still writing to it.
+Show the report of a results file, also while a bench still writes to it.
 
+EXAMPLES
   untildone bench show
   untildone bench show wide.jsonl --json
 
-FILE is bench-results.jsonl if you give none.
+USAGE
+  untildone bench show [FILE] [options]
 
-Options:
-  --json              for programs
+  FILE is bench-results.jsonl if you give none.
+
+OPTIONS
+  --json        for programs
+  -h, --help    show this help
