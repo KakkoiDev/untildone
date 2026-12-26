@@ -127,6 +127,7 @@ func (a *attempt) run(c *call) string {
 		c.again, c.ok, c.result = true, true, "you wrote exactly the same content again, and it does not pass"
 	case a.onlyLooked >= 3 && a.step.Check != "" && looksOnly(c.Action):
 		// A step that a command finishes keeps its commands (chmod, git); what only looks has had its three turns.
+		a.denied["read_file"] = true
 		c.result = "REFUSED: you have looked enough, and looking changes nothing. Change something now: write a file, or run a command that does the work."
 	case repeated:
 		// Same call, same files: it would give the same answer. Refuse, show the answer, take the tool away.

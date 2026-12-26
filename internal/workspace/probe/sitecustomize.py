@@ -53,6 +53,44 @@ def _arguments():
         return values[:count.value]
 
 
+def _homes(name):
+    """The installed packages that hold a module of this name, as it is on this machine."""
+    import glob
+    import os
+    found = []
+    for folder in sys.path:
+        if not os.path.isdir(folder) or len(found) >= 3:
+            continue
+        for path in sorted(glob.glob(os.path.join(glob.escape(folder), "*", glob.escape(name) + "*")))[:20]:
+            package, module = os.path.basename(os.path.dirname(path)), os.path.basename(path)
+            inside = os.path.isfile(os.path.join(path, "__init__.py")) if module == name else module.split(".")[0] == name and module.endswith((".py", ".so", ".pyd"))
+            if inside and package.isidentifier() and os.path.isfile(os.path.join(os.path.dirname(path), "__init__.py")) and package not in found:
+                found.append(package)
+    return found
+
+
+def _where(kind, error):
+    """A name that is not there, and where this machine has it: a small model writes `import ImageOps` for ever."""
+    import importlib.util
+    name = getattr(error, "name", None) or ""
+    if issubclass(kind, ImportError) and " from '" in str(error):            # cannot import name 'g' from 'package.module'
+        module, name = str(error).split(" from '")[1].split("'")[0], str(error).split("'")[1]
+        holders = sorted(m for m, value in list(sys.modules.items()) if m.split(".")[0] == module.split(".")[0] and m != module and hasattr(value, name))
+        if holders and name.isidentifier():
+            print(f'WHERE IT IS: {module} has no {name}. These have one: {", ".join(holders[:4])}', file=sys.stderr)
+    elif not name.isidentifier():
+        return
+    elif issubclass(kind, ModuleNotFoundError):
+        for package in _homes(name):
+            print(f'WHERE IT IS: there is no module {name} of its own. It is part of {package}: write "from {package} import {name}"', file=sys.stderr)
+    elif issubclass(kind, NameError):
+        if name in sys.stdlib_module_names if hasattr(sys, "stdlib_module_names") else importlib.util.find_spec(name):
+            print(f'WHERE IT IS: {name} is a module that was not imported: add "import {name}"', file=sys.stderr)
+            return
+        for package in _homes(name):
+            print(f'WHERE IT IS: {name} is a module of {package} that was not imported: add "from {package} import {name}"', file=sys.stderr)
+
+
 def _explain(kind, error, trace):
     sys.__excepthook__(kind, error, trace)
     try:
@@ -60,6 +98,8 @@ def _explain(kind, error, trace):
         if trace and os.environ.get("UNTILDONE_REACHED"):          # how far the script got, for the harness only
             with open(os.environ["UNTILDONE_REACHED"], "a") as out:
                 out.write(f"{trace.tb_frame.f_code.co_filename}\t{trace.tb_lineno}\n")
+        if issubclass(kind, (ImportError, NameError)):
+            _where(kind, error)
         if not issubclass(kind, AssertionError):
             return
         import ast

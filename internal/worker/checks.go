@@ -126,8 +126,8 @@ func (w *Worker) measure(step *task.Step) bool {
 
 // inWords says what a diff shows, when the check compares what was printed with a file. A small model reads "1c1,3" and "<" badly.
 func inWords(check, output string) string {
-	if !strings.Contains(check, "| diff ") {
-		return ""
+	if !strings.Contains(check, "| diff ") || strings.Contains(output, "Traceback (most recent call last)") {
+		return "" // with a traceback, that nothing was printed is not the news
 	}
 	printed, wanted, something := 0, 0, false
 	for _, line := range py.Splitlines(output) {
