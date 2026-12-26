@@ -159,7 +159,7 @@ func play(t *testing.T, s scene, seed int, python bool) record {
 	model.Lock()
 	defer model.Unlock() // held here except while a worker runs
 	model.before = func(n int) bool {
-		saved = append(saved, plainState(root))
+		saved = append(saved, turnCount.ReplaceAllString(plainState(root), ""))
 		if !slices.Contains(s.kills, n) {
 			return true
 		}
@@ -195,8 +195,10 @@ func play(t *testing.T, s scene, seed int, python bool) record {
 }
 
 var (
-	deleted  = regexp.MustCompile(`deleted-\d+`)
-	anyDraws = map[string]bool{"t": true, "s": true, "first_s": true, "ms": true, "error": true, "cost": true, "created": true, "ended": true, "config": true,
+	deleted = regexp.MustCompile(`deleted-\d+`)
+	// To say what it waits for, the worker saves in the middle of a turn. The journal and the state at the end have the count too.
+	turnCount = regexp.MustCompile(`"turns": \d+`)
+	anyDraws  = map[string]bool{"t": true, "s": true, "first_s": true, "ms": true, "error": true, "cost": true, "created": true, "ended": true, "config": true,
 		"trouble": true} // worker.py waits for a server in silence
 )
 

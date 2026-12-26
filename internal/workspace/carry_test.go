@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/KakkoiDev/untildone/internal/actions"
 )
 
 func TestMoveAndCopy(t *testing.T) {
@@ -115,5 +117,22 @@ func TestHowItWasWhenTheStepBegan(t *testing.T) {
 	}
 	if read(t, s.at(".untildone/aside/a")) != "9\n" || read(t, s.at(".untildone/aside/new")) != "3\n" || read(t, s.at(".untildone/aside/d")) != "3\n" {
 		t.Error("what was in the way is lost")
+	}
+}
+
+// Deleting a link took away the file it leads to, and left the link.
+func TestDeleteTakesALinkAndNotItsFile(t *testing.T) {
+	s := newSpace(t, `echo mine > real.txt; mkdir d; echo mine > d/a; echo t > test_a.py
+		ln -s real.txt link; ln -s d folder; ln -s nowhere dangling; ln -s /etc/hostname out; ln -s ../real.txt d/up; ln -s test_a.py check`)
+	s.protected = map[string]frozen{"test_a.py": {}}
+	for _, name := range []string{"link", "folder", "dangling", "out", "folder-is-gone/x", "d/up", "check"} {
+		ok, text := s.Act(actions.New("delete", "", "path", name))
+		_, err := os.Lstat(s.at(name))
+		if want := name != "check" && name != "folder-is-gone/x"; ok != want || (err != nil) != (name != "check") {
+			t.Errorf("%s: %v %s", name, ok, text)
+		}
+	}
+	if got := bash(t, s.Root, "cat real.txt d/a test_a.py; ls; ls d"); got != "mine\nmine\nt\ncheck\nd\nreal.txt\ntest_a.py\na\n" {
+		t.Error(got)
 	}
 }

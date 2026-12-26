@@ -29,6 +29,11 @@ func (s *Space) Act(a *actions.Action) (bool, string) {
 		return s.carry(a.Tool, a.Get("path"), a.Get("to"))
 	}
 	path, err := s.Resolve(a.Get("path"))
+	if a.Tool == "delete" { // a link is deleted itself, not the file it leads to. Only not when the check may need that
+		if place, wrong := s.resolve(a.Get("path"), false); wrong == nil && (err != nil || !s.IsProtected(s.Rel(path))) {
+			path, err = place, nil
+		}
+	}
 	if err != nil {
 		return false, "error: " + err.Error()
 	}
@@ -131,7 +136,7 @@ func (s *Space) read(a *actions.Action, path string) (bool, string, error) {
 
 // remove moves, it does not destroy: a small model may be wrong.
 func (s *Space) remove(path, rel string) (bool, string, error) {
-	if !exists(path) {
+	if _, err := os.Lstat(path); err != nil {
 		return false, fmt.Sprintf("error: %s does not exist", rel), nil
 	}
 	if s.holdsProtected(path) {

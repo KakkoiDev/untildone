@@ -69,7 +69,10 @@ func (s *Space) under(full string) (string, bool) {
 }
 
 // Resolve makes an absolute path of what the model calls a file; an error when that is outside the workspace.
-func (s *Space) Resolve(name string) (string, error) {
+func (s *Space) Resolve(name string) (string, error) { return s.resolve(name, true) }
+
+// resolve without follow gives the place of a link, not the file it leads to.
+func (s *Space) resolve(name string, follow bool) (string, error) {
 	name = Unrooted(strings.Trim(py.Strip(name), "`'\""))
 	if strings.Contains(name, "\x00") {
 		return "", errors.New("lstat: embedded null character in path")
@@ -86,7 +89,12 @@ func (s *Space) Resolve(name string) (string, error) {
 	} else if len(names) > 0 && names[0] == filepath.Base(s.Root) && !exists(s.at(names[0])) {
 		names = names[1:]
 	}
-	full := realpath(s.Root + "/" + strings.Join(names, "/"))
+	full := s.Root + "/" + strings.Join(names, "/")
+	if last := len(names) - 1; follow || last < 0 || names[last] == ".." {
+		full = realpath(full)
+	} else {
+		full = filepath.Join(realpath(filepath.Dir(full)), names[last])
+	}
 	if _, ok := s.under(full); !ok || !inside || strings.Contains(strings.ToLower(full)+"/", "/.untildone/") {
 		return "", errors.New("use a file path inside the workspace, like src/app.py (got " + py.Repr(name) + ")")
 	}
