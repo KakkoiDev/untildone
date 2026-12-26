@@ -50,7 +50,7 @@ func report(store *task.Store) string {
 	if state.Model != "" {
 		first += ", model " + state.Model
 	}
-	out := []string{first}
+	out, weak := []string{first}, 0
 	for _, s := range state.Steps {
 		mark := " "
 		switch {
@@ -69,6 +69,13 @@ func report(store *task.Store) string {
 		if s.Status != "done" && s.LastCheck != "" {
 			out = append(out, "        last check: "+py.Head(oneLine(s.LastCheck), 160))
 		}
+		if s.Status == "done" && len(s.Weak) > 0 {
+			weak++
+			out = append(out, "        WEAK CHECK: "+py.Head(oneLine(strings.Join(s.Weak, "; ")), 300))
+		}
+	}
+	if weak > 0 {
+		out = append(out, fmt.Sprintf("  WEAK CHECK = a wrong result could pass it too (%d). Look at these yourself, or make the check stricter: other input, more than one word", weak))
 	}
 	if empty > 0 {
 		out = append(out, "  [!] = given up: the model produced nothing for it")

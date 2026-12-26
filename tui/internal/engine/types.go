@@ -54,6 +54,7 @@ type Step struct {
 	Attempts  int
 	Turns     int
 	LastCheck string
+	Weak      []string // how the result could be wrong without the check noticing
 }
 
 // Event is one line of the journal. Text is a sentence for people; Rescue marks a moment at which the harness stepped in.

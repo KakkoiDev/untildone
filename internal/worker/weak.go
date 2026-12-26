@@ -1,0 +1,165 @@
+package worker
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
+	"github.com/KakkoiDev/untildone/internal/workspace"
+)
+
+// A check that cannot fail proves nothing. So when all is done, the result is spoiled in a copy of the project, to see whether the check notices.
+// This changes neither the files, nor the status, nor the exit code: it only tells the user which "done" to look at.
+
+const (
+	weakTime   = 60 * time.Second // for all steps together
+	weakSlow   = 5                // seconds: a check that takes longer is not tried
+	weakLarge  = 200_000          // bytes of a file
+	weakBlocks = 6
+)
+
+// FindWeakChecks fills in Step.Weak.
+func (w *Worker) FindWeakChecks() {
+	where := filepath.Join(w.store.Dir, "spoiled")
+	defer func() {
+		if wrong := recover(); wrong != nil {
+			w.log("harness_error", "error", py.Head(fmt.Sprint(wrong), 300))
+		}
+		os.RemoveAll(where)
+	}()
+	if w.state.Spoiled >= 2 { // counted before the work, as everything: a check that kills the worker must not do it for ever
+		w.state.Spoiled = 0
+		return
+	}
+	w.state.Spoiled++
+	w.save()
+	until := time.Now().Add(weakTime)
+	for _, step := range w.state.Steps {
+		step.Weak = nil
+		if left := time.Until(until).Seconds(); left > 0 && !w.cfg.Over(0) {
+			step.Weak = w.weakness(step, where, until)
+		}
+		if len(step.Weak) > 0 {
+			w.log("weak_check", "step", step.ID, "why", step.Weak)
+		}
+	}
+	w.state.Spoiled = 0
+	w.save()
+}
+
+// weakness says how the result of a step can be wrong without its check noticing.
+func (w *Worker) weakness(step *task.Step, where string, until time.Time) (found []string) {
+	if step.Status != "done" || step.Check == "" || step.CheckFrom == "file" || step.CheckFrom == "none" || step.Cost > weakSlow {
+		return nil
+	}
+	if strings.Contains(step.Check, w.space.Root) || strings.Contains(step.Check, "..") { // it would look at the real files
+		return nil
+	}
+	results := w.results(step)
+	if len(results) == 0 {
+		return nil
+	}
+	twin, err := w.space.Twin(where)
+	if err != nil {
+		return nil
+	}
+	guard := "export GIT_CEILING_DIRECTORIES=" + py.Quote(w.store.Dir) + "; " // git must not find the repository of the user from there
+	limit := min(30, 5*step.Cost+5)
+	passes := func() bool { code, _ := twin.Prove(guard+step.Check, limit, false); return code == 0 }
+	if !passes() { // it needs something that is not in the copy
+		return nil
+	}
+	// with runs try while the file has another content. A file that the check itself makes again proves nothing: false.
+	with := func(name string, content []byte, try func() bool) bool {
+		path := under(twin.Root, name)
+		whole, err := os.ReadFile(path)
+		if err != nil || time.Now().After(until) {
+			return false
+		}
+		must(os.WriteFile(path, content, 0o666))
+		same := try()
+		now, err := os.ReadFile(path)
+		must(os.WriteFile(path, whole, 0o666))
+		return same && err == nil && bytes.Equal(now, content)
+	}
+	for _, name := range results {
+		if with(name, nil, passes) {
+			found = append(found, fmt.Sprintf("it also passes when %s is empty", name))
+			continue
+		}
+		parts, unnoticed := blocks(under(twin.Root, name)), 0
+		for _, rest := range parts {
+			if with(name, rest, passes) {
+				unnoticed++
+			}
+		}
+		if 2*unnoticed > len(parts) {
+			found = append(found, fmt.Sprintf("it does not notice when a part of %s is missing (%d of %d parts tried)", name, unnoticed, len(parts)))
+		}
+	}
+	for _, name := range unique(fileNames(step.Text)) {
+		if slices.Contains(results, name) || !isFile(under(twin.Root, name)) {
+			continue
+		}
+		for _, command := range firstOf(searched(step.Check), 2) {
+			code, before := twin.Run(guard+command, limit, false)
+			if code != 0 || py.Strip(before) == "" {
+				continue
+			}
+			if with(name, nil, func() bool { code, now := twin.Run(guard+command, limit, false); return code == 0 && now == before }) {
+				found = append(found, fmt.Sprintf("`%s` prints the same when %s is empty, so the answer may be written into the program", command, name))
+			}
+		}
+	}
+	if len(found) > 0 && !passes() { // the checks have changed the copy
+		return nil
+	}
+	return found
+}
+
+// results are the files a step made or changed. A file that it only brought to another place is not one: that is compared elsewhere.
+func (w *Worker) results(step *task.Step) []string {
+	names := step.Creates
+	if len(names) == 0 {
+		names = step.Touched
+	}
+	if len(names) == 0 {
+		names = w.spoken(step.Text)
+	}
+	before := w.space.Began(filepath.Join(w.store.Dir, "original"))
+	return firstOf(keepIf(unique(names), func(name string) bool {
+		path := under(w.space.Root, name)
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || info.Size() > weakLarge || w.unwritable(name) {
+			return false
+		}
+		return before == nil || !slices.ContainsFunc(before.Files(), func(old string) bool {
+			kept := before.Kept(old)
+			return kept != "" && workspace.Same(kept, path)
+		})
+	}), 4)
+}
+
+// blocks gives the text of a file without one of its parts, for each part. None for a file with a single line, or that is no text.
+func blocks(path string) [][]byte {
+	text, good := readStrict(path)
+	if !good {
+		return nil
+	}
+	lines := slices.DeleteFunc(strings.SplitAfter(text, "\n"), func(line string) bool { return strings.TrimSpace(line) == "" })
+	if len(lines) < 2 {
+		return nil
+	}
+	count, out := min(weakBlocks, len(lines)), [][]byte{}
+	for n := range count {
+		from, to := n*len(lines)/count, (n+1)*len(lines)/count
+		out = append(out, []byte(strings.Join(lines[:from], "")+strings.Join(lines[to:], "")))
+	}
+	return out
+}

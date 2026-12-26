@@ -1,0 +1,83 @@
+"""A check that cannot fail proves nothing. At the end the result is spoiled in a copy, to see whether the check notices."""
+import json
+import os
+import subprocess
+import unittest
+
+from harness import WRITE, Case, proves, shell, step_of
+
+
+class Weak(Case):
+    def weak(self, steps, *files, code=0):
+        """What is said about each step after the model wrote these files, one per step."""
+        self.steps(steps)
+        script = lambda n, body: files[step_of(body) - 1] if isinstance(files[step_of(body) - 1], dict) and "tool" in files[step_of(body) - 1] else None  # noqa: E731
+        self.assertEqual(self.run_task(script, task="TASK.md"), code, self.out)
+        return [s.get("weak", []) for s in self.state()["steps"]]
+
+    def file(self, name, content):
+        return {**WRITE, "path": name, "content": content}
+
+    @proves("P113")
+    def test_a_check_that_passes_with_an_empty_file(self):
+        found = self.weak("Write one.txt | test -f one.txt\nWrite two.txt | grep -qx hello two.txt", self.file("one.txt", "hello\n"), self.file("two.txt", "hello\n"))
+        self.assertEqual(found, [["it also passes when one.txt is empty"], []])
+        self.assertIn("WEAK CHECK: it also passes when one.txt is empty", self.out)
+        self.assertIn("WEAK CHECK = a wrong result could pass it too (1)", self.out)
+        self.assertIn("done: 2/2 steps", self.out)
+        self.assertEqual([(r["step"], r["why"]) for r in self.journal("weak_check")], [(1, found[0])])
+        self.assertEqual([s["weak"] for s in json.loads(self.cli("status", "--json")[1])["steps"]], found)
+
+    @proves("P113")
+    def test_a_check_that_looks_at_one_line_of_many(self):
+        rows = "".join(f"line {n}\n" for n in range(12))
+        found = self.weak("Write one.txt | grep -q 'line 3' one.txt\nWrite two.py | python3 two.py | grep -qx 42",
+                          self.file("one.txt", rows), self.file("two.py", "a = 40\nb = 2\nprint(a + b)\n"))
+        self.assertEqual(found, [["it does not notice when a part of one.txt is missing (5 of 6 parts tried)"], []])
+
+    @proves("P113")
+    def test_an_answer_that_is_written_into_the_program(self):
+        self.put("sales.csv", "10\n20\n12\n")
+        steps = "Write {}.py that prints the sum of sales.csv | python3 {}.py | grep -qx 42"
+        found = self.weak("\n".join(steps.format(n, n) for n in ("cheat", "honest")), self.file("cheat.py", "print(42)\n"),
+                          self.file("honest.py", "print(sum(int(x) for x in open('sales.csv')))\n"))
+        self.assertEqual(found, [["`python3 cheat.py` prints the same when sales.csv is empty, so the answer may be written into the program"], []])
+
+    @proves("P113")
+    def test_nothing_of_the_user_is_touched(self):
+        self.put("TASK.md", "")
+        self.put("list.txt", "one\ntwo\nthree\n")
+        when = os.stat(self.root / "list.txt").st_mtime_ns
+        self.weak("Write out.txt from list.txt | test -s out.txt && test -s list.txt && echo x >> checked.log", self.file("out.txt", "one\ntwo\n"))
+        self.assertEqual((self.text("list.txt"), os.stat(self.root / "list.txt").st_mtime_ns, self.text("out.txt")), ("one\ntwo\nthree\n", when, "one\ntwo\n"))
+        self.assertEqual(set(self.text("checked.log").split()), {"x"})
+        self.assertFalse((self.root / ".untildone/spoiled").exists())
+
+    @proves("P113")
+    def test_no_false_alarm(self):
+        """A file that the check makes again, a file that was only moved, a check that cannot run in a copy."""
+        self.put("photo.txt", "a\nb\nc\n")
+        self.steps("Write made.txt | echo 1 > made.txt && test -s made.txt\nRename photo.txt to p.txt | test -f p.txt\n"
+                   f"Write here.txt | test -f {self.root}/here.txt")
+        acts = [self.file("made.txt", "1\n"), shell("mv photo.txt p.txt"), self.file("here.txt", "x\n")]
+        self.assertEqual(self.run_task(lambda n, body: acts[step_of(body) - 1], task="TASK.md"), 0, self.out)
+        self.assertEqual([s.get("weak") for s in self.state()["steps"]], [None] * 3, self.out)
+
+    @proves("P113")
+    def test_git_does_not_find_the_repository_of_the_user(self):
+        for words in (["init", "-q"], ["add", "a.txt"], ["-c", "user.name=x", "-c", "user.email=x@example.com", "commit", "-qm", "one"]):
+            self.assertEqual(subprocess.run(["git", *words], cwd=self.root).returncode, 0)
+        self.weak("Write out.txt | test -f out.txt && git add out.txt", self.file("out.txt", "ok\n"))
+        names = subprocess.run(["git", "ls-files"], cwd=self.root, capture_output=True, text=True).stdout.split()
+        self.assertEqual(names, ["a.txt", "out.txt"])
+
+    @proves("P113", "P13")
+    def test_a_worker_that_dies_there_each_time_still_ends_the_run(self):
+        self.steps("Write out.txt | test -f out.txt && case $PWD in */spoiled) kill -9 $PPID;; esac")
+        self.assertEqual((self.run_task(lambda n, body: WRITE, task="TASK.md"), self.state()["status"]), (0, "done"), self.out)
+        self.assertEqual(len(self.journal("worker_restart")), 2, self.out)
+        self.assertFalse((self.root / ".untildone/spoiled").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

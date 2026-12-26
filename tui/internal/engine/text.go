@@ -339,6 +339,8 @@ func sentence(r row) (string, bool) {
 			return step + " is given up: the model made nothing for it" + because(reason) + ".", true
 		}
 		return step + " stays as it is: its check does not pass, the best version was kept" + because(reason) + ".", true
+	case "weak_check":
+		return step + ": its check is weak, a wrong result could pass it too" + because(r.names("why", 2)) + ".", true
 	case "regressed":
 		return step + " was done, but its check does not pass any more. It is open again.", true
 	case "contradiction":

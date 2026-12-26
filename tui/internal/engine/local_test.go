@@ -194,6 +194,7 @@ func TestSentences(t *testing.T) {
 		{`{"event":"step_done","step":4,"how":"model's word"}`, "Step 4 is done, but only the model says so: it has no check.", false, false},
 		{`{"event":"settled","step":3,"why":"37 turns","empty":false}`, "Step 3 stays as it is: its check does not pass, the best version was kept (37 turns).", false, true},
 		{`{"event":"settled","step":3,"why":"37 turns","empty":true}`, "Step 3 is given up: the model made nothing for it (37 turns).", false, true},
+		{`{"event":"weak_check","step":2,"why":["it also passes when a.txt is empty"]}`, "Step 2: its check is weak, a wrong result could pass it too (it also passes when a.txt is empty).", false, true},
 		{`{"event":"regressed","step":2}`, "Step 2 was done, but its check does not pass any more. It is open again.", true, true},
 		{`{"event":"contradiction","why":"checks contradict each other"}`, "Needs a look: checks contradict each other.", false, true},
 		{`{"event":"harness_error","step":1,"error":"Traceback\n  File x\nIsADirectoryError: a"}`, "A mistake inside untildone (IsADirectoryError: a). It costs one try; the work goes on.", false, true},
@@ -776,5 +777,13 @@ func TestTheSpacesOfAJournalLineDoNotMatter(t *testing.T) {
 		if got := rescuesIn([]byte(line)); got != want {
 			t.Errorf("%s: %d rescues, want %d", line, got, want)
 		}
+	}
+}
+
+func TestWeakChecksAreRead(t *testing.T) {
+	r := row{"steps": []any{map[string]any{"id": 1.0, "status": "done", "weak": []any{"it also passes when a.txt is empty", 5.0}}, map[string]any{"id": 2.0, "weak": "odd"}}}
+	p := projectOf(r)
+	if len(p.Steps) != 2 || len(p.Steps[0].Weak) != 1 || p.Steps[0].Weak[0] != "it also passes when a.txt is empty" || p.Steps[1].Weak != nil {
+		t.Errorf("%+v", p.Steps)
 	}
 }

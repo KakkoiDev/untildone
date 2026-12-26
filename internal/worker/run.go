@@ -51,6 +51,9 @@ func (w *Worker) Run() string {
 		open := w.open()
 		if len(open) == 0 {
 			if status := w.lastLook(); status != "" {
+				if w.Doubt && status != "incomplete" {
+					w.FindWeakChecks()
+				}
 				return w.close(status)
 			}
 			continue

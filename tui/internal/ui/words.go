@@ -74,6 +74,9 @@ func stepState(s engine.Step) state {
 		case "file":
 			return state{"✓", warn, "done; checked only that the file or folder is there, or gone"}
 		}
+		if len(s.Weak) > 0 {
+			return state{"✓", warn, "done, but its check is weak: a wrong result could pass it too"}
+		}
 		return state{"✓", good, "done, its check passes"}
 	case "settled":
 		if s.Empty {

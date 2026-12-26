@@ -83,7 +83,7 @@ files of sections 4 and 5; the texts for people may change.
 - **stdout** has the result: the report, the log, the line, the findings of `check`, help that was asked for. Everything else is on **stderr**.
 - `status --json`: an object with `status` `goal` `model` `turns` `created` `ended` `why` `trouble` as in `state.json` (`""` or 0 when not there), `active` (true: a run works
   here now), `folder` (full path), `changed` (the user's files that are different or gone
-  now, and have a copy in `original/files`), `no_copy` (the same, without a copy), `lost` (the files that the report names with `LOST?`: `name`, `gone`: deleted or not, `copy`: where it still is), and `steps`, each with `id` `text` `check` `check_from` `status` `empty` `ticked` `attempts` `turns` `last_check`.
+  now, and have a copy in `original/files`), `no_copy` (the same, without a copy), `lost` (the files that the report names with `LOST?`: `name`, `gone`: deleted or not, `copy`: where it still is), and `steps`, each with `id` `text` `check` `check_from` `status` `empty` `ticked` `weak` `attempts` `turns` `last_check`.
 - `log --json`: the lines of `journal.jsonl` (section 6), one object per line; with `--full` those of `transcript.jsonl` (section 5). `--last` counts as always.
 - `queue --json`: the list of section 4, `[]` when it is empty.
 - When there is nothing to show, stdout is empty and the exit code says why. New fields may be added; none is renamed or taken away.
@@ -166,7 +166,7 @@ do not know.
 | `worker.log`, `server.log` | people | output of the worker and of `--server-cmd` |
 | `lock` | everybody | `flock`ed while a run is active |
 | `.gitignore` | git | `*` |
-| `replies.json`, `server.json`, `protected/`, `snapshot/`, `reached`, `skip`, `*.tmp` | private | |
+| `replies.json`, `server.json`, `protected/`, `snapshot/`, `spoiled/`, `reached`, `skip`, `*.tmp` | private | |
 
 **`state.json`**
 
@@ -186,6 +186,7 @@ do not know.
 | `steps[].check_from` | text | `user`, `model`, `file` (only that a file is there, or gone), `none`, or empty: not decided |
 | `steps[].status` | text | `todo`, `active`, `done`, `settled` (given up) |
 | `steps[].empty` | true/false | with `settled`: there is no answer at all |
+| `steps[].weak` | list | how the result could be wrong without the check noticing; not there: nothing was found, or it was not tried |
 | `steps[].ticked` | true, optional | ticked by the user, no check: 3 |
 | `steps[].attempts`, `.turns` | number | |
 
@@ -231,6 +232,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `start_clean` | `step` `files` `kept_in` | the step starts again from the files as they were |
 | `step_done` | `step` `how` `attempts` `turns` | |
 | `settled` | `step` `why` `empty` | given up |
+| `weak_check` | `step` `why` | the ways in which a wrong result would pass this check (P113) |
 | `regressed` | `step` | a finished step is open again |
 | `contradiction` | `why` | |
 | `harness_error` | `step` `error` | a mistake in the harness; costs one attempt |
@@ -354,6 +356,8 @@ at the temperatures 0.4, 0.8, 0.6. The one that gets farthest stays. *How far* a
 
 8.7 **Undoing.** Before a step begins, the files are saved. The version that got farthest is saved too, and the next attempt starts from it if the last one ended worse. If finished steps are broken at the end of an attempt, what was there comes back
 and new files stay. After 16 turns without getting farther, everything goes back to the beginning of the step. What is undone goes to `set-aside/`.
+
+8.7a **Weak checks.** After the last look at all checks, for each step that is `done` by a check of the user or the model (none that takes longer than 5 s, looks at `..` or holds the path of the project): the project (at most 1000 files, 50 MB) is copied to `.untildone/spoiled/`, and the check must pass there, else nothing is said. Then, for at most 4 files that the step made or changed (not: only moved, protected, over 200 KB): the file empty; and without each of its up to 6 parts (weak when more than half are not noticed). What the check itself makes again does not count. For each other file that the step names, what the check pipes into `grep` is run with that file empty: the same output is weak. The checks run with `GIT_CEILING_DIRECTORIES`, so git does not find the repository from there. 60 s for all steps together.
 
 8.8 **Plans and checks.** A goal without steps is planned with two questions; the plan with more new files counts. An existing file gets a step only if the model says that it is changed. A step becomes `Write <file>: <do>` and its check `check_from_words`.
 A step without a check gets one: up to 2 questions for words, then up to 4 for a command. It is refused if it already passes, does not end in 30 s, cannot run, changes files, wants a file gone that the step does not ask to remove, or looks at TASK.md.
@@ -615,6 +619,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P111** A step that says to move, rename or copy a file and to add something to it is not done while the old text is missing in the new file.
 
 **P112** The report names, at most ten, the files from before the run whose content is, for the most part, nowhere in the folder any more, unless a step plainly said so, and where their copy is. It is silent about edited, moved, split, merged, converted and packed files.
+
+**P113** When all is done, the result is spoiled in a copy, to see whether the checks notice. The report and `status --json` say `WEAK CHECK` for a step whose check also passes when a file that the step made is empty, or when most of its parts are missing one at a time, and when a program prints the same although the file that the step names as its input is empty. Neither the files of the user, nor the status, nor the exit code change; it takes at most about a minute, and a run that dies there twice ends without it.
 
 ## Appendix: the texts of the prompts
 

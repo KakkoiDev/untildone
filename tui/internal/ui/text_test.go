@@ -2,9 +2,12 @@ package ui
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/KakkoiDev/untildone/tui/internal/engine"
 )
 
 func TestClean(t *testing.T) {
@@ -154,5 +157,19 @@ func TestPagerFollowsUntilTheReaderScrolls(t *testing.T) {
 	add(1)
 	if p.top != 18 {
 		t.Fatal("G does not follow again", p.top)
+	}
+}
+
+func TestAWeakCheckIsShown(t *testing.T) {
+	why := "it also passes when a.txt is empty"
+	p := taskPage{task: engine.Task{Project: engine.Project{Exists: true, Steps: []engine.Step{
+		{ID: 1, Text: "one", Check: "test -f a.txt", CheckFrom: "user", Status: "done", Weak: []string{why + "\x1b[2J"}},
+		{ID: 2, Text: "two", Check: "true", CheckFrom: "user", Status: "done"},
+		{ID: 3, Text: "three", Check: "true", CheckFrom: "user", Status: "active", Weak: []string{"from an earlier look"}}}}}}
+	out := fmt.Sprint(p.stepLines(100))
+	for text, times := range map[string]int{"weak: " + why: 1, "but its check is weak": 1, "done, its check passes": 1, "earlier look": 0, "\x1b": 0} {
+		if n := strings.Count(out, text); n != times {
+			t.Errorf("%q: %d times, want %d\n%s", text, n, times, out)
+		}
 	}
 }

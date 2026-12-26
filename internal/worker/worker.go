@@ -15,6 +15,8 @@ import (
 
 // Worker works on the task in a store until it is finished.
 type Worker struct {
+	Doubt bool // look for weak checks at the end
+
 	store  *task.Store
 	space  *workspace.Space
 	client *llm.Client

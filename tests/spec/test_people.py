@@ -136,7 +136,7 @@ class People(Case):
         self.assertEqual(now, {"status": "done", "active": False, "folder": str(self.root), "goal": "make a.txt say <ok>", "model": "bad", "turns": 1, "created": state["created"],
                                "ended": state["ended"], "why": "", "trouble": "", "changed": ["a.txt"], "no_copy": [], "lost": []})
         self.assertEqual(step, {"id": 1, "text": "make a.txt say <ok>", "check": "grep -q ok a.txt", "check_from": "user", "status": "done", "empty": False, "ticked": False, "attempts": 1, "turns": 1,
-                                "last_check": state["steps"][0]["last_check"]})
+                                "last_check": state["steps"][0]["last_check"], "weak": []})
         rows = [json.loads(line) for line in self.two("log", "--json")[0].splitlines()]
         self.assertEqual(rows, self.journal())
         self.assertEqual([json.loads(line) for line in self.two("log", "--json", "--last", "1")[0].splitlines()], rows[-1:])

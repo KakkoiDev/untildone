@@ -56,7 +56,9 @@ func work(folder string, supervisorPid int) int {
 	}
 	space := workspace.New(folder, prefix, cfg.CommandS)
 	space.Beat, space.OnChild, space.Running = heart.Beat, heart.OnChild, heart.Running
-	switch worker.New(store, space, client, &store.State.Config).Run() {
+	w := worker.New(store, space, client, &store.State.Config)
+	w.Doubt = true
+	switch w.Run() {
 	case "done":
 		return supervisor.Done
 	case "finished":

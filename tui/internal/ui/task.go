@@ -443,6 +443,11 @@ func (p *taskPage) stepLines(w int) []line {
 		default:
 			b.add("   ", plain, "check: "+check, dim)
 		}
+		if s.Status == "done" {
+			for _, why := range s.Weak {
+				b.add("   ", plain, "weak: "+oneLine(clean(why)), warn)
+			}
+		}
 		if out := strings.TrimSpace(clean(s.LastCheck)); out != "" && s.Status != "done" {
 			b.add("   ", plain, "what the check said last:", dim)
 			last := strings.Split(out, "\n")

@@ -29,6 +29,7 @@ type State struct {
 	Model   string   `json:"model,omitempty"`
 	Trouble string   `json:"trouble,omitempty"` // what the worker waits for: a server that fails every request
 	Ended   float64  `json:"ended,omitempty"`
+	Spoiled int      `json:"spoiled,omitempty"` // how often the search for weak checks was begun and not ended
 
 	read *py.Object
 }
@@ -70,6 +71,7 @@ type Step struct {
 	Doubts         int      `json:"doubts,omitempty"`   // how often a file was put back that the step does not plainly move
 	Empty          bool     `json:"empty,omitempty"`
 	Ticked         bool     `json:"ticked,omitempty"` // [x] in the TASK.md, and no check: done, the user says
+	Weak           []string `json:"weak,omitempty"`   // how the result could be wrong without the check noticing
 
 	read *py.Object
 }

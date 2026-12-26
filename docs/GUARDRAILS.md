@@ -1,0 +1,62 @@
+# What can go wrong, and what untildone does about it
+
+Every line here was seen in a real run, or made to happen on purpose, and has a test.
+
+| Problem | What stops it |
+|---|---|
+| Repeats an action | Same call with no file change since: refused with the earlier result, and the tool is removed from the next turn |
+| Goes round in circles | Progress is a workspace state or check output never seen before. Four turns without any: a fresh conversation, warmer sampling, and a list of what failed |
+| Works on the wrong file | When the check says which file lacks what, only that file can be written, or one line added to it. For a file that must be gone there is a `delete` tool, which moves it to `set-aside/` |
+| "Moves" a picture by writing a new file with that name and deleting the real one | There is a `move` tool. What a step moves, renames or copies is compared with the file from the start of the step; when it is something else, the real one is put back and the step goes on. "Move a.txt to b.txt and add a line": the old text must still be there |
+| Copies its prompt into the file | The file is first tried as it is, because copying can be the job. When the check refuses it, it is tried without the copied part |
+| Its files break the harness | A `json.py` in the project folder is not what the worker imports. Pipes, sockets, unreadable files and names that are not UTF-8 are passed over |
+| A command deletes or changes `.untildone` (`git clean -fdx`, `sed -i` on every file) | The folder is made again. The supervisor holds a second copy of your original files and of the tests, out of reach, and puts it back |
+| Tries the same way again | Attempts take turns: the files the step names, a shell command only, then anything. When a file fails the old way, other versions of it are drawn and the check chooses |
+| Loses good work | How far the check got is measured. The version that got farthest is kept, and the next attempt starts from it. Finished steps that a later step breaks are restored |
+| Starts on a later step | Only finished steps and the current one are shown |
+| Cannot read the failure | A failed `assert` also shows the actual value and what differs; a silent `grep` or `test` is explained in words |
+| Repeats text for ever | Detected while it streams; the connection is cut |
+| Thinks and does not act | Each reply is constrained to one tool call by a JSON schema. Thinking is off by default. When on (`--think`), llama-server ends the thought at the limit and the model must answer; with other servers the turn is cut, and the limit doubles each time so that a slow thinker still gets to act. `done` is not offered when there is a check, and `note` only after progress |
+| Model or server stalls | Limits on the first token, on silence and on the whole reply. They double for a server that is only slow, and a long reply goes on where it was cut. The server is restarted when it dies or keeps failing (`--server-cmd`) |
+| The server does not take the request | An unknown field, a schema or a system message it refuses is left out. A context window that is smaller than expected is learned from the refusal |
+| The server answers, but fails every request | That uses up no tries: the harness waits, up to 5 minutes at a time, and `status` says why |
+| Worker crashes or freezes, the terminal is closed | It promises when it will next show life. A broken promise means kill and replace; the new one continues from `state.json` |
+| One step or request breaks it every time | A request that fails 8 times on a server that still does the smallest one counts as an empty reply, so the next one differs. A step on which the worker crashes 8 times in a row is given up. An error inside the harness costs one attempt |
+| Killed before any attempt ends | Tries are counted before the work, not after it, for steps, plans and proposed checks alike |
+| A crash in the middle of a reply | The text is saved while it arrives; the next worker continues it instead of starting again |
+| A command hangs | No stdin, a time limit, and the whole process group is killed; on Linux also a daemon that has left the group |
+| A command runs away | Stopped when it has more than 300 processes (a script that starts itself) or half of the memory, and no file it writes may pass 5 GB |
+| The machine is full | If no program can be started, it waits and tries again |
+| Broken tool calls | The schema prevents most. File content and reasoning are asked for as plain text outside the JSON, where a quote cannot cut them off. Otherwise the parser accepts the usual other shapes, and keeps the complete lines of a file that was cut off |
+| Long context | Messages only grow, so the server's cache stays valid. When full, they are rebuilt from facts: goal, step, check output, notes, changed files, one line per action, latest turns. No model call |
+| Stops too early | Only the check ends a step. All checks run again at the end, and a step that broke is reopened |
+| Never stops | The check runs after every change, so it stops on the turn that finishes the work |
+| Edits the test to pass | Test files used by a check are restored before it runs, also after a crash (`--protect` for others) |
+| One impossible step | After 30 tries its best version is kept and the work moves on; without any result, after 90. After 16 turns without getting farther it starts again from the original files |
+
+## When is a step finished?
+
+When its check passes. If it still does not after 30 tries (`--effort`; a turn is a try, and so is another version of a file) and the model has
+produced something, the best version is kept, reported as not passing (`[~]`), and the work moves on. A step without any result gets 90 tries, is
+reported as given up (`[!]`), and the work moves on too. So every run ends by itself. With `--strict` it never moves on before the check passes, which
+can take for ever.
+
+## Weak checks
+
+A check that cannot fail proves nothing. When all is done, the project is copied to `.untildone/spoiled`, and there, for each file that a step made: does
+its check still pass when the file is empty? When a part of it is missing? Does a program print the same when its input is empty? What passes anyway is
+reported as `WEAK CHECK`, with the reason. Your files and the exit code stay as they are. It takes at most a minute, and leaves out slow checks (over 5 s) and
+large projects (over 1000 files or 50 MB). It cannot find everything: no warning does not mean that a check is good.
+
+## Steps without a check
+
+The model proposes one. It is rejected if it already passes, never ends, cannot run, or wants a file gone that the step does not ask to remove. A file
+or new folder that the step plainly says to make must exist in any case, and one that it says to delete must be gone. If the model's own check fails for
+a whole round, only that remains. The report says which it was: "the model wrote this check", "checked only that the file or folder is there, or gone",
+or "only the model's word". Such checks are weak: write your own where the result matters.
+
+## Your files
+
+The files as they were before the run stay in `.untildone/original/files`, and the report names those that were changed. A line with `LOST?` names a file
+of whose content most is nowhere in the folder any more although no step said so, and where its copy is. Not copied: what goes beyond 200 MB or 20,000
+files in all (the report warns when such a large file was changed), and folders like `node_modules`, `venv`, `build` and `dist`.

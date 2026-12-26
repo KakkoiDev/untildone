@@ -308,6 +308,11 @@ func projectOf(r row) Project {
 	for i, s := range r.rows("steps") {
 		p.Steps = append(p.Steps, Step{ID: cmp.Or(s.count("id"), i+1), Text: s.str("text"), Check: s.str("check"), CheckFrom: s.str("check_from"),
 			Status: cmp.Or(oneLine(s.str("status")), "todo"), Empty: s.yes("empty"), Attempts: s.count("attempts"), Turns: s.count("turns"), LastCheck: s.str("last_check")})
+		for _, why := range s.list("weak") {
+			if text, ok := why.(string); ok {
+				p.Steps[i].Weak = append(p.Steps[i].Weak, text)
+			}
+		}
 	}
 	return p
 }

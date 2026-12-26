@@ -233,18 +233,17 @@ class Queue(Case):
 
     @proves("P59")
     def test_adding_while_it_runs_and_continuing_after_a_stop(self):
-        def script(n, body):
-            time.sleep(1.5)
-            return WRITE
-        self.model(script)
+        stopped = []
+        self.model(lambda n, body: WRITE if stopped else ("hang",))                                 # the first task cannot be over before the stop
         self.add("one")
-        proc = self.start("queue", "run", *self.options("--quiet"))
+        proc = self.start("queue", "run", *self.options("--quiet", "--first-token-seconds", "120"))
         self.wait_for(lambda: self.requests)
         self.add("two")
         self.assertEqual(self.cli("queue", "run", *self.options())[0], 3, self.out)                 # there is only one runner
         proc.send_signal(signal.SIGINT)
         self.assertEqual(proc.wait(30), 130)
         self.assertEqual({r["status"] for r in self.rows()}, {"waiting"})
+        stopped.append(True)
         code, out = self.cli("queue", "run", *self.options("--quiet"))
         self.assertEqual((code, "2/2 tasks finished" in out), (0, True), out)
 
