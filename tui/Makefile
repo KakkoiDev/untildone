@@ -3,7 +3,7 @@
 all: lint test
 
 build:
-	go build -o bin/untildone-tui ./cmd/untildone-tui
+	go build -o bin/untildone ../cmd/untildone
 
 lint:
 	go vet ./...

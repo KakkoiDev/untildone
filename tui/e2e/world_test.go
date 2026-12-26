@@ -34,6 +34,8 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
+const program = "../../cmd/untildone"
+
 // binary builds a program of this module once; with the race detector when the tests have it too.
 func binary(t testing.TB, pkg string) string {
 	t.Helper()
@@ -71,10 +73,6 @@ func NewWorld(t testing.TB) *World {
 	if err != nil {
 		t.Fatal(err)
 	}
-	clone, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
 	w := &World{t: t, Home: home, Queue: filepath.Join(home, ".untildone", "queue.json"), Model: fakemodel.New()}
 	if err := w.Model.Start(); err != nil {
 		t.Fatal(err)
@@ -82,10 +80,10 @@ func NewWorld(t testing.TB) *World {
 	t.Cleanup(w.Model.Stop)
 	engine := os.Getenv("E2E_ENGINE")
 	if engine == "" {
-		engine = "python3 -m untildone"
+		engine = binary(t, program)
 	}
 	w.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "LANG=C.UTF-8", "TERM=xterm-256color", "UNTILDONE_QUEUE=" + w.Queue,
-		"UNTILDONE_BIN=" + engine, "PYTHONPATH=" + clone, "PYTHONDONTWRITEBYTECODE=1", "UNTILDONE_URL=" + w.Model.URL(), "TMPDIR=" + os.TempDir(), "GORACE=exitcode=0 log_path=" + filepath.Join(home, "race")}
+		"UNTILDONE_BIN=" + engine, "UNTILDONE_URL=" + w.Model.URL(), "TMPDIR=" + os.TempDir(), "GORACE=exitcode=0 log_path=" + filepath.Join(home, "race")}
 	t.Cleanup(w.reap)
 	t.Cleanup(w.races)
 	return w

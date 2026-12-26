@@ -19,6 +19,21 @@ By default there is no time limit; Ctrl-C stops it, and the same command goes on
 
 Python 3.9+, standard library only. Works with any OpenAI-compatible server: Ollama, llama-server, LM Studio.
 
+## Try the new version
+
+This branch holds the next version: one program in Go, with a screen, and no Python needed. It is not finished; the version of the
+main branch is the tested one. You need [Go](https://go.dev/dl/) 1.26 or newer (`brew install go`) and a model server such as Ollama.
+
+```bash
+go install github.com/KakkoiDev/untildone/cmd/untildone@next
+```
+
+```bash
+untildone ui
+```
+
+If the shell does not find it, call it by its place: `$(go env GOPATH)/bin/untildone ui`. It uses the same files as the Python version.
+
 ## Install
 
 You need Python 3.9 or newer, `bash` and `git`. macOS and Linux; on Windows use WSL. There are no other dependencies.

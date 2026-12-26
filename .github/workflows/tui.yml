@@ -24,17 +24,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: tui/go.mod
-          cache-dependency-path: tui/go.sum
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.14"
-      - name: install untildone, as a person would
-        run: |
-          python -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install -q "$GITHUB_WORKSPACE"
-          echo "E2E_ENGINE=$RUNNER_TEMP/venv/bin/untildone" >> "$GITHUB_ENV"
-          echo "UNTILDONE_BIN=$RUNNER_TEMP/venv/bin/untildone" >> "$GITHUB_ENV"
+          go-version-file: go.mod
       - run: go build ./...
       - run: go vet ./...
       - name: gofmt

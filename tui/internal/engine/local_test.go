@@ -25,7 +25,7 @@ func local(t testing.TB) *Local {
 	t.Setenv("UNTILDONE_QUEUE", filepath.Join(home, "q", "queue.json"))
 	t.Setenv("UNTILDONE_URL", "")
 	t.Setenv("UNTILDONE_MODEL", "")
-	l := NewLocal()
+	l := NewLocal("")
 	l.patience = time.Hour
 	return l
 }

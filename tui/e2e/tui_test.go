@@ -22,7 +22,7 @@ func (w *World) Screen(size ...int) *Term {
 	if len(size) == 2 {
 		o.Width, o.Height = size[0], size[1]
 	}
-	return Start(w.t, o, binary(w.t, "../cmd/untildone-tui"))
+	return Start(w.t, o, binary(w.t, program), "ui")
 }
 
 // Quit presses q and looks at what is left of the terminal.
@@ -380,11 +380,8 @@ func TestEngineMissing(t *testing.T) {
 	if err := os.Chmod(old, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for bin, says := range map[string]string{"/nowhere/untildone": "/nowhere/untildone", old: "too old", "": "pipx install"} {
+	for bin, says := range map[string]string{"/nowhere/untildone": "/nowhere/untildone", old: "too old"} {
 		w.Set("UNTILDONE_BIN", bin)
-		if bin == "" {
-			w.Set("PATH", w.Folder("empty"))
-		}
 		p := w.Screen()
 		p.See("alpha", says)
 		p.Press("s")
@@ -575,7 +572,7 @@ func TestSuspend(t *testing.T) {
 	w.Set("PS1", "shell> ")
 	p := Start(t, Options{Env: w.Env, Dir: w.Home}, "bash", "--norc", "--noprofile", "-i")
 	p.See("shell>")
-	p.Type(binary(t, "../cmd/untildone-tui") + "\r")
+	p.Type(binary(t, program) + " ui\r")
 	p.See("Tasks", "page")
 	for range 2 {
 		p.Press("ctrl+z")
@@ -763,12 +760,12 @@ func TestModelThatFails(t *testing.T) {
 func TestCommandLine(t *testing.T) {
 	t.Parallel()
 	w := NewWorld(t)
-	bin := binary(t, "../cmd/untildone-tui")
+	bin := binary(t, program)
 	for _, c := range []struct {
 		args string
 		code int
 		says string
-	}{{"--version", 0, "untildone-tui "}, {"--help", 0, "untildone"}, {"--nonsense", 2, "nonsense"}, {"", 1, "terminal"}} {
+	}{{"ui --help", 0, "untildone ui"}, {"ui --nonsense", 2, "nonsense"}, {"ui", 1, "terminal"}} {
 		cmd := exec.Command(bin, strings.Fields(c.args)...)
 		cmd.Env, cmd.Dir = w.Env, w.Home
 		out, _ := cmd.CombinedOutput()

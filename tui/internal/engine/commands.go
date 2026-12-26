@@ -22,8 +22,8 @@ import (
 )
 
 const (
-	install = "pipx install git+https://github.com/KakkoiDev/untildone"
-	update  = "pipx install --force git+https://github.com/KakkoiDev/untildone"
+	install = "go install github.com/KakkoiDev/untildone/cmd/untildone@latest"
+	update  = "go install github.com/KakkoiDev/untildone/cmd/untildone@latest"
 )
 
 // command finds untildone: $UNTILDONE_BIN, the PATH, or where pipx puts it.

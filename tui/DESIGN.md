@@ -1,4 +1,4 @@
-# untildone-tui
+# untildone ui
 
 The screen for untildone: hand in work, watch it, read afterwards what happened. For people who have never seen an agent before.
 

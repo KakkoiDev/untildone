@@ -356,7 +356,7 @@ func TestRealQueueFromStartToEnd(t *testing.T) {
 // A test binary with this set is a screen: it starts the queue and waits to be killed.
 func TestMain(m *testing.M) {
 	if os.Getenv("ENGINE_TEST_SCREEN") != "" {
-		if err := NewLocal().StartQueue(); err != nil {
+		if err := NewLocal("").StartQueue(); err != nil {
 			fmt.Println(err)
 			os.Exit(1)
 		}
@@ -483,7 +483,7 @@ func TestCommandThatIsMissingOldOrBroken(t *testing.T) {
 	t.Setenv("UNTILDONE_BIN", "")
 	path := os.Getenv("PATH")
 	t.Setenv("PATH", t.TempDir())
-	all(local(t), "pipx install git+https")
+	all(local(t), "go install github.com")
 	t.Setenv("PATH", path)
 	t.Setenv("UNTILDONE_BIN", "/nowhere/untildone --x")
 	all(local(t), "UNTILDONE_BIN is not there")
@@ -495,7 +495,7 @@ func TestCommandThatIsMissingOldOrBroken(t *testing.T) {
 	all(script(t, "echo '\033[31mIt is broken\033[0m'; exit 3"), "It is broken")
 
 	_, err := script(t, "echo 'usage: untildone' >&2; exit 2").Version()
-	expect(err, "too old for this screen. Update it with: pipx install --force")
+	expect(err, "too old for this screen. Update it with: go install")
 	_, err = script(t, "echo hello").Version()
 	expect(err, "this is not untildone")
 	if v, err := script(t, "echo untildone 9.1").Version(); v != "untildone 9.1" || err != nil {
@@ -561,7 +561,7 @@ func TestLookingDoesNotDisturb(t *testing.T) {
 func TestQueueNames(t *testing.T) {
 	for path, want := range map[string]string{"/a/queue.json": "/a/queue.running", "/a/queue": "/a/queue.running", "/a/.queue": "/a/.queue.running", "/a.b/q.x.json": "/a.b/q.x.running"} {
 		t.Setenv("UNTILDONE_QUEUE", path)
-		if got := NewLocal().runningPath(); got != want {
+		if got := NewLocal("").runningPath(); got != want {
 			t.Error(path, got)
 		}
 	}

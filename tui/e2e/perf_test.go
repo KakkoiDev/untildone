@@ -22,7 +22,7 @@ func speedBinary(t *testing.T) string {
 	if raceFlags != nil {
 		t.Skip("the race detector makes everything slow; run this without -race")
 	}
-	return binary(t, "../cmd/untildone-tui")
+	return binary(t, program)
 }
 
 func (w *World) row(id int, dir, status, result string) map[string]any {
@@ -176,7 +176,7 @@ func TestSpeedFirstScreen(t *testing.T) {
 		var times []time.Duration
 		for range 10 {
 			start := time.Now()
-			p := Start(t, Options{Env: w.Env, Dir: w.Home}, bin)
+			p := Start(t, Options{Env: w.Env, Dir: w.Home}, bin, "ui")
 			ready := func(s string) bool {
 				return missing(s, []string{"Tasks"}) == "" && (tasks == 0 || strings.Contains(s, "page"))
 			}
@@ -193,7 +193,7 @@ func TestSpeedKeys(t *testing.T) {
 	bin := speedBinary(t)
 	w := NewWorld(t)
 	w.Fill(500, 0)
-	p := Start(t, Options{Env: w.Env, Dir: w.Home}, bin)
+	p := Start(t, Options{Env: w.Env, Dir: w.Home}, bin, "ui")
 	p.See("page")
 	p.Quiet()
 	var times []time.Duration
@@ -217,7 +217,7 @@ func TestSpeedIdle(t *testing.T) {
 	bin := speedBinary(t)
 	w := NewWorld(t)
 	w.Fill(500, 0)
-	p := Start(t, Options{Env: w.Env, Dir: w.Home}, bin)
+	p := Start(t, Options{Env: w.Env, Dir: w.Home}, bin, "ui")
 	p.See("page")
 	time.Sleep(2 * time.Second)
 	before, _, _ := usage(t, p.PID())
@@ -235,7 +235,7 @@ func TestSpeedMemory(t *testing.T) {
 	bin := speedBinary(t)
 	w := NewWorld(t)
 	w.Fill(500, 200<<20)
-	p := Start(t, Options{Env: w.Env, Dir: w.Home}, bin)
+	p := Start(t, Options{Env: w.Env, Dir: w.Home}, bin, "ui")
 	p.See("page")
 	_, now, _ := usage(t, p.PID())
 	number(t, "memory, 500 tasks", fmt.Sprintf("%d MB", now), "50 MB", "120 MB", now > 120)
@@ -253,7 +253,7 @@ func TestSpeedMemory(t *testing.T) {
 func TestSpeedBinarySize(t *testing.T) {
 	_ = speedBinary(t)
 	for _, flags := range [][]string{nil, {"-trimpath", "-ldflags=-s -w"}} {
-		info, err := os.Stat(build(t, "../cmd/untildone-tui", flags...))
+		info, err := os.Stat(build(t, program, flags...))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -268,7 +268,7 @@ func TestSpeedTenthOfACPU(t *testing.T) {
 	w := NewWorld(t)
 	w.Fill(500, 0)
 	start := time.Now()
-	p := Start(t, Options{Env: w.Env, Dir: w.Home}, bin)
+	p := Start(t, Options{Env: w.Env, Dir: w.Home}, bin, "ui")
 	stop := throttle(p.PID(), 0.1)
 	defer stop()
 	first := p.Until("the tasks", patience, func(s string) bool { return strings.Contains(s, "page") }).Sub(start)

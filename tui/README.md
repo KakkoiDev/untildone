@@ -1,4 +1,4 @@
-# untildone-tui
+# untildone ui
 
 The screen for [untildone](../README.md): hand in tasks, watch the work, read afterwards what happened.
 
@@ -25,17 +25,13 @@ terminal: the queue goes on, and the next start shows where it is.
 
 ## Install
 
-You need `untildone` and a model server ([how](../README.md#install)), and Go. macOS and Linux.
+The screen is part of `untildone`: see [how to install it](../README.md#install). macOS and Linux.
 
 ```bash
-go install github.com/KakkoiDev/untildone/tui/cmd/untildone-tui@latest
+untildone ui
 ```
 
-```bash
-untildone-tui
-```
-
-If the shell does not find it, add `$(go env GOPATH)/bin` to your `PATH`. Set `UNTILDONE_BIN` when `untildone` is not in the `PATH`.
+If the shell does not find it, add `$(go env GOPATH)/bin` to your `PATH`. Set `UNTILDONE_BIN` to let the screen use another `untildone`.
 The settings are in `~/.untildone/tui.json`; the output of the queue is in `~/.untildone/queue.log`.
 
 ## Keys
@@ -64,7 +60,7 @@ make test
 ```
 
 The end-to-end tests (`e2e/`) start the real program in a real pseudo terminal, press keys and read the screen through a terminal emulator. The engine is
-the real `untildone` of this repository (`python3` is needed), the model is a fake server (`e2e/fakemodel`). They cover what a person does and what goes wrong: the screen
+the real `untildone` of this repository, the model is a fake server (`e2e/fakemodel`). They cover what a person does and what goes wrong: the screen
 killed, the window closed, the server gone, damaged files, tiny windows, odd terminals. `make e2e` runs only these. On a slow machine give them more time: `E2E_PATIENCE=90 make e2e`.
 
 ```bash

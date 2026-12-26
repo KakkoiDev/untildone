@@ -683,9 +683,9 @@ func (a *App) Farewell() string {
 	waiting := a.count(engine.Waiting)
 	switch {
 	case a.running:
-		return "The queue goes on working. Look again at any time with: untildone-tui"
+		return "The queue goes on working. Look again at any time with: untildone ui"
 	case waiting > 0:
-		return "The queue is stopped; " + plural(waiting, "task") + " in line. Open untildone-tui and press s to go on."
+		return "The queue is stopped; " + plural(waiting, "task") + " in line. Open untildone ui and press s to go on."
 	}
 	return ""
 }

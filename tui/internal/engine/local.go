@@ -39,7 +39,8 @@ type Local struct {
 
 var _ Engine = (*Local)(nil)
 
-func NewLocal() *Local {
+// NewLocal reads the files and runs program, the path of untildone. $UNTILDONE_BIN wins; without both the PATH decides.
+func NewLocal(program string) *Local {
 	home, _ := os.UserHomeDir()
 	l := &Local{home: home, folder: filepath.Join(home, ".untildone"), queue: os.Getenv("UNTILDONE_QUEUE"), bin: strings.TrimSpace(os.Getenv("UNTILDONE_BIN")),
 		patience: 15 * time.Millisecond, records: map[string]*record{}, looked: map[string]bool{}, goals: map[string]*goalFile{}, tallies: map[string]*tally{}, quiet: map[string]quiet{},
@@ -49,6 +50,9 @@ func NewLocal() *Local {
 	}
 	if full, err := filepath.Abs(l.queue); err == nil {
 		l.queue = full
+	}
+	if l.bin == "" {
+		l.bin = program
 	}
 	return l
 }
