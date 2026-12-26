@@ -41,6 +41,27 @@ func insist(action func() error, paths ...string) error {
 
 func inTheWay() string { return fmt.Sprintf("in-the-way-%d", time.Now().UnixNano()) }
 
+// OpenAll gives the owner back the rights in .untildone that `chmod -R a-w .` took: all rights on its folders, or `rm -r .untildone` would
+// fail, and writing on our own files, which are directly in it. Deeper files are copies, and keep the rights of the user's file.
+func OpenAll(dir string) {
+	filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
+		if e == nil {
+			return nil
+		}
+		want := fs.FileMode(0o700) // before it is read
+		if !e.IsDir() {
+			want = 0o600
+			if !e.Type().IsRegular() || filepath.Dir(path) != dir {
+				return nil
+			}
+		}
+		if info, bad := e.Info(); err == nil && bad == nil && info.Mode().Perm()&want != want {
+			os.Chmod(path, info.Mode()|want)
+		}
+		return nil
+	})
+}
+
 // OpenFolder makes the folder when it is not there, and gives its owner all rights. A file in its place gets another name.
 func OpenFolder(path string) error {
 	info, err := os.Stat(path)

@@ -451,6 +451,16 @@ class Records(Case):
         self.run_task(lambda n, body: WRITE)
         self.assertEqual(self.text(".untildone/.gitignore"), "*\n")
 
+    @proves("P69")
+    def test_the_records_can_be_written_after_a_command_took_the_rights(self):
+        for command in ("chmod -R a-w .", "chmod -R 0 .untildone"):
+            self.assertEqual(self.run_task(lambda n, body: shell(command) if n < 1 else WRITE), 0, self.out)
+            records = self.root / ".untildone"
+            closed = [p for p in [records, *records.rglob("*")] if p.is_dir() and p.stat().st_mode & 0o700 != 0o700 or p.parent == records and p.stat().st_mode & 0o600 != 0o600]
+            self.assertEqual(closed, [], command)
+            self.assertEqual(self.cli("run", "make out.txt say ok", "--check", "true", *self.options())[0], 0, self.out)
+            self.again()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -533,7 +533,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P68** From one request of a conversation to the next, messages are only added at the end, until it has to be shortened. (The server's cache lives from that.)
 
-**P69** `.untildone/` stays out of git.
+**P69** `.untildone/` stays out of git. After a run its owner can write and delete it, whatever a command did to its rights.
 
 **P70** `--version` prints `untildone X.Y.Z`.
 

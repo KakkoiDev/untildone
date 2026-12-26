@@ -485,3 +485,25 @@ func TestTheFolderIsMadeAgain(t *testing.T) {
 		t.Error(err, calls)
 	}
 }
+
+func TestOpenAllGivesTheRightsBack(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, ".untildone")
+	deep := filepath.Join(dir, "original/files")
+	os.MkdirAll(deep, 0o755)
+	outside, copied, own := filepath.Join(root, "outside"), filepath.Join(deep, "a.txt"), filepath.Join(dir, ".gitignore")
+	for _, path := range []string{outside, copied, own} {
+		os.WriteFile(path, []byte("x"), 0o444)
+	}
+	os.Symlink(outside, filepath.Join(dir, "link"))
+	os.Chmod(deep, 0o555)
+	os.Chmod(filepath.Dir(deep), 0)
+	os.Chmod(dir, 0o555)
+	OpenAll(dir)
+	for path, want := range map[string]fs.FileMode{outside: 0o444, copied: 0o444, own: 0o644, deep: 0o755, filepath.Dir(deep): 0o700, dir: 0o755} {
+		if info, err := os.Stat(path); err != nil || info.Mode().Perm() != want {
+			t.Error(path, info, err)
+		}
+	}
+	OpenAll(filepath.Join(root, "not there"))
+}

@@ -91,9 +91,15 @@ const (
 // justNow is how long after its end a command can still be the one that sent a signal.
 const justNow = 0.3
 
-// CommandRuns says whether a command of the model runs in this folder, or did a moment ago.
-func CommandRuns(store string) bool {
-	return commandRuns(task.ReadObject(filepath.Join(store, "heartbeat.json")))
+// CommandRuns gives the question whether a command of the model runs in this folder, or did a moment ago. Ask for it before the run starts:
+// what an earlier run left in heartbeat.json does not count, because a run that was ended during a command cannot take the command out.
+func CommandRuns(store string) func() bool {
+	path := filepath.Join(store, "heartbeat.json")
+	old := task.ReadObject(path).Get("due")
+	return func() bool {
+		beat := task.ReadObject(path)
+		return beat.Get("due") != old && commandRuns(beat)
+	}
 }
 
 func commandRuns(beat *py.Object) bool {
@@ -244,6 +250,7 @@ func (s *Supervisor) Clear() (found bool) {
 
 // putBack repairs what a command did to the copies in .untildone.
 func (s *Supervisor) putBack() {
+	task.OpenAll(s.Store.Dir)
 	names, err := s.safe.PutBack()
 	if len(names) > 0 {
 		s.Store.Log("copies_restored", "files", len(names))

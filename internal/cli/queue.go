@@ -329,6 +329,7 @@ func (r *runner) one(row *task.Row) (int, error) {
 	if row.Check != "" {
 		words = append(words, "--check="+row.Check)
 	}
+	commandRuns := supervisor.CommandRuns(filepath.Join(row.Dir, ".untildone"))
 	cmd, err := proc.Start(func() *exec.Cmd {
 		cmd := exec.Command(program, append(words, "--", row.Task)...)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
@@ -348,7 +349,7 @@ func (r *runner) one(row *task.Row) (int, error) {
 			running = false
 		case sign := <-r.stop:
 			// `pkill untildone` as a command of the model reaches us, too. Its run ends that command: the next signal is from somebody else.
-			if sign == syscall.SIGTERM && supervisor.CommandRuns(filepath.Join(row.Dir, ".untildone")) {
+			if sign == syscall.SIGTERM && commandRuns() {
 				cmd.Process.Signal(supervisor.Doubt)
 				tell("a signal to stop came while a command of the model was running, perhaps from it. To stop the queue send it again now, or press Ctrl-C")
 				continue
