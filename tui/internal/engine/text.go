@@ -320,6 +320,8 @@ func sentence(r row) (string, bool) {
 		return step + " got farther than before.", false
 	case "broke":
 		return "This change broke finished work (step " + r.names("broken", 6) + "). The model has to repair it.", true
+	case "once_more":
+		return "Every other step has ended and there is time left, so what was given up is tried again (step " + r.names("steps", 6) + ").", false
 	case "finished_work_restored":
 		return fmt.Sprintf("Step %d had damaged finished work, so that was put back%s.", r.count("step"), because(files)), false
 	case "protected_restored":
