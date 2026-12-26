@@ -200,10 +200,15 @@ func (w *Worker) onlyRead(name string) bool {
 func (w *Worker) MakeCheck(step *task.Step) {
 	// What the step asks for by name is required by the harness, whatever the model proposes: a 1.7B model asked to write the.py that
 	// counts words in story.txt proposed `test ! -e story.txt`, and then deleted the story.
-	if check := w.testCheck(step); check != "" && !slices.Contains(step.RejectedChecks, check) {
+	for _, propose := range []func(*task.Step) string{w.testCheck, w.exampleCheck} {
+		check := propose(step)
+		if check == "" || slices.Contains(step.RejectedChecks, check) {
+			continue
+		}
 		reason := w.useless(step, check)
 		w.log("check_proposed", "step", step.ID, "check", check, "rejected", reason)
 		if reason == "" {
+			w.guard(check)
 			w.settleCheck(step, check, "model")
 			return
 		}
@@ -327,6 +332,13 @@ func (w *Worker) useless(step *task.Step, check string) string {
 		return "it looks at the assignment, not at the work"
 	}
 	return Judge(w.space, check, 30)
+}
+
+// guard freezes the answers that a check compares with. A program that writes note.txt next to note.png would make its own truth.
+func (w *Worker) guard(check string) {
+	if names := answersIn(check); len(names) > 0 && w.store != nil && exists(filepath.Join(w.store.Dir, "protected", "list.json")) {
+		must(w.space.ProtectAlso(filepath.Join(w.store.Dir, "protected"), names))
+	}
 }
 
 func (w *Worker) settleCheck(step *task.Step, check, source string) {

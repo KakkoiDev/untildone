@@ -77,6 +77,15 @@ func (w *Worker) measure(step *task.Step) bool {
 	started := time.Now()
 	code, output := w.space.Prove(step.Check, w.cfg.CheckTimeout, true)
 	w.recheckCost = time.Since(started).Seconds()
+	if truth := answersIn(step.Check); len(truth) > 0 { // a program that writes over the answer while it is compared proves nothing
+		changed, err := w.space.RestoreProtected()
+		must(err)
+		if changed = keepIf(changed, func(name string) bool { return slices.Contains(truth, name) }); len(changed) > 0 {
+			w.log("protected_restored", "files", changed)
+			code, output = max(code, 1), strings.TrimLeft(output+"\nThe program wrote over "+strings.Join(changed, ", ")+
+				", the right answer it is compared with (undone). With this input it must only print.", "\n")
+		}
+	}
 	trace := ""
 	if code != 0 && w.recheckCost < 5 && (output == "" || strings.Contains(step.Check, "&&")) {
 		_, trace = w.space.Run("set -x; "+step.Check, w.cfg.CheckTimeout, false)
@@ -97,6 +106,9 @@ func (w *Worker) measure(step *task.Step) bool {
 		}
 	}
 	step.LastCheck = fmt.Sprintf("exit %d\n%s", code, clip(output, 1800))
+	if lines := examplesIn(step.Check); code != 0 && len(lines) > 0 {
+		step.LastCheck += "\nIn words: it is right when " + strings.Join(lines, ", and ") + ". Above, < is what the program printed, > is what is missing."
+	}
 	if at := slices.Index(restored, workspace.Settings); at >= 0 {
 		restored = slices.Delete(restored, at, at+1)
 		step.LastCheck += fmt.Sprintf("\n(note: %s is for the settings of the user; your change to it was undone)", workspace.Settings)

@@ -630,6 +630,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P126** A plan of the model is made sound: a remark behind a file name is dropped, a step that writes tests comes after the programs and is done when at least one test runs and all pass, a file that a sentence of the goal plainly says to write has a step, and the check of a program runs it, or, without a usable proposal, reads it as a program; it never looks for words in its text.
 
+**P127** Two files of the user in one folder with the same name but for the ending (`note.png`, `note.txt`), that the goal names or whose folder it names, are an example: if the model says that the program prints the second when it gets the first, that is the check, for up to three such pairs. White space does not count, and a program that writes over an answer fails. A later step that writes tests is told of them.
+
 **P113** When all is done, the result is spoiled in a copy, to see whether the checks notice. The report and `status --json` say `WEAK CHECK` for a step whose check also passes when a file that the step made is empty, or when most of its parts are missing one at a time, and when a program prints the same although the file that the step names as its input is empty. Neither the files of the user, nor the status, nor the exit code change; it takes at most about a minute, and a run that dies there twice ends without it.
 
 **P120** A server without any model, one without the model that was asked for, an address that lacks its `/v1` and a text that is no address are told apart by `run` and `draft`, with the command or the address that helps (3).

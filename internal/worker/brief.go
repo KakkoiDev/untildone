@@ -68,6 +68,7 @@ var (
 	pathWord    = py.Compile(`[\w./-]+`)
 	anyFileName = py.Compile(`[\w-]+(?:[./][\w-]+)*\.\w{1,8}\b`)
 	shownFile   = py.Compile(`^--- (?:[^\n(]+?)(?= \(part of|$)`, py.M)
+	runsPython  = py.Compile(`\bpython3 -m (?:pytest|unittest)\b`)
 	testLine    = py.Compile(`^(?:assert\b|from \w+ import|def test_|class Test).{8,}`, py.M)
 	filesPart   = py.Compile(`^(?:CURRENT CONTENT OF THE )?FILES\n(.*?)(?=\n\n[A-Z][A-Z ]{6,}\n|\Z)`, py.M, py.S)
 )
@@ -85,14 +86,21 @@ func (w *Worker) brief(step *task.Step, way string) briefing {
 				rows = append(rows, strings.Join(row, "\n    "))
 			}
 		}
+		finished, known := "ALREADY FINISHED (leave it as it is)", w.forTests(step)
+		if runsPython.Search(step.Check) != nil { // the tests are there to find its mistakes
+			finished = "ALREADY FINISHED (change it only where a test shows a mistake in it)"
+		}
 		if len(rows) > 0 {
-			out = append(out, "ALREADY FINISHED (leave it as it is)\n"+strings.Join(lastOf(rows, 8), "\n"))
+			out = append(out, finished+"\n"+strings.Join(lastOf(rows, 8), "\n"))
 		}
 		check := step.Check
 		if check == "" {
 			check = "none; use done when finished"
 		}
 		out = append(out, fmt.Sprintf("YOUR STEP NOW (%d)\n%s\nCHECK: %s", step.ID, clipHead(step.Text, part(0.12)), check))
+		if known != "" {
+			out = append(out, known)
+		}
 		if step.LastCheck != "" {
 			out = append(out, "CHECK OUTPUT NOW\n"+clip(step.LastCheck, part(0.12)))
 		}
@@ -145,6 +153,9 @@ func (w *Worker) job(step *task.Step, last, path string) string {
 	out = append(out, "WHAT TO DO\n"+clipHead(step.Text, share(room, 0.12)))
 	if also := w.also(step, path); also != "" {
 		out = append(out, also)
+	}
+	if known := w.forTests(step); known != "" {
+		out = append(out, known)
 	}
 	if step.Check != "" {
 		out = append(out, fmt.Sprintf("It is right when this command succeeds: %s\nNow it fails:\n%s", step.Check, clip(step.LastCheck, share(room, 0.1))))

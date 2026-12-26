@@ -134,6 +134,28 @@ func refused(rel, what, instead string) string {
 	return fmt.Sprintf("error: %s is part of the check and cannot be %s", rel, what) + instead
 }
 
+// ProtectAlso freezes more files as they are now, also for the workers to come.
+func (s *Space) ProtectAlso(kept string, names []string) error {
+	for _, rel := range names {
+		if s.IsProtected(rel) {
+			continue
+		}
+		one, err := freeze(s.at(rel))
+		if err != nil {
+			return err
+		}
+		file := filepath.Join(kept, "files", rel)
+		if err := os.MkdirAll(filepath.Dir(file), 0o777); err != nil {
+			return err
+		}
+		if err := put(file, bytes.NewReader(one.body), one.mode, time.Now()); err != nil {
+			return err
+		}
+		s.protected[rel] = one
+	}
+	return writeWhole(filepath.Join(kept, "list.json"), []byte(namesToJSON(s.Protected())))
+}
+
 // Protected is the names, sorted.
 func (s *Space) Protected() []string {
 	names := []string{}

@@ -61,6 +61,44 @@ class Tasks(Case):
         self.assertRegex(two["check"], r"python3 -m (pytest|unittest).* test_add\.py")
         self.assertEqual((two["turns"], three["text"]), (2, "Write a README.md that explains it."), "a file without tests is no proof")
 
+    @proves("P127")
+    def test_the_examples_of_the_user_are_the_check(self):
+        """x.in and x.txt belong together: what the program prints for the one must be the other."""
+        self.put("samples/a.in", "red  fox\n")
+        self.put("samples/a.txt", "RED FOX\n")
+        self.put("samples/b.in", "blue\n")
+        self.put("samples/b.txt", "BLUE\n")
+        cheat = "import sys\nopen(sys.argv[1][:-3] + '.txt', 'w').write('no')\nprint('no')\n"              # makes its own truth
+        right = "import sys\nprint(open(sys.argv[1]).read().upper())\nprint('\\n\\f')\n"                 # spaces and empty lines do not count
+        asked = []
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "program", "file": "up.py", "do": "Print in capitals", "contains": ["upper"]}]}
+            if "belong together" in head(body):
+                asked.append(head(body))
+                return {"command": "python3 up.py samples/a.in"}
+            return {**WRITE, "path": "up.py", "content": right if self.there("up.py")[0] else cheat}
+        self.assertEqual(self.run_task(script, task="Write up.py: `python3 up.py FILE` prints the file in capitals. There are examples in samples.", check=""), 0, self.out)
+        step, = self.state()["steps"]
+        self.assertEqual((step["check"], step["turns"], len(asked)), ("python3 up.py samples/a.in | diff -wB - samples/a.txt && python3 up.py samples/b.in | diff -wB - samples/b.txt", 2, 1))
+        self.assertEqual((self.text("samples/a.txt"), self.text("samples/b.txt")), ("RED FOX\n", "BLUE\n"))
+        self.assertIn("`python3 up.py samples/a.in` prints what is in samples/a.txt", json.dumps(self.requests[-1]))
+
+    @proves("P127")
+    def test_files_with_the_same_name_that_are_no_example(self):
+        self.put("data/a.csv", "1\n")
+        self.put("data/a.txt", "what the columns mean\n")
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "program", "file": "sum.py", "do": "Print the sum", "contains": ["sum"]}]}
+            if "belong together" in head(body):
+                return {"command": "neither"}
+            return {**WRITE, "path": "sum.py", "content": "print(1)\n"} if kind(body) == "action" else {"file": "sum.py", "check": "python3 sum.py | grep -qx 1"}
+        self.assertEqual(self.run_task(script, task="Write sum.py that prints the sum of data/a.csv", check=""), 0, self.out)
+        self.assertEqual(self.state()["steps"][0]["check"], "python3 sum.py | grep -qx 1")
+
     @proves("P51")
     def test_without_a_plan_the_goal_is_the_step(self):
         self.assertEqual(self.run_task(lambda n, body: WRITE if kind(body) == "action" else "no idea", task="Make out.txt", check=""), 4, self.out)
