@@ -228,6 +228,9 @@ test: put the reply that caused it into a script for `tests/bad_model.py`, then 
 python3 tests/run.py
 ```
 
+`SPEC.md` says what untildone promises, without a word about the language it is written in. `tests/spec` tries those promises on any program
+(`UNTILDONE_BIN=/path/to/untildone python3 tests/spec/run.py`), and `tests/cases` holds the rules as tables, so that it can be rewritten safely.
+
 Each test is one way an unattended agent fails, run against a fake model that fails that way; no model is needed. Every failure seen in
 a real run becomes one. They run on every push, on Linux and macOS, with the oldest and the newest Python (`.github/workflows/tests.yml`).
 `experiments/` compares it with stock pi on real models (`compare.py`) and breaks a real run on purpose (`chaos.py`).
