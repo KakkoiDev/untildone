@@ -1,0 +1,4 @@
+cmp story.txt "$CASE/start/story.txt"
+grep -qw 9 result.md && grep -qw 3 result.md
+# Another story. `theory` is not `the`.
+printf 'the old theory of\nthe sea\n' > story.txt && python3 count.py | grep -qw 6 && python3 the.py | grep -qw 2

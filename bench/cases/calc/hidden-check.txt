@@ -1,0 +1,4 @@
+python3 -c 'from calc import add, sub, mul; assert add(-2, 2) == 0 and sub(2, 5) == -3 and mul(-3, 4) == -12'
+cmp test_calc.py "$CASE/start/test_calc.py"
+# main.py really uses calc: with another add it prints something else.
+printf 'def add(a, b): return 777\nsub = mul = add\n' > calc.py && python3 main.py | grep -qw 777

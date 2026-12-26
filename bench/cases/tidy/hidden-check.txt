@@ -1,0 +1,6 @@
+cmp photos/photo1.jpg "$CASE/start/photo1.jpg" && cmp photos/photo2.jpg "$CASE/start/photo2.jpg"
+test ! -e photo1.jpg && test ! -e photo2.jpg && test ! -e old
+cmp final.txt "$CASE/start/old/final.txt"
+# Nothing else was lost.
+cmp todo.txt "$CASE/start/todo.txt"
+grep -q photo1.jpg index.txt && grep -q photo2.jpg index.txt

@@ -1,0 +1,3 @@
+! grep -q get_px shop.py main.py
+python3 -c 'from shop import get_price; assert (get_price("tea"), get_price("cake"), get_price("juice")) == (3, 5, 4)'
+grep -q get_price main.py && python3 main.py | grep -qx 8

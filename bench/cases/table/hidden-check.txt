@@ -1,0 +1,5 @@
+grep -q 'Ana, *31' people.csv && grep -q 'Ben, *25' people.csv && grep -q 'Cleo, *40' people.csv && grep -q 'Dan, *22' people.csv
+grep -q 'Ana.*31' people.md && grep -q 'Ben.*25' people.md && grep -q 'Cleo.*40' people.md
+# Other people.
+printf 'name,age\nEve,50\nFay,9\n' > people.csv && python3 oldest.py | grep -qw Eve && ! python3 oldest.py | grep -qw Fay
+test "$(bash names.sh | tr '\n' ' ')" = "Eve Fay "

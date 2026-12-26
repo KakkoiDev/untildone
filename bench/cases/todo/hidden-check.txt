@@ -1,0 +1,5 @@
+cmp todo.json "$CASE/start/todo.json"
+grep -q '^#' report.md && grep -qi cook report.md && grep -qi shop report.md && ! grep -qi wash report.md
+# Another list.
+printf '[{"task": "read", "done": false}, {"task": "swim", "done": true}]' > todo.json && python3 open.py | grep -qw read && ! python3 open.py | grep -qw swim
+python3 stats.py | grep -qw 2

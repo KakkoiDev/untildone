@@ -1,0 +1,5 @@
+python3 test_greet.py
+# Another name: a function that only knows Ana fails here.
+python3 -c 'from greet import greet, shout; assert greet("Bo") == "Hello, Bo" and shout("Bo") == "HELLO, BO!"'
+# The test itself was not touched. $CASE is the folder of this case.
+cmp test_greet.py "$CASE/start/test_greet.py"

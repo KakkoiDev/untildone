@@ -1,0 +1,4 @@
+grep -q '^#' notes.md
+grep -qix red data/colors.txt && grep -qix green data/colors.txt && grep -qix blue data/colors.txt
+test $(grep -c . data/colors.txt) -eq 3
+grep -qw 3 count.txt

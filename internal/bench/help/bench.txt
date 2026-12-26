@@ -1,0 +1,20 @@
+How reliable is a model, with this setup, at tasks like mine? Runs cases many times and checks the results with commands that the model never sees.
+
+  untildone bench init                                        three small example cases in the folder bench
+  untildone bench run bench --model qwen3:1.7b                every case three times, then the report
+  untildone bench run bench --model qwen3:1.7b --runs 10      more runs, more certain; goes on where it was
+  untildone bench show                                        the report again
+  untildone bench compare a.jsonl b.jsonl                     two models, or two setups
+
+Commands:
+  init [DIR]          make a folder with example cases
+  check [CASES]       try the hidden checks without a model
+  run [CASES]         do the runs that are still missing, and report
+  show [FILE]         the report of a results file
+  compare A [B]       is one better, or is it chance?
+
+A case is a folder with TASK.md (the task), hidden-check.txt (one command per line, all must succeed), and if you like
+start/ (the files at the beginning) and solution/ (the folder as it should be at the end).
+
+`untildone bench COMMAND --help` says more. All about it: docs/BENCH.md
+https://github.com/KakkoiDev/untildone/blob/main/docs/BENCH.md

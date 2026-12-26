@@ -1,0 +1,4 @@
+grep -qi '<title>.*Tea Shop.*</title>' index.html && grep -qi '<h1' index.html
+grep -qi stylesheet index.html && grep -q style.css index.html
+tr '\n' ' ' < style.css | grep -qiE 'body *\{[^}]*background'
+tr '\n' ' ' < index.html | grep -qiE '<(ul|ol)[^>]*>.*<li.*<li.*<li.*</(ul|ol)>'

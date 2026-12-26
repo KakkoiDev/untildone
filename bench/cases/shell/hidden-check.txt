@@ -1,0 +1,4 @@
+cmp logs/a.log "$CASE/start/in/a.log" && cmp logs/b.log "$CASE/start/in/b.log"
+cmp in/a.log "$CASE/start/in/a.log" && cmp in/b.log "$CASE/start/in/b.log" && cmp in/c.txt "$CASE/start/in/c.txt"
+test "$(grep -o 'ERROR [a-z]*' errors.txt | sort | tr '\n' ' ')" = "ERROR cpu ERROR disk ERROR net "
+printf 'ERROR a\nERROR b\n' > errors.txt && bash count_errors.sh | grep -qw 2

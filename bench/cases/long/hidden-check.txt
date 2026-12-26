@@ -1,0 +1,11 @@
+python3 -c 'from km_to_m import km_to_m as f; assert abs(f(2.5) - 2500) < 0.01'
+python3 -c 'from m_to_cm import m_to_cm as f; assert abs(f(3) - 300) < 0.01'
+python3 -c 'from kg_to_g import kg_to_g as f; assert abs(f(0.5) - 500) < 0.01'
+python3 -c 'from hours_to_minutes import hours_to_minutes as f; assert abs(f(2) - 120) < 0.01'
+python3 -c 'from days_to_hours import days_to_hours as f; assert abs(f(3) - 72) < 0.01'
+python3 -c 'from c_to_f import c_to_f as f; assert abs(f(100) - 212) < 0.01 and abs(f(0) - 32) < 0.01'
+python3 -c 'from f_to_c import f_to_c as f; assert abs(f(212) - 100) < 0.01 and abs(f(32)) < 0.01'
+python3 -c 'from dozen_to_units import dozen_to_units as f; assert abs(f(2) - 24) < 0.01'
+python3 -c 'from half import half as f; assert abs(f(7) - 3.5) < 0.01'
+python3 -c 'from square import square as f; assert abs(f(-4) - 16) < 0.01'
+for name in km_to_m m_to_cm kg_to_g hours_to_minutes days_to_hours c_to_f f_to_c dozen_to_units half square; do grep -q $name README.md || exit 1; done

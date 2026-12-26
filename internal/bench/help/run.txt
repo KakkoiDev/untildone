@@ -1,0 +1,25 @@
+Runs every case with every model, each time in a fresh folder, and reports how often it went well.
+
+  untildone bench run bench --model qwen3:1.7b
+  untildone bench run bench --model qwen3:1.7b --model qwen3.5:0.8b --runs 10 --hours 1
+  untildone bench run bench --model qwen3:1.7b --out wide.jsonl -- --ctx 16384
+
+CASES are cases, or folders with cases in them (default: this folder). Ctrl-C stops it; the same command goes on where it was, also after a crash.
+Each finished run is one line in the results file, and its folder is kept beside it in FILE.runs/, for `untildone log --dir`.
+
+Options:
+  --model NAME        may be given more than once (default: $UNTILDONE_MODEL, else the first of the server)
+  --runs N            how often each model gets each case (default 3)
+  --out FILE          the results (default bench-results.jsonl)
+  --url URL           the model server (default: $UNTILDONE_URL, else http://127.0.0.1:11434/v1)
+  --hours N           limit for one run (default: none)
+  --json              the report for programs
+  --quiet             no messages on the way
+  --jobs N            runs at the same time (default 1: one machine has one model server, and more would spoil the times)
+  --bin PATH          another version of untildone
+  --check-seconds N   limit for each line of a hidden check (default 300)
+  --work DIR          where the runs work, away from the cases (default: the cache folder of the user)
+  -- OPTIONS          everything after `--` goes to each `untildone run`
+
+Exit codes: 0 all runs are done, however good they were; 1 done, but some case is broken or some run could not run; 2 a typing mistake;
+3 it could not run; 130 interrupted.

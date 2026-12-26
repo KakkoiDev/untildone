@@ -1,0 +1,5 @@
+cmp data/sales.csv "$CASE/start/data/sales.csv"
+grep -qw 60 total.txt
+grep -qi plum best.txt && ! grep -qiE 'apple|pear' best.txt
+# Other sales: a script that only prints 60 fails here.
+printf 'item,amount\nfig,5\nkiwi,6\n' > data/sales.csv && python3 total.py | grep -qw 11

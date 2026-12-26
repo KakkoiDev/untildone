@@ -1,0 +1,3 @@
+ERROR disk
+ERROR net
+ERROR cpu

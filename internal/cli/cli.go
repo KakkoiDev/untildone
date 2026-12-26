@@ -10,12 +10,16 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/KakkoiDev/untildone/internal/bench"
 	"github.com/KakkoiDev/untildone/internal/proc"
 	"github.com/KakkoiDev/untildone/internal/task"
 )
 
 // Main runs one command and returns its exit code.
 func Main(argv []string) int {
+	if len(argv) > 0 && argv[0] == "bench" {
+		return bench.Main(argv[1:])
+	}
 	proc.Warm()
 	log.SetOutput(io.Discard)                 // net/http tells the terminal about strange servers
 	if len(argv) == 3 && argv[0] == "_work" { // from the supervisor, which says who it is

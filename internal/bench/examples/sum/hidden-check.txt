@@ -1,0 +1,4 @@
+# Every line is a command and must succeed. They run one after the other, in a copy of the finished folder.
+grep -qx 50 result.txt
+# Other numbers: a script that only prints 50 fails here.
+printf '1\n2\n4\n' > numbers.txt && python3 sum.py | grep -qx 7

@@ -32,6 +32,13 @@ go install github.com/KakkoiDev/untildone/cmd/untildone@next
 untildone ui
 ```
 
+How reliable is your model? This runs three small example tasks several times and checks the results with commands that the model
+never sees ([more](docs/BENCH.md)):
+
+```bash
+untildone bench init && untildone bench run bench --model qwen3:1.7b
+```
+
 If the shell does not find it, call it by its place: `$(go env GOPATH)/bin/untildone ui`. It uses the same files as the Python version.
 
 ## Install

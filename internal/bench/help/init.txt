@@ -1,0 +1,6 @@
+Makes a folder with three small example cases: a script, a repair, some tidying up. Nothing is overwritten.
+
+  untildone bench init                 in the folder bench
+  untildone bench init my-bench
+
+Then try them:  untildone bench run bench --model qwen3:1.7b

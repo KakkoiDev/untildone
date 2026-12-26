@@ -1,0 +1,5 @@
+cmp backup/a.md "$CASE/start/notes/a.md" && cmp backup/b.md "$CASE/start/notes/b.md"
+# Copied, not moved.
+cmp notes/a.md "$CASE/start/notes/a.md" && cmp notes/b.md "$CASE/start/notes/b.md"
+test ! -e notes/skip.tmp && test ! -e backup/skip.tmp
+test $(grep -c . list.txt) -eq 2 && grep -q a.md list.txt && grep -q b.md list.txt

@@ -1,0 +1,4 @@
+grep -qi install docs/install.md && grep -qi python docs/install.md
+grep -qiE 'python3? +[^ ]+\.py' docs/usage.md
+test $(grep -c '?' docs/faq.md) -ge 3
+for name in install usage faq; do grep -qE "(\]\(|href=\")[^)\"]*$name\.md" docs/index.md || exit 1; done

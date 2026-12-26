@@ -1,0 +1,11 @@
+Tries cases without a model: the hidden check must fail on the folder as it is at the start, and pass on solution/, if there is one.
+`run` does the same before it begins.
+
+  untildone bench check bench
+  untildone bench check bench/cases/sum
+
+Options:
+  --check-seconds N   limit for each line of a hidden check (default 300)
+  --json              for programs
+
+Exit codes: 0 all are fine, 1 some case is broken, 2 a typing mistake, 3 there are no cases.

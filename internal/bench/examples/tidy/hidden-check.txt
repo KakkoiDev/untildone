@@ -1,0 +1,7 @@
+# Moved, not written anew: the content is the same.
+cmp texts/a.txt "$CASE/start/a.txt"
+cmp texts/b.txt "$CASE/start/b.txt"
+test ! -e a.txt && test ! -e b.txt
+# Nothing else was lost.
+cmp photo.jpg "$CASE/start/photo.jpg"
+test $(grep -c . list.txt) -eq 2
