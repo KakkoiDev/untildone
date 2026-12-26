@@ -450,3 +450,21 @@ func TestAStepThatWasGivenUpIsTakenUpAgain(t *testing.T) {
 		}
 	}
 }
+
+// TestWhatTestsStartIsNotOverheard: a test of an error starts a program that must fail, and that is no news.
+func TestWhatTestsStartIsNotOverheard(t *testing.T) {
+	for _, c := range []struct {
+		check string
+		told  bool
+	}{{"python3 t.py", true}, {"python3 t.py; echo '=== short test summary info ==='; false", false}} {
+		s := scene{goal: "x", cfg: settings(), window: 8192, steps: []task.Item{{Text: "Write t.py", Check: c.check}}}
+		s.cfg.AttemptTurns, s.cfg.MaxAttempts, s.cfg.Versions = 1, 1, 0
+		s.script = turnsAndTexts(func(int) string { return "t.py" }, func(int) string {
+			return "import subprocess, sys\nr = subprocess.run(['sh', '-c', 'echo boom >&2; exit 3'], capture_output=True)\nsys.exit(1)"
+		})
+		got := play(t, s, 1)
+		if told := strings.Contains(got.state, "A command that the program started failed"); told != c.told {
+			t.Errorf("%s: told %v\n%s", c.check, told, got.state)
+		}
+	}
+}

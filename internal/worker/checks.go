@@ -118,7 +118,11 @@ func (w *Worker) measure(step *task.Step) bool {
 		if strings.Contains(words, "NOTHING was printed") {
 			words += w.cannotPrint(step.Check)
 		}
-		step.LastCheck += words + overheard(said) + w.appeared(before)
+		step.LastCheck += words
+		if !strings.Contains(output, "short test summary info") { // tests start programs that must fail: only the tests say which failure is one
+			step.LastCheck += overheard(said)
+		}
+		step.LastCheck += w.appeared(before)
 	}
 	if lines := examplesIn(step.Check); code != 0 && len(lines) > 0 {
 		step.LastCheck += "\nIn words: it is right when " + strings.Join(lines, ", and ") + ". Above, < is what the program printed, > is what is missing."
