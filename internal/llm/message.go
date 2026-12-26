@@ -21,7 +21,7 @@ func (u Usage) Tokens(name string) any {
 	return nil
 }
 
-// Reply is what came back. Cut says why the harness stopped it: first-token, stall, turn-time, thinking, repetition, or
+// Reply is what came back. Cut says why the harness stopped it: first-token, stall, turn-time, over, thinking, repetition, or
 // the Cut of a Stop. "" when it ended by itself.
 type Reply struct {
 	Text, Thinking string
@@ -43,7 +43,10 @@ type ServerDown struct{ Reason string }
 
 func (e ServerDown) Error() string { return e.Reason }
 
-// ContextOverflow: the server refused the prompt because it does not fit.
-type ContextOverflow struct{ Reason string }
+// ContextOverflow: the server refused the prompt because it does not fit. Window: how much would fit, 0 if it did not say.
+type ContextOverflow struct {
+	Reason string
+	Window int
+}
 
 func (e ContextOverflow) Error() string { return e.Reason }

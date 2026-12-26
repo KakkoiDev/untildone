@@ -1,0 +1,59 @@
+package task
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"syscall"
+	"time"
+)
+
+// Insist does action, which writes the file path. The model's commands reach .untildone too: after `git clean -fdx`, `chmod -R a-w .` or
+// `mkdir state.json` the way is cleared, and the action has a second try.
+func Insist(path string, action func() error) error { return insist(action, path) }
+
+func insist(action func() error, paths ...string) error {
+	err := action()
+	var code syscall.Errno
+	wrong := errors.As(err, &code) && (code == syscall.ENOTDIR || code == syscall.EISDIR || code == syscall.EEXIST || code == syscall.ENOTEMPTY)
+	if !wrong && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission) {
+		return err
+	}
+	folder := filepath.Dir(paths[0])
+	for _, one := range []string{filepath.Dir(folder), folder} {
+		if OpenFolder(one) != nil {
+			return err
+		}
+	}
+	for _, path := range paths {
+		if info, bad := os.Lstat(path); bad != nil {
+			continue
+		} else if info.Mode().IsRegular() {
+			os.Chmod(path, info.Mode().Perm()|0o600)
+		} else if aside := filepath.Join(folder, "set-aside", inTheWay()); os.MkdirAll(aside, 0o777) != nil || os.Rename(path, filepath.Join(aside, filepath.Base(path))) != nil {
+			os.Rename(path, path+"-"+inTheWay())
+		}
+	}
+	return action()
+}
+
+func inTheWay() string { return fmt.Sprintf("in-the-way-%d", time.Now().UnixNano()) }
+
+// OpenFolder makes the folder when it is not there, and gives its owner all rights. A file in its place gets another name.
+func OpenFolder(path string) error {
+	info, err := os.Stat(path)
+	if there, _ := os.Lstat(path); there != nil && (err != nil && !errors.Is(err, fs.ErrPermission) || err == nil && !info.IsDir()) {
+		if err := os.Rename(path, path+"-"+inTheWay()); err != nil {
+			return err
+		}
+	}
+	if err := os.MkdirAll(path, 0o777); err != nil {
+		return err
+	}
+	if info, err = os.Stat(path); err != nil || info.Mode().Perm()&0o700 == 0o700 {
+		return err
+	}
+	return os.Chmod(path, info.Mode().Perm()|0o700)
+}

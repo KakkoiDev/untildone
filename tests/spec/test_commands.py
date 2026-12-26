@@ -2,9 +2,12 @@
 import fcntl
 import json
 import os
+import pty
 import re
 import signal
 import sys
+import termios
+import threading
 import time
 import unittest
 
@@ -122,6 +125,18 @@ class Prepare(Case):
         self.assertEqual(self.cli("draft")[0], 0)
         code, out = self.cli("check")
         self.assertEqual((code, "2 steps, ready to run" in out), (0, True), out)
+
+    @proves("P76")
+    def test_a_draft_for_another_folder_leaves_this_one_alone(self):
+        self.put("TASK.md", "mine\n")
+        self.put("there/a.txt", "a\n")
+        code, out = self.cli("draft", "--dir", "there")                                             # the one here is not "already there"
+        self.assertEqual((code, self.text("TASK.md"), "## Steps" in self.text("there/TASK.md")), (0, "mine\n", True), out)
+        self.put("there/TASK.md", "old\n")
+        self.assertEqual(self.cli("draft", "--dir", "there")[0], 3, self.out)
+        self.assertEqual((self.text("TASK.md"), self.text("there/TASK.md")), ("mine\n", "old\n"))
+        self.assertEqual(self.cli("draft", "--dir", "there", "--force")[0], 0, self.out)
+        self.assertEqual((self.text("TASK.md"), "## Steps" in self.text("there/TASK.md")), ("mine\n", True))
 
     @proves("P56")
     def test_check_finds_what_would_go_wrong_at_night(self):
@@ -262,6 +277,42 @@ class Queue(Case):
         self.wait_for(lambda: self.rows()[0]["status"] == "finished")
         self.assertIsNone(proc.poll())
 
+    def damage(self, how, quiet=2.5):
+        """The file changes while the first of three tasks runs, and the first one ends only `quiet` seconds later."""
+        path = self.base / "line/queue.json"
+
+        def script(n, body):
+            if n == 0:
+                how(path)
+                time.sleep(quiet)
+            return WRITE
+        self.model(script)
+        self.add("one", "two", "three")
+        code, out = self.cli("queue", "run", *self.options("--quiet"))
+        self.assertEqual((code, "3/3 tasks finished" in out), (0, True), out)
+        self.assertEqual([(r["id"], r["status"]) for r in self.rows()], [(1, "finished"), (2, "finished"), (3, "finished")])
+        return out, [p.read_text() for p in path.parent.glob("queue.damaged-*")]
+
+    @proves("P77")
+    def test_a_line_that_is_damaged_while_it_runs(self):
+        broken = '[{"id": 1, "task": "mine'
+        out, kept = self.damage(lambda path: path.write_text(broken))
+        self.assertIn("was damaged", out)
+        self.assertEqual(kept, [broken])
+
+    @proves("P77")
+    def test_a_line_that_is_deleted_while_it_runs(self):
+        self.assertEqual(self.damage(lambda path: path.unlink())[1], [])
+
+    @proves("P77")
+    def test_a_half_written_line_heals_by_itself(self):
+        def editor(path):
+            text = path.read_text()
+            path.write_text(text[:40])
+            threading.Timer(0.8, lambda: path.write_text(text)).start()                            # the first task is over long before that
+        out, kept = self.damage(editor, quiet=0)
+        self.assertEqual(("damaged" in out, kept), (False, []), out)
+
     @proves("P60")
     def test_a_task_that_cannot_run_is_left_after_three_times(self):
         self.model(lambda n, body: WRITE)
@@ -269,6 +320,59 @@ class Queue(Case):
         (self.root / "gone/TASK.md").unlink()
         self.assertEqual(self.cli("queue", "run", *self.options())[0], 1, self.out)
         self.assertEqual([(r["status"], r["errors"], r["result"]) for r in self.rows()], [("failed", 3, "could not run (exit 3)"), ("finished", 0, "done, every check passed")])
+
+    @proves("P93")
+    def test_a_task_that_stops_at_once_is_given_up_after_three_times(self):
+        self.model(lambda n, body: {**WRITE, "content": f"{n}\n"})
+        self.add("one")
+        self.assertEqual(self.cli("queue", "run", *self.options("--quiet", "--hours", "0.1", "--attempts", "1"))[0], 1, self.out)
+        row, = self.rows()
+        self.assertEqual((row["status"], row["errors"], "stopped before its time" in row["result"]), ("failed", 3, True), row)
+
+    @proves("P94")
+    def test_a_task_that_still_runs_after_its_runner_was_killed_is_waited_for(self):
+        def script(n, body):
+            time.sleep(6)
+            return WRITE
+        self.model(script)
+        self.add("one")
+        options = self.options("--quiet", "--first-token-seconds", "20", "--hours", "0.1")
+        proc = self.start("queue", "run", *options)
+        self.wait_for(lambda: self.requests)
+        proc.kill()
+        proc.wait()
+        code, out = self.cli("queue", "run", *options)
+        self.assertEqual((code, "waiting for it" in out, len(self.requests)), (0, True, 1), out)
+        self.assertEqual([(r["status"], r["errors"], r["rounds"]) for r in self.rows()], [("finished", 0, 0)])
+
+    @proves("P95")
+    def test_a_new_task_does_not_get_the_result_of_a_removed_one(self):
+        def script(n, body):
+            time.sleep(2 if n == 0 else 0)
+            return WRITE
+        self.model(script)
+        self.add("one")
+        proc = self.start("queue", "run", *self.options("--quiet"))
+        self.wait_for(lambda: self.requests)
+        self.assertEqual(self.cli("queue", "remove", "1")[0], 0)
+        self.add("two")
+        self.assertEqual([r["id"] for r in self.rows()], [1])
+        self.assertEqual((proc.wait(60), self.there("two/out.txt")), (0, [True]))
+
+    @proves("P96")
+    def test_closing_the_terminal_does_not_end_the_queue(self):
+        def script(n, body):
+            time.sleep(1)
+            return WRITE
+        self.model(script)
+        self.add("one", "two")
+        mine, its = pty.openpty()
+        proc = self.start("queue", "run", *self.options(), stdin=its, stdout=its, stderr=its, start_new_session=True,
+                          preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0))                       # closing it then sends SIGHUP, as a real one
+        os.close(its)
+        self.wait_for(lambda: self.requests)
+        os.close(mine)
+        self.assertEqual((proc.wait(60), [r["status"] for r in self.rows()]), (0, ["finished", "finished"]))
 
     @proves("P60")
     def test_adding_and_removing(self):

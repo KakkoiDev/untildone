@@ -4,6 +4,7 @@ package workspace
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -27,9 +28,10 @@ type Space struct {
 	Prefix  []string
 	Timeout float64 // seconds of one command
 	Beat    func(due float64, note string)
-	OnChild func(pid int) // 0: none any more
+	OnChild func(pid int) error // 0: none any more; a command only begins when this gave no error
 
 	protected map[string]frozen
+	wanted    []string // see LookAt
 	probe     string
 }
 
@@ -41,7 +43,7 @@ func New(root string, prefix []string, timeout float64) *Space {
 	if timeout == 0 {
 		timeout = 120
 	}
-	return &Space{Root: realpath(root), Prefix: prefix, Timeout: timeout, Beat: func(float64, string) {}, OnChild: func(int) {}, protected: map[string]frozen{}}
+	return &Space{Root: realpath(root), Prefix: prefix, Timeout: timeout, Beat: func(float64, string) {}, OnChild: func(int) error { return nil }, protected: map[string]frozen{}}
 }
 
 // Rel is the name of a file as the model sees it.
@@ -59,14 +61,13 @@ func exists(path string) bool { _, err := os.Stat(path); return err == nil }
 func isDir(path string) bool  { info, err := os.Stat(path); return err == nil && info.IsDir() }
 
 // walk visits every folder that counts, from the top: its folders (links to folders too, which are not entered) and the other names, sorted.
-// It ends when visit gives false, and tells the first folder that could not be read.
-func (s *Space) walk(visit func(folder string, dirs, names []string) bool) error {
-	var first error
+// It ends when visit gives false, and tells which folders could not be read.
+func (s *Space) walk(visit func(folder string, dirs, names []string) bool) (closed []string, problem error) {
 	var enter func(folder string) bool
 	enter = func(folder string) bool {
 		entries, err := os.ReadDir(folder)
-		if err != nil && first == nil {
-			first = err
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			closed, problem = append(closed, s.Rel(folder)), err
 		}
 		var dirs, names, inside []string
 		for _, e := range entries {
@@ -92,30 +93,26 @@ func (s *Space) walk(visit func(folder string, dirs, names []string) bool) error
 		return true
 	}
 	enter(s.Root)
-	return first
+	return closed, problem
 }
 
 // Files are the absolute paths of the files that belong to the work. Links do not, and neither do pipes and sockets: reading a pipe never ends.
 func (s *Space) Files() []string {
-	found, _ := s.files(mostFiles)
-	return found
+	return s.FilesN(mostFiles)
 }
 
 // FilesN stops after limit files.
 func (s *Space) FilesN(limit int) []string {
-	found, _ := s.files(limit)
+	found, _, _ := s.files(limit)
 	return found
 }
 
-func (s *Space) files(limit int) ([]string, error) {
-	found := []string{}
-	err := s.walk(func(folder string, _, names []string) bool {
+func (s *Space) files(limit int) (found, closed []string, problem error) {
+	found = []string{}
+	closed, problem = s.walk(func(folder string, _, names []string) bool {
 		for _, name := range names {
 			path := filepath.Join(folder, name)
-			if skip[name] || strings.HasSuffix(name, ".pyc") {
-				continue
-			}
-			if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
+			if skip[name] || strings.HasSuffix(name, ".pyc") || !normal(path) {
 				continue
 			}
 			found = append(found, path)
@@ -125,7 +122,11 @@ func (s *Space) files(limit int) ([]string, error) {
 		}
 		return true
 	})
-	return found, err
+	if len(s.wanted) > 0 && len(found) < limit {
+		more, _ := s.inWanted(limit)
+		found = union(found, more)
+	}
+	return found[:min(limit, len(found))], closed, problem
 }
 
 // Folders is every folder, as relative names. An empty one made by mistake is as much a leftover as a file.
@@ -137,6 +138,13 @@ func (s *Space) Folders() []string {
 		}
 		return len(found) < mostFolders
 	})
+	if len(s.wanted) > 0 {
+		_, more := s.inWanted(mostFiles)
+		for i, path := range more {
+			more[i] = s.Rel(path)
+		}
+		found = union(found, more)
+	}
 	return found[:min(len(found), mostFolders)]
 }
 

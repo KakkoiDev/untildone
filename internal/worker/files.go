@@ -13,10 +13,10 @@ import (
 
 // named lists the files the step itself talks about: those still missing, else those it may change.
 func (w *Worker) named(step *task.Step) []string {
-	names := w.spoken(step.Text)
-	if missing := w.missing(names); len(missing) > 0 {
+	if missing := w.missing(step); len(missing) > 0 {
 		return missing
 	}
+	names := w.spoken(step.Text)
 	// "Write demo.py using cart.py": demo.py stays the file to work on once it exists, and cart.py is finished work
 	if made := keepIf(step.Creates, func(name string) bool { return slices.Contains(names, name) }); len(made) > 0 {
 		return made
@@ -26,12 +26,12 @@ func (w *Worker) named(step *task.Step) []string {
 
 // spoken lists the file names in a text that may be written.
 func (w *Worker) spoken(text string) []string {
-	return keepIf(unique(fileName.FindAll(text)), func(name string) bool { return name != "e.g" && name != "i.e" && !w.unwritable(name) })
+	return keepIf(unique(fileNames(text)), func(name string) bool { return !w.unwritable(name) })
 }
 
 // writable lists the files a write may name: the existing ones that are not part of the check, and those the step talks about.
 func (w *Worker) writable(step *task.Step) []string {
-	names := anyFileName.FindAll(step.Text + " " + step.Check)
+	names := append(fileNames(step.Text), anyFileName.FindAll(step.Check)...)
 	for _, path := range w.space.FilesN(300) {
 		names = append(names, w.space.Rel(path))
 	}
@@ -46,8 +46,21 @@ func (w *Worker) unwritable(name string) bool {
 
 func (w *Worker) exists(name string) bool { return exists(under(w.space.Root, name)) }
 
-func (w *Worker) missing(names []string) []string {
+func (w *Worker) absent(names []string) []string {
 	return keepIf(names, func(name string) bool { return !w.exists(name) })
+}
+
+// missing is what the step asks to make and is not there. In "Make main.py stop writing debug.log" that is not debug.log.
+func (w *Worker) missing(step *task.Step) []string {
+	names := w.spoken(step.Text)
+	absent, made := w.absent(names), toMake(step.Text)
+	asked := keepIf(absent, func(name string) bool {
+		return slices.ContainsFunc(made, func(o output) bool { return o.name == name })
+	})
+	if len(asked) == 0 && len(absent) == len(names) { // nothing that it names is there
+		return absent
+	}
+	return asked
 }
 
 // keepIf gives the names for which it is true, never nil.

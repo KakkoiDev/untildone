@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -43,7 +44,7 @@ func markdown(goal string, steps []*task.Step) string {
 }
 
 // draftSteps lets the model split the goal into steps and propose a check for each. Nothing of the task itself is done.
-func draftSteps(root, goal string, client *llm.Client, cfg task.Config) (string, error) {
+func draftSteps(root, goal string, client *llm.Client, cfg task.Config) (text string, err error) {
 	temp, err := os.MkdirTemp("", "untildone-")
 	if err != nil {
 		return "", err
@@ -56,6 +57,19 @@ func draftSteps(root, goal string, client *llm.Client, cfg task.Config) (string,
 	if err := store.Create(goal, nil, []string{}, cfg); err != nil {
 		return "", err
 	}
+	broken := errors.New("the server fails")
+	client.Beat = func(_ float64, note string) {
+		if note == "failing" { // a run waits for the server; here somebody sits and waits for us
+			panic(broken)
+		}
+	}
+	defer func() {
+		if why := recover(); why == broken {
+			err = errors.New(store.State.Trouble)
+		} else if why != nil {
+			panic(why)
+		}
+	}()
 	w := worker.New(store, workspace.New(root, nil, 120), client, &cfg)
 	w.Plan(true)
 	for _, step := range store.State.Steps {
@@ -89,7 +103,11 @@ func tryChecks(root, text string, seconds float64) int {
 	for n, step := range steps {
 		say(fmt.Sprintf("%d. %s", n+1, firstLine(step.Text)))
 		if step.Check == "" {
-			say("   no check: the model will propose one")
+			if step.Ticked {
+				say("   ticked, no check: it counts as done")
+			} else {
+				say("   no check: the model will propose one")
+			}
 			continue
 		}
 		say("   check: " + step.Check)
@@ -116,14 +134,15 @@ func prepare(a *Args, root string) int {
 	if a.Cmd == "draft" {
 		path = a.Out
 	}
-	if !filepath.IsAbs(path) && !exists(path) {
+	// draft writes: with --dir only there, also when this folder has a file of that name
+	if elsewhere := a.Cmd == "draft" && a.Dir != "."; !filepath.IsAbs(path) && (elsewhere || !exists(path)) {
 		path = filepath.Join(root, path)
 	}
 	if a.Cmd == "check" {
 		if !isFile(path) {
 			return problem("%s does not exist; make one with: untildone draft \"what you want\"", path)
 		}
-		text, err := py.ReadText(path)
+		text, err := task.ReadText(path)
 		if err != nil {
 			return problem("%s", proc.Error(err))
 		}
@@ -140,6 +159,9 @@ func prepare(a *Args, root string) int {
 		client := llm.New(a.URL, a.Model, os.Getenv("UNTILDONE_API_KEY"), 0)
 		if !client.Healthy() {
 			return problem("no model server at %s", a.URL)
+		}
+		if wrong, _ := unusable(client, a); wrong != "" {
+			return problem("%s", wrong)
 		}
 		if client.Model == "" {
 			client.Model = client.FirstModel()

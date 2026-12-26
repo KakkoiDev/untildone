@@ -12,54 +12,67 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
 )
 
 const (
-	copyFile = 5_000_000 // bytes; a larger file is not copied, and never touched by BackTo
-	copyAll  = 200_000_000
+	copyFile  = 5_000_000 // bytes; a larger file is not copied, and never touched by BackTo
+	copyAll   = 200_000_000
+	copyMany  = 20_000  // files, of the originals
+	knownMany = 200_000 // of which at least a change can be told
 )
 
 // Save copies the files as they are, taken when a step starts. Covers what shell commands change, too.
-func (s *Space) Save(where string) error {
+func (s *Space) Save(where string) error { return s.save(where, copyFile, mostFiles, mostFiles) }
+
+// SaveOriginal is for the copy that stays: whatever the model does to a file of the user can be undone, or is at least told.
+func (s *Space) SaveOriginal(where string) error { return s.save(where, copyAll, copyMany, knownMany) }
+
+func (s *Space) save(where string, largest int64, many, known int) error {
 	// The list goes first: files without a list are no snapshot, a list without files would be a wrong one.
-	if err := os.Remove(filepath.Join(where, "list.json")); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := os.Remove(filepath.Join(where, "list.json")); err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission) {
 		return err
 	}
-	os.RemoveAll(where)
-	files, err := s.files(mostFiles)
-	if err != nil && !errors.Is(err, fs.ErrPermission) && !errors.Is(err, fs.ErrNotExist) {
+	removeAll(where)
+	files, closed, err := s.files(known)
+	if err != nil && (!errors.Is(err, fs.ErrPermission) || slices.Contains(closed, ".")) {
 		return err // files that were not seen would later pass for new ones
 	}
-	rows, total := py.NewObject(), int64(0)
-	for _, path := range files {
+	rows, without, total := py.NewObject(), py.NewObject(), int64(0)
+	for n, path := range files {
 		info, err := os.Stat(path)
 		if err != nil {
 			continue
 		}
 		rel := s.Rel(path)
-		total += info.Size()
-		kept := info.Size() <= copyFile && total <= copyAll
+		// It can be gone meanwhile, not readable, or there is no room: then it is never brought back, and named when it changes.
+		kept := n < many && info.Size() <= largest && total+info.Size() <= copyAll && copy2(path, filepath.Join(where, "files", rel)) == nil
 		if kept {
-			err := copy2(path, filepath.Join(where, "files", rel))
-			if errors.Is(err, fs.ErrNotExist) {
-				continue
-			}
-			if errors.Is(err, fs.ErrPermission) {
-				kept = false // it cannot be read, so it can never be brought back
-			} else if err != nil {
-				return err
-			}
+			total += info.Size()
+		} else if exists(path) {
+			without.Set(bytesToText(rel), stamp(info))
+		} else {
+			continue
 		}
 		rows.Set(bytesToText(rel), kept)
 	}
-	if err := os.MkdirAll(where, 0o777); err != nil {
+	if err := task.OpenFolder(where); err != nil {
 		return err
 	}
-	list := py.NewObject("files", rows, "folders", namesToText(s.Folders()))
+	list := py.NewObject("files", rows, "folders", namesToText(s.Folders()), "without", without)
+	if len(closed) > 0 {
+		list.Set("closed", namesToText(closed))
+	}
+	if len(s.wanted) > 0 {
+		list.Set("wanted", namesToText(s.wanted))
+	}
 	return writeWhole(filepath.Join(where, "list.json"), []byte(toJSON(list))) // written last: no list, no snapshot
 }
+
+func stamp(info fs.FileInfo) []any { return []any{info.Size(), info.ModTime().UnixNano()} }
 
 // A name that is not UTF-8 is in the list as Python writes it: \udce9 for the byte e9. On the way it is \x01\x02e9.
 var (
@@ -126,8 +139,11 @@ func textToBytes(name string) string {
 }
 
 type snapshot struct {
-	kept    map[string]bool // name: was it copied?
+	kept    map[string]bool  // name: was it copied?
+	without map[string][]any // size and time of those without a copy
 	folders []string
+	closed  []string // folders that could not be read
+	wanted  []string // see LookAt
 }
 
 func readSnapshot(where string) (*snapshot, bool) {
@@ -141,43 +157,82 @@ func readSnapshot(where string) (*snapshot, bool) {
 	if err != nil || rows == nil {
 		return nil, false
 	}
-	out := &snapshot{kept: map[string]bool{}}
+	out := &snapshot{kept: map[string]bool{}, without: map[string][]any{}}
 	for _, name := range rows.Keys() {
 		kept, _ := rows.Get(name).(bool)
 		out.kept[textToBytes(name)] = kept
 	}
-	folders, _ := list.Get("folders").([]any)
-	for _, f := range folders {
-		if name, ok := f.(string); ok {
-			out.folders = append(out.folders, textToBytes(name))
+	if without, ok := list.Get("without").(*py.Object); ok {
+		for _, name := range without.Keys() {
+			out.without[textToBytes(name)], _ = without.Get(name).([]any)
+		}
+	}
+	for key, names := range map[string]*[]string{"folders": &out.folders, "closed": &out.closed, "wanted": &out.wanted} {
+		values, _ := list.Get(key).([]any)
+		for _, value := range values {
+			if name, ok := value.(string); ok {
+				*names = append(*names, textToBytes(name))
+			}
 		}
 	}
 	return out, true
 }
 
+// same compares in pieces: they can be large.
 func same(a, b string) bool {
 	one, err := os.Stat(a)
 	two, err2 := os.Stat(b)
 	if err != nil || err2 != nil || !one.Mode().IsRegular() || one.Size() != two.Size() {
 		return false
 	}
-	x, err := os.ReadFile(a)
-	y, err2 := os.ReadFile(b)
-	return err == nil && err2 == nil && bytes.Equal(x, y)
+	file, err := os.Open(b)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	return sameAs(a, file)
 }
 
-// ChangedSince names the files of the snapshot that are different or gone now.
-func (s *Space) ChangedSince(where string) []string {
-	out := []string{}
-	if saved, ok := readSnapshot(where); ok {
-		for rel, kept := range saved.kept {
-			if kept && !same(s.at(rel), filepath.Join(where, "files", rel)) {
-				out = append(out, rel)
-			}
+func sameAs(path string, body io.Reader) bool {
+	file, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	x, y := make([]byte, 1<<16), make([]byte, 1<<16)
+	for {
+		n, err := io.ReadFull(file, x)
+		m, err2 := io.ReadFull(body, y)
+		if !bytes.Equal(x[:n], y[:m]) {
+			return false
+		}
+		if err != nil || err2 != nil {
+			ends := func(err error) bool { return err == io.EOF || err == io.ErrUnexpectedEOF }
+			return ends(err) && ends(err2)
 		}
 	}
-	slices.Sort(out)
-	return out
+}
+
+// ChangedSince names the files of the snapshot that are different or gone now: those with a copy, and those without (lost).
+func (s *Space) ChangedSince(where string) (changed, lost []string) {
+	changed, lost = []string{}, []string{}
+	saved, ok := readSnapshot(where)
+	if !ok {
+		return changed, lost
+	}
+	for rel, kept := range saved.kept {
+		if kept && !same(s.at(rel), filepath.Join(where, "files", rel)) {
+			changed = append(changed, rel)
+		}
+	}
+	for rel, was := range saved.without {
+		if info, err := os.Stat(s.at(rel)); err != nil || !slices.Equal(stamp(info), was) {
+			lost = append(lost, rel)
+		}
+	}
+	slices.Sort(changed)
+	slices.Sort(lost)
+	return changed, lost
 }
 
 // BackTo undoes everything since the snapshot, keeping what is undone in aside. It returns the names.
@@ -197,7 +252,7 @@ func (s *Space) BackTo(where, aside string, newFiles bool) ([]string, error) {
 	// When the snapshot or this list is cut short, a file that is missing in it may be an old one.
 	if newFiles && len(now) < mostFiles && len(saved.kept) < mostFiles {
 		for _, path := range now {
-			if _, old := saved.kept[s.Rel(path)]; !old {
+			if _, old := saved.kept[s.Rel(path)]; !old && !saved.unseen(s.Rel(path)) {
 				names = append(names, s.Rel(path))
 			}
 		}
@@ -206,8 +261,8 @@ func (s *Space) BackTo(where, aside string, newFiles bool) ([]string, error) {
 	for _, rel := range names {
 		path, copied := s.at(rel), filepath.Join(where, "files", rel)
 		kept, old := saved.kept[rel]
-		if old && (!kept || same(path, copied) && s.block(rel) == "") {
-			continue
+		if old && (!kept || !normal(copied) || normal(path) && same(path, copied) && s.block(rel) == "") {
+			continue // a command may have deleted the copy
 		}
 		if !old {
 			if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
@@ -231,7 +286,7 @@ func (s *Space) BackTo(where, aside string, newFiles bool) ([]string, error) {
 		slices.Reverse(folders) // deepest first; only empty ones can go
 		for _, rel := range folders {
 			info, err := os.Lstat(s.at(rel))
-			if err != nil || !info.IsDir() || slices.Contains(saved.folders, rel) || !empty(s.at(rel)) {
+			if err != nil || !info.IsDir() || slices.Contains(saved.folders, rel) || saved.unseen(rel) || !empty(s.at(rel)) {
 				continue
 			}
 			if os.Remove(s.at(rel)) == nil {
@@ -287,23 +342,14 @@ func (s *Space) restore(rel, copied, aside, ready string) error {
 	if err := copy2(copied, ready); err != nil {
 		return err
 	}
-	if parent := s.block(rel); parent != "" {
-		if err := setAside(s.at(parent), aside, parent); err != nil {
-			return err
-		}
+	if err := s.makeWay(rel, aside); err != nil {
+		return err
 	}
 	path := s.at(rel)
-	if info, err := os.Lstat(path); err == nil {
-		name := rel
-		if info.IsDir() {
-			name += ".folder"
-		}
-		if err := setAside(path, aside, name); err != nil {
+	if exists(path) {
+		if err := setAside(path, aside, rel); err != nil {
 			return err
 		}
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
-		return err
 	}
 	return move(ready, path)
 }
@@ -385,22 +431,30 @@ func copy2(from, to string) error {
 	if err := os.MkdirAll(filepath.Dir(to), 0o777); err != nil {
 		return err
 	}
-	out, err := os.Create(to)
+	return put(to, in, info.Mode().Perm(), info.ModTime())
+}
+
+// put makes a new file: what had this name before may be a link, or have a second name.
+func put(path string, body io.Reader, mode fs.FileMode, when time.Time) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	out, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(out, in)
+	_, err = io.Copy(out, body)
 	if closing := out.Close(); err == nil {
 		err = closing
 	}
 	if err == nil {
-		err = os.Chmod(to, info.Mode().Perm())
+		err = os.Chmod(path, mode)
 	}
 	if err == nil {
-		err = os.Chtimes(to, info.ModTime(), info.ModTime())
+		err = os.Chtimes(path, when, when)
 	}
 	if err != nil {
-		os.Remove(to)
+		os.Remove(path)
 	}
 	return err
 }

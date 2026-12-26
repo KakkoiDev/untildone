@@ -29,8 +29,7 @@ type attempt struct {
 	strikes    int               // repeated calls
 	bad        int               // replies in a row that were no action
 	looks      int               // turns in a row that only looked
-	refusals   int               // turns in a row in which a file that must go was still there
-	mustGo     string            // that file
+	mustGo     string            // the file that must go and was still there a turn ago
 	denied     map[string]bool   // tools taken away for the next turn
 	progress   bool
 	acted      bool
@@ -38,9 +37,16 @@ type attempt struct {
 	same       string // the file it wrote again without a change
 }
 
-type result struct{ files, text string }
+// result of a call, and the state of the files right after it.
+type result struct {
+	files, text string
+	ok          bool
+}
 
-const thought = 240 // characters of reasoning in an action
+const (
+	thought   = 240 // characters of reasoning in an action
+	outOfTime = "out of time"
+)
 
 // attempt works on a step in a fresh conversation. It returns "done" or the reason to start over.
 func (w *Worker) attempt(step *task.Step) string {
@@ -81,8 +87,8 @@ func (a *attempt) toolbox() string {
 
 // oneTurn returns why the attempt is over, "" when it goes on.
 func (a *attempt) oneTurn() string {
-	if task.Now() > a.cfg.Deadline {
-		return "out of time"
+	if a.cfg.Over(0) {
+		return outOfTime
 	}
 	if packed := a.talk.compact(false); packed != nil {
 		a.log("compact", append([]any{"step", a.step.ID}, packed.pairs()...)...)
@@ -91,12 +97,14 @@ func (a *attempt) oneTurn() string {
 	reply, err := a.ask(request{messages: a.talk.messages(), schema: actions.Schema(allowed, thought, a.longFiles, a.mayWrite(), a.step.Aim.Gone),
 		temperature: min(1.2, a.heat+float64(0.25*float64(a.bad))+a.idleHeat()), seed: a.seed(a.step.ID, a.step.Attempts, a.turn, a.bad)})
 	if err != nil {
-		packed := a.talk.overflowed()
-		a.log("overflow", append([]any{"error", py.Head(err.Error(), 200)}, packed.pairs()...)...)
-		if a.bad++; a.bad >= 6 {
+		a.refit(a.talk)
+		if a.bad++; a.bad >= fittings {
 			return "the prompt did not fit"
 		}
 		return ""
+	}
+	if reply.Cut == "server" && a.cfg.Over(0) {
+		return outOfTime // nothing arrived, so it is no turn
 	}
 	a.talk.learn(reply.Usage["prompt_tokens"])
 	a.state.Turns++
@@ -106,11 +114,16 @@ func (a *attempt) oneTurn() string {
 	if c == nil {
 		return over
 	}
-	if actions.Writes(c.Tool) && !c.Has("content") {
-		if a.offLimits = a.unwritable(c.Get("path")); a.offLimits {
+	if actions.Writes(c.Tool) {
+		a.offLimits = a.unwritable(c.Get("path"))
+		switch {
+		case c.Has("content"): // it came along, from a server without schemas
+		case a.offLimits:
 			c.Set("content", "")
-		} else if good, over := a.fill(c); !good {
-			return over
+		default:
+			if good, over := a.fill(c); !good {
+				return over
+			}
 		}
 	}
 	a.bad, a.denied = 0, map[string]bool{}
@@ -124,10 +137,9 @@ func (a *attempt) idleHeat() float64 { return float64(0.1 * float64(min(a.idle, 
 func (a *attempt) allowed() []string {
 	if gone := a.step.Aim.Gone; gone != "" { // a 0.8B model writes new text into a file that must go, or copies it there again
 		if gone != a.mustGo {
-			a.mustGo, a.refusals = gone, 0
+			a.mustGo = gone
 			return []string{"delete", "run"} // first the chance to move it elsewhere
 		}
-		a.refusals++
 		return []string{"delete"}
 	}
 	a.mustGo = ""

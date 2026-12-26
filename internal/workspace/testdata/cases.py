@@ -21,7 +21,7 @@ LONG = "".join(f"line {n} " + "x" * (n % 60) + "\n" for n in range(1, 301))
 
 # [name, bash that makes the project, steps]
 STORIES = [
-    ["write", "echo old > a.txt; mkdir d; printf 'one\\r\\ntwo\\r\\n' > crlf.txt; printf 'caf\\xe9\\n' > latin.txt; ln -s a.txt link; ln -s /etc out", [
+    ["write", "echo old > a.txt; mkdir d; printf 'one\\r\\ntwo\\r\\n' > crlf.txt; printf 'caf\\xe9\\n' > latin.txt; ln -s a.txt link; mkdir ../outside; ln -s ../outside out", [
         W("new.py", "print(1)\n"), W("new.py", "print(1)\n"), W("new.py", "print(1)"), W("new.py", "print(2)\nprint(3)\n"), W("a/b/c.txt", "deep\n"),
         W("d", "x"), W("a.txt/x", "x"), W("a.txt/x/y/z", "x"), W("crlf.txt", "one\ntwo\n"), W("latin.txt", "caf\u00e9\n"), W("link", "through\n"),
         W("out/x", "no"), W("empty", ""), W("empty", "\n\n"), W("empty", " \n"), W("uni.txt", "a\u2028b\x0cc\x85d\x1ee"), W("uni.txt", "\U0001f600 \u4e2d"),
@@ -50,7 +50,7 @@ STORIES = [
         A("append_file", path="t/test_a.py", content="x"), A("read_file", path="t/test_a.py"), A("delete", path="dead"), A("delete", path="t/none"), ["listing", 40], ["fingerprint"]]],
     ["paths", "mkdir -p src; echo 1 > src/a; ln -s src s; ln -s loop loop; ln -s .. up; ln -s .untildone state; mkdir .untildone", [
         *(["resolve", n] for n in ("src/a", "./src//a", " `src/a` ", "'src/a'", "\"src/a\"", "/src/a", "/a", "/a.py", "/", "//a", "", ".", "..", "../x", "src/../a", "src/../../x", "s/a", "s/../a", "loop", "loop/x",
-          "up/x", "up/proj/x", "state/x", ".untildone", ".untildone/x", "x/.untildone/y", "/workspace/src/a", "/workspace", "/workspace/", "workspace/a", "proj/src/a", "proj", "proj/proj/a", "/etc/passwd", "/tmp",
+          "up/x", "up/proj/x", "state/x", ".untildone", ".untildone/x", "x/.untildone/y", "/workspace/src/a", "/workspace", "/workspace/", "workspace/a", "proj/src/a", "proj", "proj/proj/a", "/no/such/file", "/tmp",
           "{root}/src/a", "{root}", "{root}/", "{root}/../x", "{root}x/a", "{root}/s/a", "~/a", "a b/c", "a\\b", "caf\u00e9", "it's", "a\nb", "-x", "...", "src/.", "src/..", "/..", "/../a", "/./a")),
         W("proj/x", "x"), ["mkdir", "proj"], ["resolve", "proj/src/a"], ["resolve", "proj"]]],
     ["folders", "mkdir -p a/b c .git/x node_modules/y a/dist z.egg-info k; touch a/x.pyc a/build c/.DS_Store c/f k/.hid; ln -s c lc; ln -s f c/lf", [

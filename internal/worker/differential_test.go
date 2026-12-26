@@ -77,8 +77,8 @@ var projects = []scene{
 		{Text: "Write main.py that prints add(20, 22)", Check: "python3 main.py | grep -q 42"}}},
 	{goal: "Tidy up", files: map[string]string{"old.txt": "old\n", "a.txt": "a\n"}, steps: []task.Item{{Text: "Delete old.txt", Check: "test ! -e old.txt"}, {Text: "Move a.txt into keep", Check: "test -s keep/a.txt && test ! -e a.txt"}}},
 	{goal: "A page about tea", steps: []task.Item{{Text: "Write index.html with the title Tea and a footer", Check: "grep -q '<title>Tea' index.html && grep -q footer index.html"},
-		{Text: "Write style.css and link it in index.html", Check: "grep -q color style.css && grep -q style.css index.html"}}},
-	{goal: "Words", files: map[string]string{"story.txt": "once upon a time there\n"}, steps: []task.Item{{Text: "Write words.py that counts the words in story.txt"}, {Text: "Write README.md, e.g. about words.py"}}},
+		{Text: "Write style.css with a color and link it in the page", Check: "grep -q color style.css && grep -q style.css index.html"}}},
+	{goal: "Words", files: map[string]string{"story.txt": "once upon a time there\n"}, steps: []task.Item{{Text: "Write words.py that counts the words in story.txt"}, {Text: "Write README.md, e.g. with an example"}}},
 	{goal: "Write a script words.py that counts the words of story.txt and save the result in out.txt", files: map[string]string{"story.txt": "once upon a time there\n", "TASK.md": "x\n"}, protect: []string{"TASK.md"}},
 	{goal: "Both", files: map[string]string{"x.txt": "zero\n"}, steps: []task.Item{{Text: "x.txt says one", Check: "grep -q one x.txt && ! grep -q two x.txt"}, {Text: "x.txt says two", Check: "grep -q two x.txt && ! grep -q one x.txt"}}},
 	{goal: "Settings\n\nThe port is 8080.", steps: []task.Item{{Text: "Write config.json with the port", Check: "python3 -c \"import json; assert json.load(open('config.json'))['port'] == 8080\""}}},
@@ -101,7 +101,9 @@ func randomScene(seed uint64) scene {
 		s.cfg.Think = 400
 	}
 	if r.IntN(5) == 0 {
-		s.cfg.MaxAttempts = 1 + r.IntN(4)
+		if most := 1 + r.IntN(4); len(s.steps) == 1 { // of several steps worker.py gives one more than it may have
+			s.cfg.MaxAttempts = most
+		}
 	}
 	s.window = s.cfg.Ctx
 	if r.IntN(6) == 0 {
@@ -394,9 +396,9 @@ func TestAccidentsLikeThePythonWorker(t *testing.T) {
 	short := func(s *scene) { s.cfg.FirstTokenS, s.cfg.IdleS, s.cfg.TurnS = 1, 1.5, 30 }
 	for name, change := range map[string]func(*scene){
 		"the server is down for a while": func(s *scene) { s.script = first(5, answer{how: "http"}) },
-		"a request always fails":         func(s *scene) { s.script = first(9, answer{how: "drop"}) },
-		"not a word":                     func(s *scene) { short(s); s.script = first(2, answer{how: "hang"}) },
-		"silence in the middle":          func(s *scene) { short(s); s.script = first(3, answer{text: `{"thought":"`, how: "stall"}) },
+		// a request that always fails: ask_test.go, because this one tells a prompt from a server
+		"not a word":            func(s *scene) { short(s); s.script = first(2, answer{how: "hang"}) },
+		"silence in the middle": func(s *scene) { short(s); s.script = first(3, answer{text: `{"thought":"`, how: "stall"}) },
 		"only silence in the middle": func(s *scene) {
 			short(s)
 			s.script = first(400, answer{text: `{"thought":"`, how: "stall"})
@@ -429,6 +431,46 @@ func TestAccidentsLikeThePythonWorker(t *testing.T) {
 			s.cfg = settings()
 			s.window, s.cfg.Effort = 9000, 9
 			s.script = chance(4)
+		},
+		"the same command again and again": func(s *scene) {
+			s.cfg.AttemptTurns, s.cfg.StallTurns = 9, 9
+			s.script = func(n int, q *asked) answer {
+				if n%7 < 6 {
+					return answer{text: `{"thought":"","tool":"run","command":"echo hi"}`}
+				}
+				return good(n, q)
+			}
+		},
+		"the same content again and again": func(s *scene) {
+			s.goal, s.steps, s.cfg.Effort = projects[3].goal, projects[3].steps, 20
+			s.script = func(n int, q *asked) answer {
+				if strings.HasPrefix(q.system, "You write one file") {
+					return answer{text: "p { color: red }\n```"}
+				}
+				return answer{text: `{"thought":"","tool":"write_file","path":"` + pick(rand.New(rand.NewPCG(1, uint64(n/4))), []string{"index.html", "style.css"}) + `"}`}
+			}
+		},
+		"two plans with as many files": func(s *scene) {
+			s.steps, s.cfg.Effort = nil, 2
+			s.script = func(n int, q *asked) answer {
+				switch {
+				case strings.Contains(q.last, "as few as possible"):
+					return answer{text: `{"steps":[{"asked":"x","file":"one.txt","do":"Write one.txt with ok","contains":["ok"]}]}`}
+				case strings.Contains(q.last, "from its first word"):
+					return answer{text: `{"steps":[{"asked":"x","file":"two.txt","do":"Write two.txt with ok","contains":["ok"]}]}`}
+				}
+				return good(n, q)
+			}
+		},
+		"versions that fail in new ways": func(s *scene) {
+			s.files, s.cfg.Versions = map[string]string{"ok.py": "import two\n"}, 6
+			s.steps = []task.Item{{Text: "Write two.py", Check: "python3 -c 'import two; two.start()'"}}
+			s.script = func(n int, q *asked) answer {
+				if strings.HasPrefix(q.system, "You write one file") {
+					return answer{text: fmt.Sprintf("def start():\n    raise ValueError('way %c')\n```", 'a'+rune(n))}
+				}
+				return answer{text: `{"thought":"","tool":"write_file","path":"two.py"}`}
+			}
 		},
 		"steps that contradict each other": func(s *scene) {
 			s.goal, s.files, s.steps, s.script = projects[6].goal, projects[6].files, projects[6].steps, obeys
@@ -514,5 +556,156 @@ func TestAPanicCostsOneAttempt(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join(root, ".untildone", "journal.jsonl"))
 	if err != nil || !strings.Contains(string(raw), "nil pointer") || !strings.Contains(string(raw), "harness_error") {
 		t.Errorf("%v %s", err, raw)
+	}
+}
+
+// TestDistIsLookedIntoWhenItIsAskedFor: worker.py never sees what is in such a folder, so a step there has no result it could keep.
+func TestDistIsLookedIntoWhenItIsAskedFor(t *testing.T) {
+	s := scene{goal: "x", steps: []task.Item{{Text: "Write dist/app.js", Check: "grep -q ok dist/app.js"}}, files: map[string]string{"dist/app.js": "no\n"}, cfg: settings(), window: 8192}
+	s.script = func(_ int, q *asked) answer {
+		if strings.HasPrefix(q.system, "You write one file") {
+			return answer{text: "ok\n```"}
+		}
+		return answer{text: `{"thought":"","tool":"write_file","path":"dist/app.js"}`}
+	}
+	got := play(t, s, 1, false)
+	if got.status != "done" || !strings.Contains(got.requests[0], "--- dist/app.js") || !strings.Contains(got.files, "original/files/dist/app.js") {
+		t.Errorf("%s\n%s\n%s", got.status, got.requests[0], got.files)
+	}
+}
+
+// TestNoStepGetsMoreAttemptsThanAllowed: with several steps, worker.py gave the first one attempts until all had enough.
+func TestNoStepGetsMoreAttemptsThanAllowed(t *testing.T) {
+	for name, s := range map[string]scene{
+		"impossible":   {steps: []task.Item{{Text: "a", Check: "false"}, {Text: "b", Check: "false; false"}, {Text: "c", Check: "echo; false"}}, script: chance(3)},
+		"contradict":   {steps: projects[6].steps, files: projects[6].files, script: obeys},
+		"now and then": {steps: []task.Item{{Text: "a", Check: "n=$(cat .n 2>/dev/null || echo 0); echo $((n+1)) > .n; test $((n%2)) = 1"}}, script: chance(4)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s.goal, s.cfg, s.window = "x", settings(), 8192
+			s.cfg.Effort, s.cfg.MaxAttempts = 0, 2
+			got := play(t, s, 1, false)
+			if got.status != "incomplete" || strings.Contains(got.state, `"attempts": 3`) {
+				t.Errorf("%s\n%s", got.status, got.state)
+			}
+		})
+	}
+}
+
+// TestAProgramOfALaterStepThatEmptiesAnEarlierFile: each check passes in its turn, but not all of them together.
+func TestAProgramOfALaterStepThatEmptiesAnEarlierFile(t *testing.T) {
+	s := scene{goal: "x", cfg: settings(), window: 8192, steps: []task.Item{{Text: "Write out.txt", Check: "grep -q ok out.txt"}, {Text: "Write main.py", Check: "sleep 3.1; python3 main.py | grep -q 42"}}}
+	s.cfg.Effort = 2
+	s.script = func(_ int, q *asked) answer {
+		if strings.HasPrefix(q.system, "You write one file") {
+			if strings.Contains(q.last, "content of main.py") {
+				return answer{text: "print(42)\nopen('out.txt', 'w').close()\n```"}
+			}
+			return answer{text: "ok\n```"}
+		}
+		if strings.Contains(py.Dumps(q.body, false), "YOUR STEP NOW (2)") {
+			return answer{text: `{"thought":"","tool":"write_file","path":"main.py"}`}
+		}
+		return answer{text: `{"thought":"","tool":"write_file","path":"out.txt"}`}
+	}
+	if got := play(t, s, 1, false); got.status != "finished" || !strings.Contains(got.state, `"status": "settled"`) {
+		t.Errorf("%s\n%s", got.status, got.state)
+	}
+}
+
+// turnsAndTexts says which file it wants to write in turn n, and gives the content for it.
+func turnsAndTexts(path func(n int) string, body func(n int) string) func(int, *asked) answer {
+	turns, bodies := 0, 0
+	return func(_ int, q *asked) answer {
+		switch {
+		case strings.HasPrefix(q.system, "You write one file"), strings.HasSuffix(q.last, "one ``` code block and nothing else."):
+			bodies++
+			return answer{text: body(bodies) + "\n```"}
+		case strings.HasPrefix(q.system, "You are a worker"):
+			turns++
+			if name := path(turns); !strings.Contains(name, " ") {
+				return answer{text: `{"thought":"","tool":"write_file","path":"` + name + `"}`}
+			}
+			return answer{text: `{"thought":"","tool":"run","command":"` + path(turns) + `"}`}
+		}
+		return answer{} // no idea
+	}
+}
+
+// TestTheFirstVersionThatFailsInANewWayIsKept, when none gets farther: the others fail in new ways too, but the first is the likeliest.
+func TestTheFirstVersionThatFailsInANewWayIsKept(t *testing.T) {
+	s := scene{goal: "x", files: map[string]string{}, cfg: settings(), window: 8192, steps: []task.Item{{Text: "Write two.py", Check: "python3 -c 'import two; two.start()'"}}}
+	s.cfg.AttemptTurns, s.cfg.MaxAttempts = 2, 1
+	way := func(n int) string { return fmt.Sprintf("def start():\n    raise ValueError('way %c')", 'a'+rune(n)) }
+	s.script = turnsAndTexts(func(int) string { return "two.py" }, func(n int) string { return way(max(0, n-2)) }) // the same twice, then three others
+	got := play(t, s, 1, false)
+	if drawn := strings.Count(strings.Join(got.journal, "\n"), `"event": "version"`); drawn != 3 || !strings.Contains(got.files, "== two.py\n"+way(1)) {
+		t.Errorf("%d versions\n%s", drawn, got.files)
+	}
+}
+
+// TestAFileWrittenAgainUnchangedIsLeftOut of the files for the next turn, if the step has another one.
+func TestAFileWrittenAgainUnchangedIsLeftOut(t *testing.T) {
+	s := scene{goal: "x", cfg: settings(), window: 8192, steps: []task.Item{{Text: "Write one.txt and two.txt", Check: "false"}}}
+	s.cfg.AttemptTurns, s.cfg.MaxAttempts, s.cfg.Versions = 5, 1, 0
+	names := []string{"", "one.txt", "two.txt", "one.txt", "two.txt", "one.txt"}
+	s.script = turnsAndTexts(func(n int) string { return names[n] }, func(int) string { return "text" })
+	var offered []string
+	for _, request := range play(t, s, 1, false).requests {
+		q := read(request)
+		if !strings.HasPrefix(q.system, "You are a worker") {
+			continue
+		}
+		options := q.body.Get("response_format").(*py.Object).Get("json_schema").(*py.Object).Get("schema").(*py.Object).Get("anyOf").([]any)
+		for _, one := range options {
+			has := one.(*py.Object).Get("properties").(*py.Object)
+			if has.Get("tool").(*py.Object).String("const") == "write_file" {
+				offered = append(offered, strings.Join(strs(has.Get("path").(*py.Object).Get("enum")), " "))
+			}
+		}
+	}
+	// what is missing; both when both are there; then never the one that was just written without a change
+	if want := []string{"one.txt two.txt", "two.txt", "one.txt two.txt", "two.txt", "one.txt"}; !slices.Equal(offered, want) {
+		t.Errorf("%q, want %q", offered, want)
+	}
+}
+
+// TestFourRepeatedCallsEndTheAttempt, whichever they are and whatever comes between.
+func TestFourRepeatedCallsEndTheAttempt(t *testing.T) {
+	s := scene{goal: "x", cfg: settings(), window: 8192, steps: []task.Item{{Text: "Think about it"}}}
+	s.cfg.AttemptTurns, s.cfg.StallTurns, s.cfg.MaxAttempts = 20, 20, 1
+	calls := []string{"", "a.txt", "a.txt", "echo hi", "a.txt", "echo hi", "a.txt"} // new, 1, new, 2, 3, 4
+	s.script = turnsAndTexts(func(n int) string { return calls[min(n, len(calls)-1)] }, func(int) string { return "text" })
+	journal := strings.Join(play(t, s, 1, false).journal, "\n")
+	if turns := strings.Count(journal, `"event": "turn"`); turns != 6 || !strings.Contains(journal, `"why": "it kept repeating the same actions"`) {
+		t.Errorf("%d turns\n%s", turns, journal)
+	}
+}
+
+// TestARefusedWriteWhileACheckChangesFiles: that looked like a write that changed something, and the attempt was lost.
+func TestARefusedWriteWhileACheckChangesFiles(t *testing.T) {
+	s := scene{goal: "x", cfg: settings(), window: 8192, steps: []task.Item{{Text: "One", Check: "echo >> one.log"}, {Text: "Two", Check: "echo >> two.log; false"}}}
+	s.cfg.MaxAttempts, s.cfg.Constrain = 1, false
+	s.script = func(n int, _ *asked) answer {
+		if n == 0 {
+			return answer{text: `{"thought":"","tool":"run","command":"echo hi"}`}
+		}
+		return answer{text: `{"thought":"","tool":"write_file","path":"../up.txt","content":"x"}`}
+	}
+	if got := play(t, s, 1, false); strings.Contains(strings.Join(got.journal, "\n"), "harness_error") {
+		t.Error(strings.Join(got.journal, "\n"))
+	}
+}
+
+// TestARefusedWriteThatIsRepeated is refused again: it was once told "you wrote exactly the same content again", which is not true.
+func TestARefusedWriteThatIsRepeated(t *testing.T) {
+	s := scene{goal: "x", cfg: settings(), window: 8192, steps: []task.Item{{Text: "Think", Check: "false"}}}
+	s.cfg.MaxAttempts, s.cfg.AttemptTurns, s.cfg.Constrain = 1, 4, false
+	s.script = turnsAndTexts(func(int) string { return strings.Repeat("a", 300) + ".txt" }, func(int) string { return "text" })
+	got := play(t, s, 1, false)
+	journal, told := strings.Join(got.journal, "\n"), strings.Join(got.requests, "\n")
+	if strings.Contains(journal, "harness_error") || strings.Contains(told, "you wrote exactly the same") || !strings.Contains(told, "REFUSED: you already did exactly this") {
+		t.Errorf("%s\n%s", journal, told)
 	}
 }

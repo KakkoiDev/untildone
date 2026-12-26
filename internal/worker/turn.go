@@ -27,7 +27,7 @@ func (a *attempt) act(c *call) string {
 	a.now = a.space.Fingerprint()
 	c.changed = a.now != before
 	if done, there := a.results[key]; there && c.changed && actions.Writes(c.Tool) {
-		a.results[key] = result{a.now, done.text}
+		a.results[key] = result{a.now, done.text, done.ok}
 	}
 	if a.looks++; c.changed || c.Tool == "done" || c.Tool == "note" {
 		a.looks = 0
@@ -101,7 +101,7 @@ func (a *attempt) run(c *call) string {
 			a.state.Notes = lastOf(append(a.state.Notes, fact), 30)
 			c.result = "Noted. Now act."
 		}
-	case repeated && c.Tool == "write_file" && c.wroteAFile() && a.step.Check != "" && a.recheckCost < 10:
+	case repeated && earlier.ok && c.Tool == "write_file" && c.wroteAFile() && a.step.Check != "" && a.recheckCost < 10:
 		c.again, c.ok, c.result = true, true, "you wrote exactly the same content again, and it does not pass"
 	case repeated:
 		// Same call, same files: it would give the same answer. Refuse, show the answer, take the tool away.
@@ -113,7 +113,7 @@ func (a *attempt) run(c *call) string {
 		a.log("repeat_refused", "step", a.step.ID, "call", c.brief, "strikes", a.strikes)
 	default:
 		c.ok, c.result = a.space.Act(c.Action)
-		a.results[key] = result{a.now, c.result}
+		a.results[key] = result{a.now, c.result, c.ok}
 		if c.ok && actions.Writes(c.Tool) && !a.offLimits {
 			a.wrote(c)
 		}
@@ -137,7 +137,7 @@ func (a *attempt) wrote(c *call) {
 func (a *attempt) tryCheck(c *call) bool {
 	step := a.step
 	passed := a.check(step)
-	if passed || c.Tool != "write_file" || a.recheckCost >= 10 {
+	if passed || c.Tool != "write_file" || !c.ok || a.recheckCost >= 10 { // not ok: refused, and something else changed the files
 		return passed
 	}
 	path, err := a.space.Resolve(c.Get("path"))

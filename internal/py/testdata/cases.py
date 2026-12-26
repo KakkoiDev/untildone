@@ -20,6 +20,7 @@ PATTERNS = [            # those of the program, and some that are only hard
     (r"bash: -c: .*|.*(command not found|unexpected EOF|invalid option|usage:).*", "I"), (r"^\s*(?:[-*]|\d+[.)])\s+(?:\[[ xX]\]\s*)?(.+)$", ""),
     (r"[\[\\*^$|]", ""), (r"\||;|\n", ""), (r"\w*", ""), (r"\s*$", ""), (r"(a|ab)(c|bcd)?(d*)", ""), (r"(?:a|b)*?c", ""), (r"(\w+?)\s(\w+)", ""), (r"(?:(a)|b)*", ""), (r"[^\W\d_]+", "I"),
     (r"\\u[0-9a-fA-F]{0,3}$", ""), (r"(?:x{2}|yz)+", "I"), (r"(?<=\d\d)[a-c]*", ""), (r"kiss", "I"), (r"[A-Z]+", "I"),
+    (r"(?i:remove|KISS)\s+[a-z]+|(?i:c)[a-z]", ""), (r"(`{3}|')(.*?)\1", "S"), (r"(\w)\1", ""), (r"([a-z])\w*\1", "I"), (r"(?:(a)|b)\1|(?i:x(?:y|z))", ""),
 ]
 BITS = ["a.txt", "b.py", "old/final.txt", "überblick.txt", "a.txtand", " and ", ", ", "delete ", "Remove ", "the ", "file ", "from ", "never ", "don't ", "12:30", "3.5 ms", "0x1f", "1234567", "٣٤", "é", "名前.md",
         "```", "```py\n", "\n", "\n\n", "--- ", "FILES\n", "NOTES AND MORE\n", "+ ", "++ ", "test ", "! ", "-e ", "[ ", " ]", "'!' ", "| grep ", "&& ", ";", "<think>", "</think>", "new folder ", "called ", "`x-y/z` ",

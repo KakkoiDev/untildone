@@ -24,17 +24,23 @@ var (
 // Judge says what makes this command useless as a check, tried on the files as they are now. "" = nothing.
 func Judge(space *workspace.Space, command string, seconds float64) string {
 	before := space.Fingerprint()
-	code, output := space.Run(command, seconds, false)
-	broken := cannotRun.Search(output)
+	code, output := space.Prove(command, seconds, false)
+	broken := ""
+	if found := cannotRun.Search(output); found != nil { // the line it is in; not one pattern with .* on both sides, that takes very long on a long line
+		broken = output[strings.LastIndex(output[:found.Start(0)], "\n")+1:]
+		broken, _, _ = strings.Cut(broken, "\n")
+	}
 	switch {
 	case space.Fingerprint() != before:
 		return "it changes files; a check may only look at or run the result"
 	case code == 0:
 		return "it already passes, before any work"
-	case code == 124:
+	case code == workspace.TimedOut:
 		return fmt.Sprintf("it did not end within %s seconds", py.G(seconds))
-	case broken != nil:
-		return "it cannot run: " + py.Head(broken.Group(0), 160)
+	case code == workspace.RanAway:
+		return strings.TrimRight(output[strings.LastIndex(output, "[stopped: ")+1:], "]")
+	case broken != "":
+		return "it cannot run: " + py.Head(broken, 160)
 	// 127 also means that a script the step has yet to write is missing: that is a proper failure
 	case code == 126 || code == 127 && !strings.Contains(output, "No such file"):
 		return "it cannot run: " + py.Head(output, 160)
@@ -51,7 +57,7 @@ func (w *Worker) check(step *task.Step) bool {
 	reached := filepath.Join(w.store.Dir, "reached")
 	os.Remove(reached)
 	started := time.Now()
-	code, output := w.space.Run(step.Check, w.cfg.CheckTimeout, true)
+	code, output := w.space.Prove(step.Check, w.cfg.CheckTimeout, true)
 	w.recheckCost = time.Since(started).Seconds()
 	trace := ""
 	if code != 0 && w.recheckCost < 5 && (output == "" || strings.Contains(step.Check, "&&")) {
@@ -122,7 +128,7 @@ func (w *Worker) brokenBy(step *task.Step) []*task.Step {
 	var out []*task.Step
 	for _, other := range w.state.Steps {
 		if other.Status == "done" && other.Check != "" && other.Cost < 3 && other != step {
-			if code, _ := w.space.Run(other.Check, 20, false); code != 0 {
+			if code, _ := w.space.Prove(other.Check, min(20, w.cfg.CheckTimeout), false); code != 0 {
 				out = append(out, other)
 			}
 		}
@@ -152,7 +158,8 @@ func (w *Worker) finish(step *task.Step, how string) {
 
 // settle: enough. Keep the best version and move on. It is reported as not passing, never as done.
 func (w *Worker) settle(step *task.Step, why string) {
-	step.Status, step.Empty = "settled", !w.produced(step)
+	some := slices.ContainsFunc(step.Creates, w.exists) // one file of two is not "nothing"
+	step.Status, step.Empty = "settled", !some && !w.produced(step)
 	w.forgetSnapshots(step)
 	w.log("settled", "step", step.ID, "why", why, "empty", step.Empty)
 	w.save()

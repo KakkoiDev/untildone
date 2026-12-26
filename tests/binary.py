@@ -30,6 +30,7 @@ SETTINGS = "UNTILDONE_TEST_SETTINGS"          # a program built for tests reads 
 
 
 def build(folder):
+    os.chmod(folder, 0o755)                                 # one test runs it as somebody else
     out = str(Path(folder) / "untildone")
     subprocess.run(["go", "build", "-ldflags", "-X github.com/KakkoiDev/untildone/internal/cli.forTests=yes", "-o", out, "./cmd/untildone"], cwd=HERE.parent, check=True)
     return out
@@ -37,6 +38,10 @@ def build(folder):
 
 def translated(command, options):
     """The same command for the program. A piece of Python that changes the waiting times becomes a setting."""
+    if sys.executable in command[1:]:                       # another program starts it (setpriv)
+        at = command.index(sys.executable)
+        rest, options = translated(command[at:], options)
+        return command[:at] + rest, options
     if command[1:3] == ["-m", "untildone"]:
         return [BIN, *command[3:]], options
     if command[1:2] == ["-c"] and "untildone.cli" in command[2]:

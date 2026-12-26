@@ -106,21 +106,62 @@ const (
 var errJSON = errors.New("not valid JSON")
 
 type reader struct {
-	text string
-	at   int
+	text   string
+	at     int
+	halves bool
 }
 
 // Loads reads one value and nothing after it, like json.loads(text, strict=False): *Object, []any, string, int64 or
 // *big.Int, float64, bool, nil. A half of a surrogate pair becomes U+FFFD.
-func Loads(text string) (any, error) {
-	r := &reader{text: text}
+func Loads(text string) (any, error) { return (&reader{text: text}).all() }
+
+// LoadsHalves is Loads for a text that comes in pieces: half a surrogate pair stays, as three bytes that JoinHalves knows.
+func LoadsHalves(text string) (any, error) { return (&reader{text: text, halves: true}).all() }
+
+// JoinHalves puts pairs together. rest is a first half at the very end, whose other half may still come. What has no other half
+// becomes U+FFFD.
+func JoinHalves(text string) (whole, rest string) {
+	if !strings.Contains(text, "\xED") {
+		return text, ""
+	}
+	half := func(at int) rune { // 0: there is none
+		if at+3 > len(text) || text[at] != 0xED || text[at+1] < 0xA0 {
+			return 0
+		}
+		return 0xD000 | rune(text[at+1]&0x3F)<<6 | rune(text[at+2]&0x3F)
+	}
+	var out strings.Builder
+	for at := 0; at < len(text); {
+		first := half(at)
+		if first == 0 {
+			_, size := utf8.DecodeRuneInString(text[at:])
+			out.WriteString(text[at : at+size])
+			at += size
+			continue
+		}
+		second := half(at + 3)
+		switch {
+		case first < 0xDC00 && second >= 0xDC00:
+			out.WriteRune((first-0xD800)<<10 + second - 0xDC00 + 0x10000)
+			at += 3
+		case first < 0xDC00 && at+3 == len(text):
+			return out.String(), text[at:]
+		default:
+			out.WriteRune(utf8.RuneError)
+		}
+		at += 3
+	}
+	return out.String(), ""
+}
+
+func (r *reader) all() (any, error) {
 	r.space()
 	value, err := r.value(0)
 	if err != nil {
 		return nil, err
 	}
 	r.space()
-	if r.at != len(text) {
+	if r.at != len(r.text) {
 		return nil, errJSON
 	}
 	return value, nil
@@ -360,6 +401,10 @@ func (r *reader) string() (string, error) {
 				} else {
 					r.at = before
 				}
+			}
+			if r.halves && char >= 0xD800 && char < 0xE000 {
+				out.Write([]byte{0xED, 0x80 | byte(char>>6&0x3F), 0x80 | byte(char&0x3F)})
+				continue
 			}
 			out.WriteRune(char) // half a pair is written as U+FFFD
 		default:

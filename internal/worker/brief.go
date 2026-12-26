@@ -96,7 +96,7 @@ func (w *Worker) brief(step *task.Step, way string) briefing {
 		if step.LastCheck != "" {
 			out = append(out, "CHECK OUTPUT NOW\n"+clip(step.LastCheck, part(0.12)))
 		}
-		if missing := w.missing(w.named(step)); len(missing) > 0 {
+		if missing := w.missing(step); len(missing) > 0 {
 			out = append(out, "STILL MISSING: "+strings.Join(missing, ", "))
 		}
 		if len(w.state.Notes) > 0 {

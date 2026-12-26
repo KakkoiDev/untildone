@@ -46,7 +46,7 @@ func TestSizeCountsTheWholeGroup(t *testing.T) {
 	}
 	defer func() { KillGroup(cmd.Process.Pid); cmd.Wait() }()
 	time.Sleep(500 * time.Millisecond)
-	for name, size := range map[string]func(int) (int, uint64){"size": size, "ps": sizePs} {
+	for name, size := range map[string]func(int) (int, uint64){"size": func(group int) (int, uint64) { return size(group, nil) }, "ps": sizePs} {
 		if _, err := exec.LookPath("ps"); err != nil && name == "ps" {
 			continue
 		}
@@ -54,7 +54,7 @@ func TestSizeCountsTheWholeGroup(t *testing.T) {
 			t.Error(name, n, used)
 		}
 	}
-	if why := Runaway(cmd.Process.Pid); why != "" {
+	if why := Runaway(cmd.Process.Pid, nil); why != "" {
 		t.Error(why)
 	}
 	if all := memory(); all < 1<<28 || all > 1<<46 {
@@ -106,7 +106,7 @@ func TestTheHeart(t *testing.T) {
 		t.Error("written again within half a second")
 	}
 	h.OnChild(0)
-	if got := task.ReadObject(path); got.Get("child") != nil || got.Len() != 5 {
+	if got := task.ReadObject(path); got.Get("child") != nil || got.Len() != 7 || got.Get("ended").(float64) < task.Now()-5 {
 		t.Error(got)
 	}
 	h.OnChild(os.Getppid())

@@ -15,12 +15,14 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"syscall"
 	"time"
 
 	"github.com/KakkoiDev/untildone/internal/llm"
 	"github.com/KakkoiDev/untildone/internal/proc"
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
+	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
 // Exit codes of a run.
@@ -45,8 +47,15 @@ type Supervisor struct {
 
 	client         *llm.Client
 	server, worker *process
-	due            float64 // the promise made for a worker that is starting, also when its file could not be written
+	promise        time.Time   // until when the worker is waited for. Measured here: the clock on the wall can jump, and while the machine sleeps nobody is late
+	lock           os.FileInfo // the file that is locked for us
+	locked         []*os.File  // those we locked again
+	atWork         bool        // from the start of a worker until everything it started was ended
+	blamed         bool        // its command sent us a signal
 	restarts       int
+	beat           *py.Object      // the last good heartbeat.json: a command can delete the file; the last promise still counts
+	safe           *workspace.Safe // a second copy of what the commands could change in .untildone
+	own            *proc.Marked    // what the commands started since we run
 	stop           <-chan os.Signal
 }
 
@@ -73,17 +82,49 @@ func (p *process) kill() {
 // interrupted goes up as a panic, from wherever it waits, to Run.
 type interrupted struct{}
 
+// Signals that only our own programs send.
+const (
+	Stop  = syscall.SIGUSR1 // a wish to stop that is certainly not from the model
+	Doubt = syscall.SIGUSR2 // the queue got a SIGTERM: end the command that may have sent it, and go on
+)
+
+// justNow is how long after its end a command can still be the one that sent a signal.
+const justNow = 0.3
+
+// CommandRuns says whether a command of the model runs in this folder, or did a moment ago.
+func CommandRuns(store string) bool {
+	return commandRuns(task.ReadObject(filepath.Join(store, "heartbeat.json")))
+}
+
+func commandRuns(beat *py.Object) bool {
+	return beat.Get("child") != nil || math.Abs(task.Now()-decimal(beat.Get("ended"))) < justNow
+}
+
+// stopped is told of a signal. `pkill untildone` as a command of the model must not end the run, and the system does not say who sent a
+// signal. So SIGTERM counts as a crash while a command runs. That command is ended at once, and what comes next is from somebody else.
+func (s *Supervisor) stopped(sign os.Signal) {
+	if s.atWork && (sign == syscall.SIGTERM || sign == Doubt) {
+		if s.look(); commandRuns(s.beat) {
+			s.blamed = true
+			return
+		}
+	}
+	if sign != Doubt {
+		panic(interrupted{})
+	}
+}
+
 // sleep ends early when the given process does.
-func (s *Supervisor) sleep(seconds float64, until *process) {
+func (s *Supervisor) sleep(wait float64, until *process) {
 	var ended chan struct{}
 	if until != nil {
 		ended = until.done
 	}
-	timer := time.NewTimer(time.Duration(seconds * float64(time.Second)))
+	timer := time.NewTimer(seconds(wait))
 	defer timer.Stop()
 	select {
-	case <-s.stop:
-		panic(interrupted{})
+	case sign := <-s.stop:
+		s.stopped(sign)
 	case <-ended:
 	case <-timer.C:
 	}
@@ -91,20 +132,20 @@ func (s *Supervisor) sleep(seconds float64, until *process) {
 
 func (s *Supervisor) beatPath() string { return filepath.Join(s.Store.Dir, "heartbeat.json") }
 
-// start runs words in a session of its own, with its output added to a log file.
-func (s *Supervisor) start(log string, words []string) (*process, error) {
-	out, err := os.OpenFile(filepath.Join(s.Store.Dir, log), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o666)
+// start runs words in a session of its own, with its output added to a log file. It begins when known has written its number down.
+func (s *Supervisor) start(log string, words []string, known func(pid int) error) (*process, error) {
+	out, err := task.OpenLog(filepath.Join(s.Store.Dir, log))
 	if err != nil { // a full disk ends no run; the worker says when it cannot work
 		if out, err = os.OpenFile(os.DevNull, os.O_WRONLY, 0); err != nil {
 			return nil, err
 		}
 	}
 	defer out.Close()
-	cmd, err := proc.Start(func() *exec.Cmd {
+	cmd, err := proc.StartHeld(func() *exec.Cmd {
 		cmd := proc.Command("", words...)
 		cmd.Stdout, cmd.Stderr = out, out
 		return cmd
-	}, 0, s.noRoom)
+	}, 0, s.noRoom, known)
 	if err != nil {
 		return nil, err
 	}
@@ -116,10 +157,10 @@ func (s *Supervisor) start(log string, words []string) (*process, error) {
 	return p, nil
 }
 
-func (s *Supervisor) noRoom(seconds int, err error) {
-	s.Store.Log("no_room", "error", proc.Error(err), "wait_s", seconds)
-	s.Say(fmt.Sprintf("the machine cannot start another program now (%s); trying again in %ds", proc.Error(err), seconds))
-	s.sleep(float64(seconds), nil)
+func (s *Supervisor) noRoom(wait int, err error) {
+	s.Store.Log("no_room", "error", proc.Error(err), "wait_s", wait)
+	s.Say(fmt.Sprintf("the machine cannot start another program now (%s); trying again in %ds", proc.Error(err), wait))
+	s.sleep(float64(wait), nil)
 	s.expectWorker()
 }
 
@@ -146,42 +187,59 @@ func (s *Supervisor) serverUp(restart bool) error {
 		return fmt.Errorf("--server-cmd: %w", err)
 	}
 	s.Store.Log("server_start", "again", restart || s.server != nil)
-	if s.server, err = s.start("server.log", words); err != nil {
+	server, err := s.start("server.log", words, func(pid int) error { return task.WriteJSON(s.serverPath(), [][]any{{pid, proc.Born(pid)}}) })
+	if err != nil {
 		return err
 	}
-	pid := s.server.cmd.Process.Pid
-	task.WriteJSON(s.serverPath(), [][]any{{pid, proc.Born(pid)}})
-	until := task.Now() + s.Config.ServerWait
-	for task.Now() < until && s.server.running() && !s.client.Healthy() {
+	s.server = server
+	until := time.Now().Add(seconds(s.Config.ServerWait))
+	for time.Now().Before(until) && !s.blamed && s.server.running() && !s.client.Healthy() {
 		s.sleep(0.5, s.server)
 	}
 	return nil
 }
 
 func (s *Supervisor) expectWorker() {
-	s.due = task.Now() + 60
-	task.WriteJSON(s.beatPath(), py.NewObject("due", s.due, "note", "start", "child", nil))
+	s.promise, s.beat = time.Now().Add(time.Minute), py.NewObject()
+	task.WriteJSON(s.beatPath(), py.NewObject("due", task.Now()+60, "in", 60, "note", "start", "child", nil))
 }
 
 func (s *Supervisor) serverPath() string { return filepath.Join(s.Store.Dir, "server.json") }
 
-// clear ends what a killed supervisor left behind: a worker, its command, and a model server that may be stuck and hold the port.
-func (s *Supervisor) clear() {
+// Clear ends what a killed supervisor left behind: a worker, its command, and a model server that may be stuck and hold the port.
+// It says whether a worker or a command was still there.
+func (s *Supervisor) Clear() (found bool) {
+	defer proc.InFolder(filepath.Dir(s.Store.Dir)).End()
 	left, _ := task.ReadObject(s.beatPath()).Get("alive").([]any)
+	workers := len(left)
 	if s.Config.ServerCmd != "" {
 		servers, _ := task.ReadJSON(s.serverPath()).([]any)
 		left = append(left, servers...)
 	}
-	for _, one := range left {
+	for i, one := range left {
 		if row, _ := one.([]any); len(row) == 2 {
 			if born, _ := row[1].(string); born != "" && proc.Born(integer(row[0])) == born {
 				proc.KillGroup(integer(row[0]))
+				found = found || i < workers
 			}
 		}
+	}
+	return found
+}
+
+// putBack repairs what a command did to the copies in .untildone.
+func (s *Supervisor) putBack() {
+	names, err := s.safe.PutBack()
+	if len(names) > 0 {
+		s.Store.Log("copies_restored", "files", len(names))
+	}
+	if err != nil {
+		s.Store.Log("copies_not_restored", "error", proc.Error(err))
 	}
 }
 
 func (s *Supervisor) startWorker() error {
+	s.putBack()
 	s.expectWorker()
 	if state := task.ReadState(s.Store.Path); state != nil {
 		s.Store.State = state
@@ -189,30 +247,87 @@ func (s *Supervisor) startWorker() error {
 		s.Store.Save()
 	}
 	words := append(slices.Clone(s.Worker), filepath.Dir(s.Store.Dir), strconv.Itoa(os.Getpid()))
-	worker, err := s.start("worker.log", words)
+	known := func(int) error { return nil } // it knows us, and ends itself when we are gone
+	worker, err := s.start("worker.log", words, known)
 	if errors.Is(err, fs.ErrNotExist) && runtime.GOOS == "linux" { // somebody removed our own file while we run
 		words[0] = "/proc/self/exe"
-		worker, err = s.start("worker.log", words)
+		worker, err = s.start("worker.log", words, known)
 	}
 	if err == nil {
-		s.worker = worker
+		s.worker, s.atWork, s.blamed = worker, true, false
 	}
 	return err
 }
 
 func (s *Supervisor) stopWorker() {
 	s.worker.kill()
-	proc.KillGroup(integer(task.ReadObject(s.beatPath()).Get("child"))) // read when nobody writes it any more
+	s.look()
+	proc.KillGroup(integer(s.beat.Get("child"))) // read when nobody writes it any more
+	s.own.End()
+	s.atWork = false
 }
 
+// forgive forgets the other signals of the command that sent one.
+func (s *Supervisor) forgive() {
+	s.blamed = false
+	for {
+		select {
+		case sign := <-s.stop:
+			if sign != syscall.SIGTERM && sign != Doubt {
+				panic(interrupted{})
+			}
+		default:
+			s.expectWorker() // the queue reads there that no command runs any more
+			return
+		}
+	}
+}
+
+// look reads heartbeat.json. A new sign of life with a new promise counts from now on, if it is from the worker that runs: another one is
+// still starting, or the disk is full and the file is an old one.
+func (s *Supervisor) look() {
+	beat := task.ReadObject(s.beatPath())
+	if beat.Len() == 0 {
+		return
+	}
+	if news := beat.Get("due") != s.beat.Get("due"); news && s.worker != nil && integer(beat.Get("pid")) == s.worker.cmd.Process.Pid {
+		s.promise = time.Now().Add(seconds(decimal(beat.Get("in"))))
+	}
+	s.beat = beat
+}
+
+func seconds(n float64) time.Duration { return time.Duration(n * float64(time.Second)) }
+
 // Lock makes this process the only one that works on the task, until the file is closed. task.ErrLocked: there is one already.
-func Lock(store *task.Store) (*os.File, error) {
-	return task.Lock(filepath.Join(store.Dir, "lock"), false)
+func Lock(store *task.Store) (file *os.File, err error) {
+	path := filepath.Join(store.Dir, "lock")
+	err = task.Insist(path, func() error {
+		file, err = task.Lock(path, false)
+		return err
+	})
+	return file, err
+}
+
+// lockAgain: a command can delete .untildone with the lock in it, and a second run would begin beside us.
+func (s *Supervisor) lockAgain() {
+	path := filepath.Join(s.Store.Dir, "lock")
+	info, err := os.Stat(path)
+	if err == nil && (s.lock == nil || os.SameFile(info, s.lock)) {
+		s.lock = info
+		return
+	}
+	if s.lock == nil { // nobody locked it before
+		return
+	}
+	if file, err := Lock(s.Store); err == nil {
+		s.locked = append(s.locked, file)
+		s.lock, _ = file.Stat()
+	}
 }
 
 // Run returns the exit code. A signal on stop interrupts it. The caller holds the Lock.
 func (s *Supervisor) Run(stop <-chan os.Signal) (code int) {
-	s.stop, s.client = stop, llm.New(s.Config.URL, s.Config.Model, s.Config.APIKey, 0)
+	s.stop, s.client, s.beat = stop, llm.New(s.Config.URL, s.Config.Model, s.Config.APIKey, 0), py.NewObject()
 	proc.StayAwake(runtime.GOOS)
 	defer func() {
 		problem := recover()
@@ -221,9 +336,12 @@ func (s *Supervisor) Run(stop <-chan os.Signal) (code int) {
 			s.Say("stopped; run the same command again to continue")
 			code, problem = Interrupted, nil
 		}
-		if s.worker != nil && s.worker.running() {
+		if s.worker != nil {
 			s.stopWorker()
 		}
+		s.putBack()
+		workspace.GiveBack(filepath.Dir(s.Store.Dir), false)
+		s.safe.Close()
 		if s.server != nil {
 			s.server.kill()
 		}
@@ -231,8 +349,15 @@ func (s *Supervisor) Run(stop <-chan os.Signal) (code int) {
 			panic(problem)
 		}
 	}()
-	s.clear()
-	code, err := s.watch()
+	s.lockAgain()
+	s.Clear()
+	s.own = proc.FromNow(filepath.Dir(s.Store.Dir))
+	safe, err := workspace.NewSafe(filepath.Dir(s.Store.Dir), s.Store.State)
+	if err != nil { // then there is less to put back
+		s.Store.Log("no_second_copy", "error", proc.Error(err))
+	}
+	s.safe = safe
+	code, err = s.watch()
 	if err != nil { // a program that cannot be started at all
 		s.Store.Log("gave_up", "why", proc.Error(err))
 		s.Say("giving up: " + proc.Error(err))
@@ -275,9 +400,11 @@ func (s *Supervisor) watch() (int, error) {
 	if err := s.begin(); err != nil {
 		return 0, err
 	}
-	crashes, then, sickAt := 0, progress{turns: -1}, 0.0
+	crashes, then, sickAt, told := 0, progress{turns: -1}, time.Time{}, false
 	for {
+		began := time.Now()
 		s.sleep(s.Config.Poll, s.worker)
+		stood := time.Since(began) - seconds(s.Config.Poll)
 		ended, why := !s.worker.running(), ""
 		if ended {
 			code := proc.Code(s.worker.cmd.ProcessState)
@@ -289,29 +416,44 @@ func (s *Supervisor) watch() (int, error) {
 			}
 			why = fmt.Sprintf("exit %d", code)
 		}
-		beat := task.ReadObject(s.beatPath())
-		if !ended {
+		s.look()
+		s.lockAgain()
+		beat := s.beat
+		if s.blamed {
+			why = "a command that was running may have sent the signal to stop"
+			s.Say("a signal to stop came while a command of the model was running, perhaps from it. To stop the run send it again now, or press Ctrl-C")
+		} else if !ended {
 			if s.server != nil && !s.server.running() {
 				if err := s.serverUp(false); err != nil {
 					return 0, err
 				}
 			}
-			if beat.String("note") == "sick" && task.Now()-sickAt > 60 {
-				sickAt = task.Now()
+			failing := beat.String("note") == "failing"
+			if (failing || beat.String("note") == "sick") && time.Since(sickAt) > time.Minute {
+				sickAt = time.Now()
 				if err := s.serverUp(true); err != nil {
 					return 0, err
 				}
 			}
-			due := s.due
-			if integer(beat.Get("pid")) == s.worker.cmd.Process.Pid { // else it is still starting, or the file is an old one: the disk is full
-				due = decimal(beat.Get("due"))
+			if failing && !told {
+				told = true
+				s.Say(s.state().Trouble + "\nWaiting for it, at most 5 minutes from one request to the next. This uses up no tries; stop with Ctrl-C.")
+			} else if told && !failing && s.state().Trouble == "" {
+				told = false
+				s.Say("the model server works again")
 			}
-			if task.Now() <= due+s.Config.Grace {
+			if stood > 5*time.Second { // we were stopped ourselves (a virtual machine, a container that was paused), and the worker with us
+				s.promise = later(s.promise, time.Now().Add(seconds(s.Config.Grace)))
+			}
+			if time.Since(s.promise) <= seconds(s.Config.Grace) {
 				continue
 			}
 			why = fmt.Sprintf("no sign of life (last: %s)", py.Str(beat.Get("note")))
 		}
 		s.stopWorker()
+		if s.blamed {
+			s.forgive()
+		}
 		s.restarts++
 		now := s.progress()
 		if now != then {
@@ -330,7 +472,7 @@ func (s *Supervisor) watch() (int, error) {
 		if crashes == s.Config.MaxCrashes && alive { // perhaps it is this step: leave it, go on with the next
 			os.WriteFile(filepath.Join(s.Store.Dir, "skip"), nil, 0o666)
 		}
-		if task.Now() > s.Config.Deadline+60 { // the worker keeps the time, unless it cannot start
+		if s.Config.Over(60) { // the worker keeps the time, unless it cannot start
 			s.Store.State = s.state()
 			s.Store.State.Status, s.Store.State.Ended = "incomplete", task.Now()
 			s.Store.Save()
@@ -342,6 +484,13 @@ func (s *Supervisor) watch() (int, error) {
 			return 0, err
 		}
 	}
+}
+
+func later(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
 }
 
 func integer(value any) int { return int(decimal(value)) }

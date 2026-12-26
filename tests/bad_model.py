@@ -1,7 +1,8 @@
 """An OpenAI-compatible server that misbehaves on purpose. `script(n, body)` decides what request n gets:
 
 a dict (an action), a string (raw text), or a tuple: ("http", 500), ("drop",), ("hang",), ("stall", text),
-("think", chars), ("forever", text), ("cut", text), ("breaks", text, function).
+("think", chars), ("forever", text), ("cut", text), ("breaks", text, function), ("do", function): the function gets the handler and
+writes the answer itself. `gets`: {path: function} does the same for GET requests.
 """
 import json
 import threading
@@ -19,21 +20,28 @@ class Quick(ThreadingHTTPServer):
 
 
 class BadModel:
-    def __init__(self, script, n_ctx=8192, port=0):
+    def __init__(self, script, n_ctx=8192, port=0, gets=None):
         self.script, self.requests, self.lock, outer = script, [], threading.Lock(), self
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *_):
                 pass
 
-            def json(self, value, status=200):
+            def json(self, value, status=200, **headers):
                 body = json.dumps(value).encode()
                 self.send_response(status)
+                for name, text in headers.items():
+                    self.send_header(name, text)
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
 
             def do_GET(self):
+                if self.path in (gets or {}):
+                    try:
+                        return gets[self.path](self)
+                    except OSError:
+                        return None
                 if self.path == "/props":
                     return self.json({"default_generation_settings": {"n_ctx": n_ctx}})
                 self.json({"data": [{"id": "bad"}]})
@@ -45,6 +53,8 @@ class BadModel:
 
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if not self.path.endswith("/chat/completions"):
+                    return self.json({"error": "not found"}, 404)
                 with outer.lock:
                     n = len(outer.requests)
                     outer.requests.append(body)
@@ -56,6 +66,8 @@ class BadModel:
                     what = json.dumps(what)
                 kind = what[0] if isinstance(what, tuple) else "text"
                 try:
+                    if kind == "do":
+                        return what[1](self)
                     if kind == "http":
                         return self.json({"error": "Compute error"}, what[1])
                     if kind == "drop":

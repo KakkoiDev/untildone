@@ -4,6 +4,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -24,7 +25,7 @@ func has(t *testing.T, text string, parts ...string) {
 func TestAScriptThatStartsItself(t *testing.T) {
 	s := newSpace(t, "printf 'echo no\\nbash s.sh | cat\\n' > s.sh")
 	group := 0
-	s.OnChild = func(pid int) { group = max(group, pid) }
+	s.OnChild = func(pid int) error { group = max(group, pid); return nil }
 	started := time.Now()
 	code, text := s.Run("bash s.sh", 60, false)
 	if code != RanAway || time.Since(started) > 40*time.Second {
@@ -36,6 +37,36 @@ func TestAScriptThatStartsItself(t *testing.T) {
 		if out := bash(t, "/", "ps -A -o pgid=,stat= | awk '$1 == "+itoa(group)+" && $2 !~ /Z/' | wc -l"); strings.TrimSpace(out) != "0" {
 			t.Error("still there:", out)
 		}
+	}
+}
+
+// The same, but every one in a group of its own. At most 2047 of them, for at most 20 s, should nobody end them.
+func TestAScriptThatStartsItselfOutsideOfTheGroup(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("only found with /proc")
+	}
+	s := newSpace(t, `printf 'test $1 -gt 9 && exec sleep 20\nsetsid bash s.sh $(($1+1)) &\nsetsid bash s.sh $(($1+1)) &\nsleep 20\n' > s.sh`)
+	code, text := s.Run("bash s.sh 0", 60, false)
+	if code != RanAway {
+		t.Error(code)
+	}
+	has(t, text, "[stopped: it started more than 300 processes. Does a script start itself?]")
+	if out := bash(t, "/", "grep -lsz '^UNTILDONE_WORKS_IN="+s.Root+"$' /proc/[0-9]*/environ | wc -l"); strings.TrimSpace(out) != "0" {
+		t.Error("still there:", out)
+	}
+}
+
+func TestACommandNobodyCouldBeToldOfDoesNotBegin(t *testing.T) {
+	s, told := newSpace(t, ":"), []int{}
+	s.OnChild = func(pid int) error {
+		told = append(told, pid)
+		return &os.PathError{Op: "open", Path: s.at(".untildone/heartbeat.tmp"), Err: syscall.EROFS}
+	}
+	if code, text := s.Run("touch began", 0, false); code != NotStarted || text != "could not start: [Errno 30] Read-only file system" || exists(s.at("began")) {
+		t.Error(code, text)
+	}
+	if len(told) != 2 || told[1] != 0 {
+		t.Error(told)
 	}
 }
 
@@ -53,10 +84,10 @@ func TestEndlessOutput(t *testing.T) {
 	runtime.ReadMemStats(&before)
 	code, text := s.Run("echo first; yes", 30, false)
 	runtime.ReadMemStats(&after)
-	if code != TimedOut || len(text) > 41_000 || after.TotalAlloc-before.TotalAlloc > 20_000_000 {
+	if code != RanAway || len(text) > 41_000 || after.TotalAlloc-before.TotalAlloc > 20_000_000 {
 		t.Error(code, len(text), after.TotalAlloc-before.TotalAlloc)
 	}
-	has(t, text, "first\ny\n", "\n...\n", "[stopped after 30s: use commands that end by themselves")
+	has(t, text, "y\ny\n", "\n[stopped: it printed more than 50 MB. Print only what is needed, with head, tail or grep]")
 }
 
 func TestWhatLeavesTheGroupHoldsNothingUp(t *testing.T) {
@@ -79,7 +110,7 @@ func TestTheHeartBeatsWhileACommandRuns(t *testing.T) {
 		}
 		beats = append(beats, time.Now())
 	}
-	s.OnChild = func(pid int) { children = append(children, pid) }
+	s.OnChild = func(pid int) error { children = append(children, pid); return nil }
 	s.Run("sleep 3", 0, false)
 	for i := 1; i < len(beats); i++ {
 		if beats[i].Sub(beats[i-1]) > 5*time.Second {
@@ -94,7 +125,7 @@ func TestTheHeartBeatsWhileACommandRuns(t *testing.T) {
 func TestAPanicInTheHeartStillEndsTheCommand(t *testing.T) {
 	s, ended := newSpace(t, ":"), false
 	s.Beat = func(float64, string) { panic("no") }
-	s.OnChild = func(pid int) { ended = pid == 0 }
+	s.OnChild = func(pid int) error { ended = pid == 0; return nil }
 	func() {
 		defer func() { recover() }()
 		s.Run("sleep 100", 0, false)
@@ -114,7 +145,7 @@ func TestThePrefixRunsTheCommand(t *testing.T) {
 		{[]string{"env", "A=1"}, 0, "1"}, {[]string{"./box"}, 0, "via"},
 		{[]string{"no-such-box", "-x"}, 126, "could not start: [Errno 2] No such file or directory: 'no-such-box'"},
 		{[]string{"/no/box"}, 126, "could not start: [Errno 2] No such file or directory: '/no/box'"},
-		{[]string{"/etc"}, 126, "could not start: [Errno 13] Permission denied: '/etc'"},
+		{[]string{s.Root}, 126, "could not start: [Errno 13] Permission denied: '" + s.Root + "'"},
 	} {
 		s.Prefix = c.prefix
 		if code, text := s.Run("echo $A", 0, false); code != c.code || text != c.want {

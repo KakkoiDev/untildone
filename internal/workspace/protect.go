@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
 )
 
 // frozen is a file of the check as it has to stay.
@@ -27,7 +28,10 @@ var (
 )
 
 // Protect freezes the test files the checks use, and anything named by the user, so a check cannot be edited to pass.
-func (s *Space) Protect(checks, patterns []string) {
+func (s *Space) Protect(checks, patterns []string) { s.protect(checks, patterns, nil) }
+
+// began: what the task began with; nil: not known. A test that came later is the work of the model, and perhaps not finished.
+func (s *Space) protect(checks, patterns []string, began *snapshot) {
 	all := strings.Join(checks, " ")
 	words := map[string]bool{}
 	for _, m := range fileWords.FindIter(all) {
@@ -36,7 +40,12 @@ func (s *Space) Protect(checks, patterns []string) {
 	runner := testRunner.Search(all) != nil
 	for _, file := range s.Files() {
 		rel := s.Rel(file)
-		if (words[rel] || runner) && testy.Search(rel) != nil || slices.ContainsFunc(patterns, func(p string) bool { return fnmatch(rel, p) }) {
+		later := false
+		if began != nil {
+			_, old := began.kept[rel]
+			later = !old && !began.unseen(rel)
+		}
+		if (words[rel] || runner) && !later && testy.Search(rel) != nil || slices.ContainsFunc(patterns, func(p string) bool { return fnmatch(rel, p) }) {
 			if one, err := freeze(file); err == nil { // what cannot be read cannot be guarded, and the model cannot read it either
 				s.protected[rel] = one
 			}
@@ -54,7 +63,7 @@ func freeze(file string) (frozen, error) {
 }
 
 // ProtectFrom is Protect for a worker that may not be the first: when an earlier one died, the model may have changed the files already.
-// So they are kept in the folder kept, and taken from there the next time.
+// So they are kept in the folder kept, and taken from there the next time. What the task began with is in the folder original next to it.
 func (s *Space) ProtectFrom(kept string, checks, patterns []string) error {
 	list := filepath.Join(kept, "list.json")
 	if names, ok := readNames(list); ok {
@@ -72,21 +81,19 @@ func (s *Space) ProtectFrom(kept string, checks, patterns []string) error {
 			return nil
 		}
 	}
-	os.RemoveAll(kept)
-	s.Protect(checks, patterns)
+	removeAll(kept)
+	began, _ := readSnapshot(filepath.Join(filepath.Dir(kept), "original"))
+	s.protect(checks, patterns, began)
 	for _, rel := range s.Protected() {
 		file, one := filepath.Join(kept, "files", rel), s.protected[rel]
 		if err := os.MkdirAll(filepath.Dir(file), 0o777); err != nil {
 			return err
 		}
-		if err := os.WriteFile(file, one.body, 0o666); err != nil {
-			return err
-		}
-		if err := os.Chmod(file, one.mode|0o600); err != nil {
+		if err := put(file, bytes.NewReader(one.body), one.mode, time.Now()); err != nil {
 			return err
 		}
 	}
-	if err := os.MkdirAll(kept, 0o777); err != nil {
+	if err := task.OpenFolder(kept); err != nil {
 		return err
 	}
 	return writeWhole(list, []byte(namesToJSON(s.Protected()))) // written last: no list, no copy
@@ -109,31 +116,17 @@ func (s *Space) RestoreProtected() ([]string, error) {
 	changed := []string{}
 	for _, rel := range s.Protected() {
 		file, want := s.at(rel), s.protected[rel]
-		info, err := os.Lstat(file)
-		normal := err == nil && info.Mode().IsRegular() && s.block(rel) == ""
-		if normal {
-			if body, err := os.ReadFile(file); err == nil && bytes.Equal(body, want.body) {
-				continue
-			}
-		} else {
-			// A folder or a link is in its place, or a file in the place of its folder. Writing through a link would change another file.
-			aside := s.at(fmt.Sprintf(".untildone/set-aside/in-the-way-%d", time.Now().UnixNano()))
-			for _, wrong := range []string{s.block(rel), rel} {
-				if _, there := os.Lstat(s.at(wrong)); wrong != "" && there == nil {
-					if err := setAside(s.at(wrong), aside, wrong); err != nil {
-						return changed, err
-					}
-				}
-			}
+		if info, err := os.Lstat(file); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&want.mode == want.mode && s.block(rel) == "" &&
+			info.Size() == int64(len(want.body)) && sameAs(file, bytes.NewReader(want.body)) {
+			continue
 		}
-		if err := os.MkdirAll(filepath.Dir(file), 0o777); err != nil {
+		// Writing through a link would change another file.
+		err := s.makeWay(rel, s.at(fmt.Sprintf(".untildone/set-aside/in-the-way-%d", time.Now().UnixNano())))
+		if err == nil {
+			err = put(file, bytes.NewReader(want.body), want.mode, time.Now())
+		}
+		if err != nil {
 			return changed, err
-		}
-		if err := os.WriteFile(file, want.body, 0o666); err != nil {
-			return changed, err
-		}
-		if !normal { // a new file: a script that is a check has to be executable again
-			os.Chmod(file, want.mode)
 		}
 		changed = append(changed, rel)
 	}

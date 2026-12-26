@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/llm"
@@ -14,6 +16,7 @@ import (
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/supervisor"
 	"github.com/KakkoiDev/untildone/internal/task"
+	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
 // forTests is set by the linker in the program that the tests build (tests/binary.py): UNTILDONE_TEST_SETTINGS then changes
@@ -27,7 +30,7 @@ func configuration(a *Args) task.Config {
 		Think: a.Think, Constrain: !a.NoConstrain, Temperature: 0.2, RoundTurns: 30, Versions: 3, CleanTurns: 16, Poll: 1, Grace: 20,
 		MaxCrashes: 8, MaxWait: 300, ServerWait: 300}
 	if a.Hours != 0 {
-		cfg.Deadline = task.Now() + a.Hours*3600
+		cfg.EndIn(a.Hours * 3600)
 	}
 	if a.Strict {
 		cfg.Effort = 0
@@ -38,9 +41,12 @@ func configuration(a *Args) task.Config {
 	return cfg
 }
 
+// unlikely: nobody has a window of 7 tokens; whoever says so does not know.
+const unlikely = 255
+
 // window is how much of the context window is used, and how much of that one reply may take.
 func window(client *llm.Client) (ctx, reply int) {
-	if ctx = client.ContextSize(); ctx <= 0 {
+	if ctx = client.ContextSize(); ctx <= unlikely {
 		ctx = 8192
 	}
 	ctx = min(ctx, 16384)
@@ -49,21 +55,36 @@ func window(client *llm.Client) (ctx, reply int) {
 
 // goalOf tells whether what the user gave is a file, or the goal itself.
 func goalOf(words string) (file bool, problem string) {
-	file = py.Len(words) < 250 && !strings.Contains(words, "\n") && isFile(words)
+	file = !strings.Contains(words, "\n") && isFile(words)
 	if !file && strings.HasSuffix(words, ".md") && !strings.Contains(py.Strip(words), " ") {
 		return false, words + " does not exist" // else the name itself would become the goal
 	}
 	return file, ""
 }
 
-// unusable is what a first run stumbles over: no server, or a model it does not have. "" is fine.
+// unusable is what a first run stumbles over. A server that is not there yet is waited for (wait); everything else only a person can
+// repair: the address, the key, the model. "" is fine.
 func unusable(client *llm.Client, a *Args) (problem string, wait bool) {
 	if !client.Healthy() {
 		return fmt.Sprintf("No model server answers at %s. Waiting for it; start it, or stop with Ctrl-C and give another --url.", a.URL), true
 	}
+	if client.WantsKey() {
+		return fmt.Sprintf("the server at %s wants a key: set UNTILDONE_API_KEY.", a.URL), false
+	}
 	names := client.Models()
-	if a.Model != "" && len(names) > 0 && !slices.Contains(names, a.Model) && !slices.Contains(names, a.Model+":latest") && client.Refuses(a.Model) {
+	if len(names) > 0 && (a.Model == "" || slices.Contains(names, a.Model) || slices.Contains(names, a.Model+":latest")) {
+		return "", true
+	}
+	status, said := client.Trial(a.Model)
+	if status == http.StatusNotFound && a.Model != "" && len(names) > 0 {
 		return fmt.Sprintf("model %s is not on this server. It has: %s", py.Repr(a.Model), strings.Join(names[:min(12, len(names))], ", ")), false
+	}
+	if status >= 300 && status < 500 && status != http.StatusRequestTimeout && status != http.StatusTooManyRequests {
+		without := ""
+		if a.Model == "" && len(names) == 0 {
+			without = " without --model: it lists no model"
+		}
+		return fmt.Sprintf("%s does not work as a model server%s. It answers HTTP %d: %s", a.URL, without, status, py.Head(py.Decode([]byte(said)), 200)), false
 	}
 	return "", true
 }
@@ -76,7 +97,7 @@ func assignment(a *Args, root string) (goal string, steps []task.Item, protect [
 	}
 	goal, protect = a.Task, append([]string{}, a.Protect...)
 	if isFile {
-		text, err := py.ReadText(a.Task)
+		text, err := task.ReadText(a.Task)
 		if err != nil {
 			return "", nil, nil, proc.Error(err)
 		}
@@ -111,7 +132,21 @@ func same(old *task.State, goal string, steps []task.Item) bool {
 		}
 		before = append(before, task.Item{Text: s.Text, Check: check})
 	}
-	return len(steps) == 0 || slices.Equal(steps, before)
+	return len(steps) == 0 || slices.EqualFunc(steps, before, func(a, b task.Item) bool { return a.Text == b.Text && a.Check == b.Check })
+}
+
+// lateTicks: a tick counts when the task begins. Later nobody knows whether the user or a command of the model wrote it.
+func lateTicks(old *task.State, steps []task.Item) string {
+	var changed []string
+	for n, s := range steps {
+		if s.Check == "" && s.Ticked != old.Steps[n].Ticked && !(s.Ticked && old.Steps[n].Status == "done") {
+			changed = append(changed, strconv.Itoa(n+1))
+		}
+	}
+	if len(changed) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("The tick of step %s was changed after this task began, so it does not count: a model can write one too. To begin anew, move .untildone away.", strings.Join(changed, ", "))
 }
 
 // setAside keeps the record of another assignment.
@@ -163,6 +198,14 @@ func run(a *Args, root string) int {
 		return problem("%s", proc.Error(err))
 	}
 	cfg := configuration(a)
+	left := (&supervisor.Supervisor{Store: store, Config: cfg}).Clear()
+	undone, users := workspace.GiveBack(root, !left) // before TASK.md is read. A command that was left could change files until now
+	if len(undone) > 0 {
+		problem("changed while the last run was killed, now as before: %s (the changed ones are in .untildone/set-aside)", strings.Join(undone, ", "))
+	}
+	if len(users) > 0 {
+		problem("changed after the last run was killed, taken as yours: %s", strings.Join(users, ", "))
+	}
 	if a.Task != "" {
 		goal, steps, protect, wrong := assignment(a, root)
 		if wrong != "" {
@@ -175,6 +218,8 @@ func run(a *Args, root string) int {
 			if err == nil {
 				err = store.Create(goal, steps, protect, cfg)
 			}
+		} else if note := lateTicks(store.State, steps); note != "" {
+			say(note)
 		}
 	} else if store.State == nil {
 		return problem("nothing to continue here; give a task")
@@ -198,8 +243,6 @@ func run(a *Args, root string) int {
 			say(wrong)
 		}
 	}
-	// The workers of this run keep the protected files as they are now, with what the user changed since the last run.
-	os.RemoveAll(filepath.Join(store.Dir, "protected"))
 	program, err := os.Executable()
 	if err != nil {
 		return problem("%s", proc.Error(err))
@@ -218,8 +261,8 @@ func run(a *Args, root string) int {
 			code = 4
 		}
 	}
-	text := report(store)
-	os.WriteFile(filepath.Join(store.Dir, "report.txt"), []byte(text+"\n"), 0o666)
+	text, file := report(store), filepath.Join(store.Dir, "report.txt")
+	task.Insist(file, func() error { return os.WriteFile(file, []byte(text+"\n"), 0o666) })
 	say(text)
 	return code
 }

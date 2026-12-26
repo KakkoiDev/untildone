@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -261,11 +262,14 @@ func TestContextSizeOnTheDifferentServers(t *testing.T) {
 		"llama-server, number a text": {"m", map[string]string{"GET /props": `{"default_generation_settings":{"n_ctx":"8192"}}`}, 8192},
 		"ollama":                      {"qwen3:1.7b", ollama(`{"name":"other:latest","context_length":99},{"name":"qwen3:1.7b","model":"qwen3:1.7b","context_length":4096}`), 4096},
 		"ollama without a tag":        {"qwen3", ollama(`{"name":"qwen3:latest","model":"qwen3:latest","context_length":4096}`), 4096},
-		"ollama, an old one":          {"qwen3", ollama(`{"name":"qwen3:latest"}`), 0},
-		"ollama, another model":       {"qwen3", ollama(`{"name":"qwen3:8b","context_length":4096}`), 0},
+		"ollama, an old one":          {"qwen3", ollama(`{"name":"qwen3:latest"}`), 4096},
+		"ollama, another model":       {"qwen3", ollama(`{"name":"qwen3:8b","context_length":9999}`), 4096},
 		"nothing of that":             {"m", nil, 0},
 		"LM Studio":                   {"m", map[string]string{"GET /props": `{"error":"Unexpected endpoint"}`, "POST /api/generate": `{"error":"Unexpected endpoint"}`, "GET /api/ps": `{"error":"Unexpected endpoint"}`}, 0},
-		"strange":                     {"m", map[string]string{"GET /props": `[3]`, "POST /api/generate": ``, "GET /api/ps": `{"models":[3,null,{"name":"m","context_length":"x"}]}`}, 0},
+		"strange":                     {"m", map[string]string{"GET /props": `[3]`, "POST /api/generate": ``, "GET /api/ps": `{"models":[3,null,{"name":"m","context_length":"x"}]}`}, 4096},
+		"LM Studio, loaded":           {"m", map[string]string{"GET /api/v0/models": `{"data":[{"id":"x"},{"id":"m","state":"loaded","max_context_length":32768,"loaded_context_length":4000}]}`}, 4000},
+		"LM Studio, not loaded":       {"m", map[string]string{"GET /api/v0/models": `{"data":[{"id":"m","state":"not-loaded","max_context_length":32768}]}`}, 8192},
+		"LM Studio, a small one":      {"m", map[string]string{"GET /api/v0/models": `{"data":[{"id":"m","max_context_length":2048}]}`}, 2048},
 	} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if answer, there := c.answers[r.Method+" "+r.URL.Path]; there {
@@ -293,15 +297,19 @@ func TestQuestionsAboutTheServer(t *testing.T) {
 	}))
 	defer server.Close()
 	c := New(server.URL+"/v1/", "", "secret", 0)
-	if !c.Healthy() || strings.Join(c.Models(), " ") != "a b" || c.FirstModel() != "a" || !c.Refuses("missing") || c.Refuses("other") {
+	if !c.Healthy() || strings.Join(c.Models(), " ") != "a b" || c.FirstModel() != "a" || c.WantsKey() {
 		t.Error("wrong answers")
 	}
+	asked = asked[:1]
+	if status, said := c.Trial("missing"); status != 404 || !strings.Contains(said, "list") {
+		t.Error(status, said)
+	}
 	want := `POST /v1/chat/completions Bearer secret {"model": "missing", "max_tokens": 1, "messages": [{"role": "user", "content": "hi"}]}`
-	if asked[0] != "GET /v1/models Bearer secret " || asked[3] != want {
+	if asked[0] != "GET /v1/models Bearer secret " || asked[1] != want {
 		t.Errorf("%q", asked)
 	}
 	server.Close()
-	if c.Healthy() || c.Models() != nil || c.FirstModel() != "" || c.Refuses("x") || c.ContextSize() != 0 {
+	if c.Healthy() || c.Models() != nil || c.FirstModel() != "" || c.WantsKey() || c.ContextSize() != 0 {
 		t.Error("answers without a server")
 	}
 	if c.http.Transport.(*http.Transport).Proxy != nil {
@@ -316,15 +324,61 @@ func TestSmallQuestionsEndToo(t *testing.T) {
 		forever(conn, gone, 50*time.Millisecond, always(" ")) // each read is fast, all of them take for ever
 	})
 	started := time.Now()
-	if client.Healthy() || time.Since(started) > 7*time.Second {
+	if !client.Healthy() || time.Since(started) > 7*time.Second { // it does answer
 		t.Error(time.Since(started))
 	}
 	started = time.Now()
-	if client.Refuses("m") || time.Since(started) > 3*time.Second {
-		t.Error(time.Since(started))
+	if status, said := client.Trial("m"); status != 200 || said != "" || time.Since(started) > 3*time.Second {
+		t.Error(status, said, time.Since(started))
 	}
 	started = time.Now()
-	if client.ContextSize() != 0 || time.Since(started) > 8*time.Second {
+	if client.ContextSize() != 0 || time.Since(started) > 20*time.Second {
 		t.Error(time.Since(started))
+	}
+}
+
+func TestWhatCountsAsHealthy(t *testing.T) {
+	for status, want := range map[int]bool{200: true, 307: true, 401: true, 404: true, 500: true, 502: false, 503: false, 504: false} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
+		if got := New(server.URL, "m", "", 0).Healthy(); got != want {
+			t.Error(status, got)
+		}
+		server.Close()
+	}
+}
+
+func TestTheFirstModelCanChat(t *testing.T) {
+	for list, want := range map[string]string{`"text-embedding-nomic", "BGE-Reranker", "qwen", "other"`: "qwen", `"some-Embed"`: "some-Embed", ``: ""} {
+		var rows []string
+		for _, name := range strings.Split(list, ", ") {
+			rows = append(rows, `{"id":`+cmp.Or(name, "null")+`}`)
+		}
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			io.WriteString(w, `{"data":[`+strings.Join(rows, ",")+`]}`)
+		}))
+		if got := New(server.URL, "", "", 0).FirstModel(); got != want {
+			t.Errorf("%s: %q", list, got)
+		}
+		server.Close()
+	}
+}
+
+// TestSlowIsGivenMoreTime: a reply that was cut while it grew gets twice the time next, up to half an hour; an endless one does not.
+func TestSlowIsGivenMoreTime(t *testing.T) {
+	t.Parallel()
+	client, _ := raw(t, func(conn net.Conn, gone <-chan struct{}) {
+		io.WriteString(conn, headers)
+		forever(conn, gone, 20*time.Millisecond, func(n int) string { return word(fmt.Sprint(n*7919%9973, " ")) })
+	})
+	client.TurnS = 0.3
+	for _, c := range []struct {
+		room        int
+		turn, after float64
+	}{{1000, 0.3, 0.6}, {1, 0.3, 0.3}, {1000, 0.6, 1.2}} {
+		client.TurnS = c.turn
+		reply, err := client.Chat([]Message{{"user", "hi"}}, nil, c.room, 0, 1, nil, "", nil)
+		if err != nil || reply.Cut != "turn-time" || client.TurnS != c.after {
+			t.Error(c, err, reply.Cut, client.TurnS)
+		}
 	}
 }

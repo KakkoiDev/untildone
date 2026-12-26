@@ -58,7 +58,11 @@ func report(store *task.Store) string {
 		case s.Status == "settled":
 			mark = "~"
 		}
-		out = append(out, fmt.Sprintf("  [%s] %d. %s  attempts %d, turns %d%s", mark, s.ID, py.Head(firstLine(s.Text), 90), s.Attempts, s.Turns, trust[s.CheckFrom]))
+		known := trust[s.CheckFrom]
+		if s.Ticked {
+			known = " (ticked by you, not checked)"
+		}
+		out = append(out, fmt.Sprintf("  [%s] %d. %s  attempts %d, turns %d%s", mark, s.ID, py.Head(firstLine(s.Text), 90), s.Attempts, s.Turns, known))
 		if s.Status != "done" && s.LastCheck != "" {
 			out = append(out, "        last check: "+py.Head(oneLine(s.LastCheck), 160))
 		}
@@ -72,13 +76,16 @@ func report(store *task.Store) string {
 	if state.Why != "" && state.Status != "done" {
 		out = append(out, "  WARNING, needs a look: "+state.Why)
 	}
+	if state.Trouble != "" {
+		out = append(out, "  WAITING: "+state.Trouble)
+	}
 	space := workspace.New(filepath.Dir(store.Dir), nil, 120)
-	if changed := space.ChangedSince(filepath.Join(store.Dir, "original")); len(changed) > 0 {
-		more := ""
-		if len(changed) > 12 {
-			changed, more = changed[:12], " ..."
-		}
-		out = append(out, fmt.Sprintf("  existing files changed: %s%s (as they were: .untildone/original/files)", strings.Join(changed, ", "), more))
+	changed, lost := space.ChangedSince(filepath.Join(store.Dir, "original"))
+	if len(changed) > 0 {
+		out = append(out, fmt.Sprintf("  existing files changed: %s (as they were: .untildone/original/files)", some(changed)))
+	}
+	if len(lost) > 0 {
+		out = append(out, "  WARNING: changed or gone, and there is NO copy (too large, or not readable): "+some(lost))
 	}
 	var saves []string
 	for _, row := range []struct {
@@ -87,7 +94,7 @@ func report(store *task.Store) string {
 	}{
 		{"fresh conversations", count["attempt_over"]}, {"repeats refused", count["repeat_refused"]}, {"replies that were no action", count["no_action"]},
 		{"replies cut (" + strings.Join(cuts, ", ") + ")", cut}, {"compactions", count["compact"]},
-		{"server errors waited out", count["server_error"] + count["no_first_token"]}, {"worker restarts", count["worker_restart"]},
+		{"server errors waited out", count["server_error"] + count["no_first_token"]}, {"long waits for a failing server", count["server_fails"]}, {"worker restarts", count["worker_restart"]},
 		{"server restarts", servers}, {"check files restored", count["protected_restored"]}, {"finished steps reopened", count["regressed"]},
 		{"finished work restored", count["finished_work_restored"]}, {"other versions of a file tried", count["version"]},
 	} {
@@ -99,6 +106,15 @@ func report(store *task.Store) string {
 		out = append(out, "  the harness stepped in: "+strings.Join(saves, "; "))
 	}
 	return strings.Join(out, "\n")
+}
+
+// some names, at most twelve. A name can hold any bytes.
+func some(names []string) string {
+	text := py.Decode([]byte(strings.Join(names[:min(12, len(names))], ", ")))
+	if len(names) > 12 {
+		text += " ..."
+	}
+	return text
 }
 
 // oneLine is " ".join(text.split()).

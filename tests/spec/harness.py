@@ -4,6 +4,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -92,7 +93,7 @@ class Case(unittest.TestCase):
     def tearDown(self):
         for proc in self.started:
             if proc.poll() is None:
-                proc.terminate()
+                proc.send_signal(signal.SIGINT)                              # one SIGTERM is not enough while a command runs
                 try:
                     proc.wait(15)
                 except subprocess.TimeoutExpired:

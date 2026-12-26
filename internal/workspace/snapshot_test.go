@@ -85,7 +85,7 @@ func TestADamagedSnapshotTakesNothingAway(t *testing.T) {
 	os.Remove(snap + "/files/a")
 	bash(t, s.Root, "echo 2 > a; echo 2 > b")
 	got, err := s.BackTo(snap, s.at(".untildone/aside"), true)
-	if err == nil || !reflect.DeepEqual(got, []string{"b"}) || read(t, s.at("a")) != "2\n" {
+	if err != nil || !reflect.DeepEqual(got, []string{"b"}) || read(t, s.at("a")) != "2\n" {
 		t.Error(got, err)
 	}
 	os.WriteFile(snap+"/list.json", []byte(`{"files": {"a"`), 0o666)
@@ -108,7 +108,7 @@ func TestAProjectWithMoreFilesThanAreLookedAt(t *testing.T) {
 }
 
 func TestAnUnreadableFileIsNoReasonToStop(t *testing.T) {
-	if os.Getuid() == 0 {
+	if readsEverything(t) {
 		t.Skip("root reads everything")
 	}
 	s := newSpace(t, "echo 1 > a; echo 2 > b; chmod 0 a")
@@ -125,7 +125,7 @@ func TestAPipeInTheProject(t *testing.T) {
 	s := newSpace(t, "echo 1 > a; mkfifo p")
 	s.Fingerprint()
 	s.Save(s.at(".untildone/s"))
-	if ok, text := s.Act(act("read_file", "path", "p")); ok || text != "error: p is not a normal file" {
+	if ok, text := s.Act(act("read_file", "path", "p")); ok || text != "error: p is a pipe, a socket or a link to nothing, not a file" {
 		t.Error(text)
 	}
 	bash(t, s.Root, "rm a; mkfifo a")
@@ -164,7 +164,7 @@ func TestProtectedFilesComeBackWhateverHappened(t *testing.T) {
 			t.Error(harm, got)
 		}
 	}
-	if got := bash(t, s.Root, "cat .untildone/set-aside/in-the-way-*/check.sh/in"); got != "in\n" {
+	if got := bash(t, s.Root, "cat .untildone/set-aside/in-the-way-*/check.sh.folder/in"); got != "in\n" {
 		t.Error(got)
 	}
 }
@@ -199,7 +199,7 @@ func TestSnapshotsArePythonsToo(t *testing.T) {
 	one := newSpace(t, setup)
 	call(one, "space.save(snap)")
 	bash(t, one.Root, harm)
-	if got, want := strings.Join(one.ChangedSince(one.at(".untildone/s")), "\n"), call(one, fmt.Sprintf(print, "space.changed_since(snap)")); got != want {
+	if got, want := strings.Join(first(one.ChangedSince(one.at(".untildone/s"))), "\n"), call(one, fmt.Sprintf(print, "space.changed_since(snap)")); got != want {
 		t.Errorf("%q\n%q", got, want)
 	}
 	first := must(one.BackTo(one.at(".untildone/s"), one.at(".untildone/aside"), true))
@@ -258,3 +258,5 @@ func TestProtectionOutlivesTheWorker(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func first(names, _ []string) []string { return names }

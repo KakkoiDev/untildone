@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
@@ -14,9 +15,11 @@ import (
 )
 
 // testdata/rules.json is what worker.py answered (testdata/rules.py); each row holds the arguments and then the result.
-func rulesTable(t *testing.T) *py.Object {
+func rulesTable(t *testing.T) *py.Object { return readTable(t, "rules.json") }
+
+func readTable(t *testing.T, name string) *py.Object {
 	t.Helper()
-	raw, err := os.ReadFile("testdata/rules.json")
+	raw, err := os.ReadFile("testdata/" + name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,14 +66,29 @@ func strs(value any) []string {
 	return out
 }
 
-func TestRulesAsInPython(t *testing.T) {
-	table := rulesTable(t)
-	space := project(t, table)
-	w := &Worker{space: space}
-	text := func(v any) string { return v.(string) }
-	cases := 0
-	each := func(name string, answer func(row []any) []any) {
-		rows := table.Get(name).([]any)
+// testdata/steps.json: what a step says about files, in the folder of rules.json. The sentences of tests/cases/step_rules.json say
+// whether that is right; these rows also hold what the step knew before, and names that nobody mentioned.
+func TestStepRows(t *testing.T) {
+	table := readTable(t, "steps.json")
+	w := &Worker{space: project(t, rulesTable(t))}
+	same := eachRow(t, table)
+	same("may_go", func(r []any) []any { return []any{mayGo(r[0].(string), r[1].(string))} })
+	same("to_delete", func(r []any) []any { return []any{append([]string{}, toDelete(r[0].(string))...)} })
+	same("makes", func(r []any) []any {
+		step := &task.Step{ID: 1, Text: r[0].(string), Folder: r[1].(*py.Object).String("folder")}
+		if given := r[1].(*py.Object); given.Has("creates") {
+			step.Creates = strs(given.Get("creates"))
+		}
+		named := w.named(step)
+		made, needs := w.makes(step)
+		return []any{named, made, needs, step.Folder}
+	})
+}
+
+// eachRow compares the rows of a table, each with the arguments and then the result, with what the function answers.
+func eachRow(t *testing.T, table *py.Object) func(string, func([]any) []any) {
+	return func(name string, answer func(row []any) []any) {
+		rows, _ := table.Get(name).([]any)
 		if len(rows) == 0 {
 			t.Errorf("%s: no cases", name)
 		}
@@ -80,15 +98,20 @@ func TestRulesAsInPython(t *testing.T) {
 			if want := row[len(row)-len(got):]; py.Dumps(got, false) != py.Dumps(want, false) {
 				t.Errorf("%s(%s)\n got %s\nwant %s", name, py.Dumps(row[:len(row)-len(got)], false), py.Dumps(got, false), py.Dumps(want, false))
 			}
-			cases++
 		}
+		t.Log(name, len(rows))
 	}
+}
+
+func TestRulesAsInPython(t *testing.T) {
+	table := rulesTable(t)
+	space := project(t, table)
+	text := func(v any) string { return v.(string) }
+	each := eachRow(t, table)
 	each("digest", func(r []any) []any { return []any{digest(r[0].([]any)...)} })
 	each("steady", func(r []any) []any { return []any{steady(text(r[0]))} })
 	each("bare", func(r []any) []any { return []any{bare(text(r[0]))} })
 	each("contains", func(r []any) []any { return []any{contains(text(r[0]), r[1])} })
-	each("may_go", func(r []any) []any { return []any{mayGo(text(r[0]), text(r[1]))} })
-	each("to_delete", func(r []any) []any { return []any{toDelete(text(r[0]))} })
 	each("wants_gone", func(r []any) []any { return []any{wantsGone(text(r[0]), space.Root)} })
 	each("searched", func(r []any) []any { return []any{searched(text(r[0]))} })
 	each("plainly", func(r []any) []any {
@@ -107,15 +130,6 @@ func TestRulesAsInPython(t *testing.T) {
 		defer os.Remove(filepath.Join(space.Root, "made"))
 		return []any{Judge(space, text(r[0]), 1)}
 	})
-	each("makes", func(r []any) []any {
-		step := &task.Step{ID: 1, Text: text(r[0]), Folder: r[1].(*py.Object).String("folder")}
-		if given := r[1].(*py.Object); given.Has("creates") {
-			step.Creates = strs(given.Get("creates"))
-		}
-		named := w.named(step)
-		made, needs := w.makes(step)
-		return []any{named, made, needs, step.Folder}
-	})
 	each("planned", func(r []any) []any {
 		out := []any{}
 		for _, step := range planned(r[0]) {
@@ -123,7 +137,6 @@ func TestRulesAsInPython(t *testing.T) {
 		}
 		return []any{out}
 	})
-	t.Logf("%d cases", cases)
 }
 
 // TestJudgeWithTheShellOfThisSystem: what bash says differs between versions, what is concluded from it does not.
@@ -134,6 +147,17 @@ func TestJudgeWithTheShellOfThisSystem(t *testing.T) {
 		if want == "" && got != "" || want != "" && !(strings.HasPrefix(got, "it cannot run: ") && strings.Contains(got, want)) {
 			t.Errorf("%s: %q, want %q", command, got, want)
 		}
+	}
+}
+
+func TestJudgeWithMuchOutput(t *testing.T) {
+	space := project(t, rulesTable(t))
+	started := time.Now()
+	if got := Judge(space, "head -c 60000 /dev/zero | tr '\\0' x; echo; echo usage: x; exit 1", 30); got != "it cannot run: usage: x" || time.Since(started) > 5*time.Second {
+		t.Errorf("%s: %q", time.Since(started), got)
+	}
+	if got := Judge(space, "yes", 60); !strings.HasPrefix(got, "stopped: ") {
+		t.Errorf("%q", got)
 	}
 }
 

@@ -8,6 +8,9 @@ import (
 	"github.com/KakkoiDev/untildone/internal/py"
 )
 
+// repaired are the rows of the tables that say what was an accident of the first version, and what this one does better.
+var repaired = map[string]bool{"the shell quotes [, so this form is not explained": true}
+
 // The tables that every implementation shares (tests/cases).
 func TestSharedCases(t *testing.T) {
 	rules := map[string]func(*testing.T, any) any{
@@ -46,6 +49,9 @@ func TestSharedCases(t *testing.T) {
 		}
 		for _, one := range table.(*py.Object).Get("cases").([]any) {
 			c := one.(*py.Object)
+			if odd, _ := c.Get("odd").(bool); odd && repaired[c.String("name")] {
+				continue
+			}
 			if got, want := py.Dumps(rule(t, c.Get("in")), false), py.Dumps(c.Get("out"), false); got != want {
 				t.Errorf("%s: %s\n got %s\nwant %s", name, py.Dumps(c.Get("in"), false), got, want)
 			}

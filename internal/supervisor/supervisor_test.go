@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -57,6 +58,13 @@ func standIn(script []string, folder, supervisor string) {
 		heart.OnChild(child.Process.Pid)
 		heart.Beat(0, "stuck")
 		time.Sleep(5 * time.Minute)
+	case "wipe": // and leave a process that is in no group of ours
+		child := proc.Command("", "sleep", "300")
+		child.Env = append(os.Environ(), proc.InFolder(folder).Env())
+		child.Start()
+		os.RemoveAll(store.Dir)
+		task.WriteJSON(filepath.Join(folder, "stray"), child.Process.Pid)
+		os.Exit(1)
 	case "damage":
 		os.WriteFile(store.Path, []byte("{"), 0o666)
 		os.Exit(1)
@@ -66,6 +74,27 @@ func standIn(script []string, folder, supervisor string) {
 			time.Sleep(50 * time.Millisecond)
 		}
 		os.Exit(0)
+	case "failing": // the server, for a while
+		store.State.Trouble = "the server fails"
+		store.Save()
+		for range 40 {
+			heart.Beat(60, "failing")
+			time.Sleep(50 * time.Millisecond)
+		}
+		store.State.Trouble = ""
+		store.Save()
+		for range 40 {
+			heart.Beat(60, "model")
+			time.Sleep(50 * time.Millisecond)
+		}
+		os.Exit(0)
+	case "command": // it runs until somebody ends it
+		child, _ := proc.Start(func() *exec.Cmd { return proc.Command("", "sleep", "300") }, 1, nil)
+		heart.OnChild(child.Process.Pid)
+		for {
+			heart.Beat(60, "tool")
+			time.Sleep(50 * time.Millisecond)
+		}
 	case "live":
 		for {
 			heart.Beat(60, "model")
@@ -330,5 +359,46 @@ func TestIgnoredSignalsAreNotHandedDown(t *testing.T) {
 	out, err := cmd.Output()
 	if err != nil || string(out) != "y\n141\n" {
 		t.Errorf("%q %v", out, err)
+	}
+}
+
+func TestAServerThatFailsIsSaidOnce(t *testing.T) {
+	r := prepare(t, "failing")
+	r.keeper.Config.Poll = 0.1
+	r.ends(Done)
+	if said := strings.Join(r.said, "|"); strings.Count(said, "the server fails") != 1 || strings.Count(said, "works again") != 1 || strings.Contains(said, "restarted") {
+		t.Error(said)
+	}
+}
+
+// Else a kill in between would leave a server running that nobody knows of.
+func TestTheServerBeginsAfterItsNumberIsWrittenDown(t *testing.T) {
+	r := prepare(t, "exit=0")
+	seen := filepath.Join(t.TempDir(), "seen")
+	r.keeper.Config.ServerCmd = "bash -c " + py.Quote("echo $$ > "+seen+"; cat "+r.keeper.serverPath()+" >> "+seen)
+	r.ends(Done)
+	text, _ := os.ReadFile(seen)
+	if number, list, _ := strings.Cut(string(text), "\n"); number == "" || !strings.Contains(list, number) {
+		t.Errorf("%q", text)
+	}
+}
+
+func TestWhatACommandDidToOurFilesIsRepaired(t *testing.T) {
+	r := prepare(t, "wipe wipe exit=0")
+	folder := filepath.Dir(r.keeper.Store.Dir)
+	os.WriteFile(filepath.Join(folder, "a.txt"), []byte("mine"), 0o666)
+	r.keeper.Config.Deadline = task.Now() - 61 // the count of starts is gone too, so the script never gets to its end
+	r.ends(Incomplete)
+	if text, _ := os.ReadFile(filepath.Join(r.keeper.Store.Dir, "original/files/a.txt")); string(text) != "mine" {
+		t.Errorf("%q", text)
+	}
+	if state := task.ReadState(r.keeper.Store.Path); state == nil || state.Goal != "goal" {
+		t.Error(state)
+	}
+	if runtime.GOOS == "linux" {
+		pid, _ := task.ReadJSON(filepath.Join(folder, "stray")).(int64)
+		if pid == 0 || !gone(int(pid)) {
+			t.Error("the stray lives on", pid)
+		}
 	}
 }

@@ -4,7 +4,7 @@ a dict (sent as JSON text), a string (sent as it is), or a tuple:
 ("http", status[, message]), ("drop",) no answer, ("hang",) silence, ("stall", text) silence after this text,
 ("think", chars) reasoning without an answer, ("thinks", chars, action, inline) reasoning, then an action,
 ("forever", text) the same text for ever, ("drip",) new text for ever, slowly, ("cut", text) ended by the length limit,
-("breaks", text, function) the connection is lost after this text, and the function is called.
+("slow", text) 40 characters in every half second, ("breaks", text, function) the connection is lost after this text, and the function is called.
 
 The question whether a model exists (max_tokens 1) is answered by the server itself and is not one of the requests.
 """
@@ -31,6 +31,7 @@ class FakeModel:
         """`unknown`: models it answers 404 for. `props`: like llama-server; without it `loaded` is what Ollama says in /api/ps."""
         self.script, self.requests, self.headers, self.paths, self.lock, outer = script, [], [], [], threading.Lock(), self
         self.sick = False                                        # True: every request is an error, /models too
+        self.failing = False                                     # True: the smallest request is an error
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *_):
@@ -64,6 +65,8 @@ class FakeModel:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 if self.path != "/v1/chat/completions":
                     return self.json({}, 200 if loaded else 404)
+                if outer.failing and self.path == "/v1/chat/completions" and body.get("max_tokens") == 1:
+                    return self.json({"error": "Compute error"}, 500)
                 if body.get("max_tokens") == 1:
                     return self.json({"error": "no such model"} if body["model"] in unknown else {}, 404 if body["model"] in unknown else 200)
                 with outer.lock:
@@ -101,6 +104,11 @@ class FakeModel:
                         for n in range(10 ** 6):
                             self.send(content=hashlib.md5(b"%d" % n).hexdigest() + " ")
                             time.sleep(0.2)
+                    if kind == "slow":
+                        for at in range(0, len(what[1]), 40):
+                            self.send(content=what[1][at:at + 40])
+                            time.sleep(0.5)
+                        return self.send(finish="stop")
                     if kind == "breaks":
                         self.send(content=what[1][:-100])
                         time.sleep(1.1)

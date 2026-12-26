@@ -4,10 +4,12 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
-	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -17,16 +19,17 @@ import (
 
 // row is one thing the reading side has to say.
 type row struct {
-	kind   byte // 'd': a "data:" line, 'h': an HTTP status other than 200, 'e': a failure, '.': the end
+	kind   byte // 'd': a "data:" line, 'h': an error the server sent (status 0: inside the stream), 'e': a failure, '.': the end
 	status int
 	text   []byte
 }
 
-var tooLong = regexp.MustCompile(`(?i)context|too (long|large)|exceed`)
-
 func (c *Client) body(messages []Message, schema any, maxTokens int, temperature float64, seed int64) *py.Object {
 	if c.patience > 400 {
 		maxTokens += c.patience / 3 // thinking must not use up the answer
+	}
+	if half := c.Window / 2; half > 0 {
+		maxTokens = min(maxTokens, half) // vLLM refuses more than the window holds
 	}
 	body := py.NewObject("model", c.Model, "messages", messages, "stream", true, "max_tokens", maxTokens,
 		"temperature", temperature, "seed", seed, "stream_options", py.NewObject("include_usage", true))
@@ -80,8 +83,18 @@ func (c *Client) read(ctx context.Context, body string, out chan<- row) {
 		if err == bufio.ErrBufferFull {
 			continue
 		}
-		if data, found := bytes.CutPrefix(bytes.TrimSpace(line), []byte("data:")); found {
-			if !say(row{kind: 'd', text: bytes.Clone(bytes.TrimSpace(data))}) {
+		line = bytes.TrimSpace(line)
+		var found row
+		if data, isData := bytes.CutPrefix(line, []byte("data:")); isData {
+			found = row{kind: 'd', text: data}
+		} else if problem, isError := bytes.CutPrefix(line, []byte("error:")); isError { // older llama-server
+			found = row{kind: 'h', text: problem}
+		} else if bytes.HasPrefix(line, []byte("{")) { // not a stream: an error with status 200, or the whole reply at once
+			found = row{kind: 'd', text: line}
+		}
+		if found.kind != 0 {
+			found.text = bytes.Clone(bytes.TrimSpace(found.text))
+			if !say(found) {
 				return
 			}
 		}
@@ -107,7 +120,37 @@ func (c *Client) Chat(messages []Message, schema any, maxTokens int, temperature
 	if keep == nil {
 		keep = func(string, bool) {}
 	}
-	body := py.Dumps(c.body(messages, schema, maxTokens, temperature, seed), true)
+	body := c.body(messages, schema, maxTokens, temperature, seed)
+	var first error
+	for _, more := range forms {
+		without, isNew := maps.Clone(c.without), more == nil
+		for _, part := range more {
+			isNew = isNew || !without[part]
+			without[part] = true
+		}
+		if !isNew || schema == nil && slices.Equal(more, []string{"schema"}) {
+			continue
+		}
+		reply, err := c.stream(simpler(body, without), stops, soFar, keep)
+		var no refused
+		if errors.As(err, &no) {
+			if first == nil {
+				first = ServerDown{no.reason}
+			}
+			continue
+		}
+		if err == nil {
+			without["schema"] = false // tried again every time: it may be only this one
+			c.without = without
+		}
+		return reply, err
+	}
+	return Reply{}, first
+}
+
+// stream sends one request and follows the reply to its end.
+func (c *Client) stream(asked *py.Object, stops []Stop, soFar string, keep func(string, bool)) (Reply, error) {
+	body, room := py.Dumps(asked, true), whole(asked.Get("max_tokens"))
 	ctx, cancel := context.WithCancel(context.Background())
 	incoming, gone := make(chan row, 64), make(chan struct{})
 	s := newStream(c, stops, soFar, keep)
@@ -124,7 +167,7 @@ func (c *Client) Chat(messages []Message, schema any, maxTokens int, temperature
 	}()
 	for !s.ended {
 		now := time.Now()
-		limit, why := s.limit()
+		limit, why := s.end()
 		c.Beat(max(1, limit.Sub(now).Seconds())+5, "model")
 		timer := time.NewTimer(max(0, min(limit.Sub(now), quick)))
 		var got row
@@ -139,17 +182,21 @@ func (c *Client) Chat(messages []Message, schema any, maxTokens int, temperature
 		timer.Stop()
 		if got.kind != 0 {
 			if err := s.take(got); err != nil {
-				if _, down := err.(ServerDown); down {
+				if _, tooLong := err.(ContextOverflow); !tooLong {
 					keep(s.reply.Text, true)
 				}
 				return Reply{}, err
 			}
-			limit, why = s.limit()
+			limit, why = s.end()
 		}
 		if !s.ended && !time.Now().Before(limit) { // also when rows without a word in them keep coming
 			s.cut(why)
 		}
 	}
+	if s.reply.Cut == "turn-time" && s.chars < 8*room { // slow, not endless: it may need longer to get to the end
+		c.TurnS = max(c.TurnS, min(1800, c.TurnS*2))
+	}
+	s.reply.Text, s.reply.Thinking = s.reply.Text+lone(s.half), s.reply.Thinking+lone(s.halfThought)
 	s.reply.Seconds = time.Since(s.started).Seconds()
 	return s.reply, nil
 }
@@ -169,9 +216,12 @@ type stream struct {
 	found    []int     // where each stop begins, in characters; -1: not yet
 	searched int       // bytes of the text already searched for stops
 	last     time.Time // of the last word
+	finished time.Time // when the server said so
 	seen     bool
 	checked  int
 	ended    bool
+
+	half, halfThought string // the first half of an emoji whose other half is still to come
 }
 
 func newStream(c *Client, stops []Stop, soFar string, keep func(string, bool)) *stream {
@@ -192,17 +242,30 @@ func (s *stream) setText(text string) {
 
 func (s *stream) cut(why string) { s.reply.Cut, s.ended = why, true }
 
+// end is the limit, or the end of the whole run if that comes first.
+func (s *stream) end() (time.Time, string) {
+	limit, why := s.limit()
+	if over := time.Now().Add(seconds(s.c.Left())); over.Before(limit) {
+		return over, "over"
+	}
+	return limit, why
+}
+
 // limit is when to stop if nothing more is said, and what that is called.
 func (s *stream) limit() (time.Time, string) {
+	if s.reply.Finish != "" { // it is whole, only the token counts can still come
+		end := s.finished.Add(quick)
+		if silence := s.last.Add(seconds(s.c.IdleS)); s.seen && silence.Before(end) {
+			end = silence
+		}
+		return end, ""
+	}
 	if !s.seen {
 		return s.started.Add(seconds(s.c.FirstTokenS)), "first-token"
 	}
 	silence := s.last.Add(seconds(s.c.IdleS))
 	if turn := s.started.Add(seconds(s.reply.FirstTokenS + s.c.TurnS)); turn.Before(silence) {
 		return turn, "turn-time"
-	}
-	if s.reply.Finish != "" {
-		return silence, "" // it is whole, only the connection stays open
 	}
 	return silence, "stall"
 }
@@ -212,11 +275,7 @@ func down(format string, args ...any) error { return ServerDown{fmt.Sprintf(form
 func (s *stream) take(got row) error {
 	switch got.kind {
 	case 'h':
-		text := py.Head(strings.ToValidUTF8(string(got.text), "\uFFFD"), 2000)
-		if (got.status == 400 || got.status == 413) && tooLong.MatchString(text) {
-			return ContextOverflow{text}
-		}
-		return down("HTTP %d: %s", got.status, py.Head(text, 300))
+		return failed(got.status, py.Head(strings.ToValidUTF8(string(got.text), "\uFFFD"), 2000))
 	case 'e', '.':
 		if s.reply.Finish != "" {
 			s.ended = true // the reply is whole, however the connection ended
@@ -234,7 +293,7 @@ func (s *stream) take(got row) error {
 	if !utf8.Valid(got.text) {
 		return nil
 	}
-	value, err := py.Loads(string(got.text))
+	value, err := py.LoadsHalves(string(got.text))
 	if err != nil {
 		return nil
 	}
@@ -242,7 +301,19 @@ func (s *stream) take(got row) error {
 }
 
 func strange(what any) error {
-	return down("not a chat reply: %s", py.Head(py.Dumps(what, false), 200))
+	return down("not a chat reply: %s", py.Head(joined(py.Dumps(what, false)), 200))
+}
+
+func joined(text string) string {
+	text, half := py.JoinHalves(text)
+	return text + lone(half)
+}
+
+func lone(half string) string {
+	if half == "" {
+		return ""
+	}
+	return "\uFFFD"
 }
 
 func (s *stream) chunk(value any) error {
@@ -259,12 +330,14 @@ func (s *stream) chunk(value any) error {
 		if !good {
 			return strange(value)
 		}
-		if _, good := choice.Get("delta").(*py.Object); !good && py.Truthy(choice.Get("delta")) {
-			return strange(value)
+		for _, name := range []string{"delta", "message"} {
+			if _, good := choice.Get(name).(*py.Object); !good && py.Truthy(choice.Get(name)) {
+				return strange(value)
+			}
 		}
 	}
 	if problem := chunk.Get("error"); py.Truthy(problem) {
-		return down("%s", py.Head(py.Dumps(problem, false), 300))
+		return failed(0, joined(py.Dumps(problem, false)))
 	}
 	if usage, good := chunk.Get("usage").(*py.Object); good && usage.Len() > 0 {
 		s.reply.Usage = Usage{}
@@ -277,6 +350,9 @@ func (s *stream) chunk(value any) error {
 	for _, choice := range choices {
 		choice := choice.(*py.Object)
 		delta, _ := choice.Get("delta").(*py.Object)
+		if delta.Len() == 0 {
+			delta, _ = choice.Get("message").(*py.Object)
+		}
 		text, good := words(delta.Get("content"))
 		thinking, too := words(delta.Get("reasoning_content"))
 		if too && thinking == "" {
@@ -291,11 +367,16 @@ func (s *stream) chunk(value any) error {
 				s.seen, s.reply.FirstTokenS = true, s.last.Sub(s.started).Seconds()
 			}
 		}
+		text, s.half = py.JoinHalves(s.half + text)
+		thinking, s.halfThought = py.JoinHalves(s.halfThought + thinking)
 		s.text.WriteString(text)
 		s.thinking.WriteString(thinking)
 		s.chars += utf8.RuneCountInString(text)
 		s.thought += utf8.RuneCountInString(thinking)
 		if finish := choice.String("finish_reason"); finish != "" {
+			if s.reply.Finish == "" {
+				s.finished = time.Now()
+			}
 			s.reply.Finish = finish
 		}
 	}

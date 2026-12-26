@@ -1,0 +1,214 @@
+package worker
+
+import (
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/KakkoiDev/untildone/internal/llm"
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
+)
+
+// request is one question to the model.
+type request struct {
+	messages    []llm.Message
+	schema      *py.Object // nil: free text
+	temperature float64
+	seed        int64
+	tokens      int // 0: as many as a reply may have
+	stops       []llm.Stop
+}
+
+const tooOften = 8 // failures in a row before somebody is to blame: the prompt or the server
+
+// ask gets one reply. It waits out a server that is dead or fails every request instead of failing the task: a try only counts when
+// the model had a chance. The only error is an llm.ContextOverflow; the window is then smaller than before, so ask again with less.
+func (w *Worker) ask(q request) (llm.Reply, error) {
+	key, room := llm.Key(q.messages), q.tokens
+	if room == 0 {
+		room = w.cfg.ReplyTokens
+	}
+	if whole, there := w.kept.Whole(key); there {
+		w.log("reply_reused", "chars", py.Len(whole.Text))
+		return whole, nil
+	}
+	canGoOn := w.cfg.Think == 0          // a thought cannot be taken up in the middle
+	goesOn := q.schema == nil && canGoOn // an action only when it was cut for being slow, see below
+	for {
+		if w.cfg.Over(0) {
+			return llm.Reply{Cut: "server"}, nil
+		}
+		half := ""
+		if canGoOn {
+			half = w.kept.Half(key)
+		}
+		if py.Len(half) > 5*room { // as long as a reply may be, in pieces
+			w.kept.Complete(key, llm.Reply{Cut: "length"})
+			return llm.Reply{Text: half, Cut: "length"}, nil
+		}
+		asked, tokens := q.messages, room
+		var schema any
+		if q.schema != nil && w.cfg.Constrain && half == "" { // a forced format begins at the beginning
+			schema = q.schema
+		}
+		if half != "" {
+			asked, tokens = continued(q.messages, half), max(200, room-py.Len(half)/4)
+			w.log("reply_continued", "chars", py.Len(half))
+		}
+		var keep func(string, bool)
+		if goesOn || half != "" {
+			keep = func(text string, now bool) { w.kept.Grow(key, text, now) }
+		}
+		reply, err := w.client.Chat(asked, schema, tokens, q.temperature, q.seed, q.stops, half, keep)
+		var overflow llm.ContextOverflow
+		if errors.As(err, &overflow) {
+			w.shrink(overflow)
+			return reply, overflow
+		}
+		if err != nil {
+			w.failures++
+			if goesOn && w.kept.Longer(key, half) {
+				w.failures = 1 // it does get somewhere
+			}
+			w.log("server_error", "n", w.failures, "error", py.Head(err.Error(), 300))
+			if w.pauses == 0 {
+				w.waitForServer()
+			}
+			if w.givenUp(err.Error()) {
+				return w.noReply(), nil
+			}
+			continue
+		}
+		if reply.Cut == "over" { // what there is of it stays for the next run
+			if canGoOn {
+				w.kept.Grow(key, reply.Text, true)
+			}
+			return llm.Reply{Cut: "server"}, nil
+		}
+		_ = task.Transcript(w.store, q.messages, "model", w.client.Model, "thinking", reply.Thinking, "reply", reply.Text, "cut", reply.Cut,
+			"temperature", py.Round(q.temperature, 2), "seed", q.seed)
+		if reply.Cut == "first-token" {
+			w.failures++
+			w.client.FirstTokenS = min(1800, w.client.FirstTokenS*2) // a slow machine, or a hang
+			w.log("no_first_token", "n", w.failures, "next_wait_s", w.client.FirstTokenS)
+			if w.failures >= 3 {
+				w.client.Beat(60, "sick")
+				time.Sleep(w.second)
+			}
+			if w.givenUp("not a word came back") {
+				return w.noReply(), nil
+			}
+			continue
+		}
+		w.works()
+		added, begin := strings.TrimPrefix(reply.Text, half), py.Head(bare(half), 30)
+		if py.Len(begin) > 12 && strings.HasPrefix(bare(added), begin) { // a server that does not go on, but starts again
+			reply.Text = added
+		}
+		if reply.Cut == "turn-time" && canGoOn && py.Len(reply.Text) <= 5*room && !w.cfg.Over(0) {
+			w.kept.Grow(key, reply.Text, true) // only slow: go on from here, instead of telling the model that it took too long
+			if w.kept.Longer(key, half) {
+				continue
+			}
+		}
+		w.kept.Complete(key, reply)
+		return reply, nil
+	}
+}
+
+// continued is the same question with the beginning of its answer.
+func continued(messages []llm.Message, half string) []llm.Message {
+	out := append([]llm.Message(nil), messages...)
+	if last := len(out) - 1; last >= 0 && out[last].Role == "assistant" {
+		out[last].Content += half
+		return out
+	}
+	return append(out, llm.Message{Role: "assistant", Content: half})
+}
+
+// shrink: the window is smaller than we thought (the server did not say, or came back with another one), or this text has more tokens
+// per letter.
+func (w *Worker) shrink(refused llm.ContextOverflow) {
+	before := w.cfg.Ctx
+	now := share(before, 0.7)
+	if 0 < refused.Window && refused.Window < before {
+		now = refused.Window
+	}
+	w.cfg.Ctx = min(before, max(1024, now))
+	w.cfg.ReplyTokens, w.client.Window = min(2048, w.cfg.Ctx/4), w.cfg.Ctx
+	w.log("overflow", "error", py.Head(refused.Reason, 200), "ctx", w.cfg.Ctx, "was", before)
+}
+
+// waitForServer waits longer after each failure. "sick" asks the supervisor to restart the server: alive but failing every request
+// counts as dead.
+func (w *Worker) waitForServer() {
+	note := "wait"
+	if w.failures >= 3 {
+		note = "sick"
+	}
+	w.wait(min(30, 1<<min(w.failures, 5)), note)
+}
+
+// wait ends at the time limit too.
+func (w *Worker) wait(seconds int, note string) {
+	until := time.Now().Add(time.Duration(seconds) * w.second)
+	for time.Now().Before(until) && !w.cfg.Over(0) {
+		w.client.Beat(40, note)
+		time.Sleep(w.second / 2)
+	}
+}
+
+// givenUp: is this request to get no reply? At the time limit; and when it failed again and again although the server does the smallest
+// request there is, because then it is the prompt. When even that fails it is the server, and the model never had a chance: wait,
+// longer each time, and ask again.
+func (w *Worker) givenUp(why string) bool {
+	if w.cfg.Over(0) {
+		return true
+	}
+	if w.failures < tooOften {
+		return false
+	}
+	if !w.client.Healthy() { // gone: waitForServer looks more often
+		w.pauses = 0
+		return false
+	}
+	w.client.Beat(w.client.FirstTokenS+60, "wait")
+	if w.client.Works() {
+		if w.pauses > 0 { // it works again: this prompt gets its tries again
+			w.works()
+			return false
+		}
+		return true
+	}
+	longest := 300
+	if w.cfg.ServerCmd != "" {
+		longest = 60 // it is restarted meanwhile
+	}
+	pause := min(longest, 30<<min(w.pauses, 4))
+	w.pauses++
+	w.log("server_fails", "n", w.failures, "wait_s", pause, "error", py.Head(why, 300))
+	if w.state.Trouble == "" {
+		w.state.Trouble = "the model server answers, but fails every request: " + py.Head(flat(why), 200)
+		w.save()
+	}
+	w.wait(pause, "failing")
+	return w.cfg.Over(0)
+}
+
+// works: a reply arrived.
+func (w *Worker) works() {
+	w.failures, w.pauses = 0, 0
+	if w.state.Trouble != "" {
+		w.state.Trouble = ""
+		w.log("server_works")
+		w.save()
+	}
+}
+
+// noReply counts as an empty reply, so that the next request is another one.
+func (w *Worker) noReply() llm.Reply {
+	w.log("request_given_up", "n", w.failures)
+	w.failures = 0
+	return llm.Reply{Cut: "server"}
+}

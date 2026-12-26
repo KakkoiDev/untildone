@@ -7,13 +7,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/KakkoiDev/untildone/internal/py"
 )
-
-// Now is time.time().
-func Now() float64 { return float64(time.Now().UnixNano()) / 1e9 }
 
 // WriteJSON writes the whole file or nothing: a kill in the middle of a save cannot lose the state.
 // The file keeps its permissions; private makes it readable for its owner only.
@@ -25,9 +21,10 @@ func writeJSON(path string, value any, private bool) error {
 		mode = 0o600
 	}
 	temp := WithSuffix(path, ".tmp")
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil { // the model may have deleted the folder
-		return err
-	}
+	return insist(func() error { return write(temp, path, value, mode) }, path, temp)
+}
+
+func write(temp, path string, value any, mode os.FileMode) error {
 	os.Remove(temp) // left by a kill, perhaps with other permissions
 	out, err := os.OpenFile(temp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
 	if err != nil {
@@ -91,11 +88,12 @@ func there(path string) bool { _, err := os.Stat(path); return err == nil }
 func Open(root string) (*Store, error) {
 	s := &Store{Dir: filepath.Join(root, ".untildone")}
 	s.Path = filepath.Join(s.Dir, "state.json")
-	if err := os.MkdirAll(s.Dir, 0o777); err != nil {
+	ignore := filepath.Join(s.Dir, ".gitignore")
+	if err := insist(func() error { return os.MkdirAll(s.Dir, 0o777) }, ignore); err != nil {
 		return nil, err
 	}
-	if ignore := filepath.Join(s.Dir, ".gitignore"); !there(ignore) {
-		if err := os.WriteFile(ignore, []byte("*\n"), 0o666); err != nil {
+	if info, err := os.Stat(ignore); err != nil || !info.Mode().IsRegular() {
+		if err := Insist(ignore, func() error { return os.WriteFile(ignore, []byte("*\n"), 0o666) }); err != nil {
 			return nil, err
 		}
 	}
@@ -111,6 +109,10 @@ func (s *Store) Create(goal string, steps []Item, protect []string, config Confi
 			source = "user"
 		}
 		s.AddStep(n+1, step.Text, step.Check, source)
+		if step.Ticked && step.Check == "" {
+			last := s.State.Steps[n]
+			last.Ticked, last.Status, last.CheckFrom = true, "done", "none"
+		}
 	}
 	return s.Save()
 }
@@ -151,10 +153,7 @@ func cut(path string) bool {
 }
 
 func appendTo(path, line string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil { // the model may have deleted the folder
-		return err
-	}
-	out, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o666)
+	out, err := OpenLog(path)
 	if err != nil {
 		return err
 	}
@@ -163,6 +162,15 @@ func appendTo(path, line string) error {
 		err = closing
 	}
 	return err
+}
+
+// OpenLog opens a file to add to it.
+func OpenLog(path string) (out *os.File, err error) {
+	err = Insist(path, func() error {
+		out, err = os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o666)
+		return err
+	})
+	return out, err
 }
 
 // TranscriptLimit is the size at which the transcript starts again: a run of weeks must not fill the disk.
