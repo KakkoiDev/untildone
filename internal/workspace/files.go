@@ -2,6 +2,7 @@
 package workspace
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/KakkoiDev/untildone/internal/py"
 )
@@ -219,10 +221,16 @@ func (s *Space) Listing(limit int) string {
 // shown is a name for the model and the reports: valid text, also when the bytes of the name are not.
 func shown(name string) string { return py.Decode([]byte(name)) }
 
+// isText: a picture of 12 KB counted as a long text file, and an 8B model that got the line tools for it cut its own short program to pieces.
+func isText(path string) bool {
+	data, err := os.ReadFile(path)
+	return err == nil && utf8.Valid(data) && bytes.IndexByte(data, 0) < 0
+}
+
 // LongFiles says whether there is a text file too long to rewrite whole. Only then are the line tools worth their complexity.
 func (s *Space) LongFiles() bool {
 	for _, path := range s.FilesN(500) {
-		if info, err := os.Stat(path); err == nil && info.Size() > Long && info.Size() < 1_000_000 && !s.IsProtected(s.Rel(path)) {
+		if info, err := os.Stat(path); err == nil && info.Size() > Long && info.Size() < 1_000_000 && !s.IsProtected(s.Rel(path)) && isText(path) {
 			return true
 		}
 	}
