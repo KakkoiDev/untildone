@@ -208,6 +208,16 @@ func TestTheStepThatCrashesIsLeft(t *testing.T) {
 	}
 }
 
+// TestTheLastRoundOfChecksCannotHoldUpTheEnd: no step is open, and the worker dies in the last look at the checks every time.
+func TestTheLastRoundOfChecksCannotHoldUpTheEnd(t *testing.T) {
+	w, _ := idle(t, []task.Item{{Text: "a", Check: "echo > looked; false"}}, func(int, *asked) answer { return answer{text: writeOK} })
+	w.state.Steps[0].Status = "settled"
+	must(os.WriteFile(filepath.Join(w.store.Dir, "skip"), nil, 0o666))
+	if status := w.Run(); status != "finished" || !strings.Contains(w.state.Why, "last round of checks") || exists(filepath.Join(w.space.Root, "looked")) {
+		t.Errorf("%s %q", status, w.state.Why)
+	}
+}
+
 // TestAPlanOfOneStepKeepsIt, even if the model says that its file is only read: without it nothing would be left.
 func TestAPlanOfOneStepKeepsIt(t *testing.T) {
 	for names, want := range map[string]int{"story.txt": 1, "story.txt out.txt": 1, "in.txt out.txt": 2} {
