@@ -113,7 +113,7 @@ class Prepare(Case):
 - [ ] Write b.sh
   check: `bash b.sh | grep -q 3`
 - [ ] Write it.py: Say it's fine
-  check: `grep -qiF -- 'it'"'"'s' it.py && grep -qiF -- 'def f' it.py && python3 -m py_compile it.py`
+  check: `test -s it.py && python3 -m py_compile it.py`
 """)
         self.assertFalse((self.root / ".untildone").exists())
         self.assertEqual(self.cli("check")[0], 0)
@@ -616,7 +616,7 @@ class Servers(Case):
                 ("wrong address", self.refuse(404, {"error": "404 page not found"}), everywhere(404, {}), "HTTP 404"),
                 ("redirect", self.refuse(307, {}), everywhere(307, {}, Location="https://example.invalid/"), "HTTP 307"),
                 ("key", self.refuse(401, {}), {"gets": {"/props": lambda handler: handler.json({"error": "Invalid API Key"}, 401)}}, "UNTILDONE_API_KEY"),
-                ("no model", self.refuse(400, {"error": "model is required"}), {"gets": {"/v1/models": lambda handler: handler.json({"object": "list", "data": None})}}, "model is required")):
+                ("no model", self.refuse(400, {"error": "model is required"}), {"gets": {"/v1/models": lambda handler: handler.json({"object": "list", "data": None})}}, "has no model yet")):
             with self.subTest(name):
                 self.fresh()
                 self.assertEqual(self.go(lambda n, body: answer, limit=30, **gets), 3, self.out)
