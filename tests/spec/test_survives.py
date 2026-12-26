@@ -39,13 +39,14 @@ class Worker(Case):
         stop, kills = threading.Event(), []
 
         def killer():
-            while not stop.wait(1.4):
-                if self.worker_pid():
-                    kills.append(1)
+            while not stop.wait(1.4):   # a slow machine gets no further between two kills: three for a step are enough
+                done = len(list(self.root.glob("[1-5].txt")))
+                if self.worker_pid() and kills.count(done) < 3:
+                    kills.append(done)
                     self.kill()
         threading.Thread(target=killer, daemon=True).start()
         try:
-            code = self.run_task(script, task="TASK.md")
+            code = self.run_task(script, "--hours", "0.1", task="TASK.md", limit=240)
         finally:
             stop.set()
         self.assertEqual(code, 0, self.out)

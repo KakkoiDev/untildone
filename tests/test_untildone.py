@@ -422,16 +422,19 @@ class Stalls(Case):
         kills, stop = [], threading.Event()
 
         def killer():
-            while not stop.wait(1.3):
+            while not stop.wait(1.3):   # a slow machine gets no further between two kills: three for a step are enough
+                done = len(list(self.root.glob("[1-6].txt")))
+                if kills.count(done) == 3:
+                    continue
                 try:
                     pid = json.loads((self.root / ".untildone/heartbeat.json").read_text())["pid"]
                     os.kill(pid, signal.SIGKILL)
-                    kills.append(pid)
+                    kills.append(done)
                 except (OSError, ValueError, KeyError):
                     pass
         threading.Thread(target=killer, daemon=True).start()
         try:
-            code = self.go(script, task=str(self.root / "TASK.md"), check="")
+            code = self.go(script, "--hours", "0.1", task=str(self.root / "TASK.md"), check="", limit=240)
         finally:
             stop.set()
         self.assertEqual(code, 0, self.out)

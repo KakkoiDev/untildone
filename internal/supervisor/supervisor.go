@@ -488,14 +488,15 @@ func (s *Supervisor) watch() (int, error) {
 		if crashes == s.Config.MaxCrashes && alive { // perhaps it is this step: leave it, go on with the next
 			os.WriteFile(filepath.Join(s.Store.Dir, "skip"), nil, 0o666)
 		}
-		if s.Config.Over(60) { // the worker keeps the time, unless it cannot start
+		if s.Config.Over(10) { // the worker keeps the time, unless it cannot start
 			s.Store.State = s.state()
 			s.Store.State.Status, s.Store.State.Ended = "incomplete", task.Now()
 			s.Store.Save()
 			s.Store.Log("end", "status", "incomplete", "why", "out of time while the worker kept crashing")
 			return Incomplete, nil
 		}
-		s.sleep(min(s.Config.MaxWait, 0.5*math.Pow(2, float64(min(crashes, 10)))), nil)
+		wait := min(s.Config.MaxWait, 0.5*math.Pow(2, float64(min(crashes, 10))))
+		s.sleep(min(wait, max(0.5, s.Config.Left())), nil) // at the time limit the next worker ends the run in the usual way
 		if err := s.begin(); err != nil {
 			return 0, err
 		}

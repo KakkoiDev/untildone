@@ -1,6 +1,7 @@
 """How a run ends: the exit codes, and that it always does end."""
 import os
 import signal
+import threading
 import time
 import unittest
 
@@ -61,6 +62,27 @@ class Ends(Case):
         self.assertEqual(self.run_task(lambda n, body: shell(f"echo {n} > b.txt; sleep 0.3"), "--hours", "0.0015"), 2, self.out)
         self.assertLess(time.monotonic() - started, 30)
         self.assertEqual((self.state()["status"], self.journal("end")[0]["status"]), ("incomplete", "incomplete"))
+
+    @proves("P4", "P13")
+    def test_the_time_limit_while_every_worker_dies(self):
+        """The waits between the crashes, 1, 2, 4 ... 64 s, went on after the limit."""
+        stop = threading.Event()
+
+        def killer():
+            while not stop.wait(0.25):
+                try:
+                    os.kill(self.worker_pid(), signal.SIGKILL)
+                except (OSError, TypeError):
+                    pass
+        self.model(lambda n, body: time.sleep(1) or WRITE)
+        threading.Thread(target=killer, daemon=True).start()
+        started = time.monotonic()
+        try:
+            code, out = self.cli("run", "make out.txt say ok", "--check", "grep -q ok out.txt", *self.options("--hours", "0.005"), limit=200)
+        finally:
+            stop.set()
+        self.assertEqual((code, self.state()["status"]), (2, "incomplete"), out)
+        self.assertLess(time.monotonic() - started, 29)          # the limit is 18 s; with all the waits it was 33
 
     @proves("P5")
     def test_a_weak_answer_is_kept_and_reported_and_the_work_moves_on(self):
