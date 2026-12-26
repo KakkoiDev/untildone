@@ -1,0 +1,351 @@
+"""draft, check, queue, log, status, and the files another program may read."""
+import fcntl
+import json
+import os
+import re
+import signal
+import sys
+import time
+import unittest
+
+from harness import CLONE, LOOK, WRITE, Case, head, kind, proves, shell, step_of
+
+
+class Tasks(Case):
+    """The plan and the checks when the user gives none."""
+
+    def own_check(self, task, proposal, act):
+        """A step without a check: the model never has words, and proposes the command `proposal` whenever it is asked for one."""
+        self.steps(task)
+        return self.run_task(lambda n, body: act(n) if kind(body) == "action" else {"file": "", "contains": []} if kind(body) == "words" else {"file": "x", "check": proposal},
+                             task="TASK.md")
+
+    @proves("P51")
+    def test_a_goal_becomes_steps_and_an_input_file_gets_none(self):
+        def script(n, body):
+            if kind(body) == "answer":
+                return {"answer": "read"}
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "sum", "file": "a.txt", "do": "the input", "contains": ["x1"]}, {"asked": "sum", "file": "out.txt", "do": "the sum", "contains": ["ok"]}]}
+            return WRITE
+        self.assertEqual(self.run_task(script, task="Sum a.txt into out.txt", check=""), 0, self.out)
+        self.assertEqual(self.text("a.txt"), "a\n")
+        step, = self.state()["steps"]
+        self.assertEqual((step["text"], step["check"], step["check_from"]), ("Write out.txt: the sum", "grep -qiF -- ok out.txt", "model"))
+        self.assertIn("(the model wrote this check)", self.out)
+
+    @proves("P51")
+    def test_without_a_plan_the_goal_is_the_step(self):
+        self.assertEqual(self.run_task(lambda n, body: WRITE if kind(body) == "action" else "no idea", task="Make out.txt", check=""), 4, self.out)
+        self.assertEqual(([s["text"] for s in self.state()["steps"]], self.journal("plan")[0]["fallback"]), (["Make out.txt"], True))
+
+    @proves("P52")
+    def test_a_proposed_check_must_run_and_fail_and_leave_the_files_alone(self):
+        bad = {1: ["true", "echo x > a.txt; false", "nosuchcommand x", "sleep 60"], 2: ["test ! -e a.txt", "grep -q done TASK.md", "grep -q ok bye.log"]}
+        self.steps("Say hello somewhere\nSay bye somewhere")
+
+        def script(n, body):
+            if kind(body) == "command":
+                return {"file": "x", "check": bad[1 if "STEP\nSay hello" in head(body) else 2].pop(0)}
+            if kind(body) == "action":
+                return {**WRITE, "path": "bye.log"} if step_of(body) == 2 else {"thought": "", "tool": "done"} if self.there("hello.log")[0] else {**WRITE, "path": "hello.log"}
+            return "no idea"
+        self.assertEqual(self.run_task(script, "--hours", "0.1", task="TASK.md"), 4, self.out)
+        self.assertEqual([r["rejected"][:18] for r in self.journal("check_proposed")], ["it already passes,", "it changes files; ", "it cannot run: bas", "it did not end wit",
+                                                                                         "it wants a.txt gon", "it looks at the as", ""])
+        self.assertEqual([(s["check"], s["check_from"]) for s in self.state()["steps"]], [("", "none"), ("grep -q ok bye.log", "model")])
+
+    @proves("P52")
+    def test_a_check_of_its_own_cannot_ask_for_the_users_file_to_go(self):
+        """Real: "count the words in story.txt" became `test ! -e story.txt`, and the 1.7B model deleted the story to pass it."""
+        self.put("story.txt", "the cat\n")
+        self.assertEqual(self.own_check("Write out.txt with the number of words in story.txt", "test ! -e story.txt", lambda n: WRITE), 4, self.out)
+        self.assertEqual(self.there("story.txt", "out.txt"), [True, True])
+        self.assertIn("it wants story.txt gone, and the step does not ask for that", {r["rejected"] for r in self.journal("check_proposed")})
+
+    @proves("P53")
+    def test_what_the_step_deletes_must_be_gone(self):
+        self.put("old.tmp", "x")
+        self.assertEqual(self.own_check("Delete old.tmp", "true", lambda n: shell("rm old.tmp")), 4, self.out)
+        self.assertEqual(self.there("old.tmp"), [False])
+
+    @proves("P53")
+    def test_where_a_file_moves_to_must_be_there(self):
+        self.put("old/final.txt", "final\n")
+
+        def act(n):
+            return shell({(True, False): "rm old/final.txt", (False, False): "echo final > final.txt"}.get(tuple(self.there("old/final.txt", "final.txt")), "rm -r old"))
+        self.assertEqual(self.own_check("Move old/final.txt to final.txt, then remove the folder old", "true", act), 4, self.out)
+        self.assertEqual(self.there("final.txt", "old"), [True, False])
+
+    @proves("P53")
+    def test_the_file_a_step_names_must_exist_whatever_its_own_check_says(self):
+        self.put("in.txt", "a\n")
+        act = lambda n: shell("echo b >> in.txt") if "b" not in self.text("in.txt") else WRITE
+        self.assertEqual(self.own_check("Write out.txt from in.txt", "grep -q b in.txt", act), 0, self.out)
+        self.assertEqual(self.there("out.txt"), [True])
+
+    @proves("P53")
+    def test_a_new_folder_must_exist_with_something_in_it(self):
+        self.put("a.md", "a\n")
+        commands = iter(["echo x > backup", "rm backup; mkdir backup", "cp a.md backup/"])          # real: a file with the name of the folder
+        self.assertEqual(self.own_check("Copy the .md files to a new folder backup", "true", lambda n: shell(next(commands))), 4, self.out)
+        self.assertEqual(self.there("backup/a.md"), [True])
+
+    @proves("P54")
+    def test_an_impossible_check_of_its_own_gives_way_to_the_file(self):
+        """Real: `grep 'x minus 32'` on a function that says x - 32 cost thirty tries."""
+        self.assertEqual(self.own_check("Write out.txt with ok", "grep -q never out.txt", lambda n: WRITE), 4, self.out)
+        self.assertLess(self.state()["steps"][0]["turns"], 20)
+
+
+class Prepare(Case):
+    @proves("P55")
+    def test_a_draft_has_steps_and_only_usable_checks(self):
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"file": "out.txt", "do": "Write out.txt with ok"}, {"file": "b.sh", "do": "Write b.sh"}, {"file": "it.py", "do": "Say it's fine", "contains": ["it's", "def f',"]}]}
+            if "STEP\nWrite b.sh" in head(body):
+                return {"file": "b.sh", "check": "bash b.sh | grep -q 3"}
+            return {"file": "a.txt", "check": ["test -s a.txt", "echo x > a.txt; false", "nosuchcommand out.txt", "grep -q ok out.txt"][min(n - 1, 3)]}
+        self.model(script)
+        code, out = self.cli("draft", "Make two files", "--url", self.models[-1].url)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.text("TASK.md"), "# Make two files\n\n## Steps\n- [ ] Write out.txt with ok\n  check: `grep -q ok out.txt`\n- [ ] Write b.sh\n  check: `bash b.sh | grep -q 3`\n"
+                         "- [ ] Write it.py: Say it's fine\n  check: `grep -qiF -- 'it'\"'\"'s' it.py && grep -qiF -- 'def f' it.py && python3 -m py_compile it.py`\n")
+        self.assertEqual(self.there(".untildone", "out.txt"), [False, False])
+        self.assertEqual(self.cli("check")[0], 0, self.out)
+        self.assertEqual(self.cli("draft", "again", "--url", self.models[-1].url)[0], 3)            # never over an existing file
+
+    @proves("P55")
+    def test_the_template_is_ready_to_run(self):
+        self.assertEqual(self.cli("draft")[0], 0)
+        code, out = self.cli("check")
+        self.assertEqual((code, "2 steps, ready to run" in out), (0, True), out)
+
+    @proves("P56")
+    def test_check_finds_what_would_go_wrong_at_night(self):
+        self.steps("a | test -s a.txt\nb | grep -q 'x out.txt\nc | grepp x\nd\ne | test -f e.txt")
+        code, out = self.cli("check")
+        self.assertEqual(code, 1, out)
+        for words in ("already passes", "unexpected EOF", "command not found", "the model will propose one", "ok, but weak", "5 steps, 3 with a problem"):
+            self.assertIn(words, out)
+        self.assertEqual(self.cli("check", "NOTHERE.md")[0], 3)
+
+    @proves("P57")
+    def test_status_and_log(self):
+        for command in ("status", "log"):
+            self.assertEqual(self.cli(command), (1, "nothing has run here\n"))
+        self.assertEqual(self.run_task(lambda n, body: LOOK if n < 1 else WRITE), 0, self.out)
+        report = self.out
+        self.assertEqual(self.cli("status"), (0, report))
+        self.assertEqual(self.cli("status", self.root, cwd=self.base), (0, report))
+        self.assertEqual(len(self.cli("log")[1].splitlines()), len(self.journal()))
+        self.assertRegex(self.cli("log", "--last", "1")[1], r"^\d\d-\d\d \d\d:\d\d:\d\d end status=done\n$")
+        self.assertIn("--- REPLY", self.cli("log", "--full")[1])
+
+    @proves("P61")
+    def test_typing_mistakes_show_at_once(self):
+        self.model(lambda n, body: WRITE)
+        for words in (["run", "x", "--hour", "1", "--bogus"], ["queue", "run", "--sliec", "2"], ["queue", "add", "x", "--bogus"], ["bogus"], []):
+            self.assertEqual(self.cli(*words)[0], 2, words)
+        self.assertEqual((len(self.requests), self.there(".untildone")), (0, [False]))
+
+
+    @proves("P70")
+    def test_the_version(self):
+        self.assertRegex(self.cli("--version")[1], r"^untildone \d+\.\d+\.\d+\n$")
+
+    @proves("P71")
+    @unittest.skipUnless(sys.platform == "darwin", "only on a Mac")
+    def test_a_mac_is_kept_awake(self):
+        fake = self.base / "bin/caffeinate"
+        fake.parent.mkdir()
+        fake.write_text(f"#!/bin/sh\necho \"$@\" > {self.base}/called\n")
+        fake.chmod(0o755)
+        self.env["PATH"] = f"{fake.parent}:{os.environ['PATH']}"
+        self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
+        self.assertRegex((self.base / "called").read_text(), r"^-i -s -w \d+\n$")
+
+
+class Queue(Case):
+    def add(self, *names, first=()):
+        for name in names:
+            self.put(f"{name}/TASK.md", f"{name}\n## Steps\n- write out.txt for {name}\n  check: `grep -q ok out.txt`\n")
+            self.assertEqual(self.cli("queue", "add", f"{name}/TASK.md", *(["--first"] if name in first else []))[0], 0, self.out)
+
+    def rows(self):
+        return json.loads((self.base / "line/queue.json").read_text())
+
+    @proves("P58")
+    def test_in_order_and_an_urgent_one_first(self):
+        seen = []
+
+        def script(n, body):
+            seen.append(re.search(r"for (\w+)", head(body)).group(1))
+            return WRITE
+        self.model(script)
+        self.add("one", "two", "three", first=("three",))
+        code, out = self.cli("queue", "run", *self.options())
+        self.assertEqual((code, seen), (0, ["three", "one", "two"]), out)
+        self.assertEqual([(r["id"], r["status"], r["result"]) for r in self.rows()], [(k, "finished", "done, every check passed") for k in (1, 2, 3)])
+        self.assertIn("3/3 tasks finished", self.cli("queue")[1])
+
+    @proves("P58")
+    def test_a_task_without_an_answer_lets_the_others_go_first(self):
+        self.add("stuck", "easy")
+        seen = []
+
+        def script(n, body):
+            easy = "for easy" in head(body)
+            seen.append("easy" if easy else "stuck")
+            time.sleep(0.05)
+            return WRITE if easy or "easy" in seen else shell(f"echo {n}")
+        self.model(script)
+        code, out = self.cli("queue", "run", "--slice", "0.002", "--url", self.models[-1].url, "--quiet", "--strict")
+        self.assertEqual(code, 0, out)
+        self.assertEqual([a for a, b in zip(seen, [None, *seen]) if a != b], ["stuck", "easy", "stuck"])
+        self.assertEqual([r["rounds"] for r in self.rows()], [1, 0])
+
+    @proves("P58")
+    def test_tasks_of_one_folder_never_overtake_each_other(self):
+        self.model(lambda n, body: {**WRITE, "content": "second\n" if "TASK\nsay second" in head(body) else "first\n"})
+        self.cli("queue", "add", "say first", "--check", "grep -q first out.txt")
+        self.cli("queue", "add", "say second", "--check", "grep -q second out.txt", "--first")
+        self.assertEqual(self.cli("queue", "run", *self.options())[0], 0, self.out)
+        self.assertEqual(self.text("out.txt"), "second\n")
+
+    @proves("P59")
+    def test_adding_while_it_runs_and_continuing_after_a_stop(self):
+        def script(n, body):
+            time.sleep(1.5)
+            return WRITE
+        self.model(script)
+        self.add("one")
+        proc = self.start("queue", "run", *self.options("--quiet"))
+        self.wait_for(lambda: self.requests)
+        self.add("two")
+        self.assertEqual(self.cli("queue", "run", *self.options())[0], 3, self.out)                 # there is only one runner
+        proc.send_signal(signal.SIGINT)
+        self.assertEqual(proc.wait(30), 130)
+        self.assertEqual({r["status"] for r in self.rows()}, {"waiting"})
+        code, out = self.cli("queue", "run", *self.options("--quiet"))
+        self.assertEqual((code, "2/2 tasks finished" in out), (0, True), out)
+
+    @proves("P59")
+    def test_the_queue_can_be_stopped_from_elsewhere(self):
+        self.assertEqual(self.cli("queue", "stop")[0], 0)                                           # nothing runs
+        self.model(lambda n, body: ("hang",))
+        self.add("one")
+        proc = self.start("queue", "run", *self.options("--quiet", "--first-token-seconds", "60"))
+        self.wait_for(lambda: self.requests)
+        self.assertEqual(self.cli("queue", "stop")[0], 0)
+        self.assertEqual(proc.wait(5), 130)
+        self.assertEqual([r["status"] for r in self.rows()], ["waiting"])
+
+    @proves("P59")
+    def test_changes_of_the_queue_wait_for_its_lock(self):
+        self.assertEqual(self.cli("queue", "add", "one")[0], 0)
+        with open(self.base / "line/queue.lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            proc = self.start("queue", "add", "two")
+            time.sleep(1)
+            self.assertEqual((proc.poll(), len(self.rows())), (None, 1))
+        self.assertEqual((proc.wait(10), len(self.rows())), (0, 2))
+
+    @proves("P59")
+    def test_watching_waits_for_new_tasks(self):
+        self.model(lambda n, body: WRITE)
+        proc = self.start("queue", "run", "--watch", *self.options("--quiet"))
+        time.sleep(1)
+        self.add("late")
+        self.wait_for(lambda: self.rows()[0]["status"] == "finished")
+        self.assertIsNone(proc.poll())
+
+    @proves("P60")
+    def test_a_task_that_cannot_run_is_left_after_three_times(self):
+        self.model(lambda n, body: WRITE)
+        self.add("gone", "fine")
+        (self.root / "gone/TASK.md").unlink()
+        self.assertEqual(self.cli("queue", "run", *self.options())[0], 1, self.out)
+        self.assertEqual([(r["status"], r["errors"], r["result"]) for r in self.rows()], [("failed", 3, "could not run (exit 3)"), ("finished", 0, "done, every check passed")])
+
+    @proves("P60")
+    def test_adding_and_removing(self):
+        self.assertEqual(self.cli("queue", "add", "nothere.md")[0], 3)
+        self.assertEqual(self.cli("queue", "add", "Write a haiku in haiku.md", "--check", "test -s haiku.md"), (0, f"task 1 is in line, in {self.root}\n"))
+        row, = self.rows()
+        self.assertEqual({k: row[k] for k in ("id", "task", "dir", "check", "status", "rounds", "errors", "result", "first")},
+                         {"id": 1, "task": "Write a haiku in haiku.md", "dir": str(self.root), "check": "test -s haiku.md", "status": "waiting", "rounds": 0, "errors": 0, "result": "", "first": False})
+        self.assertEqual([self.cli("queue", "remove", "1")[0], self.cli("queue", "remove", "1")[0], self.rows()], [0, 1, []])
+
+
+class Records(Case):
+    @proves("P62")
+    def test_every_word_is_logged(self):
+        self.assertEqual(self.run_task(lambda n, body: LOOK if n < 3 else WRITE), 0, self.out)
+        rows, messages = [json.loads(line) for line in self.text(".untildone/transcript.jsonl").splitlines()], []
+        self.assertEqual(len(rows), len(self.requests))
+        for row, request in zip(rows, self.requests):
+            messages = messages[:row["kept"]] + row["new"]
+            self.assertEqual(messages, request["messages"])
+            self.assertEqual((row["seed"], row["temperature"]), (request["seed"], round(request["temperature"], 2)))
+        self.assertGreaterEqual(rows[1]["kept"], 2)                   # the brief is not written again on every turn
+        self.assertEqual(json.loads(rows[-1]["reply"]), WRITE)
+
+    @proves("P62")
+    def test_the_transcript_does_not_fill_the_disk(self):
+        (self.root / ".untildone").mkdir()
+        with open(self.root / ".untildone/transcript.jsonl", "w") as out:
+            out.truncate(50_000_001)
+        self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
+        self.assertEqual((self.root / ".untildone/transcript.old.jsonl").stat().st_size, 50_000_001)
+        self.assertEqual(len(self.text(".untildone/transcript.jsonl").splitlines()), 1)
+
+    @proves("P63")
+    def test_the_events_and_their_fields(self):
+        """Every event that a rather eventful run writes is in the table of SPEC.md, with these fields."""
+        table = {}
+        for names, fields in re.findall(r"^\| (`\w+`(?:, `\w+`)*) \| ([^|]*) \|", (CLONE / "SPEC.md").read_text("utf-8").split("## 6.")[1].split("## 7.")[0], re.M):
+            for event in re.findall(r"\w+", names):
+                table[event] = {f for f in re.findall(r"`(\w+)`(\??)", fields)}
+        self.assertGreater(len(table), 30)
+        self.steps("a says one | grep -q one a.txt\nWrite out.txt | grep -q ok out.txt")
+
+        def script(n, body):
+            if kind(body) == "text":
+                return "It is wrong." if n % 3 else ("http", 500)
+            if step_of(body) == 1:
+                return {**WRITE, "path": "a.txt", "content": "one\n"}
+            return [LOOK, LOOK, "prose", {**WRITE, "content": "no\n"}, shell("echo x > a.txt")][n % 5] if n < 15 else WRITE
+        self.assertIn(self.run_task(script, "--turns", "5", task="TASK.md"), (0, 5), self.out)
+        seen = {r["event"]: r for r in self.journal()}
+        self.assertGreater(len(seen), 8)
+        for event, row in seen.items():
+            self.assertIn(event, table)
+            self.assertLessEqual({f for f, optional in table[event] if not optional}, set(row), event)
+            self.assertLessEqual(set(row) - {"t", "event"}, {f for f, _ in table[event]}, event)
+            self.assertIsInstance(row["t"], float)
+
+    @proves("P63")
+    def test_a_line_cut_by_a_crash_does_no_harm(self):
+        self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
+        with open(self.root / ".untildone/journal.jsonl", "a") as out:
+            out.write('{"t": 1, "eve')
+        self.assertEqual((self.cli("status")[0], self.cli("log")[0]), (0, 0))
+
+    @proves("P65")
+    def test_the_report_is_a_file_too(self):
+        self.model(lambda n, body: WRITE)
+        code, out = self.cli("run", "make out.txt say ok", "--check", "grep -q ok out.txt", *self.options("--quiet"))
+        self.assertEqual((code, out), (0, ""))
+        self.assertEqual(self.text(".untildone/report.txt"), self.cli("status")[1])
+
+    @proves("P69")
+    def test_the_records_stay_out_of_git(self):
+        self.run_task(lambda n, body: WRITE)
+        self.assertEqual(self.text(".untildone/.gitignore"), "*\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,12 @@
+{"about": "Content that arrived escaped twice gets its line breaks back (\\\\n, \\\\t, \\\\\"). In a .py file: only when Python cannot compile it as it is, and can afterwards. In another file: only when it is a single line with 2 or more \\\\n.",
+ "cases": [
+  {"name": "Python, broken without", "in": {"path": "a.py", "text": "def f():\\n    return 1"}, "out": "def f():\n    return 1"},
+  {"name": "Python, right as it is", "in": {"path": "a.py", "text": "print(\"a\\nb\")\n"}, "out": "print(\"a\\nb\")\n"},
+  {"name": "Python, broken either way", "in": {"path": "a.py", "text": "def f(:\\n  x"}, "out": "def f(:\\n  x"},
+  {"name": "text", "in": {"path": "a.txt", "text": "a\\nb\\nc"}, "out": "a\nb\nc"},
+  {"name": "quotes and tabs too", "in": {"path": "a.json", "text": "{\\n\\t\\\"a\\\": 1\\n}"}, "out": "{\n\t\"a\": 1\n}"},
+  {"name": "only one", "in": {"path": "a.txt", "text": "a\\nb"}, "out": "a\\nb"},
+  {"name": "there are real line breaks", "in": {"path": "a.txt", "text": "a\\nb\\nc\nd\n"}, "out": "a\\nb\\nc\nd\n"},
+  {"name": "one real line break at the end does not count", "in": {"path": "a.txt", "text": "a\\nb\\nc\n"}, "out": "a\nb\nc\n"},
+  {"name": "nothing escaped", "in": {"path": "a.txt", "text": "a\nb\n"}, "out": "a\nb\n"}
+]}

@@ -1,0 +1,245 @@
+"""How a run ends: the exit codes, and that it always does end."""
+import os
+import signal
+import time
+import unittest
+
+from harness import LOOK, WRITE, Case, alive, kind, proves, shell, slow, step_of
+
+
+class Ends(Case):
+    @proves("P1")
+    def test_it_stops_on_the_turn_that_passes_the_check(self):
+        self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
+        self.assertEqual(len(self.requests), 1)
+        self.assertEqual((self.state()["status"], self.state()["steps"][0]["status"], self.journal()[-1]["event"]), ("done", "done", "end"))
+        self.assertIn("done: 1/1 steps", self.out)
+        self.assertIn("  [x] 1. make out.txt say ok", self.out)
+
+    @proves("P1")
+    def test_a_check_that_already_passes_needs_no_model(self):
+        self.put("out.txt", "ok\n")
+        self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
+        self.assertEqual(len(self.requests), 0)
+
+    @proves("P2")
+    def test_claiming_done_does_not_finish(self):
+        self.assertEqual(self.run_task(lambda n, body: {"thought": "all complete", "tool": "done"} if n < 3 else WRITE), 0, self.out)
+        self.assertEqual(self.text("out.txt"), "ok\n")
+
+    @proves("P2")
+    def test_saying_it_in_prose_does_not_finish(self):
+        self.assertEqual(self.run_task(lambda n, body: "The task is complete." if n < 2 else WRITE), 0, self.out)
+        self.assertEqual(len(self.requests), 3)
+
+    @proves("P3")
+    def test_a_finished_step_that_breaks_later_is_reopened(self):
+        # the first check is slow, so it is not watched after every change: the last round has to find it
+        self.steps("a says one | sleep 3.1; grep -q one a.txt\nb says two | grep -q two b.txt")
+
+        def script(n, body):
+            return [{**WRITE, "path": "a.txt", "content": "one\n"}, shell("echo two > b.txt; echo broken > a.txt"), {**WRITE, "path": "a.txt", "content": "one\n"}][min(n, 2)]
+        self.assertEqual(self.run_task(script, task="TASK.md"), 0, self.out)
+        self.assertEqual([r["step"] for r in self.journal("regressed")], [1])
+
+    @proves("P3")
+    def test_contradicting_checks_come_to_an_end(self):
+        self.steps("one | grep -q one a.txt\ntwo | grep -q two a.txt")
+        self.assertEqual(self.run_task(lambda n, body: {**WRITE, "path": "a.txt", "content": ("one" if step_of(body) == 1 else "two") + "\n"}, "--hours", "0.1", task="TASK.md", limit=300), 5, self.out)
+        self.assertIn("the check does not pass", self.out)
+        self.assertLessEqual(max([r["step"] for r in self.journal("regressed")].count(k) for k in (1, 2)), 3)
+
+    @proves("P4")
+    def test_the_limit_of_attempts(self):
+        self.assertEqual(self.run_task(lambda n, body: {**WRITE, "content": f"{n}\n"}, "--attempts", "2", "--turns", "3"), 2, self.out)
+        self.assertEqual((self.state()["status"], self.state()["steps"][0]["attempts"]), ("incomplete", 2))
+        self.assertIn("incomplete: 0/1", self.out)
+
+    @proves("P4")
+    def test_the_time_limit(self):
+        started = time.monotonic()
+        self.assertEqual(self.run_task(lambda n, body: shell(f"echo {n} > b.txt; sleep 0.3"), "--hours", "0.0015"), 2, self.out)
+        self.assertLess(time.monotonic() - started, 30)
+        self.assertEqual((self.state()["status"], self.journal("end")[0]["status"]), ("incomplete", "incomplete"))
+
+    @proves("P5")
+    def test_a_weak_answer_is_kept_and_reported_and_the_work_moves_on(self):
+        self.steps("Write one.txt | grep -q perfect one.txt\nWrite two.txt | grep -q ok two.txt")
+        self.assertEqual(self.run_task(lambda n, body: {**WRITE, "path": "one.txt" if step_of(body) == 1 else "two.txt", "content": f"ok {n}\n"}, "--effort", "6", task="TASK.md"), 5, self.out)
+        self.assertIn("  [~] 1. Write one.txt", self.out)
+        self.assertIn("  [x] 2. Write two.txt", self.out)
+        self.assertEqual(self.there("one.txt"), [True])
+        self.assertEqual([(r["step"], r["empty"]) for r in self.journal("settled")], [(1, False)])
+        self.assertEqual(self.state()["status"], "finished")
+
+    @proves("P5")
+    def test_thirty_tries_unless_told_otherwise(self):
+        self.assertEqual(self.run_task(lambda n, body: shell(f"echo {n} > out.txt"), "--hours", "0.1", limit=300), 5, self.out)
+        self.assertEqual(self.state()["steps"][0]["turns"], 30 + -30 % 8)       # looked at when an attempt (8 turns) is over
+
+    @proves("P6")
+    def test_strict_never_settles_but_lets_the_others_have_their_turn(self):
+        self.steps("Write one.txt | grep -q perfect one.txt\nWrite two.txt | grep -q ok two.txt")
+        script = lambda n, body: {**WRITE, "path": "two.txt"} if step_of(body) == 2 else shell(f"echo {n} > one.txt")
+        self.assertEqual(self.run_task(script, "--strict", "--effort", "2", "--hours", "0.004", task="TASK.md"), 2, self.out)
+        self.assertEqual((self.journal("settled"), [s["status"] for s in self.state()["steps"]][1]), ([], "done"))
+        self.assertGreater(self.state()["steps"][0]["turns"], 32)                  # it goes on with the first one afterwards
+        self.assertGreaterEqual([r["step"] for r in self.journal("turn")].index(2), 30)
+
+    @proves("P6")
+    def test_contradicting_checks_are_reported_while_the_work_goes_on(self):
+        self.steps("one | grep -q one a.txt\ntwo | grep -q two a.txt")
+        script = lambda n, body: {**WRITE, "path": "a.txt", "content": ("one" if step_of(body) == 1 else "two") + "\n"}
+        self.assertEqual(self.run_task(script, "--strict", "--hours", "0.012", task="TASK.md"), 2, self.out)
+        self.assertIn("contradict", self.out)
+        rows = [r["event"] for r in self.journal()]
+        self.assertEqual(rows.count("contradiction"), 1)
+        self.assertIn("turn", rows[rows.index("contradiction"):])
+
+    @proves("P7")
+    def test_without_any_answer_it_gives_up_in_the_end(self):
+        self.steps("write c.txt | test -s c.txt\nwrite b.txt | test -s b.txt")
+        self.assertEqual(self.run_task(lambda n, body: {**WRITE, "path": "b.txt"} if step_of(body) == 2 else shell(f"echo {n}"), "--effort", "4", task="TASK.md"), 5, self.out)
+        self.assertEqual([(r["step"], r["empty"]) for r in self.journal("settled")], [(1, True)])
+        self.assertIn(self.state()["steps"][0]["turns"], range(12, 16))
+        self.assertIn("  [!] 1. write c.txt", self.out)
+        self.assertIn("  [x] 2. write b.txt", self.out)
+
+    @proves("P7")
+    def test_endless_hesitation_ends(self):
+        self.assertEqual(self.run_task(lambda n, body: "Let me think about this first.", "--effort", "3"), 5, self.out)
+        self.assertEqual([r["empty"] for r in self.journal("settled")], [True])
+
+    @proves("P8")
+    def test_without_a_check_the_exit_code_says_unverified(self):
+        def script(n, body):
+            if kind(body) == "action":
+                return {"thought": "", "tool": "done"} if self.there("summary.txt")[0] else {**WRITE, "path": "summary.txt"}
+            return {"file": "x", "check": "true"} if kind(body) == "command" else "no idea"
+        self.assertEqual(self.run_task(script, task="Say hello somewhere", check=""), 4, self.out)
+        self.assertIn("(no check: only the model's word)", self.out)
+
+    @proves("P8")
+    def test_when_only_the_file_was_looked_for_the_exit_code_says_so_too(self):
+        self.steps("Write out.txt")
+        self.assertEqual(self.run_task(lambda n, body: WRITE if kind(body) == "action" else "no", task="TASK.md"), 4, self.out)
+        self.assertIn("(checked only that the file or folder is there, or gone)", self.out)
+
+
+class CannotRun(Case):
+    @proves("P9")
+    def test_a_task_file_that_is_not_there(self):
+        self.model(lambda n, body: WRITE)
+        code, out = self.cli("run", "NIGHT.md", *self.options())
+        self.assertEqual((code, "NIGHT.md does not exist" in out, len(self.requests)), (3, True, 0), out)
+
+    @proves("P9")
+    def test_nothing_to_continue_and_an_empty_file(self):
+        self.model(lambda n, body: WRITE)
+        self.assertEqual(self.cli("run", *self.options())[0], 3)
+        self.put("EMPTY.md", "\n")
+        self.assertEqual(self.cli("run", "EMPTY.md", *self.options())[0], 3)
+        self.assertEqual(len(self.requests), 0)
+
+    @proves("P9")
+    def test_not_in_the_home_folder(self):
+        self.model(lambda n, body: WRITE)
+        for folder in (self.home, "/"):
+            self.assertEqual(self.cli("run", "x", "--dir", folder, *self.options())[0], 3, folder)
+            self.assertEqual(self.cli("queue", "add", "x", "--dir", folder)[0], 3, folder)
+        self.assertFalse((self.home / ".untildone").exists())
+
+    @proves("P9")
+    def test_a_model_the_server_does_not_have(self):
+        self.model(lambda n, body: WRITE, models=("tiny", "small:latest"), unknown=("nope",))
+        code, out = self.cli("run", "x", *self.options("--model", "nope"))
+        self.assertEqual((code, "model 'nope' is not on this server. It has: tiny, small:latest" in out), (3, True), out)
+        self.assertEqual((self.state()["status"], len(self.requests)), ("not started", 0))
+
+    @proves("P9")
+    def test_a_name_that_is_not_listed_but_works(self):
+        self.assertEqual(self.run_task(lambda n, body: WRITE, "--model", "other"), 0, self.out)
+        self.assertEqual((self.requests[0]["model"], self.journal("worker_start")[0]["model"]), ("other", "other"))
+        self.assertIn("model other", self.out)
+
+    @proves("P25")
+    def test_one_run_per_folder(self):
+        self.model(lambda n, body: ("hang",))
+        self.start("run", "x", "--check", "false", *self.options("--first-token-seconds", "60"))
+        self.wait_for(lambda: self.requests)
+        code, out = self.cli("run", *self.options())
+        self.assertEqual((code, "already running in this folder" in out), (3, True), out)
+        self.assertEqual(len(self.requests), 1)
+
+
+class Stopped(Case):
+    @proves("P10")
+    def test_stopped_and_continued(self):
+        for sign in (signal.SIGINT, signal.SIGTERM):
+            with self.subTest(sign=sign):
+                self.again()
+                self.put("a.txt", "a\n")
+                self.steps("Write one.txt | test -s one.txt\nWrite out.txt | grep -q ok out.txt")
+                self.model(lambda n, body: [{**WRITE, "path": "one.txt"}, LOOK, ("hang",)][min(n, 2)])
+                proc = self.start("run", "TASK.md", *self.options("--first-token-seconds", "60"))
+                self.wait_for(lambda: len(self.requests) == 3)
+                proc.send_signal(sign)
+                self.assertEqual(proc.wait(15), 130)
+                self.assertFalse(alive(self.worker_pid()))
+                self.assertEqual(self.state()["turns"], 2)
+                self.assertEqual(self.run_task(lambda n, body: WRITE, task=None), 0, self.out)
+                self.assertEqual({step_of(r) for r in self.requests if kind(r) == "action"}, {2})
+                self.assertEqual(self.state()["turns"], 3)
+                (self.root / "one.txt").unlink()
+
+    @proves("P11")
+    def test_closing_the_terminal_does_not_stop_the_work(self):
+
+        def script(n, body):
+            time.sleep(0.5)
+            return LOOK if n < 5 else WRITE
+        self.model(script)
+        proc = self.start("run", "make out.txt say ok", "--check", "grep -q ok out.txt", *self.options("--hours", "0"), start_new_session=True)
+        self.wait_for(lambda: len(self.requests) > 1)
+        proc.stdout.close()
+        os.killpg(proc.pid, signal.SIGHUP)
+        self.assertEqual(proc.wait(60), 0)
+        self.assertEqual(self.text("out.txt"), "ok\n")
+
+    @proves("P12")
+    def test_the_same_task_again_continues_and_another_one_starts_anew(self):
+        self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
+        self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
+        self.assertEqual((len(self.requests), list((self.root / ".untildone").glob("previous-*"))), (0, []))
+        self.assertEqual(self.run_task(lambda n, body: {**WRITE, "content": "two\n"}, task="make out.txt say two", check="grep -q two out.txt"), 0, self.out)
+        aside = list((self.root / ".untildone").glob("previous-*"))
+        self.assertEqual(len(aside), 1)
+        self.assertEqual({p.name for p in aside[0].iterdir()}, {"state.json", "journal.jsonl", "original"})
+        self.assertEqual(self.state()["goal"], "make out.txt say two")
+
+
+class SlowEnds(Case):
+    @slow
+    @proves("P15")
+    def test_a_step_on_which_the_worker_dies_eight_times_is_given_up(self):
+        self.steps("write c.txt | test -s c.txt\nwrite b.txt | test -s b.txt")
+
+        def script(n, body):
+            if step_of(body) == 2:
+                return {**WRITE, "path": "b.txt"}
+            if n:
+                os.kill(self.worker_pid(), signal.SIGKILL)
+            return LOOK
+        self.assertEqual(self.run_task(script, "--hours", "0.3", task="TASK.md", limit=600), 5, self.out)
+        self.assertEqual((len(self.journal("worker_restart")), self.journal("settled")[0]["step"], self.there("b.txt")), (8, 1, [True]))
+
+    @slow
+    @proves("P19")
+    def test_a_request_that_always_breaks_the_server_is_not_sent_for_ever(self):
+        self.assertEqual(self.run_task(lambda n, body: ("http", 500) if n < 8 else WRITE, "--hours", "0.2", limit=500), 0, self.out)
+        self.assertEqual((len(self.journal("server_error")), len(self.journal("request_given_up"))), (8, 1))
+        self.assertEqual(self.journal("no_action")[0]["cut"], "server")
+
+
+if __name__ == "__main__":
+    unittest.main()

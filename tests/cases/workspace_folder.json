@@ -1,0 +1,12 @@
+{"about": "/workspace is a habit from training data: in commands and names it means this folder, when the machine has no such folder.",
+ "cases": [
+  {"in": "cd /workspace && cat /workspace/a.txt", "out": "cd . && cat ./a.txt"},
+  {"in": "ls my/workspace /workspaces", "out": "ls my/workspace /workspaces"},
+  {"in": "ls /workspace", "out": "ls ."},
+  {"in": "cat '/workspace/a b'", "out": "cat './a b'"},
+  {"in": "cd /workspace; ls", "out": "cd .; ls"},
+  {"in": "~/workspace/x", "out": "~/workspace/x"},
+  {"in": "../workspace/x", "out": "../workspace/x"},
+  {"in": "echo \"/workspace\"", "out": "echo \".\""},
+  {"in": "a=/workspace/x", "out": "a=./x"}
+]}

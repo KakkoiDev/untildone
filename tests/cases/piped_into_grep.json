@@ -1,0 +1,15 @@
+{"about": "The commands whose output a check pipes into grep. What they really print explains a silent failure.",
+ "cases": [
+  {"in": "cat out.txt | grep -q ok", "out": ["cat out.txt"]},
+  {"in": "test -f a && python3 -c \"x=1; print(x)\" | grep -q 2", "out": ["python3 -c \"x=1; print(x)\""]},
+  {"in": "grep -q a b", "out": []},
+  {"in": "a | grep b && c | grep d", "out": ["a", "c"]},
+  {"odd": true, "in": "a | grep b && a | grep d", "out": ["a", "a | grep b && a"]},
+  {"in": "! ls | grep x", "out": ["ls"]},
+  {"in": "a; b || c | grep d", "out": ["c"]},
+  {"in": "a |grep b", "out": ["a"]},
+  {"in": "a | egrep b", "out": []},
+  {"in": "echo 'a && b' | grep b", "out": ["echo 'a && b'"]},
+  {"in": "echo ' | grep x", "out": []},
+  {"in": "a | sort | grep b", "out": ["a | sort"]}
+]}
