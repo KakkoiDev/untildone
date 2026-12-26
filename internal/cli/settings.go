@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/KakkoiDev/untildone/internal/meant"
 	"github.com/KakkoiDev/untildone/internal/proc"
@@ -24,7 +25,7 @@ const projectFile = "untildone.conf"
 var onlyUser = []string{"url", "api-key-file", "server-cmd", "shell-prefix"}
 
 // These belong to one command line.
-var onlyOption = []string{"check", "dir", "dry-run", "no-color", "no-input"}
+var onlyOption = []string{"check", "dir", "dry-run", "fresh", "no-color", "no-input"}
 
 // userFile is where XDG wants it, or where UNTILDONE_CONFIG says; when that is empty there is none.
 func userFile() string {
@@ -90,18 +91,15 @@ func withFiles(argv []string, first *Args, files []string) (*Args, error) {
 
 // UserOptions is the file of the user, written as options of `run`, for the bench and the screen.
 func UserOptions() ([]string, error) {
-	for _, c := range commands(&Args{}).subs {
-		if c.name == "run" {
-			return settings(userFile(), c.options, c.options)
-		}
-	}
-	return nil, nil
+	return settings(userFile(), runOptions(), runOptions())
 }
+
+func runOptions() []option { return commands(&Args{}).subs[0].options }
 
 // settings sets the options that a file names, and says which.
 func settings(file string, known, wanted []option) (given []string, err error) {
 	text, err := py.ReadText(file)
-	if errors.Is(err, fs.ErrNotExist) || file == "" {
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || file == "" {
 		return nil, nil
 	} else if err != nil {
 		return nil, &usageError{file: "run", prog: "untildone run", text: proc.Error(err)}

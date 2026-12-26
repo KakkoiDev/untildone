@@ -14,9 +14,13 @@ import (
 var trust = map[string]string{"model": " (the model wrote this check)", "file": " (checked only that the file or folder is there, or gone)",
 	"none": " (no check: only the model's word)"}
 
-// report is what `status` and the end of a run show.
-func report(store *task.Store) string {
+// report is what `status` and the end of a run show. active: a run works on it now.
+func report(store *task.Store, active bool) string {
 	state := store.State
+	status := state.Status
+	if status == "running" && !active {
+		status = "stopped"
+	}
 	count, cuts, cut, servers, settings := map[string]int{}, []string{}, 0, 0, false
 	for _, row := range store.Journal() {
 		event := row.String("event")
@@ -46,7 +50,7 @@ func report(store *task.Store) string {
 			settled++
 		}
 	}
-	first := fmt.Sprintf("%s: %d/%d steps, %d turns", state.Status, done, len(state.Steps), state.Turns)
+	first := fmt.Sprintf("%s: %d/%d steps, %d turns", status, done, len(state.Steps), state.Turns)
 	if state.Model != "" {
 		first += ", model " + state.Model
 	}
@@ -62,6 +66,9 @@ func report(store *task.Store) string {
 			mark = "~"
 		}
 		known := trust[s.CheckFrom]
+		if s.Status == "done" && s.Attempts == 0 && s.Turns == 0 && s.Check != "" {
+			known += " (its check passed without any work on this step)"
+		}
 		if s.Ticked {
 			known = " (ticked by you, not checked)"
 		}
@@ -75,7 +82,7 @@ func report(store *task.Store) string {
 		}
 	}
 	if weak > 0 {
-		out = append(out, fmt.Sprintf("  WEAK CHECK = a wrong result could pass it too (%d). Look at these yourself, or make the check stricter: other input, more than one word", weak))
+		out = append(out, fmt.Sprintf("  WEAK CHECK = a wrong result could pass it too (%d). Look at these yourself, or make the check stricter: let it try a second input, or look for more than one word", weak))
 	}
 	if empty > 0 {
 		out = append(out, "  [!] = given up: the model produced nothing for it")
@@ -91,6 +98,9 @@ func report(store *task.Store) string {
 	}
 	space := workspace.New(filepath.Dir(store.Dir), nil, 120)
 	changed, lost := space.ChangedSince(filepath.Join(store.Dir, "original"))
+	if made := space.NewSince(filepath.Join(store.Dir, "original")); len(made) > 0 {
+		out = append(out, "  new files: "+some(made))
+	}
 	if len(changed) > 0 {
 		out = append(out, fmt.Sprintf("  existing files changed: %s (as they were: .untildone/original/files)", some(changed)))
 	}
@@ -121,6 +131,8 @@ func report(store *task.Store) string {
 	}
 	return strings.Join(out, "\n")
 }
+
+func comparing() string { return "comparing the files with those of before" }
 
 // some names, at most twelve. A name can hold any bytes.
 func some(names []string) string {

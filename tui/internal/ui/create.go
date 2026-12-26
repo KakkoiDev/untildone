@@ -456,6 +456,9 @@ func (c *create) note() note {
 		if n := c.together(); n != "" {
 			return note{dim, "“" + n + "” works in the same folder. Tasks in one folder run one after the other."}
 		}
+		if slices.ContainsFunc(c.results, func(r engine.CheckResult) bool { return r.Check != "" }) {
+			return note{dim, "✓ here: the check runs, and does not pass yet, as it should."}
+		}
 	}
 	return note{}
 }

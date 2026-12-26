@@ -235,6 +235,31 @@ func (s *Space) ChangedSince(where string) (changed, lost []string) {
 	return changed, lost
 }
 
+// NewSince are the files that were not there before; none when the list of then is not complete, because nobody can tell.
+func (s *Space) NewSince(where string) (names []string) {
+	saved, ok := readSnapshot(where)
+	if !ok {
+		return nil
+	}
+	now := s.Files()
+	if len(now) >= mostFiles || len(saved.kept) >= mostFiles {
+		return nil
+	}
+	for _, path := range now {
+		if rel := s.Rel(path); !saved.has(rel) {
+			names = append(names, rel)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+// has: was this file there? One that could not be looked at counts, too.
+func (saved *snapshot) has(rel string) bool {
+	_, kept := saved.kept[rel]
+	return kept || saved.unseen(rel)
+}
+
 // BackTo undoes everything since the snapshot, keeping what is undone in aside. It returns the names.
 //
 // Nothing of the user can get lost here: whatever is in the way is moved to aside, never deleted and never on top of something else, and
@@ -253,7 +278,7 @@ func (s *Space) BackTo(where, aside string, newFiles bool) ([]string, error) {
 	if newFiles && len(now) < mostFiles && len(saved.kept) < mostFiles {
 		respelled := s.respelled(saved, now)
 		for _, path := range now {
-			if _, old := saved.kept[s.Rel(path)]; old || saved.unseen(s.Rel(path)) {
+			if saved.has(s.Rel(path)) {
 				continue
 			}
 			if name := sameFile(path, respelled); name == "" {

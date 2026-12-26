@@ -38,6 +38,9 @@ const (
 // not look like a result.
 const WorkerIncomplete = 12
 
+// Stopped is said after Ctrl-C.
+const Stopped = "stopped; run the same command again to continue"
+
 // Supervisor runs one task to its end.
 type Supervisor struct {
 	Store  *task.Store
@@ -356,7 +359,7 @@ func (s *Supervisor) Run(stop <-chan os.Signal) (code int) {
 		problem := recover()
 		if _, good := problem.(interrupted); good {
 			s.Store.Log("interrupted")
-			s.Say("stopped; run the same command again to continue")
+			s.Say(Stopped)
 			code, problem = Interrupted, nil
 		} else if _, over := problem.(timeUp); over {
 			s.outOfTime("while the machine had no room to start a program")

@@ -231,12 +231,14 @@ func (p *setup) note() note {
 		return note{}
 	case p.server.WantsKey:
 		return note{warn, "! " + p.server.Error}
+	case strings.HasPrefix(p.server.Error, "Something answers"):
+		return note{warn, "! " + p.server.Error}
 	case !p.server.Up && strings.Contains(p.tried, ":11434"):
 		return note{warn, "! Ollama does not answer at " + p.tried + ". Start it, then press ctrl+t to try again."}
 	case !p.server.Up:
 		return note{warn, "! No model server answers at " + p.tried + ". Start it, then press ctrl+t to try again."}
 	case len(p.server.Models) == 0:
-		return note{warn, "! The server answers, but it has no model yet. With Ollama: ollama pull qwen3:1.7b"}
+		return note{warn, "! " + noModel}
 	}
 	return note{good, "✓ The server answers. It has " + plural(len(p.server.Models), "model") + "."}
 }

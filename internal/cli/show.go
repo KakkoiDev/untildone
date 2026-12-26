@@ -4,11 +4,13 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/KakkoiDev/untildone/internal/llm"
 	"github.com/KakkoiDev/untildone/internal/proc"
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
@@ -79,7 +81,14 @@ func lineJSON(line *task.Queue) int {
 
 func nothingHere(root string) int {
 	tell("nothing has run here")
-	hint("%s has no records of a run. Start with: untildone run TASK.md", root)
+	switch {
+	case !isDir(root):
+		hint("%s is no folder", root)
+	case isFile(filepath.Join(root, "TASK.md")):
+		hint("%s has no records of a run. Start with: untildone run TASK.md", root)
+	default:
+		hint("%s has no records of a run. Start with: untildone draft", root)
+	}
 	return 1
 }
 
@@ -94,12 +103,15 @@ func next(state *task.State, root string, active bool) {
 		hint("It is working now. What it does: untildone log%s", at)
 	case state.Status == "running" || state.Status == "incomplete":
 		hint("Not finished. Go on with: untildone run%s", at)
+	case state.Status == "not started":
+		hint("It could not start. When that is repaired: untildone run%s", at)
 	case state.Status == "finished":
 		hint("What was tried: untildone log --full%s", at)
+		hint("To try again, perhaps with another --model: untildone run TASK --fresh%s", at)
 	}
 }
 
-var doing = map[string]string{"wait": "waiting for the model server", "model": "the model writes", "tool": "a command runs", "sick": "the model server keeps failing"}
+var doing = map[string]string{"wait": "waiting for the model server", "model": "the model writes", "tool": "a command runs", "sick": "the model server keeps failing", "failing": "the model server keeps failing"}
 
 // now is what goes on, in one line, in a run that began at since.
 func now(folder string, since time.Time) string {
@@ -107,24 +119,48 @@ func now(folder string, since time.Time) string {
 	if info, err := os.Stat(beat); err == nil && info.ModTime().After(since) { // else it is from an earlier run
 		what = cmp.Or(doing[task.ReadObject(beat).String("note")], what)
 	}
+	if strings.Contains(what, "model server") {
+		if why := lastError(filepath.Join(folder, "journal.jsonl")); why != "" {
+			return what + ", it says: " + why
+		}
+		return what
+	}
+	if what == "starting" {
+		return what
+	}
 	if state == nil || len(state.Steps) == 0 {
 		return "planning: " + what
 	}
 	for _, step := range state.Steps {
 		if step.Status == "active" {
-			return fmt.Sprintf("step %d of %d, turn %d: %s  %s", step.ID, len(state.Steps), step.Turns+1, what, firstLine(step.Text))
+			return fmt.Sprintf("step %d of %d, turn %d: %s | %s", step.ID, len(state.Steps), step.Turns+1, what, firstLine(step.Text))
 		}
 	}
 	return "checking: " + what
 }
 
+// lastError is what the model server said, when that is the last thing that happened.
+func lastError(journal string) string {
+	file, err := os.Open(journal)
+	if err != nil {
+		return ""
+	}
+	defer file.Close()
+	file.Seek(-4096, io.SeekEnd) // a shorter file is read from its beginning
+	text, _ := io.ReadAll(file)
+	lines := strings.Split(strings.TrimSpace(string(text)), "\n")
+	last, _ := py.Loads(lines[len(lines)-1])
+	row, _ := last.(*py.Object)
+	return oneLine(row.String("error"))
+}
+
 // rehearse is `run --dry-run`: it reads and writes nothing but the answer.
 func rehearse(a *Args, root string) int {
-	if tooMuch(root) {
-		return problem("refusing to work in your home folder or /: the model runs commands there. Use a project folder.")
+	if wrong := cmp.Or(unfit(root), llm.BadAddress(a.URL)); wrong != "" {
+		return problem("%s", wrong)
 	}
 	if !free(root) {
-		return problem("already running in this folder")
+		return problem("already running in this folder. See how far it is: untildone status %s", py.Quote(root))
 	}
 	state := task.ReadState(filepath.Join(root, ".untildone", "state.json"))
 	how, goal, steps := "", "", []task.Item(nil)
@@ -136,8 +172,8 @@ func rehearse(a *Args, root string) int {
 	}
 	switch {
 	case a.Task == "" && state == nil:
-		return problem("nothing to continue here; give a task, for example: untildone run \"make hello.txt\"")
-	case a.Task == "" || same(state, goal, steps):
+		return problem(nothingToGoOn)
+	case a.Task == "" || !a.Fresh && same(state, goal, steps):
 		how, goal, steps = "goes on with the task of this folder", state.Goal, nil
 		for _, s := range state.Steps {
 			steps = append(steps, task.Item{Text: map[string]string{"done": "(done) ", "settled": "(given up) "}[s.Status] + s.Text, Check: s.Check, Ticked: s.Ticked})
@@ -161,7 +197,7 @@ func rehearse(a *Args, root string) int {
 		if step.Check == "" && step.Ticked {
 			check = "none; ticked by you, it counts as done"
 		}
-		out = append(out, fmt.Sprintf("%5d.  %s", n+1, firstLine(step.Text)), "        check: "+check)
+		out = append(out, fmt.Sprintf("%5d.  %s", n+1, py.Head(firstLine(step.Text), 160)), "        check: "+check)
 	}
 	say(strings.Join(out, "\n"))
 	return 0

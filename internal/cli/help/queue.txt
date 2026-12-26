@@ -16,6 +16,9 @@ COMMANDS
   stop    stop the runner; its task waits and goes on later
   remove  take a task out of the line
 
+In front of a task: [x] done, [~] finished, but some check does not pass,
+[!] could not run, [>] runs now, [ ] waits.
+
 OPTIONS
   --json      the line for other programs; the fields are described in SPEC.md
   -h, --help  show this help

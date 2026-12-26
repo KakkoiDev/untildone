@@ -4,12 +4,14 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -187,11 +189,48 @@ func (c *Client) Models() []string {
 	return out
 }
 
+// Lists: does it answer with a list of models, even an empty one? A new Ollama has none yet.
+func (c *Client) Lists() bool {
+	status, body, _ := c.ask("GET", c.api("/models"), "", quick)
+	return status == http.StatusOK && slices.Contains(object(body).Keys(), "data")
+}
+
+// Meant is the address with /v1, when that one lists models: people forget the end of it.
+func (c *Client) Meant() string {
+	near := *c.url
+	near.Path, near.RawPath = "/v1", ""
+	if near == *c.url {
+		return ""
+	}
+	other := *c
+	other.url = &near
+	if !other.Lists() {
+		return ""
+	}
+	return near.String()
+}
+
+// BadAddress says what is wrong with an address that no request can go to. "" is fine.
+func BadAddress(address string) string {
+	const like = "The one of Ollama is http://127.0.0.1:11434/v1"
+	if strings.TrimSpace(address) == "" {
+		return "the address of the model server is empty. " + like
+	}
+	if !strings.Contains(address, "://") {
+		address = "http://" + address
+	}
+	if parsed, err := url.Parse(address); err != nil || parsed.Hostname() == "" || parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return fmt.Sprintf("%s is no address of a model server. %s", py.Repr(address), like)
+	}
+	return ""
+}
+
 var cannotChat = regexp.MustCompile(`(?i)embed|rerank`)
 
 // FirstModel is "" when there is none. LM Studio lists its embedding model too.
-func (c *Client) FirstModel() string {
-	names := c.Models()
+func (c *Client) FirstModel() string { return FirstOf(c.Models()) }
+
+func FirstOf(names []string) string {
 	for _, name := range names {
 		if !cannotChat.MatchString(name) {
 			return name

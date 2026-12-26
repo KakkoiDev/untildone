@@ -57,23 +57,25 @@ all. 5: finished, but some step was given up. 2: the limit of `--hours` or `--at
 | `--think N` | 0 | characters of thought per turn |
 | `--no-constrain` | off | send no schemas |
 | `--quiet` | off | print nothing, except why it could not run |
+| `--fresh` | off | begin the same task anew; needs TASK, not for `queue run` |
 
 **Environment.** `UNTILDONE_URL`, `UNTILDONE_MODEL`; `UNTILDONE_API_KEY`: sent as `Authorization: Bearer ...`; `UNTILDONE_QUEUE`: the queue file.
 
 **TASK is a file** when a file with that name exists, looked for from the current folder. A TASK that ends in `.md`, has no space in it and does not
-exist is an error, not a goal. `check` looks in the current folder first, then in `--dir`. `draft` with `--dir` writes only in that folder: a TASK.md
+exist is an error, not a goal; `.markdown`, `.txt` and the name of a folder, too. `check` looks in the current folder first, then in `--dir`. `draft` with `--dir` writes only in that folder: a TASK.md
 in the current one is neither changed nor counted as "already there". The project folder of `run` is the current one; `queue add` takes the folder of
 the file.
 
-**Same task or another?** The task is the same when goal, steps and the user's checks are; then the work continues. Otherwise `state.json`,
+**Same task or another?** The task is the same when goal, steps and the user's checks are; then the work continues. Otherwise, or with `--fresh`, `state.json`,
 `journal.jsonl` and `original/` move to `previous-<unix time>/` and it starts anew. When a run is continued, all options are those of the new
 command line, but what was given up stays given up.
 
 **The report** (`run` prints it at the end, `status` at any time, `report.txt` holds the last one). First line:
-`<status>: <done>/<all> steps, <n> turns, model <name>`. Then one line per step, `  [x] 1. <first line of the step, 90 characters>  attempts <n>, turns <n>`:
+`<status>: <done>/<all> steps, <n> turns, model <name>` (`stopped` for a `running` that nobody works on). Then one line per step, `  [x] 1. <first line of the step, 90 characters>  attempts <n>, turns <n>`:
 `[x]` done, `[~]` given up with an answer, `[!]` given up without one, `[ ]` open. Where the user gave no check it ends in
 ` (the model wrote this check)`, ` (checked only that the file or folder is there, or gone)` or ` (no check: only the model's word)`.
-Then the names of the user's files that changed, and what the harness had to do.
+A step that is done after 0 attempts and 0 turns says that its check passed without any work.
+Then the names of the user's files that changed, of the new files, and what the harness had to do.
 
 ### For people and for other programs
 
@@ -178,7 +180,7 @@ do not know.
 | `model` | text | after the first contact with the server |
 | `turns` | number | all steps together |
 | `notes` | list of text | the last 30 |
-| `why` | text, optional | needs a person: checks that contradict each other |
+| `why` | text, optional | needs a person: checks that contradict each other, or why the run is `not started` |
 | `trouble` | text, optional | what the worker waits for: a server that is gone, says nothing, or fails every request |
 | `steps` | list | empty until there is a plan |
 | `steps[].id` | number | 1, 2, 3 ... |
@@ -261,7 +263,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `GET HOST/props` | llama-server: `default_generation_settings.n_ctx` is the window. 401 and 403: it wants a key |
 | `GET HOST/api/v0/models` | LM Studio, asked when `/props` says nothing: `data[]` with this `id`; `loaded_context_length` when its `state` is `loaded`, else `max_context_length`, at most 8192 |
 | `POST HOST/api/generate` `{"model"}`, then `GET HOST/api/ps` | Ollama, asked when neither says anything: `models[]` with the same `name` or `model`, `context_length`. A list without it: 4096. No list: 8192 |
-| `POST URL/chat/completions` with `max_tokens: 1` and the message `hi` | for a `--model` that is not in the list (nor with `:latest` added), and when there is no list: 404 means that it does not exist, any other 3xx or 4xx except 408 and 429 that this is no model server. Also after 8 failures in a row, to tell a bad prompt from a bad server |
+| `POST URL/chat/completions` with `max_tokens: 1` and the message `hi` | for a `--model` that is not in the list (nor with `:latest` added), and when there is no list: 404 means that it does not exist, 501 and any other 3xx or 4xx except 408 and 429 that this is no model server. Also after 8 failures in a row, to tell a bad prompt from a bad server |
 | `POST URL/chat/completions` | everything else |
 
 A chat request:
@@ -627,6 +629,18 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P112** The report names, at most ten, the files from before the run whose content is, for the most part, nowhere in the folder any more, unless a step plainly said so, and where their copy is. It is silent about edited, moved, split, merged, converted and packed files.
 
 **P113** When all is done, the result is spoiled in a copy, to see whether the checks notice. The report and `status --json` say `WEAK CHECK` for a step whose check also passes when a file that the step made is empty, or when most of its parts are missing one at a time, and when a program prints the same although the file that the step names as its input is empty. Neither the files of the user, nor the status, nor the exit code change; it takes at most about a minute, and a run that dies there twice ends without it.
+
+**P120** A server without any model, one without the model that was asked for, an address that lacks its `/v1` and a text that is no address are told apart by `run` and `draft`, with the command or the address that helps (3).
+
+**P121** A wrong command line, a missing task, a folder that is not there or is a file, and the home folder are explained with what to do instead, and nothing new is left in the folder. The commands that `draft` names at its end work as they are.
+
+**P122** The report names the new files, and the steps whose check passed without any work. `status` says `stopped` when nobody works on a task that has no end yet, and why a run could not start.
+
+**P123** `run TASK --fresh` begins the same task anew: files stay as they are, the old records go to `previous-<unix time>/`.
+
+**P124** The line says why a task could not run, and has `[~]` in front of one that ended with a check that does not pass. A task that is added twice is noted.
+
+**P125** `draft` ends (3) with what the server said when it fails every request; at a terminal `run` shows it while it waits.
 
 ## Appendix: the texts of the prompts
 

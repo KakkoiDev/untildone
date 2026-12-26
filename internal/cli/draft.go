@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/llm"
@@ -67,7 +69,8 @@ func draftSteps(root, goal string, client *llm.Client, cfg task.Config) (text st
 	}
 	defer func() {
 		if why := recover(); why == broken {
-			err = errors.New(store.State.Trouble)
+			err = fmt.Errorf("the model server keeps failing: %s. Its own output may say why",
+				cmp.Or(lastError(filepath.Join(store.Dir, "journal.jsonl")), "not a word came back"))
 		} else if why != nil {
 			panic(why)
 		}
@@ -116,7 +119,10 @@ func tryChecks(root, text string, seconds float64) int {
 			continue
 		}
 		say("   check: " + step.Check)
-		if reason := worker.Judge(space, step.Check, seconds); reason != "" {
+		end := patient(func() string { return fmt.Sprintf("trying it, at most %v s", seconds) })
+		reason := worker.Judge(space, step.Check, seconds)
+		end()
+		if reason != "" {
 			problems++
 			say("   PROBLEM: " + reason)
 		} else if onlyExists.Match(step.Check) != nil {
@@ -129,7 +135,11 @@ func tryChecks(root, text string, seconds float64) int {
 	if problems > 0 {
 		end = fmt.Sprintf("%d with a problem", problems)
 	}
-	say(fmt.Sprintf("%d steps, %s", len(steps), end))
+	what := "steps"
+	if len(steps) == 1 {
+		what = "step"
+	}
+	say(fmt.Sprintf("%d %s, %s", len(steps), what, end))
 	return problems
 }
 
@@ -151,8 +161,14 @@ func prepare(a *Args, root string) int {
 		return 0
 	}
 	if a.Cmd == "check" {
+		if !isDir(root) {
+			return problem("there is no folder %s. --dir takes the project folder", root)
+		}
+		if isDir(path) {
+			return problem("%s is a folder. For the TASK.md in it: untildone check --dir %s", path, py.Quote(a.Task))
+		}
 		if !isFile(path) {
-			return problem("%s does not exist; make one with: untildone draft \"what you want\"", path)
+			return problem("%s does not exist; make one with: untildone draft \"what you want\"%s", path, outAs(a.Task))
 		}
 		text, err := task.ReadText(path)
 		if err != nil {
@@ -164,6 +180,12 @@ func prepare(a *Args, root string) int {
 		return 0
 	}
 	print := a.Out == "-"
+	if folder := filepath.Dir(path); !print && !isDir(folder) {
+		return problem("there is no folder %s. Make it first: mkdir -p %s", folder, py.Quote(folder))
+	}
+	if isDir(path) {
+		return problem("%s is a folder; --out takes the name of a file", path)
+	}
 	if exists(path) && !a.Force && !print && !confirm(a, "%s exists. Replace it?", path) {
 		return problem("%s exists; use --force to replace it, or --out for another name", path)
 	}
@@ -172,6 +194,10 @@ func prepare(a *Args, root string) int {
 		client := llm.New(a.URL, a.Model, a.APIKey, 0)
 		end := live(func() string { return "asking the model at " + a.URL })
 		defer end()
+		if wrong := llm.BadAddress(a.URL); wrong != "" {
+			end()
+			return problem("%s", wrong)
+		}
 		if !client.Healthy() {
 			end()
 			return problem("no model server at %s. Start one (with Ollama: ollama serve), or give another --url. Without a goal, `untildone draft` needs none", a.URL)
@@ -187,7 +213,9 @@ func prepare(a *Args, root string) int {
 		cfg.Ctx, cfg.ReplyTokens = window(client)
 		var err error
 		if text, err = draftSteps(root, a.Goal, client, cfg); err != nil {
-			return problem("%s", proc.Error(err))
+			problem("%s", proc.Error(err))
+			hint("Without a model you can fill in a template: untildone draft")
+			return 3
 		}
 	}
 	if print {
@@ -197,10 +225,25 @@ func prepare(a *Args, root string) int {
 	if err := os.WriteFile(path, []byte(text), 0o666); err != nil {
 		return problem("%s", proc.Error(err))
 	}
-	name := py.Quote(path)
-	if root != resolve(".") { // `run` works in the current folder otherwise
-		name += " --dir " + py.Quote(a.Dir)
+	name := path
+	if inside, err := filepath.Rel(resolve("."), resolve(path)); err == nil && filepath.IsLocal(inside) {
+		name = inside
 	}
-	tell(fmt.Sprintf("\nwrote %s. Read it, change what is wrong, then:\n  untildone check %s\n  untildone run %s", path, name, name))
+	shown, check, run := name, " "+py.Quote(name), " "+py.Quote(name)
+	if name == "TASK.md" {
+		check = ""
+	}
+	for _, o := range []struct{ name, value string }{{"--model", a.Model}, {"--url", a.URL}} { // what was only said here has to be said again
+		if a.Goal != "" && slices.ContainsFunc(os.Args[1:], func(arg string) bool { return strings.HasPrefix(arg, o.name[:4]) }) {
+			run += " " + o.name + " " + py.Quote(o.value)
+		}
+	}
+	switch {
+	case tooMuch(root):
+		run += " --dir my-project\nThe work needs a folder of its own: in your home folder the model could change everything"
+	case root != resolve("."): // `run` works in the current folder otherwise
+		check, run = check+" --dir "+py.Quote(a.Dir), run+" --dir "+py.Quote(a.Dir)
+	}
+	tell(fmt.Sprintf("\nwrote %s. Read it, change what is wrong, then:\n  untildone check%s\n  untildone run%s", shown, check, run))
 	return 0
 }

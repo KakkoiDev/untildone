@@ -2,8 +2,9 @@ Write a TASK.md with steps and checks, for you to edit before the run.
 
 EXAMPLES
   untildone draft                 a template to fill in; needs no model
-  untildone draft "a script that sums sales.csv, and a README"
+  untildone draft "sum.py that adds up sales.csv, and README.md about it"
   untildone draft "a haiku in haiku.md" --out haiku-task.md
+  Name the files you want, as here: the steps and checks get better.
 
 USAGE
   untildone draft [GOAL] [options]

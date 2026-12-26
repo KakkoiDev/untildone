@@ -1,9 +1,12 @@
 package cli
 
 import (
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -25,5 +28,23 @@ func TestAMistakeOfOurOwnIsExplained(t *testing.T) {
 	}
 	if code != 3 {
 		t.Error(code)
+	}
+}
+
+func TestAFolderThatCannotBeWritten(t *testing.T) {
+	for _, code := range []syscall.Errno{syscall.EACCES, syscall.EROFS} {
+		read, write, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := os.Stderr
+		os.Stderr = write
+		exit := noRoom(&fs.PathError{Op: "mkdir", Path: "/there/.untildone", Err: code})
+		os.Stderr = old
+		write.Close()
+		said, _ := io.ReadAll(read)
+		if exit != 3 || !strings.Contains(string(said), "/there/.untildone") || !strings.Contains(string(said), "--dir my-project") {
+			t.Errorf("%v: exit %d, %s", code, exit, said)
+		}
 	}
 }

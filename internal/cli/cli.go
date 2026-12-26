@@ -80,6 +80,15 @@ func dispatch(argv []string) int {
 		tell(strings.TrimRight(helpText("brief"), "\n"))
 		return 2
 	}
+	if err == nil && (a.Cmd == "run" || a.Action == "add") && a.HasTask && strings.TrimSpace(a.Task) == "" { // a variable without a value, mostly
+		err = a.at.fail("the task is empty")
+	}
+	if err == nil && a.Fresh && !a.HasTask {
+		err = a.at.fail("--fresh begins a task anew, so name the task: untildone run TASK.md --fresh")
+	}
+	if wrong := tooSmall(a); err == nil && wrong != "" {
+		err = a.at.fail("%s", wrong)
+	}
 	if err != nil {
 		tell(strings.TrimRight(err.Error(), "\n"))
 		return 2
@@ -108,8 +117,12 @@ func dispatch(argv []string) int {
 				if a.JSON {
 					sayJSON(statusOf(store))
 				} else {
-					say(report(store))
-					next(store.State, root, !free(root))
+					active := !free(root)
+					end := patient(comparing)
+					text := report(store, active)
+					end()
+					say(text)
+					next(store.State, root, active)
 				}
 				return 0
 			}
@@ -139,6 +152,10 @@ func checkRunOptions(a *Args, options []string) (float64, error) {
 		return 0, usageOf("it takes no task, --check or --dir. Put a task in line with: untildone queue add")
 	case given.DryRun:
 		return 0, usageOf("it has no --dry-run. The line is shown by: untildone queue")
+	case given.Fresh:
+		return 0, usageOf("it goes on with tasks that had their share of the time, so it has no --fresh")
+	case tooSmall(given) != "":
+		return 0, usageOf(tooSmall(given))
 	case given.KeyFile == "-":
 		return 0, usageOf("it starts many runs, and a key from stdin can be read only once: give a file to --api-key-file")
 	}

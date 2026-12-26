@@ -1,15 +1,18 @@
 package cli
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/KakkoiDev/untildone/internal/llm"
@@ -85,11 +88,47 @@ func window(client *llm.Client) (ctx, reply int) {
 // goalOf tells whether what the user gave is a file, or the goal itself.
 func goalOf(words string) (file bool, problem string) {
 	file = !strings.Contains(words, "\n") && isFile(words)
-	if !file && strings.HasSuffix(words, ".md") && !strings.Contains(py.Strip(words), " ") {
-		return false, words + " does not exist" // else the name itself would become the goal
+	if file || strings.ContainsAny(py.Strip(words), " \n") {
+		return file, ""
 	}
-	return file, ""
+	switch strings.ToLower(filepath.Ext(words)) { // else the name itself would become the goal
+	case ".md", ".markdown", ".txt":
+		return false, fmt.Sprintf("%s does not exist. Write one with: untildone draft \"what you want\"%s", words, outAs(words))
+	}
+	if isDir(words) {
+		return false, fmt.Sprintf("%s is a folder, not a task. To go on there: untildone run --dir %s", words, py.Quote(words))
+	}
+	return false, ""
 }
+
+// outAs is the option of `draft` for a file that is not called TASK.md.
+func outAs(name string) string {
+	if name == "TASK.md" {
+		return ""
+	}
+	return " --out " + py.Quote(name)
+}
+
+// unfit says why no work can be done in a folder. "" is fine.
+func unfit(root string) string {
+	if tooMuch(root) {
+		return "refusing to work in your home folder or /: the model runs commands there. Use a project folder: mkdir my-project && cd my-project"
+	}
+	if exists(root) && !isDir(root) {
+		return root + " is a file. --dir takes the project folder"
+	}
+	return ""
+}
+
+// noRoom explains why there are no records.
+func noRoom(err error) int {
+	if errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EROFS) {
+		return problem("%s\nuntildone keeps its records in the project folder, so it has to be allowed to write there. Another folder: --dir my-project", proc.Error(err))
+	}
+	return problem("%s", proc.Error(err))
+}
+
+const example = "qwen3:1.7b" // the model that the help and the README name
 
 // unusable is what a first run stumbles over. A server that is not there yet is waited for (wait); everything else only a person can
 // repair: the address, the key, the model. "" is fine.
@@ -106,14 +145,25 @@ func unusable(client *llm.Client, a *Args) (problem string, wait bool) {
 	}
 	status, said := client.Trial(a.Model)
 	if status == http.StatusNotFound && a.Model != "" && len(names) > 0 {
-		return fmt.Sprintf("model %s is not on this server. It has: %s", py.Repr(a.Model), strings.Join(names[:min(12, len(names))], ", ")), false
+		return fmt.Sprintf("model %s is not on this server. It has: %s\nTake one of these with --model. Or fetch it, with Ollama: ollama pull %s",
+			py.Repr(a.Model), strings.Join(names[:min(12, len(names))], ", "), py.Quote(a.Model)), false
 	}
-	if status >= 300 && status < 500 && status != http.StatusRequestTimeout && status != http.StatusTooManyRequests {
+	if status >= 300 && status < 500 && status != http.StatusRequestTimeout && status != http.StatusTooManyRequests || status == http.StatusNotImplemented {
+		if len(names) == 0 && client.Lists() {
+			return fmt.Sprintf("the server at %s has no model yet. With Ollama: ollama pull %s", a.URL, py.Quote(cmp.Or(a.Model, example))), false
+		}
+		if near := client.Meant(); near != "" {
+			return fmt.Sprintf("%s does not work as a model server, but %s does. Give it with --url, or set UNTILDONE_URL.", a.URL, near), false
+		}
 		without := ""
-		if a.Model == "" && len(names) == 0 {
+		if a.Model == "" && len(names) == 0 && status != http.StatusNotImplemented {
 			without = " without --model: it lists no model"
 		}
-		return fmt.Sprintf("%s does not work as a model server%s. It answers HTTP %d: %s", a.URL, without, status, py.Head(py.Decode([]byte(said)), 200)), false
+		said = oneLine(py.Decode([]byte(said)))
+		if strings.HasPrefix(said, "<") {
+			said = "a web page"
+		}
+		return fmt.Sprintf("%s does not work as a model server%s. It answers HTTP %d: %s", a.URL, without, status, py.Head(said, 200)), false
 	}
 	return "", true
 }
@@ -201,20 +251,36 @@ func setAside(store *task.Store) error {
 	return nil
 }
 
+const nothingToGoOn = `nothing to continue here; give a task, for example: untildone run "make hello.txt". Or write one with: untildone draft`
+
+// anew is the command that begins the same task again.
+func anew(words string) string {
+	if isFile(words) {
+		return "untildone run " + py.Quote(words) + " --fresh"
+	}
+	return "the same command with the task and --fresh"
+}
+
 // run works on a task until it is done, or continues with it.
 func run(a *Args, root string) int {
 	if a.DryRun {
 		return rehearse(a, root)
 	}
-	if tooMuch(root) {
-		return problem("refusing to work in your home folder or /: the model runs commands there. Use a project folder.")
+	wrong := unfit(root)
+	if !exists(filepath.Join(root, ".untildone")) && wrong == "" { // a mistake here leaves no folder behind
+		if wrong = nothingToGoOn; a.Task != "" {
+			_, _, _, wrong = assignment(a, root)
+		}
+	}
+	if wrong = cmp.Or(wrong, llm.BadAddress(a.URL)); wrong != "" {
+		return problem("%s", wrong)
 	}
 	if err := os.MkdirAll(root, 0o777); err != nil {
-		return problem("%s", proc.Error(err))
+		return noRoom(err)
 	}
 	store, err := task.Open(root)
 	if err != nil {
-		return problem("%s", proc.Error(err))
+		return noRoom(err)
 	}
 	lock, err := supervisor.Lock(store) // before anything changes: another run may be at work here
 	if errors.Is(err, task.ErrLocked) {
@@ -247,6 +313,17 @@ func run(a *Args, root string) int {
 		a, cfg = again, configuration(again)
 	}
 	say, tell, hint, live := say, tell, hint, live
+	queued := os.Getenv(inLine) != ""
+	os.Unsetenv(inLine) // the commands of the model may run untildone, too
+	if queued {
+		hint = func(string, ...any) {}
+		all := tell
+		tell = func(text string) {
+			if text != supervisor.Stopped {
+				all(text)
+			}
+		}
+	}
 	if a.Quiet {
 		say, tell, hint = func(string) {}, func(string) {}, func(string, ...any) {}
 		live = func(func() string) func() { return func() {} }
@@ -257,7 +334,7 @@ func run(a *Args, root string) int {
 		if wrong != "" {
 			return problem("%s", wrong)
 		}
-		if !same(store.State, goal, steps) {
+		if a.Fresh || !same(store.State, goal, steps) {
 			if store.State != nil {
 				tell("a new task begins here; the records of the one before are kept in .untildone/previous-*")
 				if store.State.Config.APIKey != "" { // from an older version, which kept it there
@@ -272,9 +349,17 @@ func run(a *Args, root string) int {
 			tell(note)
 		}
 	} else if store.State == nil {
-		return problem("nothing to continue here; give a task, for example: untildone run \"make hello.txt\". Or write one with: untildone draft")
+		return problem(nothingToGoOn)
 	}
 	if err == nil {
+		switch store.State.Status {
+		case "not started": // what was wrong then is asked again
+			store.State.Why = ""
+		case "done":
+			hint("This task was done before, so its checks run again. To begin it anew: %s", anew(a.Task))
+		case "finished":
+			hint("What was given up stays given up. To begin this task anew: %s", anew(a.Task))
+		}
 		store.State.Config, store.State.Status, store.State.Trouble = cfg, "running", ""
 		err = store.Save()
 	}
@@ -301,13 +386,13 @@ func run(a *Args, root string) int {
 				}
 				end()
 				store.Log("interrupted")
-				tell("stopped; run the same command again to continue")
+				tell(supervisor.Stopped)
 				return 130
 			}
 		}
 		end()
 		if !wait {
-			store.State.Status = "not started"
+			store.State.Status, store.State.Why = "not started", oneLine(wrong)
 			store.Save()
 			return problem("%s", wrong)
 		}
@@ -336,10 +421,14 @@ func run(a *Args, root string) int {
 			code = 4
 		}
 	}
-	text, file := report(store), filepath.Join(store.Dir, "report.txt")
+	if end = func() {}; !a.Quiet {
+		end = patient(comparing)
+	}
+	text, file := report(store, false), filepath.Join(store.Dir, "report.txt")
+	end()
 	task.Insist(file, func() error { return os.WriteFile(file, []byte(text+"\n"), 0o666) })
 	say(text)
-	if !a.Quiet {
+	if !a.Quiet && !queued {
 		next(store.State, root, false)
 	}
 	return code

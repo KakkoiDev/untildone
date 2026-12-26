@@ -15,9 +15,9 @@ OPTIONS
   --no-color    no colours
   --no-input    never ask a question (status never does)
 
-In front of a step: [x] done, [ ] open, [~] given up, its best version was kept,
-[!] given up, nothing came out.
+"finished": all was worked on, but some check does not pass. "incomplete": out
+of time. In front of a step: [x] done, [ ] open, [~] given up, its best version
+was kept, [!] given up, nothing came out.
 Exit codes: 0; 1 nothing has run here.
 
-MORE
-  https://github.com/KakkoiDev/untildone#use
+MORE https://github.com/KakkoiDev/untildone#use

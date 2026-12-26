@@ -210,6 +210,8 @@ func (h *home) note() note {
 		return note{bad, h.trouble()}
 	case a.known() && !a.server.Up && (a.settings.ServerCmd == "" || a.running):
 		return note{warn, noServer(a.settings.URL, a.server)}
+	case a.emptyServer():
+		return note{warn, noModel}
 	case a.lacksModel():
 		text := "The server does not have the model " + a.model() + ". Press o to choose one that it has"
 		if strings.Contains(a.settings.URL, ":11434") {

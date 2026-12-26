@@ -170,7 +170,7 @@ class People(Case):
         self.two("queue", "add", "sub/T.md")
         self.two("queue", "add", "a goal")
         self.assertEqual([r["dir"] for r in json.loads(self.two("queue", "--json")[0])], [str(self.root / "sub"), str(self.root)])
-        self.assertIn(f"untildone run {self.root}/sub/TASK.md --dir sub\n", self.two("draft", "--dir", "sub")[1])
+        self.assertIn("untildone run sub/TASK.md --dir sub\n", self.two("draft", "--dir", "sub")[1])
 
     @proves("P102")
     def test_a_server_that_wants_a_key(self):

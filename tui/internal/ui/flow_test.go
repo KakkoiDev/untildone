@@ -335,6 +335,30 @@ func TestStartAndStop(t *testing.T) {
 	}
 }
 
+func TestAServerWithoutAModelOrWithAHalfAddress(t *testing.T) {
+	for _, c := range []struct {
+		server engine.Server
+		says   string
+	}{
+		{engine.Server{Up: true}, "it has no model yet. With Ollama: ollama pull qwen3:1.7b"},
+		{engine.Server{Error: "Something answers at http://127.0.0.1:11434, but it has no list of models. The address mostly ends in /v1."}, "The address mostly ends in /v1."},
+	} {
+		f := fakeAt()
+		f.Update(func(f *engine.Fake) {
+			stopped(f)
+			f.TaskList = nil
+			for at := range f.Servers {
+				f.Servers[at] = c.server
+			}
+		})
+		s := newSim(t, f, 80, 24)
+		s.see("No tasks yet")
+		s.see(c.says)
+		s.press("o")
+		s.see(c.says)
+	}
+}
+
 func TestStartWithoutServerSaysWhatToDo(t *testing.T) {
 	f := fakeAt()
 	f.Update(func(f *engine.Fake) { stopped(f); f.Servers = nil })

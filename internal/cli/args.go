@@ -36,7 +36,7 @@ type Args struct {
 	Hours                               float64
 	Attempts, Effort, Ctx               int
 	Turns, StallTurns, Think            int
-	Strict, NoConstrain, Quiet          bool
+	Strict, NoConstrain, Quiet, Fresh   bool
 	Protect                             []string
 	CommandSeconds, CheckSeconds        float64
 	FirstToken, IdleSeconds, TurnSecond float64
@@ -152,10 +152,25 @@ func digits(value string) string {
 }
 
 func env(name, otherwise string) string {
-	if value, ok := os.LookupEnv(name); ok {
+	if value := os.Getenv(name); value != "" {
 		return value
 	}
 	return otherwise
+}
+
+// tooSmall names an option of `run` whose number makes no sense: with it the run would end, or give up, before it began.
+func tooSmall(a *Args) string {
+	for _, o := range []struct {
+		name  string
+		value float64
+	}{{"--hours", a.Hours}, {"--attempts", float64(a.Attempts)}, {"--effort", float64(a.Effort)}, {"--ctx", float64(a.Ctx)}, {"--turns", float64(a.Turns)},
+		{"--stall-turns", float64(a.StallTurns)}, {"--think", float64(a.Think)}, {"--command-seconds", a.CommandSeconds}, {"--check-seconds", a.CheckSeconds},
+		{"--first-token-seconds", a.FirstToken}, {"--idle-seconds", a.IdleSeconds}, {"--turn-seconds", a.TurnSecond}, {"--slice", a.Slice}} {
+		if o.value < 0 {
+			return fmt.Sprintf("%s cannot be less than 0, and it is %v", o.name, o.value)
+		}
+	}
+	return ""
 }
 
 // commands describes the whole command line, with the defaults filled into a.
@@ -192,7 +207,7 @@ func commands(a *Args) *command {
 		option{name: "--turn-seconds", set: decimal(&a.TurnSecond)},
 		option{name: "--think", set: number(&a.Think)},
 		option{name: "--no-constrain", flag: &a.NoConstrain},
-		option{name: "--quiet", also: "-q", flag: &a.Quiet}, dry)...)}
+		option{name: "--quiet", also: "-q", flag: &a.Quiet}, option{name: "--fresh", full: true, flag: &a.Fresh}, dry)...)}
 	draft := &command{name: "draft", words: []option{{name: "goal", set: text(&a.Goal)}}, optional: true,
 		options: append([]option{{name: "--out", set: text(&a.Out)}, force, dir}, server()...)}
 	queue := &command{name: "queue", options: []option{asJSON}, chosen: &a.Action, subs: []*command{

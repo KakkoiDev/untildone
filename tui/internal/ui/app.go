@@ -582,7 +582,11 @@ func (a *App) status(w int) string {
 	case !a.known():
 		parts = append(parts, t.dim.Render("· Looking for server"))
 	case a.server.Up:
-		parts = append(parts, t.good.Render("✓ Server up"))
+		if a.emptyServer() {
+			parts = append(parts, t.warn.Render("! Server up, but it has no model"))
+		} else {
+			parts = append(parts, t.good.Render("✓ Server up"))
+		}
 	default:
 		parts = append(parts, t.warn.Render("! No server"))
 	}
@@ -614,6 +618,11 @@ func (a *App) model() string {
 	return ""
 }
 
+// emptyServer: it is new and has no model at all. Others than Ollama may only not say what they have.
+func (a *App) emptyServer() bool {
+	return a.known() && a.server.Up && len(a.server.Models) == 0 && (a.settings.Model == "" || strings.Contains(a.settings.URL, ":11434"))
+}
+
 func (a *App) lacksModel() bool {
 	if a.settings.Model == "" || !a.known() || !a.server.Up || len(a.server.Models) == 0 {
 		return false
@@ -626,9 +635,14 @@ func (a *App) lacksModel() bool {
 	return true
 }
 
+const noModel = "The server answers, but it has no model yet. With Ollama: ollama pull qwen3:1.7b"
+
 func noServer(url string, server engine.Server) string {
 	if server.WantsKey {
 		return server.Error
+	}
+	if strings.HasPrefix(server.Error, "Something answers") { // so it is there, and starting it does not help
+		return server.Error + " Change the address in Settings (press o)."
 	}
 	who := "No model server answers"
 	if strings.Contains(url, ":11434") {

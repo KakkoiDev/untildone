@@ -116,7 +116,7 @@ func live(line func() string) (end func()) {
 			spent := " " + time.Since(started).Round(time.Second).String()
 			drawing.Lock()
 			erase()
-			os.Stderr.WriteString(dressed(py.Head(oneLine(text), max(0, columns-1-len(spent))), os.Stderr) + spent)
+			os.Stderr.WriteString(dressed(py.Head(oneLine(text), max(0, columns-3-len(spent))), os.Stderr) + spent)
 			drawn = true
 			drawing.Unlock()
 			select {
@@ -130,6 +130,26 @@ func live(line func() string) (end func()) {
 		}
 	}()
 	return sync.OnceFunc(func() { close(stop); <-gone })
+}
+
+// patient is live for what is over at once, mostly: then nothing flickers.
+func patient(line func() string) (end func()) {
+	var mu sync.Mutex
+	over, stop := false, func() {}
+	later := time.AfterFunc(400*time.Millisecond, func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if !over {
+			stop = live(line)
+		}
+	})
+	return func() {
+		later.Stop()
+		mu.Lock()
+		defer mu.Unlock()
+		over = true
+		stop()
+	}
 }
 
 // mayAsk says whether somebody is there to answer.
