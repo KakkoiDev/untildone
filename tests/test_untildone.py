@@ -1056,7 +1056,7 @@ class Stopping(Case):
         """Real: "count the words in story.txt" became `test ! -e story.txt`, and the 1.7B model deleted the story to pass it."""
         (self.root / "story.txt").write_text("the cat\n")
         code = self.own_check("Write count.py that counts the words in story.txt", "test ! -e story.txt", lambda n, body: {**WRITE, "path": "count.py", "content": "print(2)\n"})
-        self.assertEqual((code, (self.root / "story.txt").exists(), (self.root / "count.py").exists()), (0, True, True), self.out)
+        self.assertEqual((code, (self.root / "story.txt").exists(), (self.root / "count.py").exists()), (4, True, True), self.out)  # count.py was only seen to be a program that can be read
         self.assertIn("it wants story.txt gone, and the step does not ask for that", {r["rejected"] for r in self.events("check_proposed")})
 
     def test_what_the_step_deletes_must_be_gone(self):
@@ -1139,7 +1139,7 @@ class Stopping(Case):
     def test_an_impossible_check_of_its_own_gives_way_to_the_file(self):
         """Real: `grep 'x minus 32'` on a function that says x - 32 cost thirty tries."""
         code = self.own_check("Write out.py that says ok", "python3 out.py | grep -q never", lambda n, body: {**WRITE, "path": "out.py", "content": "print('ok')\n"})
-        self.assertEqual(code, 4, self.out)
+        self.assertEqual(code, 5, self.out)  # the check was dropped, and a dropped check proves nothing: not 4, not 0
         self.assertLess(self.store.state["steps"][0]["turns"], 20)
 
 
@@ -1209,7 +1209,7 @@ class Ends(Case):
             return {**WRITE, "content": "ok \ud83d\n"} if "response_format" in body else "ok \ud83d\n```"
         self.assertEqual(self.go(script, check=""), 4, self.out)
         self.assertEqual(self.store.state["steps"][0]["check_from"], "file")
-        self.assertIn("[x] 1. Write out.txt", (self.root / ".untildone/report.txt").read_text("utf-8"))
+        self.assertIn("[x] 1. ", (self.root / ".untildone/report.txt").read_text("utf-8"))  # the step has the words of the user, not the model's
         self.assertFalse(self.events("harness_error"))
         self.assertIn("ok", (self.root / "out.txt").read_text("utf-8"))
 
