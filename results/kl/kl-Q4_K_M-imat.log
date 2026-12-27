@@ -1,0 +1,70 @@
+0.00.697.709 W model has unused tensor blk.32.attn_norm.weight (size = 10240 bytes) -- ignoring
+0.00.697.736 W model has unused tensor blk.32.post_attention_norm.weight (size = 10240 bytes) -- ignoring
+0.00.697.756 W model has unused tensor blk.32.attn_q.weight (size = 11796480 bytes) -- ignoring
+0.00.697.769 W model has unused tensor blk.32.attn_k.weight (size = 1474560 bytes) -- ignoring
+0.00.697.782 W model has unused tensor blk.32.attn_v.weight (size = 2150400 bytes) -- ignoring
+0.00.697.800 W model has unused tensor blk.32.attn_output.weight (size = 5898240 bytes) -- ignoring
+0.00.697.812 W model has unused tensor blk.32.attn_q_norm.weight (size = 1024 bytes) -- ignoring
+0.00.697.815 W model has unused tensor blk.32.attn_k_norm.weight (size = 1024 bytes) -- ignoring
+0.00.697.818 W model has unused tensor blk.32.ffn_gate.weight (size = 13271040 bytes) -- ignoring
+0.00.697.829 W model has unused tensor blk.32.ffn_down.weight (size = 19353600 bytes) -- ignoring
+0.00.697.841 W model has unused tensor blk.32.ffn_up.weight (size = 13271040 bytes) -- ignoring
+0.00.697.854 W model has unused tensor blk.32.nextn.eh_proj.weight (size = 7372800 bytes) -- ignoring
+0.00.697.869 W model has unused tensor blk.32.nextn.enorm.weight (size = 10240 bytes) -- ignoring
+0.00.697.873 W model has unused tensor blk.32.nextn.hnorm.weight (size = 10240 bytes) -- ignoring
+0.00.697.892 W model has unused tensor blk.32.nextn.shared_head_norm.weight (size = 10240 bytes) -- ignoring
+0.01.867.033 I cmn          init: llama threadpool init, n_threads = 4
+0.02.127.833 I 
+0.02.127.998 I system_info: n_threads = 4 (n_threads_batch = 4) / 4 | CPU : SSE3 = 1 | SSSE3 = 1 | AVX = 1 | AVX_VNNI = 1 | AVX2 = 1 | F16C = 1 | FMA = 1 | BMI2 = 1 | AVX512 = 1 | AVX512_VBMI = 1 | AVX512_VNNI = 1 | AVX512_BF16 = 1 | AMX_INT8 = 1 | LLAMAFILE = 1 | OPENMP = 1 | REPACK = 1 | 
+0.02.193.562 I kl_divergence: computing over 7 chunks, n_ctx=512, batch_size=512, n_seq=1
+0.11.498.426 I kl_divergence: 9.30 seconds per pass - ETA 1.08 minutes
+
+chunk             PPL               ln(PPL(Q)/PPL(base))          KL Divergence              Δp RMS            Same top p
+   1     141.3805 ±   63.0177       0.19649 ±    0.16336       0.83809 ±    0.14270    15.063 ±  1.957 %    74.902 ±  2.721 %
+   2      37.6908 ±    9.7764       0.06827 ±    0.09562       0.66599 ±    0.08753    14.830 ±  1.465 %    78.627 ±  1.817 %
+   3      15.3452 ±    2.8196       0.02517 ±    0.06485       0.47781 ±    0.05994    13.467 ±  1.140 %    83.529 ±  1.342 %
+   4      11.5263 ±    1.6574       0.02189 ±    0.05195       0.47907 ±    0.05341    14.080 ±  1.015 %    83.824 ±  1.154 %
+   5       9.6828 ±    1.1708       0.01524 ±    0.04247       0.40659 ±    0.04310    13.659 ±  0.886 %    84.863 ±  1.004 %
+   6       8.6651 ±    0.9186      -0.00101 ±    0.03742       0.37522 ±    0.03684    13.626 ±  0.797 %    85.817 ±  0.892 %
+   7       8.0345 ±    0.7592      -0.01746 ±    0.03275       0.33546 ±    0.03172    12.997 ±  0.724 %    87.059 ±  0.795 %
+
+====== Perplexity statistics ======
+Mean PPL(Q)                   :   8.034539 ±   0.759201
+Mean PPL(base)                :   8.176016 ±   0.743361
+Cor(ln(PPL(Q)), ln(PPL(base))):  93.83%
+Mean ln(PPL(Q)/PPL(base))     :  -0.017455 ±   0.032750
+Mean PPL(Q)/PPL(base)         :   0.982696 ±   0.032183
+Mean PPL(Q)-PPL(base)         :  -0.141477 ±   0.264325
+
+====== KL divergence statistics ======
+Mean    KLD:   0.335463 ±   0.031719
+Maximum KLD:  19.423958
+99.9%   KLD:  15.350822
+99.0%   KLD:   6.868079
+95.0%   KLD:   1.537708
+90.0%   KLD:   0.559582
+Median  KLD:   0.017168
+10.0%   KLD:   0.000027
+ 5.0%   KLD:   0.000005
+ 1.0%   KLD:   0.000000
+ 0.1%   KLD:  -0.000002
+Minimum KLD:  -0.000004
+
+====== Token probability statistics ======
+Mean    Δp: -0.741 ± 0.307 %
+Maximum Δp: 99.507%
+99.9%   Δp: 92.368%
+99.0%   Δp: 41.241%
+95.0%   Δp: 10.262%
+90.0%   Δp:  4.727%
+75.0%   Δp:  0.284%
+Median  Δp: -0.000%
+25.0%   Δp: -0.811%
+10.0%   Δp: -7.941%
+ 5.0%   Δp: -16.834%
+ 1.0%   Δp: -50.175%
+ 0.1%   Δp: -80.316%
+Minimum Δp: -99.338%
+RMS Δp    : 12.997 ± 0.724 %
+Same top p: 87.059 ± 0.795 %
+

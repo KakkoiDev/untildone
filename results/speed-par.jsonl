@@ -1,0 +1,2 @@
+{"workload": "parallel4", "new_tokens": 512, "total_s": 28.46, "write_tps_total": 17.99, "label": "plain-par4", "model": "dense-Q4_K_M-imat.gguf", "extra": "", "threads": 4, "peak_mb": 6783, "load_s": 3.0}
+{"workload": "parallel4", "new_tokens": 512, "total_s": 28.16, "write_tps_total": 18.18, "label": "mtp-par4", "model": "dense-Q4_K_M-imat.gguf", "extra": "--spec-type draft-mtp --spec-draft-n-max 3", "threads": 4, "peak_mb": 7242, "load_s": 3.0}

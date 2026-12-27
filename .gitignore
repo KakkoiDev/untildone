@@ -1,0 +1,6 @@
+models/
+acts/
+data/
+work/
+__pycache__/
+*.gguf
