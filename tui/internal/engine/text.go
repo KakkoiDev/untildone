@@ -313,6 +313,8 @@ func sentence(r row) (string, bool) {
 		return "The model was asked what is wrong, but had no answer.", false
 	case "version":
 		return "Another version of " + path + " was tried: " + verdict(r) + ".", false
+	case "beside_the_check":
+		return "The model wrote " + path + ", which the check of step " + fmt.Sprint(r.count("step")) + " does not read: no other version of it was tried.", false
 	case "copied_part_left_out":
 		if r.yes("kept") {
 			return "The model had copied other files into " + path + "; that part was left out.", false

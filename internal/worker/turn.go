@@ -199,6 +199,7 @@ func (a *attempt) tryCheck(c *call) bool {
 	failsTheOldWay := !passed && old
 	if failsTheOldWay && c.wroteAFile() && a.recheckCost < 10 && (c.again || step.Attempts > 1 || a.turn > 1) {
 		var text string
+		c.beside = a.beside(step, c.Get("path"))
 		text, passed = a.otherVersions(step, a.talk.system, c.start, c.Action, a.seenChecks)
 		if text != c.Get("content") {
 			c.said[2] = block(text)
@@ -233,6 +234,9 @@ func (a *attempt) message(c *call, passed verdict, broken []*task.Step, better, 
 			out += "\n\nThis got farther than before: keep it, and fix what is left."
 		} else if worse {
 			out += "\n\nThis is WORSE than an earlier version: the check now stops sooner."
+		}
+		if c.beside != "" {
+			out += "\n\n" + c.beside
 		}
 	}
 	if len(broken) > 0 {

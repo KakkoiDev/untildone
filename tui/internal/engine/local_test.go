@@ -181,6 +181,7 @@ func TestSentences(t *testing.T) {
 		{`{"event":"diagnosis","step":3,"text":"Line 2 lacks a colon.","cut":""}`, "What is wrong, says the model: Line 2 lacks a colon.", false, false},
 		{`{"event":"diagnosis","step":3,"text":"","cut":""}`, "The model was asked what is wrong, but had no answer.", false, false},
 		{`{"event":"version","step":1,"n":"line","path":"a.md","check":false}`, "Another version of a.md was tried: the check does not pass yet.", true, false},
+		{`{"event":"beside_the_check","step":2,"path":"a.py","missing":["b.txt"]}`, "The model wrote a.py, which the check of step 2 does not read: no other version of it was tried.", false, false},
 		{`{"event":"copied_part_left_out","path":"a.py","check":false,"kept":true}`, "The model had copied other files into a.py; that part was left out.", false, false},
 		{`{"event":"copied_part_left_out","path":"a.py","check":false,"kept":false}`, "The model had copied other files into a.py; without that part it was no better.", false, false},
 		{`{"event":"farther","step":3,"score":[2,0,0]}`, "Step 3 got farther than before.", false, false},

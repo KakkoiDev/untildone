@@ -1,5 +1,6 @@
 """One turn: what is sent, what may be answered, and what stops a model that does not get anywhere."""
 import json
+import os
 import shutil
 import subprocess
 import time
@@ -273,6 +274,17 @@ class Repairs(Case):
         self.assertEqual(self.run_task(lambda n, body: name("out.txt") if kind(body) == "action" else "```\n" + ("ok" if body["temperature"] > 0.7 else "no") + "\n```"), 0, self.out)
         self.assertEqual([r["check"] for r in self.journal("version")][-1], True)
         self.assertIn("other versions of a file tried", self.out)
+
+    @proves("P37")
+    @unittest.skipUnless(os.environ.get("UNTILDONE_BIN"), "the Python version is not changed any more")
+    def test_no_other_versions_of_a_file_that_the_check_does_not_read(self):
+        def script(n, body):
+            if kind(body) != "action":
+                return f"```\nok {n}\n```"
+            return name("prices.in" if "The check does not read columns.py" in body["messages"][-1]["content"] else "columns.py")
+        self.assertEqual(self.run_task(script, task="Line up the columns", check="grep -q ok prices.in"), 0, self.out)
+        self.assertEqual(self.journal("version"), [])
+        self.assertEqual([(r["path"], r["missing"]) for r in self.journal("beside_the_check")], [("columns.py", ["prices.in"])])
 
     @proves("P38")
     def test_the_file_the_check_names_is_the_one_to_write(self):

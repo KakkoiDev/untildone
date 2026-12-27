@@ -156,6 +156,9 @@ func (w *Worker) diagnose(step *task.Step, temperature float64, seed int64) stri
 			return fmt.Sprintf("%s is exactly as it was before this step: what the step asks is not in it yet. It has to be added to %s, and what %s does now stays.", name, name, name)
 		}
 	}
+	if absence := w.absence(step); absence != "" { // nor is there a wrong line in a file that is not there
+		return absence
+	}
 	reply, err := w.ask(request{messages: dialog(finder, w.job(step, w.known(step)+question, ""), ""), temperature: temperature, seed: seed, tokens: 140})
 	if err != nil {
 		return "(no answer)"
@@ -181,19 +184,24 @@ func (w *Worker) diagnose(step *task.Step, temperature float64, seed int64) stri
 // answered before. An 8B model blamed a file of a finished step three times in the same words, and the file that it had to write
 // lacked a print.
 func (w *Worker) known(step *task.Step) string {
-	var proven, own []string
+	var proven, own, beside []string
 	for _, s := range w.state.Steps {
 		files := slices.Concat(s.Creates, s.Touched)
 		if s == step {
 			slices.Sort(files)
 			own = slices.Compact(files)
+			beside = keepIf(own, func(name string) bool { return w.cannotMatter(step, name) })
+			own = keepIf(own, func(name string) bool { return !slices.Contains(beside, name) })
 		} else if s.Status == "done" && s.Check != "" {
 			proven = append(proven, files...)
 		}
 	}
 	slices.Sort(proven)
-	proven = keepIf(slices.Compact(proven), func(name string) bool { return !slices.Contains(own, name) })
+	proven = keepIf(slices.Compact(proven), func(name string) bool { return !slices.Contains(own, name) && !slices.Contains(beside, name) })
 	out := ""
+	if len(beside) > 0 {
+		out = fmt.Sprintf("The check does not read %s: the mistake is not there.\n", strings.Join(firstOf(beside, 3), ", "))
+	}
 	if len(proven) > 0 && len(own) > 0 {
 		out += fmt.Sprintf("%s passed the checks of finished steps: the mistake is not there. Look for it in %s.\n", strings.Join(firstOf(proven, 8), ", "), strings.Join(firstOf(own, 3), ", "))
 	}

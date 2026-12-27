@@ -24,6 +24,13 @@ func (w *Worker) otherVersions(step *task.Step, system, start string, action *ac
 	if len(step.Creates) > 0 && len(focus) > 0 && !slices.Contains(focus, name) && name != step.Aim.File {
 		return base, false // finished work, or an input: other versions of it do not help this step
 	}
+	if w.cannotMatter(step, name) {
+		// One draw for the round that is left out. A turn asks the model twice, a round 3 to 15 times: so the step still ends after
+		// fewer requests than with the round, and most of its tries are turns, in which the model can do something else.
+		step.Draws++
+		w.log("beside_the_check", "step", step.ID, "path", name, "missing", w.notThereYet(step))
+		return base, false
+	}
 	path, err := w.space.Resolve(name)
 	must(err)
 	kept := "" // the version to go on from, if there is a better one

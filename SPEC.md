@@ -228,6 +228,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `content_may_change` | `step` `files` | the same, but the check wants another content than these files have: they are left as the model made them |
 | `farther` | `step` `score` | the check got farther than ever before |
 | `version` | `step` `n` `path` `check` `s` | another version of a file was tried; `n`: 1 to 3, or `"line"` |
+| `beside_the_check` | `step` `path` `missing` | the model wrote a file that the failing check does not look into, so no other version of it was drawn (8.6); `missing`: the files that the check looks into and that are not there, or null |
 | `copied_part_left_out` | `step` `path` `check` `kept` | a file was tried without what was copied from the prompt |
 | `broke` | `step` `broken` | the step broke these finished steps |
 | `compact` | `step`? `before` `after` `kept_turns` `ms` | the conversation was shortened, in characters |
@@ -362,6 +363,9 @@ these when it calls a test runner (pytest, unittest, npm/pnpm/yarn/bun/cargo/go 
 8.6 **Versions.** When a file that was just written fails the check in a way seen before, other versions are drawn at once, each tried with the check:
 with a file of 2 to 80 lines, 12 times one changed line (the model names the line, or each gets its turn); if the check says which text is missing, 4 times one added line; then 3 whole files
 at the temperatures 0.4, 0.8, 0.6. The one that gets farthest stays. *How far* a check got: commands of it that ran, then tests passed (`N passed`), then the line of the protected test script where it stopped.
+No version is drawn of a file that cannot change what the check says. That is certain only for a check that does nothing but look into files that it names (`grep`, `test`, `cat`, `diff`, `ls` and their like, `py_compile`, `bash -n`), when neither it nor its output
+names the file, by any path or link, or a folder that it is in. The model is told that the check does not read this file, and which file the check reads that is not there. The round that is left out counts as one draw. A check that runs a program may open any file: there the versions are drawn.
+When the output of such a check says that a file it reads is not there, the model is not asked what is wrong: it is told that.
 
 8.7 **Undoing.** Before a step begins, the files are saved. The version that got farthest is saved too, and the next attempt starts from it if the last one ended worse. If finished steps are broken at the end of an attempt, what was there comes back
 and new files stay. After 16 turns without getting farther, everything goes back to the beginning of the step. What is undone goes to `set-aside/`.
@@ -494,7 +498,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P36** Address, model and key come from the options or the environment; the window from `/props`, else `/api/v0/models`, else `/api/ps`, else 8192, at most 16384; the model from the list of the server.
 
-**P37** When a new version of a file fails in a known way, others are drawn, and the check chooses.
+**P37** When a new version of a file fails in a known way, others are drawn, and the check chooses. None is drawn of a file that a check which only looks into other files cannot see; the model is told so (8.6).
 
 **P38** If the check says which file lacks which text, only that file can be written, and first a line with this text is added to it.
 

@@ -236,6 +236,7 @@ type call struct {
 	ok      bool
 	changed bool
 	result  string
+	beside  string     // what to say of a file that the check does not look into
 	row     *py.Object // for the journal
 }
 
