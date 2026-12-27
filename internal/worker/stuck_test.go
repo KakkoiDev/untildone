@@ -700,7 +700,7 @@ func TestALineThatTheErrorNamesInALongFile(t *testing.T) {
 	for n := range rows {
 		rows[n] = fmt.Sprintf("v%d = %d", n+1, n+1)
 	}
-	rows[69] = "v70 = 'seventy"
+	rows[69] = "v70 = = 70" // not a bracket or a quote left open: that would be closed without the model
 	broken := strings.Join(rows, "\n") + "\n"
 	s := scene{goal: "x", files: map[string]string{"long.py": broken}, cfg: settings(), window: 8192,
 		steps: []task.Item{{Text: "Repair long.py", Check: "python3 long.py"}}}
@@ -710,13 +710,13 @@ func TestALineThatTheErrorNamesInALongFile(t *testing.T) {
 		switch {
 		case strings.HasSuffix(q.last, "Reply with those lines only."):
 			lineAsked = append(lineAsked, q.last)
-			return answer{text: "v70 = 'seventy'\n```"}
+			return answer{text: "v70 = 70\n```"}
 		case strings.HasPrefix(q.system, "You are a worker"):
 			return answer{text: `{"thought":"","tool":"write_file","path":"long.py"}`}
 		case strings.HasPrefix(q.system, "You write"), strings.HasSuffix(q.last, "one ``` code block and nothing else."):
 			return answer{text: "```\n" + strings.Replace(broken, "v1 = 1", fmt.Sprintf("v1 = %d", -n), 1) + "```"} // the page again, with the same line
 		}
-		return answer{text: "Line 70 has no closing quote."}
+		return answer{text: "Line 70 has one = too many."}
 	}
 	got := play(t, s, 1)
 	if !strings.Contains(got.state, `"status": "done"`) || len(lineAsked) == 0 {
@@ -724,10 +724,32 @@ func TestALineThatTheErrorNamesInALongFile(t *testing.T) {
 	}
 	q := lineAsked[0]
 	if !strings.Contains(q, "(lines 40 to 85 of 120)\n40: v40 = 40\n") || !strings.Contains(q, "\n85: v85 = 85\n") || strings.Contains(q, "\n39: ") || strings.Contains(q, "\n86: ") ||
-		!strings.Contains(q, "The error is at line 70:\nv70 = 'seventy\n") {
+		!strings.Contains(q, "The error is at line 70:\nv70 = = 70\n") {
 		t.Errorf("asked:\n%s", q)
 	}
 	if whole := strings.Count(strings.Join(got.journal, "\n"), `"event": "version"`); whole > 2 {
 		t.Errorf("%d versions before the line was repaired", whole)
+	}
+}
+
+// TestABracketThatIsMissingIsClosed: the model writes a line with one bracket too few, in every version. The file is closed
+// for it, the journal says so, and the model is told what the line is now.
+func TestABracketThatIsMissingIsClosed(t *testing.T) {
+	s := scene{goal: "x", cfg: settings(), window: 8192, steps: []task.Item{{Text: "Write say.py that prints hello", Check: "python3 say.py | grep -q hello"}}}
+	s.cfg.AttemptTurns, s.cfg.MaxAttempts = 2, 1
+	s.script = turnsAndTexts(func(int) string { return "say.py" }, func(int) string { return "words = ['hello']\nprint(' '.join(w for w in words)\n" })
+	got := play(t, s, 1)
+	if !strings.Contains(got.files, "== say.py\nwords = ['hello']\nprint(' '.join(w for w in words))\n") || !strings.Contains(got.state, `"status": "done"`) {
+		t.Fatalf("the files:\n%s\n%s", got.files, got.state)
+	}
+	if journal := strings.Join(got.journal, "\n"); !strings.Contains(journal, `"event": "closed", "step": 1, "path": "say.py", "lines": ["line 2: print(' '.join(w for w in words))"]`) ||
+		!strings.Contains(journal, `"turn": 1`) || strings.Contains(journal, `"turn": 2`) {
+		t.Errorf("the journal:\n%s", journal)
+	}
+	// And when the check still fails, the model reads what was done.
+	s.steps[0].Check = "python3 say.py | grep -q goodbye"
+	got = play(t, s, 1)
+	if all := strings.Join(got.requests, "\n"); !strings.Contains(all, "a bracket, a quote or a colon was missing. It was added, and now there is: line 2: print(' '.join(w for w in words))") {
+		t.Errorf("not told:\n%s", all)
 	}
 }

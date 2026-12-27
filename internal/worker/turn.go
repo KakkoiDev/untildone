@@ -24,6 +24,9 @@ func (a *attempt) act(c *call) string {
 	step := a.step
 	c.brief = describe(c.Action)
 	key := a.run(c)
+	if len(c.closed) > 0 && c.ok {
+		c.result += ". Python could not read it as you wrote it: a bracket, a quote or a colon was missing. It was added, and now there is: " + strings.Join(firstOf(c.closed, 3), "; ")
+	}
 	before := a.now
 	a.now = a.space.Fingerprint()
 	c.changed = a.now != before

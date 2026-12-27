@@ -320,6 +320,8 @@ func sentence(r row) (string, bool) {
 		return step + " got farther than before.", false
 	case "broke":
 		return "This change broke finished work (step " + r.names("broken", 6) + "). The model has to repair it.", true
+	case "closed":
+		return "Python could not read " + path + " as the model wrote it: a bracket, a quote or a colon was missing, and was added.", false
 	case "new_part":
 		return path + " is still as it was before this step, so the model was asked for the new part alone first.", false
 	case "once_more":

@@ -102,6 +102,15 @@ func (w *Worker) otherVersions(step *task.Step, system, start string, action *ac
 	return base, false
 }
 
+// closed is another version of a file with what a line left open closed (actions.Closed).
+func (w *Worker) closed(step *task.Step, name, text string) string {
+	fixed, lines := actions.Closed(name, text)
+	if lines != nil {
+		w.log("closed", "step", step.ID, "path", name, "lines", lines)
+	}
+	return fixed
+}
+
 // drawOrder: whole versions are 0 and up (the odd ones start from an empty page), changed lines are below 0. A whole one, four
 // lines, a whole one, and so on.
 func drawOrder(small, whole int) []int {
@@ -174,7 +183,7 @@ func (w *Worker) version(step *task.Step, system, start, name string, n int) (st
 			change = w.withLine
 		}
 		text, seconds := change(step, name, n%2 != 0, heat, seed)
-		return actions.Unescaped(name, text), seconds, py.Strip(text) != ""
+		return w.closed(step, name, actions.Unescaped(name, text)), seconds, py.Strip(text) != ""
 	}
 	heat := []float64{0.4, 0.8, 0.6, 1.0}[n%4]
 	var reply llm.Reply
@@ -196,7 +205,9 @@ func (w *Worker) version(step *task.Step, system, start, name string, n int) (st
 	}
 	why := cutBy(reply)
 	text, partial := actions.Body(reply.Text, why != "", start)
-	text = actions.Unescaped(name, text)
+	if text = actions.Unescaped(name, text); !partial {
+		text = w.closed(step, name, text)
+	}
 	if short := w.shorter(text); short != "" && ranOn(why) {
 		return short, reply.Seconds, true
 	}

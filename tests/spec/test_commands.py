@@ -86,6 +86,22 @@ class Tasks(Case):
         self.assertIn("`python3 up.py samples/a.in` prints what is in samples/a.txt", json.dumps(self.requests[-1]))
 
     @proves("P127")
+    def test_the_examples_stay_the_check_when_the_program_stays_wrong(self):
+        """A check that the model made up is given up after a third of the tries, because it may be impossible. The examples of the user are not."""
+        self.put("samples/a.in", "red\n")
+        self.put("samples/a.txt", "RED\n")
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "program", "file": "up.py", "do": "Print in capitals", "contains": ["upper"]}]}
+            if "belong together" in head(body):
+                return {"command": "python3 up.py samples/a.in"}
+            return {**WRITE, "path": "up.py", "content": f"print({n})\n"}
+        self.assertEqual(self.run_task(script, "--effort", "9", "--turns", "2", task="Write up.py: `python3 up.py FILE` prints the file in capitals. There are examples in samples.", check=""), 5, self.out)
+        step, = self.state()["steps"]
+        self.assertEqual((step["check"], step["status"]), ("python3 up.py samples/a.in | diff -w -I '^[[:space:]]*$' - samples/a.txt", "settled"))
+
+    @proves("P127")
     def test_files_with_the_same_name_that_are_no_example(self):
         self.put("data/a.csv", "1\n")
         self.put("data/a.txt", "what the columns mean\n")

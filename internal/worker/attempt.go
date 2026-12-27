@@ -136,6 +136,9 @@ func (a *attempt) oneTurn() string {
 		}
 	}
 	a.bad, a.denied = 0, map[string]bool{}
+	if !a.offLimits {
+		a.close(c)
+	}
 	return a.act(c)
 }
 
@@ -228,7 +231,8 @@ type call struct {
 	said    []string // the model's part of the conversation: the action, then a question and an answer when it wrote a file
 	start   string   // the opening of the file's code block, written for the model
 	brief   string
-	again   bool // the same content was written again
+	again   bool     // the same content was written again
+	closed  []string // lines of a Python file as they are after a bracket, a quote or a colon was added
 	ok      bool
 	changed bool
 	result  string
@@ -338,6 +342,24 @@ func (a *attempt) fill(c *call) (bool, string) {
 	}
 	c.Set("content", actions.Unescaped(path, text))
 	c.Partial = partial
+	if a.close(c) {
+		text = c.Get("content") // the model sees the line as it is now: it writes again what it sees
+	}
 	c.said = append(c.said, block(text))
 	return true, ""
+}
+
+// close closes what a line of a Python file left open, when the file cannot be read without (actions.Closed).
+func (a *attempt) close(c *call) bool {
+	if c.Tool != "write_file" || c.Partial || !c.Has("content") {
+		return false
+	}
+	text, lines := actions.Closed(c.Get("path"), c.Get("content"))
+	if lines == nil {
+		return false
+	}
+	c.Set("content", text)
+	c.closed = append(c.closed, lines...)
+	a.log("closed", "step", a.step.ID, "path", c.Get("path"), "lines", lines)
+	return true
 }

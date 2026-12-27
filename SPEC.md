@@ -216,6 +216,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `attempt` | `step` `n` | a new conversation |
 | `diagnosis` | `step` `text` `cut` `s` | the model said what is wrong |
 | `new_part` | `step` `path` `lines` `cut` `s` | the model wrote only what is new for a file that is still as it was before the step |
+| `closed` | `step` `path` `lines` | a Python file that the model wrote could not be read because a line left a bracket or a quote open, or had no colon after `def`; it was closed, and `lines` are those lines as they are now |
 | `turn` | `step` `attempt` `turn` `tool` `call` `ok` `changed` `check` `partial` `s` `first_s` `tokens` `prompt` `cut` | an action was done. `changed`: the files are different; `check`: true, false, or null when it did not run; `s`, `first_s`: seconds, to the first token; `tokens`, `prompt`: as the server counts, or null |
 | `no_action` | `step` `attempt` `turn` `problem` `text` `thinking`? `s` `first_s` `tokens` `prompt` `cut` | a reply that could not be used. `thinking`: characters |
 | `repeat_refused` | `step` `call` `strikes` | the same action again |
@@ -640,7 +641,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P126** A plan of the model is made sound: a remark behind a file name is dropped, a step that writes tests comes after the programs and is done when at least one test runs and all pass, a file that a sentence of the goal plainly says to write has a step, and the check of a program runs it, or, without a usable proposal, reads it as a program; it never looks for words in its text.
 
-**P127** Two files of the user in one folder with the same name but for the ending (`note.png`, `note.txt`), that the goal names or whose folder it names, are an example: if the model says that the program prints the second when it gets the first, that is the check, for up to three such pairs. White space does not count, and a program that writes over an answer fails. A later step that writes tests is told of them.
+**P127** Two files of the user in one folder with the same name but for the ending (`note.png`, `note.txt`), that the goal names or whose folder it names, are an example: if the model says that the program prints the second when it gets the first, that is the check, for up to three such pairs. White space does not count, and a program that writes over an answer fails. Such a check is not given up as a check that the model made up is: it stays until the step ends. A later step that writes tests is told of them.
 
 **P128** With `--hours`, when every step has ended, 2 minutes or more are left and a step was given up after its tries, that step is worked on again with all its tries (`once_more` in the journal): at most twice per step. A step that was given up because the worker crashed on it, or because other steps keep breaking it, is not. Without `--hours` nothing is taken up again.
 
