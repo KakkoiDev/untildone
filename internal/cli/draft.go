@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/llm"
@@ -204,23 +203,12 @@ func prepare(a *Args, root string) int {
 	}
 	text := blank
 	if a.Goal != "" {
-		client := llm.New(a.URL, a.Model, a.APIKey, 0)
+		client, code := connected(a, ". Without a goal, `untildone draft` needs none")
+		if client == nil {
+			return code
+		}
 		end := live(func() string { return "asking the model at " + a.URL })
 		defer end()
-		if wrong := llm.BadAddress(a.URL); wrong != "" {
-			end()
-			return problem("%s", wrong)
-		}
-		if !client.Healthy() {
-			end()
-			return problem("no model server at %s. Start one (with Ollama: ollama serve), or give another --url. Without a goal, `untildone draft` needs none", a.URL)
-		}
-		if wrong, _ := unusable(client, a); wrong != "" {
-			return problem("%s", wrong)
-		}
-		if client.Model == "" {
-			client.Model = client.FirstModel()
-		}
 		cfg := configuration(a)
 		cfg.Deadline = 1e12
 		cfg.Ctx, cfg.ReplyTokens = window(client)
@@ -246,10 +234,8 @@ func prepare(a *Args, root string) int {
 	if name == "TASK.md" {
 		check = ""
 	}
-	for _, o := range []struct{ name, value string }{{"--model", a.Model}, {"--url", a.URL}} { // what was only said here has to be said again
-		if a.Goal != "" && slices.ContainsFunc(os.Args[1:], func(arg string) bool { return strings.HasPrefix(arg, o.name[:4]) }) {
-			run += " " + o.name + " " + py.Quote(o.value)
-		}
+	if a.Goal != "" {
+		run += saidHere(a)
 	}
 	switch {
 	case tooMuch(root):

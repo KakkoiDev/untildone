@@ -73,7 +73,7 @@ func dispatch(argv []string) int {
 		err = a.at.unknown(rest, nil)
 	case a.JSON && a.Action != "":
 		err = a.at.fail("--json shows the line, so it goes with: untildone queue --json")
-	case a.Cmd == "run" || a.Cmd == "draft":
+	case a.Cmd == "run" || a.Cmd == "draft" || a.Cmd == "plan":
 		a, err = withSettings(argv, a)
 	}
 	var text shown
@@ -91,6 +91,9 @@ func dispatch(argv []string) int {
 	if err == nil && a.Fresh && !a.HasTask {
 		err = a.at.fail("--fresh begins a task anew, so name the task: untildone run TASK.md --fresh")
 	}
+	if err == nil && a.Cmd == "plan" {
+		err = planWrong(a)
+	}
 	if wrong := tooSmall(a); err == nil && wrong != "" {
 		err = a.at.fail("%s", wrong)
 	}
@@ -98,7 +101,7 @@ func dispatch(argv []string) int {
 		tell(strings.TrimRight(err.Error(), "\n"))
 		return 2
 	}
-	if a.Cmd == "run" || a.Cmd == "draft" {
+	if a.Cmd == "run" || a.Cmd == "draft" || a.Cmd == "plan" {
 		if a.APIKey, err = key(a); err != nil {
 			return problem("%s", err)
 		}
@@ -135,6 +138,8 @@ func dispatch(argv []string) int {
 		return nothingHere(root)
 	case "log":
 		return story(a, root)
+	case "plan":
+		return talk(a, root)
 	case "draft", "check":
 		return prepare(a, root)
 	}

@@ -21,11 +21,11 @@ import (
 const projectFile = "untildone.conf"
 
 // A project folder may come from somebody else, and the model can write in it. So its file cannot choose where the prompts and the key
-// are sent, nor which programs are started.
-var onlyUser = []string{"url", "api-key-file", "server-cmd", "shell-prefix"}
+// are sent, nor which programs are started, nor whether and where the web is searched with words from the plan.
+var onlyUser = []string{"url", "api-key-file", "server-cmd", "shell-prefix", "search", "search-url", "no-search"}
 
 // These belong to one command line.
-var onlyOption = []string{"check", "dir", "dry-run", "fresh", "no-color", "no-input"}
+var onlyOption = []string{"check", "dir", "dry-run", "fresh", "no-color", "no-input", "answers"}
 
 // userFile is where XDG wants it, or where UNTILDONE_CONFIG says; when that is empty there is none.
 func userFile() string {
@@ -43,7 +43,7 @@ func userFile() string {
 	return filepath.Join(folder, "untildone", "config")
 }
 
-// withSettings reads the command line of `run` and `draft` again, on top of the two files. When the last run was killed, the file of the project may be
+// withSettings reads the command line of `run`, `draft` and `plan` again, on top of the two files. When the last run was killed, the file of the project may be
 // as the model left it: then `run` first gives back what the user had, and reads it after that.
 func withSettings(argv []string, first *Args) (*Args, error) {
 	files := []string{userFile(), filepath.Join(resolve(first.Dir), projectFile)}
@@ -61,11 +61,10 @@ func withFiles(argv []string, first *Args, files []string) (*Args, error) {
 	a, _, err := parseWith(argv, func(top *command) error {
 		a := top.args
 		url, model := a.URL, a.Model
-		var known, wanted []option
+		search, searchURL := a.Search, a.SearchURL
+		var wanted []option
+		known := knownSettings(top)
 		for _, c := range top.subs {
-			if c.name == "run" {
-				known = c.options
-			}
 			if c.name == first.Cmd {
 				wanted = c.options
 			}
@@ -81,6 +80,12 @@ func withFiles(argv []string, first *Args, files []string) (*Args, error) {
 		if os.Getenv("UNTILDONE_MODEL") != "" {
 			a.Model = model
 		}
+		if os.Getenv("UNTILDONE_SEARCH") != "" {
+			a.Search, a.NoSearch = search, false
+		}
+		if os.Getenv("UNTILDONE_SEARCH_URL") != "" {
+			a.SearchURL = searchURL
+		}
 		if os.Getenv("UNTILDONE_API_KEY") != "" { // so there is no key file, unless the command line names one
 			a.KeyFile = ""
 		}
@@ -91,10 +96,22 @@ func withFiles(argv []string, first *Args, files []string) (*Args, error) {
 
 // UserOptions is the file of the user, written as options of `run`, for the bench and the screen.
 func UserOptions() ([]string, error) {
-	return settings(userFile(), runOptions(), runOptions())
+	return settings(userFile(), knownSettings(commands(&Args{})), runOptions())
 }
 
 func runOptions() []option { return commands(&Args{}).subs[0].options }
+
+// knownSettings are the options that a file may name: those of `run`, and those that only `plan` has.
+func knownSettings(top *command) (known []option) {
+	for _, c := range top.subs {
+		for _, o := range c.options {
+			if (c.name == "run" || c.name == "plan") && !slices.ContainsFunc(known, func(k option) bool { return k.name == o.name }) {
+				known = append(known, o)
+			}
+		}
+	}
+	return known
+}
 
 // settings sets the options that a file names, and says which.
 func settings(file string, known, wanted []option) (given []string, err error) {

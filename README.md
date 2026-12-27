@@ -12,7 +12,8 @@ smarter. It gets the most out of the model you have:
 - **Reliable.** Whatever the model, its server or the machine does, the run goes on and ends by itself. Every step is done or given up, never silently dropped.
 - **Honest.** "Done" means that a command said so, not the model. What was not checked, or does not pass, is reported as such.
 - **Auditable.** Every prompt, reply, action and rescue is in plain files in your project folder, and your original files are kept.
-- **Local.** untildone sends nothing anywhere, except the prompts to the model server that you choose.
+- **Local.** untildone sends nothing anywhere, except the prompts to the model server that you choose, and, while you plan, the few words of a web search
+  that it shows you (`--no-search` switches that off).
 - **Small.** One program. macOS and Linux (on Windows: WSL). Any OpenAI-compatible server: Ollama, llama-server, LM Studio.
 
 > **The model runs shell commands without asking, and there is no sandbox.** Work in a folder under version control, and use a container or a VM for
@@ -45,6 +46,39 @@ In an empty folder, one goal and one check:
 ```bash
 untildone run "Write hello.py that prints hello" --check "python3 hello.py | grep -q hello" --model qwen3:1.7b
 ```
+
+## Plan first
+
+A small model does careful work on a clear list, and poor work on a vague wish. So talk the problem through before it starts:
+
+```bash
+untildone plan --dir my-project
+```
+
+You need no technical words. It asks, the model proposes, and only what you confirm counts:
+
+1. **Problem.** You say what you want to have solved, in your own words.
+2. **Understanding.** The model says it back, until you say yes.
+3. **Options.** Two or three ways to do it, looked up on the web, each with the programs it needs and whether your machine has them. None fits? `back`.
+4. **Checklist.** Small steps that make one file each. Change, move, add and delete them.
+5. **Tests.** For each step: this goes in, this must come out. You type the example, or name files, or confirm one that the model proposes.
+6. **Approval.** You read the whole plan and say yes, or go back.
+
+`quit` stops at any time, and `untildone plan` goes on there. In the end the folder has
+
+| File | Is |
+|---|---|
+| `PLAN.md` | the plan for you: what was agreed, who vouches for each test, and what nobody checks |
+| `TASK.md` | the same for the model: steps and checks, see below |
+| `examples/` | what goes in and what must come out |
+
+and the project waits in the [queue](#many-tasks-one-machine). Plan as many projects as you like, one folder each; the work begins with `untildone queue run`.
+The words of each web search are shown as they are sent, to DuckDuckGo, or to GitHub where DuckDuckGo refuses your
+network, unless you choose your own SearXNG (`--search searxng --search-url ADDRESS`). What is sent, what is not, and how a page is read: [docs/SEARCH.md](docs/SEARCH.md).
+
+What the model proposes is checked by the tool before you see it: a link that no search returned is left out, a program that an option needs is looked up on this machine, several steps for one file become one, and a test is run once to see that it fails before the work.
+
+## Steps
 
 Real work is a list of steps, each with a command that proves it. `draft` writes a sample `TASK.md` to edit, or lets the model write one for your goal:
 
@@ -171,15 +205,15 @@ Each rule with which untildone corrects a model has a switch, so that its effect
 
 ## Settings
 
-Options that you always give can stand in `~/.config/untildone/config`, for every option of `run`:
+Options that you always give can stand in `~/.config/untildone/config`, for every option of `run` (and `search`, `search-url`, `no-search` for `plan`):
 
 ```
 model = qwen3:1.7b
 hours = 8
 ```
 
-- `untildone.conf` in a project folder does the same for that project, except for the address, the key and programs to start: a project may come from
-  somebody else. An option on the command line comes before the environment (`UNTILDONE_URL`, `UNTILDONE_MODEL`), that before both files.
+- `untildone.conf` in a project folder does the same for that project, except for the address, the key, programs to start and the web search of `plan`: a project may come from
+  somebody else. An option on the command line comes before the environment (`UNTILDONE_URL`, `UNTILDONE_MODEL`, `UNTILDONE_SEARCH`, `UNTILDONE_SEARCH_URL`), that before both files.
 - The address is Ollama's unless you give `--url` (llama-server: `http://127.0.0.1:8080/v1`).
 - A server that wants a key: `--api-key-file key.txt` (or `-` for stdin). `UNTILDONE_API_KEY` works too, but every program you start can read it.
 - With llama-server, add `--cache-ram 0` to the server. Its prompt cache (8 GB by default) grew one 0.8B server to 9 GB until the system killed it.

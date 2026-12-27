@@ -1,0 +1,46 @@
+Talk a problem through with the model, step by step, until there is a checklist
+with tests that you have confirmed. Nothing is worked on before you approve it.
+
+EXAMPLES
+  untildone plan                     a plan for this folder, or go on with it
+  untildone plan --dir my-project    a plan for a project of its own
+  untildone plan --no-search         nothing is looked up on the web
+
+USAGE
+  untildone plan [options]
+
+  1. PROBLEM        you say what you want to have solved
+  2. UNDERSTANDING  the model says it back until you say yes
+  3. OPTIONS        ways to solve it, with what each one needs on this machine
+  4. CHECKLIST      small steps, one file each; you change them as you like
+  5. TESTS          examples with answers that you know: this goes in, that
+                    comes out. Only what you type or confirm becomes a test
+  6. APPROVAL       after your yes it writes PLAN.md (for you) and TASK.md (for
+                    the model), and puts the project in the queue if you want
+
+  Always: back (one stage back), quit (stop; everything is kept), ? (what a
+  stage is for). The same command goes on where you stopped.
+
+OPTIONS
+  --dir FOLDER           the project folder (default: here); it is made
+  --model MODEL          default: UNTILDONE_MODEL, else the first of the server
+  --url URL              the model server (default: UNTILDONE_URL, else the one
+                         of Ollama)
+  --api-key-file FILE    the key is in this file; - reads it from stdin
+  --no-search            do not search the web
+  --search PROVIDER      auto (default): DuckDuckGo, and projects on GitHub
+                         where that refuses. Or: duckduckgo, github, searxng,
+                         none. Also: UNTILDONE_SEARCH. A few words about your
+                         problem are sent there, and are shown to you
+  --search-url ADDRESS   of your SearXNG; also: UNTILDONE_SEARCH_URL
+  --answers FILE         for scripts: the answers, one per line; - reads stdin.
+                         An answer of many lines ends with an empty line
+  -h, --help             show this help
+  --no-color             no colours
+  --no-input             ask nobody; then --answers is needed
+
+Exit codes: 0 approved and written; 2 a mistake in the command line; 3 no model
+server; 130 stopped, everything is kept.
+
+MORE
+  https://github.com/KakkoiDev/untildone#plan-first

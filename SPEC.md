@@ -25,6 +25,7 @@ commit is `bfac128`); this describes the one in Go that took its place.
 |---|---|---|
 | `run [TASK] [options]` | Works on a task until it ends. TASK is the name of a file, or the goal itself. Without TASK: continue what the folder was doing | below |
 | `draft [GOAL] [--out TASK.md] [--force] [--dir] [--url] [--model]` | Asks the model for steps and checks and writes them as a TASK.md. Without GOAL: a template | 0; 3: the file exists (and no `--force`), or no server |
+| `plan [--dir] [--search auto] [--search-url] [--no-search] [--answers FILE] [--url] [--model]` | A talk with a person that ends in PLAN.md and TASK.md, and in the line if they want; below | 0: approved and written; 2: a mistake, or nobody can answer; 3: no server; 130: stopped, everything is kept |
 | `check [TASK.md] [--dir]` | Tries every check on the files as they are, 60 s each | 0; 1: some check has a problem; 3: no such file |
 | `queue` | Shows the line | 0 |
 | `queue add TASK [--dir] [--check] [--first]` | Puts a task in line | 0; 3: no such file, or home folder |
@@ -60,7 +61,14 @@ all. 5: finished, but some step was given up, or its check never passed and was 
 | `--quiet` | off | print nothing, except why it could not run |
 | `--fresh` | off | begin the same task anew; needs TASK, not for `queue run` |
 
-**Environment.** `UNTILDONE_URL`, `UNTILDONE_MODEL`; `UNTILDONE_API_KEY`: sent as `Authorization: Bearer ...`; `UNTILDONE_QUEUE`: the queue file.
+**`plan`** has six stages: PROBLEM, UNDERSTANDING, OPTIONS, CHECKLIST, TESTS, APPROVAL. The program asks the questions, the model only proposes, and nothing
+is part of the plan or a test before the person has said yes. `back` goes one stage back, `quit` or the end of the input stops, `?` explains the stage. For the
+options the web is searched unless `--no-search`, `--search none` or the settings say otherwise: the words of each search are shown as they are sent.
+`--search` is `auto` (DuckDuckGo, and projects on GitHub where that refuses), `duckduckgo`, `github`, `searxng` or `none`; `searxng` needs `--search-url`. A search has at most 4 words. What an option needs is looked for on this machine and not run; an address that was not found by the search is left out.
+Tests are `examples/stepN-K.in` and `.out`, or files that the person names; their comparison is tried at once and must fail then.
+`--answers FILE` takes the answers from a file, one per line (an answer that may have many lines ends with an empty one); `-` is stdin. The work never begins by itself.
+
+**Environment.** `UNTILDONE_URL`, `UNTILDONE_MODEL`; `UNTILDONE_SEARCH`, `UNTILDONE_SEARCH_URL`: as the options of `plan`; `UNTILDONE_API_KEY`: sent as `Authorization: Bearer ...`; `UNTILDONE_QUEUE`: the queue file.
 
 **TASK is a file** when a file with that name exists, looked for from the current folder. A TASK that ends in `.md`, has no space in it and does not
 exist is an error, not a goal; `.markdown`, `.txt` and the name of a folder, too. `check` looks in the current folder first, then in `--dir`. `draft` with `--dir` writes only in that folder: a TASK.md
@@ -95,11 +103,11 @@ files of sections 4 and 5; the texts for people may change.
 - `--no-color` and `--no-input` go with every command (`ui` takes only `--no-color`). `-f` is `--force`, `-n` `--dry-run`, `-q` `--quiet`. The options named in this part are not found by
   their beginning, so that the beginnings of the older ones keep their meaning.
 - `run -` and `check -` read the task from stdin, `draft --out -` writes to stdout.
-- `--api-key-file FILE` (`run`, `draft`): the key is the content of the file, `-` is stdin. It comes before `UNTILDONE_API_KEY`.
+- `--api-key-file FILE` (`run`, `draft`, `plan`): the key is the content of the file, `-` is stdin. It comes before `UNTILDONE_API_KEY`.
 - **Settings.** `$XDG_CONFIG_HOME/untildone/config` (else `~/.config/untildone/config`) is for the user (`UNTILDONE_CONFIG` names another file; empty: none), `untildone.conf` in the project folder for the project. One
-  `name = value` per line, `#` begins a comment line; the names are the long options of `run` without `--`; an option without a value is `yes` or `no`. `draft` takes from them what
-  it knows. The option comes first, then the environment, the project, the user; `protect` adds up. The project file cannot set `url`, `api-key-file`,
-  `server-cmd` or `shell-prefix`, neither file `check` or `dir`. A mistake in a file exits with 2. `untildone.conf` is protected like TASK.md (8.5); after a run that was killed it is read when it is as the user left it.
+  `name = value` per line, `#` begins a comment line; the names are the long options of `run` without `--`; an option without a value is `yes` or `no`. `draft` and `plan` take from them what
+  they know; `search`, `search-url` and `no-search` are for `plan` alone. The option comes first, then the environment, the project, the user; `protect` adds up. The project file cannot set `url`, `api-key-file`,
+  `server-cmd`, `shell-prefix`, `search`, `search-url` or `no-search`, neither file `check` or `dir`. A mistake in a file exits with 2. `untildone.conf` is protected like TASK.md (8.5); after a run that was killed it is read when it is as the user left it.
   In `ui` what the user chose on its page Settings counts as an option.
 
 ## 3. TASK.md
@@ -171,11 +179,14 @@ do not know.
 | `original/files/` | everybody | the files as they were before the task, up to 200 MB and 20,000 files in all, without links and folders that are skipped (8.5) |
 | `original/list.json` | everybody | `{"files": {name: true if kept}, "folders": [name], "without": {name: [bytes, time in ns]}}`; `without`: the files that were not copied. Written last |
 | `set-aside/` | everybody | what was replaced, undone or deleted, in one folder per time |
+| `plan.json` | everybody | the plan as far as it is: `stage`, `ask` (the open question), what was said and proposed, every search. `plan-<unix time>.json`: an earlier one |
+| `plan.jsonl` | everybody | one line each, with `time` (ISO 8601), `event` and `stage`: `question` (`name` `notes` `show` `ask`), `answer` and `proposal` (`to` `text`), `search` (`with` `query` `results` `error`), `page` (`url` `text` `error`), `test` (`step` `check` `by`), `written` (`files`) |
+| `plan-dropped/` | everybody | examples that were typed for a test that does not count any more |
 | `previous-*/` | everybody | records of earlier tasks |
 | `worker.log`, `server.log` | people | output of the worker and of `--server-cmd`; after 50 MB `server.log` starts again, and `server.old.log` has the end of what it was |
 | `lock` | everybody | `flock`ed while a run is active |
 | `.gitignore` | git | `*` |
-| `replies.json`, `server.json`, `server.old.log`, `protected/`, `snapshot/`, `spoiled/`, `reached`, `skip`, `*.tmp` | private | |
+| `replies.json`, `server.json`, `server.old.log`, `protected/`, `snapshot/`, `spoiled/`, `reached`, `skip`, `plan.lock`, `*.tmp` | private | |
 
 **`state.json`**
 
@@ -634,7 +645,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P103** `--json` of `status`, `log` and `queue` has the form of section 2.
 
-**P104** Colours, a moving line, hints, questions and a pager appear only at a terminal; colours not with `NO_COLOR`, `TERM=dumb` or `--no-color`. Control characters in a text are not sent to a terminal.
+**P104** Colours, a moving line, hints, questions and a pager appear only at a terminal (the questions of `plan` also with `--answers`); colours not with `NO_COLOR`, `TERM=dumb` or `--no-color`. Control characters in a text are not sent to a terminal.
 
 **P105** At a terminal `run` and `draft` show at once that they work. Ctrl-C ends every command at once, also while a server does not answer, together with what it started.
 
@@ -642,7 +653,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P107** `run --dry-run` and `queue remove --dry-run` say what would be done, and write nothing and ask no server. `queue run` refuses it (2).
 
-**P108** Settings are taken from the option, else the environment, else the file of the project, else the file of the user. The file of a project cannot choose the server, the key or a program to start, and the model cannot change it.
+**P108** Settings are taken from the option, else the environment, else the file of the project, else the file of the user. The file of a project cannot choose the server, the key, a program to start, or whether and where `plan` searches, and the model cannot change it.
 
 **P109** The key can come from a file or stdin, the task from stdin, and a draft can go to stdout.
 
@@ -681,6 +692,14 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P131** Tasks can be moved while the queue runs. The task that runs is not interrupted; the next one is taken in the new order. The order survives a stop of the runner, and the task that was stopped goes on first. Moves at the same time wait for each other, and none loses a task, also when it is killed.
 
 **P125** `draft` ends (3) with what the server said when it fails every request; at a terminal `run` shows it while it waits.
+
+**P132** A talk of `plan` ends, after the yes of the person, in PLAN.md (the problem word for word, what was understood, the options with what is found and missing on this machine, the checklist, and for each step who vouches for its tests, or that nobody checks it), in a TASK.md that `check` finds ready to run, in the files of the examples, and, if the person wants, in one waiting task in the line. The work is not begun. When it is, the model cannot change the files in `examples/` that a check compares with or puts in, unless a step names them.
+
+**P133** `plan` stops at any question, also with Ctrl-C, and the same command goes on at that question; what the model and the web had said is not asked again. Every question, answer, proposal and search is in `plan.jsonl`. A PLAN.md or TASK.md that is there is replaced only after a yes.
+
+**P134** With `--no-search`, `--search none` or `UNTILDONE_SEARCH=none`, `plan` asks no server but that of the model. A search that fails, or is switched off, is said, also in PLAN.md, and the talk goes on. The text of web pages is given to the model only when it proposes options, between marks and named as text of strangers; nothing in it is done.
+
+**P135** `plan` without a person at a terminal and without `--answers`, or with `--no-input` alone, exits with 2; without a model server with 3. Then nothing is written. The search is chosen by the option, else the environment, else the file of the user, never by the file of the project.
 
 ## Appendix: the texts of the prompts
 

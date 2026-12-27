@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from harness import BIN, WRITE, Case, alive, proves
 
-COMMANDS = ("run", "draft", "check", "status", "log", "queue", "queue add", "queue run", "queue stop", "queue remove", "queue move", "bench", "bench init", "bench check", "bench run",
+COMMANDS = ("run", "draft", "plan", "check", "status", "log", "queue", "queue add", "queue run", "queue stop", "queue remove", "queue move", "bench", "bench init", "bench check", "bench run",
             "bench show", "bench compare", "ui")
 
 
@@ -96,7 +96,7 @@ class People(Case):
                             (["queue", "run", "--modle", "x"], "Did you mean: --model\n"), (["run", "make", "x"], "needs quotes"), (["run", "x", "--hours", "soon"], "--hours takes a number, not 'soon'"),
                             (["run", "x", "--check"], "--check needs a value"), (["queue", "add"], "EXAMPLES\n"), (["queue", "mv", "1", "up"], "Did you mean: untildone queue move\n"),
                             (["queue", "move", "1", "frist"], "Did you mean: first\n"), (["queue", "move", "1"], "PLACE is missing"), (["queue", "move", "1", "before"], "OTHER ID is missing"),
-                            (["queue", "move", "1", "up", "2"], "OTHER ID goes only with before and after"), (["zzz"], "There are: run, draft, check, queue, log, status, bench, ui\n"), (["benhc"], "Did you mean: untildone bench\n"),
+                            (["queue", "move", "1", "up", "2"], "OTHER ID goes only with before and after"), (["zzz"], "There are: run, draft, plan, check, queue, log, status, bench, ui\n"), (["benhc"], "Did you mean: untildone bench\n"),
                             (["tui"], "Did you mean: untildone ui\n"), (["bench", "rnu"], "did you mean: untildone bench run\n"), (["ui", "--foo"], "--foo")):
             out, err = self.two(*words, code=2)
             self.assertEqual((out, said in err, "--help" in err, "Traceback" in err), ("", True, True, False), (words, err))
@@ -126,6 +126,26 @@ class People(Case):
         out, err = self.two("run", "make out.txt again", "--check", "grep -q ok out.txt", *self.options())
         self.assertEqual((out, ".untildone/previous-" in err), (self.text(".untildone/report.txt"), True))
         self.assertIn("No model server answers", self.two("run", "x", "--hours", "0.0002", "--url", "http://127.0.0.1:9/v1", code=2)[1])
+
+    # ---- plan at a terminal -----------------------------------------------------------------------------------------
+    @proves("P133")
+    def test_a_person_plans_at_a_terminal(self):
+        self.model(lambda n, body: {"understanding": ["You want \x1b[2J a sum."], "assumptions": [], "questions": []})
+        out = self.terminal("plan", "--no-search", "--url", self.models[-1].url, answer="add up\nmy numbers\n\nquit\n", code=130)
+        for said in ("What do you want to solve?", "\x1b[1mUNDERSTANDING\x1b[0m", "Did I understand correctly?", "You want �[2J a sum.", "Go on with:\n  untildone plan --url"):
+            self.assertIn(said, out)
+        out = self.terminal("plan", "--no-search", "--url", self.models[-1].url, answer="\x03", keys_after=2, code=130)
+        self.assertEqual(("Did I understand correctly?" in out, "Your answers are kept" in out, len(self.requests)), (True, True, 1), out)
+
+    @proves("P105")
+    def test_ctrl_c_ends_a_plan_while_the_server_is_silent(self):
+        self.model(lambda n, body: ("http", 500))
+        code, out = self.cli("plan", "--no-search", "--answers", "-", "--url", self.models[-1].url, typed="add up\n\n")
+        self.assertEqual((code, "Compute error" in out, "Your answers are kept" in out), (3, True, True), out)
+        self.model(lambda n, body: ("hang",))
+        out = self.terminal("plan", "--no-search", "--url", self.models[-1].url, answer="\x03", keys_after=2, code=130, limit=15)
+        self.assertEqual(("the model thinks" in out, "Your answers are kept" in out, self.took < 2), (True, True, True), out)
+        self.assertEqual(json.loads((self.root / ".untildone/plan.json").read_text("utf-8"))["problem"], "add up")
 
     # ---- for programs ----------------------------------------------------------------------------------------------
     @proves("P103")

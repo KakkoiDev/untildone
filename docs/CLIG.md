@@ -25,7 +25,7 @@ Every section of [clig.dev](https://clig.dev), tried with the real program (`u` 
 | `--plain` | - | - | Nothing is split over lines for people; `--json` is for scripts |
 | Say what was changed | part | ok | `u queue remove 1`: before nothing, now `task 1 (..., in ...) is out of the line. Its folder is as it was`; a new task says where the old records are |
 | Show the state, suggest the next command | part | ok | at a terminal, after `u status`: `Not finished. Go on with: untildone run` |
-| Only expected files and servers | ok | ok | The source has one HTTP client, `internal/llm`, for `--url`. Written: the project folder, `~/.untildone/` for the queue |
+| Only expected files and servers | ok | ok | `internal/llm` talks to `--url`, and `plan` to the search engine, which it says before it does. Written: the project folder, `~/.untildone/` for the queue |
 | Colour with a meaning; none in a pipe, with NO_COLOR, TERM=dumb, --no-color | - | ok | There was none. Now `[x]` green, `[~]` yellow, `[!]` and PROBLEM red; each of the four switches gives text without `ESC` |
 | No animation without a terminal | - | ok | `u run ... \| cat`: only the report |
 | Not for the makers only | part | part | The report is plain; the last line ("the harness stepped in: ...") needs the README |
@@ -54,14 +54,14 @@ Every section of [clig.dev](https://clig.dev), tried with the real program (`u` 
 | **Future.** Additive changes | ok | ok | New options are not found by their beginning, so `--no` is still `--no-constrain` |
 | No catch-all, no shortened commands | ok | ok | `u TASK.md` and `u stat`: 2, with a suggestion |
 | Shortened options | part | part | `--hou 2` works, as in the Python version. Kept, not in the help |
-| No time bomb | ok | ok | One program; talks only to your model server |
+| No time bomb | ok | ok | One program; talks only to your model server, and `plan` to a search engine: without one it says so and goes on |
 | **Signals.** Ctrl-C at once, also in the clean-up | no | ok | Server silent: before 4.0 s, now 0.02 s; with `--server-cmd` before 8 s, now 0.02 s. `check` left its command running (`sleep 47`), now it ends too |
 | **Configuration.** Options, environment, project, user | no | ok | Before there was no file. `u run x --dry-run` with a different `model` in each shows the first of the four |
 | XDG | - | part | `~/.config/untildone/config`, or below `XDG_CONFIG_HOME`. The queue stays in `~/.untildone/`: SPEC.md names it, both versions share it, and moving it would lose lines. `UNTILDONE_QUEUE` puts it elsewhere |
 | Ask before changing others' configuration | - | - | It changes none |
 | **Environment.** Own names, one line | ok | ok | `UNTILDONE_...` |
 | NO_COLOR, TERM, PAGER, HOME, TMPDIR, size of the terminal | part | ok | see above; a stopped `u draft` leaves nothing in `TMPDIR` |
-| HTTP_PROXY | no | no | Ignored on purpose: the prompts go to the server you named, and to nobody else |
+| HTTP_PROXY | partly | partly | Ignored on purpose for the model server: the prompts go to the server you named, and to nobody else. Used by the web search of `plan`, which goes out of the machine anyway ([SEARCH.md](SEARCH.md)) |
 | DEBUG, FORCE_COLOR | no | no | `.untildone/worker.log` and `u log --full` have everything. Left |
 | `.env` | no | no | Left: the model can write in the folder. For the same reason `untildone.conf` cannot set address, key or programs |
 | **Naming** | ok | ok | one word, lowercase |
@@ -91,6 +91,19 @@ They came later and read their own words. *Before* is commit `7465d6d`. Tests: `
 | Confirm before danger | ok | ok | `u bench init` twice: `bench/cases is there already, and nothing is overwritten` (3) |
 | Pager | no | part | `u bench show`, 10 lines: as for `u log`; not in a pipe, with `--json` or `--no-input`. `run` and `compare` print as they are |
 | `ui` without a terminal | ok | ok | `u ui \| cat`: 1, `needs a terminal window. In scripts, use the command untildone instead` |
+
+## `untildone plan`
+
+It came later. Tests: `tests/spec/test_plan.py`, and the two in `test_people.py`.
+
+| Rule | Now | Tried, and what it printed |
+|---|---|---|
+| Never need a prompt | part | It is a talk, so it needs one. A script gives `--answers FILE` or `-`; without a terminal and without that, or with `--no-input`: 2, with that option named |
+| Let the user out | ok | `quit`, Ctrl-D and Ctrl-C: `Your answers are kept. Go on with: untildone plan` (130) |
+| Same command goes on | ok | `Going on with the plan of ..., where you stopped`, at the same question |
+| Confirm before danger | ok | `TASK.md is there already. Replace it? yes / no` |
+| Only expected servers | ok | `Searching the web with ... for: ...` before each search; `--no-search`; the file of a project cannot choose the search engine |
+| Suggest the next command | ok | `untildone queue`, `untildone queue run`, each on a line of its own |
 
 ## What does not apply
 

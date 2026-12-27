@@ -656,3 +656,24 @@ func TestTheFileOfTheTaskGetsNoStep(t *testing.T) {
 		}
 	}
 }
+
+// `untildone plan` writes the examples of a person in the form that the worker knows, or not at all: then their files are guarded, and a
+// step that speaks of such a file may still change it.
+func TestTheExamplesOfAPlanAreKnownAndGuarded(t *testing.T) {
+	for command, known := range map[string]bool{"python3 sum.py examples/step1-1.in": true, "python3 'my sum.py' < 'examples/a b.in'": true, "python3 hello.py": true,
+		"python3 a.py | sort": false, "python3 a.py; ls": false, "cat a": false, "": false} {
+		if _, got := Compare(command, "examples/step1-1.out"); got != known {
+			t.Errorf("%q: %v", command, got)
+		}
+	}
+	first, _ := Compare("python3 sum.py examples/step1-1.in", "examples/step1-1.out")
+	second, _ := Compare("python3 b.py data/in.csv", "examples/b c.out")
+	steps := []task.Item{{Text: "Write sum.py", Check: first}, {Text: "Write b.py", Check: second}}
+	if got := Examples(steps); !slices.Equal(got, []string{"examples/step1-1.in", "examples/step1-1.out", "examples/b c.out"}) {
+		t.Error(got)
+	}
+	steps = append(steps, task.Item{Text: "Add a line to examples/step1-1.in"})
+	if got := Examples(steps); slices.Contains(got, "examples/step1-1.in") {
+		t.Error(got)
+	}
+}

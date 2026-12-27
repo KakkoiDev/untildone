@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -215,6 +216,7 @@ var tidy struct {
 	trial  atomic.Pointer[workspace.Trial]
 	ending atomic.Bool
 	aside  string // where what the trials wrote is kept
+	last   string // what is said at the end; "": stopped
 }
 
 // trials prepares a workspace for trying checks: what they write is undone, also when the user stops us in the middle. The project may
@@ -263,7 +265,7 @@ func endAtOnce() {
 			trial.End()
 			sayUndone()
 		}
-		tell("stopped")
+		tell(cmp.Or(tidy.last, "stopped"))
 		os.Exit(130)
 	}()
 }

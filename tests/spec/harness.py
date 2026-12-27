@@ -166,10 +166,10 @@ class Case(unittest.TestCase):
             beat = self.root / ".untildone/heartbeat.json"
             self.fail(f"still there after {seconds} s; heartbeat {beat.read_text() if beat.exists() else 'none'}; journal {self.journal()[-5:]}")
 
-    def cli(self, *args, limit=90, **options):
-        """(exit code, everything it printed). Runs in the project folder."""
-        proc = self.start(*args, **options)
-        out = proc.communicate(timeout=limit)[0]
+    def cli(self, *args, limit=90, typed=None, **options):
+        """(exit code, everything it printed). Runs in the project folder. `typed`: what comes through stdin."""
+        proc = self.start(*args, **({} if typed is None else {"stdin": subprocess.PIPE}), **options)
+        out = proc.communicate(None if typed is None else typed.encode(), timeout=limit)[0]
         self.out = (out or b"").decode("utf-8", "replace")
         return proc.returncode, self.out
 

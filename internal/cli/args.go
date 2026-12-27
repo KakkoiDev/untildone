@@ -45,6 +45,9 @@ type Args struct {
 	Goal, Out string // draft
 	Force     bool
 
+	Search, SearchURL, Answers string // plan
+	NoSearch                   bool
+
 	Folder       string // queue
 	First, Watch bool
 	Slice        float64
@@ -232,6 +235,10 @@ func commands(a *Args) *command {
 		option{name: "--quiet", also: "-q", flag: &a.Quiet}, option{name: "--fresh", full: true, flag: &a.Fresh}, dry)...)}
 	draft := &command{name: "draft", words: []option{{name: "goal", set: text(&a.Goal)}}, optional: true,
 		options: append([]option{{name: "--out", set: text(&a.Out)}, force, dir}, server()...)}
+	a.Search, a.SearchURL = env("UNTILDONE_SEARCH", "auto"), env("UNTILDONE_SEARCH_URL", "")
+	plan := &command{name: "plan", options: append([]option{dir, {name: "--answers", set: text(&a.Answers)}}, append(server(),
+		option{name: "--search", set: func(value string) error { a.Search, a.NoSearch = value, false; return nil }}, // the last one counts
+		option{name: "--search-url", set: text(&a.SearchURL)}, option{name: "--no-search", flag: &a.NoSearch})...)}
 	queue := &command{name: "queue", options: []option{asJSON}, chosen: &a.Action, subs: []*command{
 		{name: "add", words: task, options: []option{{name: "--dir", set: text(&a.Folder)}, check, {name: "--first", flag: &a.First}}},
 		{name: "run", options: []option{{name: "--slice", set: decimal(&a.Slice)}, {name: "--watch", flag: &a.Watch}}},
@@ -246,7 +253,7 @@ func commands(a *Args) *command {
 			}, need: a.beside}}},
 	}}
 	top := &command{name: "untildone", file: "top", prog: "untildone", chosen: &a.Cmd, need: true, subs: []*command{
-		run, draft,
+		run, draft, plan,
 		{name: "check", words: task, optional: true, options: []option{dir}},
 		queue,
 		{name: "log", options: []option{dir, {name: "--full", flag: &a.Full}, {name: "--last", set: number(&a.Last)}, asJSON}},

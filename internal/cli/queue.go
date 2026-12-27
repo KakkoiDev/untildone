@@ -196,26 +196,31 @@ func add(line *task.Queue, a *Args) int {
 			folder = filepath.Dir(source)
 		}
 	}
-	if folder = resolve(folder); tooMuch(folder) {
-		return problem("refusing to work in your home folder or /: use --dir with a project folder")
+	number, err := putInLine(line, source, resolve(folder), a.Check, a.First)
+	if err != nil {
+		return problem("%s", proc.Error(err))
+	}
+	say(fmt.Sprintf("task %d is in line, in %s", number, resolve(folder)))
+	hint("Work through the line with: untildone queue run")
+	return 0
+}
+
+// putInLine adds a task for a folder, and says so when it is in line already.
+func putInLine(line *task.Queue, source, folder, check string, first bool) (int, error) {
+	if tooMuch(folder) {
+		return 0, errors.New("refusing to work in your home folder or /: use --dir with a project folder")
 	}
 	if wrong := unfit(folder); wrong != "" {
-		return problem("%s", wrong)
+		return 0, errors.New(wrong)
 	}
 	rows, _ := line.Rows()
 	for _, row := range rows {
-		if row.Task == source && row.Dir == folder && row.Check == a.Check && (row.Status == "waiting" || row.Status == "running") {
+		if row.Task == source && row.Dir == folder && row.Check == check && (row.Status == "waiting" || row.Status == "running") {
 			tell(fmt.Sprintf("note: this task is in line already, as task %d. To take one out: untildone queue remove %d", row.ID, row.ID))
 			break
 		}
 	}
-	number, err := line.Add(source, folder, a.Check, a.First)
-	if err != nil {
-		return problem("%s", proc.Error(err))
-	}
-	say(fmt.Sprintf("task %d is in line, in %s", number, folder))
-	hint("Work through the line with: untildone queue run")
-	return 0
+	return line.Add(source, folder, check, first)
 }
 
 // runnerLock is held by the only runner; its number is in the file.
@@ -406,7 +411,7 @@ func (r *runner) work() error {
 func whyNot(folder string, code int) string {
 	if code == 2 {
 		known := runOptions()
-		_, err := settings(filepath.Join(folder, projectFile), known, known)
+		_, err := settings(filepath.Join(folder, projectFile), knownSettings(commands(&Args{})), known)
 		var wrong *usageError
 		if errors.As(err, &wrong) {
 			return wrong.text

@@ -1,0 +1,399 @@
+package plan
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/worker"
+)
+
+// The fifth stage: how the person will know that a step is right. A test is an example whose answer the person has typed, or has said
+// yes to. The model may propose one, but what it says comes out of a program is a guess until then.
+
+// check is the command that proves the step.
+func (s Step) check() string {
+	switch {
+	case len(s.Tests) > 0:
+		all := []string{}
+		for _, test := range s.Tests {
+			all = append(all, test.Check)
+		}
+		return strings.Join(all, " && ")
+	case s.Words != "":
+		return "grep -qF -- " + py.Quote(s.Words) + " " + py.Quote(s.File)
+	}
+	return "test -s " + py.Quote(s.File)
+}
+
+func (e *Engine) step() *Step { return &e.State.Steps[e.State.At] }
+
+// thereAlready: that the file of the step is there proves nothing, because it is there now, or an earlier step makes it.
+func (e *Engine) thereAlready(at int) bool {
+	file := e.State.Steps[at].File
+	return e.there(file) || slices.ContainsFunc(e.State.Steps[:at], func(s Step) bool { return s.File == file })
+}
+
+func (e *Engine) prepareTest(ctx context.Context) error {
+	s := &e.State
+	if s.Ask == "" {
+		s.At = slices.IndexFunc(s.Steps, func(step Step) bool { return !step.Settled })
+		if s.Ask = "kind"; s.At < 0 {
+			s.At, s.Ask = 0, "review"
+		}
+	}
+	switch d := &s.Draft; {
+	case s.Ask == "proposal" && d.Output == "":
+		good, err := e.proposeExample(ctx, *e.step())
+		if err != nil {
+			return err
+		}
+		if !good {
+			e.note("The model gave no usable example, %d times. Please type one yourself (1).", mostTries)
+			s.Ask = "kind"
+		}
+	case s.Ask == "command" && d.Command == "":
+		d.InputFile, d.AnswerIn = e.names()
+		return e.proposeCommand(ctx, *e.step())
+	}
+	return nil
+}
+
+// names are those of the example: what the person has named, else new ones. A file that is there is never written over.
+func (e *Engine) names() (input, output string) {
+	d := e.State.Draft
+	for n := 1; ; n++ {
+		stem := fmt.Sprintf("%s/step%d-%d", folder, e.State.At+1, n)
+		if e.there(stem+".in") || e.there(stem+".out") {
+			continue
+		}
+		if input, output = d.InputFile, d.AnswerIn; input == "" && d.Input != "" {
+			input = stem + ".in"
+		}
+		if output == "" {
+			output = stem + ".out"
+		}
+		return input, output
+	}
+}
+
+func (e *Engine) askTests() Question {
+	s, d := e.State, e.State.Draft
+	if s.Ask == "review" {
+		return Question{Show: "How each step is tested:\n" + strings.Join(e.testsInWords("  "), "\n"), Ask: "ok: go on / or the number of a step, to say anew how it is tested"}
+	}
+	step, at := *e.step(), s.At
+	head := fmt.Sprintf("Step %d of %d: %s\n", at+1, len(s.Steps), step.Text)
+	switch s.Ask {
+	case "input":
+		return Question{Show: head, Long: true, Ask: "What goes into " + step.File + "? Type it, or the name of a file in the project; an empty line ends it.\n" +
+			"Only an empty line: the program needs no input. file: you have to get a file first, such as a PDF or a picture."}
+	case "output":
+		show := head
+		switch {
+		case d.InputFile != "":
+			show += "This goes in: the file " + d.InputFile + "\n"
+		case d.Input != "":
+			show += "This goes in:\n" + quoted(d.Input) + "\n"
+		}
+		return Question{Show: show, Long: true, Ask: "What must come out? Type exactly what " + step.File + " must print, or the name of a file in the project that holds it; an empty line ends it.\n" +
+			"Empty lines and spaces at the end of a line do not count. none: nothing comes out that could be compared."}
+	case "wait":
+		at := filepath.Join(e.root, folder)
+		return Question{Show: "Put the file into this folder:\n  " + at + "\nTo see what is in it, type in another terminal window:\n  ls " + py.Quote(at), Ask: "Press Enter when it is there."}
+	case "proposal":
+		in := "Nothing goes in.\n"
+		if d.Input != "" {
+			in = "This goes in:\n" + quoted(d.Input) + "\n"
+		}
+		return Question{Show: head + "The model proposes this example. It can be wrong: work the answer out yourself.\n" + in + "This must come out:\n" + quoted(d.Output),
+			Ask: "Is this output right for this input? yes / no / edit: type the right output"}
+	case "command":
+		return Question{Show: head + fmt.Sprintf("The test runs `%s` and compares what it prints with %s.", d.Command, d.AnswerIn), Ask: "Is this how the program is started? yes / or type the command"}
+	case "another":
+		return Question{Ask: "Another example for this step? Two or three catch more than one. [y/N]"}
+	case "words":
+		return Question{Show: head, Ask: "Some words that must be in " + step.File + " when this step is done, and are not in it now:"}
+	}
+	if worker.Runner(step.File) == "" {
+		return Question{Show: head + "How will you know that it is right? " + step.File + " is no program that can be run here, so there is nothing to compare.\n" + e.third(at), Ask: "3, or back: change the checklist"}
+	}
+	if n := len(step.Tests); n > 0 {
+		return Question{Show: head + fmt.Sprintf("Its tests so far: %d.\n", n) + kinds + "\n  3  no more examples", Ask: "1, 2 or 3?"}
+	}
+	return Question{Show: head + "How will you know that it is right? A test is an example with an answer that you know: the work on this step goes on until the program prints that answer.\n" +
+		kinds + "\n" + e.third(at), Ask: "1, 2 or 3?"}
+}
+
+const kinds = "  1  an example: this goes in, this must come out. You type both, or name files\n" +
+	"  2  the model proposes an example, and you say whether it is right"
+
+func (e *Engine) third(at int) string {
+	if file := e.State.Steps[at].File; e.thereAlready(at) {
+		return "  3  nothing to compare. " + file + " is there already, or an earlier step makes it, so you name some words that must be in it. Nobody checks the rest"
+	}
+	return "  3  nothing to compare: it is only tested that the file is there. Nobody will check what is in it"
+}
+
+func quoted(text string) string { return "  | " + strings.ReplaceAll(text, "\n", "\n  | ") }
+
+// what a file is called that a person may have to get first
+var sample = regexp.MustCompile(`(?i)^\S+\.(pdf|png|jpe?g|gif|webp|tiff?|bmp|svg|docx?|xlsx?|pptx?|od[ts]|zip|mp3|wav|mp4|csv|tsv|json|xml|html?|txt|md|ya?ml|log)$`)
+
+// named is the file of the project that an answer names. wait: it sounds like one, and is not there.
+func (e *Engine) named(text string) (file string, wait bool) {
+	text = py.Strip(text)
+	if text == "" || strings.Contains(text, "\n") || len(text) > 300 {
+		return "", false
+	}
+	name := text
+	if filepath.IsAbs(name) {
+		if inside, err := filepath.Rel(e.root, name); err == nil {
+			name = inside
+		}
+	}
+	name = filepath.Clean(name)
+	if info, err := os.Stat(filepath.Join(e.root, name)); err == nil && info.Mode().IsRegular() && filepath.IsLocal(name) && !strings.HasPrefix(name, ".untildone") {
+		return name, false
+	}
+	return "", sample.MatchString(text)
+}
+
+func (e *Engine) isText(name string) bool {
+	data, err := os.ReadFile(filepath.Join(e.root, name))
+	return err == nil && len(py.Strip(string(data))) > 0 && strings.ToValidUTF8(string(data), "") == string(data) && !strings.Contains(string(data), "\x00")
+}
+
+func (e *Engine) waitFor(question string) error {
+	e.State.Draft.For, e.State.Ask = question, "wait"
+	return os.MkdirAll(filepath.Join(e.root, folder), 0o777)
+}
+
+func (e *Engine) takeTests(ctx context.Context, text string) error {
+	s, d := &e.State, &e.State.Draft
+	whole := strings.Trim(text, "\n")
+	text = py.Strip(text)
+	step := e.step()
+	switch s.Ask {
+	case "review":
+		number, err := strconv.Atoi(text)
+		switch {
+		case one(text, []string{"ok", "okay", "yes", "y"}):
+			e.enter(Approval)
+		case err != nil || number < 1 || number > len(s.Steps):
+			e.note("Please type ok, or a number from 1 to %d.", len(s.Steps))
+		default:
+			e.dropTests(&s.Steps[number-1])
+			s.At, s.Ask = number-1, "kind"
+		}
+	case "kind":
+		switch runs := worker.Runner(step.File) != ""; {
+		case text == "1" && runs:
+			*d, s.Ask = draft{Rejected: d.Rejected}, "input"
+		case text == "2" && runs:
+			*d, s.Ask = draft{Rejected: d.Rejected}, "proposal"
+		case text == "3" && len(step.Tests) > 0:
+			e.settle()
+		case text == "3" && e.thereAlready(s.At):
+			s.Ask = "words"
+		case text == "3":
+			e.settle()
+			e.note("Only that %s is there will be tested. Nobody will check what is in it, so read it yourself when the work is done.", step.File)
+		case !runs:
+			e.note("Please type 3, or back.")
+		default:
+			e.note("Please type 1, 2 or 3.")
+		}
+	case "words":
+		if text = oneLine(text); text == "" || strings.Contains(text, "`") {
+			e.note("Please type one or more words, without the sign `.")
+			return nil
+		}
+		step.Words = text
+		if why := e.Try(step.check()); why != "" {
+			step.Words = ""
+			e.note("Not taken: %s.", why)
+			return nil
+		}
+		e.settle()
+		e.note("Tried it: these words are not in %s now, as it must be before the work. Nothing else in the file will be checked.", step.File)
+	case "input":
+		file, wait := e.named(text)
+		switch {
+		case one(text, []string{"file"}):
+			return e.waitFor("input")
+		case wait:
+			e.note("There is no file %s in the project.", text)
+			return e.waitFor("input")
+		case file != "":
+			e.note("The file %s goes in. It is used where it is.", file)
+			d.InputFile = file
+		default:
+			d.Input = whole
+		}
+		s.Ask = "output"
+	case "output":
+		file, wait := e.named(text)
+		switch {
+		case text == "":
+			e.note("Something has to come out, or there is nothing to compare.")
+			return nil
+		case one(text, []string{"none"}):
+			s.Ask = "kind"
+			return nil
+		case one(text, []string{"file"}):
+			return e.waitFor("output")
+		case wait:
+			e.note("There is no file %s in the project.", text)
+			return e.waitFor("output")
+		case file != "" && !e.isText(file):
+			e.note("%s is no text, or it is empty. What a program prints can only be compared with a text.", file)
+			return nil
+		case file != "":
+			d.AnswerIn = file
+		default:
+			d.Output = whole
+		}
+		d.By, s.Ask = "typed by you", "command"
+		if file != "" {
+			d.By = "from your file"
+		}
+	case "wait":
+		names := []string{}
+		entries, _ := os.ReadDir(filepath.Join(e.root, folder))
+		for _, entry := range entries {
+			names = append(names, folder+"/"+entry.Name())
+		}
+		if len(names) == 0 {
+			e.note("There is nothing in %s/ yet.", folder)
+		} else {
+			e.note("In %s/ there is now: %s", folder, strings.Join(names, ", "))
+		}
+		s.Ask = d.For
+	case "proposal":
+		switch {
+		case one(text, yesses):
+			d.By, s.Ask = "proposed by the model, confirmed by you", "command"
+		case one(text, []string{"edit"}):
+			d.Output, s.Ask = "", "output"
+		case one(text, noes):
+			d.Rejected = append(d.Rejected, "input:\n"+d.Input+"\noutput:\n"+d.Output)
+			*d, s.Ask = draft{Rejected: d.Rejected}, "kind"
+			e.note("It is no test. 2 asks the model for another one; with 1 you type your own.")
+		default:
+			e.note("Please type yes, no or edit.")
+		}
+	case "command":
+		if !one(text, yesses) {
+			said := oneLine(text)
+			if _, known := worker.Compare(said, d.AnswerIn); !known || strings.Contains(said, "`") {
+				e.note("It has to begin with %s, as in `%s`, and to be one command without | & ; { }.", worker.Runner(step.File), started(step.File, d.InputFile))
+				return nil
+			}
+			d.Command = said
+			return nil
+		}
+		return e.makeTest()
+	case "another":
+		if *d = (draft{}); one(text, []string{"y", "yes"}) {
+			s.Ask = "kind"
+		} else {
+			e.settle()
+		}
+	}
+	return nil
+}
+
+// settle goes on to the next step, or to the approval when this was the last one without an answer.
+func (e *Engine) settle() {
+	e.step().Settled = true
+	if e.State.Draft, e.State.Ask = (draft{}), ""; !slices.ContainsFunc(e.State.Steps, func(s Step) bool { return !s.Settled }) {
+		e.enter(Approval)
+	}
+}
+
+// makeTest writes the files of the example and runs the comparison now, before there is any work: it has to fail. One that passes
+// already would call the step done before it was begun.
+func (e *Engine) makeTest() error {
+	s, d := &e.State, &e.State.Draft
+	made := []string{}
+	for _, file := range [][2]string{{d.InputFile, d.Input}, {d.AnswerIn, d.Output}} {
+		if file[1] == "" { // it is a file of the person, or there is none
+			continue
+		}
+		path := filepath.Join(e.root, file[0])
+		err := os.MkdirAll(filepath.Dir(path), 0o777)
+		if err == nil {
+			err = create(path, file[1]+"\n")
+		}
+		if err != nil {
+			for _, name := range made {
+				e.putAway(name)
+			}
+			if errors.Is(err, os.ErrExist) { // it came while we talked: other names
+				if d.Command = ""; d.Input != "" {
+					d.InputFile = ""
+				}
+				if d.Output != "" {
+					d.AnswerIn = ""
+				}
+				e.note("%s is there by now, so the example gets another name.", file[0])
+				return nil
+			}
+			return err
+		}
+		made = append(made, file[0])
+	}
+	check, _ := worker.Compare(d.Command, d.AnswerIn)
+	if why := e.Try(check); why != "" {
+		for _, name := range made {
+			e.putAway(name)
+		}
+		e.note("Not taken as a test: %s. A test has to fail before the work, or it proves nothing.", why)
+		*d, s.Ask = draft{}, "kind"
+		return nil
+	}
+	step := e.step()
+	step.Tests = append(step.Tests, Test{Input: d.InputFile, Output: d.AnswerIn, Command: d.Command, Check: check, By: d.By, Made: made})
+	e.note("Tried it: it fails now, as it must before the work. It is a test of this step.")
+	*d, s.Ask = draft{}, "another"
+	return e.keep("test", "step", s.At+1, "check", check, "by", step.Tests[len(step.Tests)-1].By)
+}
+
+func create(path, text string) error {
+	out, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o666)
+	if err != nil {
+		return err
+	}
+	_, err = out.WriteString(text)
+	return errors.Join(err, out.Close())
+}
+
+// testsInWords are the steps, and under each what will be compared, and whose word it is.
+func (e *Engine) testsInWords(before string) (rows []string) {
+	for n, step := range e.State.Steps {
+		rows = append(rows, fmt.Sprintf("%s%d. %s", before, n+1, step.Text))
+		for _, test := range step.Tests {
+			input := "nothing"
+			if test.Input != "" {
+				input = "`" + test.Input + "`"
+			}
+			rows = append(rows, fmt.Sprintf("%s   - test: %s → `%s` (%s), run as `%s`", before, input, test.Output, test.By, test.Command))
+		}
+		switch {
+		case len(step.Tests) > 0:
+		case step.Words != "":
+			rows = append(rows, fmt.Sprintf("%s   - not checked: only that %q is in `%s` (typed by you)", before, step.Words, step.File))
+		default:
+			rows = append(rows, fmt.Sprintf("%s   - not checked: only that `%s` is there", before, step.File))
+		}
+	}
+	return rows
+}

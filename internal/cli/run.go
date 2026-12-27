@@ -187,6 +187,7 @@ func assignment(a *Args, root string) (goal string, steps []task.Item, protect [
 		if inside, err := filepath.Rel(root, resolve(a.Task)); err == nil && filepath.IsLocal(inside) {
 			protect = append(protect, inside)
 		}
+		protect = append(protect, worker.Examples(steps)...)
 	}
 	if a.Check != "" {
 		if len(steps) == 0 {

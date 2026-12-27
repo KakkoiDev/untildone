@@ -321,3 +321,42 @@ func (w *Worker) forTests(step *task.Step) string {
 	}
 	return "KNOWN TO BE RIGHT (use these files in the tests; do not make up others of their kind)\n" + strings.Join(lines, "\n")
 }
+
+// Compare is the check "command prints what is in the file answer", in the form that is known here as an example: so the answer is guarded,
+// and the model is told what it means. known is false for a command that would not be recognised, such as one with a pipe.
+func Compare(command, answer string) (check string, known bool) {
+	check = sameAs(command, py.Quote(answer))
+	found := comparisons(check)
+	return check, len(found) == 1 && found[0].command == command
+}
+
+// Runner is what starts a program, told by its ending; "" when it is none that can be started here.
+func Runner(name string) string {
+	if strings.HasPrefix(name, "-") {
+		return ""
+	}
+	return runners[filepath.Ext(name)]
+}
+
+// Examples are the files of the examples that `untildone plan` writes into a TASK.md: the answers that the checks of the person compare
+// with, and what goes in from the same folder. The model must not change them, or it makes its own truth. A file that a step speaks of
+// is left out: the person wants it changed, perhaps.
+func Examples(steps []task.Item) (names []string) {
+	add := func(name string) {
+		if !strings.HasPrefix(name, "examples/") || slices.Contains(names, name) ||
+			slices.ContainsFunc(steps, func(step task.Item) bool { return strings.Contains(step.Text, name) }) {
+			return
+		}
+		names = append(names, name)
+	}
+	for _, step := range steps {
+		for _, c := range comparisons(step.Check) {
+			words, _ := py.ShlexSplit(c.command)
+			for _, word := range words {
+				add(word)
+			}
+			add(strings.Trim(c.answer, "'"))
+		}
+	}
+	return names
+}
