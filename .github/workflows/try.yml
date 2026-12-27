@@ -7,25 +7,23 @@ jobs:
     runs-on: macos-latest
     steps:
       - run: |
-          set +e +o pipefail; sw_vers; bash --version | head -1; which -a diff; diff --version 2>&1 | head -2
+          set +e +o pipefail; sw_vers; bash --version | head -1
           cd "$(mktemp -d)"
-          printf 'RED FOX\n' > want
-          printf 'RED  FOX\n\n\n\f\n' > formfeed
-          printf 'RED  FOX\n   \n\t\n' > spaces
-          printf 'RED FOX\r\n\r\n' > crlf
-          printf '\n\nRED FOX\n\n' > empty
-          printf 'RED FOX\n\f' > ffnoline
-          try() { for got in formfeed spaces crlf empty ffnoline; do cat $got | "$@" > /dev/null 2>&1; printf '%s=%s ' $got $?; done; echo " <- $*"; }
-          try diff -wB - want
-          try diff -w -B - want
-          try diff -w -I '^[[:space:]]*$' - want
-          try diff -wB -I '^[[:space:]]*$' - want
-          try diff -b -B - want
-          try diff -w --ignore-blank-lines - want
-          try diff -wB --strip-trailing-cr - want
-          echo "--- what -wB prints for formfeed"; cat formfeed | diff -wB - want | od -c | head -8
-          echo "--- marks"
-          for m in '\036' '\037' '\035' '\006'; do printf '%s: ' "$m"; bash -c 'if [ "${BASH_VERSINFO[0]:-0}${BASH_VERSINFO[1]:-0}" -ge 41 ]; then echo new; else PS4=$'"'"'+'"$m"' '"'"'; fi; set -x; echo hi; x=$(echo in)' 2>&1 | od -c | head -3; done
-          printf 'a\n\f' | diff -w -I '^[[:space:]]*$' - want; echo "wrong: $?"
-          printf '\f\n' | diff -w -I '^[[:space:]]*$' - want > /dev/null; echo "nothing: $?"
-          printf 'RED FOX\n' | diff -w -I '^[[:space:]]*$' - want; echo "same: $?"
+          printf 'RED  FOX\nb\n' > want
+          printf 'RED  FOX  \r\nb\r\n\r\n' > wantcrlf
+          printf 'RED  FOX\nb\n\n\n\f\n' > formfeed
+          printf 'RED  FOX  \nb\t\n   \n\t\n' > spaces
+          printf 'RED  FOX\r\nb\r\n\r\n' > crlf
+          printf '\n\nRED  FOX\n\nb\n\n' > empty
+          printf 'RED  FOX\nb\n\f' > ffnoline
+          printf 'RED  FOX\nb' > nonewline
+          printf 'RED FOX\nb\n' > onespace
+          printf 'RED\tFOX\nb\n' > tab
+          printf ' RED  FOX\nb\n' > indent
+          printf 'REDFOX\nb\n' > glued
+          printf 'RED  FOX\nc\n' > wrong
+          printf '' > nothing
+          same() { diff -I '^[[:space:]]*$' <(cat "$1" | sed 's/[[:space:]]*$//'; echo) <(sed 's/[[:space:]]*$//' "$2"; echo) > /dev/null 2>&1; }
+          printf "RED  FOX\nb" > wantnonl; for w in want wantcrlf wantnonl; do for got in want formfeed spaces crlf empty ffnoline nonewline onespace tab indent glued wrong nothing; do same $got $w; printf '%s=%s ' $got $?; done; echo " <- against $w"; done
+          echo "--- what it prints for tab"; diff -I '^[[:space:]]*$' <(cat tab | sed 's/[[:space:]]*$//') <(sed 's/[[:space:]]*$//' want) | od -c | head -8
+          echo "--- trace"; bash -c 'PS4=$'"'"'+\036 '"'"'; set -x; diff -I "^[[:space:]]*\$" <(cat tab | sed "s/[[:space:]]*\$//") <(sed "s/[[:space:]]*\$//" want) > /dev/null; echo $?' 2>&1 | od -c | head -30
