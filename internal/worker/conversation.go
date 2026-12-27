@@ -147,10 +147,12 @@ func lastOf[T any](list []T, n int) []T { return list[max(0, len(list)-n):] }
 func firstOf[T any](list []T, n int) []T { return list[:min(len(list), n)] }
 
 // numbered shows lines with their numbers, counted from 1.
-func numbered(lines []string) string {
+func numbered(lines []string) string { return numberedFrom(lines, 1) }
+
+func numberedFrom(lines []string, first int) string {
 	rows := make([]string, len(lines))
 	for n, line := range lines {
-		rows[n] = strconv.Itoa(n+1) + ": " + line
+		rows[n] = strconv.Itoa(n+first) + ": " + line
 	}
 	return strings.Join(rows, "\n")
 }

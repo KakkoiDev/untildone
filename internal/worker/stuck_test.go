@@ -645,6 +645,12 @@ func TestAFunctionThatNothingCalls(t *testing.T) {
 	if !strings.Contains(got, "p.py defines listing, and nothing calls it: not p.py itself and no other file.") {
 		t.Errorf("not said:\n%s", got)
 	}
+	// A test file is not such a file: pytest calls setup_module itself. An 8B model was told that nothing calls it.
+	s.steps = []task.Item{{Text: "Write test_p.py for pytest", Check: "python3 -c 'import test_p; test_p.fails()'"}}
+	s.script = turnsAndTexts(func(int) string { return "test_p.py" }, func(int) string { return "def setup_module():\n    pass\n\ndef helper():\n    pass\n" })
+	if got := play(t, s, 1).state; strings.Contains(got, "nothing calls it") {
+		t.Errorf("said of a test file:\n%s", got)
+	}
 }
 
 // TestBothCommandsMustWork: when a change makes the check fail before the command at which it failed until then, that command
@@ -684,5 +690,44 @@ func TestAnArgumentThatPytestDoesNotKnow(t *testing.T) {
 	}
 	if rest, words := unknownArguments("1 passed"); rest != "1 passed" || words != "" {
 		t.Errorf("%q %q", rest, words)
+	}
+}
+
+// TestALineThatTheErrorNamesInALongFile: the file has 120 lines and cannot run because of one; the lines around it are shown and
+// that line is asked for, before the whole page is written again.
+func TestALineThatTheErrorNamesInALongFile(t *testing.T) {
+	rows := make([]string, 120)
+	for n := range rows {
+		rows[n] = fmt.Sprintf("v%d = %d", n+1, n+1)
+	}
+	rows[69] = "v70 = 'seventy"
+	broken := strings.Join(rows, "\n") + "\n"
+	s := scene{goal: "x", files: map[string]string{"long.py": broken}, cfg: settings(), window: 8192,
+		steps: []task.Item{{Text: "Repair long.py", Check: "python3 long.py"}}}
+	s.cfg.AttemptTurns, s.cfg.MaxAttempts = 3, 1
+	var lineAsked []string
+	s.script = func(n int, q *asked) answer {
+		switch {
+		case strings.HasSuffix(q.last, "Reply with those lines only."):
+			lineAsked = append(lineAsked, q.last)
+			return answer{text: "v70 = 'seventy'\n```"}
+		case strings.HasPrefix(q.system, "You are a worker"):
+			return answer{text: `{"thought":"","tool":"write_file","path":"long.py"}`}
+		case strings.HasPrefix(q.system, "You write"), strings.HasSuffix(q.last, "one ``` code block and nothing else."):
+			return answer{text: "```\n" + strings.Replace(broken, "v1 = 1", fmt.Sprintf("v1 = %d", -n), 1) + "```"} // the page again, with the same line
+		}
+		return answer{text: "Line 70 has no closing quote."}
+	}
+	got := play(t, s, 1)
+	if !strings.Contains(got.state, `"status": "done"`) || len(lineAsked) == 0 {
+		t.Fatalf("not repaired, %d times asked for the line:\n%s", len(lineAsked), got.state)
+	}
+	q := lineAsked[0]
+	if !strings.Contains(q, "(lines 40 to 85 of 120)\n40: v40 = 40\n") || !strings.Contains(q, "\n85: v85 = 85\n") || strings.Contains(q, "\n39: ") || strings.Contains(q, "\n86: ") ||
+		!strings.Contains(q, "The error is at line 70:\nv70 = 'seventy\n") {
+		t.Errorf("asked:\n%s", q)
+	}
+	if whole := strings.Count(strings.Join(got.journal, "\n"), `"event": "version"`); whole > 2 {
+		t.Errorf("%d versions before the line was repaired", whole)
 	}
 }

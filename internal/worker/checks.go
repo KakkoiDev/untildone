@@ -209,8 +209,13 @@ var defined = regexp.MustCompile(`(?m)^(@.*\n)?(?:async[ \t]+)?def[ \t]+([A-Za-z
 // neverCalled: the functions that the step's Python files define and that nothing uses: no file, no step, no check. An 8B model
 // that had to add a second way of working to a program wrote the function for it, 5 times of 6, and did not call it; the check
 // failed as before, and nothing said why.
+// byAFramework: files whose functions a test runner calls by their names (setup_module, pytest_configure, test_x).
+var byAFramework = regexp.MustCompile(`^(test_.*|.*_test|conftest|setup|manage|wsgi|asgi)\.py$`)
+
 func (w *Worker) neverCalled(step *task.Step) string {
-	own := keepIf(unique(slices.Concat(w.named(step), step.Touched)), func(name string) bool { return strings.HasSuffix(name, ".py") && w.exists(name) })
+	own := keepIf(unique(slices.Concat(w.named(step), step.Touched)), func(name string) bool {
+		return strings.HasSuffix(name, ".py") && w.exists(name) && !byAFramework.MatchString(filepath.Base(name))
+	})
 	if len(own) == 0 {
 		return ""
 	}

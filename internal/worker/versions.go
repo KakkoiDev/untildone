@@ -40,7 +40,11 @@ func (w *Worker) otherVersions(step *task.Step, system, start string, action *ac
 	} else if w.notYet(step, name) {
 		small = 0 // no line of it is wrong: something is missing
 	}
-	for _, n := range drawOrder(small, w.cfg.Versions) {
+	order := drawOrder(small, w.cfg.Versions)
+	if small > 0 && len(order) > 2 && order[0] >= 0 && strings.HasSuffix(name, ".py") && failedAt(failure, name) > 0 && !actions.Compiles(base) {
+		order[0], order[1], order[2] = order[1], order[2], order[0] // it cannot run and the line is known: that line first, then the page again
+	}
+	for _, n := range order {
 		text, seconds, good := w.version(step, system, start, name, n)
 		if tried[text] && n >= 0 {
 			if doubles++; doubles == 2 {
@@ -274,7 +278,22 @@ func (w *Worker) oneLine(step *task.Step, name string, inTurn bool, heat float64
 			full = append(full, n+1)
 		}
 	}
-	if len(full) == 0 || len(lines) > 80 {
+	named, what := failedAt(step.LastCheck, name), "The error is at"
+	if left := leftAt(step.LastCheck, name, lines); named == 0 && left > 0 {
+		named, what = left, "The program ended itself with an error because of"
+	}
+	// A long file is too much to look for a line in. But when the error names the line, the lines around it are enough: an 8B
+	// model wrote a test file of 126 lines with one quote missing, and wrote the whole file again five times, each with other errors.
+	shown, first := numbered(lines), 0
+	if len(lines) > 80 {
+		if named < 1 || named > len(lines) {
+			return "", 0
+		}
+		first = max(0, named-31)
+		last := min(len(lines), named+15)
+		shown = fmt.Sprintf("(lines %d to %d of %d)\n%s", first+1, last, len(lines), numberedFrom(lines[first:last], first+1))
+	}
+	if len(full) == 0 {
 		return "", 0
 	}
 	about := ""
@@ -285,12 +304,8 @@ func (w *Worker) oneLine(step *task.Step, name string, inTurn bool, heat float64
 		}
 	}
 	about += fmt.Sprintf("To do: %s\n\nNow this fails: %s\n%s\n\n%s with line numbers:\n%s\n\n", clipHead(step.Text, 600), clip(step.Check, 300),
-		clipMostHead(step.LastCheck, 900), name, numbered(lines))
+		clipMostHead(step.LastCheck, 900), name, shown)
 	at, spent := 0, 0.0
-	named, what := failedAt(step.LastCheck, name), "The error is at"
-	if left := leftAt(step.LastCheck, name, lines); named == 0 && left > 0 {
-		named, what = left, "The program ended itself with an error because of"
-	}
 	if named > 0 && named <= len(lines) && py.Strip(lines[named-1]) != "" && w.aimed[step.LastCheck] < 2 {
 		// The error names the line: no need to ask which, and what is missing often has to happen before it.
 		if w.aimed == nil {
@@ -314,6 +329,9 @@ func (w *Worker) oneLine(step *task.Step, name string, inTurn bool, heat float64
 		}
 		rows[0] = indent + py.Strip(rows[0])
 		return strings.Join(slices.Concat(lines[:named-1], rows, lines[named:]), "\n") + "\n", reply.Seconds
+	}
+	if len(lines) > 80 {
+		return "", spent // no line is named any more, and the file is too long to look for one
 	}
 	if inTurn {
 		next := 0
