@@ -508,15 +508,15 @@ func TestAClockThatJumps(t *testing.T) {
 
 func TestAClockThatJumpsBackHidesNothing(t *testing.T) {
 	p := newProject(t)
-	url, _ := model(t, func(int) string {
+	url, count := model(t, func(int) string {
 		time.Sleep(300 * time.Millisecond)
 		return `{"thought": "", "tool": "list_files", "path": "."}`
 	})
 	cmd, set, worker := p.clocked("--url", url, "--hours", "0.006", "--first-token-seconds", "2") // 21.6 s; the promise is at most 7 s
 	began := time.Now()
-	p.until(func() bool {
-		return worker() != 0 && strings.Contains(p.text(".untildone/journal.jsonl"), `"turn"`)
-	})
+	// A second request, so that the worker's last word is the short promise of a request and not the long one of its start.
+	// Not a word of the journal: what the worker writes there before its first request changes with its rules.
+	p.until(func() bool { return worker() != 0 && count() >= 2 })
 	set("-864000")
 	frozen := worker()
 	syscall.Kill(frozen, syscall.SIGSTOP)
