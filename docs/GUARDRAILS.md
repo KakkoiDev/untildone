@@ -17,7 +17,7 @@ Every line here was seen in a real run, or made to happen on purpose, and has a 
 | Starts on a later step | Only finished steps and the current one are shown |
 | Cannot read the failure | A failed `assert` also shows the actual value and what differs; a silent `grep` or `test` is explained in words; a `diff` is said in words ("NOTHING was printed") |
 | The error does not say why | The harness adds what the machine knows and the message leaves out: the values of the names in the line that failed; where a missing module is installed (`from PIL import ImageChops`); what a command that the program started said before it failed; the line where the program ended itself with `sys.exit`, and its values; which command of the check failed and what it was given ("is a FOLDER, in it: ..."); files that appeared while the check ran; that a program which must print has no `print` in it |
-| Repairs the wrong thing | The question of what is wrong says which files have passed the checks of finished steps, and what was answered before without help. The model's answer goes to the request that writes the file |
+| Repairs the wrong thing | The question of what is wrong says which files are not the place to look, and what was answered before without help. Only a file that passed a check of yours that runs something, your examples or tests is named so: a program that was only there (`test -s`), or could be read (`bash -n`), was once called right, and the mistake was in it. The model's answer goes to the request that writes the file |
 | Writes the same wrong file again | A write that changes nothing is answered with "it FAILS the check: a different content is needed", and other versions are drawn at once: a whole one first, every second one from an empty page, and changed lines that aim at the line the error names |
 | Looks around instead of writing | After three turns that only looked (`ls`, `cat`, `which`, `read_file`), a step that names a file to create is offered only the tools that write; otherwise the look is refused |
 | The failure looks new each time | A temporary name or a number in the output is not progress: a failure that looks new is measured twice, and only what both outputs share counts |
@@ -29,6 +29,7 @@ Every line here was seen in a real run, or made to happen on purpose, and has a 
 | Writes a long file again for one wrong line | When the error names a line, that line is asked for with the lines around it, however long the file is; when the file cannot run at all, before the whole page is written again. |
 | Plans a step for what is no work | A step that "writes" an example of the user (`prices.in`, given in `examples/`), or a thing that is no file ("output file", "find command"), is left out of the plan. The journal has them as `input_file` and `not_a_file`. |
 | A wrong result that passes | An example of the user is compared so that everything a person can see counts: a program that lined up columns with tabs in place of spaces had passed a comparison that ignored all white space. The model is shown the two lines with `·` for a space and `→` for a tab. |
+| Writes a check for itself that never passes | After a third of the tries it is dropped, so that a check that nothing can pass does not hold up the run. The step is not done by that: it is reported as `[~]` with the dropped check and its last output (`DROPPED CHECK`, exit 5). A program that failed the comparison with its example eight times had become "done" because its file was there. |
 | Leaves a bracket or a quote open | Small models do not count brackets. When a Python file cannot be read because a line left a bracket or a quote open, or has no colon after `def`, untildone closes it, asks the compiler whether the file can be read now, and tells the model what the line is. The journal has it as `closed`. |
 | Test functions with arguments nobody gives | pytest's lists of what it knows are left out of the output, and one sentence says what a test gets and that it makes the rest itself. |
 | Repeats text for ever | Detected while it streams; the connection is cut |
@@ -68,7 +69,7 @@ large projects (over 1000 files or 50 MB). It cannot find everything: no warning
 
 The model proposes one. It is rejected if it already passes, never ends, cannot run, or wants a file gone that the step does not ask to remove. A file
 or new folder that the step plainly says to make must exist in any case, and one that it says to delete must be gone. If the model's own check fails for
-a whole round, only that remains. The report says which it was: "the model wrote this check", "checked only that the file or folder is there, or gone",
+a whole round, it is dropped: the model is asked for another one, or the step ends as not passing (`[~]`), and the report shows the check that was dropped. The report says which it was: "the model wrote this check", "checked only that the file or folder is there, or gone",
 or "only the model's word". Such checks are weak: write your own where the result matters.
 
 ## Your files

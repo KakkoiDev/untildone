@@ -240,6 +240,9 @@ func (w *Worker) workOn(step *task.Step) {
 	// 8B model "finished" a program that printed nothing right, checked only for being there.
 	if step.CheckFrom == "model" && (ruleOff("examples-stay") || len(comparisons(step.Check)) == 0) && tries(step)-step.CheckTurn >= float64(third) {
 		step.CheckTurn = tries(step)
+		if (step.Dropped == "" || step.Dropped == step.Check) && !ruleOff("earned-done") { // the first: tests come before what the model thinks up
+			step.Dropped, step.DroppedSaid = step.Check, step.LastCheck
+		}
 		step.RejectedChecks = append(step.RejectedChecks, step.Check) // its own check may be the impossible part
 		step.Check, step.CheckFrom, step.LastCheck = "", "", ""
 	}

@@ -246,8 +246,13 @@ class Tasks(Case):
     @proves("P54")
     def test_an_impossible_check_of_its_own_gives_way_to_the_file(self):
         """Real: `grep 'x minus 32'` on a function that says x - 32 cost thirty tries."""
-        self.assertEqual(self.own_check("Write out.txt with ok", "grep -q never out.txt", lambda n: WRITE), 4, self.out)
-        self.assertLess(self.state()["steps"][0]["turns"], 20)
+        self.assertEqual(self.own_check("Write out.txt with ok", "grep -q never out.txt", lambda n: WRITE), 5, self.out)
+        step = self.state()["steps"][0]
+        self.assertLess(step["turns"], 20)
+        self.assertEqual((step["status"], step["check_from"], "never" in step["check"]), ("settled", "model", True))            # the file is there: that does not make it right
+        self.assertIn("  [~] 1. Write out.txt with ok", self.out)
+        self.assertIn("DROPPED CHECK: ", self.out)
+        self.assertIn("last check: exit 1", self.out)
 
 
 class Prepare(Case):

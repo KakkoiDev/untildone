@@ -49,6 +49,8 @@ type Step struct {
 	Folder         string   `json:"folder,omitempty"`
 	RejectedChecks []string `json:"rejected_checks,omitempty"`
 	CheckTurn      float64  `json:"check_turn,omitempty"`
+	Dropped        string   `json:"dropped,omitempty"`      // the first check of the model that failed for so long that it was given up
+	DroppedSaid    string   `json:"dropped_said,omitempty"` // what it said last
 	Score          []int    `json:"score,omitempty"`
 	Aim            Aim      `json:"aim,omitempty"`
 	Best           []int    `json:"best,omitempty"`

@@ -140,7 +140,7 @@ untildone log
 | 2 | a mistake in the command line, or the limit of `--hours` or `--attempts` was reached: not finished |
 | 3 | it could not run: wrong address, no key, no such model, or it crashed again and again |
 | 4 | finished, but for some step nobody checked the content |
-| 5 | finished, but the check of some step does not pass. They are listed, and their best version was kept |
+| 5 | finished, but the check of some step does not pass. They are listed, and their best version was kept. Also when the model wrote that check and it was dropped because it never passed |
 | 130 | interrupted; run again to continue |
 
 ## How reliable is your model?

@@ -76,6 +76,9 @@ func report(store *task.Store, active bool) string {
 		if s.Status != "done" && s.LastCheck != "" {
 			out = append(out, "        last check: "+py.Head(oneLine(s.LastCheck), 160))
 		}
+		if s.Dropped != "" && (s.Status == "settled" || s.Status == "done" && s.Check != s.Dropped) {
+			out = append(out, "        DROPPED CHECK: it never passed, so perhaps nothing can pass it, or the result is wrong. Look at both: "+py.Head(oneLine(s.Dropped), 300))
+		}
 		if s.Status == "done" && len(s.Weak) > 0 {
 			weak++
 			out = append(out, "        WEAK CHECK: "+py.Head(oneLine(strings.Join(s.Weak, "; ")), 300))

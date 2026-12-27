@@ -430,6 +430,16 @@ func farther(score, than []int) bool { return slices.Compare(score, than) > 0 }
 // ---- the end of a step ----
 
 func (w *Worker) finish(step *task.Step, how string) {
+	if !earned(step) {
+		// The check that failed is the step's check again. So the report shows it with what it said, the exit code is that of a check that
+		// does not pass, and the last look runs it once more: later work may have repaired the file.
+		step.Check, step.CheckFrom, step.LastCheck = step.Dropped, "model", step.DroppedSaid
+		if tries(step) == step.CheckTurn || !w.check(step) { // after more work it is asked once more: the file may have come only then
+			step.Final = true // the work on it is over at the same moment as ever, also with --hours
+			w.settle(step, "its check failed for so long that it may be impossible, and nothing else shows that the result is right")
+			return
+		}
+	}
 	step.Status, step.Cost = "done", w.recheckCost
 	step.Prints = []string{}
 	if w.recheckCost < 5 { // a later step often needs the result
@@ -443,6 +453,15 @@ func (w *Worker) finish(step *task.Step, how string) {
 	w.forgetSnapshots(step)
 	w.log("step_done", "step", step.ID, "how", how, "attempts", step.Attempts, "turns", step.Turns)
 	w.save()
+}
+
+// earned: may this step be called done? A check of the model that fails for ten tries is dropped, because a small model writes
+// checks that no program can pass, and the run must not hang on them. That says something about the check, nothing about the
+// file. An 8B model's csvjson.py failed its comparison eight times; then `test -s csvjson.py` made the step "done" at once, and
+// the next step was told that the mistake is not in that file. Another check of the model that passes does count, but not in
+// place of tests: those ran, and failed.
+func earned(step *task.Step) bool {
+	return step.Dropped == "" || step.Check == step.Dropped || ruleOff("earned-done") || step.CheckFrom == "model" && !showsResults(step.Dropped)
 }
 
 // settle: enough. Keep the best version and move on. It is reported as not passing, never as done.

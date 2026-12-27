@@ -2,6 +2,7 @@ package worker
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -180,11 +181,11 @@ func (w *Worker) diagnose(step *task.Step, temperature float64, seed int64) stri
 	return text
 }
 
-// known is what the harness knows before the question of what is wrong: which files have passed their checks, and what was
-// answered before. An 8B model blamed a file of a finished step three times in the same words, and the file that it had to write
-// lacked a print.
+// known is what the harness knows before the question of what is wrong: which files have passed a check that can tell right from
+// wrong, and what was answered before. An 8B model blamed a file of a finished step three times in the same words, and the file
+// that it had to write lacked a print.
 func (w *Worker) known(step *task.Step) string {
-	var proven, own, beside []string
+	var proven, unsure, own, beside []string
 	for _, s := range w.state.Steps {
 		files := slices.Concat(s.Creates, s.Touched)
 		if s == step {
@@ -192,17 +193,24 @@ func (w *Worker) known(step *task.Step) string {
 			own = slices.Compact(files)
 			beside = keepIf(own, func(name string) bool { return w.cannotMatter(step, name) })
 			own = keepIf(own, func(name string) bool { return !slices.Contains(beside, name) })
-		} else if s.Status == "done" && s.Check != "" {
+		} else if s.Status == "done" && s.Check != "" && (ruleOff("proven-only") || tellsRight(s)) {
 			proven = append(proven, files...)
+		} else if ended(s) && !ruleOff("proven-only") {
+			unsure = append(unsure, files...)
 		}
 	}
 	slices.Sort(proven)
 	proven = keepIf(slices.Compact(proven), func(name string) bool { return !slices.Contains(own, name) && !slices.Contains(beside, name) })
+	unsure = keepIf(unsure, func(name string) bool {
+		return !slices.Contains(own, name) && !slices.Contains(proven, name) && isProgram(name) && w.exists(name)
+	})
 	out := ""
 	if len(beside) > 0 {
 		out = fmt.Sprintf("The check does not read %s: the mistake is not there.\n", strings.Join(firstOf(beside, 3), ", "))
 	}
-	if len(proven) > 0 && len(own) > 0 {
+	if len(proven) > 0 && len(own) > 0 && len(unsure) > 0 { // it can be in one of those too: "look for it in" would be a guess
+		out += fmt.Sprintf("%s passed the checks of finished steps: the mistake is not there.\n", strings.Join(firstOf(proven, 8), ", "))
+	} else if len(proven) > 0 && len(own) > 0 {
 		out += fmt.Sprintf("%s passed the checks of finished steps: the mistake is not there. Look for it in %s.\n", strings.Join(firstOf(proven, 8), ", "), strings.Join(firstOf(own, 3), ", "))
 	}
 	var before []string
@@ -213,6 +221,37 @@ func (w *Worker) known(step *task.Step) string {
 		out += "This was said before, it was tried, and the check still fails:\n" + bullets(before) + "\nIt is something else.\n"
 	}
 	return out
+}
+
+// tellsRight: could the check of this step tell a wrong result from a right one? Only then may anybody be told that the mistake
+// is not in its files. A small model takes that sentence literally: with `test -s csvjson.py` as the only proof, an 8B model was
+// sent away from the file with the mistake three times, and with `bash -n twins.sh` four times. What the model thought up itself
+// proves nothing here, also when it runs the program: it is what the model expects, not what is right.
+func tellsRight(step *task.Step) bool {
+	return showsResults(step.Check) || step.CheckFrom == "user" && !onlyLooks(step.Check)
+}
+
+// showsResults: a check that compares with the example files of the user, or that runs tests.
+func showsResults(check string) bool {
+	return len(comparisons(check)) > 0 || runsPython.Search(check) != nil
+}
+
+var (
+	singleQuoted = regexp.MustCompile(`'[^']*'`)
+	grouping     = regexp.MustCompile(`[(){}]`)
+	looks        = regexp.MustCompile(`^(?:` + looking + `(?:&&|\|\|?|;|\n|$))+$`)
+)
+
+// one command that only looks whether a file is there, can be read as a program, or has a word in it
+const looking = `\s*(?:!\s*)?(?:(?:[ef]?grep|test|ls|cat|head|tail|wc|sort)\s|\[\[?\s|python3?\s+-m\s+py_compile\b|(?:ba)?sh\s+-n\b|node\s+--check\b)(?:"(?:[^"\\]|\\.)*"|\\.|>&|[^|;&\n"\\])*`
+
+// onlyLooks: nothing in the check runs what was made.
+func onlyLooks(check string) bool {
+	check = singleQuoted.ReplaceAllString(check, "x")
+	if strings.Contains(check, "$(") || strings.Contains(check, "<(") || strings.Contains(check, "`") {
+		return false
+	}
+	return looks.MatchString(grouping.ReplaceAllString(check, " "))
 }
 
 // small is a question with an answer of one line.

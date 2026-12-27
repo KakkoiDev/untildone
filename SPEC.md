@@ -35,7 +35,7 @@ commit is `bfac128`); this describes the one in Go that took its place.
 | `status [DIR]` | The report | 0; 1: nothing has run here |
 
 **Exit codes of `run`.** 0: every check passed, all together, at the end. 4: the same, but for some step only a file was looked for, or nothing at
-all. 5: finished, but some step was given up. 2: the limit of `--hours` or `--attempts` was reached. 3: it could not run. 130: interrupted.
+all. 5: finished, but some step was given up, or its check never passed and was dropped (P54). 2: the limit of `--hours` or `--attempts` was reached. 3: it could not run. 130: interrupted.
 
 | Option of `run` | Default | |
 |---|---|---|
@@ -75,6 +75,7 @@ command line, but what was given up stays given up.
 `[x]` done, `[~]` given up with an answer, `[!]` given up without one, `[ ]` open. Where the user gave no check it ends in
 ` (the model wrote this check)`, ` (checked only that the file or folder is there, or gone)` or ` (no check: only the model's word)`.
 A step that is done after 0 attempts and 0 turns says that its check passed without any work.
+A line `DROPPED CHECK:` below a step has the check of the model that never passed and was dropped (P54).
 Then the names of the user's files that changed, of the new files, and what the harness had to do.
 
 ### For people and for other programs
@@ -375,7 +376,8 @@ and new files stay. After 16 turns without getting farther, everything goes back
 8.8 **Plans and checks.** A goal without steps is planned with two questions; the plan with more new files counts. An existing file gets a step only if the model says that it is changed. A step becomes `Write <file>: <do>` and its check `check_from_words`. A remark behind a name (`ocr.py (new file)`) is not part of it. A step that writes tests (`test_*.py`, `*_test.py`) comes after the programs, and its check runs them (pytest if it is installed, else unittest); none at all is a failure. Each file that a sentence of the goal plainly says to write and that no step has gets a step with that sentence. A check from words never wants a program to hold its own name or the name of a file that is there: the model is asked for a command that runs it, which must name the program and no file that only another step makes. Without a usable one, the check is that the file is there and can be read as a program.
 A step without a check gets one: up to 2 questions for words, then up to 4 for a command. It is refused if it already passes, does not end in 30 s, cannot run, changes files, wants a file gone that the step does not ask to remove, or looks at TASK.md.
 Whatever the model proposes, every new file that the step plainly says to write must be there, a file or folder that it says to delete must be gone, a folder that it makes must be there. A rule that is missing does little harm, a wrong one much: `tests/cases/step_rules.json` has steps with what is there before and what must be there and gone after, and no rule may contradict that; if there is no usable proposal, only that is checked (`file`).
-A check of the model that still fails after a third of `--effort` is replaced, or reduced to that rule.
+A check of the model that still fails after a third of `--effort` is dropped: it is replaced, or reduced to that rule. That ends the work on the step, it proves nothing.
+When only that rule or the model's word is left, the step is not `done` but `settled`, with the dropped check and what it said last (P54).
 
 8.9 **Commands** run as `<shell-prefix> bash -o pipefail -c <command>` in the project folder, in a process group of their own, with `CI=1 PAGER=cat GIT_PAGER=cat GIT_TERMINAL_PROMPT=0 TERM=dumb PYTHONDONTWRITEBYTECODE=1 DEBIAN_FRONTEND=noninteractive`.
 The model sees `exit N` and the output: the first and last 20,000 bytes, shortened to fit, without the path of the project folder. 124: too slow, 125: ran away or printed more than 50 MB, 126: could not start.
@@ -436,7 +438,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P5** A step with an answer whose check still fails is given up after `--effort` tries (30), counted when an attempt is over. Its best version stays, it is reported as `[~]`, the other steps go on, and the run ends with 5.
 
-**P6** With `--strict` no step is given up for lack of success. A step that has had 30 turns lets the others have theirs. Checks that keep breaking each other (5 times) are reported once, and the work goes on.
+**P6** With `--strict` no step is given up for lack of success, except when the check that the model wrote was dropped (P54). A step that has had 30 turns lets the others have theirs. Checks that keep breaking each other (5 times) are reported once, and the work goes on.
 
 **P7** A step without any answer, or with a file missing that it says to write, is given up after 3 x `--effort` tries, and the other steps go on. It is reported as `[!]`, or as `[~]` if some of its files are there.
 
@@ -532,7 +534,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P53** A step without a check of the user is not done before every new file that it plainly says to write is there, what it says to delete is gone, and a new folder that it names is there, with something in it if something is to be put there.
 
-**P54** A check of the model that fails for a third of `--effort` is replaced.
+**P54** A check of the model that fails for a third of `--effort` is dropped, because it may ask for what no result can be. The model is asked for another one, or only the files that the step names are looked for. When that is all that is left, or the model's word, the step ends at that moment, but it is not done: it is given up (`[~]`, exit 5), the report shows the check that was dropped and what it said last, and it is not taken up again with `--hours`. The last look (P3) runs the dropped check once more; if it passes then, the step is done. Another check of the model that passes makes the step done, but not in place of tests that failed.
 
 **P55** `draft` writes a TASK.md with steps and only usable checks, does nothing of the work, leaves no records, and never replaces a file without `--force`.
 
@@ -648,7 +650,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P127** Two files of the user in one folder with the same name but for the ending (`note.png`, `note.txt`), that the goal names or whose folder it names, are an example: if the model says that the program prints the second when it gets the first, that is the check, for up to three such pairs. When each of the two is a text and the endings do not tell which goes in (`.in`, `.input`) or comes out (`.txt`, `.out`, `.expected`), as with `orders.csv` and `orders.json`, the model is asked which way round it is. What a person cannot see does not count in the comparison: white space at the end of a line, lines with nothing but white space, a carriage return, a last line without its end. What a person can see does: one space or two, a tab or spaces. A program that writes over an answer fails. Such a check is not given up as a check that the model made up is: it stays until the step ends. A later step that writes tests is told of them.
 
-**P128** With `--hours`, when every step has ended, 2 minutes or more are left and a step was given up after its tries, that step is worked on again with all its tries (`once_more` in the journal): at most twice per step. A step that was given up because the worker crashed on it, or because other steps keep breaking it, is not. Without `--hours` nothing is taken up again.
+**P128** With `--hours`, when every step has ended, 2 minutes or more are left and a step was given up after its tries, that step is worked on again with all its tries (`once_more` in the journal): at most twice per step. A step that was given up because the worker crashed on it, because other steps keep breaking it, or with a check of the model that was dropped (P54), is not. Without `--hours` nothing is taken up again.
 
 **P113** When all is done, the result is spoiled in a copy, to see whether the checks notice. The report and `status --json` say `WEAK CHECK` for a step whose check also passes when a file that the step made is empty, or when most of its parts are missing one at a time, and when a program prints the same although the file that the step names as its input is empty. Neither the files of the user, nor the status, nor the exit code change; it takes at most about a minute, and a run that dies there twice ends without it.
 
@@ -770,7 +772,9 @@ Write the complete content of <file>.[ The text <text> is missing in it: put it 
 
 In the same conversation instead: `Now write the complete content of {path}: the whole file, not only the changed part.` / `Now write only the text to add at the end of {path}.` / `Now write only the new text for lines {first} to {last} of {path}, without line numbers.`, each with ` Reply with one ``` code block and nothing else.` after it.
 
-**What is wrong?** (at most 140 tokens): `You find mistakes. Answer in one or two short plain sentences. No code block, no JSON.`, then the same job with `Which line is wrong or what is missing, and what must it be instead?` as its last sentence. The answer comes first in the new conversation, then `Now act on that. Reply with one JSON object for one tool.`
+**What is wrong?** (at most 140 tokens): `You find mistakes. Answer in one or two short plain sentences. No code block, no JSON.`, then the same job with `Which line is wrong or what is missing, and what must it be instead?` as its last sentence.
+Before it stands what is known: `<files> passed the checks of finished steps: the mistake is not there. Look for it in <files of this step>.` It is said only of files whose step is done by a check that can tell right from wrong: one of the user that runs something, a comparison with the user's examples, or tests that ran and passed.
+Never after a check that only looks (the file is there, it can be read as a program, a word is in it), nor after any other check that the model made up. The second sentence is left out when a program of another ended step has no such proof. The answer comes first in the new conversation, then `Now act on that. Reply with one JSON object for one tool.`
 
 **One line** (at most 80 tokens), system message `You edit files one line at a time.`: the test files, `To do: <step>`, `Now this fails: <check and output>`, the file with line numbers, and one of
 
