@@ -24,5 +24,8 @@ jobs:
           try diff -w --ignore-blank-lines - want
           try diff -wB --strip-trailing-cr - want
           echo "--- what -wB prints for formfeed"; cat formfeed | diff -wB - want | od -c | head -8
-          echo "--- BASH_XTRACEFD"; bash -c 'exec 9>t; BASH_XTRACEFD=9; set -x; echo hi' ; echo "file: $(cat t | wc -c)"
-          bash -c 'PS4=$'"'"'+\001 '"'"'; set -x; echo hi; x=$(echo in)' 2>&1 | od -c | head -6
+          echo "--- marks"
+          for m in '\036' '\037' '\035' '\006'; do printf '%s: ' "$m"; bash -c 'if [ "${BASH_VERSINFO[0]:-0}${BASH_VERSINFO[1]:-0}" -ge 41 ]; then echo new; else PS4=$'"'"'+'"$m"' '"'"'; fi; set -x; echo hi; x=$(echo in)' 2>&1 | od -c | head -3; done
+          printf 'a\n\f' | diff -w -I '^[[:space:]]*$' - want; echo "wrong: $?"
+          printf '\f\n' | diff -w -I '^[[:space:]]*$' - want > /dev/null; echo "nothing: $?"
+          printf 'RED FOX\n' | diff -w -I '^[[:space:]]*$' - want; echo "same: $?"
