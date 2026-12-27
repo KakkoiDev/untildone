@@ -160,6 +160,9 @@ func (w *Worker) diagnose(step *task.Step, temperature float64, seed int64) stri
 	if absence := w.absence(step); absence != "" { // nor is there a wrong line in a file that is not there
 		return absence
 	}
+	if !ruleOff("no-theory") && saysSomething(step.LastCheck) {
+		return "" // the check has said what happened: that is in the brief, and a guess beside it only competes with it
+	}
 	reply, err := w.ask(request{messages: dialog(finder, w.job(step, w.known(step)+question, ""), ""), temperature: temperature, seed: seed, tokens: 140})
 	if err != nil {
 		return "(no answer)"
@@ -179,6 +182,16 @@ func (w *Worker) diagnose(step *task.Step, temperature float64, seed int64) stri
 		w.found[step.ID] = append(w.found[step.ID], text)
 	}
 	return text
+}
+
+// saysSomething: the check printed something when it failed, so the machine has facts about the failure. An 8B model whose
+// program printed `the: 4` where `the 4` was wanted said three times that the order of the lines was wrong, and each of its next
+// versions was written to that theory. With the facts alone (what was printed, what was wanted, where the first line differs)
+// it finished 3 times of 4. So the model is asked for its theory only when the check printed nothing (rule no-theory).
+func saysSomething(lastCheck string) bool {
+	_, output, _ := strings.Cut(lastCheck, "\n")
+	output = py.Strip(output)
+	return output != "" && !strings.HasPrefix(output, "the check printed nothing")
 }
 
 // known is what the harness knows before the question of what is wrong: which files have passed a check that can tell right from

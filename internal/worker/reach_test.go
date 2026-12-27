@@ -62,7 +62,7 @@ func TestNoOtherVersionsOfAFileThatTheCheckDoesNotRead(t *testing.T) {
 // TestWithoutTheRuleTheRoundsAreBack: the switch gives exactly what was there before, so that the rule can be measured.
 func TestWithoutTheRuleTheRoundsAreBack(t *testing.T) {
 	_, with := wrongFile(t)
-	t.Setenv("UNTILDONE_WITHOUT", "right-file")
+	t.Setenv("UNTILDONE_WITHOUT", "right-file,no-theory") // no-theory came later: without it too, the model is asked what is wrong, as it was then
 	got, without := wrongFile(t)
 	if without["versions"] == 0 || without["diagnoses"] == 0 || strings.Contains(strings.Join(got.requests, "\n"), "The check does not read") {
 		t.Errorf("without the rule: %v", without)
@@ -86,7 +86,7 @@ func TestAStepWhoseCheckReadsAnotherFileStillEnds(t *testing.T) {
 		return len(got.requests)
 	}
 	with := count()
-	t.Setenv("UNTILDONE_WITHOUT", "right-file")
+	t.Setenv("UNTILDONE_WITHOUT", "right-file,no-theory") // no-theory came later: without it too, the model is asked what is wrong, as it was then
 	if without := count(); with > without {
 		t.Errorf("%d requests with the rule, %d without", with, without)
 	}

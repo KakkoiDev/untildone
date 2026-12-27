@@ -206,12 +206,17 @@ func (w *Worker) version(step *task.Step, system, start, name string, n int) (st
 		reply = w.written(step, name, start, "", heat, seed)
 		w.unseen = ""
 	} else {
-		fresh := newConversation(system, w.brief(step, ""), w.cfg.Ctx, w.cfg.ReplyTokens)
 		asked := w.stillToAdd(step, name) + contentOf(actions.New("write_file", "", "path", name)) + lacks(step, name) + oneBlock
 		if also := w.also(step, name); also != "" {
 			asked = also + "\n\n" + asked
 		}
-		reply = w.content(fresh, []string{w.diagnose(step, heat, seed), asked}, start, heat, seed)
+		if theory := w.diagnose(step, heat, seed); theory != "" {
+			reply = w.content(newConversation(system, w.brief(step, ""), w.cfg.Ctx, w.cfg.ReplyTokens), []string{theory, asked}, start, heat, seed)
+		} else { // the facts of the check are in the brief; the question follows them at once
+			brief := w.brief(step, "")
+			withQuestion := func(ledger []string, budget int) string { return brief(ledger, budget-len(asked)-2) + "\n\n" + asked }
+			reply = w.content(newConversation(system, withQuestion, w.cfg.Ctx, w.cfg.ReplyTokens), nil, start, heat, seed)
+		}
 	}
 	why := cutBy(reply)
 	text, partial := actions.Body(reply.Text, why != "", start)
