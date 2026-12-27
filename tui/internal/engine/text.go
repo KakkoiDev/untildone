@@ -274,7 +274,7 @@ func sentence(r row) (string, bool) {
 	case "input_file":
 		return path + " is only read in this task, so it gets no step.", false
 	case "not_a_file":
-		return fmt.Sprintf("The model planned a step for %q, which is no file: left out.", r.str("name")), false
+		return fmt.Sprintf("The model planned a step for %q, which is no file to write: left out.", r.str("name")), false
 	case "check_proposed":
 		text := fmt.Sprintf("The model proposed a check for step %d: %s", r.count("step"), clip(r.str("check"), 160))
 		if no := clip(r.str("rejected"), 160); no != "" {

@@ -213,7 +213,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `worker_start` | `model` `url` `ctx` `think` `version` `without`? (the rules that are switched off for a measurement) | a worker begins, the first one and every new one |
 | `plan` | `steps` `fallback` | the goal was split into these texts; `fallback`: it was not, the goal is the step |
 | `input_file` | `path` | the plan had a step for a file that is only read |
-| `not_a_file` | `name` | the plan had a step for something that is no file |
+| `not_a_file` | `name` | the plan had a step for something that is no file to write: words and no name, or the file that holds the task |
 | `check_proposed` | `step` `check` `rejected` | the model proposed a check; `rejected`: why not, empty when taken |
 | `proposal_undone` | `check` `files` `lost` `kept_in` | trying a proposed check, or one in a plan, had changed files; they are as before again. `lost`: those that could not be put back. What it wrote is in `kept_in` |
 | `attempt` | `step` `n` | a new conversation |

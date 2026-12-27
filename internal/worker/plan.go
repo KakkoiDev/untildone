@@ -86,7 +86,7 @@ func (w *Worker) Plan(ask bool) {
 		var found []part
 		if ask {
 			for value := range w.structured(prompt, shape, 2) {
-				if found = w.sound(planned(value.Get("steps")), said); len(found) > 0 {
+				if found = w.notTheTask(w.sound(planned(value.Get("steps")), said), said); len(found) > 0 {
 					break
 				}
 			}
@@ -171,6 +171,27 @@ func (w *Worker) isThere(step part) string {
 //
 // A file of the user is not left out here: whether the task only reads it is asked, as for every file that is there (onlyRead).
 // "Fix index.html and index.css" names two files of the user too.
+// notTheTask leaves out a step for the file that holds the task. That file lies in the project, so the model sees it among the
+// files, and an 8B model planned "Write TASK.md: read the source markdown file" in one app and "Write task.md" with five orders in
+// another, each with a check of its own. Which file the task is, the harness knows without asking. A task that speaks of the file
+// by its name means it, and keeps the step.
+func (w *Worker) notTheTask(steps []part, said map[string]bool) (out []part) {
+	if ruleOff("not-the-task") || theTask.Search(w.state.Goal) != nil {
+		return steps
+	}
+	for _, step := range steps {
+		if step.key != step.do && strings.EqualFold(filepath.Clean(step.key), "TASK.md") {
+			if !said[step.key] {
+				said[step.key] = true
+				w.log("not_a_file", "name", step.key)
+			}
+			continue
+		}
+		out = append(out, step)
+	}
+	return out
+}
+
 func (w *Worker) sound(steps []part, said map[string]bool) (out []part) {
 	if ruleOff("sound-plan") {
 		return steps

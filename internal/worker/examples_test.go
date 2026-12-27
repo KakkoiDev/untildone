@@ -633,3 +633,24 @@ func TestRulesThatAreOff(t *testing.T) {
 		}
 	}
 }
+
+// TestTheFileOfTheTaskGetsNoStep: the task lies in the project as TASK.md, and an 8B model planned to write it. A task that names
+// the file itself keeps the step, and so does everything with the rule off.
+func TestTheFileOfTheTaskGetsNoStep(t *testing.T) {
+	files := map[string]string{"TASK.md": "Line up the columns of a table in columns.py\n"}
+	for _, c := range []struct {
+		name, goal, off, key string
+		steps                int
+	}{
+		{"the task", "Line up the columns of a table in columns.py", "", "TASK.md", 1},
+		{"in small letters", "Line up the columns of a table in columns.py", "", "task.md", 1},
+		{"the task asks for it", "Write columns.py and put a list of what is left to do into TASK.md", "", "TASK.md", 2},
+		{"another file", "Line up the columns of a table in columns.py", "", "docs/TASK.md", 2},
+		{"the rule is off", "Line up the columns of a table in columns.py", "not-the-task", "TASK.md", 2},
+	} {
+		t.Setenv("UNTILDONE_WITHOUT", c.off)
+		if got, _ := planOf(t, c.goal, files, []string{"columns.py", c.key}, func(int, string) string { return "change" }); len(got) != c.steps {
+			t.Errorf("%s: %q, want %d steps", c.name, got, c.steps)
+		}
+	}
+}
