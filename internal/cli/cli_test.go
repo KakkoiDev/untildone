@@ -97,7 +97,8 @@ func (p *project) until(what func() bool) {
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	p.Fatal("it did not happen")
+	journal := p.text(".untildone/journal.jsonl") // what did happen: without it a failure on another machine says nothing
+	p.Fatalf("it did not happen; the journal ends:\n%s", journal[max(0, len(journal)-2500):])
 }
 
 // model is a server that answers each request with what script says; "" is a model it does not have.
