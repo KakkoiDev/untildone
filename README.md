@@ -134,6 +134,16 @@ untildone log
 | `original/files/` | your files as they were before the run |
 | `set-aside/` | versions of files that were tried and dropped |
 
+The marks in `status` and in the report:
+
+| Mark | The step |
+|---|---|
+| `[x]` | is done: its check passes |
+| `[~]` | was given up with an answer: the check does not pass, or the model's own check was dropped. The best version was kept |
+| `[!]` | was given up without an answer |
+| `[-]` | needs no work: it was a step of the model's plan for a file of yours that another step is checked against, such as an example |
+| `[ ]` | is open |
+
 | Exit code | Meaning |
 |---|---|
 | 0 | every check passed, all together, at the end |
@@ -154,6 +164,9 @@ untildone bench init
 ```bash
 untildone bench run bench --model qwen3:1.7b
 ```
+
+Each rule with which untildone corrects a model has a switch, so that its effect can be measured alone
+(`UNTILDONE_WITHOUT=both-ways untildone bench run …`, then `untildone bench compare`). [docs/BENCH.md](docs/BENCH.md) lists them.
 
 ## Settings
 
