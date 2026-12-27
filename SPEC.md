@@ -209,9 +209,10 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 
 | Event | Fields | When |
 |---|---|---|
-| `worker_start` | `model` `url` `ctx` `think` `version` | a worker begins, the first one and every new one |
+| `worker_start` | `model` `url` `ctx` `think` `version` `without`? (the rules that are switched off for a measurement) | a worker begins, the first one and every new one |
 | `plan` | `steps` `fallback` | the goal was split into these texts; `fallback`: it was not, the goal is the step |
 | `input_file` | `path` | the plan had a step for a file that is only read |
+| `not_a_file` | `name` | the plan had a step for something that is no file |
 | `check_proposed` | `step` `check` `rejected` | the model proposed a check; `rejected`: why not, empty when taken |
 | `attempt` | `step` `n` | a new conversation |
 | `diagnosis` | `step` `text` `cut` `s` | the model said what is wrong |
@@ -521,7 +522,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P50** After 16 turns without getting farther a step starts again from the files as they were when it began.
 
-**P51** A goal without steps is split into 1 to 6 steps, one per file; a file that is only read gets none. Without a usable plan the goal is the step.
+**P51** A goal without steps is split into 1 to 6 steps, one per file; a file that is only read gets none, and neither does an example of the user (P127) or a thing that is no file ("output file"). Without a usable plan the goal is the step.
 
 **P52** A check of the model is taken only if it runs, fails now, ends within 30 s, changes nothing, does not want a file gone that the step does not ask to remove, and does not look at TASK.md.
 
@@ -641,7 +642,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P126** A plan of the model is made sound: a remark behind a file name is dropped, a step that writes tests comes after the programs and is done when at least one test runs and all pass, a file that a sentence of the goal plainly says to write has a step, and the check of a program runs it, or, without a usable proposal, reads it as a program; it never looks for words in its text.
 
-**P127** Two files of the user in one folder with the same name but for the ending (`note.png`, `note.txt`), that the goal names or whose folder it names, are an example: if the model says that the program prints the second when it gets the first, that is the check, for up to three such pairs. White space does not count, and a program that writes over an answer fails. Such a check is not given up as a check that the model made up is: it stays until the step ends. A later step that writes tests is told of them.
+**P127** Two files of the user in one folder with the same name but for the ending (`note.png`, `note.txt`), that the goal names or whose folder it names, are an example: if the model says that the program prints the second when it gets the first, that is the check, for up to three such pairs. When each of the two is a text and the endings do not tell which goes in (`.in`, `.input`) or comes out (`.txt`, `.out`, `.expected`), as with `orders.csv` and `orders.json`, the model is asked which way round it is. What a person cannot see does not count in the comparison: white space at the end of a line, lines with nothing but white space, a carriage return, a last line without its end. What a person can see does: one space or two, a tab or spaces. A program that writes over an answer fails. Such a check is not given up as a check that the model made up is: it stays until the step ends. A later step that writes tests is told of them.
 
 **P128** With `--hours`, when every step has ended, 2 minutes or more are left and a step was given up after its tries, that step is worked on again with all its tries (`once_more` in the journal): at most twice per step. A step that was given up because the worker crashed on it, or because other steps keep breaking it, is not. Without `--hours` nothing is taken up again.
 

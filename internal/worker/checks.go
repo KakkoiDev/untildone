@@ -139,7 +139,7 @@ func (w *Worker) measure(step *task.Step) bool {
 		step.LastCheck += w.neverCalled(step) + unknown
 	}
 	if lines := failedExamples(step.Check, trace, output); code != 0 && len(lines) > 0 {
-		step.LastCheck += "\nIn words: it is right when " + strings.Join(lines, ", and ") + ". Above, < is what the program printed, > is what is missing."
+		step.LastCheck += "\nIn words: it is right when " + strings.Join(lines, ", and ") + ". Above, < is what the program printed, > is what is missing." + onlySpaces(output)
 	}
 	if at := slices.Index(restored, workspace.Settings); at >= 0 {
 		restored = slices.Delete(restored, at, at+1)
@@ -176,11 +176,20 @@ var (
 // failedCommand: the commands of a check with several that ran, the last of which failed. An 8B model's program said that a file
 // does not exist; that the check had given it a folder, which was the point of the step, only the commands show.
 func failedCommand(trace string) string {
-	ran := keepIf(py.Splitlines(trace), func(line string) bool { return strings.HasPrefix(line, "+") })
+	ran := firstLevelLast(keepIf(py.Splitlines(trace), func(line string) bool { return strings.HasPrefix(line, "+") }))
 	if len(ran) < 2 {
 		return ""
 	}
 	return "\nThe commands of the check that ran, with their values; the last one is the one that failed:\n" + clip(strings.Join(lastOf(ran, 5), "\n"), 700) + whatIs(strings.Join(lastOf(ran, 2), "\n"))
+}
+
+// firstLevelLast is a trace without the lines of a `<( )` that come after the last command of the first level. Such a part runs
+// beside the command that reads it and is traced after it: "the last one is the one that failed" then pointed at `++ echo`.
+func firstLevelLast(ran []string) []string {
+	for len(ran) > 0 && strings.HasPrefix(ran[len(ran)-1], "++") && slices.ContainsFunc(ran, func(line string) bool { return strings.HasPrefix(line, "+ ") }) {
+		ran = ran[:len(ran)-1]
+	}
+	return ran
 }
 
 // whatIs says of the paths in a command what they are: what the check made for the command is nowhere in the project.
@@ -256,7 +265,7 @@ func (w *Worker) neverCalled(step *task.Step) string {
 // had to work for a file and for a folder was rewritten for the folder and failed for the file, then back: each failure named
 // one of the two, and nothing said that both are asked.
 func (w *Worker) cameFurther(step *task.Step, trace string) string {
-	ran := keepIf(py.Splitlines(trace), func(line string) bool { return strings.HasPrefix(line, "+") })
+	ran := firstLevelLast(keepIf(py.Splitlines(trace), func(line string) bool { return strings.HasPrefix(line, "+") }))
 	if len(ran) < 2 {
 		return ""
 	}

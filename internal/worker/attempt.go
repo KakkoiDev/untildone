@@ -351,6 +351,9 @@ func (a *attempt) fill(c *call) (bool, string) {
 
 // close closes what a line of a Python file left open, when the file cannot be read without (actions.Closed).
 func (a *attempt) close(c *call) bool {
+	if ruleOff("closed") {
+		return false
+	}
 	if c.Tool != "write_file" || c.Partial || !c.Has("content") {
 		return false
 	}

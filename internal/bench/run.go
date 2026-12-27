@@ -60,6 +60,7 @@ func (b *bench) run() (code int, err error) {
 	}
 	b.private, b.machine, b.skip = whoRuns(), machine(), map[string]bool{}
 	b.setup.URL, b.setup.Hours, b.setup.Jobs, b.setup.Options = b.private.address(b.url), b.hours, b.jobs, b.private.options(b.extra)
+	b.setup.Without = rulesOff()
 	b.server = slices.ContainsFunc(b.extra, func(o string) bool { return strings.HasPrefix(o, "--server") })
 
 	if len(b.fromFile) > 0 {

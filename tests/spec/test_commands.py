@@ -14,6 +14,8 @@ import unittest
 from harness import CLONE, LOOK, WRITE, Case, head, kind, proves, shell, step_of
 
 
+SAME = "{ %s && echo; } | sed -e 's/[[:space:]]*$//' -e '/^$/d' | diff - <({ cat %s; echo; } | sed -e 's/[[:space:]]*$//' -e '/^$/d')"
+
 class Tasks(Case):
     """The plan and the checks when the user gives none."""
 
@@ -65,12 +67,13 @@ class Tasks(Case):
     def test_the_examples_of_the_user_are_the_check(self):
         """x.in and x.txt belong together: what the program prints for the one must be the other."""
         self.put("samples/a.in", "red  fox\n")
-        self.put("samples/a.txt", "RED FOX\n")
+        self.put("samples/a.txt", "RED  FOX\r\n")
         self.put("samples/b.in", "blue\n")
-        self.put("samples/b.txt", "BLUE\n")
+        self.put("samples/b.txt", "BLUE")
         cheat = "import sys\nopen(sys.argv[1][:-3] + '.txt', 'w').write('no')\nprint('no')\n"              # makes its own truth
-        right = "import sys\nprint(open(sys.argv[1]).read().upper())\nprint('\\n\\f')\n"                 # spaces and empty lines do not count
-        asked = []
+        tabs = "import sys\nprint(open(sys.argv[1]).read().upper().replace('  ', '\\t'))\n"             # what can be seen counts
+        right = "import sys\nprint(open(sys.argv[1]).read().upper().strip() + '  ')\nprint('\\n\\f', end='')\n"  # what cannot be seen does not
+        asked, written = [], []
 
         def script(n, body):
             if kind(body) == "plan":
@@ -78,12 +81,79 @@ class Tasks(Case):
             if "belong together" in head(body):
                 asked.append(head(body))
                 return {"command": "python3 up.py samples/a.in"}
-            return {**WRITE, "path": "up.py", "content": right if self.there("up.py")[0] else cheat}
+            written.append(body)
+            return {**WRITE, "path": "up.py", "content": [cheat, tabs, right][min(len(written), 3) - 1]}
         self.assertEqual(self.run_task(script, task="Write up.py: `python3 up.py FILE` prints the file in capitals. There are examples in samples.", check=""), 0, self.out)
         step, = self.state()["steps"]
-        self.assertEqual((step["check"], step["turns"], len(asked)), ("python3 up.py samples/a.in | diff -w -I '^[[:space:]]*$' - samples/a.txt && python3 up.py samples/b.in | diff -w -I '^[[:space:]]*$' - samples/b.txt", 2, 1))
-        self.assertEqual((self.text("samples/a.txt"), self.text("samples/b.txt")), ("RED FOX\n", "BLUE\n"))
-        self.assertIn("`python3 up.py samples/a.in` prints what is in samples/a.txt", json.dumps(self.requests[-1]))
+        self.assertEqual((step["check"], step["turns"], len(asked)), (SAME % ("python3 up.py samples/a.in", "samples/a.txt") + " && " + SAME % ("python3 up.py samples/b.in", "samples/b.txt"), 3, 1))
+        self.assertEqual(((self.root / "samples/a.txt").read_bytes(), (self.root / "samples/b.txt").read_bytes()), (b"RED  FOX\r\n", b"BLUE"))
+        last = "\n".join(m["content"] for m in written[-1]["messages"])
+        self.assertIn("`python3 up.py samples/a.in` prints what is in samples/a.txt", last)
+        self.assertIn("only the white space is wrong. With · for a space and → for a tab, the program printed\nRED→FOX\nand it must be\nRED··FOX", last)
+
+    @proves("P127")
+    def test_which_of_two_texts_comes_out_is_asked(self):
+        """orders.csv and orders.json: the names do not say which of them the program prints."""
+        self.put("data/orders.csv", "id\n1\n")
+        self.put("data/orders.json", '[{"id": "1"}]\n')
+        asked, agrees = [], "data/orders.csv"
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "program", "file": "conv.py", "do": "Print the rows as JSON", "contains": ["json"]},
+                                  {"asked": "example", "file": "orders.csv", "do": "The rows to read", "contains": ["id"]},
+                                  {"asked": "result", "file": "output file", "do": "The JSON that comes out", "contains": ["id"]}]}
+            if kind(body) == "answer":
+                return {"answer": "read"}
+            if "belong together" in head(body):
+                asked.append(body)
+                return {"command": "python3 conv.py data/orders.csv"}
+            if "Which of these two files" in head(body):
+                asked.append(body)
+                return {"file": agrees}
+            return {**WRITE, "path": "conv.py", "content": "import sys\nprint('[{\"id\": \"1\"}]')\nsys.exit(len(sys.argv) - 2)\n"} if kind(body) == "action" else {"file": "conv.py", "check": "python3 conv.py | grep -q id"}
+        self.assertEqual(self.run_task(script, task="Write conv.py: `python3 conv.py FILE` prints a CSV file as JSON. data/orders.csv and data/orders.json show what goes in and what comes out.", check=""), 0, self.out)
+        step, = self.state()["steps"]
+        self.assertEqual(step["check"], SAME % ("python3 conv.py data/orders.csv", "data/orders.json"))
+        self.assertEqual(asked[0]["response_format"]["json_schema"]["schema"]["properties"]["command"]["enum"],
+                         ["python3 conv.py data/orders.csv", "python3 conv.py < data/orders.csv", "python3 conv.py data/orders.json", "python3 conv.py < data/orders.json", "neither"])
+        self.assertEqual(([e["path"] for e in self.journal("input_file")], [e["name"] for e in self.journal("not_a_file")]), (["data/orders.csv"], ["output file"]))
+        self.assertEqual(asked[1]["response_format"]["json_schema"]["schema"]["properties"]["file"]["enum"], ["data/orders.csv", "data/orders.json", "neither"])
+
+    @proves("P127")
+    def test_two_answers_that_do_not_agree_are_no_example(self):
+        """Which file goes in decides a check that is never given up: the model is asked twice, in other words, and must say the same."""
+        self.put("data/orders.csv", "id\n1\n")
+        self.put("data/orders.json", '[{"id": "1"}]\n')
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "program", "file": "conv.py", "do": "Print the rows as JSON", "contains": ["json"]}]}
+            if "belong together" in head(body):
+                return {"command": "python3 conv.py data/orders.csv"}
+            if "Which of these two files" in head(body):
+                return {"file": "data/orders.json"}
+            return {**WRITE, "path": "conv.py", "content": "print('id')\n"} if kind(body) == "action" else {"file": "conv.py", "check": "python3 conv.py | grep -q id"}
+        self.assertEqual(self.run_task(script, task="Write conv.py: `python3 conv.py FILE` prints a CSV file as JSON. data/orders.csv and data/orders.json show what goes in and what comes out.", check=""), 0, self.out)
+        self.assertEqual(self.state()["steps"][0]["check"], "python3 conv.py | grep -q id")
+
+    @proves("P51")
+    def test_a_file_of_the_user_that_the_task_changes_keeps_its_step(self):
+        """index.html and index.css have one name and are no example: the task says to change them."""
+        self.put("index.html", "<p>old</p>\n")
+        self.put("index.css", "p { color: red }\n")
+
+        def script(n, body):
+            if kind(body) == "answer":
+                return {"answer": "change"}
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "page", "file": "index.html", "do": "Say new in the page", "contains": ["new"]},
+                                  {"asked": "style", "file": "index.css", "do": "Make the text blue", "contains": ["blue"]},
+                                  {"asked": "notes", "file": "NOTES.md", "do": "Say what changed in it", "contains": ["blue"]}]}
+            return {**WRITE, "path": next(name for name in ["NOTES.md", "index.html", "index.css"] if f"Write {name}" in head(body).split("YOUR STEP NOW")[-1]), "content": "new blue\n"} if kind(body) == "action" else {"file": "", "contains": []}
+        self.assertEqual(self.run_task(script, task="Fix index.html and index.css: the page must say new, in blue. Write NOTES.md.", check=""), 0, self.out)
+        self.assertEqual([s["text"].split(":")[0] for s in self.state()["steps"]], ["Write index.html", "Write index.css", "Write NOTES.md"])
+        self.assertEqual(self.journal("input_file") + self.journal("not_a_file"), [])
 
     @proves("P127")
     def test_the_examples_stay_the_check_when_the_program_stays_wrong(self):
@@ -99,7 +169,7 @@ class Tasks(Case):
             return {**WRITE, "path": "up.py", "content": f"print({n})\n"}
         self.assertEqual(self.run_task(script, "--effort", "9", "--turns", "2", task="Write up.py: `python3 up.py FILE` prints the file in capitals. There are examples in samples.", check=""), 5, self.out)
         step, = self.state()["steps"]
-        self.assertEqual((step["check"], step["status"]), ("python3 up.py samples/a.in | diff -w -I '^[[:space:]]*$' - samples/a.txt", "settled"))
+        self.assertEqual((step["check"], step["status"]), (SAME % ("python3 up.py samples/a.in", "samples/a.txt"), "settled"))
 
     @proves("P127")
     def test_files_with_the_same_name_that_are_no_example(self):

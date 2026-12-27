@@ -2,6 +2,7 @@ package bench
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -55,6 +56,7 @@ type Setup struct {
 	Hours   float64  `json:"hours"`
 	Jobs    int      `json:"jobs"`
 	Options []string `json:"options"`
+	Without string   `json:"without,omitempty"` // the rules that were switched off (UNTILDONE_WITHOUT): another setup
 }
 
 // Machine is where it ran.
@@ -65,6 +67,14 @@ type Machine struct {
 	Memory int    `json:"memory_gb"`
 }
 
+// rulesOff is what UNTILDONE_WITHOUT switches off in the runs, in one spelling. The runs read the variable themselves; without
+// it in the setup, a measurement with a rule and one without it would be the same setup, and could land in one results file.
+func rulesOff() string {
+	names := strings.FieldsFunc(os.Getenv("UNTILDONE_WITHOUT"), func(r rune) bool { return r == ',' || r == ' ' })
+	slices.Sort(names)
+	return strings.Join(slices.Compact(names), ",")
+}
+
 func (s Setup) differences(t Setup) (out []string) {
 	for _, d := range []struct{ what, a, b string }{
 		{"untildone", s.Version + " build " + s.Build, t.Version + " build " + t.Build},
@@ -72,6 +82,7 @@ func (s Setup) differences(t Setup) (out []string) {
 		{"--hours", fmt.Sprint(s.Hours), fmt.Sprint(t.Hours)},
 		{"--jobs", fmt.Sprint(s.Jobs), fmt.Sprint(t.Jobs)},
 		{"options", shown(s.Options), shown(t.Options)},
+		{"rules switched off (UNTILDONE_WITHOUT)", cmp.Or(s.Without, "none"), cmp.Or(t.Without, "none")},
 	} {
 		if d.a != d.b {
 			out = append(out, fmt.Sprintf("%s: %s, and %s", d.what, d.a, d.b))

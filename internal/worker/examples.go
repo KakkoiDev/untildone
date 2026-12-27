@@ -20,20 +20,96 @@ const (
 )
 
 var (
-	answers    = []string{".txt", ".out", ".expected", ".csv", ".json", ".md"}
-	runners    = map[string]string{".py": "python3", ".sh": "bash", ".js": "node", ".rb": "ruby", ".pl": "perl", ".php": "php"}
-	exampleRun = py.Compile(`((?:python3|bash|node|ruby|perl|php) [^|&;]+?) \| diff (?:-wB|-w -I '\^\[\[:space:\]\]\*\$') - (\S+)`)
+	goesIn   = []string{".in", ".input"}
+	comesOut = []string{".out", ".expected"}
+	runners  = map[string]string{".py": "python3", ".sh": "bash", ".js": "node", ".rb": "ruby", ".pl": "perl", ".php": "php"}
+	// the forms of a comparison with an example: the one that is written here, and the two that were written before it
+	strictRun  = py.Compile(`\{ ((?:python3|bash|node|ruby|perl|php) [^|&;{}]+?) && echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
+	exampleRun = py.Compile(`((?:python3|bash|node|ruby|perl|php) [^|&;{}]+?) \| diff (?:-wB|-w -I '\^\[\[:space:\]\]\*\$') - ('[^']*'|\S+)`)
 )
 
-// Same compares what a program prints with a file; spaces, and lines with nothing but spaces, do not count. `diff -wB` says
-// the same with GNU diff only: the diff of a Mac takes a line with a form feed (Tesseract ends its text with one), with spaces
-// or with a carriage return for a difference. This form was tried on both.
-const Same = `diff -w -I '^[[:space:]]*$'`
+// sameAs compares what a command prints with a file. What a person cannot see does not count: spaces at the end of a line, lines
+// with nothing but spaces, a carriage return, the form feed that Tesseract ends its text with, a last line without its end.
+// What a person can see does: with `diff -w`, which takes "a b", "a\tb" and "ab" for the same, an 8B model "finished" a program
+// that lines up the columns of a table with tabs in place of the spaces. Tried with the diff, the sed and the bash 3.2 of a Mac too.
+//
+// The program is in the pipe, not in a `<( )`: there its exit code would be lost, and a program that prints the right answer and
+// then fails would pass. The echo is the end of a last line that has none.
+func sameAs(command, answer string) string {
+	const tidy = `sed -e 's/[[:space:]]*$//' -e '/^$/d'`
+	if ruleOff("strict-spaces") {
+		return command + ` | diff -w -I '^[[:space:]]*$' - ` + answer
+	}
+	return fmt.Sprintf(`{ %s && echo; } | %s | diff - <({ cat %s; echo; } | %s)`, command, tidy, answer, tidy)
+}
 
-type example struct{ input, answer string }
+// compared is a command of a check whose output is compared with a file of the user.
+type compared struct{ command, answer string }
+
+func comparisons(check string) (out []compared) {
+	for _, form := range []*py.Regexp{strictRun, exampleRun} {
+		for _, m := range form.FindIter(check) {
+			out = append(out, compared{m.Group(1), m.Group(2)})
+		}
+	}
+	return out
+}
+
+// example: the program gets input and prints what is in answer. either: the names do not tell which of the two is which.
+type example struct {
+	input, answer string
+	either        bool
+}
 
 // pairs are the files of the user with the same name but for the ending, one of them a text that the program can print.
-func (w *Worker) pairs() (out []example) {
+func (w *Worker) pairs() []example { return firstOf(w.allPairs(), mostExamples) }
+
+func (w *Worker) allPairs() (out []example) {
+	for _, names := range w.twins() {
+		a, b := names[0], names[1]
+		if ruleOff("both-ways") { // as it was: the ending says which is the answer, and only these endings are answers
+			for _, ending := range []string{".txt", ".out", ".expected", ".csv", ".json", ".md"} {
+				if at := slices.IndexFunc(names, func(name string) bool { return filepath.Ext(name) == ending }); at >= 0 {
+					if w.isText(names[at]) && w.short(names[at]) {
+						out = append(out, example{names[1-at], names[at], false})
+					}
+					break
+				}
+			}
+			continue
+		}
+		// orders.csv and orders.json, page.md and page.html: each can be printed, and the name does not say which comes out. Taken
+		// by the ending alone, the csv was the answer of a program that turns csv into json: 6 hidden checks and 42 minutes lost.
+		// Only what a file IS decides here, never how long it is: a long answer leaves the pair out, it does not turn it round.
+		told := func(input, answer string) bool {
+			return slices.Contains(goesIn, filepath.Ext(input)) || slices.Contains(comesOut, filepath.Ext(answer))
+		}
+		found := example{}
+		switch forth, back := w.isText(b), w.isText(a); {
+		case forth && back && told(a, b) != told(b, a):
+			if told(b, a) {
+				a, b = b, a
+			}
+			found = example{a, b, false}
+		case forth && back:
+			found = example{a, b, true}
+		case forth:
+			found = example{a, b, false}
+		case back:
+			found = example{b, a, false}
+		default:
+			continue
+		}
+		if w.short(found.answer) && (!found.either || w.short(found.input)) {
+			out = append(out, found)
+		}
+	}
+	return out
+}
+
+// twins are the files of the user that come in twos: the same name but for the ending, in one folder, both spoken of in the task,
+// neither a program, neither made in this run.
+func (w *Worker) twins() (out [][]string) {
 	made := map[string]bool{}
 	for _, step := range w.state.Steps {
 		for _, name := range slices.Concat(step.Creates, step.Touched) {
@@ -52,24 +128,24 @@ func (w *Worker) pairs() (out []example) {
 	}
 	for _, stem := range stems {
 		names := same[stem]
-		if len(names) != 2 || made[names[0]] || made[names[1]] {
-			continue
+		if len(names) != 2 || stem == "" || strings.HasSuffix(stem, "/") || made[names[0]] || made[names[1]] || !w.speaksOf(names[0]) || !w.speaksOf(names[1]) ||
+			program.Search(names[0]) != nil || program.Search(names[1]) != nil {
+			continue // .env and .gitignore have no name before the ending: no pair
 		}
-		for _, ending := range answers {
-			at := slices.IndexFunc(names, func(name string) bool { return filepath.Ext(name) == ending })
-			if at < 0 {
-				continue
-			}
-			answer, input := names[at], names[1-at]
-			info, err := os.Stat(under(w.space.Root, answer))
-			_, isText := readStrict(under(w.space.Root, answer))
-			if err == nil && isText && info.Size() > 0 && info.Size() <= largeAnswer && program.Search(input) == nil && w.speaksOf(answer) && w.speaksOf(input) {
-				out = append(out, example{input, answer})
-			}
-			break
-		}
+		out = append(out, names)
 	}
-	return firstOf(out, mostExamples)
+	return out
+}
+
+func (w *Worker) isText(name string) bool {
+	_, is := readStrict(under(w.space.Root, name))
+	return is
+}
+
+// short: there is something in it, and not too much to compare with.
+func (w *Worker) short(name string) bool {
+	info, err := os.Stat(under(w.space.Root, name))
+	return err == nil && info.Size() > 0 && info.Size() <= largeAnswer
 }
 
 // speaksOf: the task names the file, or its folder.
@@ -91,7 +167,7 @@ func (w *Worker) exampleCheck(step *task.Step) string {
 		return ""
 	}
 	for _, other := range w.state.Steps { // one program of a plan prints the answers; the first that says so
-		if other != step && exampleRun.Search(other.Check) != nil {
+		if other != step && len(comparisons(other.Check)) > 0 {
 			return ""
 		}
 	}
@@ -101,29 +177,52 @@ func (w *Worker) exampleCheck(step *task.Step) string {
 	first := found[0]
 	prompt := fmt.Sprintf("TASK\n%s\n\nThe files %s and %s belong together. When %s is finished, which command prints what is in %s? "+
 		"Answer neither when it must print something else.", clipHead(w.state.Goal, 3000), first.input, first.answer, name, first.answer)
-	between := ""
-	for value := range w.structured(prompt, object(py.NewObject("command", oneOf(command(first, " "), command(first, " < "), "neither"))), 1) {
-		switch value.String("command") {
-		case command(first, " "):
-			between = " "
-		case command(first, " < "):
-			between = " < "
-		}
+	options := []string{command(first, " "), command(first, " < ")}
+	if first.either {
+		back := example{input: first.answer, answer: first.input}
+		options = append(options, command(back, " "), command(back, " < "))
+		prompt = fmt.Sprintf("TASK\n%s\n\nThe files %s and %s belong together: %s gets one of them and prints what is in the other. "+
+			"Which command is right when %s is finished? Answer neither when it must print something else.",
+			clipHead(w.state.Goal, 3000), first.input, first.answer, name, name)
 	}
-	if between == "" {
+	chosen := -1
+	for value := range w.structured(prompt, object(py.NewObject("command", oneOf(append(slices.Clone(options), "neither")...))), 1) {
+		chosen = slices.Index(options, value.String("command"))
+	}
+	if chosen < 0 {
 		return ""
 	}
+	if first.either { // this answer decides a check that is never given up: asked once more, in other words, and both must agree
+		reads := []string{first.input, first.answer}[chosen/2]
+		again := fmt.Sprintf("TASK\n%s\n\nWhich of these two files does %s read, to print what is in the other one? Answer neither when it is not so.",
+			clipHead(w.state.Goal, 3000), name)
+		agreed := false
+		for value := range w.structured(again, object(py.NewObject("file", oneOf(first.input, first.answer, "neither"))), 1) {
+			agreed = value.String("file") == reads
+		}
+		if !agreed {
+			return ""
+		}
+	}
+	between, turned := []string{" ", " < "}[chosen%2], chosen >= 2
+	endings := func(e example) [2]string { return [2]string{filepath.Ext(e.input), filepath.Ext(e.answer)} }
 	var all []string
 	for _, e := range found {
-		all = append(all, command(e, between)+" | "+Same+" - "+py.Quote(e.answer))
+		if e.either && endings(e) != endings(first) {
+			continue // another kind of pair: nobody said which of its two comes out
+		}
+		if e.either && turned {
+			e.input, e.answer = e.answer, e.input
+		}
+		all = append(all, sameAs(command(e, between), py.Quote(e.answer)))
 	}
 	return strings.Join(all, " && ")
 }
 
 // examplesIn are the lines "COMMAND prints what is in FILE" of a check.
 func examplesIn(check string) (lines []string) {
-	for _, m := range exampleRun.FindIter(check) {
-		lines = append(lines, fmt.Sprintf("`%s` prints what is in %s", m.Group(1), m.Group(2)))
+	for _, c := range comparisons(check) {
+		lines = append(lines, fmt.Sprintf("`%s` prints what is in %s", c.command, c.answer))
 	}
 	return lines
 }
@@ -133,24 +232,75 @@ func examplesIn(check string) (lines []string) {
 // that had passed, and an 8B model took it for the job.
 func failedExamples(check, trace, output string) (lines []string) {
 	ran := keepIf(py.Splitlines(trace), func(line string) bool { return strings.HasPrefix(line, "+") })
-	for _, m := range exampleRun.FindIter(check) {
-		file := strings.Trim(m.Group(2), "'")
+	// The comparison that is written here is a pipe of four commands, and one more reads the answer ("++ cat FILE"); the trace
+	// has them in an order that changes from run to run. What is sure: commands joined by && stop at the first that fails. So the
+	// comparison that failed is the last one whose answer was read, if nothing but its own commands comes after that line. Taken
+	// by the lines around each diff, the example that had passed was named too, in 59 of 60 runs.
+	found := comparisons(check)
+	strict, at := -1, -1
+	for m, line := range ran {
+		for n, c := range found {
+			if line == "++ cat "+c.answer || line == "++ cat "+strings.Trim(c.answer, "'") {
+				strict, at = n, m
+			}
+		}
+	}
+	for n, c := range found {
+		file := strings.Trim(c.answer, "'")
 		failed := len(ran) == 0 // one command: it is the one
 		for _, line := range lastOf(ran, 2) {
 			words := strings.Fields(line)
 			failed = failed || slices.Contains(words, "diff") && slices.Contains(words, "-") && slices.Contains(words, file)
 		}
+		if n == strict {
+			failed = true
+			for _, line := range ran[at+1:] {
+				failed = failed && (strings.HasPrefix(line, "++ ") || line == "+ echo" || strings.HasPrefix(line, "+ sed -e 's/[[:space:]]*$//'") ||
+					strings.HasPrefix(line, "+ diff - /dev/fd/") || unquoted(line) == "+ "+unquoted(py.Strip(strings.Split(c.command, " < ")[0])))
+			}
+		}
 		if failed {
-			lines = append(lines, fmt.Sprintf("`%s` prints what is in %s", m.Group(1), m.Group(2)))
+			lines = append(lines, fmt.Sprintf("`%s` prints what is in %s", c.command, c.answer))
 		}
 	}
 	return lines
 }
 
+// unquoted is a command without its quotes: the trace of bash leaves them out where it sees no need, and it sees none in `é.in`.
+func unquoted(command string) string { return strings.ReplaceAll(command, "'", "") }
+
+// onlySpaces says so when what was printed and what was expected are the same letters with other white space, and shows one line
+// of each with the spaces and the tabs made visible. A small model that reads "< a  b" above "> a	b" sees the same line twice.
+func onlySpaces(output string) string {
+	if ruleOff("strict-spaces") {
+		return ""
+	}
+	var got, want []string
+	for _, line := range strings.Split(output, "\n") { // not Splitlines: a form feed in a line is a part of that line
+		if strings.HasPrefix(line, "< ") {
+			got = append(got, line[2:])
+		} else if strings.HasPrefix(line, "> ") {
+			want = append(want, line[2:])
+		}
+	}
+	bare := func(lines ...string) string { return strings.Join(strings.Fields(strings.Join(lines, " ")), "") }
+	if len(got) == 0 || len(want) == 0 || bare(got...) != bare(want...) {
+		return ""
+	}
+	shown := strings.NewReplacer(" ", "·", "\t", "→", "\u00a0", "⍽")
+	for n := range min(len(got), len(want)) {
+		if got[n] != want[n] && bare(got[n]) == bare(want[n]) {
+			return fmt.Sprintf("\nThe letters are right; only the white space is wrong. With · for a space and → for a tab, the program printed\n%s\nand it must be\n%s",
+				shown.Replace(got[n]), shown.Replace(want[n]))
+		}
+	}
+	return "\nThe letters are right; they are on other lines than they must be."
+}
+
 // answersIn are the files that a check compares with: they are the truth, so nobody changes them.
 func answersIn(check string) (names []string) {
-	for _, m := range exampleRun.FindIter(check) {
-		names = append(names, strings.Trim(m.Group(2), "'"))
+	for _, c := range comparisons(check) {
+		names = append(names, strings.Trim(c.answer, "'"))
 	}
 	return names
 }

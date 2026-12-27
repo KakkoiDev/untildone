@@ -238,7 +238,7 @@ func (w *Worker) workOn(step *task.Step) {
 	}
 	// What compares with the example files of the user is not the model's idea: it stays. With it given up after ten tries, an
 	// 8B model "finished" a program that printed nothing right, checked only for being there.
-	if step.CheckFrom == "model" && exampleRun.Search(step.Check) == nil && tries(step)-step.CheckTurn >= float64(third) {
+	if step.CheckFrom == "model" && (ruleOff("examples-stay") || len(comparisons(step.Check)) == 0) && tries(step)-step.CheckTurn >= float64(third) {
 		step.CheckTurn = tries(step)
 		step.RejectedChecks = append(step.RejectedChecks, step.Check) // its own check may be the impossible part
 		step.Check, step.CheckFrom, step.LastCheck = "", "", ""

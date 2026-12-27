@@ -70,6 +70,23 @@ both have, each as often on both sides). Otherwise it says about how many runs i
   the runs in a container with `-- --shell-prefix`.
 - **Speed in general.** Times are about this machine, with what else it was doing. `--jobs` changes them, too.
 
+## One rule at a time
+
+Every rule of untildone is there because a run went wrong without it. Whether it helps on the whole is another question, and only a
+measurement answers it. Change one thing, measure, then change the next: five rules were once added between two measurements, the second
+was no better than the first, and nobody could say which rule had helped and which had done harm.
+
+A new rule gets a switch, and `UNTILDONE_WITHOUT` turns rules off for a measurement:
+
+    untildone bench run cases --runs 5 --out with.jsonl
+    UNTILDONE_WITHOUT=sound-plan untildone bench run cases --runs 5 --out without.jsonl
+    untildone bench compare without.jsonl with.jsonl
+
+The rules that have a switch: `closed`, `examples-stay`, `sound-plan`, `both-ways`, `strict-spaces`. A name that is no rule is refused. The
+journal of a run names what was off (`worker_start`, `without`). One run of a case says little: the plan of a small model for the same task
+differs from run to run, so take five runs or more, and look at the rule in the part of the work that it touches (a rule about plans: at the
+plans) before you look at the end result, which every other part of the run moves too.
+
 ## Settings
 
 What you have in `~/.config/untildone/config` counts, because it counts when you work: the bench is about your setup. It is read once at the start,

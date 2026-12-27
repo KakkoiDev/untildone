@@ -104,6 +104,9 @@ func (w *Worker) otherVersions(step *task.Step, system, start string, action *ac
 
 // closed is another version of a file with what a line left open closed (actions.Closed).
 func (w *Worker) closed(step *task.Step, name, text string) string {
+	if ruleOff("closed") {
+		return text
+	}
 	fixed, lines := actions.Closed(name, text)
 	if lines != nil {
 		w.log("closed", "step", step.ID, "path", name, "lines", lines)

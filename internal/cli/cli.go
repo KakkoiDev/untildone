@@ -16,6 +16,7 @@ import (
 	"github.com/KakkoiDev/untildone/internal/bench"
 	"github.com/KakkoiDev/untildone/internal/proc"
 	"github.com/KakkoiDev/untildone/internal/task"
+	"github.com/KakkoiDev/untildone/internal/worker"
 )
 
 // UI opens the screen. The main program sets it, because the screen is a module above this one.
@@ -55,6 +56,10 @@ func dispatch(argv []string) int {
 	a, rest, err := parse(argv)
 	if a.NoColor {
 		os.Setenv("NO_COLOR", "1") // also for the runs of the queue
+	}
+	if _, unknown := worker.Without(); err == nil && len(unknown) > 0 {
+		tell(fmt.Sprintf("UNTILDONE_WITHOUT names what is no rule: %s. The rules are: %s.", strings.Join(unknown, ", "), strings.Join(worker.Rules, ", ")))
+		return 2
 	}
 	switch {
 	case err != nil:

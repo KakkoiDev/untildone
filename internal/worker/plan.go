@@ -49,7 +49,10 @@ func (w *Worker) structured(prompt string, schema *py.Object, tries int) iter.Se
 }
 
 // part is a step of a plan: one file, what to do, the check that the harness wrote.
-type part struct{ key, do, check string }
+type part struct {
+	key, do, check string
+	given          string // the files of the user that the step names, one per line, when it names nothing else
+}
 
 // Plan makes 1-6 steps of a goal without steps, one per file. If the model cannot plan, or is not asked, the goal itself is the one step.
 //
@@ -64,6 +67,7 @@ func (w *Worker) Plan(ask bool) {
 	// Neither question finds everything: the first forgets the script whose result is asked for, the second a page's stylesheet. The
 	// plan with more files is the more complete one.
 	var steps []part
+	said := map[string]bool{} // both questions may name the same thing that is no step
 	for _, prompt := range []string{
 		about + "Which files must be written or changed to do this task? Give one step for each file, in the order to make " +
 			"them, as few as possible. `asked` is the thing in the words of the task, `file` is its name, " + rest,
@@ -74,7 +78,7 @@ func (w *Worker) Plan(ask bool) {
 		var found []part
 		if ask {
 			for value := range w.structured(prompt, shape, 2) {
-				if found = planned(value.Get("steps")); len(found) > 0 {
+				if found = w.sound(planned(value.Get("steps")), said); len(found) > 0 {
 					break
 				}
 			}
@@ -87,8 +91,15 @@ func (w *Worker) Plan(ask bool) {
 		return // no answer is not the same as a model that cannot plan
 	}
 	for _, step := range slices.Clone(steps) {
-		if isFile(under(w.space.Root, step.key)) && len(steps) > 1 && w.onlyRead(step.key) { // an input is not a thing to write
-			w.log("input_file", "path", step.key)
+		given := strings.Split(step.given, "\n")
+		if step.given == "" {
+			given = nil
+		}
+		if isFile(under(w.space.Root, step.key)) {
+			given = []string{step.key}
+		}
+		if len(given) > 0 && len(steps) > 1 && !slices.ContainsFunc(given, func(name string) bool { return !w.onlyRead(name) }) { // an input is not a thing to write
+			w.log("input_file", "path", strings.Join(given, ", "))
 			steps = slices.DeleteFunc(steps, func(s part) bool { return s == step })
 		}
 	}
@@ -120,6 +131,88 @@ func (w *Worker) Plan(ask bool) {
 	}
 	w.log("plan", "steps", names, "fallback", fallback)
 	w.save()
+}
+
+// sound leaves out the steps of a plan whose file is no file, and marks those that name files of the user. Six apps planned by
+// an 8B model had "Write prices.in" (the example it was given, in examples/), "Write data/orders.csv, data/orders.json", "Write
+// find command", "Write output file" and "Write FILES NOW" (a heading of the question) among their steps; each cost its turns and
+// came to nothing, and because the plan with more new files is taken for the more complete one, such a plan was preferred.
+//
+// A file of the user is not left out here: whether the task only reads it is asked, as for every file that is there (onlyRead).
+// "Fix index.html and index.css" names two files of the user too.
+func (w *Worker) sound(steps []part, said map[string]bool) (out []part) {
+	if ruleOff("sound-plan") {
+		return steps
+	}
+	twin := map[string]bool{}
+	for _, names := range w.twins() {
+		twin[names[0]], twin[names[1]] = true, true
+	}
+	for _, step := range steps {
+		if step.key == step.do { // a step without a file
+			out = append(out, step)
+			continue
+		}
+		// One name, or a list of names. "my notes.txt" is one name; "a.csv, Makefile" and "prices.in prices.out" are lists.
+		names := []string{step.key}
+		if list := strings.Split(step.key, ","); len(list) > 1 {
+			names = nil
+			for _, name := range list {
+				if name = py.Strip(name); name != "" {
+					names = append(names, name)
+				}
+			}
+		} else if list := strings.Fields(step.key); !w.exists(step.key) && len(list) > 1 &&
+			!slices.ContainsFunc(list, func(name string) bool { return hasEnding.Search(name) == nil }) {
+			names = list
+		}
+		var there []string
+		for _, name := range names {
+			name = filepath.Clean(name)
+			// examples/prices.in, named without its folder. Only for the example files: index.html, asked for at the top, is
+			// not the docs/index.html that happens to be there, and "is docs/index.html only read?" would take its step away.
+			if found := w.theOneCalled(name); found != "" && twin[found] {
+				name = found
+			}
+			if isFile(under(w.space.Root, name)) {
+				there = append(there, name)
+			}
+		}
+		// Words that say what a thing is, where its name was asked: no word of it has an ending, and no such file is there.
+		words := strings.Fields(step.key)
+		switch {
+		case len(names) == 1 && len(words) > 1 && !w.exists(step.key) && !slices.ContainsFunc(words, func(word string) bool { return hasEnding.Search(word) != nil }):
+			if !said[step.key] {
+				said[step.key] = true
+				w.log("not_a_file", "name", step.key)
+			}
+		case len(there) == len(names):
+			step.given = strings.Join(there, "\n")
+			out = append(out, step)
+		default:
+			out = append(out, step)
+		}
+	}
+	return out
+}
+
+var hasEnding = py.Compile(`\.\w{1,8}$`)
+
+// theOneCalled is the file of the user that has this name in some folder, if there is exactly one and none here.
+func (w *Worker) theOneCalled(name string) string {
+	if w.exists(name) || strings.Contains(name, "/") {
+		return ""
+	}
+	var found []string
+	for _, path := range w.space.FilesN(300) {
+		if filepath.Base(path) == name {
+			found = append(found, w.space.Rel(path))
+		}
+	}
+	if len(found) != 1 {
+		return ""
+	}
+	return found[0]
 }
 
 func (w *Worker) newFiles(steps []part) int {
@@ -154,7 +247,7 @@ func planned(rows any) []part {
 		if name == "" {
 			key = do
 		}
-		new := part{key, do, contains(name, row.Get("contains"))}
+		new := part{key: key, do: do, check: contains(name, row.Get("contains"))}
 		at := slices.IndexFunc(steps, func(s part) bool { return s.key == key })
 		switch {
 		case at < 0:

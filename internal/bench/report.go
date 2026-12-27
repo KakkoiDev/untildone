@@ -254,6 +254,9 @@ func (r *Report) String() string {
 		if s.Hours > 0 {
 			fmt.Fprintf(out, ", at most %g h for a run", s.Hours)
 		}
+		if s.Without != "" {
+			fmt.Fprintf(out, ", WITHOUT the rules %s", s.Without)
+		}
 		if s.Jobs > 1 {
 			fmt.Fprintf(out, ", %d runs at a time", s.Jobs)
 		}

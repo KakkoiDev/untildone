@@ -51,7 +51,11 @@ func work(folder string, supervisorPid int) int {
 	}
 	cfg.ReplyTokens, client.Window = min(2048, cfg.Ctx/4), cfg.Ctx
 	store.State.Config, store.State.Model = cfg, client.Model
-	store.Log("worker_start", "model", client.Model, "url", cfg.URL, "ctx", cfg.Ctx, "think", cfg.Think, "version", Version)
+	start := []any{"model", client.Model, "url", cfg.URL, "ctx", cfg.Ctx, "think", cfg.Think, "version", Version}
+	if off, _ := worker.Without(); len(off) > 0 {
+		start = append(start, "without", off) // a run that is measured without a rule says so
+	}
+	store.Log("worker_start", start...)
 	store.Save()
 	prefix, err := py.ShlexSplit(cfg.ShellPrefix)
 	if err != nil {
