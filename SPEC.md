@@ -300,7 +300,7 @@ schema, format, template or role, means that the server does not take this form.
 | `{"anyOf": [one object per tool offered]}` | the next action (8.3). Each: `thought` (at most 240 characters), `tool` (`const`), then the fields of the tool |
 | `{"steps": [{"asked", "file", "do", "contains"}]}` | the plan, 1 to 6 steps |
 | `{"answer": "change" or "read"}` | is this existing file changed, or only read? |
-| `{"file", "contains": [1 or 2 words]}` | words that will be in the file when the step is done |
+| `{"file", "contains": [1 or 2 words]}` | words that will be in the file when the step is done; asked only with the rule `honest-words` switched off |
 | `{"file", "check"}` | a command as a check |
 | `{"line": number}`, `{"after": number}` | which line is wrong; where the missing line goes |
 | no schema | plain text: a file, a line, or what is wrong |
@@ -373,9 +373,10 @@ and new files stay. After 16 turns without getting farther, everything goes back
 
 8.7a **Weak checks.** After the last look at all checks, for each step that is `done` by a check of the user or the model (none that takes longer than 5 s, or looks at `..`): the project (at most 1000 files, 50 MB) is copied to `.untildone/spoiled/`, and the check must pass there, else nothing is said. Then, for at most 4 files that the step made or changed (not: only moved, protected, over 200 KB): the file empty; and without each of its up to 6 parts (weak when more than half are not noticed). What the check itself makes again does not count. For each other file that the step names, what the check pipes into `grep` is run with that file empty: the same output is weak. The checks run with `GIT_CEILING_DIRECTORIES` and without `GIT_DIR` and its like, so git does not find the repository from there. A check that can reach the real files is not tried: when it, a file of the project or a variable of the environment (except `PATH`) names the project by its full path or by one like `~/project`. A link is never written to. 60 s for all steps together, and never past `--hours`.
 
-8.8 **Plans and checks.** A goal without steps is planned with two questions; the plan with more new files counts. An existing file gets a step only if the model says that it is changed. A step becomes `Write <file>: <do>` and its check `check_from_words`. A remark behind a name (`ocr.py (new file)`) is not part of it. A step that writes tests (`test_*.py`, `*_test.py`) comes after the programs, and its check runs them (pytest if it is installed, else unittest); none at all is a failure. Each file that a sentence of the goal plainly says to write and that no step has gets a step with that sentence. A check from words never wants a program to hold its own name or the name of a file that is there: the model is asked for a command that runs it, which must name the program and no file that only another step makes. Without a usable one, the check is that the file is there and can be read as a program.
-A step without a check gets one: up to 2 questions for words, then up to 4 for a command. It is refused if it already passes, does not end in 30 s, cannot run, changes files, wants a file gone that the step does not ask to remove, or looks at TASK.md.
+8.8 **Plans and checks.** A goal without steps is planned with two questions; the plan with more new files counts. An existing file gets a step only if the model says that it is changed. A step becomes `Write <file>: <do>`. What the plan says will be in the file (`contains`) is a guess and makes no check: a step for a new file that is no program is done when the file is there with something in it (`file`; `test -e` when the step speaks of an empty one). A remark behind a name (`ocr.py (new file)`) is not part of it. A step that writes tests (`test_*.py`, `*_test.py`) comes after the programs, and its check runs them (pytest if it is installed, else unittest); none at all is a failure. Each file that a sentence of the goal plainly says to write and that no step has gets a step with that sentence. For a program the model is asked for a command that runs it, which must name the program and no file that only another step makes. Without a usable one, the check is that the file is there and can be read as a program.
+A step without a check gets one. When it plainly says to write a new file and the first such file is no program, nothing is asked: that all of them are there is the check (`file`), and a test file must also be readable as a program. Else there are up to 4 questions for a command, and none for words. A proposal is refused if it already passes, does not end in 30 s, cannot run, changes files, wants a file gone that the step does not ask to remove, or looks at TASK.md.
 Whatever the model proposes, every new file that the step plainly says to write must be there, a file or folder that it says to delete must be gone, a folder that it makes must be there. A rule that is missing does little harm, a wrong one much: `tests/cases/step_rules.json` has steps with what is there before and what must be there and gone after, and no rule may contradict that; if there is no usable proposal, only that is checked (`file`).
+With the rule `honest-words` switched off, the words of the plan make the check (`check_from_words`), and up to 2 questions ask for words.
 A check of the model that still fails after a third of `--effort` is dropped: it is replaced, or reduced to that rule. That ends the work on the step, it proves nothing.
 When only that rule or the model's word is left, the step is not `done` but `settled`, with the dropped check and what it said last (P54).
 
@@ -646,7 +647,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P112** The report names, at most ten, the files from before the run whose content is, for the most part, nowhere in the folder any more, unless a step plainly said so, and where their copy is. It is silent about edited, moved, split, merged, converted and packed files.
 
-**P126** A plan of the model is made sound: a remark behind a file name is dropped, a step that writes tests comes after the programs and is done when at least one test runs and all pass, a file that a sentence of the goal plainly says to write has a step, and the check of a program runs it, or, without a usable proposal, reads it as a program; it never looks for words in its text.
+**P126** A plan of the model is made sound: a remark behind a file name is dropped, a step that writes tests comes after the programs and is done when at least one test runs and all pass, a file that a sentence of the goal plainly says to write has a step, and the check of a program runs it, or, without a usable proposal, reads it as a program; it never looks for words in its text. Which words the model expects in a file is never a check, for a text neither: a new text is only looked for, and the exit code says so (P8). A text that a check of the user looks for in a file is asked for as a line and put in; for a check that the model wrote that is never done.
 
 **P127** Two files of the user in one folder with the same name but for the ending (`note.png`, `note.txt`), that the goal names or whose folder it names, are an example: if the model says that the program prints the second when it gets the first, that is the check, for up to three such pairs. When each of the two is a text and the endings do not tell which goes in (`.in`, `.input`) or comes out (`.txt`, `.out`, `.expected`), as with `orders.csv` and `orders.json`, the model is asked which way round it is. What a person cannot see does not count in the comparison: white space at the end of a line, lines with nothing but white space, a carriage return, a last line without its end. What a person can see does: one space or two, a tab or spaces. A program that writes over an answer fails. Such a check is not given up as a check that the model made up is: it stays until the step ends. A later step that writes tests is told of them.
 
@@ -784,7 +785,7 @@ Line <n> is wrong:
 <line>
 
 Write what line <n> must be instead. Reply with that one line only.
-One line is missing in <file>: a line that contains <text>. Write that one line and nothing else.
+One line is missing in <file>: a line that contains <text>. Write that one line and nothing else.          (only for a check of the user)
 This will be added:
 <line>
 
@@ -817,7 +818,7 @@ The file <name> exists already. Does the task ask to change what is in <name>, o
 
 The file <name> exists already. When the task is done, must <name> be different from now (change), or exactly the same as now (read)?
 
-Which file does this step write or change, and which one or two short words will surely be in it when the step is done, and are not in it now?
+Which file does this step write or change, and which one or two short words will surely be in it when the step is done, and are not in it now?          (only with the rule honest-words switched off)
 
 Write one shell command that exits 0 only when this step is done, and fails now. Name the main file the step produces or changes. The command must only look at or run the result, never create it. Examples: `grep -q 'def add' calc.py`, `python3 hello.py | grep -qi hello`, `test ! -e old.txt`.
 

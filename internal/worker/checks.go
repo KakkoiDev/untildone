@@ -110,6 +110,11 @@ func (w *Worker) measure(step *task.Step) bool {
 		output = "the check printed nothing; the last command below is the one that failed:\n" + strings.Join(lastOf(py.Splitlines(trace), 8), "\n")
 		words, aim := plainly(trace, w.space.Root)
 		output += words
+		if step.CheckFrom == "model" && !ruleOff("honest-words") {
+			// What the user's check looks for has to be in the file. What the model's own check looks for is a guess: put in by untildone,
+			// "a line that contains roman.py" was the last line of a program that had been right. The guess may be wrong, not the file.
+			aim.File, aim.Text = "", ""
+		}
 		step.Aim = aim
 		for _, command := range firstOf(searched(step.Check), 3) {
 			_, printed := w.space.Run(command, w.cfg.CheckTimeout, true)

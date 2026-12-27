@@ -109,7 +109,7 @@ class Prepare(Case):
 
 ## Steps
 - [ ] Write out.txt with ok
-  check: `grep -q ok out.txt`
+  check: `test -s out.txt`
 - [ ] Write b.sh
   check: `bash b.sh | grep -q 3`
 - [ ] Write it.py: Say it's fine
@@ -1013,7 +1013,7 @@ class Stopping(Case):
             if "Which files must" in text or "Go through the task" in text:
                 return {"steps": [{"asked": "sum", "file": "a.txt", "do": "the input", "contains": ["x1"]}, {"asked": "sum", "file": "out.txt", "do": "the sum", "contains": ["ok"]}]}
             return WRITE
-        self.assertEqual(self.go(script, task="Sum a.txt into out.txt", check=""), 0)
+        self.assertEqual(self.go(script, task="Sum a.txt into out.txt", check=""), 4)    # nobody checked the sum
         self.assertEqual((self.root / "a.txt").read_text(), "a\n")
         self.assertIn("done: 1/1 steps", self.out)
 
@@ -1037,7 +1037,7 @@ class Stopping(Case):
                 return {"file": "out.txt", "check": "true"}            # passes before any work: proves nothing
             return WRITE if n < 20 and not (self.root / "out.txt").exists() else {"thought": "", "tool": "done"}
         self.assertEqual(self.go(script, check=""), 4)
-        self.assertEqual({r["rejected"] for r in self.events("check_proposed")} - {"it says nothing"}, {"it already passes, before any work"})
+        self.assertEqual(self.events("check_proposed"), [])         # what will be in a text is a guess: the model is not asked
 
     def own_check(self, task, proposal, act):
         """A step without a check: the model proposes `proposal` whenever it is asked for a command, and never has words."""
@@ -1054,10 +1054,9 @@ class Stopping(Case):
     def test_a_check_of_its_own_cannot_ask_for_the_users_file_to_go(self):
         """Real: "count the words in story.txt" became `test ! -e story.txt`, and the 1.7B model deleted the story to pass it."""
         (self.root / "story.txt").write_text("the cat\n")
-        code = self.own_check("Write out.txt with the number of words in story.txt", "test ! -e story.txt", lambda n, body: WRITE)
-        self.assertEqual((code, (self.root / "story.txt").exists(), (self.root / "out.txt").exists()), (4, True, True), self.out)
+        code = self.own_check("Write count.py that counts the words in story.txt", "test ! -e story.txt", lambda n, body: {**WRITE, "path": "count.py", "content": "print(2)\n"})
+        self.assertEqual((code, (self.root / "story.txt").exists(), (self.root / "count.py").exists()), (0, True, True), self.out)
         self.assertIn("it wants story.txt gone, and the step does not ask for that", {r["rejected"] for r in self.events("check_proposed")})
-        self.assertIn("checked only that the file or folder is there", self.out)
 
     def test_what_the_step_deletes_must_be_gone(self):
         (self.root / "old.tmp").write_text("x")
@@ -1097,7 +1096,7 @@ class Stopping(Case):
 
     def test_every_file_that_a_step_says_to_write_must_exist(self):
         code = self.own_check("Write out.txt and two.txt", "grep -q ok out.txt", lambda n, body: WRITE if not (self.root / "out.txt").exists() else {**WRITE, "path": "two.txt"})
-        self.assertEqual((code, (self.root / "out.txt").exists(), (self.root / "two.txt").exists()), (0, True, True), self.out)
+        self.assertEqual((code, (self.root / "out.txt").exists(), (self.root / "two.txt").exists()), (4, True, True), self.out)
 
     def test_a_step_with_two_files_is_not_done_with_the_first(self):
         """No check of the user, the check that the model proposes looks at the first file only, or there is none, and the second is never written."""
@@ -1126,8 +1125,8 @@ class Stopping(Case):
     def test_the_file_a_step_names_must_exist_whatever_its_own_check_says(self):
         """Real: the step asked for count_errors.sh, the check looked at errors.txt, and the script was never written."""
         (self.root / "in.txt").write_text("a\n")
-        code = self.own_check("Write out.txt from in.txt", "grep -q b in.txt", lambda n, body:
-                              {"thought": "", "tool": "run", "command": "echo b >> in.txt"} if not (self.root / "in.txt").read_text().count("b") else WRITE)
+        code = self.own_check("Write two.py and out.txt from in.txt", "python3 two.py | grep -q b", lambda n, body:
+                              WRITE if (self.root / "two.py").exists() else {**WRITE, "path": "two.py", "content": "print('b')\n"})
         self.assertEqual((code, (self.root / "out.txt").exists()), (0, True), self.out)
 
     def test_a_new_folder_must_exist_with_something_in_it(self):
@@ -1138,7 +1137,7 @@ class Stopping(Case):
 
     def test_an_impossible_check_of_its_own_gives_way_to_the_file(self):
         """Real: `grep 'x minus 32'` on a function that says x - 32 cost thirty tries."""
-        code = self.own_check("Write out.txt with ok", "grep -q never out.txt", lambda n, body: WRITE)
+        code = self.own_check("Write out.py that says ok", "python3 out.py | grep -q never", lambda n, body: {**WRITE, "path": "out.py", "content": "print('ok')\n"})
         self.assertEqual(code, 4, self.out)
         self.assertLess(self.store.state["steps"][0]["turns"], 20)
 
@@ -1207,8 +1206,8 @@ class Ends(Case):
             if "Which files must" in body["messages"][1]["content"] or "Go through the task" in body["messages"][1]["content"]:
                 return {"steps": [{"asked": "it", "file": "out.txt", "do": "Write out.txt with ok in it \ud83d", "contains": ["ok"]}]}
             return {**WRITE, "content": "ok \ud83d\n"} if "response_format" in body else "ok \ud83d\n```"
-        self.assertEqual(self.go(script, check=""), 0, self.out)
-        self.assertEqual(self.store.state["steps"][0]["check_from"], "model")
+        self.assertEqual(self.go(script, check=""), 4, self.out)
+        self.assertEqual(self.store.state["steps"][0]["check_from"], "file")
         self.assertIn("[x] 1. Write out.txt", (self.root / ".untildone/report.txt").read_text("utf-8"))
         self.assertFalse(self.events("harness_error"))
         self.assertIn("ok", (self.root / "out.txt").read_text("utf-8"))

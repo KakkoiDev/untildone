@@ -51,6 +51,7 @@ func (w *Worker) structured(prompt string, schema *py.Object, tries int) iter.Se
 // part is a step of a plan: one file, what to do, the check that the harness wrote.
 type part struct {
 	key, do, check string
+	thereOnly      bool   // the check says only that the file is there
 	given          string // the files of the user that the step names, one per line, when it names nothing else
 }
 
@@ -112,6 +113,8 @@ func (w *Worker) Plan(ask bool) {
 			steps[n].check = check
 		} else if program.Search(steps[n].key) != nil {
 			steps[n].check = "" // MakeCheck asks for a command that runs it
+		} else if !ruleOff("honest-words") {
+			steps[n].check, steps[n].thereOnly = w.isThere(steps[n]), true
 		}
 	}
 	names := []string{}
@@ -124,6 +127,9 @@ func (w *Worker) Plan(ask bool) {
 	}
 	for n, step := range steps {
 		check, source := step.check, "model"
+		if step.thereOnly {
+			source = "file"
+		}
 		if check == "" || w.onlyMentions(check) != "" || Judge(w.space, check, 30) != "" {
 			check, source = "", ""
 		}
@@ -131,6 +137,24 @@ func (w *Worker) Plan(ask bool) {
 	}
 	w.log("plan", "steps", names, "fallback", fallback)
 	w.save()
+}
+
+// isThere is the check of a planned step whose text does not say plainly that it makes its file ("python3 count.py > out.txt"): that
+// the file is there. "" when the text says it (makes finds it, MakeCheck asks nothing), and when there is nothing to wait for.
+//
+// The words that the plan says will be in the file are not looked for. They are a guess, and a guess is no truth to measure a file
+// with: in 13 runs of an 8B model, none of the 27 checks from words told a right file from a wrong one. A right stats.txt failed
+// because "access.log" was not in it. 16 passed: 7 because untildone itself had put a line with the word into the file, 2 in another
+// version that it had drawn, 2 because the model gave in and added the word, and 5 at once, for wrong programs and spoiled files too.
+// Words of the task are no better: a right total.txt holds a number, not "total" and "sales".
+func (w *Worker) isThere(step part) string {
+	if step.key == step.do || w.exists(step.key) || w.unwritable(step.key) || len(toMake(step.do)) > 0 || len(fileNames(step.key)) > 1 {
+		return ""
+	}
+	if emptyWord.Search(step.do) != nil {
+		return "test -e " + py.Quote(step.key)
+	}
+	return itReads(step.key)
 }
 
 // sound leaves out the steps of a plan whose file is no file, and marks those that name files of the user. Six apps planned by
@@ -312,6 +336,11 @@ func (w *Worker) MakeCheck(step *task.Step) {
 		w.settleCheck(step, needs, "file")
 		return
 	}
+	guess := ruleOff("honest-words")
+	if !guess && made != "" && w.programOf(step, made) == "" { // a text: nothing can be run, and what will be in it is a guess (isThere)
+		w.settleCheck(step, strings.Replace(needs, "test -s "+py.Quote(made), itReads(made), 1), "file")
+		return
+	}
 	file := text(3, 80)
 	if made != "" {
 		file = oneOf(made)
@@ -333,7 +362,7 @@ func (w *Worker) MakeCheck(step *task.Step) {
 	w.save()
 	if step.Asked <= 3 {
 		byWords := func() bool {
-			return w.propose(step, made, needs, about+"Which file does this step write or change, and which one or two short words will surely be in it when the step "+
+			return guess && w.propose(step, made, needs, about+"Which file does this step write or change, and which one or two short words will surely be in it when the step "+
 				"is done, and are not in it now?", easy, 2)
 		}
 		byCommand := func() bool {

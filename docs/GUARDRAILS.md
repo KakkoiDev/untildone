@@ -30,6 +30,7 @@ Every line here was seen in a real run, or made to happen on purpose, and has a 
 | Plans a step for what is no work | A step that "writes" an example of the user (`prices.in`, given in `examples/`), or a thing that is no file ("output file", "find command"), is left out of the plan. The journal has them as `input_file` and `not_a_file`. |
 | A wrong result that passes | An example of the user is compared so that everything a person can see counts: a program that lined up columns with tabs in place of spaces had passed a comparison that ignored all white space. The model is shown the two lines with `·` for a space and `→` for a tab. |
 | Writes a check for itself that never passes | After a third of the tries it is dropped, so that a check that nothing can pass does not hold up the run. The step is not done by that: it is reported as `[~]` with the dropped check and its last output (`DROPPED CHECK`, exit 5). A program that failed the comparison with its example eight times had become "done" because its file was there. |
+| Guesses which words a file will hold | The plan of a small model says that `stats.txt` will hold "access.log", or `total.txt` "total". Such a guess is no check: a right file failed it, and untildone put the word in until it passed. A new text is only looked for, and the exit code is 4. A line for a missing word is asked for and put in only when a check of yours looks for that word |
 | Leaves a bracket or a quote open | Small models do not count brackets. When a Python file cannot be read because a line left a bracket or a quote open, or has no colon after `def`, untildone closes it, asks the compiler whether the file can be read now, and tells the model what the line is. The journal has it as `closed`. |
 | Test functions with arguments nobody gives | pytest's lists of what it knows are left out of the output, and one sentence says what a test gets and that it makes the rest itself. |
 | Repeats text for ever | Detected while it streams; the connection is cut |
@@ -67,7 +68,7 @@ large projects (over 1000 files or 50 MB). It cannot find everything: no warning
 
 ## Steps without a check
 
-The model proposes one. It is rejected if it already passes, never ends, cannot run, or wants a file gone that the step does not ask to remove. A file
+For a new text, a page or a table nothing is asked: that the file is there, with something in it, is all that can be known. Otherwise the model proposes a check. It is rejected if it already passes, never ends, cannot run, or wants a file gone that the step does not ask to remove. A file
 or new folder that the step plainly says to make must exist in any case, and one that it says to delete must be gone. If the model's own check fails for
 a whole round, it is dropped: the model is asked for another one, or the step ends as not passing (`[~]`), and the report shows the check that was dropped. The report says which it was: "the model wrote this check", "checked only that the file or folder is there, or gone",
 or "only the model's word". Such checks are weak: write your own where the result matters.

@@ -11,6 +11,11 @@ import (
 
 // A check of the model that keeps failing is dropped. What that says about the step, and what later steps are told of its files.
 
+// wordChecks brings back the checks made of words that the model guesses (the rule honest-words took them away): they are the
+// shortest way to a check of the model that nothing can pass. With a program and a proposed command the same is shown from outside,
+// in the spec test of P54.
+const wordChecks = "honest-words"
+
 // neverRight is a model whose check for out.txt cannot be passed by what it writes. Its other files are as they should be.
 func neverRight(_ int, q *asked) answer {
 	switch {
@@ -30,8 +35,8 @@ func neverRight(_ int, q *asked) answer {
 func TestADroppedCheckDoesNotMakeAStepDone(t *testing.T) {
 	asked := map[string]int{}
 	for _, c := range []struct{ off, status, step, from, check string }{
-		{"", "finished", "settled", "model", "grep -qiF -- never out.txt"},
-		{"earned-done", "done", "done", "file", "test -s out.txt"},
+		{wordChecks, "finished", "settled", "model", "grep -qiF -- never out.txt"},
+		{"earned-done," + wordChecks, "done", "done", "file", "test -s out.txt"},
 	} {
 		t.Setenv("UNTILDONE_WITHOUT", c.off)
 		w, model := idle(t, []task.Item{{Text: "Write out.txt with ok"}}, neverRight)
@@ -41,18 +46,19 @@ func TestADroppedCheckDoesNotMakeAStepDone(t *testing.T) {
 		if status != c.status || step.Status != c.step || step.CheckFrom != c.from || step.Check != c.check {
 			t.Errorf("without %q: %s, step %s, check from %s: %s", c.off, status, step.Status, step.CheckFrom, step.Check)
 		}
-		if c.off == "" && (step.Empty || !strings.HasPrefix(step.LastCheck, "exit 1\n") || !strings.Contains(step.LastCheck, "never")) {
+		if c.off == wordChecks && (step.Empty || !strings.HasPrefix(step.LastCheck, "exit 1\n") || !strings.Contains(step.LastCheck, "never")) {
 			t.Errorf("what is kept of the check: empty %v, %q", step.Empty, step.LastCheck)
 		}
 		asked[c.off] = len(model.requests)
 	}
-	if asked[""] != asked["earned-done"] {
-		t.Errorf("%d requests, and %d without the rule: the run must not get longer", asked[""], asked["earned-done"])
+	if asked[wordChecks] != asked["earned-done,"+wordChecks] {
+		t.Errorf("%d requests, and %d without the rule: the run must not get longer", asked[wordChecks], asked["earned-done,"+wordChecks])
 	}
 }
 
 // TestADroppedCheckThatPassesInTheEnd: the last look runs it once more, and later work had repaired the file.
 func TestADroppedCheckThatPassesInTheEnd(t *testing.T) {
+	t.Setenv("UNTILDONE_WITHOUT", wordChecks)
 	w, _ := idle(t, []task.Item{{Text: "Write out.txt with ok"}, {Text: "Write two.txt with fine", Check: "grep -q fine two.txt"}}, neverRight)
 	w.cfg.Effort, w.cfg.Versions, w.cfg.AttemptTurns = 6, 0, 2
 	if status, step := w.Run(), w.state.Steps[0]; status != "done" || step.Status != "done" || step.CheckFrom != "model" || step.Check != "grep -qiF -- never out.txt" {
@@ -63,6 +69,7 @@ func TestADroppedCheckThatPassesInTheEnd(t *testing.T) {
 // TestAFileThatCameAfterItsCheckWasDropped: the check failed because there was no file at all. Once there is one, the check is
 // asked before the step is given up, and what it says is about the file as it is.
 func TestAFileThatCameAfterItsCheckWasDropped(t *testing.T) {
+	t.Setenv("UNTILDONE_WITHOUT", wordChecks)
 	for wants, want := range map[string]string{"ok": "done", "never": "settled"} {
 		turns := 0
 		w, _ := idle(t, []task.Item{{Text: "Write out.txt with ok"}}, func(n int, q *asked) answer {

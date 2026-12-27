@@ -33,11 +33,27 @@ class Tasks(Case):
             if kind(body) == "plan":
                 return {"steps": [{"asked": "sum", "file": "a.txt", "do": "the input", "contains": ["x1"]}, {"asked": "sum", "file": "out.txt", "do": "the sum", "contains": ["ok"]}]}
             return WRITE
-        self.assertEqual(self.run_task(script, task="Sum a.txt into out.txt", check=""), 0, self.out)
+        self.assertEqual(self.run_task(script, task="Sum a.txt into out.txt", check=""), 4, self.out)
         self.assertEqual(self.text("a.txt"), "a\n")
         step, = self.state()["steps"]
-        self.assertEqual((step["text"], step["check"], step["check_from"]), ("Write out.txt: the sum", "grep -qiF -- ok out.txt", "model"))
-        self.assertIn("(the model wrote this check)", self.out)
+        self.assertEqual((step["text"], step["check"], step["check_from"]), ("Write out.txt: the sum", "test -s out.txt", "file"))   # "ok" is a guess
+        self.assertIn("(checked only that the file or folder is there, or gone)", self.out)
+
+    @proves("P51", "P8")
+    def test_a_guessed_word_is_not_put_into_a_right_file(self):
+        """Real: stats.txt was right, the plan had said that "access.log" would be in it, and the line `access.log` was put in until the check passed."""
+        self.put("access.log", "x 200\n")
+        asked = []
+
+        def script(n, body):
+            asked.append(head(body))
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "result", "file": "stats.txt", "do": "python3 logstats.py > stats.txt", "contains": ["access.log"]}]}
+            return {**WRITE, "path": "stats.txt", "content": "200 1\n"} if kind(body) == "action" else "access.log"
+        self.assertEqual(self.run_task(script, task="Save the counts of access.log in stats.txt", check=""), 4, self.out)
+        self.assertEqual((self.text("stats.txt"), self.text("access.log")), ("200 1\n", "x 200\n"))
+        self.assertEqual([(s["check"], s["check_from"], s["turns"]) for s in self.state()["steps"]], [("test -s stats.txt", "file", 1)])
+        self.assertFalse([a for a in asked if "which one or two short words" in a or "One line is missing" in a])
 
     @proves("P126")
     def test_the_tests_of_a_plan_are_run_and_nothing_is_forgotten(self):
@@ -57,7 +73,7 @@ class Tasks(Case):
             if kind(body) == "words":
                 return {"file": "README.md" if step_of(body) == 3 or "STEP\nWrite a README" in head(body) else "add.py", "contains": ["sample.txt"] if "STEP\nWrite add" in head(body) else ["add.py"]}
             return {"file": "add.py", "check": "python3 add.py 2 3 | grep -qx 5"}
-        self.assertEqual(self.run_task(script, task="Write add.py that adds two numbers.\nWrite tests for it in test_add.py.\nWrite a README.md that explains it.", check=""), 0, self.out)
+        self.assertEqual(self.run_task(script, task="Write add.py that adds two numbers.\nWrite tests for it in test_add.py.\nWrite a README.md that explains it.", check=""), 4, self.out)     # nobody checked what README.md says
         one, two, three = self.state()["steps"]
         self.assertEqual((one["text"], one["check"]), ("Write add.py: Add two numbers", "python3 add.py 2 3 | grep -qx 5"))
         self.assertRegex(two["check"], r"python3 -m (pytest|unittest).* test_add\.py")
@@ -150,8 +166,11 @@ class Tasks(Case):
                 return {"steps": [{"asked": "page", "file": "index.html", "do": "Say new in the page", "contains": ["new"]},
                                   {"asked": "style", "file": "index.css", "do": "Make the text blue", "contains": ["blue"]},
                                   {"asked": "notes", "file": "NOTES.md", "do": "Say what changed in it", "contains": ["blue"]}]}
-            return {**WRITE, "path": next(name for name in ["NOTES.md", "index.html", "index.css"] if f"Write {name}" in head(body).split("YOUR STEP NOW")[-1]), "content": "new blue\n"} if kind(body) == "action" else {"file": "", "contains": []}
-        self.assertEqual(self.run_task(script, task="Fix index.html and index.css: the page must say new, in blue. Write NOTES.md.", check=""), 0, self.out)
+            if kind(body) == "command":                                                            # for a change in a file that is there
+                name = "index.html" if "STEP\nWrite index.html" in head(body) else "index.css"
+                return {"file": name, "check": f"grep -q blue {name}"}
+            return {**WRITE, "path": next(name for name in ["NOTES.md", "index.html", "index.css"] if f"Write {name}" in head(body).split("YOUR STEP NOW")[-1]), "content": "new blue\n"} if kind(body) == "action" else "no idea"
+        self.assertEqual(self.run_task(script, task="Fix index.html and index.css: the page must say new, in blue. Write NOTES.md.", check=""), 4, self.out)
         self.assertEqual([s["text"].split(":")[0] for s in self.state()["steps"]], ["Write index.html", "Write index.css", "Write NOTES.md"])
         self.assertEqual(self.journal("input_file") + self.journal("not_a_file"), [])
 
@@ -210,8 +229,8 @@ class Tasks(Case):
     def test_a_check_of_its_own_cannot_ask_for_the_users_file_to_go(self):
         """Real: "count the words in story.txt" became `test ! -e story.txt`, and the 1.7B model deleted the story to pass it."""
         self.put("story.txt", "the cat\n")
-        self.assertEqual(self.own_check("Write out.txt with the number of words in story.txt", "test ! -e story.txt", lambda n: WRITE), 4, self.out)
-        self.assertEqual(self.there("story.txt", "out.txt"), [True, True])
+        self.assertEqual(self.own_check("Write count.py that counts the words in story.txt", "test ! -e story.txt", lambda n: {**WRITE, "path": "count.py", "content": "print(2)\n"}), 0, self.out)
+        self.assertEqual(self.there("story.txt", "count.py"), [True, True])
         self.assertIn("it wants story.txt gone, and the step does not ask for that", {r["rejected"] for r in self.journal("check_proposed")})
 
     @proves("P53")
@@ -232,8 +251,8 @@ class Tasks(Case):
     @proves("P53")
     def test_the_file_a_step_names_must_exist_whatever_its_own_check_says(self):
         self.put("in.txt", "a\n")
-        act = lambda n: shell("echo b >> in.txt") if "b" not in self.text("in.txt") else WRITE
-        self.assertEqual(self.own_check("Write out.txt from in.txt", "grep -q b in.txt", act), 0, self.out)
+        act = lambda n: WRITE if self.there("two.py")[0] else {**WRITE, "path": "two.py", "content": "print('b')\n"}
+        self.assertEqual(self.own_check("Write two.py and out.txt from in.txt", "python3 two.py | grep -q b", act), 0, self.out)
         self.assertEqual(self.there("out.txt"), [True])
 
     @proves("P53")
@@ -246,11 +265,11 @@ class Tasks(Case):
     @proves("P54")
     def test_an_impossible_check_of_its_own_gives_way_to_the_file(self):
         """Real: `grep 'x minus 32'` on a function that says x - 32 cost thirty tries."""
-        self.assertEqual(self.own_check("Write out.txt with ok", "grep -q never out.txt", lambda n: WRITE), 5, self.out)
+        self.assertEqual(self.own_check("Write out.py that says ok", "python3 out.py | grep -q never", lambda n: {**WRITE, "path": "out.py", "content": "print('ok')\n"}), 5, self.out)
         step = self.state()["steps"][0]
         self.assertLess(step["turns"], 20)
         self.assertEqual((step["status"], step["check_from"], "never" in step["check"]), ("settled", "model", True))            # the file is there: that does not make it right
-        self.assertIn("  [~] 1. Write out.txt with ok", self.out)
+        self.assertIn("  [~] 1. Write out.py that says ok", self.out)
         self.assertIn("DROPPED CHECK: ", self.out)
         self.assertIn("last check: exit 1", self.out)
 
@@ -267,7 +286,7 @@ class Prepare(Case):
         self.model(script)
         code, out = self.cli("draft", "Make two files", "--url", self.models[-1].url)
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.text("TASK.md"), "# Make two files\n\n## Steps\n- [ ] Write out.txt with ok\n  check: `grep -q ok out.txt`\n- [ ] Write b.sh\n  check: `bash b.sh | grep -q 3`\n"
+        self.assertEqual(self.text("TASK.md"), "# Make two files\n\n## Steps\n- [ ] Write out.txt with ok\n  check: `test -s out.txt`\n- [ ] Write b.sh\n  check: `bash b.sh | grep -q 3`\n"
                          "- [ ] Write it.py: Say it's fine\n  check: `test -s it.py && python3 -m py_compile it.py`\n")    # words in a program prove nothing
         self.assertEqual(self.there(".untildone", "out.txt"), [False, False])
         self.assertEqual(self.cli("check")[0], 0, self.out)
