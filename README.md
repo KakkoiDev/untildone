@@ -80,7 +80,8 @@ stuck for hours on "for a folder, write a text file next to each picture"; as tw
 that call it) it took four minutes. The plan and what the model built from it: [examples/ocr](examples/ocr).
 
 **The checks are the guarantee.** A weak check lets weak work through: asked for a script that counts lines, a 0.8B model wrote `count=3` and passed a check
-that only looked for a 3. Try more than one input. A step without a check gets one from the model, and the report says so.
+that only looked for a 3. Try more than one input. To compare what a program prints with a file, use `diff -w -I '^[[:space:]]*$' - FILE`: spaces and
+empty lines do not count, on Linux and on a Mac alike (`diff -wB` means that with GNU diff only). A step without a check gets one from the model, and the report says so.
 
 When all is done, untildone spoils the result in a copy, to see whether your checks notice, and warns about those that do not:
 

@@ -81,7 +81,7 @@ class Tasks(Case):
             return {**WRITE, "path": "up.py", "content": right if self.there("up.py")[0] else cheat}
         self.assertEqual(self.run_task(script, task="Write up.py: `python3 up.py FILE` prints the file in capitals. There are examples in samples.", check=""), 0, self.out)
         step, = self.state()["steps"]
-        self.assertEqual((step["check"], step["turns"], len(asked)), ("python3 up.py samples/a.in | diff -wB - samples/a.txt && python3 up.py samples/b.in | diff -wB - samples/b.txt", 2, 1))
+        self.assertEqual((step["check"], step["turns"], len(asked)), ("python3 up.py samples/a.in | diff -w -I '^[[:space:]]*$' - samples/a.txt && python3 up.py samples/b.in | diff -w -I '^[[:space:]]*$' - samples/b.txt", 2, 1))
         self.assertEqual((self.text("samples/a.txt"), self.text("samples/b.txt")), ("RED FOX\n", "BLUE\n"))
         self.assertIn("`python3 up.py samples/a.in` prints what is in samples/a.txt", json.dumps(self.requests[-1]))
 

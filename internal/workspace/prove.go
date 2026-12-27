@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"os"
+	"regexp"
 	"strings"
 )
 
@@ -18,9 +19,16 @@ func (s *Space) Prove(command string, timeout float64, explain bool) (int, strin
 	return s.Run(whole+command, timeout, explain)
 }
 
+// oldBash makes Traced work as with a bash before 4.1, for the tests: the bash of a Mac is 3.2.
+var oldBash = false
+
+// traced is a line of the trace of an old bash: it starts with the plus signs and a character that no program prints. (Not
+// \x01: bash 3.2 uses that one itself and takes it out of PS4. Tried on a Mac.)
+var traced = regexp.MustCompile(`(?m)^(\++)\x1e (.*\n?)`)
+
 // Traced runs a check and tells what it printed apart from which commands ran, both from the same run: a name that the check
-// made up is then the same in both. A bash before 4.1 cannot write its trace elsewhere: the trace is "" then, and it is among
-// the output.
+// made up is then the same in both. A bash from 4.1 on writes its trace to a file of its own. An older one (the bash of a Mac)
+// can only write it among what the commands print: there each line of the trace gets a mark, and is taken out by it.
 func (s *Space) Traced(command string, timeout float64) (code int, output, trace string) {
 	// The name must not hold a word of a command that can send a signal ("untildone", "kill", "stop"): a SIGTERM from a person
 	// that came just after such a command would be blamed on the command, and the run would go on.
@@ -30,7 +38,16 @@ func (s *Space) Traced(command string, timeout float64) (code int, output, trace
 	}
 	file.Close()
 	defer os.Remove(file.Name())
-	code, output = s.Run("exec 9>'"+strings.ReplaceAll(file.Name(), "'", `'\''`)+"'; BASH_XTRACEFD=9; set -x; "+command, timeout, true)
-	ran, _ := os.ReadFile(file.Name())
-	return code, output, string(ran)
+	newer := `[ "${BASH_VERSINFO[0]:-0}${BASH_VERSINFO[1]:-0}" -ge 41 ]`
+	if oldBash {
+		newer = "false"
+	}
+	code, output = s.Run("if "+newer+"; then exec 9>'"+strings.ReplaceAll(file.Name(), "'", `'\''`)+"'; BASH_XTRACEFD=9; else PS4=$'+\\036 '; fi; set -x; "+command, timeout, true)
+	if ran, _ := os.ReadFile(file.Name()); len(ran) > 0 {
+		return code, output, string(ran)
+	}
+	for _, line := range traced.FindAllStringSubmatch(output, -1) {
+		trace += line[1] + " " + line[2]
+	}
+	return code, strings.TrimLeft(traced.ReplaceAllString(output, ""), "\n"), trace
 }

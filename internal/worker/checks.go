@@ -97,9 +97,7 @@ func (w *Worker) measure(step *task.Step) bool {
 		os.Remove(reached)
 		os.Remove(said)
 		again, printed, ran := w.space.Traced(step.Check, w.cfg.CheckTimeout)
-		if trace = ran; ran == "" {
-			trace = printed // a bash before 4.1 writes the trace among the output
-		} else if again == code && output != "" && py.Strip(printed) != "" && !strings.Contains(output, "The program wrote over ") {
+		if trace = ran; again == code && output != "" && py.Strip(printed) != "" && !strings.Contains(output, "The program wrote over ") {
 			output = printed
 		}
 		_, err := w.space.RestoreProtected()

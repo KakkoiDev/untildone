@@ -22,8 +22,13 @@ const (
 var (
 	answers    = []string{".txt", ".out", ".expected", ".csv", ".json", ".md"}
 	runners    = map[string]string{".py": "python3", ".sh": "bash", ".js": "node", ".rb": "ruby", ".pl": "perl", ".php": "php"}
-	exampleRun = py.Compile(`((?:python3|bash|node|ruby|perl|php) [^|&;]+?) \| diff -wB - (\S+)`)
+	exampleRun = py.Compile(`((?:python3|bash|node|ruby|perl|php) [^|&;]+?) \| diff (?:-wB|-w -I '\^\[\[:space:\]\]\*\$') - (\S+)`)
 )
+
+// Same compares what a program prints with a file; spaces, and lines with nothing but spaces, do not count. `diff -wB` says
+// the same with GNU diff only: the diff of a Mac takes a line with a form feed (Tesseract ends its text with one), with spaces
+// or with a carriage return for a difference. This form was tried on both.
+const Same = `diff -w -I '^[[:space:]]*$'`
 
 type example struct{ input, answer string }
 
@@ -110,7 +115,7 @@ func (w *Worker) exampleCheck(step *task.Step) string {
 	}
 	var all []string
 	for _, e := range found {
-		all = append(all, command(e, between)+" | diff -wB - "+py.Quote(e.answer))
+		all = append(all, command(e, between)+" | "+Same+" - "+py.Quote(e.answer))
 	}
 	return strings.Join(all, " && ")
 }

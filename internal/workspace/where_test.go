@@ -120,12 +120,23 @@ func TestWhereAProgramEndedItself(t *testing.T) {
 // TestTheTraceOfACheckIsNoCommandThatSendsSignals: what Traced runs must not look like a command that can send a signal, or a
 // person's SIGTERM just after a check is blamed on the check and the run goes on (P78 failed that way).
 func TestTheTraceOfACheckIsNoCommandThatSendsSignals(t *testing.T) {
+	for _, old := range []bool{false, true} { // the bash of a Mac is 3.2 and cannot write its trace to a file of its own
+		oldBash = old
+		theTraceOfACheck(t)
+	}
+	oldBash = false
+}
+
+func theTraceOfACheck(t *testing.T) {
 	s := New(t.TempDir(), nil, 20)
 	var ran []string
 	s.Running = func(command string) { ran = append(ran, command) }
 	code, output, trace := s.Traced("d=$(mktemp -d) && echo in $d && false", 20)
 	if code != 1 || !strings.HasPrefix(output, "in /") || !strings.Contains(trace, "+ echo in "+strings.TrimPrefix(output, "in ")) || !strings.Contains(trace, "+ false") {
-		t.Errorf("%d %q %q", code, output, trace)
+		t.Errorf("old bash %v: %d %q %q", oldBash, code, output, trace)
+	}
+	if strings.Contains(output, "\x1e") || strings.Contains(trace, "\x1e") || strings.Contains(output, "+ echo") {
+		t.Errorf("old bash %v: the trace is not apart: %q %q", oldBash, output, trace)
 	}
 	for _, command := range ran {
 		if regexp.MustCompile(`(?i)kill|sigterm|untildone|\b(stop|shutdown|reboot)\b`).MatchString(command) {
