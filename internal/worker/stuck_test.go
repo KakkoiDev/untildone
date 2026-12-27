@@ -44,6 +44,7 @@ func TestWhatTwoOutputsHaveInCommon(t *testing.T) {
 
 // TestLookingAroundEndsWhenAFileIsToBeWritten: after three turns that changed nothing, commands are not offered until a file changes.
 func TestLookingAroundEndsWhenAFileIsToBeWritten(t *testing.T) {
+	t.Setenv("UNTILDONE_WITHOUT", "straight-to-file") // the model begins with looks, before there is any file
 	s := scene{goal: "x", cfg: settings(), window: 8192, steps: []task.Item{{Text: "Write one.txt", Check: "false"}}}
 	s.cfg.AttemptTurns, s.cfg.MaxAttempts, s.cfg.Versions = 5, 1, 0
 	calls := []string{"", "echo 1", "echo 2", "echo 3", "one.txt", "echo 5"}

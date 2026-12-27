@@ -19,6 +19,11 @@ class Quick(ThreadingHTTPServer):
         self.server_name, self.server_port = "localhost", self.server_address[1]
 
 
+def wants_file(body, name=""):
+    """Is this the request for the content of a file (of this one), in a conversation of its own (SPEC.md 8.4)?"""
+    return body["messages"][0]["content"].startswith("You write one file") and (not name or any(f"content of {name}." in m["content"] for m in body["messages"]))
+
+
 class BadModel:
     def __init__(self, script, n_ctx=8192, port=0, gets=None):
         self.script, self.requests, self.lock, outer = script, [], threading.Lock(), self
@@ -62,6 +67,8 @@ class BadModel:
                 if size > n_ctx:
                     return self.json({"error": {"message": f"request ({size} tokens) exceeds the available context size"}}, 400)
                 what = outer.script(n, body)
+                if isinstance(what, dict) and "content" in what and what.get("tool") == "write_file" and wants_file(body, what["path"]):
+                    what = f"```\n{what['content']}```"     # it need not care whether it is asked for the action or, at once, for the file
                 if isinstance(what, dict):
                     what = json.dumps(what)
                 kind = what[0] if isinstance(what, tuple) else "text"

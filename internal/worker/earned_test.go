@@ -58,7 +58,7 @@ func TestADroppedCheckDoesNotMakeAStepDone(t *testing.T) {
 
 // TestADroppedCheckThatPassesInTheEnd: the last look runs it once more, and later work had repaired the file.
 func TestADroppedCheckThatPassesInTheEnd(t *testing.T) {
-	t.Setenv("UNTILDONE_WITHOUT", wordChecks)
+	t.Setenv("UNTILDONE_WITHOUT", wordChecks+",straight-to-file") // the second step begins with a command that repairs the file of the first
 	w, _ := idle(t, []task.Item{{Text: "Write out.txt with ok"}, {Text: "Write two.txt with fine", Check: "grep -q fine two.txt"}}, neverRight)
 	w.cfg.Effort, w.cfg.Versions, w.cfg.AttemptTurns = 6, 0, 2
 	if status, step := w.Run(), w.state.Steps[0]; status != "done" || step.Status != "done" || step.CheckFrom != "model" || step.Check != "grep -qiF -- never out.txt" {
@@ -69,7 +69,7 @@ func TestADroppedCheckThatPassesInTheEnd(t *testing.T) {
 // TestAFileThatCameAfterItsCheckWasDropped: the check failed because there was no file at all. Once there is one, the check is
 // asked before the step is given up, and what it says is about the file as it is.
 func TestAFileThatCameAfterItsCheckWasDropped(t *testing.T) {
-	t.Setenv("UNTILDONE_WITHOUT", wordChecks)
+	t.Setenv("UNTILDONE_WITHOUT", wordChecks+",straight-to-file") // the model begins with commands, so for three turns there is no file
 	for wants, want := range map[string]string{"ok": "done", "never": "settled"} {
 		turns := 0
 		w, _ := idle(t, []task.Item{{Text: "Write out.txt with ok"}}, func(n int, q *asked) answer {

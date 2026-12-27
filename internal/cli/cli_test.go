@@ -111,7 +111,7 @@ func model(t *testing.T, script func(n int) string) (url string, count func() in
 		case r.Method == "GET":
 			io.WriteString(w, `{"data": [{"id": "tiny"}]}`)
 		default:
-			io.Copy(io.Discard, r.Body)
+			body, _ := io.ReadAll(r.Body)
 			mu.Lock()
 			k := n
 			n++
@@ -120,6 +120,9 @@ func model(t *testing.T, script func(n int) string) (url string, count func() in
 			if said == "" {
 				http.NotFound(w, r)
 				return
+			}
+			if said == write && bytes.Contains(body, []byte("You write one file")) { // asked for the file at once (the rule straight-to-file)
+				said = "```\nok\n```"
 			}
 			fmt.Fprintf(w, "data: {\"choices\": [{\"delta\": {\"content\": %s}, \"finish_reason\": \"stop\"}]}\n\ndata: [DONE]\n\n", py.Dumps(said, true))
 		}

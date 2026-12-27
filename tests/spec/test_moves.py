@@ -39,6 +39,7 @@ class Moves(Case):
 
     @proves("P97")
     def test_other_steps_do_not_see_them(self):
+        self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
         self.assertFalse({"move", "copy"} & set(offered(self.requests[0])))
         self.assertNotIn("move(", self.requests[0]["messages"][0]["content"])
@@ -181,6 +182,7 @@ class Moves(Case):
     # ---- no wrong demand ----
     @proves("P99")
     def test_a_step_that_also_changes_the_file(self):
+        self.asks_first()
         for step, command, check in [
                 ("Move a.txt to b.txt and add a line", "(cat a.txt; echo more) > b.txt; rm a.txt", "grep -q more b.txt && test ! -e a.txt"),
                 ("Convert a.txt to a.md", "echo '# a' > a.md; rm a.txt", "test -s a.md"),
@@ -218,6 +220,7 @@ class Moves(Case):
 
     @proves("P110")
     def test_a_changed_version_or_a_deletion_that_was_ordered_is_no_loss(self):
+        self.asks_first()
         text = "".join(f"def f{n}(): return {n}\n" for n in range(9))
         for step in ("The code belongs in src, with types", "Delete util.py and make an empty src/util.py with a comment"):
             with self.subTest(step):
@@ -282,6 +285,7 @@ class Moves(Case):
 
     @proves("P112")
     def test_the_report_names_what_is_nowhere_any_more(self):
+        self.asks_first()
         self.put("notes.txt", "one long story\nabout a cat\n")
         self.put("p.jpg", PICTURE)
         self.put("list.txt", "red\ngreen\nblue\n")
@@ -303,6 +307,7 @@ class Moves(Case):
 
     @proves("P112")
     def test_at_most_ten_are_named_and_none_when_nothing_is_lost(self):
+        self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: shell("echo ok > out.txt; echo more >> a.txt")), 0, self.out)
         self.assertEqual(self.lost(), [], self.out)
         self.setUp()

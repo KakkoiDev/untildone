@@ -104,6 +104,7 @@ class Worker(Case):
     @proves("P16")
     def test_a_step_ends_although_the_worker_dies_at_every_request(self):
         """No turn is ever counted, only the attempts. (Without them it would end too, after 8 crashes: P15.)"""
+        self.asks_first()
         self.settings(max_wait=0.1, poll=0.1)
         self.assertEqual(self.run_task(lambda n, body: self.kill() or LOOK, "--effort", "2"), 5, self.out)
         self.assertEqual([r["why"] for r in self.journal("settled")], ["0 turns, 6 attempts"])                # 3 x 2: there is no answer
@@ -156,6 +157,7 @@ class Worker(Case):
     @proves("P26")
     def test_files_of_the_project_do_not_break_the_worker(self):
         # Python imports from the current folder first, and that is where the model writes
+        self.asks_first()
         def script(n, body):
             return shell("echo 'x = 1' | tee json.py re.py subprocess.py; kill -9 $PPID" if n < 1 else "echo ok > out.txt")
         self.assertEqual(self.run_task(script), 0, self.out)
@@ -163,6 +165,7 @@ class Worker(Case):
 
     @proves("P64")
     def test_the_state_can_be_read_at_any_moment(self):
+        self.asks_first()
         self.model(lambda n, body: shell(f"echo {n} > b.txt") if n < 40 else WRITE)
         proc = self.start("run", "make out.txt say ok", "--check", "grep -q ok out.txt", *self.options("--effort", "0"))
         path, turns = self.root / ".untildone/state.json", []
@@ -275,6 +278,7 @@ class Server(Case):
 
     @proves("P115")
     def test_a_server_that_goes_away_in_the_night_is_no_secret(self):
+        self.asks_first()
         for name, what in (("gone", ("drop",)), ("hangs", ("hang",))):
             with self.subTest(name):
                 self.again()
@@ -423,6 +427,7 @@ class Replies(Case):
 
     @proves("P23")
     def test_an_action_in_a_loop_is_not_taken(self):
+        self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: json.dumps(shell("echo x > bad.txt")) + " and so on" * 200 if n < 1 else WRITE), 0, self.out)
         self.assertEqual(([r["problem"] for r in self.journal("no_action")], self.there("bad.txt")), (["repetition"], [False]))
 
@@ -433,6 +438,7 @@ class Replies(Case):
 
     @proves("P24")
     def test_thinking_without_acting_is_cut(self):
+        self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: ("think", 200_000) if n < 2 else WRITE), 0, self.out)
         self.assertEqual([r["cut"] for r in self.journal("no_action")], ["thinking"] * 2)
         sizes = [r["thinking"] for r in self.journal("no_action")]

@@ -11,7 +11,7 @@ import threading
 import time
 import unittest
 
-from harness import CLONE, LOOK, WRITE, Case, head, kind, proves, shell, step_of
+from harness import CLONE, LOOK, WRITE, Case, head, kind, proves, shell, step_of, wants_file
 
 
 SAME = "{ %s && echo; } | sed -e 's/[[:space:]]*$//' -e '/^$/d' | diff - <({ cat %s; echo; } | sed -e 's/[[:space:]]*$//' -e '/^$/d')"
@@ -52,7 +52,7 @@ class Tasks(Case):
             asked.append(head(body))
             if kind(body) == "plan":
                 return {"steps": [{"asked": "result", "file": "stats.txt", "do": "python3 logstats.py > stats.txt", "contains": ["access.log"]}]}
-            return {**WRITE, "path": "stats.txt", "content": "200 1\n"} if kind(body) == "action" else "access.log"
+            return {**WRITE, "path": "stats.txt", "content": "200 1\n"} if kind(body) == "action" or wants_file(body) else "access.log"
         self.assertEqual(self.run_task(script, task="Save the counts of access.log in stats.txt", check=""), 4, self.out)
         self.assertEqual((self.text("stats.txt"), self.text("access.log")), ("200 1\n", "x 200\n"))
         self.assertEqual([(s["check"], s["check_from"], s["turns"]) for s in self.state()["steps"]], [("test -s stats.txt", "file", 1)])
@@ -170,7 +170,7 @@ class Tasks(Case):
                 return {"command": "python3 conv.py data/orders.csv"}
             if "Which of these two files" in head(body):
                 return {"file": "data/orders.csv"}
-            return {**WRITE, "path": "conv.py", "content": "print('[{\"id\": \"1\"}]')\n"} if kind(body) == "action" else {"file": "a", "check": "false"}
+            return {**WRITE, "path": "conv.py", "content": "print('[{\"id\": \"1\"}]')\n"} if kind(body) == "action" or wants_file(body) else {"file": "a", "check": "false"}
         code, out = self.model(script) and self.cli("draft", goal, "--out", "-", "--url", self.models[-1].url)
         self.assertEqual((code, out.count("- [ ] "), out.count("left out: Write data/orders.")), (0, 1, 2), out)
         self.assertIn("nothing to do: data/orders.csv is what step 1 is checked against", out)
@@ -396,6 +396,7 @@ class Prepare(Case):
 
     @proves("P57")
     def test_status_and_log(self):
+        self.asks_first()
         for command in ("status", "log"):
             code, out = self.cli(command)
             self.assertEqual((code, "nothing has run here" in out), (1, True), out)
@@ -456,6 +457,7 @@ class Queue(Case):
 
     @proves("P58")
     def test_a_task_without_an_answer_lets_the_others_go_first(self):
+        self.asks_first()
         self.add("stuck", "easy")
         seen = []
 
@@ -738,6 +740,7 @@ class Queue(Case):
 class Records(Case):
     @proves("P62")
     def test_every_word_is_logged(self):
+        self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: LOOK if n < 3 else WRITE), 0, self.out)
         rows, messages = [json.loads(line) for line in self.text(".untildone/transcript.jsonl").splitlines()], []
         self.assertEqual(len(rows), len(self.requests))
@@ -803,6 +806,7 @@ class Records(Case):
 
     @proves("P69")
     def test_the_records_can_be_written_after_a_command_took_the_rights(self):
+        self.asks_first()
         for command in ("chmod -R a-w .", "chmod -R 0 .untildone"):
             self.assertEqual(self.run_task(lambda n, body: shell(command) if n < 1 else WRITE), 0, self.out)
             records = self.root / ".untildone"

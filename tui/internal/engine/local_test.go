@@ -167,6 +167,7 @@ func TestSentences(t *testing.T) {
 		{`{"event":"check_proposed","step":4,"check":"true","rejected":"it already passes, before any work"}`, "The model proposed a check for step 4: true — not usable: it already passes, before any work", false, false},
 		{`{"event":"proposal_undone","check":"x > stats.txt","files":["stats.txt"],"lost":[],"kept_in":"/x"}`, "Trying a proposed check had changed files (stats.txt). They are as before again.", false, false},
 		{`{"event":"proposal_undone","check":"rm -r dist","files":[],"lost":["dist"],"kept_in":"/x"}`, "Trying a proposed check changed files that could not be put back: dist.", false, true},
+		{`{"event":"straight_to_file","step":4,"attempt":1,"turn":1,"path":"a.py"}`, "Step 4 makes one file, so the model is asked for a.py at once.", false, false},
 		{`{"event":"attempt","step":4,"n":3}`, "Step 4: try 3 begins.", false, false},
 		{`{"event":"attempt_over","step":3,"n":17,"why":"4 turns without any new result"}`, "Step 3: try 17 did not succeed (4 turns without any new result). The next one starts with a fresh mind.", true, false},
 		{`{"event":"interrupted_attempt","step":4,"n":2}`, "Step 4: try 2 was cut off in the middle.", false, false},

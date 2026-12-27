@@ -12,7 +12,7 @@ commit is `bfac128`); this describes the one in Go that took its place.
 ## 1. Words
 
 - **Step**: a piece of the work, with a **check**: a shell command that exits 0 when the step is done.
-- **Attempt**: one conversation with the model about one step. **Turn**: one usable or useless reply to "what is your next action".
+- **Attempt**: one conversation with the model about one step. **Turn**: one usable or useless reply to "what is your next action"; the first one of an attempt can begin without that question (8.3).
 - **Tries** of a step: the larger of its attempts and (its turns + its draws). A **draw** is another version of a file tried by the harness (8.6):
   a whole file counts 1, a changed line 0.25.
 - **Project folder**: where the work happens. **Records**: the folder `.untildone/` in it.
@@ -239,6 +239,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `diagnosis` | `step` `text` `cut` `s` | the model said what is wrong |
 | `new_part` | `step` `path` `lines` `cut` `s` | the model wrote only what is new for a file that is still as it was before the step |
 | `closed` | `step` `path` `lines` | a Python file that the model wrote could not be read because a line left a bracket or a quote open, or had no colon after `def`; it was closed, and `lines` are those lines as they are now |
+| `straight_to_file` | `step` `attempt` `turn` `path` | the harness chose the action of this turn, not the model: to write this file, the only one that the step makes (8.3). In the conversation it stands as if the model had said it |
 | `turn` | `step` `attempt` `turn` `tool` `call` `ok` `changed` `check` `partial` `s` `first_s` `tokens` `prompt` `cut` | an action was done. `changed`: the files are different; `check`: true, false, or null when it did not run; `s`, `first_s`: seconds, to the first token; `tokens`, `prompt`: as the server counts, or null |
 | `no_action` | `step` `attempt` `turn` `problem` `text` `thinking`? `s` `first_s` `tokens` `prompt` `cut` | a reply that could not be used. `thinking`: characters |
 | `repeat_refused` | `step` `call` `strikes` | the same action again |
@@ -366,10 +367,11 @@ turns in a row without a state of the files or an output of the check that is ne
 - *Tools offered*: all, except `done` with a check or before anything was done; `note` unless the last turn brought something new; `edit_lines` unless there is a file of more than 5000 bytes; `delete`
   unless the check wants a file gone that exists, and then only `run` and `delete`, next time only `delete`; `move` when the step says move, rename or tidy, or the check wants a file gone that the step does not say to delete, then also beside `delete` and, while a file has to be moved that did not arrive (8.11), instead of it; `copy` when it says copy or back up; no tool that writes while 8.11 waits for files and the step names no others; the tool of a refused action (`run` only from the second refusal). After 3 idle turns only the tools that change something; after 4 that only looked, no `read_file`.
   After 3 turns in a row that only looked (`read_file`, or a `run` of commands that can only look, such as `ls`, `cat`, `which`, `echo` without `>`): when the step names a file to create, only tools that write are offered until a file has changed; otherwise such an action is refused with `REFUSED: you have looked enough`.
+- *Straight to the file*: in the first turn of an attempt that may write only the files that the step names, when that is exactly one file, which was not there when the step began and does not have to be moved or copied there (8.11), the model is not asked for an action. The turn goes on as if it had answered `write_file` with that path and an empty thought: the first request is the one for the content (8.4), and the journal says `straight_to_file`. All other turns ask. Off with the rule `straight-to-file` switched off.
 - *The way*: attempts take turns. Twice only the files that the step names (the missing ones first) may be written, then only `run`, then everything. If the check says which file lacks a text, only that file.
 - *Temperature*: 0.2 + 0.2 for each attempt before (0 to 4, then again 0), + 0.25 per useless reply in a row, + 0.1 per idle turn (up to 4); at most 1.2. The seed is different in every run and turn, and the same when a turn is repeated after a crash.
 
-8.4 **Files are written in two replies.** The action names the file. Then a request without a schema asks for the content; its last message is the opening of the code block. A bare ``` with an empty line after it ends the file: what follows is a second answer (`tests/cases/file_content.json`).
+8.4 **Files are written in two replies.** The action names the file (in the first turn it can be the harness that names it: 8.3). Then a request without a schema asks for the content; its last message is the opening of the code block. A bare ``` with an empty line after it ends the file: what follows is a second answer (`tests/cases/file_content.json`).
 For `write_file` it is a conversation of its own with only the job, for the other two it goes on in the same one. The reply ends early where it copies the prompt:
 at once at the harness' own words, or when it is longer than all there was to copy. If the check refuses a file with a copied part, it is tried without it.
 
@@ -700,6 +702,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P134** With `--no-search`, `--search none` or `UNTILDONE_SEARCH=none`, `plan` asks no server but that of the model. A search that fails, or is switched off, is said, also in PLAN.md, and the talk goes on. The text of web pages is given to the model only when it proposes options, between marks and named as text of strangers; nothing in it is done.
 
 **P135** `plan` without a person at a terminal and without `--answers`, or with `--no-input` alone, exits with 2; without a model server with 3. Then nothing is written. The search is chosen by the option, else the environment, else the file of the user, never by the file of the project.
+
+**P136** When a step has exactly one file to make, an attempt that writes the files that the step names begins with the request for the content of that file, and the journal says that the harness chose this (`straight_to_file`). In every other turn, and for every other step, the model is asked for an action first (8.3).
 
 ## Appendix: the texts of the prompts
 

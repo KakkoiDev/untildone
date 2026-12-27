@@ -66,6 +66,13 @@ class Case(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def asks_first(self):
+        """The model is asked for an action in every turn, also in the first one of a step that makes one file (the rule straight-to-file, SPEC.md 8.3):
+        for a test whose script says what the model does first."""
+        off = mock.patch.dict(os.environ, UNTILDONE_WITHOUT="straight-to-file")
+        off.start()
+        self.addCleanup(off.stop)
+
     def command(self, model, *extra, task="make out.txt say ok", check="grep -q ok out.txt"):
         return [BIN, "run", *([task] if task else []), *(["--check", check] if check else []), "--dir",
                 str(self.root), "--url", model.url, "--hours", "0.02", "--first-token-seconds", "2", "--idle-seconds", "2",
@@ -176,6 +183,7 @@ class Line(Case):
             self.assertEqual(self.queue("add", str(self.root / name / "TASK.md"))[0], 0)
 
     def test_a_task_without_an_answer_lets_the_others_go_first(self):
+        self.asks_first()
         self.tasks("stuck", "easy")
         seen = []
 
@@ -263,6 +271,7 @@ class Line(Case):
 
     def test_a_file_of_one_task_does_not_stop_the_others(self):
         """The queue was started in the folder of the first task, which then wrote a json.py there."""
+        self.asks_first()
         self.tasks("one", "two")
         model = BadModel(lambda n, body: {"thought": "", "tool": "run", "command": "echo x = 1 > json.py; echo ok > out.txt"} if n == 0 else WRITE)
         try:
@@ -375,6 +384,7 @@ class Line(Case):
 
 class Loops(Case):
     def test_same_action_forever_is_refused_then_a_fresh_conversation_gets_out(self):
+        self.asks_first()
         def script(n, body):
             return WRITE if "EARLIER ATTEMPTS" in body["messages"][1]["content"] else LOOK
         self.assertEqual(self.go(script), 0, )
@@ -382,6 +392,7 @@ class Loops(Case):
         self.assertEqual(len(self.events("attempt_over")), 1)
 
     def test_a_refused_tool_cannot_be_sampled_next_turn(self):
+        self.asks_first()
         self.go(lambda n, body: LOOK if n < 2 else WRITE)
         offered = [o["properties"]["tool"]["const"] for o in self.model.requests[2]["response_format"]["json_schema"]["schema"]["anyOf"]]
         self.assertNotIn("read_file", offered)
@@ -419,12 +430,14 @@ class Stalls(Case):
         self.assertIn("not a chat reply", self.events("server_error")[0]["error"])
 
     def test_a_command_that_never_ends(self):
+        self.asks_first()
         script = lambda n, body: {"thought": "", "tool": "run", "command": "sleep 600 & cat; sleep 600"} if n < 1 else WRITE
         self.assertEqual(self.go(script, "--command-seconds", "2"), 0)
         self.assertIn("stopped after 2s", json.dumps(self.model.requests[1]["messages"]))
 
     def test_worker_killed_again_and_again(self):
         """kill -9 the worker during its replies; the work continues from the state file."""
+        self.asks_first()
         def script(n, body):
             time.sleep(0.4)
             k = body["messages"][1]["content"].split("YOUR STEP NOW (")[1][0]
@@ -453,6 +466,7 @@ class Stalls(Case):
 
     def test_a_file_called_json_py_does_not_stop_the_worker(self):
         # the harness runs in the folder where the model writes, and once it imported these
+        self.asks_first()
         def script(n, body):
             return {"thought": "", "tool": "run", "command": ["echo 'x = 1' | tee json.py re.py subprocess.py; kill -9 $PPID", "echo ok > out.txt"][min(n, 1)]}
         model = BadModel(script)
@@ -464,6 +478,7 @@ class Stalls(Case):
 
     def test_closing_the_terminal_does_not_stop_the_work(self):
         """SIGHUP to the whole session and a dead output, as when a terminal window closes. No time limit is set."""
+        self.asks_first()
         def script(n, body):
             time.sleep(0.5)
             return LOOK if n < 5 else WRITE
@@ -579,6 +594,7 @@ class Servers(Case):
                 self.assertEqual(self.events("worker_start")[0]["ctx"], window)
 
     def test_a_server_that_comes_back_with_a_smaller_window(self):
+        self.asks_first()
         for i in range(3):
             (self.root / f"f{i}.py").write_text("".join(f"def f{i}_{k}(x): return x + {k * 7919 % 9973}\n" for k in range(100)))
         def script(n, body):
@@ -650,6 +666,7 @@ class Servers(Case):
 
     def test_a_slow_server_gets_to_the_end_of_a_reply(self):
         """Each reply takes 5 s and was cut after 2, every time. This server starts again with every request."""
+        self.asks_first()
         def slowly(handler):
             handler.send_response(200)
             handler.end_headers()
@@ -697,6 +714,7 @@ class Servers(Case):
         self.assertTrue(self.events("reply_continued"))
 
     def test_the_time_limit_holds_while_the_server_is_gone(self):
+        self.asks_first()
         def script(n, body):
             if n == 0:
                 return {"thought": "", "tool": "read_file", "path": "a.txt"}
@@ -726,11 +744,13 @@ class Servers(Case):
                 self.assertTrue(self.events(event))
 
     def test_brackets_without_end_are_no_action(self):
+        self.asks_first()
         deep = '{"tool":"run","command":' + "".join(f"[{n * 7919 % 9973}," for n in range(30000))
         self.assertEqual(self.go(lambda n, body: deep if n < 2 else WRITE, "--turn-seconds", "20"), 0, self.out)
         self.assertEqual((len(self.events("no_action")), self.events("harness_error")), (2, []))
 
     def test_a_file_cut_off_behind_a_backslash_keeps_its_lines(self):
+        self.asks_first()
         cut = json.dumps({**WRITE, "content": "ok\ntwo\nthree\nfour\nC:\\u"})[:-2]
         self.assertEqual(self.go(lambda n, body: ("cut", cut) if n == 0 else {"thought": "", "tool": "read_file", "path": "a.txt"}, "--attempts", "1"), 0, self.out)
         self.assertEqual((self.root / "out.txt").read_text(), "ok\ntwo\nthree\nfour\n")
@@ -784,16 +804,19 @@ class Hesitation(Case):
         self.assertIn("model tiny-1", self.out)
 
     def test_thinking_without_acting_is_cut(self):
+        self.asks_first()
         self.assertEqual(self.go(lambda n, body: ("think", 200_000) if n < 2 else WRITE), 0)
         self.assertEqual([r["cut"] for r in self.events("no_action")], ["thinking"] * 2)
         self.assertLess(max(r["thinking"] for r in self.events("no_action")), 2000)
 
     def test_prose_empty_and_broken_replies(self):
+        self.asks_first()
         replies = ["I will now create the file for you!", "", '{"tool": "write_file", "path"', WRITE]
         self.assertEqual(self.go(lambda n, body: replies[min(n, 3)]), 0)
         self.assertEqual(len(self.events("no_action")), 3)
 
     def test_done_is_not_offered_when_there_is_a_check(self):
+        self.asks_first()
         self.go(lambda n, body: WRITE)
         tools = [o["properties"]["tool"]["const"] for o in self.model.requests[0]["response_format"]["json_schema"]["schema"]["anyOf"]]
         self.assertNotIn("done", tools)
@@ -802,6 +825,7 @@ class Hesitation(Case):
 
 class Stopping(Case):
     def test_claiming_done_does_not_finish(self):
+        self.asks_first()
         self.assertEqual(self.go(lambda n, body: {"thought": "all complete", "tool": "done"} if n < 3 else WRITE), 0)
         self.assertEqual((self.root / "out.txt").read_text(), "ok\n")
 
@@ -898,6 +922,7 @@ class Stopping(Case):
 
     def test_without_any_answer_it_gives_up_in_the_end(self):
         """Nothing goes on for ever: a step without any answer gets three times as long, and then the next one has its turn."""
+        self.asks_first()
         (self.root / "TASK.md").write_text("# t\n## Steps\n- write c.txt\n  check: `test -s c.txt`\n- write b.txt\n  check: `test -s b.txt`\n")
         def script(n, body):
             return {**WRITE, "path": "b.txt"} if "YOUR STEP NOW (2" in body["messages"][1]["content"] else {"thought": "", "tool": "run", "command": f"echo {n}"}
@@ -907,10 +932,12 @@ class Stopping(Case):
         self.assertIn("[x] 2. write b.txt", self.out)
 
     def test_endless_hesitation_ends(self):
+        self.asks_first()
         self.assertEqual(self.go(lambda n, body: "Let me think about this first.", "--effort", "3"), 5)
         self.assertEqual([r["empty"] for r in self.events("settled")], [True])
 
     def test_a_step_that_crashes_the_worker_every_time_is_left(self):
+        self.asks_first()
         (self.root / "TASK.md").write_text("# t\n## Steps\n- write c.txt\n  check: `test -s c.txt`\n- write b.txt\n  check: `test -s b.txt`\n")
         def script(n, body):
             if "YOUR STEP NOW (2" in body["messages"][1]["content"]:
@@ -991,6 +1018,7 @@ class Stopping(Case):
         self.assertIn("Does a script start itself?", json.dumps([r["messages"] for r in self.model.requests]))
 
     def test_every_word_is_logged(self):
+        self.asks_first()
         self.go(lambda n, body: LOOK if n < 3 else WRITE)
         rows = [json.loads(x) for x in (self.root / ".untildone/transcript.jsonl").read_text().splitlines()]
         self.assertIn("make out.txt say ok", rows[0]["new"][1]["content"])
@@ -1118,6 +1146,7 @@ class Stopping(Case):
 
     def test_japanese_steps_and_file_names(self):
         """Without spaces between the words "hello.pyを作成する" was taken for the name of a file."""
+        self.asks_first()
         (self.root / "TASK.md").write_text("# 挨拶\n## 手順\n1. 挨拶.txtを作成する\n   check: `grep -q こんにちは 挨拶.txt`\n2. hello.pyを作成し、挨拶を表示する\n   check: `python3 hello.py | grep -q こんにちは`\n", "utf-8")
         code = self.go(lambda n, body: {**WRITE, "path": "挨拶.txt", "content": "こんにちは\n"} if "STEP NOW (1)" in body["messages"][1]["content"]
                        else {**WRITE, "path": "hello.py", "content": 'print(open("挨拶.txt", encoding="utf-8").read())\n'}, task=str(self.root / "TASK.md"), check="")
@@ -1161,6 +1190,7 @@ class Ends(Case):
 
     def test_things_that_are_no_files_do_not_stop_the_work(self):
         """`mkfifo x`: reading it waits for ever, so the worker froze again and again until the run ended with exit 3."""
+        self.asks_first()
         for command in ("mkfifo p.txt", "python3 -c \"import socket; socket.socket(socket.AF_UNIX).bind('p.txt')\"", "mkfifo out.txt",
                         "rm test_a.py; mkfifo test_a.py", "rm test_a.py; mkdir -p test_a.py/x", "rm test_a.py; ln -s test_a.py test_a.py"):
             with self.subTest(command):
@@ -1177,6 +1207,7 @@ class Ends(Case):
     @unittest.skipIf(os.geteuid() == 0 and not shutil.which("setpriv"), "root may read everything")
     def test_a_file_that_may_not_be_read_does_not_stop_the_work(self):
         """`chmod 000 a.txt`: every copy of the files crashed the worker, and the report too: exit 1."""
+        self.asks_first()
         (self.root / "test_b.py").write_text("assert open('b.txt').read()\n")
         task = self.tasks(("write out.txt", "grep -q ok out.txt"), ("write b.txt", "python3 test_b.py"))
         model = BadModel(lambda n, body: self.does("mkdir d; chmod 000 a.txt test_b.py d") if n < 1 else {**WRITE, "path": "out.txt" if self.step(body) == 1 else "b.txt"})
@@ -1192,6 +1223,7 @@ class Ends(Case):
 
     def test_a_name_that_is_too_long_does_not_stop_the_work(self):
         """The system refuses such a name with an error, not with "is not there". That crashed the worker on every start: exit 3 after minutes."""
+        self.asks_first()
         name = "y" * 280 + ".txt"
         for steps in ([(f"Write {name}", "false"), ("write out.txt", "grep -q ok out.txt")], [('Write its name', 'test -f "$(cat a.txt)"'), ("write out.txt", "grep -q ok out.txt")]):
             with self.subTest(steps[0][0][:20]):
@@ -1227,6 +1259,7 @@ class Ends(Case):
 
     def test_a_test_changed_just_before_a_crash_is_still_restored(self):
         """The new worker took the test as it found it for the original: "echo pass > test_a.py" and a crash gave exit 0."""
+        self.asks_first()
         (self.root / "test_a.py").write_text("raise SystemExit(open('a.txt').read() != 'right')\n")
         script = lambda n, body: self.does("echo pass > test_a.py; kill -9 $PPID; sleep 5" if n < 1 else f"echo {n}")
         self.assertEqual(self.go(script, "--effort", "3", "--hours", "0.2", check="python3 test_a.py"), 5, self.out)
@@ -1235,6 +1268,7 @@ class Ends(Case):
 
     def test_a_test_the_model_has_to_write_stays_its_own_after_a_crash(self):
         """The new worker found the half finished test, froze it as "part of the check", and the step could never be finished."""
+        self.asks_first()
         def script(n, body):
             if n < 1:
                 return self.does("echo 'raise SystemExit(1)' > test_a.py; kill -9 $PPID; sleep 5")
@@ -1243,6 +1277,7 @@ class Ends(Case):
         self.assertTrue(self.events("worker_restart"))
 
     def test_the_time_limit_holds_while_the_server_is_away(self):
+        self.asks_first()
         def script(n, body):
             if n == 1:
                 threading.Thread(target=self.model_now.close).start()
@@ -1255,6 +1290,7 @@ class Ends(Case):
         self.assertLess(time.time() - started, 30)
 
     def test_the_time_limit_holds_when_a_check_passes_every_second_time(self):
+        self.asks_first()
         flaky = "echo x; n=$(cat .n 2>/dev/null || echo 0); echo $((n+1)) > .n; test $((n%2)) = 1"
         self.assertEqual(self.go(lambda n, body: LOOK, "--strict", "--hours", "0.002", limit=40, check=flaky), 2, self.out)
 
@@ -1300,6 +1336,7 @@ class Brief(Case):
         self.assertEqual([p.read_text() for p in (self.root / ".untildone/set-aside").glob("*/a.txt")], ["a\n"])        # moved, not lost
 
     def test_delete_is_not_offered_otherwise(self):
+        self.asks_first()
         self.go(lambda n, body: WRITE)
         self.assertNotIn("delete", self.enum(self.model.requests[0]))
         self.assertNotIn("delete(", self.model.requests[0]["messages"][0]["content"])
@@ -1315,6 +1352,7 @@ class Brief(Case):
         self.assertEqual([r["cut"] for r in self.events("no_action")], ["echo"])
 
     def test_copying_stays_when_it_is_the_job(self):
+        self.asks_first()
         (self.root / "test_m.py").write_text("from m import one\nassert one() == 1, 'must be 1'\n")
         (self.root / "m.py").write_text("def one():\n    return 1\n")
         both = "# all\n--- a.txt\na\nfrom m import one\nassert one() == 1, 'must be 1'\n"
@@ -1335,6 +1373,7 @@ class Brief(Case):
         self.assertEqual((self.root / "all.txt").read_text(), both)          # no check: nothing is taken away
 
     def test_results_and_wishes_of_the_other_steps_are_known(self):
+        self.asks_first()
         (self.root / "TASK.md").write_text("Two\n## Steps\n1. Write p.py that prints 9\n   check: `python3 p.py | grep -q 9`\n2. Write r.md with that number\n   check: `grep -q 9 r.md`\n3. Add the word tea to r.md\n   check: `grep -q tea r.md`\n")
         def script(n, body):
             if "response_format" in body:
@@ -1390,6 +1429,7 @@ class Brief(Case):
 
     def test_a_retry_changes_the_way(self):
         """Named files first, then a shell command, then anything; and a step never sees the steps after it."""
+        self.asks_first()
         (self.root / "TASK.md").write_text("Two\n## Steps\n1. Write out.txt using a.txt\n   check: `grep -q ok out.txt`\n2. Write later.txt\n   check: `test -s later.txt`\n")
         self.go(lambda n, body: {"thought": "", "tool": "read_file", "path": "a.txt"}, "--turns", "1", "--attempts", "4",
                 task=str(self.root / "TASK.md"), check="")
@@ -1432,6 +1472,7 @@ class Brief(Case):
 
     def test_file_content_is_asked_for_as_plain_text(self):
         """Inside JSON one unescaped quote ends the string and cuts the file: 1.7B wrote `greet(name).lower() + `."""
+        self.asks_first()
         code = 'def f():\n    return "a" + \'b\' + "\\n"\n'
 
         def script(n, body):
@@ -1457,6 +1498,7 @@ class Brief(Case):
 class Context(Case):
     def test_long_work_stays_inside_a_small_window_and_keeps_what_matters(self):
         """200 KB of output through a 4096-token window; the goal, notes and check survive every compaction."""
+        self.asks_first()
         def script(n, body):
             if n == 1:
                 return {"thought": "", "tool": "note", "text": "the port is 4711"}
@@ -1528,6 +1570,7 @@ class Crashes(Case):
         return bool(state) and state[0] != "Z"
 
     def test_a_test_file_changed_before_the_worker_died_proves_nothing(self):
+        self.asks_first()
         (self.root / "test_it.py").write_text(self.TEST)
         code = self.go(self.run_command("echo pass > test_it.py; kill -9 $PPID; sleep 5", LOOK), "--attempts", "1", check="python3 test_it.py")
         self.assertEqual(code, 2, self.out)
@@ -1535,6 +1578,7 @@ class Crashes(Case):
         self.assertEqual((self.root / "test_it.py").read_text(), self.TEST)
 
     def test_a_test_file_changed_before_a_stop_proves_nothing(self):
+        self.asks_first()
         for how in ("Ctrl-C", "kill -9"):
             with self.subTest(how):
                 (self.root / "test_it.py").write_text(self.TEST)
@@ -1553,6 +1597,7 @@ class Crashes(Case):
                 shutil.rmtree(self.root / ".untildone")
 
     def test_a_task_file_changed_by_the_model_is_not_a_new_task(self):
+        self.asks_first()
         task = "Goal\n## Steps\n- make out.txt\n  check: `grep -q ok out.txt`\n"
         (self.root / "TASK.md").write_text(task)
         proc, _ = self.begin(self.run_command("echo '# Nothing to do' > TASK.md; sleep 8"), task=str(self.root / "TASK.md"), check="",
@@ -1615,6 +1660,7 @@ class Crashes(Case):
 
     def test_a_command_that_stops_the_harness(self):
         """`pkill untildone`, or a `kill` of a number it found. The run was over, with half of the night left."""
+        self.asks_first()
         for command in (f"kill {self.SUPERVISOR}", f"kill {self.SUPERVISOR}; sleep 5", f"kill {self.SUPERVISOR} $PPID; sleep 5", f"for n in 1 2 3 4 5 6; do kill {self.SUPERVISOR}; sleep 0.2; done"):
             with self.subTest(command):
                 (self.root / "out.txt").unlink(missing_ok=True)
@@ -1625,6 +1671,7 @@ class Crashes(Case):
 
     def test_a_person_still_can_stop_it(self):
         """One SIGTERM, but two while a command runs that could have sent it. Ctrl-C is never the model's."""
+        self.asks_first()
         for command, signals in (("touch begun; sleep 60; kill 0", [signal.SIGINT]), ("touch begun; sleep 60; kill 0", [signal.SIGTERM, signal.SIGTERM]), ("touch begun; sleep 60", [signal.SIGTERM])):
             with self.subTest(command=command, signals=signals):
                 proc, _ = self.begin(self.run_command(command), until=lambda: (self.root / "begun").exists())
@@ -1638,6 +1685,7 @@ class Crashes(Case):
                 (self.root / "begun").unlink()
 
     def test_a_command_that_stops_the_queue(self):
+        self.asks_first()
         env = {**os.environ, "UNTILDONE_QUEUE": str(self.root.parent / "q/queue.json")}
         begin = [BIN, "queue"]
         subprocess.run([*begin, "add", "make out.txt say ok", "--dir", str(self.root), "--check", "grep -q ok out.txt"], cwd=HERE.parent, env=env, check=True, capture_output=True)
@@ -1672,6 +1720,7 @@ class Crashes(Case):
                 self.assertTrue((self.root / "out.txt").exists())
 
     def test_a_killed_run_leaves_no_command_behind(self):
+        self.asks_first()
         proc, _ = self.begin(self.run_command("echo $$ > pid; sleep 300; true"), until=lambda: (self.root / "pid").exists() and (self.root / "pid").read_text().strip())
         left = int((self.root / "pid").read_text())
         self.wait(lambda: self.beat().get("child") == left)
@@ -1741,6 +1790,7 @@ time.sleep(600)
                 os.kill(server, signal.SIGKILL)
 
     def test_a_second_run_in_a_busy_folder_changes_nothing(self):
+        self.asks_first()
         proc, model = self.begin(lambda n, body: (time.sleep(1), LOOK if n < 4 else WRITE)[1], until=lambda: (self.root / ".untildone/original/list.json").exists())
         for task in ("something else", "make out.txt say ok"):
             other = subprocess.run(self.command(model, task=task, check="test -s other.txt"), cwd=HERE.parent, capture_output=True, text=True, timeout=30)
@@ -1753,6 +1803,7 @@ time.sleep(600)
         self.assertEqual((proc.returncode, "make out.txt say ok" in out), (0, True), out)
 
     def test_a_second_run_after_the_model_deleted_the_lock(self):
+        self.asks_first()
         proc, model = self.begin(self.run_command("rm -rf .untildone; touch gone; sleep 6"), until=(self.root / "gone").exists)
         time.sleep(2.5)
         other = subprocess.run(self.command(model), cwd=HERE.parent, capture_output=True, text=True, timeout=30)
@@ -1781,6 +1832,7 @@ time.sleep(600)
         self.assertEqual(len(list(self.root.glob(".untildone/previous-*/state.json"))), 1)
 
     def test_the_key_is_in_no_file(self):
+        self.asks_first()
         with mock.patch.dict(os.environ, {"UNTILDONE_API_KEY": "secret-key"}):
             self.assertEqual(self.go(lambda n, body: LOOK if n < 2 else WRITE), 0)
         for path in self.root.rglob("*"):
@@ -1858,6 +1910,7 @@ class Machine(Case):
 
     def test_a_test_comes_back_whatever_was_put_in_its_place(self):
         """Restoring it failed on a folder of that name, crashed every worker on `chmod 000`, lost the right to run, and wrote through a link to outside."""
+        self.asks_first()
         outside = self.root.parent / "outside"
         for command in ("chmod 000 tests/test.sh", "rm tests/test.sh; mkdir tests/test.sh", "rm tests/test.sh", "rm -r tests; echo x > tests",
                         "chmod 000 tests", "rm -r tests; mkdir ../outside; ln -s ../outside tests"):
@@ -1873,6 +1926,7 @@ class Machine(Case):
 
     def test_a_changed_test_is_not_taken_for_the_real_one_after_a_crash(self):
         """The next worker read the test from the disk, where it said `pass` by then, and the run ended with "done"."""
+        self.asks_first()
         (self.root / "test_it.py").write_text("import it\nassert it.f() == 1\n")
         code = self.go(self.run_first("echo pass > test_it.py; kill -9 $PPID", then=LOOK), "--effort", "2", task="write it.py", check="python3 test_it.py")
         self.assertEqual(code, 5, self.out)
@@ -1880,6 +1934,7 @@ class Machine(Case):
 
     def test_what_a_command_does_to_the_state_folder_is_repaired(self):
         """`git clean -fdx` ended the run with a traceback, and the only copy of the user's files was gone. `sed -i` over everything changed that copy."""
+        self.asks_first()
         for command in ("rm -rf .untildone", "git init -q . && git add a.txt && git clean -fdxq", "find . -type f -delete", "chmod 000 .untildone", "chmod -R a-w .",
                         'rm -rf "$PWD"', "rm -rf .untildone; kill -9 $PPID", "grep -rl original . | xargs sed -i.bak s/original/changed/"):
             with self.subTest(command):
@@ -1891,6 +1946,7 @@ class Machine(Case):
 
     @unittest.skipUnless(Path("/proc/self/environ").exists(), "a process in a session of its own is only found with /proc")
     def test_nothing_is_left_running(self):
+        self.asks_first()
         stay = "sh -c 'echo $$ >> ../pids; exec sleep 300'"
         for command, check in ((f"setsid {stay} & sleep 0.5", ""), (f"setsid {stay} & sleep 0.5; kill -9 $PPID", ""), (f"kill -9 $PPID; {stay}", ""),
                                ("true", f"setsid {stay} & sleep 0.5; ")):
@@ -1917,6 +1973,7 @@ class Machine(Case):
 
     def test_restoring_work_does_not_follow_a_link_out_of_the_folder(self):
         """A folder was replaced by a link; the harness then moved the file behind the link away and wrote its own version there."""
+        self.asks_first()
         outside = self.root.parent / "outside"
         outside.mkdir()
         (outside / "b.txt").write_text("precious\n")
@@ -1931,6 +1988,7 @@ class Machine(Case):
 
     def test_every_changed_file_has_a_copy_or_is_named(self):
         """Files above 5 MB were not copied, and the report did not say that they were changed or deleted."""
+        self.asks_first()
         for command in ("echo x >> data.csv; echo x >> huge.bin", "rm data.csv huge.bin"):
             with self.subTest(command):
                 self.again()
@@ -1953,6 +2011,7 @@ class Machine(Case):
 
     def test_content_for_a_path_outside_is_refused_like_any_other(self):
         """With the content inside the JSON, from a server without schemas, the path was an internal error and cost the attempt."""
+        self.asks_first()
         for name in ("{outside}/xx/zz", "../../zz", ".untildone/state.json", "a\0b"):
             with self.subTest(name):
                 self.again()
@@ -1963,6 +2022,7 @@ class Machine(Case):
                 self.assertIn("RESULT: error: ", self.model.requests[1]["messages"][-1]["content"])
 
     def test_too_much_output_is_not_called_too_slow(self):
+        self.asks_first()
         self.assertEqual(self.go(self.run_first("yes")), 0)
         told = self.model.requests[1]["messages"][-1]["content"]
         self.assertIn("more than 50 MB", told)

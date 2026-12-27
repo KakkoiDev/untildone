@@ -58,6 +58,11 @@ def kind(body):
     return {"steps": "plan", "contains": "words", "check": "command"}.get(schema["required"][-1], schema["required"][-1])
 
 
+def wants_file(body, name=""):
+    """Is this the request for the content of a file (of this one), in a conversation of its own (8.4)?"""
+    return body["messages"][0]["content"].startswith("You write one file") and (not name or any(f"content of {name}." in m["content"] for m in body["messages"]))
+
+
 def step_of(body):
     found = re.search(r"YOUR STEP NOW \((\d+)\)", head(body))
     return int(found.group(1)) if found else 0
@@ -149,8 +154,19 @@ class Case(unittest.TestCase):
         if not SLOW:
             self.settings(**settings)
 
+    def asks_first(self):
+        """The model is asked for an action in every turn, also in the first one of a step that makes one file (the rule straight-to-file, 8.3): for a
+        test whose script says what the model does first."""
+        self.env["UNTILDONE_WITHOUT"] = "straight-to-file"
+
     def model(self, script, **options):
-        self.models.append(FakeModel(script, **options))
+        """A script that answers WRITE need not care whether it is asked for the action or, at once, for the file: then it gives the content."""
+        def said(n, body):
+            what = script(n, body)
+            if isinstance(what, dict) and "content" in what and what.get("tool") == "write_file" and wants_file(body, what["path"]):
+                return f"```\n{what['content']}```"
+            return what
+        self.models.append(FakeModel(said, **options))
         return self.models[-1]
 
     def start(self, *args, cwd=None, **options):

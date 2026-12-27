@@ -391,6 +391,7 @@ class People(Case):
 
     @proves("P108")
     def test_what_the_model_wrote_into_the_settings_does_not_count_after_everything_was_killed(self):
+        self.asks_first()
         for left in ("effort = 1\nquiet = yes", "nonsense", None):
             with self.subTest(left):
                 self.again()

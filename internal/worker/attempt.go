@@ -104,26 +104,34 @@ func (a *attempt) oneTurn() string {
 		a.log("compact", append([]any{"step", a.step.ID}, packed.pairs()...)...)
 	}
 	allowed := a.allowed()
-	reply, err := a.ask(request{messages: a.talk.messages(), schema: actions.Schema(allowed, thought, a.longFiles, a.mayWrite(), a.step.Aim.Gone),
-		temperature: min(1.2, a.heat+float64(0.25*float64(a.bad))+a.idleHeat()), seed: a.seed(a.step.ID, a.step.Attempts, a.turn, a.bad)})
-	if err != nil {
-		a.refit(a.talk)
-		if a.bad++; a.bad >= fittings {
-			return "the prompt did not fit"
+	var reply llm.Reply
+	only := a.straightTo(allowed)
+	if only != "" {
+		reply.Text = py.Dumps(py.NewObject("thought", "", "tool", "write_file", "path", only), false)
+		a.log("straight_to_file", "step", a.step.ID, "attempt", a.step.Attempts, "turn", a.turn, "path", only)
+	} else {
+		var err error
+		reply, err = a.ask(request{messages: a.talk.messages(), schema: actions.Schema(allowed, thought, a.longFiles, a.mayWrite(), a.step.Aim.Gone),
+			temperature: min(1.2, a.heat+float64(0.25*float64(a.bad))+a.idleHeat()), seed: a.seed(a.step.ID, a.step.Attempts, a.turn, a.bad)})
+		if err != nil {
+			a.refit(a.talk)
+			if a.bad++; a.bad >= fittings {
+				return "the prompt did not fit"
+			}
+			return ""
 		}
-		return ""
+		if reply.Cut == "server" && a.cfg.Over(0) {
+			return outOfTime // nothing arrived, so it is no turn
+		}
+		a.talk.learn(reply.Usage["prompt_tokens"])
+		a.countTurn()
 	}
-	if reply.Cut == "server" && a.cfg.Over(0) {
-		return outOfTime // nothing arrived, so it is no turn
-	}
-	a.talk.learn(reply.Usage["prompt_tokens"])
-	a.state.Turns++
-	a.step.Turns++
 
 	c, over := a.understand(reply, allowed)
 	if c == nil {
 		return over
 	}
+	c.straight = only != ""
 	if actions.Writes(c.Tool) {
 		a.offLimits = a.unwritable(c.Get("path"))
 		switch {
@@ -141,6 +149,33 @@ func (a *attempt) oneTurn() string {
 		a.close(c)
 	}
 	return a.act(c)
+}
+
+func (a *attempt) countTurn() {
+	a.state.Turns++
+	a.step.Turns++
+}
+
+// straightTo is the file that the attempt begins with, without a question which action comes first; "" when the model is asked.
+//
+// When the step says to make one file, there is one right answer to that question, and a small model still hesitates or takes a wrong
+// tool. In a loop that asked at once for the file, a 4B model passed the shown examples of 6 programs of 6 within 4 requests.
+//
+// It has to be a file that was not there when the step began: "Make tool.sh executable" and "Count the words in story.txt" name one
+// file too, and to write that one would destroy it. One that has to be moved or copied there is not written either (8.11 of SPEC.md).
+func (a *attempt) straightTo(allowed []string) string {
+	if ruleOff("straight-to-file") || a.turn != 1 || a.way != "named" || !slices.Contains(allowed, "write_file") {
+		return ""
+	}
+	files := a.mayWrite()
+	if len(files) != 1 {
+		return ""
+	}
+	only := files[0]
+	if !slices.Contains(a.step.Creates, only) || slices.ContainsFunc(a.owing(a.step), func(o arrival) bool { return slices.Contains(o.to, only) }) {
+		return ""
+	}
+	return only
 }
 
 // idleHeat: warmer while nothing new comes. (float64 as in learn: the same number on every machine.)
@@ -229,16 +264,17 @@ func (a *attempt) mayWrite() []string {
 // call is the action of one turn and what came of it.
 type call struct {
 	*actions.Action
-	said    []string // the model's part of the conversation: the action, then a question and an answer when it wrote a file
-	start   string   // the opening of the file's code block, written for the model
-	brief   string
-	again   bool     // the same content was written again
-	closed  []string // lines of a Python file as they are after a bracket, a quote or a colon was added
-	ok      bool
-	changed bool
-	result  string
-	beside  string     // what to say of a file that the check does not look into
-	row     *py.Object // for the journal
+	said     []string // the model's part of the conversation: the action, then a question and an answer when it wrote a file
+	start    string   // the opening of the file's code block, written for the model
+	brief    string
+	straight bool     // the harness chose the file, the model was not asked
+	again    bool     // the same content was written again
+	closed   []string // lines of a Python file as they are after a bracket, a quote or a colon was added
+	ok       bool
+	changed  bool
+	result   string
+	beside   string     // what to say of a file that the check does not look into
+	row      *py.Object // for the journal
 }
 
 func (c *call) wroteAFile() bool { return len(c.said) == 3 }
@@ -320,11 +356,21 @@ func (a *attempt) fill(c *call) (bool, string) {
 	} else {
 		reply = a.content(a.talk, c.said, c.start, heat, seed)
 	}
+	if c.straight { // this is the first reply of the turn
+		if reply.Cut == "server" && a.cfg.Over(0) {
+			return false, outOfTime
+		}
+		a.countTurn()
+	}
 	why := cutBy(reply)
 	tokens, _ := c.row.Get("tokens").(int)
 	c.row.Set("s", py.Round(c.row.Get("s").(float64)+reply.Seconds, 1))
 	c.row.Set("tokens", tokens+reply.Usage["completion_tokens"])
 	c.row.Set("cut", why)
+	if c.straight { // the request for the content is the first one of this turn
+		c.row.Set("first_s", py.Round(reply.FirstTokenS, 1))
+		c.row.Set("prompt", reply.Usage.Tokens("prompt_tokens"))
+	}
 	text, partial := actions.Body(reply.Text, why != "", c.start)
 	if short := a.shorter(text); short != "" && ranOn(why) {
 		text, partial, why = short, false, ""

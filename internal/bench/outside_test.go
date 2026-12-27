@@ -163,7 +163,8 @@ func (b *bed) command(args ...string) *exec.Cmd {
 			cmd.Env = append(cmd.Env, pair)
 		}
 	}
-	cmd.Env = append(cmd.Env, "HOME="+b.home, "PWD="+b.dir, "UNTILDONE_QUEUE="+filepath.Join(b.base, "queue.json"), "UNTILDONE_URL="+b.url)
+	cmd.Env = append(cmd.Env, "HOME="+b.home, "PWD="+b.dir, "UNTILDONE_QUEUE="+filepath.Join(b.base, "queue.json"), "UNTILDONE_URL="+b.url,
+		"UNTILDONE_WITHOUT=straight-to-file") // act is a command, not the content of a file
 	cmd.Env = append(cmd.Env, b.env...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	return cmd

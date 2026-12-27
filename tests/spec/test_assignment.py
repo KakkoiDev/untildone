@@ -4,7 +4,7 @@ import re
 import time
 import unittest
 
-from harness import CLONE, WRITE, Case, proves, shell, step_of
+from harness import CLONE, WRITE, Case, head, proves, shell, step_of, wants_file
 
 
 class Assignment(Case):
@@ -12,7 +12,7 @@ class Assignment(Case):
     def test_a_ticked_step_without_a_check_is_left_alone(self):
         self.put("TASK.md", "# G\n## Steps\n- [x] write notes.txt\n- [ ] write out.txt\n  check: `grep -q ok out.txt`\n")
         self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 4, self.out)
-        self.assertEqual(([step_of(r) for r in self.requests], self.there("notes.txt")), ([2], [False]))
+        self.assertEqual((["content of out.txt" in head(r) for r in self.requests], self.there("notes.txt")), ([True], [False]))
         self.assertRegex(self.out, r"done: 2/2 steps[^\n]*\n  \[x\] 1\. write notes\.txt .*\(ticked by you, not checked\)\n  \[x\] 2\. write out\.txt [^(]*\n")
         self.assertEqual([(s["status"], s["check_from"], s.get("ticked", False), s["attempts"]) for s in self.state()["steps"]], [("done", "none", True, 0), ("done", "user", False, 1)])
 
@@ -25,6 +25,7 @@ class Assignment(Case):
     @proves("P90")
     def test_a_tick_that_the_model_writes_counts_for_nothing(self):
         """TASK.md is outside the project folder, where nothing puts it back."""
+        self.asks_first()
         task = self.base / "TASK.md"
         task.write_text("# G\n## Steps\n- [ ] think about it\n  check: `grep -q ok out.txt`\n- [ ] write two.txt\n")
         tick = shell(f"sed -i.bak 's/\\[ \\]/[x]/' '{task}'")
@@ -40,7 +41,8 @@ class Assignment(Case):
     def test_a_long_output_into_grep_or_head_does_not_fail_by_chance(self):
         names = [f"p{n}.py" for n in range(1, 9)]
         self.steps("\n".join(f"Write {n} | python3 {n} | {'head -1 | ' * (n > 'p4')}grep -q Hello" for n in names))
-        script = lambda n, body: {**WRITE, "path": names[step_of(body) - 1], "content": 'print("Hello")\nfor i in range(3000):\n    print("row", i)\n'}  # noqa: E731
+        named = lambda body: next((name for name in names if wants_file(body, name)), names[step_of(body) - 1])  # noqa: E731
+        script = lambda n, body: {**WRITE, "path": named(body), "content": 'print("Hello")\nfor i in range(3000):\n    print("row", i)\n'}  # noqa: E731
         self.assertEqual((self.run_task(script, "--hours", "0.1", task="TASK.md"), len(self.requests)), (0, len(names)), self.out)
 
     @proves("P91")

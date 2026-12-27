@@ -299,6 +299,8 @@ func sentence(r row) (string, bool) {
 		return fmt.Sprintf("%s: try %d did not succeed%s. The next one starts with a fresh mind.", step, r.count("n"), because(reason)), false
 	case "interrupted_attempt":
 		return fmt.Sprintf("%s: try %d was cut off in the middle.", step, r.count("n")), false
+	case "straight_to_file":
+		return step + " makes one file, so the model is asked for " + path + " at once.", false
 	case "turn":
 		return turn(r)
 	case "no_action":

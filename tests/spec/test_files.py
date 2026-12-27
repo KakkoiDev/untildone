@@ -10,6 +10,7 @@ from harness import WRITE, Case, alive, head, kind, proves, shell, step_of
 class Paths(Case):
     @proves("P41")
     def test_file_tools_stay_inside(self):
+        self.asks_first()
         (self.base / "x").write_text("untouched")
         (self.root / "link").symlink_to(self.base)
         bad = ["../x", str(self.base / "elsewhere"), ".untildone/x", ".", "link/x", "../ws/../x"]
@@ -23,6 +24,7 @@ class Paths(Case):
 
     @proves("P41")
     def test_workspace_means_this_folder(self):
+        self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: [{**WRITE, "path": "/workspace/b/c.txt"}, shell("cd /workspace && cp /workspace/b/c.txt out.txt")][min(n, 1)]), 0, self.out)
         self.assertEqual((self.text("b/c.txt"), self.text("out.txt")), ("ok\n", "ok\n"))
 
@@ -30,12 +32,14 @@ class Paths(Case):
 class Commands(Case):
     @proves("P42")
     def test_a_command_that_never_ends_is_stopped_with_everything_it_started(self):
+        self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: shell("sleep 600 & echo $! > pid; cat; sleep 600") if n < 1 else WRITE, "--command-seconds", "2"), 0, self.out)
         self.assertIn("exit 124\\n\\n[stopped after 2s", json.dumps(self.requests[1]["messages"]))
         self.assertFalse(alive(self.text("pid").strip()))
 
     @proves("P42")
     def test_what_a_command_leaves_in_the_background_ends_with_it(self):
+        self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: shell("sleep 600 & echo $! > pid; echo ok > out.txt")), 0, self.out)
         time.sleep(0.2)
         self.assertFalse(alive(self.text("pid").strip()))
@@ -51,6 +55,7 @@ class Commands(Case):
 
     @proves("P43")
     def test_endless_output_is_stopped(self):
+        self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: shell("yes") if n < 1 else WRITE), 0, self.out)
         self.assertIn("exit 125", self.requests[1]["messages"][-1]["content"])
         self.assertIn("it printed more than 50 MB", self.requests[1]["messages"][-1]["content"])
@@ -58,16 +63,19 @@ class Commands(Case):
 
     @proves("P43")
     def test_no_file_may_become_larger_than_5_gb(self):
+        self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: shell("ulimit -f > b.txt; echo ok > out.txt")), 0, self.out)
         self.assertLessEqual(int(self.text("b.txt")), 5 * 2 ** 20)                       # in kilobytes
 
     @proves("P44")
     def test_nobody_is_there_to_answer(self):
+        self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: shell('read x; echo "[$x] $CI $TERM $GIT_TERMINAL_PROMPT $PAGER" > b.txt; false | true && echo wrong >> b.txt; echo ok > out.txt')), 0, self.out)
         self.assertEqual(self.text("b.txt"), "[] 1 dumb 0 cat\n")
 
     @proves("P67")
     def test_the_shell_prefix(self):
+        self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: shell("echo $BOX > out.txt"), "--shell-prefix", "env BOX=ok", check='test "$BOX" = ok && grep -q ok out.txt'), 0, self.out)
 
 
@@ -86,6 +94,7 @@ class Kept(Case):
 
     @proves("P45")
     def test_the_task_file_and_what_the_user_protects(self):
+        self.asks_first()
         self.steps("Write out.txt | grep -q ok out.txt")
         before = self.text("TASK.md")
         self.put("data/keep.csv", "1\n")
@@ -137,6 +146,7 @@ class Kept(Case):
 
     @proves("P50")
     def test_after_sixteen_turns_it_begins_again_with_the_files_as_they_were(self):
+        self.asks_first()
         def script(n, body):
             return WRITE if self.journal("start_clean") else shell(f"echo {n} > junk.txt; echo {n} > a.txt")
         self.assertEqual(self.run_task(script), 0, self.out)

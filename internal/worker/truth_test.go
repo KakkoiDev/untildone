@@ -28,6 +28,10 @@ func worked(t *testing.T, goal string, protect []string, files map[string]string
 				step = append(fileNames(firstLine(after)), "")[0]
 			}
 		}
+		_, wanted, writes := strings.Cut(q.last, "Write the complete content of ")
+		if writes {
+			step = append(fileNames(firstLine(wanted)), "")[0]
+		}
 		if _, given := files[step]; given {
 			about = append(about, step)
 		}
@@ -43,6 +47,8 @@ func worked(t *testing.T, goal string, protect []string, files map[string]string
 			return answer{text: `{"file":"data/orders.csv"}`}
 		case strings.Contains(q.last, "Write one shell command"):
 			return answer{text: py.Dumps(py.NewObject("file", step, "check", strings.ReplaceAll(check, "STEP", step)), false)}
+		case writes: // the content alone, without the action
+			return answer{text: content[step] + "```"}
 		}
 		return answer{text: py.Dumps(py.NewObject("thought", "", "tool", "write_file", "path", step, "content", content[step]), false)}
 	})

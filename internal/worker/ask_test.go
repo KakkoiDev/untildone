@@ -17,6 +17,14 @@ import (
 
 const writeOK = `{"thought":"","tool":"write_file","path":"out.txt","content":"ok\n"}`
 
+// okTo writes ok into out.txt, whether it is asked for the action or, at once, for the file.
+func okTo(q *asked) answer {
+	if strings.HasPrefix(q.system, "You write one file") {
+		return answer{text: "ok\n```"}
+	}
+	return answer{text: writeOK}
+}
+
 // tiny is the request that is as small as possible.
 func (q *asked) tiny() bool { return q.body.Get("max_tokens") == int64(1) }
 
@@ -55,7 +63,7 @@ func TestAServerThatFailsEverythingCostsNoTries(t *testing.T) {
 		if real <= 20 {
 			return answer{how: "http"}
 		}
-		return answer{text: writeOK}
+		return okTo(q)
 	})
 	step := w.state.Steps[0]
 	if status != "done" || step.Turns != 1 || step.Attempts != 1 || w.state.Trouble != "" {
@@ -83,7 +91,7 @@ func TestAPromptThatFailsCosts(t *testing.T) {
 		if real++; real <= 8 {
 			return answer{how: "http"}
 		}
-		return answer{text: writeOK}
+		return okTo(q)
 	})
 	if status != "done" || w.state.Steps[0].Turns != 2 || len(events(w, "request_given_up")) != 1 || len(events(w, "server_fails")) != 0 {
 		t.Error(status, w.state.Steps[0].Turns, events(w, "request_given_up"), events(w, "server_fails"))
@@ -103,7 +111,7 @@ func TestThePromptGetsItsTriesAgain(t *testing.T) {
 		if real++; real <= 18 { // 8, 2 more while everything failed, 8
 			return answer{how: "http"}
 		}
-		return answer{text: writeOK}
+		return okTo(q)
 	})
 	if status != "done" || w.state.Steps[0].Turns != 2 || len(events(w, "server_fails")) != 2 || len(events(w, "server_works")) != 2 || len(events(w, "request_given_up")) != 1 {
 		t.Error(status, w.state.Steps[0].Turns, real, tiny)
@@ -135,7 +143,7 @@ func TestSilenceEverywhere(t *testing.T) {
 		if real <= 8 {
 			return answer{how: "hang"}
 		}
-		return answer{text: writeOK}
+		return okTo(q)
 	})
 	if status != "done" || w.state.Steps[0].Turns != 1 || len(events(w, "server_fails")) != 1 {
 		t.Error(status, w.state.Steps[0].Turns, fmt.Sprint(events(w, "server_fails")))
@@ -176,7 +184,7 @@ func TestNoReplyOutlastsTheRun(t *testing.T) {
 			}
 			return answer{text: text, how: how}
 		})
-		if status != "incomplete" || time.Since(began) > 6*time.Second || len(model.requests) != 2 {
+		if status != "incomplete" || time.Since(began) > 6*time.Second || len(model.requests) != 1 { // the step makes one file, so the first request is for it
 			t.Errorf("%s: %s after %v, %d requests", how, status, time.Since(began), len(model.requests))
 		}
 		if kept, _ := os.ReadFile(filepath.Join(w.store.Dir, "replies.json")); !strings.Contains(string(kept), text) {
@@ -200,7 +208,7 @@ func idle(t *testing.T, steps []task.Item, script func(int, *asked) answer) (*Wo
 
 // TestTheStepThatCrashesIsLeft: the one that was worked on, not the first one that is open.
 func TestTheStepThatCrashesIsLeft(t *testing.T) {
-	w, _ := idle(t, []task.Item{{Text: "make out.txt say ok", Check: "grep -q ok out.txt"}, {Text: "crash", Check: "false"}}, func(int, *asked) answer { return answer{text: writeOK} })
+	w, _ := idle(t, []task.Item{{Text: "make out.txt say ok", Check: "grep -q ok out.txt"}, {Text: "crash", Check: "false"}}, func(_ int, q *asked) answer { return okTo(q) })
 	w.state.Steps[1].Status = "active"
 	must(os.WriteFile(filepath.Join(w.store.Dir, "skip"), nil, 0o666))
 	if status := w.Run(); status != "finished" || w.state.Steps[0].Status != "done" || w.state.Steps[1].Status != "settled" || w.state.Steps[1].Attempts > 0 {
@@ -210,7 +218,7 @@ func TestTheStepThatCrashesIsLeft(t *testing.T) {
 
 // TestTheLastRoundOfChecksCannotHoldUpTheEnd: no step is open, and the worker dies in the last look at the checks every time.
 func TestTheLastRoundOfChecksCannotHoldUpTheEnd(t *testing.T) {
-	w, _ := idle(t, []task.Item{{Text: "a", Check: "echo > looked; false"}}, func(int, *asked) answer { return answer{text: writeOK} })
+	w, _ := idle(t, []task.Item{{Text: "a", Check: "echo > looked; false"}}, func(_ int, q *asked) answer { return okTo(q) })
 	w.state.Steps[0].Status = "settled"
 	must(os.WriteFile(filepath.Join(w.store.Dir, "skip"), nil, 0o666))
 	if status := w.Run(); status != "finished" || !strings.Contains(w.state.Why, "last round of checks") || exists(filepath.Join(w.space.Root, "looked")) {

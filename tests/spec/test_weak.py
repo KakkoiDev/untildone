@@ -5,14 +5,19 @@ import subprocess
 import time
 import unittest
 
-from harness import WRITE, Case, proves, shell, step_of
+from harness import WRITE, Case, head, proves, shell, step_of, wants_file
 
 
 class Weak(Case):
     def weak(self, steps, *files, code=0):
         """What is said about each step after the model wrote these files, one per step."""
         self.steps(steps)
-        script = lambda n, body: files[step_of(body) - 1] if isinstance(files[step_of(body) - 1], dict) and "tool" in files[step_of(body) - 1] else None  # noqa: E731
+
+        def script(n, body):
+            if wants_file(body):                                             # it says the name, not the number of the step; no file is a command
+                return next((f for f in files if isinstance(f, dict) and f"content of {f.get('path')}." in head(body)), shell("true"))
+            what = files[step_of(body) - 1]
+            return what if isinstance(what, dict) and "tool" in what else None
         self.assertEqual(self.run_task(script, task="TASK.md"), code, self.out)
         return [s.get("weak", []) for s in self.state()["steps"]]
 

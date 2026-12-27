@@ -25,6 +25,7 @@ class Ends(Case):
 
     @proves("P2")
     def test_claiming_done_does_not_finish(self):
+        self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: {"thought": "all complete", "tool": "done"} if n < 3 else WRITE), 0, self.out)
         self.assertEqual(self.text("out.txt"), "ok\n")
         self.assertEqual((len(self.journal("step_done")), self.journal("regressed")), (1, []))         # not even for a moment
@@ -67,6 +68,7 @@ class Ends(Case):
 
     @proves("P4")
     def test_the_time_limit(self):
+        self.asks_first()
         started = time.monotonic()
         self.assertEqual(self.run_task(lambda n, body: shell(f"echo {n} > b.txt; sleep 0.3"), "--hours", "0.0015"), 2, self.out)
         self.assertLess(time.monotonic() - started, 30)
@@ -105,6 +107,7 @@ class Ends(Case):
 
     @proves("P5")
     def test_thirty_tries_unless_told_otherwise(self):
+        self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: shell(f"echo {n} > out.txt"), limit=300), 5, self.out)
         self.assertEqual(self.state()["steps"][0]["turns"], 30 + -30 % 8)       # looked at when an attempt (8 turns) is over
         self.again()
@@ -113,6 +116,7 @@ class Ends(Case):
 
     @proves("P128")
     def test_what_was_given_up_is_taken_up_again_when_there_is_time(self):
+        self.asks_first()
         self.steps("Write one.txt | grep -q perfect one.txt\nWrite two.txt | grep -q ok two.txt")
         script = lambda n, body: {**WRITE, "path": "two.txt"} if step_of(body) == 2 else shell(f"echo {n} > one.txt")
         self.assertEqual(self.run_task(script, "--effort", "8", "--hours", "0.1", task="TASK.md", limit=300), 5, self.out)
@@ -125,6 +129,7 @@ class Ends(Case):
 
     @proves("P6")
     def test_strict_never_settles_but_lets_the_others_have_their_turn(self):
+        self.asks_first()
         self.steps("Write one.txt | grep -q perfect one.txt\nWrite two.txt | grep -q ok two.txt")
         script = lambda n, body: {**WRITE, "path": "two.txt"} if step_of(body) == 2 else shell(f"echo {n} > one.txt")
         self.assertEqual(self.run_task(script, "--strict", "--effort", "2", "--hours", "0.004", task="TASK.md"), 2, self.out)
@@ -144,6 +149,7 @@ class Ends(Case):
 
     @proves("P7")
     def test_without_any_answer_it_gives_up_in_the_end(self):
+        self.asks_first()
         self.steps("write c.txt | test -s c.txt\nwrite b.txt | test -s b.txt")
         self.assertEqual(self.run_task(lambda n, body: {**WRITE, "path": "b.txt"} if step_of(body) == 2 else shell(f"echo {n}"), "--effort", "4", task="TASK.md"), 5, self.out)
         self.assertEqual([(r["step"], r["empty"]) for r in self.journal("settled")], [(1, True)])
@@ -154,6 +160,7 @@ class Ends(Case):
     @proves("P7")
     def test_one_file_of_two_is_not_an_answer_yet(self):
         """It gets as many tries as a step without any answer, and is then reported as [~]: there is something to look at."""
+        self.asks_first()
         self.steps("Write c.txt and d.txt | test -s c.txt && test -s d.txt")
         self.assertEqual(self.run_task(lambda n, body: shell(f"echo {n} > c.txt"), "--effort", "4", "--turns", "4", task="TASK.md"), 5, self.out)
         self.assertEqual(self.state()["steps"][0]["turns"], 12)
@@ -161,6 +168,7 @@ class Ends(Case):
 
     @proves("P7")
     def test_endless_hesitation_ends(self):
+        self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: "Let me think about this first.", "--effort", "3"), 5, self.out)
         self.assertEqual([r["empty"] for r in self.journal("settled")], [True])
 
@@ -237,6 +245,7 @@ class CannotRun(Case):
 class Stopped(Case):
     @proves("P10")
     def test_stopped_and_continued(self):
+        self.asks_first()
         for sign in (signal.SIGINT, signal.SIGTERM):
             with self.subTest(sign=sign):
                 self.again()
@@ -257,6 +266,7 @@ class Stopped(Case):
     @proves("P78")
     def test_a_command_that_stops_everything(self):
         """What `pkill untildone` does, or a number that the model found with ps."""
+        self.asks_first()
         run, given = "$(ps -o ppid= -p $PPID)", []
 
         def script(n, body):
@@ -291,6 +301,7 @@ class Stopped(Case):
     @proves("P11")
     def test_closing_the_terminal_does_not_stop_the_work(self):
 
+        self.asks_first()
         def script(n, body):
             time.sleep(0.5)
             return LOOK if n < 5 else WRITE
@@ -317,6 +328,7 @@ class Stopped(Case):
 class LongWaits(Case):
     @proves("P15")
     def test_a_step_on_which_the_worker_dies_eight_times_is_given_up(self):
+        self.asks_first()
         self.in_minutes_or_with(max_wait=0.1, poll=0.1)
         self.steps("write c.txt | test -s c.txt\nwrite b.txt | test -s b.txt")
 

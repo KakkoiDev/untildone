@@ -6,7 +6,7 @@ import subprocess
 import time
 import unittest
 
-from harness import LOOK, WRITE, Case, head, kind, offered, proves, shell, step_of
+from harness import LOOK, WRITE, Case, head, kind, offered, proves, shell, step_of, wants_file
 
 
 def name(path, tool="write_file"):
@@ -17,6 +17,7 @@ def name(path, tool="write_file"):
 class Requests(Case):
     @proves("P27")
     def test_the_shape_of_a_request(self):
+        self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
         body = self.requests[0]
         self.assertEqual({k: body[k] for k in ("model", "stream", "temperature", "max_tokens", "stream_options", "reasoning_budget_tokens", "chat_template_kwargs", "reasoning_effort")},
@@ -94,6 +95,7 @@ class Requests(Case):
 class Tools(Case):
     @proves("P28")
     def test_done_and_note_and_delete_and_edit_lines_have_their_time(self):
+        self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: shell("echo x > b.txt") if n < 1 else WRITE), 0, self.out)
         first, second = map(offered, self.requests)
         self.assertEqual(set(first), {"run", "read_file", "write_file", "append_file"})
@@ -132,6 +134,7 @@ class Tools(Case):
 
     @proves("P29")
     def test_the_same_action_is_refused_and_a_fresh_conversation_gets_out(self):
+        self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: WRITE if "EARLIER ATTEMPTS" in head(body) else LOOK), 0, self.out)
         self.assertTrue(self.journal("repeat_refused"))
         self.assertEqual(len(self.journal("attempt_over")), 1)
@@ -139,18 +142,21 @@ class Tools(Case):
 
     @proves("P29")
     def test_a_refused_tool_is_not_offered_next_time(self):
+        self.asks_first()
         self.run_task(lambda n, body: LOOK if n < 2 else WRITE)
         self.assertNotIn("read_file", offered(self.requests[2]))
         self.assertIn("write_file", offered(self.requests[2]))
 
     @proves("P29")
     def test_run_is_taken_away_at_the_second_refusal(self):
+        self.asks_first()
         self.run_task(lambda n, body: shell("true") if n < 3 else WRITE)
         self.assertEqual([r["strikes"] for r in self.journal("repeat_refused")], [1, 2])
         self.assertEqual(["run" in offered(r) for r in self.requests], [True, True, True, False])
 
     @proves("P28")
     def test_looking_around_comes_to_an_end(self):
+        self.asks_first()
         for name_ in "bcd":
             self.put(f"{name_}.txt", f"{name_}\n")
         self.run_task(lambda n, body: name("abcd"[n] + ".txt", "read_file") if n < 3 else WRITE)
@@ -163,6 +169,7 @@ class Tools(Case):
 
     @proves("P32")
     def test_file_content_is_asked_for_as_plain_text(self):
+        self.asks_first()
         code = 'def f():\n    return "a" + \'b\' + "\\n"\n'
         self.assertEqual(self.run_task(lambda n, body: f"Here it is:\n```python\n{code}```\n" if kind(body) == "text" else name("out.py"),
                                        check="python3 -c 'import out; assert out.f() == \"ab\\n\"'"), 0, self.out)
@@ -176,6 +183,45 @@ class Tools(Case):
         self.assertEqual(self.text("a.txt"), "a\nok\n")
 
 
+class Straight(Case):
+    """The rule straight-to-file (8.3)."""
+
+    def asked(self):
+        return ["file" if wants_file(r) else kind(r) for r in self.requests]
+
+    @proves("P136")
+    def test_a_step_that_makes_one_file_begins_with_the_request_for_it(self):
+        self.assertEqual(self.run_task(lambda n, body: "```\nok\n```"), 0, self.out)
+        self.assertEqual((self.asked(), self.text("out.txt")), (["file"], "ok\n"))
+        self.assertNotIn("response_format", self.requests[0])
+        self.assertIn("content of out.txt", head(self.requests[0]))
+        self.assertEqual([(r["step"], r["attempt"], r["turn"], r["path"]) for r in self.journal("straight_to_file")], [(1, 1, 1, "out.txt")])      # who chose it
+        self.assertEqual([(r["turn"], r["tool"], r["check"]) for r in self.journal("turn")], [(1, "write_file", True)])
+        self.assertEqual(self.state()["turns"], 1)
+
+    @proves("P136")
+    def test_only_the_first_turn_does(self):
+        self.assertEqual(self.run_task(lambda n, body: name("out.txt") if kind(body) == "action" else "```\nno\n```" if n < 1 else "```\nok\n```"), 0, self.out)
+        self.assertEqual(self.asked(), ["file", "action", "file"])
+        self.assertEqual(len(self.journal("straight_to_file")), 1)
+
+    @proves("P136")
+    def test_with_something_to_choose_the_model_is_asked(self):
+        self.put("tool.sh", "echo hi\n")
+        for task, check, action in (("Write b.txt and c.txt", "test -s b.txt && test -s c.txt", "echo 1 | tee b.txt c.txt"), ("Make tool.sh executable", "test -x tool.sh", "chmod +x tool.sh")):
+            with self.subTest(task):
+                self.again()
+                self.assertEqual(self.run_task(lambda n, body: shell(action), task=task, check=check), 0, self.out)
+                self.assertEqual((self.asked(), self.journal("straight_to_file")), (["action"], []))
+        self.assertEqual(self.text("tool.sh"), "echo hi\n")
+
+    @proves("P136")
+    def test_switched_off_the_model_is_asked_first(self):
+        self.asks_first()
+        self.assertEqual(self.run_task(lambda n, body: name("out.txt") if kind(body) == "action" else "```\nok\n```"), 0, self.out)
+        self.assertEqual((self.asked(), self.journal("straight_to_file"), self.journal("worker_start")[0]["without"]), (["action", "file"], [], ["straight-to-file"]))
+
+
 class Conversations(Case):
     @proves("P30")
     def test_flip_flopping_between_two_versions_is_not_progress(self):
@@ -186,12 +232,14 @@ class Conversations(Case):
 
     @proves("P30")
     def test_a_conversation_has_eight_turns(self):
+        self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: WRITE if "EARLIER ATTEMPTS" in head(body) else shell(f"echo {n} > b.txt")), 0, self.out)
         self.assertEqual((self.journal("attempt_over")[0]["why"], len([r for r in self.journal("turn") if r["attempt"] == 1])), ("8 turns were not enough", 8))
         self.assertIn("fresh conversations", self.out)
 
     @proves("P31")
     def test_replies_that_are_no_action(self):
+        self.asks_first()
         replies = ["I will now create the file for you!", "", '{"tool": "write_file", "path"', WRITE]
         self.assertEqual(self.run_task(lambda n, body: replies[min(n, 3)]), 0, self.out)
         self.assertEqual((len(self.journal("no_action")), self.journal("attempt_over")), (3, []))
@@ -202,6 +250,7 @@ class Conversations(Case):
 
     @proves("P33")
     def test_a_retry_changes_the_way(self):
+        self.asks_first()
         self.steps("Write out.txt using a.txt | grep -q ok out.txt")
         self.run_task(lambda n, body: LOOK, "--turns", "1", "--attempts", "4", task="TASK.md")
         first = [offered(r) for r in self.requests if kind(r) == "action"]
@@ -218,6 +267,7 @@ class Conversations(Case):
 
     @proves("P34")
     def test_what_a_fresh_conversation_is_told(self):
+        self.asks_first()
         self.steps("Write out.txt using a.txt | grep -q ok out.txt\nWrite later.txt | test -s later.txt", goal="THE GOAL")
         self.run_task(lambda n, body: LOOK, "--turns", "2", "--attempts", "2", task="TASK.md")
         told = [head(r) for r in self.requests if kind(r) == "action" and step_of(r) == 1]
@@ -229,6 +279,7 @@ class Conversations(Case):
 
     @proves("P34")
     def test_results_and_wishes_of_the_other_steps_are_known(self):
+        self.asks_first()
         self.steps("Write p.py that prints 9 | python3 p.py | grep -q 9\nWrite r.md with that number | grep -q 9 r.md\nAdd the word tea to r.md | grep -q tea r.md")
 
         def script(n, body):
@@ -244,6 +295,7 @@ class Conversations(Case):
     @proves("P35", "P68")
     def test_long_work_stays_inside_a_small_window_and_keeps_what_matters(self):
         """200 KB of output through a 4096-token window; the goal, the notes and the check survive every compaction."""
+        self.asks_first()
         def script(n, body):
             if n == 1:
                 return {"thought": "", "tool": "note", "text": "the port is 4711"}
@@ -341,7 +393,7 @@ class Repairs(Case):
         both = "# all\n--- a.txt\na\nfrom m import one\nassert one() == 1, 'must be 1'\n"
         self.assertEqual(self.run_task(lambda n, body: name("all.txt") if kind(body) == "action" else f"```text\n{both}```", task="Put a.txt and test_m.py into all.txt",
                                        check="grep -q '^a$' all.txt && grep -q must all.txt && python3 test_m.py"), 0, self.out)
-        self.assertEqual((self.text("all.txt"), len(self.requests)), (both, 2))
+        self.assertEqual((self.text("all.txt"), len(self.requests)), (both, 1))
         shutil.rmtree(self.root / ".untildone")
         (self.root / "all.txt").unlink()
 

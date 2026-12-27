@@ -29,6 +29,7 @@ class Memory(Case):
 
     @proves("P72")
     def test_a_command_that_takes_more_than_half_of_the_memory_is_stopped(self):
+        self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: shell(f"echo $$ > pid; {sys.executable} hold.py 130000000 b.txt 90") if n < 1 else WRITE), 0, self.out)
         told = self.requests[1]["messages"][-1]["content"]
         self.assertIn("exit 125", told)
@@ -38,12 +39,14 @@ class Memory(Case):
 
     @proves("P72")
     def test_all_programs_of_a_command_count_together(self):
+        self.asks_first()
         each = f"{sys.executable} hold.py 45000000"
         self.assertEqual(self.run_task(lambda n, body: shell(f"{each} 1.txt 90 & {each} 2.txt 90 & {each} 3.txt 90 & wait") if n < 1 else WRITE), 0, self.out)
         self.assertIn("it used more than half of the memory", self.requests[1]["messages"][-1]["content"])
 
     @proves("P72")
     def test_less_than_half_is_nobodys_business(self):
+        self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: shell(f"{sys.executable} hold.py 45000000 b.txt 2 && echo ok > out.txt")), 0, self.out)
         self.assertEqual(len(self.requests), 1)
 
@@ -105,6 +108,7 @@ class NoRoom(Case):
         self.assertIn(b"the machine cannot start another program now", proc.stdout.read())
 
     def a_command_without_room(self, seconds):
+        self.asks_first()
         began = []
 
         def script(n, body):
@@ -175,6 +179,7 @@ class NoLife(Case):
 
     @proves("P74", "P13")
     def test_crashes_with_progress_between_them_are_no_reason_to_stop(self):
+        self.asks_first()
         self.settings(max_wait=0.05, poll=0.1)
 
         def script(n, body):
@@ -222,6 +227,7 @@ class Clock(Case):
 
     @proves("P81")
     def test_a_clock_that_is_set_does_not_disturb_the_work(self):
+        self.asks_first()
         for jump in (DAYS, -DAYS):
             with self.subTest(jump):
                 self.again()
@@ -238,6 +244,7 @@ class Clock(Case):
 
     @proves("P81", "P4")
     def test_the_time_limit_is_the_time_that_passes(self):
+        self.asks_first()
         self.clock.write_text("0")
 
         def script(n, body):
@@ -249,6 +256,7 @@ class Clock(Case):
 
     @proves("P81", "P14")
     def test_a_clock_that_is_set_back_does_not_hide_a_frozen_worker(self):
+        self.asks_first()
         self.clock.write_text("0")
         self.model(lambda n, body: time.sleep(0.3) or (LOOK if n < 2 else ("hang",) if n < 3 else WRITE))
         proc = self.start("run", "make out.txt say ok", "--check", "grep -q ok out.txt", *self.options("--hours", "0.1"))
