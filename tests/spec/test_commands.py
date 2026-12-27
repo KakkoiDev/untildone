@@ -272,7 +272,7 @@ class Tasks(Case):
     def test_a_check_of_its_own_cannot_ask_for_the_users_file_to_go(self):
         """Real: "count the words in story.txt" became `test ! -e story.txt`, and the 1.7B model deleted the story to pass it."""
         self.put("story.txt", "the cat\n")
-        self.assertEqual(self.own_check("Write count.py that counts the words in story.txt", "test ! -e story.txt", lambda n: {**WRITE, "path": "count.py", "content": "print(2)\n"}), 0, self.out)
+        self.assertEqual(self.own_check("Write count.py that counts the words in story.txt", "test ! -e story.txt", lambda n: {**WRITE, "path": "count.py", "content": "print(2)\n"}), 4, self.out)   # nothing but "it can be read as a program" was left to look at
         self.assertEqual(self.there("story.txt", "count.py"), [True, True])
         self.assertIn("it wants story.txt gone, and the step does not ask for that", {r["rejected"] for r in self.journal("check_proposed")})
 
