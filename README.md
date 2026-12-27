@@ -232,6 +232,24 @@ gain in quality from 8-bit or of a loss from the head at this sample size", not 
 prototype of [untildone](https://github.com/KakkoiDev/untildone) and not part of this repository; its raw results are
 in `results/tasks-*.jsonl` and `results/drafts.jsonl`.
 
+**In a whole agent run.** The same six programs, once each, with the untildone harness itself (10 minutes per program,
+commit `7ec9250`), the same 4-bit file served plainly and then with the head:
+
+| | Plain | With the head |
+|---|---|---|
+| Tokens per second while writing (all replies of the six runs) | 5.46 | **7.77** (1.42×) |
+| Seconds waiting for the first token, in total | 257 | 269 |
+| Programs that pass the unseen check | 2 / 6 | 2 / 6 |
+| Runs that ended inside 10 minutes | 5 / 6 | 4 / 6 |
+| Whole time of the six runs | 1752 s | 1739 s |
+
+Writing is 1.4 times as fast in real agent traffic, close to the 1.5 measured on single requests. The runs are not
+shorter by that much: about a quarter of a reply's time is the wait for the first token, which the head does not
+change, and a run that does not get its program right uses its 10 minutes either way. Where both arms needed the same
+number of turns the run was 9 to 17 % shorter (`columns` 88 → 76 s, `logstats` 158 → 131 s, `twins` 197 → 179 s).
+One run per program says nothing about quality; see the 24 drafts above for that. Raw results:
+`results/harness-plain.jsonl`, `results/harness-mtp.jsonl`.
+
 ### Several requests at once
 
 `llama-server -np 4`, four short requests at the same time, 4 threads, 4-bit file:
