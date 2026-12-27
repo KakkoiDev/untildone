@@ -195,10 +195,10 @@ func (w *Worker) givenUp(why string) bool {
 	}
 	pause := min(longest, 30<<min(w.pauses, 4))
 	w.pauses++
-	w.log("server_fails", "n", w.failures, "wait_s", pause, "error", py.Head(why, 300))
-	if w.pauses == 1 {
+	if w.pauses == 1 { // before the event: who is woken by the event reads the state next, and must find it there
 		w.tell("the model server answers, but fails every request: " + py.Head(flat(why), 200))
 	}
+	w.log("server_fails", "n", w.failures, "wait_s", pause, "error", py.Head(why, 300))
 	w.wait(pause, "failing")
 	return w.cfg.Over(0)
 }
