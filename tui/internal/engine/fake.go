@@ -236,6 +236,32 @@ func (f *Fake) Remove(id int) error {
 	return nil
 }
 
+func (f *Fake) Move(id int, place string) error {
+	err := f.enter(context.Background(), "Move", fmt.Sprint(id, ", ", place))
+	defer f.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	line := Line(f.TaskList)
+	from := slices.IndexFunc(line, func(t Task) bool { return t.ID == id })
+	if from < 0 {
+		return fmt.Errorf("task %d does not wait", id)
+	}
+	to := map[string]int{"first": 0, "last": len(line) - 1, "up": max(0, from-1), "down": min(len(line)-1, from+1)}[place]
+	t := line[from]
+	line = slices.Insert(slices.Delete(line, from, from+1), to, t)
+	for i := range line {
+		line[i].Place = i - len(line)
+	}
+	f.TaskList = slices.Clone(f.TaskList)
+	for i := range f.TaskList {
+		if f.TaskList[i].Status == Waiting {
+			f.TaskList[i], line = line[0], line[1:]
+		}
+	}
+	return nil
+}
+
 func (f *Fake) StartQueue() error {
 	err := f.enter(context.Background(), "StartQueue", " ")
 	defer f.mu.Unlock()

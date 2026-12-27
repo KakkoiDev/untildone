@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"fmt"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -319,6 +320,53 @@ func TestRemoveAsksFirst(t *testing.T) {
 	}
 }
 
+// onScreen are the tasks as the list has them.
+func (s *sim) onScreen() string {
+	out := []string{}
+	for _, it := range s.a.home.list.Items() {
+		out = append(out, fmt.Sprint(it.(row).ID))
+	}
+	return strings.Join(out, " ")
+}
+
+func TestMoveAWaitingTask(t *testing.T) {
+	f := fakeAt()
+	f.Add("make seven", "/seven", false) // 6
+	f.Add("make eight", "/eight", false) // 7
+	s := newSim(t, f, 80, 24)
+	s.see("Server up")
+	if got := s.onScreen(); got != "3 4 6 7 5 2 1" {
+		t.Fatal(got)
+	}
+	s.press("K") // the one that runs
+	s.see("being worked on and keeps its place")
+	s.press("down")
+	s.see("K J move")
+	for _, c := range [][3]string{{"J", "one place down", "3 6 4 7 5 2 1"}, {"L", "to the end", "3 6 7 4 5 2 1"}, {"shift+up", "one place up", "3 6 4 7 5 2 1"},
+		{"F", "to the front", "3 4 6 7 5 2 1"}, {"shift+down", "one place down", "3 6 4 7 5 2 1"}, {"K", "one place up", "3 4 6 7 5 2 1"}} {
+		s.press(c[0])
+		s.see(c[1])
+		s.until("the new order "+c[2], func() bool { return s.onScreen() == c[2] })
+		if s.a.home.selected().ID != 4 {
+			t.Fatal("the cursor left the task")
+		}
+	}
+	before := f.Count("Move")
+	s.press("K")
+	s.see("the first of those that wait already")
+	s.press("F")
+	s.press("down", "down", "J")
+	s.see("the last one already")
+	s.press("down", "F")
+	s.see("This task is over")
+	if n := f.Count("Move") - before; n != 0 || before != 6 {
+		t.Fatal(before, n, f.Calls())
+	}
+	f.SetError("Move", errors.New("task 6 cannot go before task 4"))
+	s.press("up", "up", "K")
+	s.see("Task 6 cannot go before task 4")
+}
+
 func TestStartAndStop(t *testing.T) {
 	f := fakeAt()
 	f.Update(stopped)
@@ -506,7 +554,7 @@ func TestKeysAnswerWhileTheEngineHangs(t *testing.T) {
 	f := fakeAt()
 	s := newSim(t, f, 80, 24)
 	s.see("Server up")
-	for _, m := range []string{"Tasks", "Report", "Events", "Exchanges", "Draft", "Check", "SaveTask", "Add", "Remove", "StartQueue", "StopQueue", "Settings", "Save", "Probe", "Version"} {
+	for _, m := range []string{"Tasks", "Report", "Events", "Exchanges", "Draft", "Check", "SaveTask", "Add", "Remove", "Move", "StartQueue", "StopQueue", "Settings", "Save", "Probe", "Version"} {
 		f.SetDelay(m, day)
 	}
 	s.tick()

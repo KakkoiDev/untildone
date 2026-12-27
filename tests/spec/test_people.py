@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from harness import BIN, WRITE, Case, alive, proves
 
-COMMANDS = ("run", "draft", "check", "status", "log", "queue", "queue add", "queue run", "queue stop", "queue remove", "bench", "bench init", "bench check", "bench run",
+COMMANDS = ("run", "draft", "check", "status", "log", "queue", "queue add", "queue run", "queue stop", "queue remove", "queue move", "bench", "bench init", "bench check", "bench run",
             "bench show", "bench compare", "ui")
 
 
@@ -94,7 +94,9 @@ class People(Case):
                             (["TASK.md"], "To work on a task: untildone run TASK.md\n"), (["make a page"], "untildone run 'make a page'\n"), (["darft", "x"], "Did you mean: untildone draft\n"),
                             (["run", "x", "--hors", "1"], "Did you mean: --hours\n"), (["queue", "run", "--sliec", "2"], "Did you mean: --slice\n"),
                             (["queue", "run", "--modle", "x"], "Did you mean: --model\n"), (["run", "make", "x"], "needs quotes"), (["run", "x", "--hours", "soon"], "--hours takes a number, not 'soon'"),
-                            (["run", "x", "--check"], "--check needs a value"), (["queue", "add"], "EXAMPLES\n"), (["zzz"], "There are: run, draft, check, queue, log, status, bench, ui\n"), (["benhc"], "Did you mean: untildone bench\n"),
+                            (["run", "x", "--check"], "--check needs a value"), (["queue", "add"], "EXAMPLES\n"), (["queue", "mv", "1", "up"], "Did you mean: untildone queue move\n"),
+                            (["queue", "move", "1", "frist"], "Did you mean: first\n"), (["queue", "move", "1"], "PLACE is missing"), (["queue", "move", "1", "before"], "OTHER ID is missing"),
+                            (["queue", "move", "1", "up", "2"], "OTHER ID goes only with before and after"), (["zzz"], "There are: run, draft, check, queue, log, status, bench, ui\n"), (["benhc"], "Did you mean: untildone bench\n"),
                             (["tui"], "Did you mean: untildone ui\n"), (["bench", "rnu"], "did you mean: untildone bench run\n"), (["ui", "--foo"], "--foo")):
             out, err = self.two(*words, code=2)
             self.assertEqual((out, said in err, "--help" in err, "Traceback" in err), ("", True, True, False), (words, err))
@@ -145,7 +147,7 @@ class People(Case):
         rows = json.loads(self.two("queue", "--json")[0])
         self.assertAlmostEqual(rows[0].pop("added"), time.time(), delta=60)
         self.assertEqual(rows, [{"id": 1, "task": "x", "dir": str(self.root), "check": "a && b", "status": "waiting", "rounds": 0, "errors": 0,
-                                 "result": "", "first": False}])
+                                 "result": "", "first": False, "place": 0, "begun": False}])
 
     @proves("P103")
     def test_json_has_the_ticks_and_what_the_run_waits_for(self):

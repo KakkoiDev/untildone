@@ -112,7 +112,8 @@ untildone queue run --model qwen3:1.7b
 
 Tasks run one after the other, so one model in memory is enough. You can add more while it runs (`--first` jumps the line). A task without an answer after an
 hour (`--slice`) goes to the back of the line and continues later, so it cannot block the others. `untildone queue` shows the line, and
-`untildone queue run --watch` waits for new tasks.
+`untildone queue run --watch` waits for new tasks. `untildone queue move 5 first` makes task 5 the next one, also while the line runs; `last`, `up`, `down`,
+`before 3` and `after 3` work the same way.
 
 ## What happened?
 

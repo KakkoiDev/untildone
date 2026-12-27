@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/KakkoiDev/untildone/internal/meant"
 	"github.com/KakkoiDev/untildone/internal/py"
 )
 
@@ -47,7 +48,8 @@ type Args struct {
 	Folder       string // queue
 	First, Watch bool
 	Slice        float64
-	ID           int
+	ID, Other    int
+	Place        string
 
 	Full bool // log
 	Last int
@@ -100,6 +102,7 @@ type option struct {
 	full bool               // only as a whole: newer than the others, whose beginnings must keep their meaning
 	flag *bool              // an option without a value
 	set  func(string) error // an option with one, or a word
+	need func() bool        // a word that only some lines have; nil: all
 }
 
 type command struct {
@@ -142,6 +145,25 @@ func decimal(to *float64) func(string) error {
 			return fmt.Errorf("takes a number, not %s", py.Repr(value))
 		}
 		*to = min(max(n, -1e12), 1e12) // "inf" is a time, too, but not a number in a JSON file
+		return nil
+	}
+}
+
+// beside: the place of `queue move` is next to another task.
+func (a *Args) beside() bool { return a.Place == "before" || a.Place == "after" }
+
+// place is where `queue move` puts a task.
+func place(to *string) func(string) error {
+	names := []string{"first", "last", "up", "down", "before", "after"}
+	return func(value string) error {
+		if !slices.Contains(names, value) {
+			text := fmt.Sprintf("is one of %s, not %s", strings.Join(names, ", "), py.Repr(value))
+			if near := meant.For(value, names); near != "" {
+				text += ". Did you mean: " + near
+			}
+			return errors.New(text)
+		}
+		*to = value
 		return nil
 	}
 }
@@ -215,6 +237,13 @@ func commands(a *Args) *command {
 		{name: "run", options: []option{{name: "--slice", set: decimal(&a.Slice)}, {name: "--watch", flag: &a.Watch}}},
 		{name: "stop"},
 		{name: "remove", words: []option{{name: "id", set: number(&a.ID)}}, options: []option{force, dry}},
+		{name: "move", words: []option{{name: "id", set: number(&a.ID)}, {name: "place", set: place(&a.Place)},
+			{name: "other id", set: func(value string) error {
+				if !a.beside() {
+					return fmt.Errorf("goes only with before and after, not with %s", a.Place)
+				}
+				return number(&a.Other)(value)
+			}, need: a.beside}}},
 	}}
 	top := &command{name: "untildone", file: "top", prog: "untildone", chosen: &a.Cmd, need: true, subs: []*command{
 		run, draft,
@@ -373,7 +402,7 @@ func (c *command) read(argv []string) (rest []string, err error) {
 			return rest, c.fail("%s %v", o.name, err)
 		}
 	}
-	if len(words) > 0 && !c.optional {
+	if len(words) > 0 && !c.optional && (words[0].need == nil || words[0].need()) {
 		wrong := &usageError{file: c.file, prog: c.prog, text: strings.ToUpper(words[0].name) + " is missing", brief: true}
 		return rest, wrong
 	}

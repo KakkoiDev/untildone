@@ -31,6 +31,7 @@ commit is `bfac128`); this describes the one in Go that took its place.
 | `queue run [--slice 1] [--watch] [options of run]` | Works through the line | 0: all finished; 1: some failed; 3: a runner exists; 130: stopped |
 | `queue stop` | Ends the runner, from anywhere | 0: none runs now; 1: it did not stop within 60 s |
 | `queue remove ID` | Takes a task out | 0; 1: no such ID |
+| `queue move ID PLACE` | Gives a waiting task another place: `first`, `last`, `up`, `down`, `before ID`, `after ID` | 0, also when it is there already; 2: no such ID, or it cannot be moved |
 | `log [--dir] [--full] [--last N]` | The journal, one event per line; `--full`: the transcript | 0; 1: nothing has run here |
 | `status [DIR]` | The report | 0; 1: nothing has run here |
 
@@ -89,7 +90,7 @@ files of sections 4 and 5; the texts for people may change.
   here now), `folder` (full path), `changed` (the user's files that are different or gone
   now, and have a copy in `original/files`), `no_copy` (the same, without a copy), `lost` (the files that the report names with `LOST?`: `name`, `gone`: deleted or not, `copy`: where it still is), and `steps`, each with `id` `text` `check` `check_from` `status` `empty` `ticked` `weak` `no_work` (`""` or why there is nothing to do for it) `attempts` `turns` `last_check`.
 - `log --json`: the lines of `journal.jsonl` (section 6), one object per line; with `--full` those of `transcript.jsonl` (section 5). `--last` counts as always.
-- `queue --json`: the list of section 4, `[]` when it is empty.
+- `queue --json`: the list of section 4 in the order in which the tasks run, `[]` when it is empty.
 - When there is nothing to show, stdout is empty and the exit code says why. New fields may be added; none is renamed or taken away.
 - `--no-color` and `--no-input` go with every command (`ui` takes only `--no-color`). `-f` is `--force`, `-n` `--dry-run`, `-q` `--quiet`. The options named in this part are not found by
   their beginning, so that the beginnings of the older ones keep their meaning.
@@ -123,7 +124,7 @@ The file is protected (8.5) when it lies in the project folder.
 
 ## 4. The queue
 
-The file is `$UNTILDONE_QUEUE`, else `~/.untildone/queue.json`: a JSON list, in the order of adding.
+The file is `$UNTILDONE_QUEUE`, else `~/.untildone/queue.json`: a JSON list, in the order of adding, except for tasks that were moved.
 
 | Field | Type | |
 |---|---|---|
@@ -136,6 +137,8 @@ The file is `$UNTILDONE_QUEUE`, else `~/.untildone/queue.json`: a JSON list, in 
 | `errors` | number | how often it could not run |
 | `result` | text | for people |
 | `first` | true/false | |
+| `place` | number | below 0: the order that somebody made with `queue move`; 0: none. Missing in old files |
+| `begun` | true/false | a runner has taken it at least once. Missing in old files |
 
 All fields may be read by other programs. A program that writes MUST hold an exclusive `flock` on the same path with the suffix `.lock`, read the
 file, and replace it whole (write another file, then rename). The runner holds a `flock` on the suffix `.running` as long as it lives; that file
@@ -145,8 +148,10 @@ Every change also writes the same list to the suffix `.last`. When the file cann
 writing. After that it keeps the damaged file under the suffix `.damaged-<number>`, puts the line back as it was last seen, and says so. Without
 such a list nothing is written, and the command ends with 3. A running queue also goes on when the file is deleted.
 
-The next task is the one with the smallest (`rounds`, not `first`, `id`) among those waiting or running, but of each `dir` only the one that was
-added first. It gets `run <options> --dir DIR --hours <slice> TASK`; an `--hours` among the options is the slice; a task, `--check` or `--dir` among them is a mistake (2).
+The next task is the one with the smallest (`place`, `rounds`, not `first`, `id`) among those waiting or running, but of each `dir` only the one that
+stands first in the file. `queue move` puts the tasks that are not over into the new order in the file, and gives them the `place` -n to -1. So a task that is
+added later comes behind them; one with `--first` goes before all that are not urgent, too. A task that goes back in line gets `place` 0. `queue` and `queue --json` show the
+tasks that are not over in the order in which they run. The next task gets `run <options> --dir DIR --hours <slice> TASK`; an `--hours` among the options is the slice; a task, `--check` or `--dir` among them is a mistake (2).
 While another run holds the lock of DIR (that of a runner that was killed works on), the runner waits for it, at most one slice, and then starts its own,
 which finds the work done. Exit codes 0, 4 and 5 finish the task. 2 puts it back in line if it used its time (90% of the slice). 130 ends the runner
 and the task waits. Anything else, also 2 before its time, is an error: back in line, and `failed` at the third, with the reason in `result`.
@@ -547,7 +552,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P57** `status` prints the same report as `run`; `log` prints one line per event, `log --full` every word.
 
-**P58** The queue works in the order of 4: urgent ones first, a task without an answer after `--slice` hours lets the others go first and continues later, tasks of one folder never overtake each other.
+**P58** The queue works in the order of 4: urgent ones first, a task without an answer after `--slice` hours lets the others go first and continues later, tasks of one folder never overtake each other, unless a person moves them (P130).
 
 **P59** Tasks can be added while the queue runs; `--watch` waits for more. There is one runner, and every change of the queue file waits for its lock. When the runner is stopped (SIGINT, SIGTERM, `queue stop`) its task waits and loses nothing.
 
@@ -670,6 +675,10 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P123** `run TASK --fresh` begins the same task anew: files stay as they are, the old records go to `previous-<unix time>/`.
 
 **P124** The line says why a task could not run, and has `[~]` in front of one that ended with a check that does not pass. A task that is added twice is noted.
+
+**P130** `queue move` puts a waiting task first, last, one place up or down, or right before or behind another one, and says which place it has then. First means before all that wait, also before urgent ones. A move that changes nothing says so (0). Refused with the reason, and without any change, are (2): a task that is not in the line, that runs now or that is over, a place before the one that runs or beside one that is over, and a place before a task that has begun in the same folder, because that one would have to start again.
+
+**P131** Tasks can be moved while the queue runs. The task that runs is not interrupted; the next one is taken in the new order. The order survives a stop of the runner, and the task that was stopped goes on first. Moves at the same time wait for each other, and none loses a task, also when it is killed.
 
 **P125** `draft` ends (3) with what the server said when it fails every request; at a terminal `run` shows it while it waits.
 

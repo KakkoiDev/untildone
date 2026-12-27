@@ -29,6 +29,8 @@ type Row struct {
 	Errors int     `json:"errors"`
 	Result string  `json:"result"`
 	First  bool    `json:"first"`
+	Place  int     `json:"place"` // set by a move, below 0; 0: behind those, in the order of the other fields
+	Begun  bool    `json:"begun"` // a runner has taken it at least once
 
 	read *py.Object
 }
@@ -92,17 +94,28 @@ func Lock(path string, wait bool) (*os.File, error) {
 
 // Change reads, edits and writes under a lock, so `add` and a running queue never overwrite each other.
 func (q *Queue) Change(edit func(rows *[]*Row)) error {
+	return q.changeIf(func(rows *[]*Row) error { edit(rows); return nil })
+}
+
+// changeIf is Change that writes nothing when edit gives an error. Then edit must leave the rows as they are.
+func (q *Queue) changeIf(edit func(rows *[]*Row) error) error {
 	lock, err := q.lock()
 	if err != nil {
 		return err
 	}
 	defer lock.Close()
-	rows, _, err := q.settled()
+	rows, repaired, err := q.settled()
 	if err != nil {
 		return err
 	}
-	edit(&rows)
-	return q.write(rows)
+	no := edit(&rows)
+	if no != nil && !repaired {
+		return no
+	}
+	if err := q.write(rows); err != nil {
+		return err
+	}
+	return no
 }
 
 // Rows is empty when there is no file yet. A damaged file is repaired, or it is an error: taken as empty, the next change would delete every task.
@@ -244,7 +257,16 @@ func (q *Queue) Add(task, folder, check string, first bool) (int, error) {
 		for _, row := range *rows {
 			number = max(number, row.ID+1)
 		}
-		*rows = append(*rows, &Row{ID: number, Added: Now(), Task: task, Dir: folder, Check: check, Status: "waiting", First: first})
+		row := &Row{ID: number, Added: Now(), Task: task, Dir: folder, Check: check, Status: "waiting", First: first}
+		line := inOrder(*rows)
+		*rows = append(*rows, row)
+		if first && slices.ContainsFunc(line, func(r *Row) bool { return r.Place != 0 }) { // somebody has moved tasks: an urgent one still goes before all but the urgent ones
+			at := slices.IndexFunc(line, func(r *Row) bool { return !r.First || r.Rounds != 0 })
+			if at < 0 {
+				at = len(line)
+			}
+			places(slices.Insert(line, at, row))
+		}
 	})
 	return number, err
 }
@@ -273,11 +295,33 @@ func (q *Queue) Remove(number int) (int, error) {
 
 // Next is the waiting task with the fewest turns in line so far, or nil. Tasks of one folder never overtake each other.
 func (q *Queue) Next() (*Row, error) {
+	rows, err := q.Rows()
+	return next(rows), err
+}
+
+// Take is Next for the runner: the task is marked as running under the same lock, so nobody moves or removes it in between.
+func (q *Queue) Take() (row *Row, err error) {
+	if row, err = q.Next(); row == nil || err != nil { // --watch asks every 2 s: nothing is written for that
+		return nil, err
+	}
+	err = q.Change(func(rows *[]*Row) {
+		if row = next(*rows); row != nil {
+			row.Status, row.Begun = "running", true
+		}
+	})
+	return row, err
+}
+
+func (r *Row) open() bool { return r.Status == "waiting" || r.Status == "running" }
+
+// Back puts it behind the others, also when somebody had moved it to the front: it had its turn.
+func (r *Row) Back() { r.Status, r.Rounds, r.Place = "waiting", r.Rounds+1, 0 }
+
+func next(rows []*Row) *Row {
 	busy := map[string]bool{}
 	var best *Row
-	rows, err := q.Rows()
 	for _, row := range rows {
-		if row.Status != "waiting" && row.Status != "running" {
+		if !row.open() {
 			continue
 		}
 		if !busy[row.Dir] && (best == nil || before(row, best)) {
@@ -285,10 +329,13 @@ func (q *Queue) Next() (*Row, error) {
 		}
 		busy[row.Dir] = true
 	}
-	return best, err
+	return best
 }
 
 func before(a, b *Row) bool {
+	if a.Place != b.Place {
+		return a.Place < b.Place
+	}
 	if a.Rounds != b.Rounds {
 		return a.Rounds < b.Rounds
 	}
@@ -303,6 +350,11 @@ func (q *Queue) Show() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return Text(rows), nil
+}
+
+// Text is the line for people.
+func Text(rows []*Row) string {
 	finished := 0
 	out := []string{""}
 	for _, r := range rows {
@@ -328,5 +380,5 @@ func (q *Queue) Show() (string, error) {
 		out = append(out, fmt.Sprintf("  [%s] %d. %s  in %s  %s%s", mark, r.ID, py.Head(strings.Join(py.Split(r.Task), " "), 80), r.Dir, result, again))
 	}
 	out[0] = fmt.Sprintf("%d/%d tasks finished", finished, len(rows))
-	return strings.Join(out, "\n"), nil
+	return strings.Join(out, "\n")
 }

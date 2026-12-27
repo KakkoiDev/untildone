@@ -524,6 +524,110 @@ class Queue(Case):
         self.wait_for(lambda: self.rows()[0]["status"] == "finished")
         self.assertIsNone(proc.poll())
 
+    def order(self):
+        """The line as `queue --json` shows it, and as the file has it: a move makes them the same."""
+        return [r["id"] for r in json.loads(self.cli("queue", "--json")[1])]
+
+    def move(self, *words, code=0):
+        got, out = self.cli("queue", "move", *words)
+        self.assertEqual(got, code, out)
+        return out
+
+    @proves("P130")
+    def test_a_waiting_task_gets_another_place(self):
+        self.add("one", "two", "three", "four", first=("four",))
+        self.assertEqual(self.order(), [4, 1, 2, 3])                                                # the urgent one is shown where it runs
+        for words, order, said in ((("3", "first"), [3, 4, 1, 2], "to the front; it is the next one"), (("3", "last"), [4, 1, 2, 3], "to the end; it is number 4 of the 4 that wait"),
+                                   (("2", "up"), [4, 2, 1, 3], "up; it is number 2 of the 4"), (("4", "down"), [2, 4, 1, 3], "down; it is number 2 of the 4"),
+                                   (("3", "before", "4"), [2, 3, 4, 1], "before task 4; it is number 2"), (("2", "after", "4"), [3, 4, 2, 1], "after task 4; it is number 3")):
+            out = self.move(*words)
+            self.assertEqual((self.order(), said in out, f"moved task {words[0]} (" in out), (order, True, True), (words, out))
+        self.add("five", "six", first=("six",))
+        self.assertEqual(self.order(), [6, 3, 4, 2, 1, 5])                                          # new ones come last, urgent ones first, as before
+        before = self.rows()
+        for words in ("6", "first"), ("6", "up"), ("5", "last"), ("5", "down"), ("4", "after", "3"), ("3", "before", "4"):
+            self.assertIn("nothing was changed", self.move(*words))
+        self.assertEqual(self.rows(), before)
+        seen = []
+
+        def script(n, body):
+            seen.append(re.search(r"for (\w+)", head(body)).group(1))
+            return WRITE
+        self.model(script)
+        self.assertEqual(self.cli("queue", "run", *self.options("--quiet"))[0], 0, self.out)
+        self.assertEqual(seen, ["six", "three", "four", "two", "one", "five"])
+
+    @proves("P130")
+    def test_a_move_that_cannot_be_is_refused_with_the_reason(self):
+        self.add("over", "begun", "other")
+        self.cli("queue", "add", "more in the same folder", "--dir", "begun")
+        path = self.base / "line/queue.json"
+        rows = self.rows()
+        rows[0].update(status="finished", result="done, every check passed")
+        rows[1].update(begun=True)
+        path.write_text(json.dumps(rows))
+        before = path.read_text()
+        for words, said in ((("9", "first"), "there is no task 9. The numbers are shown by: untildone queue"), (("2", "after", "9"), "there is no task 9"), (("1", "first"), "task 1 is over"),
+                            (("2", "before", "1"), "task 1 is over, so there is no place"), (("2", "before", "2"), "cannot go before itself"),
+                            (("4", "first"), "task 2 has begun there"), (("2", "last"), "task 2 has begun there")):
+            self.assertIn(said, self.move(*words, code=2))
+            self.assertEqual(path.read_text(), before, words)
+        self.assertIn("nothing", self.move("2", "first"))
+        self.move("4", "after", "2")
+        self.assertEqual(self.order(), [1, 2, 4, 3])
+
+    @proves("P131")
+    def test_a_task_that_is_moved_to_the_front_while_another_one_runs_is_the_next(self):
+        seen, go = [], threading.Event()
+
+        def script(n, body):
+            seen.append(re.search(r"for (\w+)", head(body)).group(1))
+            if n == 0:
+                go.wait(30)
+            return WRITE
+        self.model(script)
+        self.add("one", "two", "three", "four")
+        proc = self.start("queue", "run", *self.options("--quiet", "--first-token-seconds", "60", "--hours", "0.1"))
+        self.wait_for(lambda: self.requests)
+        self.assertIn("it runs after the task that runs now", self.move("4", "first"))
+        self.assertIn("task 1 runs now and keeps its place", self.move("1", "last", code=2))
+        self.assertIn("nothing goes before it", self.move("3", "before", "1", code=2))
+        self.assertIn("nothing was changed", self.move("4", "after", "1"))
+        go.set()
+        self.assertEqual((proc.wait(60), seen), (0, ["one", "four", "two", "three"]))
+        self.assertIn("task 4 is over", self.move("4", "first", code=2))
+
+    @proves("P131")
+    def test_the_new_order_survives_a_stop(self):
+        seen, stopped = [], []
+
+        def script(n, body):
+            seen.append(re.search(r"for (\w+)", head(body)).group(1))
+            return WRITE if stopped else ("hang",)
+        self.model(script)
+        self.add("one", "two", "three")
+        options = self.options("--quiet", "--first-token-seconds", "60", "--hours", "0.1")
+        proc = self.start("queue", "run", *options)
+        self.wait_for(lambda: self.requests)
+        self.move("3", "first")
+        self.assertEqual((self.cli("queue", "stop")[0], proc.wait(10), self.order()), (0, 130, [1, 3, 2]))
+        stopped.append(True)
+        self.assertEqual(self.cli("queue", "run", *options)[0], 0, self.out)
+        self.assertEqual([a for a, b in zip(seen, [None, *seen]) if a != b], ["one", "three", "two"])
+
+    @proves("P131")
+    def test_many_moves_at_once_and_killed_ones_lose_no_task(self):
+        for n in range(1, 9):
+            self.cli("queue", "add", f"goal {n}", "--dir", f"d{n}")
+        moves = [self.start("queue", "move", str(n % 8 + 1), ("first", "last", "up", "down")[n % 4]) for n in range(24)]
+        for n, proc in enumerate(moves):
+            if n % 3 == 0:
+                time.sleep(0.003 * n)
+                proc.kill()
+        self.assertEqual({proc.wait(30) for proc in moves} - {0, -signal.SIGKILL}, set())
+        self.assertEqual(sorted((r["id"], r["task"], r["status"]) for r in self.rows()), [(n, f"goal {n}", "waiting") for n in range(1, 9)])
+        self.assertEqual(self.order(), [r["id"] for r in self.rows()])
+
     def damage(self, how, quiet=2.5):
         """The file changes while the first of three tasks runs, and the first one ends only `quiet` seconds later."""
         path = self.base / "line/queue.json"

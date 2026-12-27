@@ -18,7 +18,8 @@ var synonyms = map[string]map[string]string{
 		"stop": "queue stop", "remove": "queue remove", "journal": "log", "history": "log", "show": "status", "report": "status", "progress": "status", "version": "--version",
 		"benchmark": "bench", "measure": "bench", "compare": "bench compare", "tui": "ui", "gui": "ui", "screen": "ui", "open": "ui"},
 	"queue": {"list": "", "ls": "", "show": "", "status": "", "log": "", "new": "add", "put": "add", "push": "add", "start": "run", "work": "run",
-		"continue": "run", "kill": "stop", "cancel": "stop", "rm": "remove", "delete": "remove", "del": "remove", "drop": "remove"},
+		"continue": "run", "kill": "stop", "cancel": "stop", "rm": "remove", "delete": "remove", "del": "remove", "drop": "remove",
+		"mv": "move", "reorder": "move", "order": "move", "sort": "move", "up": "move", "down": "move", "first": "move", "last": "move"},
 }
 
 // noCommand is said when there is no command of this name.

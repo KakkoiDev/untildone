@@ -25,6 +25,7 @@ type Task struct {
 	Result  string // "done, every check passed", ...
 	Rounds  int    // times back in line
 	First   bool
+	Place   int // below 0: the order that a person made; 0: behind those
 	Project Project
 	Unread  bool // Project is empty only because there was no time to look yet; a next call has it
 }
@@ -114,8 +115,9 @@ type Engine interface {
 	SaveTask(markdown, dir string) (path string, err error)
 	Add(goalOrFile, dir string, first bool) (int, error)
 	Remove(id int) error
-	StartQueue() error // detached: survives the screen, its terminal and its shell
-	StopQueue() error  // finishes nothing, loses nothing; `untildone queue stop`
+	Move(id int, place string) error // first, last, up, down among those that wait; `untildone queue move`
+	StartQueue() error               // detached: survives the screen, its terminal and its shell
+	StopQueue() error                // finishes nothing, loses nothing; `untildone queue stop`
 
 	Settings() Settings
 	Save(Settings) error

@@ -61,7 +61,7 @@ func monkeyWorld(r *rand.Rand, f *engine.Fake) {
 			f.Servers[ollama] = engine.Server{Up: r.IntN(2) == 0, Models: []string{word(), word()}, Error: word()}
 		}
 	})
-	methods := []string{"Tasks", "Report", "Events", "Exchanges", "Draft", "Check", "SaveTask", "Add", "Remove", "StartQueue", "StopQueue", "Save", "Probe", "Version"}
+	methods := []string{"Tasks", "Report", "Events", "Exchanges", "Draft", "Check", "SaveTask", "Add", "Remove", "Move", "StartQueue", "StopQueue", "Save", "Probe", "Version"}
 	m := methods[r.IntN(len(methods))]
 	switch r.IntN(4) {
 	case 0:
@@ -76,7 +76,7 @@ func monkeyWorld(r *rand.Rand, f *engine.Fake) {
 }
 
 var monkeyKeys = strings.Fields("enter enter enter esc esc tab tab shift+tab up down down left right pgup pgdown home end backspace delete space ctrl+s ctrl+s ctrl+o ctrl+t ctrl+u ctrl+c " +
-	"ctrl+j n n s s o x y / / ? 1 2 2 3 3 4 j k l h g G N q a é 語 ctrl+a ctrl+k ctrl+v ctrl+e ctrl+w ctrl+n ctrl+p ctrl+d ctrl+z")
+	"ctrl+j n n s s o x y / / ? 1 2 2 3 3 4 j k l h g G N J K F L shift+up shift+down q a é 語 ctrl+a ctrl+k ctrl+v ctrl+e ctrl+w ctrl+n ctrl+p ctrl+d ctrl+z")
 
 // TestMonkey presses random keys while the world changes at random. It looks for panics, lines that do not fit, engine calls on the
 // event loop, and pages that nobody can leave.
@@ -141,7 +141,7 @@ func TestMonkey(t *testing.T) {
 				}
 				fits(t, s.a, last)
 			}
-			for _, m := range []string{"Tasks", "Report", "Events", "Exchanges", "Draft", "Check", "SaveTask", "Add", "Remove", "StartQueue", "StopQueue", "Save", "Probe", "Version"} {
+			for _, m := range []string{"Tasks", "Report", "Events", "Exchanges", "Draft", "Check", "SaveTask", "Add", "Remove", "Move", "StartQueue", "StopQueue", "Save", "Probe", "Version"} {
 				f.SetDelay(m, 0)
 				f.SetError(m, nil)
 			}

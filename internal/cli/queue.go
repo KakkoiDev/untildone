@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"syscall"
 	"time"
@@ -36,6 +37,8 @@ func lineUp(a *Args, options []string) int {
 		return add(line, a)
 	case "remove":
 		return remove(line, a)
+	case "move":
+		return move(line, a)
 	case "stop":
 		hint("asking the runner to stop ...")
 		if !stopRunner(line, time.Minute) {
@@ -51,12 +54,11 @@ func lineUp(a *Args, options []string) int {
 	if a.JSON {
 		return lineJSON(line)
 	}
-	text, err := line.Show()
+	rows, err := line.Rows()
 	if err != nil {
 		return problem("%s", proc.Error(err))
 	}
-	page(a, text)
-	rows, _ := line.Rows()
+	page(a, task.Text(task.InLine(rows)))
 	if len(rows) == 0 {
 		hint("Put a task in line with: untildone queue add TASK.md --dir my-project")
 	}
@@ -99,8 +101,81 @@ func remove(line *task.Queue, a *Args) int {
 			return 0
 		}
 	}
-	tell(fmt.Sprintf("there is no task %d. The numbers are shown by: untildone queue", a.ID))
+	tell(noTask(a.ID))
 	return 1
+}
+
+func noTask(id int) string {
+	return fmt.Sprintf("there is no task %d. The numbers are shown by: untildone queue", id)
+}
+
+// move gives a waiting task another place. The runner looks at the line again before each task, so it hears of it by itself.
+func move(line *task.Queue, a *Args) int {
+	done, err := line.Move(a.ID, a.Place, a.Other, func(row *task.Row) bool { return running(line) || !free(row.Dir) }) // in this order: a look at the folder could be in the way of a run that just starts
+	var no *task.Unmoved
+	if errors.As(err, &no) {
+		tell(whyUnmoved(a, no))
+		return 2
+	}
+	if err != nil {
+		return problem("%s", proc.Error(err))
+	}
+	what := fmt.Sprintf("task %d (%s, in %s)", a.ID, py.Head(oneLine(done.Row.Task), 80), done.Row.Dir)
+	where := fmt.Sprintf("number %d of the %d that wait", done.Number, done.Waiting)
+	if done.Number == 1 && done.Running {
+		where = "after the task that runs now"
+	} else if done.Number == 1 {
+		where = "the next one"
+	}
+	if !done.Changed {
+		tell(fmt.Sprintf("nothing was changed: %s has this place already; it is %s", what, where))
+		return 0
+	}
+	to := map[string]string{"first": "to the front", "last": "to the end", "up": "up", "down": "down"}[a.Place]
+	if to == "" {
+		to = fmt.Sprintf("%s task %d", a.Place, a.Other)
+	}
+	verb := "it is"
+	if done.Number == 1 && done.Running {
+		verb = "it runs"
+	}
+	tell(fmt.Sprintf("moved %s %s; %s %s", what, to, verb, where))
+	return 0
+}
+
+func whyUnmoved(a *Args, no *task.Unmoved) string {
+	id := no.Row
+	switch no.Why {
+	case task.NoSuchTask:
+		return noTask(id)
+	case task.RunsNow:
+		if id == a.ID {
+			return fmt.Sprintf("task %d runs now and keeps its place. To make another one the next: untildone queue move ID first", id)
+		}
+		return fmt.Sprintf("task %d runs now, so nothing goes before it. To be the next: untildone queue move %d first", id, a.ID)
+	case task.IsOver:
+		if id == a.ID {
+			return fmt.Sprintf("task %d is over, so it has no place in the line any more. To do it again, put it in line again: untildone queue add", id)
+		}
+		return fmt.Sprintf("task %d is over, so there is no place before or after it. Name a task that waits; they are shown by: untildone queue", id)
+	case task.Itself:
+		return fmt.Sprintf("task %d cannot go %s itself. Name another task; they are shown by: untildone queue", id, a.Place)
+	}
+	return fmt.Sprintf("task %d cannot go before task %d: both work in the same folder, and task %d has begun there. It would have to start again. "+
+		"Behind it there is a place: untildone queue move %d after %d", no.Other, id, id, no.Other, id)
+}
+
+// running says whether a runner works on this line now.
+func running(line *task.Queue) bool {
+	name := task.WithSuffix(line.Path, ".running")
+	if !exists(name) {
+		return false
+	}
+	lock, err := runnerLock(line)
+	if err == nil {
+		lock.Close()
+	}
+	return errors.Is(err, task.ErrLocked)
 }
 
 func add(line *task.Queue, a *Args) int {
@@ -179,7 +254,16 @@ func runQueue(line *task.Queue, options []string, hours float64, watch bool) int
 	defer lock.Close()
 	stop := signals()
 	lock.Truncate(0)
-	lock.WriteString(strconv.Itoa(os.Getpid())) // for `queue stop`
+	lock.WriteString(strconv.Itoa(os.Getpid()))                                  // for `queue stop`
+	if rows, err := line.Rows(); err == nil && slices.ContainsFunc(rows, left) { // no other runner is there, so its runner was killed
+		line.Change(func(rows *[]*task.Row) {
+			for _, row := range *rows {
+				if left(row) {
+					row.Status, row.Begun = "waiting", true
+				}
+			}
+		})
+	}
 	r := &runner{line: line, options: options, hours: hours, watch: watch, stop: stop}
 	err = r.work()
 	if errors.Is(err, errStopped) {
@@ -211,6 +295,9 @@ func runQueue(line *task.Queue, options []string, hours float64, watch bool) int
 	return 0
 }
 
+// left is a task that says it runs, but nobody works in its folder. Only the runner may ask that, before its first task.
+func left(row *task.Row) bool { return row.Status == "running" && free(row.Dir) }
+
 // inLine tells a run that the queue started it: what a person can do next is said by the queue.
 const inLine = "UNTILDONE_IN_LINE"
 
@@ -236,7 +323,7 @@ func (r *runner) sleep(d time.Duration) error {
 func (r *runner) work() error {
 	waiting := false
 	for {
-		row, err := r.line.Next()
+		row, err := r.line.Take()
 		if err != nil {
 			return err
 		}
@@ -253,9 +340,6 @@ func (r *runner) work() error {
 			}
 			continue
 		}
-		if err := r.line.Update(row, func(row *task.Row) { row.Status = "running" }); err != nil {
-			return err
-		}
 		waiting = false
 		tell(fmt.Sprintf("[%d] %s  in %s", row.ID, py.Head(oneLine(row.Task), 80), row.Dir))
 		limit := time.Duration(r.hours * float64(time.Hour))
@@ -268,7 +352,7 @@ func (r *runner) work() error {
 			return err
 		}
 		if !alone {
-			if err := r.line.Update(row, func(row *task.Row) { row.Status, row.Rounds = "waiting", row.Rounds+1 }); err != nil {
+			if err := r.line.Update(row, (*task.Row).Back); err != nil {
 				return err
 			}
 			continue
@@ -289,10 +373,11 @@ func (r *runner) work() error {
 				row.Status, row.Result = "finished", result
 				return
 			case code == 2 && limit > 0 && took > limit*9/10: // its time is up without an answer: the others first
-				row.Status, row.Rounds = "waiting", row.Rounds+1
+				row.Back()
 				return
 			}
-			row.Status, row.Rounds, row.Errors, row.Result = "waiting", row.Rounds+1, row.Errors+1, ""
+			row.Back()
+			row.Errors, row.Result = row.Errors+1, ""
 			if row.Errors >= 3 {
 				row.Status, row.Result = "failed", fmt.Sprintf("could not run (exit %d)", code)
 				if code == 2 { // --attempts, for example: it would go round for ever

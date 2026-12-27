@@ -15,7 +15,7 @@ killed at any moment without the work noticing, and the engine may be rewritten 
    you scroll up; times the harness stepped in stand out), *Conversation* (transcript: prompt, reply; searchable), *Result* (report, changed files, where the originals are).
 4. **Settings.** Server address, model (picked from the server's list), hours per turn in line, server command. Tests the connection.
 
-Keys: arrows / j k, enter opens, esc back, n new, s start or stop the queue, x remove (asks), / filter, tab next tab, ? help, q quit. Stopping never loses work, and the
+Keys: arrows / j k, enter opens, esc back, n new, s start or stop the queue, x remove (asks), K J move up and down, F L first and last, / filter, tab next tab, ? help, q quit. Stopping never loses work, and the
 screen says so. Quitting leaves the queue running, and the screen says so.
 
 Marks: `✓` done, `~` finished but a check does not pass, `!` given up or could not run, `▶` working, `·` waiting. Never colour alone. Works at 80x24, shrinks sensibly to

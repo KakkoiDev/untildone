@@ -75,11 +75,9 @@ func (h *home) fill() {
 		}
 		return 2
 	}
-	first := func(t engine.Task) int {
-		if t.First {
-			return 0
-		}
-		return 1
+	at := map[int]int{}
+	for i, t := range h.line() {
+		at[t.ID] = i
 	}
 	slices.SortStableFunc(tasks, func(x, y engine.Task) int {
 		if d := cmp.Compare(rank(x), rank(y)); d != 0 {
@@ -88,7 +86,7 @@ func (h *home) fill() {
 		if rank(x) == 2 {
 			return cmp.Compare(y.ID, x.ID)
 		}
-		return cmp.Or(cmp.Compare(x.Rounds, y.Rounds), cmp.Compare(first(x), first(y)), cmp.Compare(x.ID, y.ID))
+		return cmp.Or(cmp.Compare(at[x.ID], at[y.ID]), cmp.Compare(x.ID, y.ID))
 	})
 	items := make([]list.Item, len(tasks))
 	for i, t := range tasks {
@@ -143,6 +141,14 @@ func (h *home) update(msg tea.Msg) tea.Cmd {
 			return a.goTo(newSetup(a))
 		case "x", "delete":
 			return h.remove()
+		case "K", "shift+up":
+			return h.move("up")
+		case "J", "shift+down":
+			return h.move("down")
+		case "F":
+			return h.move("first")
+		case "L":
+			return h.move("last")
 		}
 	}
 	before := h.list.FilterValue()
@@ -175,6 +181,37 @@ func (h *home) remove() tea.Cmd {
 	return nil
 }
 
+// line are the waiting tasks in the order in which they run, also those that a filter hides.
+func (h *home) line() []engine.Task { return engine.Line(h.app.tasks) }
+
+// move asks untildone to give the chosen task another place. There is no question first: the opposite key takes it back.
+func (h *home) move(place string) tea.Cmd {
+	t, a := h.selected(), h.app
+	if t == nil {
+		return nil
+	}
+	if t.Status != engine.Waiting {
+		if t.Status == engine.Running {
+			a.say(warn, "This task is being worked on and keeps its place. Choose one that waits.")
+		} else {
+			a.say(warn, "This task is over, so it has no place in the line. Choose one that waits.")
+		}
+		return nil
+	}
+	line, id := h.line(), t.ID
+	at := slices.IndexFunc(line, func(t engine.Task) bool { return t.ID == id })
+	if at == 0 && (place == "up" || place == "first") {
+		a.say(plain, "It is the first of those that wait already.")
+		return nil
+	}
+	if at == len(line)-1 && (place == "down" || place == "last") {
+		a.say(plain, "It is the last one already.")
+		return nil
+	}
+	said := map[string]string{"up": "Moved one place up.", "down": "Moved one place down.", "first": "Moved to the front: it is the next one.", "last": "Moved to the end of the line."}[place]
+	return a.act("Moving the task", func() (string, error) { return said, a.engine.Move(id, place) })
+}
+
 func (h *home) keys() []key.Binding {
 	if h.typing() {
 		return []key.Binding{bind("enter", "keep the filter", "enter"), bind("esc", "show all", "esc")}
@@ -189,6 +226,10 @@ func (h *home) keys() []key.Binding {
 	start.SetEnabled(h.app.running || h.app.count(engine.Waiting) > 0)
 	keys := []key.Binding{bind("enter", "open", "enter"), bind("n", "new", "n"), start, bind("?", "help", "?"), bind("q", "quit", "q"),
 		bind("x", "remove", "x"), bind("/", "filter", "/"), bind("o", "settings", "o")}
+	if t := h.selected(); t != nil && t.Status == engine.Waiting && h.app.count(engine.Waiting) > 1 {
+		at := len(keys) - 2 // before the filter: a window of 80 columns does not have room for all
+		keys = append(slices.Insert(keys, at, bind("K J", "move", "K", "J")), bind("F L", "first, last", "F", "L"))
+	}
 	if h.list.IsFiltered() {
 		keys = append([]key.Binding{bind("esc", "show all", "esc")}, keys...)
 	}

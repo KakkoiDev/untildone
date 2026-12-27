@@ -199,6 +199,7 @@ func (g *guard) SaveTask(a, b string) (string, error) {
 }
 func (g *guard) Add(a, b string, f bool) (int, error) { g.look("Add"); return g.Engine.Add(a, b, f) }
 func (g *guard) Remove(id int) error                  { g.look("Remove"); return g.Engine.Remove(id) }
+func (g *guard) Move(id int, p string) error          { g.look("Move"); return g.Engine.Move(id, p) }
 func (g *guard) StartQueue() error                    { g.look("StartQueue"); return g.Engine.StartQueue() }
 func (g *guard) StopQueue() error                     { g.look("StopQueue"); return g.Engine.StopQueue() }
 func (g *guard) Settings() engine.Settings            { g.look("Settings"); return g.Engine.Settings() }

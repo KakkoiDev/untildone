@@ -1,0 +1,34 @@
+Give a waiting task another place in the line, also while the line runs.
+
+EXAMPLES
+  untildone queue move 5 first
+  untildone queue move 5 last
+  untildone queue move 5 up
+  untildone queue move 5 before 3
+
+USAGE
+  untildone queue move ID PLACE
+
+  The numbers are shown by: untildone queue. They stay the same.
+
+PLACE
+  first        before all others that wait
+  last         behind all others that wait
+  up, down     one place
+  before ID    right before this task
+  after ID     right behind this task
+
+The task that runs now is not interrupted and keeps its place, so "first"
+means: the next one. A task that is over cannot be moved. In one folder, a
+task cannot go before another one that has begun there.
+
+OPTIONS
+  -h, --help  show this help
+  --no-color  no colours
+  --no-input  never ask a question (queue move never does)
+
+Exit codes: 0, also when it has that place already; 2 it cannot be moved, and
+nothing was changed.
+
+MORE
+  https://github.com/KakkoiDev/untildone#many-tasks-one-machine

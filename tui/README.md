@@ -46,6 +46,8 @@ model in `untildone.conf`, unless you choose one on the page. The output of the 
 | Tasks | `n` | new task |
 | | `s` | start or stop the queue; stopping loses nothing |
 | | `x` | remove a task from the list (asks first); its files stay |
+| | `K` `J` or `shift+↑` `shift+↓` | move a waiting task one place up or down |
+| | `F`, `L` | make a waiting task the first or the last one |
 | | `/` | show only some tasks |
 | | `o` | settings: server and model |
 | New task | `enter`, `ctrl+s` | next field, go on from the steps |

@@ -87,6 +87,8 @@ func helpLines(w int) []line {
 		{"n", "new task"},
 		{"s", "start or stop the queue; stopping loses nothing"},
 		{"x", "remove a task from the list; its files stay"},
+		{"K J", "move a waiting task up or down; shift+↑↓ too"},
+		{"F L", "make a waiting task the first or the last one"},
 		{"/", "show only some tasks"},
 		{"o", "settings: server and model"},
 	})

@@ -147,7 +147,7 @@ func (l *Local) readLine() {
 			continue
 		}
 		t := Task{ID: r.count("id"), Source: r.str("task"), Dir: r.str("dir"), Status: Status(cmp.Or(oneLine(r.str("status")), string(Waiting))),
-			Result: oneLine(r.str("result")), Rounds: r.count("rounds"), First: r.yes("first")}
+			Result: oneLine(r.str("result")), Rounds: r.count("rounds"), First: r.yes("first"), Place: r.count("place")}
 		if worked(t) {
 			l.line.ran[t.Dir]++
 		}

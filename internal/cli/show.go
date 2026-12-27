@@ -76,7 +76,7 @@ func lineJSON(line *task.Queue) int {
 	if err != nil {
 		return problem("%s", proc.Error(err))
 	}
-	sayJSON(rows)
+	sayJSON(task.InLine(rows))
 	return 0
 }
 

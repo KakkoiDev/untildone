@@ -384,6 +384,16 @@ func (l *Local) Remove(id int) error {
 	return nil
 }
 
+func (l *Local) Move(id int, place string) error {
+	ctx, stop := context.WithTimeout(context.Background(), time.Minute)
+	defer stop()
+	out, code, err := l.run(ctx, "queue", "move", strconv.Itoa(id), place)
+	if err == nil && code != 0 {
+		err = failure(out, code)
+	}
+	return err
+}
+
 func (l *Local) logPath() string { return filepath.Join(l.folder, "queue.log") }
 
 // StartQueue returns when the runner has shown itself, or with the reason why it did not.

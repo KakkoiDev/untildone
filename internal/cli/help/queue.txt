@@ -4,6 +4,7 @@ EXAMPLES
   untildone queue add TASK.md --dir my-project    put a task in line
   untildone queue run --model qwen3:1.7b          work through them
   untildone queue                                 the line
+  untildone queue move 5 first                    task 5 is the next one
   untildone queue stop                            stop; goes on later
 
 USAGE
@@ -14,6 +15,7 @@ COMMANDS
   add     put a task at the end of the line, also while it runs
   run     work through the line
   stop    stop the runner; its task waits and goes on later
+  move    give a waiting task another place, also while the line runs
   remove  take a task out of the line
 
 In front of a task: [x] done, [~] finished, but some check does not pass,

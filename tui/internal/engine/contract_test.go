@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -126,6 +127,23 @@ func TestRealLine(t *testing.T) {
 	}
 	if list[0].Goal != "Say hello" || list[2].Goal != "two" {
 		t.Errorf("%q %q", list[0].Goal, list[2].Goal)
+	}
+	order := func() string {
+		out := ""
+		list, _ := l.Tasks()
+		for _, t := range Line(list) {
+			out += strconv.Itoa(t.ID)
+		}
+		return out
+	}
+	for _, c := range [][3]string{{"5", "first", "512346"}, {"5", "down", "152346"}, {"1", "last", "523461"}, {"1", "up", "523416"}, {"1", "first", "152346"}, {"5", "last", "123465"}, {"5", "up", "123456"}} {
+		id, _ := strconv.Atoi(c[0])
+		if err := l.Move(id, c[1]); err != nil || order() != c[2] {
+			t.Errorf("%v: %s %v", c, order(), err)
+		}
+	}
+	if err := l.Move(9, "first"); err == nil || !strings.Contains(err.Error(), "there is no task 9") {
+		t.Error(err)
 	}
 	if l.Remove(2) != nil {
 		t.Error("remove")
