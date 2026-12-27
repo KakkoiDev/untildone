@@ -360,3 +360,71 @@ func Examples(steps []task.Item) (names []string) {
 	}
 	return names
 }
+
+// whereItDiffers says where the first wrong line differs from the one that is wanted, when the program printed as many lines as it
+// must and that line is nearly right. Real, with an 8B model: it printed "the: 4" where "the 4" was wanted, in each of five lines. It
+// saw both blocks, said three times that the order was wrong, and tried 19 versions with the colon in them. The machine can say
+// what a small model does not see: which letters.
+func whereItDiffers(output string) string {
+	if ruleOff("first-difference") {
+		return ""
+	}
+	var got, want []string
+	for _, line := range strings.Split(output, "\n") {
+		switch {
+		case strings.HasPrefix(line, "< "):
+			got = append(got, line[2:])
+		case strings.HasPrefix(line, "> "):
+			want = append(want, line[2:])
+		case line == "<" || line == ">" || line != "---" && len(line) > 0 && line[0] >= '0' && line[0] <= '9' && strings.ContainsAny(line, "ad"):
+			return "" // lines are missing or too much: that is said already, and the lines do not stand side by side
+		}
+	}
+	if len(got) == 0 || len(got) != len(want) {
+		return ""
+	}
+	bare := func(line string) string { return strings.Join(strings.Fields(line), "") }
+	wrong, first := 0, -1
+	for n := range got {
+		if got[n] != want[n] {
+			if wrong++; first < 0 {
+				first = n
+			}
+		}
+	}
+	if first < 0 || bare(got[first]) == bare(want[first]) {
+		return "" // only white space: onlySpaces says it
+	}
+	g, w := []rune(got[first]), []rune(want[first])
+	before := 0
+	for before < min(len(g), len(w)) && g[before] == w[before] {
+		before++
+	}
+	after := 0
+	for after < min(len(g), len(w))-before && g[len(g)-1-after] == w[len(w)-1-after] {
+		after++
+	}
+	printed, wanted := string(g[before:len(g)-after]), string(w[before:len(w)-after])
+	if len([]rune(printed))+len([]rune(wanted)) > max(4, max(len(g), len(w))/3) || len(g) > 200 || len(w) > 200 {
+		return "" // not nearly right: two other lines
+	}
+	where := "at the start of the line"
+	if before > 0 {
+		where = "after `" + string(g[max(0, before-12):before]) + "`"
+	}
+	var what string
+	switch {
+	case wanted == "":
+		what = fmt.Sprintf("`%s` %s is too much: take it out", printed, where)
+	case printed == "":
+		what = fmt.Sprintf("`%s` is missing %s", wanted, where)
+	default:
+		what = fmt.Sprintf("%s it has `%s` where `%s` must be", where, printed, wanted)
+	}
+	lines := "The first wrong line"
+	if wrong == 1 {
+		lines = "The one wrong line"
+	}
+	return fmt.Sprintf("\nNearly right. %s: the program printed\n%s\nand it must be\n%s\nThe difference: %s. Look for the same in the other %d wrong lines.",
+		lines, got[first], want[first], what, wrong-1)
+}

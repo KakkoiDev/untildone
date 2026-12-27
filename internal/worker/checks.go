@@ -180,7 +180,7 @@ func (w *Worker) measure(step *task.Step) bool {
 		step.LastCheck += w.neverCalled(step) + unknown
 	}
 	if lines := failedExamples(step.Check, trace, output); code != 0 && len(lines) > 0 {
-		step.LastCheck += "\nIn words: it is right when " + strings.Join(lines, ", and ") + ". Above, < is what the program printed, > is what is missing." + onlySpaces(output)
+		step.LastCheck += "\nIn words: it is right when " + strings.Join(lines, ", and ") + ". Above, < is what the program printed, > is what is missing." + onlySpaces(output) + whereItDiffers(output)
 	}
 	if at := slices.Index(restored, workspace.Settings); at >= 0 {
 		restored = slices.Delete(restored, at, at+1)
