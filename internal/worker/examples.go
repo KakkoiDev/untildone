@@ -123,6 +123,25 @@ func examplesIn(check string) (lines []string) {
 	return lines
 }
 
+// failedExamples are the examples of a check whose comparison is the command that failed. Said of a check with five commands
+// whose fourth failed, "it is right when `python3 ocr.py samples/note.png` prints what is in samples/note.txt" described a part
+// that had passed, and an 8B model took it for the job.
+func failedExamples(check, trace, output string) (lines []string) {
+	ran := keepIf(py.Splitlines(trace), func(line string) bool { return strings.HasPrefix(line, "+") })
+	for _, m := range exampleRun.FindIter(check) {
+		file := strings.Trim(m.Group(2), "'")
+		failed := len(ran) == 0 // one command: it is the one
+		for _, line := range lastOf(ran, 2) {
+			words := strings.Fields(line)
+			failed = failed || slices.Contains(words, "diff") && slices.Contains(words, "-") && slices.Contains(words, file)
+		}
+		if failed {
+			lines = append(lines, fmt.Sprintf("`%s` prints what is in %s", m.Group(1), m.Group(2)))
+		}
+	}
+	return lines
+}
+
 // answersIn are the files that a check compares with: they are the truth, so nobody changes them.
 func answersIn(check string) (names []string) {
 	for _, m := range exampleRun.FindIter(check) {

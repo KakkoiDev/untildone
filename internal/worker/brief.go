@@ -37,6 +37,7 @@ const (
 	writer = "You write one file at a time. Reply with the complete content of the file you are asked for, in one ``` code block, " +
 		"and nothing else. Keep it as short as the job allows."
 	finder = "You find mistakes. Answer in one or two short plain sentences. No code block, no JSON."
+	adder  = "You write the part of a file that is asked for. Reply with one ``` code block and nothing else."
 )
 
 const oneBlock = " Reply with one ``` code block and nothing else."

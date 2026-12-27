@@ -2,6 +2,7 @@ package worker
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -466,5 +467,222 @@ func TestWhatTestsStartIsNotOverheard(t *testing.T) {
 		if told := strings.Contains(got.state, "A command that the program started failed"); told != c.told {
 			t.Errorf("%s: told %v\n%s", c.check, told, got.state)
 		}
+	}
+}
+
+// TestWhatIsShownComesFromOneRun: the output of a check and the commands that ran. A check that makes a folder with mktemp gave
+// another name in each run, and the model read of a path that "does not exist" above another path that "is a FOLDER".
+func TestWhatIsShownComesFromOneRun(t *testing.T) {
+	s := scene{goal: "x", files: map[string]string{"want.txt": "a\n"}, cfg: settings(), window: 8192,
+		steps: []task.Item{{Text: "Write say.py: it prints its argument, or the names in a folder", Check: "python3 say.py a | diff - want.txt && d=$(mktemp -d) && python3 say.py $d"}}}
+	s.cfg.AttemptTurns, s.cfg.MaxAttempts, s.cfg.Versions = 1, 1, 0
+	s.script = turnsAndTexts(func(int) string { return "say.py" }, func(int) string {
+		return "import os, sys\nif os.path.isdir(sys.argv[1]):\n    sys.exit('no file: ' + sys.argv[1])\nprint(sys.argv[1])"
+	})
+	got := play(t, s, 1).state
+	said := regexp.MustCompile(`no file: (/\S+?)[\\"']`).FindStringSubmatch(got)
+	ran := regexp.MustCompile(`\+ python3 say\.py (/\S+?)[\\"]`).FindStringSubmatch(got)
+	if said == nil || ran == nil || said[1] != ran[1] {
+		t.Errorf("the program said %v, the check ran %v: two runs in\n%s", said, ran, got)
+	}
+	if !strings.Contains(got, ran[1]+" is a FOLDER") {
+		t.Errorf("the folder is not the one of that run:\n%s", got)
+	}
+}
+
+// TestTheExampleThatFailedIsTheOneInWords: the sentence about a comparison is said when that comparison failed, not when a later
+// command of the check did.
+func TestTheExampleThatFailedIsTheOneInWords(t *testing.T) {
+	check := "python3 ocr.py samples/note.png | diff -wB - samples/note.txt && d=$(mktemp -d) && python3 ocr.py $d && diff -wB $d/note.txt samples/note.txt"
+	for _, c := range []struct {
+		trace string
+		want  int
+	}{
+		{"+ python3 ocr.py samples/note.png\n+ diff -wB - samples/note.txt\n", 1},
+		{"+ diff -wB - samples/note.txt\n+ python3 ocr.py samples/note.png\n", 1},
+		{"+ python3 ocr.py samples/note.png\n+ diff -wB - samples/note.txt\n++ mktemp -d\n+ d=/tmp/x\n+ python3 ocr.py /tmp/x\n", 0},
+		{"+ python3 ocr.py samples/note.png\n+ diff -wB - samples/note.txt\n++ mktemp -d\n+ d=/tmp/x\n+ python3 ocr.py /tmp/x\n+ diff -wB /tmp/x/note.txt samples/note.txt\n", 0},
+		{"", 1}, // no trace: a check of one command
+	} {
+		if got := failedExamples(check, c.trace, ""); len(got) != c.want {
+			t.Errorf("%q: %v", c.trace, got)
+		}
+	}
+}
+
+// TestAVersionThatBreaksFinishedWorkIsNotKept as the better one, however far the check of this step then runs. With sys.exit(0)
+// where step 1 wants exit code 1, the check of step 2 ran one command further.
+func TestAVersionThatBreaksFinishedWorkIsNotKept(t *testing.T) {
+	good := "import sys\nif sys.argv[1] == 'none':\n    sys.exit(1)\nprint('a')\n"
+	s := scene{goal: "x", files: map[string]string{"p.py": good}, cfg: settings(), window: 8192, steps: []task.Item{
+		{Text: "Write p.py: exit code 1 for none", Check: "python3 p.py a && ! python3 p.py none"},
+		{Text: "Change p.py: for the word two it prints b", Check: "python3 p.py none; test $? -le 1 && python3 p.py none && python3 p.py two | grep -q b"}}}
+	s.cfg.AttemptTurns, s.cfg.MaxAttempts = 2, 1
+	worse := strings.Replace(good, "sys.exit(1)", "sys.exit(0)", 1)
+	whole, drawn := 0, -1
+	s.script = func(n int, q *asked) answer {
+		switch {
+		case strings.HasPrefix(q.system, "You edit files one line"):
+			return answer{text: "3"}
+		case strings.HasPrefix(q.system, "You write one file"), strings.HasSuffix(q.last, "one ``` code block and nothing else."):
+			switch whole++; {
+			case whole < 3:
+				return answer{text: fmt.Sprintf("%s# turn %d\n```", good, whole)} // the worker's own turns: the same failure twice
+			case whole == 3:
+				drawn = n
+				return answer{text: worse + "```"} // a draw: one command further, and step 1 broken
+			}
+			return answer{text: fmt.Sprintf("%s# %d\n```", good, whole)}
+		case strings.HasPrefix(q.system, "You are a worker"):
+			return answer{text: `{"thought":"","tool":"write_file","path":"p.py"}`}
+		}
+		return answer{text: "It is line 3."}
+	}
+	got := play(t, s, 1)
+	if drawn < 0 || drawn+1 >= len(got.requests) {
+		t.Fatalf("no draw after the one that broke step 1: %d of %d", drawn, len(got.requests))
+	}
+	for _, request := range got.requests[drawn+1:] {
+		if strings.Contains(request, `== 'none':\n    sys.exit(0)\nprint('a')`) {
+			t.Fatalf("a later request starts from the version that broke step 1:\n%s", request)
+		}
+	}
+}
+
+// TestAFileThatIsAsItWasIsToldSo: a step that changes a file of finished work, and the model gives the file back as it was.
+// Then nothing in it is wrong and something is missing: no "which line is wrong?", no "find the mistake", and the request for
+// the file says so, with the step last. Once the model has changed the file, the words are the usual ones again.
+func TestAFileThatIsAsItWasIsToldSo(t *testing.T) {
+	was := "import sys\nprint('a')\n"
+	s := scene{goal: "x", files: map[string]string{"p.py": was}, cfg: settings(), window: 8192, steps: []task.Item{
+		{Text: "Write p.py: it prints a", Check: "python3 p.py a | grep -q a"},
+		{Text: "Change p.py: for the word two it prints b", Check: "python3 p.py a | grep -q a && python3 p.py two | grep -q b"}}}
+	s.cfg.AttemptTurns, s.cfg.MaxAttempts = 3, 1
+	toldInTurn, toldWriter, usual, whole, parts := 0, 0, 0, 0, 0
+	const told = "p.py is exactly as it was before this step. It does not do this yet:\nChange p.py: for the word two it prints b\n\n"
+	s.script = func(_ int, q *asked) answer {
+		switch {
+		case strings.HasPrefix(q.system, "You edit files one line"):
+			if usual == 0 {
+				t.Errorf("asked for a wrong line in a file in which nothing is wrong:\n%s", q.last)
+			}
+			return answer{text: "2"}
+		case strings.HasPrefix(q.system, "You find mistakes"):
+			if usual == 0 {
+				t.Errorf("asked for a mistake where something is missing:\n%s", q.last)
+			}
+			return answer{text: "The print is wrong."}
+		case strings.HasPrefix(q.system, "You write the part"):
+			if parts++; !strings.HasSuffix(q.last, told+"Write only the NEW code: new functions, and the new lines that call them. Not what is in p.py now.") {
+				t.Errorf("the new part was asked for in other words:\n%s", q.last)
+			}
+			return answer{text: "```\nif sys.argv[1] == 'two':\n    print('new')\n```"}
+		case strings.HasPrefix(q.system, "You write one file"), strings.HasSuffix(q.last, "one ``` code block and nothing else."):
+			whole++
+			switch {
+			case strings.HasSuffix(q.last, told+"This was written for it:\n```\nif sys.argv[1] == 'two':\n    print('new')\n```\n\nWrite the complete content of p.py with that put in and used. Keep what it does now."):
+				toldWriter++
+			case strings.Contains(q.last, told+"Now write the complete content of p.py"):
+				toldInTurn++
+			case strings.Contains(q.last, "exactly as it was before this step"):
+				t.Errorf("said in other words:\n%s", q.last)
+			default:
+				if usual++; toldWriter < 2 {
+					t.Errorf("asked in the usual words while the file was as before:\n%s", q.last)
+				}
+			}
+			if toldWriter >= 2 { // now it changes the file, and wrongly
+				return answer{text: fmt.Sprintf("%sprint('c')  # %d\n```", was, whole)}
+			}
+			return answer{text: was + "```"}
+		case strings.HasPrefix(q.system, "You are a worker"):
+			return answer{text: `{"thought":"The print is wrong.","tool":"write_file","path":"p.py"}`}
+		}
+		return answer{text: "?"}
+	}
+	play(t, s, 1)
+	if toldWriter < 2 || usual == 0 || parts < toldWriter { // a turn asks in one of two ways: toldInTurn may be 0
+		t.Errorf("told in %d turns and %d requests of the harness; %d requests in the usual words after the file had changed", toldInTurn, toldWriter, usual)
+	}
+}
+
+// TestAFileThatNoStepProvedMayHaveAWrongLine: the same, but the file was there before the run and no finished step is about it.
+// Then a line of it may well be wrong, and it is asked for (P39).
+func TestAFileThatNoStepProvedMayHaveAWrongLine(t *testing.T) {
+	s := scene{goal: "x", files: map[string]string{"m.py": "def one():\n    return 2\n", "test_m.py": "from m import one\nassert one() == 1\n"}, cfg: settings(), window: 8192,
+		steps: []task.Item{{Text: "Fix m.py", Check: "python3 test_m.py"}}}
+	s.cfg.AttemptTurns, s.cfg.MaxAttempts = 3, 1
+	lines := 0
+	s.script = func(_ int, q *asked) answer {
+		switch {
+		case strings.Contains(q.last, "exactly as it was before this step"), strings.HasPrefix(q.system, "You write the part"):
+			t.Errorf("said of a file that no step proved:\n%s", q.last)
+		case strings.HasPrefix(q.system, "You edit files one line"):
+			lines++
+			return answer{text: "2"}
+		case strings.HasPrefix(q.system, "You write one file"), strings.HasSuffix(q.last, "one ``` code block and nothing else."):
+			return answer{text: "def one():\n    return 2\n```"}
+		case strings.HasPrefix(q.system, "You are a worker"):
+			return answer{text: `{"thought":"","tool":"write_file","path":"m.py"}`}
+		}
+		return answer{text: "Line 2."}
+	}
+	if play(t, s, 1); lines == 0 {
+		t.Error("no line was asked for")
+	}
+}
+
+// TestAFunctionThatNothingCalls is named when the check fails: defined in a file of the step, and used by no file, step or check.
+func TestAFunctionThatNothingCalls(t *testing.T) {
+	s := scene{goal: "x", files: map[string]string{"other.py": "import p\np.elsewhere()\n"}, cfg: settings(), window: 8192,
+		steps: []task.Item{{Text: "Write p.py: for a folder it prints the names in it; later steps use named()", Check: "python3 p.py . | grep -q other.py"}}}
+	s.cfg.AttemptTurns, s.cfg.MaxAttempts, s.cfg.Versions = 1, 1, 0
+	s.script = turnsAndTexts(func(int) string { return "p.py" }, func(int) string {
+		return "import functools\n\ndef listing(path):\n    return path\n\ndef used():\n    return 1\n\ndef elsewhere():\n    pass\n\ndef named():\n    pass\n\n" +
+			"@functools.cache\ndef decorated():\n    pass\n\ndef test_it():\n    pass\n\nprint(used())\n"
+	})
+	got := play(t, s, 1).state
+	if !strings.Contains(got, "p.py defines listing, and nothing calls it: not p.py itself and no other file.") {
+		t.Errorf("not said:\n%s", got)
+	}
+}
+
+// TestBothCommandsMustWork: when a change makes the check fail before the command at which it failed until then, that command
+// is named again. A program for a file and for a folder was rewritten for the folder, failed for the file, and back.
+func TestBothCommandsMustWork(t *testing.T) {
+	file := "import sys\nif sys.argv[1] != 'a':\n    sys.exit('no such file')\nprint('a')\n"
+	s := scene{goal: "x", files: map[string]string{"say.py": file, "want.txt": "a\n"}, cfg: settings(), window: 8192, steps: []task.Item{
+		{Text: "Change say.py: for a folder it prints the word folder", Check: "python3 say.py a | diff - want.txt && d=$(mktemp -d) && python3 say.py $d | grep -q folder"}}}
+	s.cfg.AttemptTurns, s.cfg.MaxAttempts, s.cfg.Versions = 2, 1, 0
+	s.script = func(_ int, q *asked) answer {
+		switch {
+		case strings.HasPrefix(q.system, "You write"), strings.HasSuffix(q.last, "one ``` code block and nothing else."):
+			return answer{text: "```\nprint('folder')\n```"} // right for the folder, wrong for the file
+		case strings.HasPrefix(q.system, "You are a worker"):
+			return answer{text: `{"thought":"","tool":"write_file","path":"say.py"}`}
+		}
+		return answer{text: "?"}
+	}
+	got := play(t, s, 1).state
+	want := regexp.MustCompile(`Before, the check came further than now: it passed this part, and failed at the command below\. That one must work too, in the same program:(?:\\n\+ grep -q folder)?\\n\+ python3 say\.py (/\S+?)(?:\\n\+ grep -q folder)?\\n(/\S+?) is a FOLDER`).FindStringSubmatch(got)
+	if want == nil || want[1] != want[2] {
+		t.Errorf("not said, or of another folder: %v\n%s", want, got)
+	}
+}
+
+// TestAnArgumentThatPytestDoesNotKnow is said in one sentence, and the lists of what pytest does know are left out.
+func TestAnArgumentThatPytestDoesNotKnow(t *testing.T) {
+	list := ">       available fixtures: cache, capfd, capsys, monkeypatch, tmp_path, tmp_path_factory\n>       use 'pytest --fixtures [testpath]' for help on them.\n"
+	output := "file test_a.py, line 8\n  def test_one(samples_dir):\nE       fixture 'samples_dir' not found\n" + list + "\ntest_a.py:8\n" +
+		"file test_a.py, line 20\n  def test_two(samples_dir, out):\nE       fixture 'samples_dir' not found\n" + list + "E       fixture 'out' not found\n" + list
+	rest, words := unknownArguments(output)
+	if strings.Contains(rest, "available fixtures") || strings.Contains(rest, "--fixtures") || !strings.Contains(rest, "def test_two(samples_dir, out):\nE       fixture 'samples_dir' not found\n") {
+		t.Errorf("the rest: %q", rest)
+	}
+	if !strings.HasPrefix(words, "\nIn words: pytest does not know the argument samples_dir, out of the test functions.") {
+		t.Errorf("in words: %q", words)
+	}
+	if rest, words := unknownArguments("1 passed"); rest != "1 passed" || words != "" {
+		t.Errorf("%q %q", rest, words)
 	}
 }

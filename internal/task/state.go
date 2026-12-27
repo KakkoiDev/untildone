@@ -52,6 +52,7 @@ type Step struct {
 	Score          []int    `json:"score,omitempty"`
 	Aim            Aim      `json:"aim,omitempty"`
 	Best           []int    `json:"best,omitempty"`
+	Far            string   `json:"far,omitempty"` // the command at which the check failed when it came farthest
 	Saved          int      `json:"saved,omitempty"`
 	Began          string   `json:"began,omitempty"`
 	Creates        []string `json:"creates,omitempty"` // nil: not looked at yet

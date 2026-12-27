@@ -92,8 +92,20 @@ func (w *Worker) measure(step *task.Step) bool {
 	}
 	trace := ""
 	if code != 0 && w.recheckCost < 5 && (output == "" || strings.Contains(step.Check, "&&")) {
-		_, trace = w.space.Run("set -x; "+step.Check, w.cfg.CheckTimeout, false)
+		// What is shown comes from ONE run. A check that makes a folder with mktemp gave another name in each run: an 8B model read
+		// "File /tmp/tmp.K5c does not exist" above "/tmp/tmp.BAK is a FOLDER" and could not know that they were the same thing.
+		os.Remove(reached)
+		os.Remove(said)
+		again, printed, ran := w.space.Traced(step.Check, w.cfg.CheckTimeout)
+		if trace = ran; ran == "" {
+			trace = printed // a bash before 4.1 writes the trace among the output
+		} else if again == code && output != "" && py.Strip(printed) != "" && !strings.Contains(output, "The program wrote over ") {
+			output = printed
+		}
+		_, err := w.space.RestoreProtected()
+		must(err)
 	}
+	output, unknown := unknownArguments(output)
 	step.Score, step.Aim = w.howFar(output, trace, reached), task.Aim{}
 	if code != 0 && output == "" && trace != "" {
 		// `grep -q` and `test` fail without a word; the shell's trace shows which part failed and with what values
@@ -114,6 +126,9 @@ func (w *Worker) measure(step *task.Step) bool {
 		step.LastCheck += failedCommand(trace)
 	}
 	if code != 0 {
+		step.LastCheck += w.cameFurther(step, trace)
+	}
+	if code != 0 {
 		words := inWords(step.Check, output)
 		if strings.Contains(words, "NOTHING was printed") {
 			words += w.cannotPrint(step.Check)
@@ -123,8 +138,9 @@ func (w *Worker) measure(step *task.Step) bool {
 			step.LastCheck += overheard(said)
 		}
 		step.LastCheck += w.appeared(before)
+		step.LastCheck += w.neverCalled(step) + unknown
 	}
-	if lines := examplesIn(step.Check); code != 0 && len(lines) > 0 {
+	if lines := failedExamples(step.Check, trace, output); code != 0 && len(lines) > 0 {
 		step.LastCheck += "\nIn words: it is right when " + strings.Join(lines, ", and ") + ". Above, < is what the program printed, > is what is missing."
 	}
 	if at := slices.Index(restored, workspace.Settings); at >= 0 {
@@ -166,9 +182,13 @@ func failedCommand(trace string) string {
 	if len(ran) < 2 {
 		return ""
 	}
-	out := "\nThe commands of the check that ran, with their values; the last one is the one that failed:\n" + clip(strings.Join(lastOf(ran, 5), "\n"), 700)
-	for _, word := range firstOf(keepIf(strings.Fields(ran[len(ran)-1]), func(word string) bool { return strings.HasPrefix(word, "/") }), 3) {
-		// what the check made for the command is nowhere in the project: say what it is
+	return "\nThe commands of the check that ran, with their values; the last one is the one that failed:\n" + clip(strings.Join(lastOf(ran, 5), "\n"), 700) + whatIs(strings.Join(lastOf(ran, 2), "\n"))
+}
+
+// whatIs says of the paths in a command what they are: what the check made for the command is nowhere in the project.
+func whatIs(command string) string {
+	out := ""
+	for _, word := range firstOf(unique(keepIf(strings.Fields(command), func(word string) bool { return strings.HasPrefix(word, "/") })), 3) {
 		if info, err := os.Stat(word); err == nil && info.IsDir() {
 			names := []string{}
 			if entries, err := os.ReadDir(word); err == nil {
@@ -182,6 +202,91 @@ func failedCommand(trace string) string {
 		}
 	}
 	return out
+}
+
+var defined = regexp.MustCompile(`(?m)^(@.*\n)?(?:async[ \t]+)?def[ \t]+([A-Za-z]\w*)[ \t]*\(`)
+
+// neverCalled: the functions that the step's Python files define and that nothing uses: no file, no step, no check. An 8B model
+// that had to add a second way of working to a program wrote the function for it, 5 times of 6, and did not call it; the check
+// failed as before, and nothing said why.
+func (w *Worker) neverCalled(step *task.Step) string {
+	own := keepIf(unique(slices.Concat(w.named(step), step.Touched)), func(name string) bool { return strings.HasSuffix(name, ".py") && w.exists(name) })
+	if len(own) == 0 {
+		return ""
+	}
+	var all strings.Builder
+	for _, s := range w.state.Steps {
+		all.WriteString(s.Text + "\n" + s.Check + "\n")
+	}
+	for _, path := range w.space.FilesN(300) {
+		if strings.HasSuffix(path, ".py") {
+			if text, isText := readStrict(path); isText && len(text) < 400000 {
+				all.WriteString(text + "\n")
+			}
+		}
+	}
+	everything := all.String()
+	out := ""
+	for _, name := range firstOf(own, 4) {
+		text, isText := readStrict(under(w.space.Root, name))
+		if !isText {
+			continue
+		}
+		var idle []string
+		for _, m := range defined.FindAllStringSubmatch(text, -1) {
+			function := m[2]
+			if m[1] != "" || strings.HasPrefix(function, "test") { // what has a decorator, and a test, is called by others
+				continue
+			}
+			if len(regexp.MustCompile(`\b`+function+`\b`).FindAllStringIndex(everything, 2)) < 2 {
+				idle = append(idle, function)
+			}
+		}
+		if len(idle) > 0 {
+			out += fmt.Sprintf("\n%s defines %s, and nothing calls it: not %s itself and no other file.", name, strings.Join(firstOf(idle, 3), ", "), name)
+		}
+	}
+	return out
+}
+
+// cameFurther: the command at which the check failed when it came farthest, said when it now fails before that. A program that
+// had to work for a file and for a folder was rewritten for the folder and failed for the file, then back: each failure named
+// one of the two, and nothing said that both are asked.
+func (w *Worker) cameFurther(step *task.Step, trace string) string {
+	ran := keepIf(py.Splitlines(trace), func(line string) bool { return strings.HasPrefix(line, "+") })
+	if len(ran) < 2 {
+		return ""
+	}
+	if len(step.Best) == 0 || !farther(step.Best, step.Score) {
+		last := strings.Join(lastOf(ran, 2), "\n") // two: the parts of a pipe are traced in any order
+		step.Far = clip(last, 400) + whatIs(last)
+		return ""
+	}
+	if step.Far == "" || strings.Contains(step.LastCheck, step.Far) {
+		return ""
+	}
+	return "\nBefore, the check came further than now: it passed this part, and failed at the command below. That one must work too, in the same program:\n" + step.Far
+}
+
+var (
+	fixtureMissing = regexp.MustCompile(`(?m)^E\s+fixture '(\w+)' not found\s*$`)
+	fixtureList    = regexp.MustCompile(`(?m)^>\s+(available fixtures: .*|use 'pytest --fixtures \[testpath\]' for help on them\.)\n?`)
+)
+
+// unknownArguments: pytest gives a test function only the arguments that it knows. An 8B model's tests asked for `samples_dir`
+// in six functions; pytest answers each with the names of thirty fixtures, and the line that says what is wrong was one in
+// 3000 characters, most of which were cut. The lists are left out and the matter is said once.
+func unknownArguments(output string) (string, string) {
+	var names []string
+	for _, m := range fixtureMissing.FindAllStringSubmatch(output, -1) {
+		names = append(names, m[1])
+	}
+	if names = unique(names); len(names) == 0 {
+		return output, ""
+	}
+	return fixtureList.ReplaceAllString(output, ""), fmt.Sprintf("\nIn words: pytest does not know the argument %s of the test functions. "+
+		"It gives a test only tmp_path (an empty folder of its own), monkeypatch, capsys, and what the file itself defines with @pytest.fixture. "+
+		"Everything else a test makes itself, inside the function.", strings.Join(firstOf(names, 4), ", "))
 }
 
 func inWords(check, output string) string {

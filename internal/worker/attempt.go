@@ -299,7 +299,11 @@ func (a *attempt) understand(reply llm.Reply, allowed []string) (*call, string) 
 // fill asks for the content of the file that the action names. False when none came, with why the attempt is over, if it is.
 func (a *attempt) fill(c *call) (bool, string) {
 	path := c.Get("path")
-	c.said = append(c.said, contentOf(c.Action)+oneBlock)
+	asked := contentOf(c.Action)
+	if c.Tool == "write_file" {
+		asked = a.stillToAdd(a.step, path) + asked
+	}
+	c.said = append(c.said, asked+oneBlock)
 	if a.cfg.Think == 0 {
 		c.start = actions.Opening(path)
 	}

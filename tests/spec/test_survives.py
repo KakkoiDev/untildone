@@ -97,7 +97,7 @@ class Worker(Case):
             if n % 2:
                 self.kill()
             return {**WRITE, "content": f"{n}\n"}
-        self.assertEqual(self.run_task(script, "--effort", "4", "--hours", "0.1"), 5, self.out)
+        self.assertEqual(self.run_task(script, "--effort", "4"), 5, self.out)  # without more hours: no second round (P128)
         self.assertLessEqual(self.state()["steps"][0]["turns"], 6)
         self.assertTrue(self.journal("interrupted_attempt"))
 
@@ -105,7 +105,7 @@ class Worker(Case):
     def test_a_step_ends_although_the_worker_dies_at_every_request(self):
         """No turn is ever counted, only the attempts. (Without them it would end too, after 8 crashes: P15.)"""
         self.settings(max_wait=0.1, poll=0.1)
-        self.assertEqual(self.run_task(lambda n, body: self.kill() or LOOK, "--effort", "2", "--hours", "0.1"), 5, self.out)
+        self.assertEqual(self.run_task(lambda n, body: self.kill() or LOOK, "--effort", "2"), 5, self.out)
         self.assertEqual([r["why"] for r in self.journal("settled")], ["0 turns, 6 attempts"])                # 3 x 2: there is no answer
 
     @proves("P16")

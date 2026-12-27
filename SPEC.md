@@ -215,6 +215,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `check_proposed` | `step` `check` `rejected` | the model proposed a check; `rejected`: why not, empty when taken |
 | `attempt` | `step` `n` | a new conversation |
 | `diagnosis` | `step` `text` `cut` `s` | the model said what is wrong |
+| `new_part` | `step` `path` `lines` `cut` `s` | the model wrote only what is new for a file that is still as it was before the step |
 | `turn` | `step` `attempt` `turn` `tool` `call` `ok` `changed` `check` `partial` `s` `first_s` `tokens` `prompt` `cut` | an action was done. `changed`: the files are different; `check`: true, false, or null when it did not run; `s`, `first_s`: seconds, to the first token; `tokens`, `prompt`: as the server counts, or null |
 | `no_action` | `step` `attempt` `turn` `problem` `text` `thinking`? `s` `first_s` `tokens` `prompt` `cut` | a reply that could not be used. `thinking`: characters |
 | `repeat_refused` | `step` `call` `strikes` | the same action again |

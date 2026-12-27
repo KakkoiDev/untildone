@@ -37,6 +37,8 @@ func (w *Worker) otherVersions(step *task.Step, system, start string, action *ac
 		small = 0
 	} else if step.Aim.File != "" {
 		small = 4
+	} else if w.notYet(step, name) {
+		small = 0 // no line of it is wrong: something is missing
 	}
 	for _, n := range drawOrder(small, w.cfg.Versions) {
 		text, seconds, good := w.version(step, system, start, name, n)
@@ -75,11 +77,14 @@ func (w *Worker) otherVersions(step *task.Step, system, start string, action *ac
 		if passed {
 			return text, true
 		}
-		if farther(step.Score, best) {
+		// A version that breaks finished work is no step forward. An 8B model's program had to end with exit code 1 for a file
+		// that is missing; with sys.exit(0) there the check of the next step ran one command further, the version was kept as
+		// the better one, and from then on every draw started from a file that failed the step before.
+		if farther(step.Score, best) && len(w.brokenBy(step)) == 0 {
 			kept, base, best, failure, aim = text, text, step.Score, step.LastCheck, step.Aim
 			continue
 		}
-		if kept == "" && slices.Equal(step.Score, best) && !seenChecks[w.failure(step)] {
+		if kept == "" && slices.Equal(step.Score, best) && !seenChecks[w.failure(step)] && len(w.brokenBy(step)) == 0 {
 			kept = text // fails in a way not seen before
 		}
 		write(path, base) // every draw answers the same question
@@ -179,7 +184,7 @@ func (w *Worker) version(step *task.Step, system, start, name string, n int) (st
 		w.unseen = ""
 	} else {
 		fresh := newConversation(system, w.brief(step, ""), w.cfg.Ctx, w.cfg.ReplyTokens)
-		asked := contentOf(actions.New("write_file", "", "path", name)) + lacks(step, name) + oneBlock
+		asked := w.stillToAdd(step, name) + contentOf(actions.New("write_file", "", "path", name)) + lacks(step, name) + oneBlock
 		if also := w.also(step, name); also != "" {
 			asked = also + "\n\n" + asked
 		}

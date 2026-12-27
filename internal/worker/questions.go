@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/KakkoiDev/untildone/internal/actions"
 	"github.com/KakkoiDev/untildone/internal/llm"
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
@@ -21,8 +22,9 @@ var ownThought = py.Compile(`<think>.*?(</think>|$)`, py.S)
 // change: what the model decided to change. Without it the writer got the same input as the last time and gave the same file: 58 of
 // 100 rewrites in stuck steps were the file as it was, and the change named in the thought was missing in 135 of 169.
 func (w *Worker) written(step *task.Step, path, start, change string, temperature float64, seed int64) llm.Reply {
+	added := w.newPart(step, path, temperature, seed)
 	for range fittings { // each time it did not fit the job is told shorter
-		prompt := w.job(step, w.otherThan(step, path, change)+"Write the complete content of "+path+"."+lacks(step, path), path)
+		prompt := w.job(step, w.wish(step, path, change, added)+lacks(step, path), path)
 		reply, err := w.ask(request{messages: dialog(writer, prompt, start), temperature: temperature, seed: seed, stops: w.ends(prompt)})
 		if err == nil {
 			return reply
@@ -61,6 +63,69 @@ func (w *Worker) content(talk *conversation, said []string, start string, temper
 	return llm.Reply{Finish: "length"}
 }
 
+// notYet: the file is one that the step names, it is exactly as it was when the step began, and a finished step with a check is
+// about it. Nothing of this step is in it, and its lines are proven: there is no wrong line to look for. (A file that was there
+// before the run and that the step has to repair is another matter: there a line is wrong, P39.) An 8B model that had to add a second way of working
+// to a program was asked "which line is wrong?" 60 times and changed lines that were right; asked for the whole file, it gave
+// the file back as it was, 6 times of 6. Told that the file does not do this yet, with the step said last, it wrote the new
+// function 5 times of 6.
+func (w *Worker) notYet(step *task.Step, name string) bool {
+	return name != "" && name != w.unseen && step.Aim.File == "" && w.began(step) != nil && slices.Contains(w.named(step), name) && w.untouched(name) && w.proven(step, name)
+}
+
+// proven: a finished step with a check talks about the file, in its text or its check.
+func (w *Worker) proven(step *task.Step, name string) bool {
+	word := py.Compile(`(?<![\w./-])` + py.Escape(name) + `(?![\w/-])`)
+	return slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool {
+		return s != step && s.Status == "done" && s.Check != "" && (word.Search(s.Text) != nil || word.Search(s.Check) != nil)
+	})
+}
+
+// stillToAdd is notYet in words; "" when it is not so.
+func (w *Worker) stillToAdd(step *task.Step, name string) string {
+	if !w.notYet(step, name) {
+		return ""
+	}
+	return fmt.Sprintf("%s is exactly as it was before this step. It does not do this yet:\n%s\n\n", name, clip(step.Text, 700))
+}
+
+// newPart asks only for what is new in a file that is as it was: there the answer cannot be copied from the question. Asked for
+// the whole file at once, an 8B model changed a word in it and added nothing, in 8 answers of 8; asked for the new part alone,
+// it wrote the function that was missing in 3 of 3. "" when the file is not as it was, or nothing came.
+func (w *Worker) newPart(step *task.Step, path string, temperature float64, seed int64) string {
+	toAdd := w.stillToAdd(step, path)
+	if toAdd == "" {
+		return ""
+	}
+	kind := "text"
+	if isProgram(path) {
+		kind = "code: new functions, and the new lines that call them"
+	}
+	question := fmt.Sprintf("%sWrite only the NEW %s. Not what is in %s now.", toAdd, kind, path)
+	reply, err := w.ask(request{messages: dialog(adder, w.job(step, question, path), ""), temperature: temperature, seed: seed, tokens: 500})
+	if err != nil {
+		return ""
+	}
+	why := cutBy(reply)
+	text, _ := actions.Body(reply.Text, why != "", "")
+	if now, isText := readStrict(under(w.space.Root, path)); !isText || why == "repetition" || why == "echo" || py.Strip(text) == "" || py.Strip(text) == py.Strip(now) {
+		text = ""
+	}
+	w.log("new_part", "step", step.ID, "path", path, "lines", len(py.Splitlines(text)), "cut", why, "s", py.Round(reply.Seconds, 1))
+	return py.Strip(text)
+}
+
+// wish asks for the whole content of a file, in the words that fit what is known of it.
+func (w *Worker) wish(step *task.Step, path, change, added string) string {
+	if toAdd := w.stillToAdd(step, path); toAdd != "" {
+		if added != "" {
+			return toAdd + "This was written for it:\n```\n" + added + "\n```\n\nWrite the complete content of " + path + " with that put in and used. Keep what it does now."
+		}
+		return toAdd + "Write the complete content of " + path + " with that added. Keep what it does now."
+	}
+	return w.otherThan(step, path, change) + "Write the complete content of " + path + "."
+}
+
 // otherThan says that the file as it is fails, and which change was decided on. "" for a new file.
 func (w *Worker) otherThan(step *task.Step, path, change string) string {
 	full, err := w.space.Resolve(path)
@@ -85,6 +150,11 @@ func lacks(step *task.Step, path string) string {
 func (w *Worker) diagnose(step *task.Step, temperature float64, seed int64) string {
 	if step.Aim.File != "" { // known for certain: a small model would only guess something else
 		return fmt.Sprintf("The file %s does not contain the text %s. It must be put in.", step.Aim.File, step.Aim.Text)
+	}
+	for _, name := range w.named(step) { // known for certain too: there is no mistake to find, something is missing
+		if w.notYet(step, name) {
+			return fmt.Sprintf("%s is exactly as it was before this step: what the step asks is not in it yet. It has to be added to %s, and what %s does now stays.", name, name, name)
+		}
 	}
 	reply, err := w.ask(request{messages: dialog(finder, w.job(step, w.known(step)+question, ""), ""), temperature: temperature, seed: seed, tokens: 140})
 	if err != nil {
