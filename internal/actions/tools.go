@@ -85,6 +85,28 @@ func Schema(allowed []string, thought int, longFiles bool, paths []string, gone 
 	return py.NewObject("anyOf", options)
 }
 
+// MaxCommand and MaxNote are the most characters of a command and of a note in a Short schema. Of 124 commands that models
+// ran in recorded runs the longest had 149 characters; what is longer than a command can be is prose in the wrong place.
+const (
+	MaxCommand = 1000
+	MaxNote    = 500
+)
+
+// Short gives the texts of an action that have no limit of their own one: the command of run and the text of note. File content
+// is not in an action, so with it an action has a largest size, and a model that talks on inside a field is ended by the format.
+func Short(schema *py.Object) *py.Object {
+	options, _ := schema.Get("anyOf").([]any)
+	for _, option := range options {
+		props, _ := option.(*py.Object).Get("properties").(*py.Object)
+		for name, most := range map[string]int{"command": MaxCommand, "text": MaxNote} {
+			if field, there := props.Get(name).(*py.Object); there {
+				field.Set("maxLength", most)
+			}
+		}
+	}
+	return schema
+}
+
 // Action is a valid one: Tool is one of Tools and all its arguments are there. The keys keep the order in which they came.
 type Action struct {
 	Tool    string

@@ -222,6 +222,43 @@ class Straight(Case):
         self.assertEqual((self.asked(), self.journal("straight_to_file"), self.journal("worker_start")[0]["without"]), (["action", "file"], [], ["straight-to-file"]))
 
 
+class Short(Case):
+    """The rule short-action (P137): a model that talks on inside a command is ended, and nothing of the talk runs."""
+
+    TALK = " ".join(f"But wait, {i * i} is not {i + 3} of them." for i in range(400))
+
+    @proves("P137")
+    def test_an_action_that_goes_on_and_on_is_ended(self):
+        endless = '{"thought":"I should","tool":"run","command":"touch bad\\"} to create it. Wait, ' + self.TALK
+        self.assertEqual(self.run_task(lambda n, body: endless if n < 1 else shell("touch ok"), task="Do what is needed", check="test -f ok"), 0, self.out)
+        self.assertEqual([(r["cut"], r["problem"]) for r in self.journal("no_action")], [("long", "the action was longer than an action can be")])
+        self.assertEqual(self.there("bad", "ok"), [False, True])
+        self.assertIn("Your action was longer than an action can be, so nothing ran.", self.requests[1]["messages"][-1]["content"])
+        self.assertNotIn("But wait", json.dumps(self.requests[1]))
+
+    @proves("P137")
+    def test_a_command_that_fills_its_room_is_not_run(self):
+        full = ("touch bad; echo " + self.TALK)[:1000]
+        self.assertEqual(self.run_task(lambda n, body: shell(full) if n < 1 else shell("touch ok"), task="Do what is needed", check="test -f ok"), 0, self.out)
+        self.assertEqual(([r["cut"] for r in self.journal("no_action")], self.there("bad", "ok")), (["long"], [False, True]))
+        limits = {o["properties"]["tool"]["const"]: o["properties"] for o in self.requests[0]["response_format"]["json_schema"]["schema"]["anyOf"]}
+        self.assertEqual(limits["run"]["command"], {"type": "string", "maxLength": 1000})
+
+    @proves("P137")
+    def test_one_character_less_is_a_command(self):
+        nearly = ("touch near; echo " + self.TALK.replace(",", ""))[:999]
+        self.assertEqual(self.run_task(lambda n, body: shell(nearly) if n < 1 else shell("touch ok"), task="Do what is needed", check="test -f ok"), 0, self.out)
+        self.assertEqual((self.journal("no_action"), self.there("near", "ok")), ([], [True, True]))
+
+    @proves("P137")
+    def test_switched_off_an_action_has_no_largest_size(self):
+        self.env["UNTILDONE_WITHOUT"] = "short-action"
+        full = ("touch bad; echo " + self.TALK.replace(",", ""))[:1200]
+        self.assertEqual(self.run_task(lambda n, body: shell(full) if n < 1 else shell("touch ok"), task="Do what is needed", check="test -f ok"), 0, self.out)
+        self.assertEqual((self.journal("no_action"), self.there("bad", "ok"), self.journal("worker_start")[0]["without"]), ([], [True, True], ["short-action"]))
+        self.assertNotIn("maxLength", self.requests[0]["response_format"]["json_schema"]["schema"]["anyOf"][0]["properties"]["command"])
+
+
 class Conversations(Case):
     @proves("P30")
     def test_flip_flopping_between_two_versions_is_not_progress(self):

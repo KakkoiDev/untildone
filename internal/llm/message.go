@@ -33,6 +33,8 @@ type Reply struct {
 }
 
 // Stop ends a reply, with this Cut, once it has gone on for Room characters after the first place where Text is.
+// Text "": after the beginning of the answer, so Room is the most that the answer may have; thinking written into the answer
+// (<think>) is not counted while it is open.
 type Stop struct {
 	Text, Cut string
 	Room      int

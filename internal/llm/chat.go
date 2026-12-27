@@ -434,7 +434,11 @@ func (s *stream) over() string {
 		}
 	}
 	s.searched = len(text)
+	thinks := strings.HasPrefix(py.Lstrip(text), "<think>") // still open: what is closed is no longer in the text
 	for i, stop := range s.stops {
+		if stop.Text == "" && thinks { // the room is for the answer; thinking has its own limit, which grows (patience)
+			continue
+		}
 		if s.found[i] >= 0 && s.chars-s.found[i] > stop.Room+utf8.RuneCountInString(stop.Text) {
 			return stop.Cut
 		}

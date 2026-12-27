@@ -318,7 +318,7 @@ schema, format, template or role, means that the server does not take this form.
 
 | Form | Asked |
 |---|---|
-| `{"anyOf": [one object per tool offered]}` | the next action (8.3). Each: `thought` (at most 240 characters), `tool` (`const`), then the fields of the tool |
+| `{"anyOf": [one object per tool offered]}` | the next action (8.3). Each: `thought` (at most 240 characters), `tool` (`const`), then the fields of the tool; `command` has at most 1000 characters and the `text` of a note at most 500 (the rule `short-action`) |
 | `{"steps": [{"asked", "file", "do", "contains"}]}` | the plan, 1 to 6 steps |
 | `{"answer": "change" or "read"}` | is this existing file changed, or only read? Asked only with the rule `truth-stays` switched off |
 | `{"file", "contains": [1 or 2 words]}` | words that will be in the file when the step is done; asked only with the rule `honest-words` switched off |
@@ -705,6 +705,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P136** When a step has exactly one file to make, an attempt that writes the files that the step names begins with the request for the content of that file, and the journal says that the harness chose this (`straight_to_file`). In every other turn, and for every other step, the model is asked for an action first (8.3).
 
+**P137** An action has a largest size, since the content of a file is never part of it: the form limits its command to 1000 characters and the text of a note to 500. A reply to the question for an action that is longer than 1640 characters is stopped at once (`cut`: `long`), and a command of 1000 characters or more is not run: its end is missing. The model is told so, and the turn is a useless reply like any other (`no_action`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
@@ -836,6 +838,7 @@ After which line number does it belong? Reply with {"after": number}.
 Nothing ran: <what was wrong>. Reply with one JSON object for one tool.
 thinking: You were thinking without acting, so the turn was stopped. Take one small action now.
 turn-time: Your reply took too long, so it was stopped. Take one smaller action now.
+long: Your action was longer than an action can be, so nothing ran. A command is one short line; the content of a file comes after write_file. Take one small action now.
 repetition: Your reply repeated the same text over and over, so it was stopped. Do something different and shorter. To produce repetitive content, run a command that generates it.
 echo: You copied your instructions instead of writing the file. Write only what belongs in the file.
 length: Your reply was too long and was cut off before it was usable. Take a smaller action: write the file in parts with write_file and append_file.

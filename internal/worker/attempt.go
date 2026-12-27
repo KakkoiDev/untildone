@@ -47,8 +47,10 @@ type result struct {
 }
 
 const (
-	thought   = 240 // characters of reasoning in an action
-	outOfTime = "out of time"
+	thought = 240 // characters of reasoning in an action
+	// longestAction is more characters than an action has: its thought, its command and the JSON around them
+	longestAction = thought + actions.MaxCommand + 400
+	outOfTime     = "out of time"
 )
 
 // attempt works on a step in a fresh conversation. It returns "done" or the reason to start over.
@@ -111,7 +113,12 @@ func (a *attempt) oneTurn() string {
 		a.log("straight_to_file", "step", a.step.ID, "attempt", a.step.Attempts, "turn", a.turn, "path", only)
 	} else {
 		var err error
-		reply, err = a.ask(request{messages: a.talk.messages(), schema: actions.Schema(allowed, thought, a.longFiles, a.mayWrite(), a.step.Aim.Gone),
+		schema, stops := actions.Schema(allowed, thought, a.longFiles, a.mayWrite(), a.step.Aim.Gone), []llm.Stop(nil)
+		if !ruleOff("short-action") {
+			// the format ends a field that goes on and on; the stop is for a server that does not hold the model to the format
+			schema, stops = actions.Short(schema), []llm.Stop{{Text: "", Cut: "long", Room: longestAction}}
+		}
+		reply, err = a.ask(request{messages: a.talk.messages(), schema: schema, stops: stops,
 			temperature: min(1.2, a.heat+float64(0.25*float64(a.bad))+a.idleHeat()), seed: a.seed(a.step.ID, a.step.Attempts, a.turn, a.bad)})
 		if err != nil {
 			a.refit(a.talk)
@@ -310,6 +317,16 @@ func (a *attempt) understand(reply llm.Reply, allowed []string) (*call, string) 
 	action, problem := actions.Parse(reply.Text)
 	if why == "repetition" { // salvaged text would be the loop itself
 		action, problem = nil, "repetition"
+	}
+	if !ruleOff("short-action") {
+		// A command that fills its room was ended by the format, not by the model: the rest of it is missing, and what is
+		// there is as likely talk as a command. Nothing of it is run.
+		if action != nil && action.Tool == "run" && py.Len(action.Get("command")) >= actions.MaxCommand {
+			action, why = nil, "long"
+		}
+		if why == "long" {
+			action, problem = nil, "the action was longer than an action can be"
+		}
 	}
 	if action != nil && !slices.Contains(allowed, action.Tool) { // only possible when the server ignores the schema
 		action, problem = nil, fmt.Sprintf("%s is not available this turn; use %s", action.Tool, strings.Join(allowed, ", "))

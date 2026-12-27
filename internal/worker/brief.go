@@ -60,6 +60,8 @@ var nudge = map[string]string{
 	"turn-time": "Your reply took too long, so it was stopped. Take one smaller action now.",
 	"repetition": "Your reply repeated the same text over and over, so it was stopped. Do something different and shorter. " +
 		"To produce repetitive content, run a command that generates it.",
+	"long": "Your action was longer than an action can be, so nothing ran. A command is one short line; the content of a file " +
+		"comes after write_file. Take one small action now.",
 	"echo": "You copied your instructions instead of writing the file. Write only what belongs in the file.",
 	"length": "Your reply was too long and was cut off before it was usable. Take a smaller action: " +
 		"write the file in parts with write_file and append_file.",
