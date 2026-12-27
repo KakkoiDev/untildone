@@ -175,3 +175,15 @@ func TestSpinnerOnlyWhileSomethingGoesOn(t *testing.T) {
 	s.see("Queue stopped")
 	s.until("the end of the spinner", func() bool { return !s.a.turns })
 }
+
+// TestAPageBehindTheLastOne: the list library slices the items of its page without looking.
+func TestAPageBehindTheLastOne(t *testing.T) {
+	s := newSim(t, big(), 120, 40)
+	s.see("Server up")
+	list := &s.a.home.list
+	list.Paginator.Page = len(list.VisibleItems())/list.Paginator.PerPage + 3
+	s.a.View() // was: panic: slice bounds out of range
+	if at := list.Index(); at != len(list.VisibleItems())-1 {
+		t.Errorf("the list is at %d of %d", at, len(list.VisibleItems()))
+	}
+}

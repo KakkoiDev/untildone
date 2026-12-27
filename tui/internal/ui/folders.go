@@ -135,6 +135,7 @@ func (f *folders) update(msg tea.Msg) tea.Cmd {
 func (f *folders) resize(w, h int) { f.list.SetSize(w, max(1, h-2)) }
 
 func (f *folders) view() string {
+	inRange(&f.list)
 	return " " + f.app.theme.bold.Render(shortPath(f.path, f.app.opt.Home, f.list.Width()-2)) + "\n\n" + f.list.View()
 }
 

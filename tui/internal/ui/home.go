@@ -288,7 +288,17 @@ func (h *home) view() string {
 	if len(h.list.VisibleItems()) == 0 {
 		return " " + a.theme.dim.Render("No task matches.")
 	}
+	inRange(&h.list)
 	return h.list.View()
+}
+
+// inRange puts a list on a page that it has. The list draws items[start:end] of its page without looking, and a page behind the last one
+// was a crash, "slice bounds out of range [18:13]": the window had grown or the tasks had become fewer while a later page was shown.
+// Random keys with random window sizes found it, one time in ten.
+func inRange(l *list.Model) {
+	if n, per := len(l.VisibleItems()), l.Paginator.PerPage; n > 0 && per > 0 && l.Paginator.Page*per >= n {
+		l.Select(n - 1)
+	}
 }
 
 // wide is where lines for reading end on a very wide window; the eye loses longer ones.
