@@ -75,6 +75,10 @@ untildone run TASK.md --model qwen3:1.7b
 
 Ctrl-C stops it at any time, and `untildone run` goes on where it was, also after a reboot. There is no time limit unless you give one (`--hours 8`).
 
+**Small steps are where a small model's ability comes from.** One thing per step, said as plainly as a recipe, with a check of its own. An 8B model was
+stuck for hours on "for a folder, write a text file next to each picture"; as two steps (a function that reads a folder, then the last lines of the program
+that call it) it took four minutes. The plan and what the model built from it: [examples/ocr](examples/ocr).
+
 **The checks are the guarantee.** A weak check lets weak work through: asked for a script that counts lines, a 0.8B model wrote `count=3` and passed a check
 that only looked for a 3. Try more than one input. A step without a check gets one from the model, and the report says so.
 
