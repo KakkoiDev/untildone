@@ -111,9 +111,10 @@ class FakeModel:
                         while True:
                             self.send(content=what[1])
                     if kind == "drip":
-                        for n in range(10 ** 6):
+                        began = time.monotonic()
+                        for n in range(10 ** 6):                       # by the clock, as "slow": on a Mac of GitHub a sleep of 0.2 s took 0.33
                             self.send(content=hashlib.md5(b"%d" % n).hexdigest() + " ")
-                            time.sleep(0.2)
+                            time.sleep(max(0, began + 0.2 * (n + 1) - time.monotonic()))
                     if kind == "slow":
                         began = time.monotonic()
                         for at in range(0, len(what[1]), 40):

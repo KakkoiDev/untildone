@@ -688,11 +688,12 @@ class Servers(Case):
             def slowly(handler):
                 handler.send_response(200)
                 handler.end_headers()
-                for i in range(n * 10 ** 4, 10 ** 9):
+                began = time.monotonic()
+                for i in range(n * 10 ** 4, 10 ** 9):                   # by the clock: a sleep can take much longer than it should
                     handler.send(content=hashlib.md5(b"%d" % i).hexdigest() + " ")
-                    time.sleep(0.02)
+                    time.sleep(max(0, began + 0.02 * (i - n * 10 ** 4 + 1) - time.monotonic()))
             return "do", slowly
-        self.assertEqual(self.go(script, "--turn-seconds", "0.3", "--effort", "2", "--hours", "1", n_ctx=1024, limit=90), 5, self.out)
+        self.assertEqual(self.go(script, "--turn-seconds", "0.3", "--effort", "2", "--hours", "1", n_ctx=1024, limit=240), 5, self.out)
         self.assertTrue(self.events("reply_continued"))
 
     def test_the_time_limit_holds_while_the_server_is_gone(self):
