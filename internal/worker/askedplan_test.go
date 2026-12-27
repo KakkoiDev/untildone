@@ -133,7 +133,7 @@ func TestThePlanWithWhatTheTaskSpeaksOfIsTaken(t *testing.T) {
 // TestInventedFilesGetNoStep is the same from end to end: the two plans of today/mdhtml.
 func TestInventedFilesGetNoStep(t *testing.T) {
 	first, second := []row{{"x", "md2html.py", "Print the page as HTML"}}, []row{{"x", "md2html.py", "Print the page"}, {"x", "Task.html", "The page of the task"}, {"x", "test.md", "A page to try"}}
-	if got, _ := planFrom(t, pageGoal, []string{"page.md", "page.html"}, first, second); !slices.Equal(got, []string{"Write md2html.py: Print the page as HTML"}) {
+	if got, _ := planFrom(t, pageGoal, []string{"page.md", "page.html"}, first, second); !slices.Equal(got, strings.Split(pageGoal, "\n")[:1]) {
 		t.Errorf("%q", got)
 	}
 }

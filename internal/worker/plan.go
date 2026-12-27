@@ -106,7 +106,7 @@ func (w *Worker) Plan(ask bool) {
 		}
 	}
 	if len(steps) > 0 {
-		steps = append(steps, w.forgotten(steps)...)
+		steps = w.inUsersWords(append(steps, w.forgotten(steps)...))
 	}
 	steps = testsLast(steps)
 	for n := range steps {

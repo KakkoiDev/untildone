@@ -36,7 +36,7 @@ class Tasks(Case):
         self.assertEqual(self.run_task(script, task="Sum a.txt into out.txt", check=""), 4, self.out)
         self.assertEqual(self.text("a.txt"), "a\n")
         step, = self.state()["steps"]
-        self.assertEqual((step["text"], step["check"], step["check_from"]), ("Write out.txt: the sum", "test -s out.txt", "file"))   # "ok" is a guess
+        self.assertEqual((step["text"], step["check"], step["check_from"]), ("Write out.txt: Sum a.txt into out.txt", "test -s out.txt", "file"))   # "ok" is a guess
         self.assertIn("(checked only that the file or folder is there, or gone)", self.out)
 
     @proves("P51", "P8")
@@ -75,9 +75,24 @@ class Tasks(Case):
             return {"file": "add.py", "check": "python3 add.py 2 3 | grep -qx 5"}
         self.assertEqual(self.run_task(script, task="Write add.py that adds two numbers.\nWrite tests for it in test_add.py.\nWrite a README.md that explains it.", check=""), 4, self.out)     # nobody checked what README.md says
         one, two, three = self.state()["steps"]
-        self.assertEqual((one["text"], one["check"]), ("Write add.py: Add two numbers", "python3 add.py 2 3 | grep -qx 5"))
+        self.assertEqual((one["text"], one["check"]), ("Write add.py that adds two numbers.", "python3 add.py 2 3 | grep -qx 5"))
         self.assertRegex(two["check"], r"python3 -m (pytest|unittest).* test_add\.py")
         self.assertEqual((two["turns"], three["text"]), (2, "Write a README.md that explains it."), "a file without tests is no proof")
+
+    @proves("P126")
+    def test_a_step_has_the_words_of_the_user(self):
+        """The plan of an 8B model held the start of a program that nobody had run, and the worker copied it."""
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "program", "file": "up.py", "do": "import sys\nprint(open('x.md').read())\np=", "contains": ["zebra"]},
+                                  {"asked": "notes", "file": "notes.txt", "do": "Say what it is for", "contains": ["capitals"]}]}
+            if kind(body) == "action":
+                first = step_of(body) == 1
+                return {**WRITE, "path": "up.py" if first else "notes.txt", "content": "import sys\nprint(open(sys.argv[1]).read().upper())\n" if first else "for capitals\n"}
+            return {"file": "up.py", "contains": [], "check": "python3 up.py a.txt | grep -q A"}
+        goal = "Write up.py: `python3 up.py FILE` prints the file in capitals. Empty lines stay."
+        self.assertEqual(self.run_task(script, task=goal + "\nAdd some notes on it.", check=""), 4, self.out)   # of notes.txt only that it is there is known
+        self.assertEqual([s["text"] for s in self.state()["steps"]], [goal + "\nAdd some notes on it.", "Write notes.txt: Say what it is for"])
 
     @proves("P127")
     def test_the_examples_of_the_user_are_the_check(self):
@@ -171,7 +186,7 @@ class Tasks(Case):
                 return {"file": name, "check": f"grep -q blue {name}"}
             return {**WRITE, "path": next(name for name in ["NOTES.md", "index.html", "index.css"] if f"Write {name}" in head(body).split("YOUR STEP NOW")[-1]), "content": "new blue\n"} if kind(body) == "action" else "no idea"
         self.assertEqual(self.run_task(script, task="Fix index.html and index.css: the page must say new, in blue. Write NOTES.md.", check=""), 4, self.out)
-        self.assertEqual([s["text"].split(":")[0] for s in self.state()["steps"]], ["Write index.html", "Write index.css", "Write NOTES.md"])
+        self.assertEqual([s["text"].split(":")[0] for s in self.state()["steps"]], ["Write index.html", "Write index.css", "Write NOTES.md."])
         self.assertEqual(self.journal("input_file") + self.journal("not_a_file"), [])
 
     @proves("P127")
