@@ -1,0 +1,28 @@
+name: try
+on:
+  push:
+    branches: [mac-try]
+jobs:
+  try:
+    runs-on: macos-latest
+    steps:
+      - run: |
+          sw_vers; bash --version | head -1; which -a diff; diff --version 2>&1 | head -2
+          cd "$(mktemp -d)"
+          printf 'RED FOX\n' > want
+          printf 'RED  FOX\n\n\n\f\n' > formfeed
+          printf 'RED  FOX\n   \n\t\n' > spaces
+          printf 'RED FOX\r\n\r\n' > crlf
+          printf '\n\nRED FOX\n\n' > empty
+          printf 'RED FOX\n\f' > ffnoline
+          try() { for got in formfeed spaces crlf empty ffnoline; do cat $got | "$@" > /dev/null 2>&1; printf '%s=%s ' $got $?; done; echo " <- $*"; }
+          try diff -wB - want
+          try diff -w -B - want
+          try diff -w -I '^[[:space:]]*$' - want
+          try diff -wB -I '^[[:space:]]*$' - want
+          try diff -b -B - want
+          try diff -w --ignore-blank-lines - want
+          try diff -wB --strip-trailing-cr - want
+          echo "--- what -wB prints for formfeed"; cat formfeed | diff -wB - want | od -c | head -8
+          echo "--- BASH_XTRACEFD"; bash -c 'exec 9>t; BASH_XTRACEFD=9; set -x; echo hi' ; echo "file: $(cat t | wc -c)"
+          bash -c 'PS4=$'"'"'+\001 '"'"'; set -x; echo hi; x=$(echo in)' 2>&1 | od -c | head -6
