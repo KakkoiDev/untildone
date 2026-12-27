@@ -7,7 +7,7 @@ jobs:
     runs-on: macos-latest
     steps:
       - run: |
-          sw_vers; bash --version | head -1; which -a diff; diff --version 2>&1 | head -2
+          set +e +o pipefail; sw_vers; bash --version | head -1; which -a diff; diff --version 2>&1 | head -2
           cd "$(mktemp -d)"
           printf 'RED FOX\n' > want
           printf 'RED  FOX\n\n\n\f\n' > formfeed
