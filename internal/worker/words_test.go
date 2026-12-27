@@ -169,3 +169,18 @@ func TestOnlyTheUserSaysWhatMustBeInAFile(t *testing.T) {
 		t.Errorf("%+v in %s", step.Aim, filepath.Base(w.space.Root))
 	}
 }
+
+// TestThatAProgramCanBeReadIsNoCheckOfItsContent: an 8B model proposed nothing usable for twins.sh, so `bash -n twins.sh` was all
+// that was looked at. That counted as a check of the model, and a script that printed nothing right ended the run with exit code
+// 0: "every check passed". It is the harness's own least rule, so nobody has checked the content, and the run says so (exit code 4).
+func TestThatAProgramCanBeReadIsNoCheckOfItsContent(t *testing.T) {
+	for off, from := range map[string]string{"": "file", "compiles-is-weak": "model"} {
+		t.Setenv("UNTILDONE_WITHOUT", off)
+		w, _ := idle(t, []task.Item{{Text: "Write twins.sh that finds equal files"}}, func(int, *asked) answer { return answer{text: `{"file":"twins.sh","check":"true"}`} })
+		step := w.state.Steps[0]
+		w.MakeCheck(step)
+		if step.Check != "test -s twins.sh && bash -n twins.sh" || step.CheckFrom != from {
+			t.Errorf("without %q: %q from %q, want from %q", off, step.Check, step.CheckFrom, from)
+		}
+	}
+}

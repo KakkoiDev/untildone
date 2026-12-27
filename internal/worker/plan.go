@@ -375,7 +375,13 @@ func (w *Worker) MakeCheck(step *task.Step) {
 		if aProgram != "" { // words prove little there: an 8B model damaged a good program again and again to get "tesseract integration" into it
 			first, then = byCommand, byWords
 			if !w.exists(aProgram) {
-				then = func() bool { return w.take(step, made, needs, itReads(aProgram)) }
+				// That a program can be read is what the harness looks for when nothing better is known, not a check of the
+				// model: an 8B model's twins.sh, which printed nothing right, ended with exit code 0, "every check passed".
+				from := "file"
+				if ruleOff("compiles-is-weak") {
+					from = "model"
+				}
+				then = func() bool { return w.take(step, made, needs, itReads(aProgram), from) }
 			}
 		}
 		if first() || then() {
@@ -403,7 +409,7 @@ func (w *Worker) propose(step *task.Step, made, needs, prompt string, shape *py.
 		if check == "" {
 			check = contains(bareName(words(value.Get("file"))), value.Get("contains"))
 		}
-		if w.take(step, made, needs, check) {
+		if w.take(step, made, needs, check, "model") {
 			return true
 		}
 	}
@@ -411,7 +417,7 @@ func (w *Worker) propose(step *task.Step, made, needs, prompt string, shape *py.
 }
 
 // take settles a proposed check if it is usable.
-func (w *Worker) take(step *task.Step, made, needs, check string) bool {
+func (w *Worker) take(step *task.Step, made, needs, check, from string) bool {
 	reason := w.useless(step, check)
 	w.log("check_proposed", "step", step.ID, "check", check, "rejected", reason)
 	if reason != "" {
@@ -424,7 +430,7 @@ func (w *Worker) take(step *task.Step, made, needs, check string) bool {
 		}
 		check = needs + " && " + check
 	}
-	w.settleCheck(step, check, "model")
+	w.settleCheck(step, check, from)
 	return true
 }
 
