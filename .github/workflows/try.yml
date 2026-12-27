@@ -23,7 +23,9 @@ jobs:
           printf 'REDFOX\nb\n' > glued
           printf 'RED  FOX\nc\n' > wrong
           printf '' > nothing
-          same() { diff -I '^[[:space:]]*$' <(cat "$1" | sed 's/[[:space:]]*$//'; echo) <(sed 's/[[:space:]]*$//' "$2"; echo) > /dev/null 2>&1; }
+          same() { { cat "$1" && echo; } | sed -e 's/[[:space:]]*$//' -e '/^$/d' | diff - <({ cat "$2"; echo; } | sed -e 's/[[:space:]]*$//' -e '/^$/d') > /dev/null 2>&1; }
+          printf 'RED  FOX\n\n\nb\n' > between; printf '\n\nRED  FOX\nb\n' > blankfirst; printf 'RED  FOX\nb\n' > ok.out; printf 'import sys\nprint("RED  FOX")\nprint("b")\nsys.exit(3)\n' > crash.py
+          set -o pipefail; { python3 crash.py && echo; } | sed -e 's/[[:space:]]*$//' -e '/^$/d' | diff - <({ cat ok.out; echo; } | sed -e 's/[[:space:]]*$//' -e '/^$/d'); echo "right text, exit 3: $? (must not be 0)"; set +o pipefail
+          for got in between blankfirst; do same $got want; printf '%s=%s ' $got $?; done; echo " <- blank lines anywhere (must be 0)"
+          echo "--- trace"; bash -o pipefail -c 'PS4=$'"'"'+\036 '"'"'; set -x; { cat tab && echo; } | sed -e "s/[[:space:]]*\$//" -e "/^\$/d" | diff - <({ cat want; echo; } | sed -e "s/[[:space:]]*\$//" -e "/^\$/d") > /dev/null; echo $?' 2>&1 | tr '\036' '~' | head -30
           printf "RED  FOX\nb" > wantnonl; for w in want wantcrlf wantnonl; do for got in want formfeed spaces crlf empty ffnoline nonewline onespace tab indent glued wrong nothing; do same $got $w; printf '%s=%s ' $got $?; done; echo " <- against $w"; done
-          echo "--- what it prints for tab"; diff -I '^[[:space:]]*$' <(cat tab | sed 's/[[:space:]]*$//') <(sed 's/[[:space:]]*$//' want) | od -c | head -8
-          echo "--- trace"; bash -c 'PS4=$'"'"'+\036 '"'"'; set -x; diff -I "^[[:space:]]*\$" <(cat tab | sed "s/[[:space:]]*\$//") <(sed "s/[[:space:]]*\$//" want) > /dev/null; echo $?' 2>&1 | od -c | head -30
