@@ -811,9 +811,9 @@ Decide now. Do not think further; reply with the one action that follows from th
 **Plans and checks**, system message `You plan work precisely. Reply with JSON only.`: `TASK` with the goal, `STEP` with the step (for a check), `FILES NOW` with the list, and
 
 ```
-Which files must be written or changed to do this task? Give one step for each file, in the order to make them, as few as possible. `asked` is the thing in the words of the task, `file` is its name, `do` says exactly what to put in it, and `contains` is one or two short words that will surely be in the finished file and are not in it now. A file that the task only reads gets no step. No steps for planning.
+Which files must be written or changed to do this task? Give one step for each file, in the order to make them, as few as possible. `asked` is the thing in the words of the task, `file` is its name, `do` is one plain sentence that says what the file must do or hold, not the text of the file itself, and `contains` is one or two short words that will surely be in the finished file and are not in it now. A file that the task only reads gets no step. No steps for planning.
 
-Go through the task from its first word to its last. For every thing it asks to make or change (a script, a page, a result, a document, a test), give one step: `asked` is that thing in the words of the task, `file` is the file it goes in. A script and the result it saves are two things. `do` says exactly what to put in it, and `contains` is one or two short words that will surely be in the finished file and are not in it now. A file that the task only reads gets no step. No steps for planning.
+Go through the task from its first word to its last. For every thing it asks to make or change (a script, a page, a result, a document, a test), give one step: `asked` is that thing in the words of the task, `file` is the file it goes in. A script and the result it saves are two things. `do` is one plain sentence that says what the file must do or hold, not the text of the file itself, and `contains` is one or two short words that will surely be in the finished file and are not in it now. A file that the task only reads gets no step. No steps for planning.
 
 The file <name> exists already. Does the task ask to change what is in <name>, or only to read it and write the result somewhere else? Answer change or read.
 

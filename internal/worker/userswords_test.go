@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/KakkoiDev/untildone/internal/py"
 )
 
 // TestAStepHasTheWordsOfTheUser. The plans are those of recorded runs, shortened: a program that nobody had run, cut off in the
@@ -79,5 +81,35 @@ func TestALongGoalIsNotCopiedIntoAStep(t *testing.T) {
 	long := "Write a.py that knows " + strings.Repeat("one more thing, ", 60) + "and stops."
 	if got = passage(long+" It is short.", "a.py"); got != long {
 		t.Errorf("the first sentence is whole, however long: %q", got)
+	}
+}
+
+// TestAPlanIsAskedForSentences, not for "exactly what to put in it": a model that is asked for a program gives one.
+func TestAPlanIsAskedForSentences(t *testing.T) {
+	const (
+		first  = "Which files must be written or changed to do this task? Give one step for each file, in the order to make them, as few as possible. `asked` is the thing in the words of the task, `file` is its name, "
+		second = "Go through the task from its first word to its last. For every thing it asks to make or change (a script, a page, a result, a document, a test), give one step: `asked` is that thing in the words of the task, `file` is the file it goes in. A script and the result it saves are two things. "
+		then   = ", and `contains` is one or two short words that will surely be in the finished file and are not in it now. A file that the task only reads gets no step. No steps for planning."
+	)
+	for off, want := range map[string][2]string{
+		"":         {"`do` is one plain sentence that says what the file must do or hold, not the text of the file itself", `"do": {"type": "string", "minLength": 20, "maxLength": 170}`},
+		"short-do": {"`do` says exactly what to put in it", `"do": {"type": "string", "minLength": 20, "maxLength": 300}`},
+	} {
+		t.Setenv("UNTILDONE_WITHOUT", off)
+		var questions []string
+		w, _ := idle(t, nil, func(_ int, q *asked) answer {
+			if _, question, is := strings.Cut(q.last, "FILES NOW\n(empty)\n\n"); is {
+				questions = append(questions, question)
+				if !strings.Contains(py.Dumps(q.body.Get("response_format"), false), want[1]) {
+					t.Errorf("without %q: the schema is %s", off, py.Dumps(q.body.Get("response_format"), false))
+				}
+			}
+			return answer{text: `{"steps": [{"asked": "a page", "file": "a.md", "do": "A page about tea", "contains": ["tea"]}]}`}
+		})
+		w.state.Goal = "A page about tea"
+		w.Plan(true)
+		if !slices.Equal(questions, []string{first + want[0] + then, second + want[0] + then}) {
+			t.Errorf("without %q:\n%s", off, strings.Join(questions, "\n"))
+		}
 	}
 }

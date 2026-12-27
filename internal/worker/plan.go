@@ -61,10 +61,16 @@ type part struct {
 // The model only says which file, what to do and which words must be in it. The commands are written here: asked for shell
 // commands, a 1.7B model checked `index.html` for a page it had called `tea.html`.
 func (w *Worker) Plan(ask bool) {
-	item := object(py.NewObject("asked", text(3, 80), "file", text(3, 80), "do", text(20, 300), "contains", someWords()))
+	// "Says exactly what to put in it" asked for the program, and an 8B model wrote one, in one go, until the limit cut it in the
+	// middle of a line. Of 51 sentences that it wrote in plans instead, 48 have at most 170 characters; the others say the task again.
+	do, longest := "is one plain sentence that says what the file must do or hold, not the text of the file itself", 170
+	if ruleOff("short-do") {
+		do, longest = "says exactly what to put in it", 300
+	}
+	item := object(py.NewObject("asked", text(3, 80), "file", text(3, 80), "do", text(20, longest), "contains", someWords()))
 	shape := object(py.NewObject("steps", py.NewObject("type", "array", "items", item, "minItems", 1, "maxItems", 6)))
 	about := fmt.Sprintf("TASK\n%s\n\nFILES NOW\n%s\n\n", clipHead(w.state.Goal, 6000), w.space.Listing(40))
-	const rest = "`do` says exactly what to put in it, and `contains` is one or two short words that will surely be in the finished file " +
+	rest := "`do` " + do + ", and `contains` is one or two short words that will surely be in the finished file " +
 		"and are not in it now. A file that the task only reads gets no step. No steps for planning."
 	// Neither question finds everything: the first forgets the script whose result is asked for, the second a page's stylesheet. The
 	// plan with more of what the task speaks of is the more complete one.
