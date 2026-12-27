@@ -1,4 +1,4 @@
-# nanofrog-moe
+# frognano-4b-moe
 
 Making Microsoft's FrogNano-4B-2609 (a dense 4B coding-agent model based on Qwen3.5-4B) faster on a small CPU machine,
 with every claim measured.
@@ -270,7 +270,7 @@ Needs: a llama.cpp checkout built for CPU, Python 3 with numpy, and the `gguf` P
 
 ```bash
 # 0. the dense model in full precision, and the importance matrix (any FrogNano-4B-2609 GGUF repository that has them)
-#    -> models/frognano-bf16.gguf, models/frognano-imatrix.gguf
+#    -> models/frognano-4b-bf16.gguf, models/frognano-4b-imatrix.gguf
 
 # 1. calibration and evaluation text in the model's own chat format (needs a running llama-server with the model, for its chat template)
 python3 corpus.py http://127.0.0.1:8160 data path/to/FrogNano/frognano/harness/leaf/tools.py
@@ -278,17 +278,17 @@ python3 corpus.py http://127.0.0.1:8160 data path/to/FrogNano/frognano/harness/l
 # 2. record every MLP's input on the calibration text
 cp -r actdump path/to/llama.cpp/examples/ && echo 'add_subdirectory(actdump)' >> path/to/llama.cpp/examples/CMakeLists.txt
 cmake -B build -DLLAMA_BUILD_EXAMPLES=ON && cmake --build build --target llama-actdump
-ACTDUMP_ALL=1 ACTDUMP_OUT=acts/x $LLAMA_BIN/llama-actdump -m models/frognano-bf16.gguf -f data/calib.txt -c 768 -b 768 -ub 768 -t 4
+ACTDUMP_ALL=1 ACTDUMP_OUT=acts/x $LLAMA_BIN/llama-actdump -m models/frognano-4b-bf16.gguf -f data/calib.txt -c 768 -b 768 -ub 768 -t 4
 
 # 3. convert: 1024 shared neurons + 8 experts, 2 used
-python3 moefy.py --dense models/frognano-bf16.gguf --acts acts/x --experts 8 --used 2 --shared 1024 \
+python3 moefy.py --dense models/frognano-4b-bf16.gguf --acts acts/x --experts 8 --used 2 --shared 1024 \
     --splits work/split --out models/moe-e8k2-f16.gguf --report work/moe-e8k2.json
 $LLAMA_BIN/llama-quantize models/moe-e8k2-f16.gguf models/moe-e8k2-q4.gguf Q4_K_M
 
 # 4. correctness: all experts must give the dense model
-python3 moefy.py --dense models/frognano-bf16.gguf --partition order --used 8 --out models/moe-all-f16.gguf
-python3 verify.py models/frognano-bf16.gguf models/moe-all-f16.gguf
-$LLAMA_BIN/llama-perplexity -m models/frognano-bf16.gguf -f data/eval-small.txt -c 512 -b 512 --kl-divergence-base work/base.kld
+python3 moefy.py --dense models/frognano-4b-bf16.gguf --partition order --used 8 --out models/moe-all-f16.gguf
+python3 verify.py models/frognano-4b-bf16.gguf models/moe-all-f16.gguf
+$LLAMA_BIN/llama-perplexity -m models/frognano-4b-bf16.gguf -f data/eval-small.txt -c 512 -b 512 --kl-divergence-base work/base.kld
 $LLAMA_BIN/llama-perplexity -m models/moe-all-f16.gguf   -f data/eval-small.txt -c 512 -b 512 --kl-divergence-base work/base.kld --kl-divergence
 
 # 5. speed and quality of everything

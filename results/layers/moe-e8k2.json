@@ -1,6 +1,6 @@
 {
  "settings": {
-  "dense": "models/frognano-bf16.gguf",
+  "dense": "models/frognano-4b-bf16.gguf",
   "acts": "acts/x",
   "experts": 8,
   "used": 2,
