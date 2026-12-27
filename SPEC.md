@@ -215,6 +215,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `input_file` | `path` | the plan had a step for a file that is only read |
 | `not_a_file` | `name` | the plan had a step for something that is no file |
 | `check_proposed` | `step` `check` `rejected` | the model proposed a check; `rejected`: why not, empty when taken |
+| `proposal_undone` | `check` `files` `lost` `kept_in` | trying a proposed check, or one in a plan, had changed files; they are as before again. `lost`: those that could not be put back. What it wrote is in `kept_in` |
 | `attempt` | `step` `n` | a new conversation |
 | `diagnosis` | `step` `text` `cut` `s` | the model said what is wrong |
 | `new_part` | `step` `path` `lines` `cut` `s` | the model wrote only what is new for a file that is still as it was before the step |
@@ -531,7 +532,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P51** A goal without steps is split into 1 to 6 steps, one per file; a file that is only read gets none, and neither does an example of the user (P127) or a thing that is no file ("output file"). Without a usable plan the goal is the step.
 
-**P52** A check of the model is taken only if it runs, fails now, ends within 30 s, changes nothing, does not want a file gone that the step does not ask to remove, and does not look at TASK.md.
+**P52** A check of the model is taken only if it runs, fails now, ends within 30 s, changes nothing, does not want a file gone that the step does not ask to remove, and does not look at TASK.md. Trying it, here and in `draft` and `check`, leaves the project as it was, however it ends, also when it is stopped: nothing new, changed or gone. What it wrote is kept in `set-aside/` (for `draft` and `check`: with the temporary files). Named as not put back: files above 200 MB or 20,000 files in all, and folders that are skipped (8.5). What is inside such a folder, or in `.untildone/`, is not looked at.
 
 **P53** A step without a check of the user is not done before every new file that it plainly says to write is there, what it says to delete is gone, and a new folder that it names is there, with something in it if something is to be put there.
 

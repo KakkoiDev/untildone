@@ -163,6 +163,8 @@ func TestSentences(t *testing.T) {
 		{`{"event":"input_file","path":"data.csv"}`, "data.csv is only read in this task, so it gets no step.", false, false},
 		{`{"event":"check_proposed","step":4,"check":"grep -q a b","rejected":""}`, "The model proposed a check for step 4: grep -q a b", false, false},
 		{`{"event":"check_proposed","step":4,"check":"true","rejected":"it already passes, before any work"}`, "The model proposed a check for step 4: true — not usable: it already passes, before any work", false, false},
+		{`{"event":"proposal_undone","check":"x > stats.txt","files":["stats.txt"],"lost":[],"kept_in":"/x"}`, "Trying a proposed check had changed files (stats.txt). They are as before again.", false, false},
+		{`{"event":"proposal_undone","check":"rm -r dist","files":[],"lost":["dist"],"kept_in":"/x"}`, "Trying a proposed check changed files that could not be put back: dist.", false, true},
 		{`{"event":"attempt","step":4,"n":3}`, "Step 4: try 3 begins.", false, false},
 		{`{"event":"attempt_over","step":3,"n":17,"why":"4 turns without any new result"}`, "Step 3: try 17 did not succeed (4 turns without any new result). The next one starts with a fresh mind.", true, false},
 		{`{"event":"interrupted_attempt","step":4,"n":2}`, "Step 4: try 2 was cut off in the middle.", false, false},

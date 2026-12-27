@@ -76,8 +76,10 @@ func draftSteps(root, goal string, client *llm.Client, cfg task.Config) (text st
 		}
 	}()
 	space := workspace.New(root, nil, 120)
-	space.OnChild = onChild
+	aside := trials(space)
+	defer sayUndone()
 	w := worker.New(store, space, client, &cfg)
+	w.Aside = aside
 	w.Plan(true)
 	for _, step := range store.State.Steps {
 		if step.Check == "" {
@@ -96,7 +98,8 @@ func draftSteps(root, goal string, client *llm.Client, cfg task.Config) (text st
 func tryChecks(root, text string, seconds float64) int {
 	goal, steps := task.ParseMarkdown(text)
 	space, problems := workspace.New(root, nil, 120), 0
-	space.OnChild = onChild
+	aside := trials(space)
+	defer sayUndone()
 	if len(steps) == 0 {
 		say("No steps found: the whole text is one goal, and the model will plan the steps itself.\n" +
 			"Steps are list items under a line `## Steps`, or items that start with `- [ ]`.")
@@ -120,8 +123,12 @@ func tryChecks(root, text string, seconds float64) int {
 		}
 		say("   check: " + step.Check)
 		end := patient(func() string { return fmt.Sprintf("trying it, at most %v s", seconds) })
-		reason := worker.Judge(space, step.Check, seconds)
+		judged := worker.Judge(space, step.Check, seconds, aside)
+		reason := judged.Useless
 		end()
+		if len(judged.Lost) > 0 {
+			say("   note: it changed or removed what could not be put back: " + strings.Join(judged.Lost, ", "))
+		}
 		if reason != "" {
 			problems++
 			say("   PROBLEM: " + reason)

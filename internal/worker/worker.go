@@ -18,7 +18,8 @@ var Second = time.Second
 
 // Worker works on the task in a store until it is finished.
 type Worker struct {
-	Doubt bool // look for weak checks at the end
+	Doubt bool   // look for weak checks at the end
+	Aside string // the folder for what a proposed check wrote; "": a new one in set-aside each time
 
 	store  *task.Store
 	space  *workspace.Space

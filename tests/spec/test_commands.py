@@ -224,6 +224,34 @@ class Tasks(Case):
         self.assertEqual([r["rejected"][:18] for r in self.journal("check_proposed")], ["it already passes,", "it changes files; ", "it cannot run: bas", "it did not end wit",
                                                                                          "it wants a.txt gon", "it looks at the as", ""])
         self.assertEqual([(s["check"], s["check_from"]) for s in self.state()["steps"]], [("", "none"), ("grep -q ok bye.log", "model")])
+        self.assertEqual((self.text("a.txt") == "x\n", [r["files"] for r in self.journal("proposal_undone")]), (False, [["a.txt"]]))
+
+    @proves("P52")
+    def test_trying_a_check_leaves_the_project_as_it_was(self):
+        """Real: `python3 logstats.py access.log > stats.txt && ...` left an empty stats.txt, which the model then took for its own work."""
+        self.put("access.log", "200 /\n")
+        self.steps("a | python3 logstats.py access.log > stats.txt && grep -q 200 stats.txt\nb | rm access.log; mkdir new; echo x > new/y; nosuchcommand x")
+        self.assertEqual(self.cli("check")[0], 1)
+        self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["TASK.md", "a.txt", "access.log"])
+        self.assertEqual(self.text("access.log"), "200 /\n")
+        self.assertIn("That was undone; what they wrote is in ", self.out)
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"file": "out.txt", "do": "Write out.txt with ok"}]}
+            return {"file": "a.txt", "check": "echo x > left.txt; echo y >> access.log; false" if n < 5 else "grep -q ok out.txt"}
+        self.model(script)
+        code, out = self.cli("draft", "Make a file", "--force", "--url", self.models[-1].url)
+        self.assertEqual((code, self.there("left.txt", ".untildone"), self.text("access.log")), (0, [False, False], "200 /\n"), out)
+
+    @proves("P52")
+    def test_a_trial_that_is_stopped_leaves_the_project_as_it_was(self):
+        self.steps("a | echo x > left.txt; rm a.txt; sleep 60")
+        self.put("a.txt", "mine\n")
+        proc = self.start("check")
+        self.wait_for(lambda: self.there("left.txt", "a.txt") == [True, False])
+        proc.send_signal(signal.SIGINT)
+        self.assertEqual((proc.wait(5), self.there("left.txt")[0], self.text("a.txt")), (130, False, "mine\n"))
 
     @proves("P52")
     def test_a_check_of_its_own_cannot_ask_for_the_users_file_to_go(self):

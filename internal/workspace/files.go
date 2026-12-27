@@ -32,6 +32,7 @@ type Space struct {
 	Beat    func(due float64, note string)
 	Running func(command string) // told before OnChild
 	OnChild func(pid int) error  // 0: none any more; a command only begins when this gave no error
+	OnTrial func(*Trial)         // a command is about to be tried, see Try
 
 	protected map[string]frozen
 
@@ -48,7 +49,7 @@ func New(root string, prefix []string, timeout float64) *Space {
 	if timeout == 0 {
 		timeout = 120
 	}
-	return &Space{Root: realpath(root), Prefix: prefix, Timeout: timeout, Beat: func(float64, string) {}, Running: func(string) {}, OnChild: func(int) error { return nil }, protected: map[string]frozen{}}
+	return &Space{Root: realpath(root), Prefix: prefix, Timeout: timeout, Beat: func(float64, string) {}, Running: func(string) {}, OnChild: func(int) error { return nil }, OnTrial: func(*Trial) {}, protected: map[string]frozen{}}
 }
 
 // Rel is the name of a file as the model sees it.

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/KakkoiDev/untildone/internal/proc"
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
 	"github.com/KakkoiDev/untildone/internal/workspace"
@@ -23,8 +24,43 @@ var (
 	passedN   = py.Compile(`\b(\d+) passed`)
 )
 
-// Judge says what makes this command useless as a check, tried on the files as they are now. "" = nothing.
-func Judge(space *workspace.Space, command string, seconds float64) string {
+// Judged is what came of trying a command as a check.
+type Judged struct {
+	Useless string   // what makes it useless; "" = nothing
+	Undone  []string // files that it had written, changed or removed, and that are as before again
+	Lost    []string // those that could not be put back
+}
+
+// Judge tries a command as a check, on the files as they are now, and leaves them as they were, whatever it did. What it wrote goes to
+// the folder aside. A proposal of an 8B model, `python3 logstats.py access.log > stats.txt && ...`, was refused because it changes files, and
+// the empty stats.txt stayed: the next proposal then "already passed", and the model took the file for its own work.
+func Judge(space *workspace.Space, command string, seconds float64, aside string) (judged Judged) {
+	if !ruleOff("clean-proposals") {
+		trial, err := space.Try()
+		if err != nil {
+			return Judged{Useless: "it could not be tried: " + proc.Error(err)}
+		}
+		defer trial.End()
+		defer func() { judged.Undone, judged.Lost = trial.PutBack(aside) }()
+	}
+	judged.Useless = tried(space, command, seconds)
+	return
+}
+
+// judge is Judge for a check that the model proposes.
+func (w *Worker) judge(check string) string {
+	aside := w.Aside
+	for n := 1; aside == "" || w.Aside == "" && exists(aside); n++ { // one folder per time
+		aside = filepath.Join(w.space.Root, ".untildone", "set-aside", fmt.Sprintf("proposal-%d", n))
+	}
+	judged := Judge(w.space, check, 30, aside)
+	if len(judged.Undone)+len(judged.Lost) > 0 {
+		w.log("proposal_undone", "check", check, "files", firstOf(judged.Undone, 20), "lost", firstOf(judged.Lost, 20), "kept_in", aside)
+	}
+	return judged.Useless
+}
+
+func tried(space *workspace.Space, command string, seconds float64) string {
 	before := space.Fingerprint()
 	code, output := space.Prove(command, seconds, false)
 	broken := ""

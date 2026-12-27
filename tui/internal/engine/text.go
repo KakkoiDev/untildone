@@ -281,6 +281,11 @@ func sentence(r row) (string, bool) {
 			text += " — not usable: " + no
 		}
 		return text, false
+	case "proposal_undone":
+		if lost := r.names("lost", 6); lost != "" {
+			return "Trying a proposed check changed files that could not be put back: " + lost + ".", true
+		}
+		return "Trying a proposed check had changed files" + because(files) + ". They are as before again.", false
 
 	case "attempt":
 		return fmt.Sprintf("%s: try %d begins.", step, r.count("n")), false

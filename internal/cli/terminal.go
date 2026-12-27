@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/KakkoiDev/untildone/internal/proc"
 	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
 // What is different when a person sits at a terminal: colours, a line that shows life, hints, questions, a pager.
@@ -210,19 +212,57 @@ func stdin(what, instead string) (string, error) {
 var tidy struct {
 	child  atomic.Int64
 	folder atomic.Pointer[string]
+	trial  atomic.Pointer[workspace.Trial]
+	ending atomic.Bool
+	aside  string // where what the trials wrote is kept
 }
 
-func onChild(pid int) error { tidy.child.Store(int64(pid)); return nil }
+// trials prepares a workspace for trying checks: what they write is undone, also when the user stops us in the middle. The project may
+// have no .untildone, and gets none here, so what they wrote is kept with the temporary files.
+func trials(space *workspace.Space) (aside string) {
+	if tidy.aside == "" {
+		tidy.aside = filepath.Join(os.TempDir(), fmt.Sprintf("untildone-undone-%d", time.Now().UnixNano()))
+	}
+	space.OnChild, space.OnTrial = onChild, func(trial *workspace.Trial) { tidy.trial.Store(trial) }
+	return tidy.aside
+}
+
+// sayUndone names the folder, if there was anything.
+func sayUndone() {
+	if isDir(tidy.aside) {
+		tell("Trying the checks had changed files. That was undone; what they wrote is in " + tidy.aside)
+	}
+}
+
+func onChild(pid int) error {
+	if tidy.ending.Load() { // no more commands, and no verdict about the one that was ended
+		select {}
+	}
+	tidy.child.Store(int64(pid))
+	return nil
+}
 
 // endAtOnce makes Ctrl-C and `kill` end this process together with what it started, which is in process groups of its own.
 func endAtOnce() {
 	stop := signals()
 	go func() {
 		<-stop
+		tidy.ending.Store(true)
 		if folder := tidy.folder.Load(); folder != nil {
 			os.RemoveAll(*folder)
 		}
-		proc.KillGroup(int(tidy.child.Load()))
+		child := int(tidy.child.Load())
+		for range 100 { // until it is gone: it must not write any more
+			if proc.KillGroup(child) != nil {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if trial := tidy.trial.Load(); trial != nil {
+			trial.PutBack(tidy.aside)
+			trial.End()
+			sayUndone()
+		}
 		tell("stopped")
 		os.Exit(130)
 	}()

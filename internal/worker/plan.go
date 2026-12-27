@@ -130,7 +130,7 @@ func (w *Worker) Plan(ask bool) {
 		if step.thereOnly {
 			source = "file"
 		}
-		if check == "" || w.onlyMentions(check) != "" || Judge(w.space, check, 30) != "" {
+		if check == "" || w.onlyMentions(check) != "" || w.judge(check) != "" {
 			check, source = "", ""
 		}
 		w.store.AddStep(n+1, step.do, check, source)
@@ -453,7 +453,7 @@ func (w *Worker) useless(step *task.Step, check string) string {
 	if theTask.Search(check) != nil && !strings.Contains(step.Text, "TASK.md") {
 		return "it looks at the assignment, not at the work"
 	}
-	return Judge(w.space, check, 30)
+	return w.judge(check)
 }
 
 // guard freezes the answers that a check compares with. A program that writes note.txt next to note.png would make its own truth.

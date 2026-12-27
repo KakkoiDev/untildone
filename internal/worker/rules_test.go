@@ -125,7 +125,7 @@ func TestRulesAsInPython(t *testing.T) {
 	each("judge", func(r []any) []any {
 		defer os.Remove(filepath.Join(space.Root, "made.txt"))
 		defer os.Remove(filepath.Join(space.Root, "made"))
-		return []any{Judge(space, text(r[0]), 1)}
+		return []any{Judge(space, text(r[0]), 1, t.TempDir()).Useless}
 	})
 	each("planned", func(r []any) []any {
 		out := []any{}
@@ -140,7 +140,7 @@ func TestRulesAsInPython(t *testing.T) {
 func TestJudgeWithTheShellOfThisSystem(t *testing.T) {
 	space := project(t, rulesTable(t))
 	for command, want := range map[string]string{"grep -q 'x a.txt": "unexpected EOF", "nosuchcommand x": "command not found", "./a.txt": "ermission denied", "bash nofile.sh": "", "./nofile.sh": ""} {
-		got := Judge(space, command, 30)
+		got := Judge(space, command, 30, t.TempDir()).Useless
 		if want == "" && got != "" || want != "" && !(strings.HasPrefix(got, "it cannot run: ") && strings.Contains(got, want)) {
 			t.Errorf("%s: %q, want %q", command, got, want)
 		}
@@ -150,10 +150,10 @@ func TestJudgeWithTheShellOfThisSystem(t *testing.T) {
 func TestJudgeWithMuchOutput(t *testing.T) {
 	space := project(t, rulesTable(t))
 	started := time.Now()
-	if got := Judge(space, "head -c 60000 /dev/zero | tr '\\0' x; echo; echo usage: x; exit 1", 30); got != "it cannot run: usage: x" || time.Since(started) > 5*time.Second {
+	if got := Judge(space, "head -c 60000 /dev/zero | tr '\\0' x; echo; echo usage: x; exit 1", 30, t.TempDir()).Useless; got != "it cannot run: usage: x" || time.Since(started) > 5*time.Second {
 		t.Errorf("%s: %q", time.Since(started), got)
 	}
-	if got := Judge(space, "yes", 60); !strings.HasPrefix(got, "stopped: ") {
+	if got := Judge(space, "yes", 60, t.TempDir()).Useless; !strings.HasPrefix(got, "stopped: ") {
 		t.Errorf("%q", got)
 	}
 }
