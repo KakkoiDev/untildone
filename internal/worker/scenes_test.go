@@ -691,8 +691,10 @@ func TestTheTimeLimitCostsNoTry(t *testing.T) {
 	for name, steps := range map[string][]task.Item{"plan": nil, "check": {{Text: "Think"}}, "attempt": {{Text: "Think", Check: "false"}}} {
 		t.Run(name, func(t *testing.T) {
 			s := scene{goal: "x", cfg: settings(), window: 8192, steps: steps}
-			s.cfg.Deadline = task.Now() + 0.7
-			s.script = func(int, *asked) answer { time.Sleep(time.Second); return answer{text: "too late"} }
+			// The limit must fall while the model is asked. On a slow Mac of GitHub the way to the first question took more than
+			// 0.7 seconds, and the test failed with no question at all: so the model answers late by a wide margin.
+			s.cfg.Deadline = task.Now() + 3
+			s.script = func(int, *asked) answer { time.Sleep(3600 * time.Millisecond); return answer{text: "too late"} }
 			got := play(t, s, 1)
 			if len(got.requests) == 0 || got.status != "incomplete" {
 				t.Fatalf("%d requests, %s", len(got.requests), got.status)
