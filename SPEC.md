@@ -75,6 +75,7 @@ command line, but what was given up stays given up.
 `[x]` done, `[~]` given up with an answer, `[!]` given up without one, `[ ]` open. Where the user gave no check it ends in
 ` (the model wrote this check)`, ` (checked only that the file or folder is there, or gone)` or ` (no check: only the model's word)`.
 A step that is done after 0 attempts and 0 turns says that its check passed without any work.
+`[-]` is a step of a plan for which there is nothing to do (P129): ` (nothing to do: data/orders.csv is what step 1 is checked against)`. It counts as done, and not in the exit code.
 A line `DROPPED CHECK:` below a step has the check of the model that never passed and was dropped (P54).
 Then the names of the user's files that changed, of the new files, and what the harness had to do.
 
@@ -86,7 +87,7 @@ files of sections 4 and 5; the texts for people may change.
 - **stdout** has the result: the report, the log, the line, the findings of `check`, help that was asked for. Everything else is on **stderr**.
 - `status --json`: an object with `status` `goal` `model` `turns` `created` `ended` `why` `trouble` as in `state.json` (`""` or 0 when not there), `active` (true: a run works
   here now), `folder` (full path), `changed` (the user's files that are different or gone
-  now, and have a copy in `original/files`), `no_copy` (the same, without a copy), `lost` (the files that the report names with `LOST?`: `name`, `gone`: deleted or not, `copy`: where it still is), and `steps`, each with `id` `text` `check` `check_from` `status` `empty` `ticked` `weak` `attempts` `turns` `last_check`.
+  now, and have a copy in `original/files`), `no_copy` (the same, without a copy), `lost` (the files that the report names with `LOST?`: `name`, `gone`: deleted or not, `copy`: where it still is), and `steps`, each with `id` `text` `check` `check_from` `status` `empty` `ticked` `weak` `no_work` (`""` or why there is nothing to do for it) `attempts` `turns` `last_check`.
 - `log --json`: the lines of `journal.jsonl` (section 6), one object per line; with `--full` those of `transcript.jsonl` (section 5). `--last` counts as always.
 - `queue --json`: the list of section 4, `[]` when it is empty.
 - When there is nothing to show, stdout is empty and the exit code says why. New fields may be added; none is renamed or taken away.
@@ -190,6 +191,7 @@ do not know.
 | `steps[].status` | text | `todo`, `active`, `done`, `settled` (given up) |
 | `steps[].empty` | true/false | with `settled`: there is no answer at all |
 | `steps[].weak` | list | how the result could be wrong without the check noticing; not there: nothing was found, or it was not tried |
+| `steps[].no_work` | text, optional | with `done`: nobody worked on it, and why there is nothing to do |
 | `steps[].ticked` | true, optional | ticked by the user, no check: 3 |
 | `steps[].attempts`, `.turns` | number | |
 
@@ -212,7 +214,8 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 |---|---|---|
 | `worker_start` | `model` `url` `ctx` `think` `version` `without`? (the rules that are switched off for a measurement) | a worker begins, the first one and every new one |
 | `plan` | `steps` `fallback` | the goal was split into these texts; `fallback`: it was not, the goal is the step |
-| `input_file` | `path` | the plan had a step for a file that is only read |
+| `input_file` | `path` | the plan had a step for a file that is only read: the model said so twice. Only with the rule `truth-stays` switched off |
+| `no_work` | `step` `files` `held_by` | the step is not worked on: all that it names are these files of the user, and the check of the step `held_by` is measured with them (P129) |
 | `not_a_file` | `name` | the plan had a step for something that is no file to write: words and no name, or the file that holds the task |
 | `check_proposed` | `step` `check` `rejected` | the model proposed a check; `rejected`: why not, empty when taken |
 | `proposal_undone` | `check` `files` `lost` `kept_in` | trying a proposed check, or one in a plan, had changed files; they are as before again. `lost`: those that could not be put back. What it wrote is in `kept_in` |
@@ -300,7 +303,7 @@ schema, format, template or role, means that the server does not take this form.
 |---|---|
 | `{"anyOf": [one object per tool offered]}` | the next action (8.3). Each: `thought` (at most 240 characters), `tool` (`const`), then the fields of the tool |
 | `{"steps": [{"asked", "file", "do", "contains"}]}` | the plan, 1 to 6 steps |
-| `{"answer": "change" or "read"}` | is this existing file changed, or only read? |
+| `{"answer": "change" or "read"}` | is this existing file changed, or only read? Asked only with the rule `truth-stays` switched off |
 | `{"file", "contains": [1 or 2 words]}` | words that will be in the file when the step is done; asked only with the rule `honest-words` switched off |
 | `{"file", "check"}` | a command as a check |
 | `{"line": number}`, `{"after": number}` | which line is wrong; where the missing line goes |
@@ -374,7 +377,7 @@ and new files stay. After 16 turns without getting farther, everything goes back
 
 8.7a **Weak checks.** After the last look at all checks, for each step that is `done` by a check of the user or the model (none that takes longer than 5 s, or looks at `..`): the project (at most 1000 files, 50 MB) is copied to `.untildone/spoiled/`, and the check must pass there, else nothing is said. Then, for at most 4 files that the step made or changed (not: only moved, protected, over 200 KB): the file empty; and without each of its up to 6 parts (weak when more than half are not noticed). What the check itself makes again does not count. For each other file that the step names, what the check pipes into `grep` is run with that file empty: the same output is weak. The checks run with `GIT_CEILING_DIRECTORIES` and without `GIT_DIR` and its like, so git does not find the repository from there. A check that can reach the real files is not tried: when it, a file of the project or a variable of the environment (except `PATH`) names the project by its full path or by one like `~/project`. A link is never written to. 60 s for all steps together, and never past `--hours`.
 
-8.8 **Plans and checks.** A goal without steps is planned with two questions; the plan with more new files that the goal speaks of counts (it has their name, or the words that the plan gives for the thing), of two with as many the one with fewer other steps, else the first; when the goal names no file to write, the one with more new files. An existing file gets a step only if the model says that it is changed. A step becomes `Write <file>: <do>`. When the goal names the file, the text is what the goal says of it instead of `<do>`: the sentences that name it (not those that only order another file), and those after them that name no file, up to 500 characters, the ones that name it first. Of a sentence with several orders it is the order for this file. Where that alone would order no file, or another one, `Write <file>` stands before it. What the plan says will be in the file (`contains`) is a guess and makes no check: a step for a new file that is no program is done when the file is there with something in it (`file`; `test -e` when the step speaks of an empty one). A remark behind a name (`ocr.py (new file)`) is not part of it. A step that writes tests (`test_*.py`, `*_test.py`) comes after the programs, and its check runs them (pytest if it is installed, else unittest); none at all is a failure. Each file that a sentence of the goal plainly says to write and that no step has gets a step with that sentence. For a program the model is asked for a command that runs it, which must name the program and no file that only another step makes. Without a usable one, the check is that the file is there and can be read as a program.
+8.8 **Plans and checks.** A goal without steps is planned with two questions; the plan with more new files that the goal speaks of counts (it has their name, or the words that the plan gives for the thing), of two with as many the one with fewer other steps, else the first; when the goal names no file to write, the one with more new files. A step for an existing file stays, unless there is nothing to do for it (P129); the model is not asked whether the file is only read (with the rule `truth-stays` switched off it is asked twice, and the step goes if it says so both times). When the plan has a program, the steps for two files that belong together (P127) come last. A step becomes `Write <file>: <do>`. When the goal names the file, the text is what the goal says of it instead of `<do>`: the sentences that name it (not those that only order another file), and those after them that name no file, up to 500 characters, the ones that name it first. Of a sentence with several orders it is the order for this file. Where that alone would order no file, or another one, `Write <file>` stands before it. What the plan says will be in the file (`contains`) is a guess and makes no check: a step for a new file that is no program is done when the file is there with something in it (`file`; `test -e` when the step speaks of an empty one). A remark behind a name (`ocr.py (new file)`) is not part of it. A step that writes tests (`test_*.py`, `*_test.py`) comes after the programs, and its check runs them (pytest if it is installed, else unittest); none at all is a failure. Each file that a sentence of the goal plainly says to write and that no step has gets a step with that sentence. For a program the model is asked for a command that runs it, which must name the program and no file that only another step makes. Without a usable one, the check is that the file is there and can be read as a program.
 A step without a check gets one. When it plainly says to write a new file and the first such file is no program, nothing is asked: that all of them are there is the check (`file`), and a test file must also be readable as a program. Else there are up to 4 questions for a command, and none for words. A proposal is refused if it already passes, does not end in 30 s, cannot run, changes files, wants a file gone that the step does not ask to remove, or looks at TASK.md.
 Whatever the model proposes, every new file that the step plainly says to write must be there, a file or folder that it says to delete must be gone, a folder that it makes must be there. A rule that is missing does little harm, a wrong one much: `tests/cases/step_rules.json` has steps with what is there before and what must be there and gone after, and no rule may contradict that; if there is no usable proposal, only that is checked (`file`).
 With the rule `honest-words` switched off, the words of the plan make the check (`check_from_words`), and up to 2 questions ask for words.
@@ -530,7 +533,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P50** After 16 turns without getting farther a step starts again from the files as they were when it began.
 
-**P51** A goal without steps is split into 1 to 6 steps, one per file; a file that is only read gets none, and neither does an example of the user (P127) or a thing that is no file ("output file"). Without a usable plan the goal is the step.
+**P51** A goal without steps is split into 1 to 6 steps, one per file; a thing that is no file ("output file") gets none, and a step for what another step is checked against is not worked on (P129). Without a usable plan the goal is the step.
 
 **P52** A check of the model is taken only if it runs, fails now, ends within 30 s, changes nothing, does not want a file gone that the step does not ask to remove, and does not look at TASK.md. Trying it, here and in `draft` and `check`, leaves the project as it was, however it ends, also when it is stopped: nothing new, changed or gone. What it wrote is kept in `set-aside/` (for `draft` and `check`: with the temporary files). Named as not put back: files above 200 MB or 20,000 files in all, and folders that are skipped (8.5). What is inside such a folder, or in `.untildone/`, is not looked at.
 
@@ -651,6 +654,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P126** A plan of the model is made sound: a remark behind a file name is dropped, a step that writes tests comes after the programs and is done when at least one test runs and all pass, a file that a sentence of the goal plainly says to write has a step, and the check of a program runs it, or, without a usable proposal, reads it as a program; it never looks for words in its text. Which words the model expects in a file is never a check, for a text neither: a new text is only looked for, and the exit code says so (P8). A text that a check of the user looks for in a file is asked for as a line and put in; for a check that the model wrote that is never done.
 
 **P127** Two files of the user in one folder with the same name but for the ending (`note.png`, `note.txt`), that the goal names or whose folder it names, are an example: if the model says that the program prints the second when it gets the first, that is the check, for up to three such pairs. When each of the two is a text and the endings do not tell which goes in (`.in`, `.input`) or comes out (`.txt`, `.out`, `.expected`), as with `orders.csv` and `orders.json`, the model is asked which way round it is. What a person cannot see does not count in the comparison: white space at the end of a line, lines with nothing but white space, a carriage return, a last line without its end. What a person can see does: one space or two, a tab or spaces. A program that writes over an answer fails. Such a check is not given up as a check that the model made up is: it stays until the step ends. A later step that writes tests is told of them.
+
+**P129** A step of a plan is not worked on when all that it names are files of the user that the check of another step is measured with: the two files of an example (P127), or a protected file (P45) that the check names. That is seen as soon as that check is made, before the model is asked anything about the step. The files stay as they are, the report says what they are for (`nothing to do`), and the exit code is that of the other steps. `draft` leaves such a step out of the TASK.md and says so. The step is worked on as any other when it has a check of its own, also makes a new file, or when a sentence of the goal plainly says to write one of the files. That a check only reads a file is not enough.
 
 **P128** With `--hours`, when every step has ended, 2 minutes or more are left and a step was given up after its tries, that step is worked on again with all its tries (`once_more` in the journal): at most twice per step. A step that was given up because the worker crashed on it, because other steps keep breaking it, or with a check of the model that was dropped (P54), is not. Without `--hours` nothing is taken up again.
 
@@ -815,9 +820,9 @@ Which files must be written or changed to do this task? Give one step for each f
 
 Go through the task from its first word to its last. For every thing it asks to make or change (a script, a page, a result, a document, a test), give one step: `asked` is that thing in the words of the task, `file` is the file it goes in. A script and the result it saves are two things. `do` is one plain sentence that says what the file must do or hold, not the text of the file itself, and `contains` is one or two short words that will surely be in the finished file and are not in it now. A file that the task only reads gets no step. No steps for planning.
 
-The file <name> exists already. Does the task ask to change what is in <name>, or only to read it and write the result somewhere else? Answer change or read.
+The file <name> exists already. Does the task ask to change what is in <name>, or only to read it and write the result somewhere else? Answer change or read.          (only with the rule truth-stays switched off)
 
-The file <name> exists already. When the task is done, must <name> be different from now (change), or exactly the same as now (read)?
+The file <name> exists already. When the task is done, must <name> be different from now (change), or exactly the same as now (read)?          (only with the rule truth-stays switched off)
 
 Which file does this step write or change, and which one or two short words will surely be in it when the step is done, and are not in it now?          (only with the rule honest-words switched off)
 

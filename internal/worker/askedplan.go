@@ -36,7 +36,7 @@ func (w *Worker) better(second, first []part) bool {
 
 // spokenOf counts the new files of a plan that the task speaks of, by their name or by the words that the model gives for them ("a
 // stylesheet"), and the steps that are neither that nor the change of a file that is there: ideas of the model, and examples of
-// the user. Whether the task changes any other file is asked later (onlyRead), and says nothing against a plan.
+// the user. Any other file of the user may be one that the task changes, and says nothing against a plan.
 func (w *Worker) spokenOf(steps []part) (asked, besides int) {
 	flat := func(s string) string { return strings.ToLower(strings.Join(py.Split(s), " ")) }
 	goal, example := flat(w.state.Goal), map[string]bool{}

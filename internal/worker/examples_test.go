@@ -537,6 +537,7 @@ func planOf(t *testing.T, goal string, files map[string]string, keys []string, s
 
 // TestFilesThatAreOnlyReadGetNoStep, however the model named them. One "change" keeps the step.
 func TestFilesThatAreOnlyReadGetNoStep(t *testing.T) {
+	t.Setenv("UNTILDONE_WITHOUT", "truth-stays") // with that rule nobody asks
 	files := map[string]string{"examples/prices.in": "a,1\n", "examples/prices.out": "a  1\n"}
 	const program = "Write columns.py as the task asks"
 	for _, c := range []struct {
@@ -566,6 +567,7 @@ func TestFilesThatAreOnlyReadGetNoStep(t *testing.T) {
 
 // TestAFolderWithASpaceIsAskedAboutWhole: the question names a file that is there.
 func TestAFolderWithASpaceIsAskedAboutWhole(t *testing.T) {
+	t.Setenv("UNTILDONE_WITHOUT", "truth-stays") // with that rule nobody asks
 	// given has one path per line; cut at every white space, the question was about "my" and about "data/prices.in".
 	_, about := planOf(t, "Line up the columns. Examples are in my data.", map[string]string{"my data/prices.in": "a,1\n", "my data/prices.out": "a  1\n"}, []string{"columns.py", "prices.in"}, func(int, string) string { return "read" })
 	if !slices.Equal(about, []string{"my data/prices.in", "my data/prices.in"}) {

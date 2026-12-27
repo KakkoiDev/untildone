@@ -173,3 +173,10 @@ func TestAWeakCheckIsShown(t *testing.T) {
 		}
 	}
 }
+
+func TestAStepWithoutWorkIsNotCalledChecked(t *testing.T) {
+	got := stepState(engine.Step{Status: "done", NoWork: "a.in is what step 1 is checked against"})
+	if got.mark != "-" || got.words != "nothing to do: a.in is what step 1 is checked against" {
+		t.Errorf("%+v", got)
+	}
+}

@@ -160,6 +160,8 @@ func TestSentences(t *testing.T) {
 		{`{"event":"end","status":"odd"}`, "The work is over: odd.", false, false},
 		{`{"event":"plan","steps":["Write a.py","Write b.py"],"fallback":false}`, "The model planned 2 steps: Write a.py, Write b.py.", false, false},
 		{`{"event":"plan","steps":[],"fallback":true}`, "The model could not make a plan, so the whole task is one step.", false, false},
+		{`{"event":"no_work","step":2,"files":["a.in"],"held_by":1}`, "Step 2 has nothing to do: a.in is what step 1 is checked against.", false, false},
+		{`{"event":"no_work","step":2,"files":["a.in","a.out"],"held_by":1}`, "Step 2 has nothing to do: a.in, a.out are what step 1 is checked against.", false, false},
 		{`{"event":"input_file","path":"data.csv"}`, "data.csv is only read in this task, so it gets no step.", false, false},
 		{`{"event":"check_proposed","step":4,"check":"grep -q a b","rejected":""}`, "The model proposed a check for step 4: grep -q a b", false, false},
 		{`{"event":"check_proposed","step":4,"check":"true","rejected":"it already passes, before any work"}`, "The model proposed a check for step 4: true — not usable: it already passes, before any work", false, false},
@@ -787,6 +789,13 @@ func TestTheSpacesOfAJournalLineDoNotMatter(t *testing.T) {
 		if got := rescuesIn([]byte(line)); got != want {
 			t.Errorf("%s: %d rescues, want %d", line, got, want)
 		}
+	}
+}
+
+func TestAStepWithoutWorkSaysWhy(t *testing.T) {
+	p := projectOf(row{"steps": []any{map[string]any{"id": 2.0, "status": "done", "no_work": "a.in is what step 1 is checked against"}}})
+	if p.Steps[0].NoWork != "a.in is what step 1 is checked against" {
+		t.Errorf("%+v", p.Steps)
 	}
 }
 

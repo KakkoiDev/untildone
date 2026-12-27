@@ -58,6 +58,8 @@ func report(store *task.Store, active bool) string {
 	for _, s := range state.Steps {
 		mark := " "
 		switch {
+		case s.NoWork != "":
+			mark = "-"
 		case s.Status == "done":
 			mark = "x"
 		case s.Status == "settled" && s.Empty:
@@ -68,6 +70,9 @@ func report(store *task.Store, active bool) string {
 		known := trust[s.CheckFrom]
 		if s.Status == "done" && s.Attempts == 0 && s.Turns == 0 && s.Check != "" {
 			known += " (its check passed without any work on this step)"
+		}
+		if s.NoWork != "" {
+			known = " (nothing to do: " + s.NoWork + ")"
 		}
 		if s.Ticked {
 			known = " (ticked by you, not checked)"

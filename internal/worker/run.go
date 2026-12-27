@@ -49,6 +49,7 @@ func (w *Worker) Run() string {
 	}
 	for {
 		w.lookAround()
+		w.leaveOut()
 		open := w.open()
 		if len(open) == 0 {
 			if status := w.lastLook(); status != "" {
@@ -193,6 +194,7 @@ func (w *Worker) lastLook() string {
 func (w *Worker) workOn(step *task.Step) {
 	if step.Check == "" && step.CheckFrom != "none" {
 		w.MakeCheck(step)
+		w.leaveOut() // the first moment at which it can be seen
 		if w.cfg.Over(0) {
 			return
 		}

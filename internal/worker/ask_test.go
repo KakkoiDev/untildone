@@ -220,6 +220,7 @@ func TestTheLastRoundOfChecksCannotHoldUpTheEnd(t *testing.T) {
 
 // TestAPlanOfOneStepKeepsIt, even if the model says that its file is only read: without it nothing would be left.
 func TestAPlanOfOneStepKeepsIt(t *testing.T) {
+	t.Setenv("UNTILDONE_WITHOUT", "truth-stays") // with that rule nobody asks
 	for names, want := range map[string]int{"story.txt": 1, "story.txt out.txt": 1, "in.txt out.txt": 2} {
 		var steps []string
 		for _, name := range strings.Fields(names) {

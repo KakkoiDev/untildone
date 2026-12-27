@@ -98,23 +98,32 @@ func (w *Worker) Plan(ask bool) {
 	if ask && w.cfg.Over(0) {
 		return // no answer is not the same as a model that cannot plan
 	}
-	for _, step := range slices.Clone(steps) {
-		given := strings.Split(step.given, "\n")
-		if step.given == "" {
-			given = nil
+	if ruleOff("truth-stays") {
+		for _, step := range slices.Clone(steps) {
+			given := strings.Split(step.given, "\n")
+			if step.given == "" {
+				given = nil
+			}
+			if isFile(under(w.space.Root, step.key)) {
+				given = []string{step.key}
+			}
+			if len(given) > 0 && len(steps) > 1 && !slices.ContainsFunc(given, func(name string) bool { return !w.onlyRead(name) }) { // an input is not a thing to write
+				w.log("input_file", "path", strings.Join(given, ", "))
+				steps = slices.DeleteFunc(steps, func(s part) bool { return s == step })
+			}
 		}
-		if isFile(under(w.space.Root, step.key)) {
-			given = []string{step.key}
-		}
-		if len(given) > 0 && len(steps) > 1 && !slices.ContainsFunc(given, func(name string) bool { return !w.onlyRead(name) }) { // an input is not a thing to write
-			w.log("input_file", "path", strings.Join(given, ", "))
-			steps = slices.DeleteFunc(steps, func(s part) bool { return s == step })
+	} else { // which of these files cannot change is seen when the checks are made (leaveOut); the model is not asked
+		for n, step := range steps {
+			if step.given == "" && isFile(under(w.space.Root, step.key)) {
+				steps[n].given = filepath.Clean(step.key)
+			}
+			steps[n] = byItsName(steps[n])
 		}
 	}
 	if len(steps) > 0 {
 		steps = w.inUsersWords(append(steps, w.forgotten(steps)...))
 	}
-	steps = testsLast(steps)
+	steps = w.examplesLast(testsLast(steps))
 	for n := range steps {
 		if check := runsTests(steps[n].key); check != "" {
 			steps[n].check = check
@@ -141,6 +150,9 @@ func (w *Worker) Plan(ask bool) {
 			check, source = "", ""
 		}
 		w.store.AddStep(n+1, step.do, check, source)
+		if step.given != "" && !ruleOff("truth-stays") {
+			w.state.Steps[n].Given = strings.Split(step.given, "\n")
+		}
 	}
 	w.log("plan", "steps", names, "fallback", fallback)
 	w.save()
@@ -169,7 +181,7 @@ func (w *Worker) isThere(step part) string {
 // find command", "Write output file" and "Write FILES NOW" (a heading of the question) among their steps; each cost its turns and
 // came to nothing, and because the plan with more new files is taken for the more complete one, such a plan was preferred.
 //
-// A file of the user is not left out here: whether the task only reads it is asked, as for every file that is there (onlyRead).
+// A file of the user is not left out here: whether there is anything to do for it is seen when the checks are made (leaveOut).
 // "Fix index.html and index.css" names two files of the user too.
 // notTheTask leaves out a step for the file that holds the task. That file lies in the project, so the model sees it among the
 // files, and an 8B model planned "Write TASK.md: read the source markdown file" in one app and "Write task.md" with five orders in
@@ -321,7 +333,9 @@ func words(value any) string {
 	return py.Strip(py.Str(value))
 }
 
-// onlyRead: is this existing file just an input? Asked in two ways; one "change" is enough to keep its step.
+// onlyRead: is this existing file just an input? Asked in two ways; one "change" is enough to keep its step. Only without the rule
+// truth-stays: of 48 answers of an 8B model for each question, the first was "read" 45 times and the second "change" 43 times,
+// whatever the task said of the file.
 func (w *Worker) onlyRead(name string) bool {
 	shape := object(py.NewObject("answer", oneOf("change", "read")))
 	about := fmt.Sprintf("TASK\n%s\n\nThe file %s exists already. ", clipHead(w.state.Goal, 3000), name)

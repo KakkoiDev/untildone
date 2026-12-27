@@ -27,6 +27,9 @@ class Tasks(Case):
 
     @proves("P51")
     def test_a_goal_becomes_steps_and_an_input_file_gets_none(self):
+        """Only without the rule truth-stays, which does not ask the model what is only read."""
+        self.env["UNTILDONE_WITHOUT"] = "truth-stays"
+
         def script(n, body):
             if kind(body) == "answer":
                 return {"answer": "read"}
@@ -134,8 +137,6 @@ class Tasks(Case):
                 return {"steps": [{"asked": "program", "file": "conv.py", "do": "Print the rows as JSON", "contains": ["json"]},
                                   {"asked": "example", "file": "orders.csv", "do": "The rows to read", "contains": ["id"]},
                                   {"asked": "result", "file": "output file", "do": "The JSON that comes out", "contains": ["id"]}]}
-            if kind(body) == "answer":
-                return {"answer": "read"}
             if "belong together" in head(body):
                 asked.append(body)
                 return {"command": "python3 conv.py data/orders.csv"}
@@ -144,12 +145,43 @@ class Tasks(Case):
                 return {"file": agrees}
             return {**WRITE, "path": "conv.py", "content": "import sys\nprint('[{\"id\": \"1\"}]')\nsys.exit(len(sys.argv) - 2)\n"} if kind(body) == "action" else {"file": "conv.py", "check": "python3 conv.py | grep -q id"}
         self.assertEqual(self.run_task(script, task="Write conv.py: `python3 conv.py FILE` prints a CSV file as JSON. data/orders.csv and data/orders.json show what goes in and what comes out.", check=""), 0, self.out)
-        step, = self.state()["steps"]
+        step, example = self.state()["steps"]
         self.assertEqual(step["check"], SAME % ("python3 conv.py data/orders.csv", "data/orders.json"))
         self.assertEqual(asked[0]["response_format"]["json_schema"]["schema"]["properties"]["command"]["enum"],
                          ["python3 conv.py data/orders.csv", "python3 conv.py < data/orders.csv", "python3 conv.py data/orders.json", "python3 conv.py < data/orders.json", "neither"])
-        self.assertEqual(([e["path"] for e in self.journal("input_file")], [e["name"] for e in self.journal("not_a_file")]), (["data/orders.csv"], ["output file"]))
+        self.assertEqual(([(e["step"], e["files"], e["held_by"]) for e in self.journal("no_work")], [e["name"] for e in self.journal("not_a_file")]), ([(2, ["data/orders.csv"], 1)], ["output file"]))
         self.assertEqual(asked[1]["response_format"]["json_schema"]["schema"]["properties"]["file"]["enum"], ["data/orders.csv", "data/orders.json", "neither"])
+
+    @proves("P129", "P122")
+    def test_what_a_step_is_checked_against_is_no_work_for_another(self):
+        """Real: an 8B model planned "Write data/orders.csv: Create a sample CSV file" for the example of the user, and spoiled it."""
+        files = {"data/orders.csv": "id\n1\n", "data/orders.json": '[{"id": "1"}]\n'}
+        for name, content in files.items():
+            self.put(name, content)
+        goal = "Write conv.py: `python3 conv.py FILE` prints a CSV file as JSON. data/orders.csv and data/orders.json show what goes in and what comes out."
+        asked = []
+
+        def script(n, body):
+            asked.append(head(body))
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "example", "file": name, "do": "Create a sample file", "contains": ["id"]} for name in files] +
+                                 [{"asked": "program", "file": "conv.py", "do": "Print the rows as JSON", "contains": ["json"]}]}
+            if "belong together" in head(body):
+                return {"command": "python3 conv.py data/orders.csv"}
+            if "Which of these two files" in head(body):
+                return {"file": "data/orders.csv"}
+            return {**WRITE, "path": "conv.py", "content": "print('[{\"id\": \"1\"}]')\n"} if kind(body) == "action" else {"file": "a", "check": "false"}
+        code, out = self.model(script) and self.cli("draft", goal, "--out", "-", "--url", self.models[-1].url)
+        self.assertEqual((code, out.count("- [ ] "), out.count("left out: Write data/orders.")), (0, 1, 2), out)
+        self.assertIn("nothing to do: data/orders.csv is what step 1 is checked against", out)
+        self.assertEqual(len(asked), 4, asked)
+        self.assertEqual(self.run_task(script, task=goal, check=""), 0, self.out)
+        self.assertEqual(len(asked), 9, asked)                                                       # two plans, two for the check, one turn
+        self.assertEqual({name: self.text(name) for name in files}, files)
+        self.assertEqual([(e["step"], e["files"], e["held_by"]) for e in self.journal("no_work")], [(2, ["data/orders.csv"], 1), (3, ["data/orders.json"], 1)])
+        self.assertRegex(self.out, r"\[-\] 3\. .*\(nothing to do: data/orders\.json is what step 1 is checked against\)")
+        shown = json.loads(self.cli("status", "--json")[1])["steps"]
+        self.assertEqual([(s["status"], s["no_work"]) for s in shown], [("done", "")] + [("done", f"{name} is what step 1 is checked against") for name in files])
 
     @proves("P127")
     def test_two_answers_that_do_not_agree_are_no_example(self):

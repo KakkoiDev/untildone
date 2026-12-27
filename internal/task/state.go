@@ -76,8 +76,10 @@ type Step struct {
 	Rewrites       bool     `json:"rewrites,omitempty"` // the check wants another content than the moved file has: then nothing is owed
 	Doubts         int      `json:"doubts,omitempty"`   // how often a file was put back that the step does not plainly move
 	Empty          bool     `json:"empty,omitempty"`
-	Ticked         bool     `json:"ticked,omitempty"` // [x] in the TASK.md, and no check: done, the user says
-	Weak           []string `json:"weak,omitempty"`   // how the result could be wrong without the check noticing
+	Ticked         bool     `json:"ticked,omitempty"`  // [x] in the TASK.md, and no check: done, the user says
+	Weak           []string `json:"weak,omitempty"`    // how the result could be wrong without the check noticing
+	Given          []string `json:"given,omitempty"`   // the files of the user that a planned step names, when it names nothing else
+	NoWork         string   `json:"no_work,omitempty"` // why there is nothing to do for it: the step is done, and nobody worked on it
 
 	read *py.Object
 }

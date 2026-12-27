@@ -1013,7 +1013,8 @@ class Stopping(Case):
             if "Which files must" in text or "Go through the task" in text:
                 return {"steps": [{"asked": "sum", "file": "a.txt", "do": "the input", "contains": ["x1"]}, {"asked": "sum", "file": "out.txt", "do": "the sum", "contains": ["ok"]}]}
             return WRITE
-        self.assertEqual(self.go(script, task="Sum a.txt into out.txt", check=""), 4)    # nobody checked the sum
+        with mock.patch.dict(os.environ, UNTILDONE_WITHOUT="truth-stays"):      # with that rule nobody asks what is only read
+            self.assertEqual(self.go(script, task="Sum a.txt into out.txt", check=""), 4)    # nobody checked the sum
         self.assertEqual((self.root / "a.txt").read_text(), "a\n")
         self.assertIn("done: 1/1 steps", self.out)
 

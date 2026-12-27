@@ -273,6 +273,12 @@ func sentence(r row) (string, bool) {
 		return "The model could not make a plan, so the whole task is one step.", false
 	case "input_file":
 		return path + " is only read in this task, so it gets no step.", false
+	case "no_work":
+		is := "is"
+		if len(r.list("files")) > 1 {
+			is = "are"
+		}
+		return fmt.Sprintf("%s has nothing to do: %s %s what step %d is checked against.", step, files, is, r.count("held_by")), false
 	case "not_a_file":
 		return fmt.Sprintf("The model planned a step for %q, which is no file to write: left out.", r.str("name")), false
 	case "check_proposed":

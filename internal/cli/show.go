@@ -48,13 +48,14 @@ type stepJSON struct {
 	Turns     int      `json:"turns"`
 	LastCheck string   `json:"last_check"`
 	Weak      []string `json:"weak"`
+	NoWork    string   `json:"no_work"`
 }
 
 func statusOf(store *task.Store) statusJSON {
 	s, root := store.State, filepath.Dir(store.Dir)
 	out := statusJSON{s.Status, !free(root), root, s.Goal, s.Model, s.Turns, s.Created, s.Ended, s.Why, s.Trouble, []stepJSON{}, nil, nil, []workspace.Loss{}}
 	for _, step := range s.Steps {
-		out.Steps = append(out.Steps, stepJSON{step.ID, step.Text, step.Check, step.CheckFrom, step.Status, step.Empty, step.Ticked, step.Attempts, step.Turns, step.LastCheck, append([]string{}, step.Weak...)})
+		out.Steps = append(out.Steps, stepJSON{step.ID, step.Text, step.Check, step.CheckFrom, step.Status, step.Empty, step.Ticked, step.Attempts, step.Turns, step.LastCheck, append([]string{}, step.Weak...), step.NoWork})
 	}
 	out.Lost = append(out.Lost, losses(store)...)
 	out.Changed, out.NoCopy = workspace.New(root, nil, 120).ChangedSince(filepath.Join(store.Dir, "original"))

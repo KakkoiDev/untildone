@@ -81,7 +81,13 @@ func draftSteps(root, goal string, client *llm.Client, cfg task.Config) (text st
 	w := worker.New(store, space, client, &cfg)
 	w.Aside = aside
 	w.Plan(true)
+	var steps []*task.Step
 	for _, step := range store.State.Steps {
+		if _, why := w.NoWork(step); why != "" { // in TASK.md it would be a wish of the user, and be worked on
+			tell(fmt.Sprintf("  left out: %s\n     nothing to do: %s", step.Text, why))
+			continue
+		}
+		steps = append(steps, step)
 		if step.Check == "" {
 			w.MakeCheck(step)
 		}
@@ -91,7 +97,7 @@ func draftSteps(root, goal string, client *llm.Client, cfg task.Config) (text st
 		}
 		tell(fmt.Sprintf("  %d. %s\n     check: %s", step.ID, step.Text, check))
 	}
-	return markdown(goal, store.State.Steps), nil
+	return markdown(goal, steps), nil
 }
 
 // tryChecks tries every check as the files are now. Returns the number of problems.

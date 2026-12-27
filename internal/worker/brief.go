@@ -82,7 +82,7 @@ func (w *Worker) brief(step *task.Step, way string) briefing {
 		// Steps that come later are not shown: a small model starts on them and forgets the one it is in.
 		var rows []string
 		for _, s := range w.state.Steps {
-			if ended(s) {
+			if ended(s) && s.NoWork == "" {
 				row := append([]string{fmt.Sprintf("[x] %d. %s", s.ID, py.Head(firstLine(s.Text), 110))}, s.Prints...)
 				rows = append(rows, strings.Join(row, "\n    "))
 			}
@@ -224,7 +224,7 @@ func (w *Worker) also(step *task.Step, path string) string {
 	name := py.Compile(`(?<![\w./-])` + py.Escape(path) + `(?![\w/-])`)
 	var rows []string
 	for _, s := range w.state.Steps {
-		if s == step || name.Search(s.Text) == nil && name.Search(s.Check) == nil {
+		if s == step || s.NoWork != "" || name.Search(s.Text) == nil && name.Search(s.Check) == nil {
 			continue
 		}
 		word := "also"

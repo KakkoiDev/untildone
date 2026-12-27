@@ -68,6 +68,9 @@ func taskState(t *engine.Task) state {
 func stepState(s engine.Step) state {
 	switch s.Status {
 	case "done":
+		if s.NoWork != "" {
+			return state{"-", dim, "nothing to do: " + clean(s.NoWork)}
+		}
 		switch s.CheckFrom {
 		case "none":
 			return state{"✓", warn, "done, but nothing checked it: only the model says so"}
