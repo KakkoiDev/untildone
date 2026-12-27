@@ -52,6 +52,7 @@ func (w *Worker) structured(prompt string, schema *py.Object, tries int) iter.Se
 type part struct {
 	key, do, check string
 	thereOnly      bool   // the check says only that the file is there
+	asked          string // the thing in the words of the task, as the model gives them
 	given          string // the files of the user that the step names, one per line, when it names nothing else
 }
 
@@ -66,7 +67,7 @@ func (w *Worker) Plan(ask bool) {
 	const rest = "`do` says exactly what to put in it, and `contains` is one or two short words that will surely be in the finished file " +
 		"and are not in it now. A file that the task only reads gets no step. No steps for planning."
 	// Neither question finds everything: the first forgets the script whose result is asked for, the second a page's stylesheet. The
-	// plan with more files is the more complete one.
+	// plan with more of what the task speaks of is the more complete one.
 	var steps []part
 	said := map[string]bool{} // both questions may name the same thing that is no step
 	for _, prompt := range []string{
@@ -84,7 +85,7 @@ func (w *Worker) Plan(ask bool) {
 				}
 			}
 		}
-		if len(steps) == 0 || w.newFiles(found) > w.newFiles(steps) {
+		if w.better(found, steps) {
 			steps = found
 		}
 	}
@@ -271,7 +272,7 @@ func planned(rows any) []part {
 		if name == "" {
 			key = do
 		}
-		new := part{key: key, do: do, check: contains(name, row.Get("contains"))}
+		new := part{key: key, do: do, check: contains(name, row.Get("contains")), asked: words(row.Get("asked"))}
 		at := slices.IndexFunc(steps, func(s part) bool { return s.key == key })
 		switch {
 		case at < 0:
