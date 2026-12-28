@@ -779,6 +779,10 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P168** The room that a thought needs is added to `max_tokens` only for a question that may be answered with a thought. A question asked without thinking (P27, P150, P151, P153) gets the room of its answer, 80 tokens for one line, unless the model has thought for more than 400 characters although it was asked not to.
 
+**P169** (branch `blood`) A check of the model that starts the package (`blood run -- 14`, without a file) is a check of `main.blood`, and of the file with `fn main`, when `package.blood` stands beside it (the rule `package-run`).
+
+**P170** In a check of the model `test $?` looks at the command before it only: `a && b; test $? -eq 1` is taken as `a && { b; test $? -eq 1; }`, so that it does not pass because `a` failed (the rule `own-status`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

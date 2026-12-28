@@ -1,0 +1,80 @@
+package worker
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+var (
+	asksStatus = regexp.MustCompile(`;\s*(?:test\s+"?\$\?"?\s+-(?:eq|ne|gt|ge|lt|le)\s+\d+|\[\s+"?\$\?"?\s+-(?:eq|ne|gt|ge|lt|le)\s+\d+\s+\])`)
+	runsAll    = regexp.MustCompile(`\bblood run(?:\s+--(?:\s|$)|\s*(?:$|[|<>;&)]))`)
+	beginsIt   = regexp.MustCompile(`(?m)^\s*(?:pub )?fn main\(`)
+)
+
+// ownStatus is the rule own-status. In `a && b; test $? -eq 1` the test looks at `a` when that failed, and a failed `grep` ends with 1
+// too: such a check of an error passes for a program that prints nothing. Meant is `a && { b; test $? -eq 1; }`.
+func ownStatus(check string) string {
+	if ruleOff("own-status") {
+		return check
+	}
+	for from := 0; ; {
+		at := asksStatus.FindStringIndex(check[from:])
+		if at == nil {
+			return check
+		}
+		semicolon, end := from+at[0], from+at[1]
+		start, plain := lastCommand(check[:semicolon])
+		if !plain || start <= 0 {
+			from = end
+			continue
+		}
+		check = check[:start] + "{ " + check[start:end] + "; }" + check[end:]
+		from = end + 2
+	}
+}
+
+// lastCommand is where the command after the last && begins. plain is false when that cannot be told: in quotes, in brackets, after
+// an || or a second semicolon.
+func lastCommand(text string) (start int, plain bool) {
+	quote, plain := byte(0), true
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		switch {
+		case quote != 0:
+			if c == '\\' && quote == '"' {
+				i++
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '\\':
+			i++
+		case c == '\'' || c == '"':
+			quote = c
+		case strings.HasPrefix(text[i:], "&&"):
+			start, plain = i+2, true
+			for start < len(text) && text[start] == ' ' {
+				start++
+			}
+			i++
+		case strings.HasPrefix(text[i:], "||"), strings.ContainsRune("(){};\n", rune(c)):
+			plain = false
+		}
+	}
+	return start, plain && quote == 0
+}
+
+// runsPackage is the rule package-run: where package.blood is, `blood run -- 14` starts the program of the package. A 40B model proposed
+// `blood run -- 3999 | grep -q MMMCMXCIX` for main.blood, four times in each of three runs. It was refused each time because it "says
+// nothing of main.blood", the program was only checked for being readable, and printed nothing.
+func (w *Worker) runsPackage(name, check string) bool {
+	if ruleOff("package-run") || !isBlood(name) || !runsBlood() || !w.exists(filepath.Join(filepath.Dir(name), "package.blood")) || !runsAll.MatchString(check) {
+		return false
+	}
+	if filepath.Base(name) == "main.blood" {
+		return true
+	}
+	source, err := os.ReadFile(under(w.space.Root, name))
+	return err == nil && beginsIt.Match(source)
+}

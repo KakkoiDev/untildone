@@ -1188,6 +1188,37 @@ class Blood(Case):
             heard = "\n".join(m["content"] for m in self.requests[1]["messages"] if isinstance(m["content"], str))
             self.assertEqual((declared in heard, where in heard), (where != "", True), heard[-900:])
 
+    @proves("P169", "P170")
+    def test_a_check_that_starts_the_package_is_taken(self):
+        """Real: `blood run -- 3999 | grep -q MMMCMXCIX` was refused twelve times, and a program that printed nothing was "finished"."""
+        self.blood()
+        (self.base / "blood-tools" / "blood").write_text("#!/bin/sh\n"
+                                                         "[ \"$1\" = guide ] && { echo 'Blood guide'; exit 0; }\n"
+                                                         "[ \"$1\" = check ] && exit 0\n"
+                                                         "if [ \"$1\" = run ]; then [ -f main.blood ] || exit 2; grep -q XIV main.blood && [ \"$3\" = 14 ] && { echo XIV; exit 0; }; exit 1; fi\n", "utf-8")
+        meant = "blood run -- 14 | grep -q XIV && blood run -- 0; test $? -eq 1"
+        for off in ("", "package-run", "own-status"):
+            with self.subTest(off=off):
+                self.again()
+                (self.root / "main.blood").unlink(missing_ok=True)
+                self.put("package.blood", 'Package { name: "roman" }\n')
+                self.env["UNTILDONE_WITHOUT"] = off
+                drafts = []
+
+                def script(n, body):
+                    if kind(body) == "command":
+                        return {"file": "main.blood", "check": meant}
+                    if kind(body) != "action":
+                        drafts.append(n)
+                        return "```\n# nothing\n```" if len(drafts) < 3 else "```\n# XIV\n```"
+                    return {**WRITE, "path": "main.blood", "content": "# nothing\n"}
+                self.run_task(script, "--rework", "0", "--effort", "9", task="Write main.blood. `blood run -- NUMBER` prints the number as a Roman numeral.", check="")
+                proposed = [r["rejected"] for r in self.journal("check_proposed") if "14" in r["check"]]
+                self.assertEqual("it says nothing of main.blood" in proposed, off == "package-run", proposed)
+                if not off:
+                    self.assertIn("{ blood run -- 0; test $? -eq 1; }", self.state()["steps"][0]["check"])
+                    self.assertIn("XIV", self.text("main.blood"))
+
     @proves("P167")
     def test_a_byte_of_a_text_is_appended_not_written_as_a_number(self):
         """"expected `str`, found `u8`" was answered with the advice for numbers: `x, y` became 1204432121."""
