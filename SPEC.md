@@ -735,11 +735,13 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P149** (branch `blood`) A failure that nobody handles is passed on to the caller (the rule `passed-on`), in the way and under the limits of P144, and written to the journal as `as_told` too. ``rejected unhandled_failure: `F` is not handled here — add `F` to this function's `fails { ... }` clause``: `F` is added to the `fails { … }` of the nearest line above that begins with `fn NAME` or `pub fn NAME`, or ` fails { F }` is put before the `{` that ends that line when it has no `fails`; nothing is changed when that line does not end with `{`, when it holds the word `needs` and no `fails`, or when `F` is in it. ``rejected unhandled_failure: `NAME` raises `F` ``: a `?` is put behind the call that begins at the place that is named, when a name with `(` begins there, its bracket closes on that line, and neither `?` nor `.` follows. ``rejected non_exhaustive_match: this `catch` does not cover every case of `F` — handle the remaining cases, or add `_ => ?` ``: `_ => ?` is added as the last arm of the first `catch { … }` from the place that is named on, on a line of its own when the closing bracket stands alone on its line, and behind a comma otherwise; nothing is changed when an arm `_ =>` is there. With `UNTILDONE_WITHOUT=passed-on` none of the three is written.
 
-**P150** With `--think on` or `--think N` a question that wants a form filled in or one line (the plan, a check, a line to add, the wrong line, its new text, the line of P142) is asked without thinking, as with `--think off` (the rule `think-to-act`). An action and the content of a file are asked with it.
+**P150** With `--think on` or `--think N` a question that wants a form filled in or one line (the plan, a check, a line to add, the wrong line, its new text, the line of P142) is asked without thinking, as with `--think off` (the rule `think-to-act`). An action is asked with it; for the content of a file see P153.
 
 **P151** After a turn without an action the next action of the attempt is asked without thinking, until one comes (the rule `act-now`). So a thought that goes round and leads to nothing is followed by an action, not by the same thought.
 
 **P152** A check of the model that compares everything in the program of the step with a text (`test "$(cat F)" = "…"`) is not taken: no program that also does its work can be that text (the rule `whole-source`).
+
+**P153** With `--think on` or `--think N` the content of a file is asked without thinking and with its code block opened, as with `--think off` (the rule `write-quietly`). The model thinks when it chooses the action; what it chose is then written out.
 
 ## Appendix: the texts of the prompts
 

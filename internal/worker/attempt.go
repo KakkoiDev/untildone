@@ -425,7 +425,7 @@ func (a *attempt) fill(c *call) (bool, string) {
 		asked = a.stillToAdd(a.step, path) + asked
 	}
 	c.said = append(c.said, asked+oneBlock)
-	if a.cfg.Think == 0 {
+	if a.cfg.Think == 0 || writesQuietly() {
 		c.start = actions.Opening(path)
 	}
 	heat, seed := min(1.2, a.heat+a.idleHeat()), a.seed(a.step.ID, a.step.Attempts, a.turn, "body")

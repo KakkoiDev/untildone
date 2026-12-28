@@ -13,7 +13,7 @@ import (
 // Five rules were once added between two measurements, and the second measurement was no better than the first: nobody could
 // say which of them helped and which did harm. A rule that is measured alone can be kept or thrown out for a reason. The
 // journal names what is off (`worker_start`, `without`). Not for daily use: each rule is there because a run went wrong without it.
-var Rules = []string{"closed", "examples-stay", "sound-plan", "both-ways", "strict-spaces", "right-file", "earned-done", "proven-only", "honest-words", "clean-proposals", "compiles-is-weak", "asked-plan", "users-words", "short-do", "not-the-task", "truth-stays", "first-difference", "no-theory", "straight-to-file", "short-action", "exact-ends", "typed-only", "runs-blood", "only-blood", "mend-line", "blood-reads", "as-told", "shown-program", "looked-up", "moved-on", "same-braces", "passed-on", "think-to-act", "act-now", "whole-source"}
+var Rules = []string{"closed", "examples-stay", "sound-plan", "both-ways", "strict-spaces", "right-file", "earned-done", "proven-only", "honest-words", "clean-proposals", "compiles-is-weak", "asked-plan", "users-words", "short-do", "not-the-task", "truth-stays", "first-difference", "no-theory", "straight-to-file", "short-action", "exact-ends", "typed-only", "runs-blood", "only-blood", "mend-line", "blood-reads", "as-told", "shown-program", "looked-up", "moved-on", "same-braces", "passed-on", "think-to-act", "act-now", "whole-source", "write-quietly"}
 
 // Without is the list of rules that are off, in the order of Rules; a name that is no rule is an error of the caller.
 func Without() (off []string, unknown []string) {
@@ -32,8 +32,13 @@ func Without() (off []string, unknown []string) {
 
 // shortAnswer: a question that wants a form filled in or one line is asked without thinking, also when the model may think. A 40B
 // model thought for 70 seconds about each of them, mostly about what the question might mean: a third of the run was over
-// before it wrote its first line. Where it acts or writes a file, thinking stays.
+// before it wrote its first line. Where it acts, thinking stays.
 func shortAnswer() bool { return !ruleOff("think-to-act") }
+
+// writesQuietly: the content of a file is asked without thinking and with its code block opened, also when the model may think. It
+// thought when it chose to write. Asked with thinking, a 40B model answered such a question with "<tool_call>" for ever, 4 times
+// of 4, once after 83 seconds that had ended in the right decision; asked like this it wrote a program 4 times of 4, in 6 seconds.
+func writesQuietly() bool { return !ruleOff("write-quietly") }
 
 func ruleOff(rule string) bool {
 	return slices.Contains(strings.FieldsFunc(os.Getenv("UNTILDONE_WITHOUT"), func(r rune) bool { return r == ',' || r == ' ' }), rule)

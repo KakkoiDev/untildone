@@ -70,6 +70,22 @@ class Requests(Case):
                 acted = [("reasoning_budget_tokens" in b) for b in self.requests if kind(b) == "action"]
                 self.assertEqual((set(asked), set(acted)), ({not off}, {False}), [kind(b) for b in self.requests])
 
+    @proves("P153")
+    def test_a_file_is_written_out_without_thinking(self):
+        """Asked for a whole file with thinking on, a 40B model wrote "<tool_call>" for ever, 4 times of 4; its thought had ended in the right decision."""
+        for off in ("", "write-quietly"):
+            with self.subTest(off=off):
+                self.again()
+                self.asks_first()
+                self.env["UNTILDONE_WITHOUT"] += "," + off
+                choose = {k: v for k, v in WRITE.items() if k != "content"}
+                self.assertEqual(self.run_task(lambda n, body: choose if kind(body) == "action" else WRITE, "--think", "on"), 0, self.out)
+                acted = [b for b in self.requests if kind(b) == "action"]
+                wrote = [b for b in self.requests if wants_file(b)]
+                self.assertTrue(acted and wrote)
+                self.assertEqual({"reasoning_budget_tokens" in b for b in acted}, {False})
+                self.assertEqual({("reasoning_budget_tokens" in b, b["messages"][-1]["role"] == "assistant") for b in wrote}, {(not off, not off)})
+
     @proves("P27")
     def test_thinking_switched_off_in_words(self):
         self.assertEqual(self.run_task(lambda n, body: WRITE, "--think", "off"), 0, self.out)
