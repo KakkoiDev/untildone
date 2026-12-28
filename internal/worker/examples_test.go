@@ -609,15 +609,22 @@ func TestAPairThatGoesBothWaysIsAskedTwice(t *testing.T) {
 	}{
 		{"both agree", either, "python3 conv.py orders.csv", "orders.csv", sameAs("python3 conv.py orders.csv", "orders.json"), 2},
 		{"both agree on the other way", either, "python3 conv.py < orders.json", "orders.json", sameAs("python3 conv.py < orders.json", "orders.csv"), 2},
-		{"they disagree", either, "python3 conv.py orders.csv", "orders.json", "", 2},
-		{"they disagree the other way", either, "python3 conv.py orders.json", "orders.csv", "", 2},
-		{"the second says neither", either, "python3 conv.py orders.csv", "neither", "", 2},
+		{"they disagree", either, "python3 conv.py orders.csv", "orders.json", "", 3},
+		{"they disagree the other way", either, "python3 conv.py orders.json", "orders.csv", "", 3},
+		{"the second says neither", either, "python3 conv.py orders.csv", "neither", "", 3},
+		{"a slip", either, "python3 conv.py orders.csv", "orders.json orders.csv orders.csv", sameAs("python3 conv.py orders.csv", "orders.json"), 4},
+		{"a guess", either, "python3 conv.py orders.csv", "orders.json orders.csv orders.json", "", 4},
 		{"the first says neither", either, "neither", "orders.csv", "", 1},
 		{"the names say it", fixed, "python3 conv.py < orders.in", "neither", sameAs("python3 conv.py < orders.in", "orders.out"), 1},
 	} {
+		said := strings.Fields(c.file)
 		w, model := idle(t, []task.Item{{Text: "Write conv.py that converts orders"}}, func(_ int, q *asked) answer {
 			if strings.Contains(q.last, "Which of these two files does conv.py read") {
-				return answer{text: py.Dumps(py.NewObject("file", c.file), false)}
+				file := said[0]
+				if len(said) > 1 {
+					said = said[1:]
+				}
+				return answer{text: py.Dumps(py.NewObject("file", file), false)}
 			}
 			return answer{text: py.Dumps(py.NewObject("command", c.command), false)}
 		})

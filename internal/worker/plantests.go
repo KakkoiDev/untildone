@@ -56,6 +56,12 @@ func itReads(name string) string {
 		// says of it counts, not what the program does then. Without this a 4B model's seven lines of English were "a program".
 		// Checks run with pipefail: a compiler that refuses ends with 1, and without `|| true` that made the pipe "fail" and its
 		// negation pass. A 4B model's file with `let mut` in it was "done" that way.
+		// In a package it is started too (the rule starts-too). `blood check` finds nothing wrong with `main() -> u64`, and `blood run`
+		// refuses to start it: two programs of a 40B model were "done" that had never run once.
+		if !ruleOff("starts-too") {
+			starts := "! { blood run " + py.Quote(filepath.Base(name)) + ` < /dev/null 2>&1 || true; } | grep -E -A6 '^(error: )?\[[a-z]+\] rejected '`
+			return "test -s " + file + " && " + inPackage(name, "if test -e package.blood; then blood check; fi && "+starts)
+		}
 		alone := "! { blood run " + py.Quote(filepath.Base(name)) + ` < /dev/null 2>&1 || true; } | grep -E -A6 '^\[[a-z]+\] rejected '`
 		return "test -s " + file + " && " + inPackage(name, "if test -e package.blood; then blood check; else "+alone+"; fi")
 	}

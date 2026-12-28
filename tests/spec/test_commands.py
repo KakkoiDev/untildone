@@ -179,6 +179,29 @@ class Tasks(Case):
         self.assertEqual(([(e["step"], e["files"], e["held_by"]) for e in self.journal("no_work")], [e["name"] for e in self.journal("not_a_file")]), ([(2, ["data/orders.csv"], 1)], ["output file"]))
         self.assertEqual(asked[1]["response_format"]["json_schema"]["schema"]["properties"]["file"]["enum"], ["data/orders.csv", "data/orders.json", "neither"])
 
+    @proves("P157")
+    def test_one_slip_does_not_throw_the_example_away(self):
+        """A 40B model says 5 times of 6 which file is read. The sixth time the example was no check any more, and a wrong program was "done"."""
+        self.put("data/orders.csv", "id\n1\n")
+        self.put("data/orders.json", '[{"id": "1"}]\n')
+        for off, says, taken in (("", ["json", "csv", "csv"], True), ("", ["json", "csv", "json"], False), ("slip-is-no-no", ["json", "csv", "csv"], False)):
+            with self.subTest(off=off, says=says):
+                self.again()
+                (self.root / "conv.py").unlink(missing_ok=True)
+                self.env["UNTILDONE_WITHOUT"] = off
+                left = list(says)
+
+                def script(n, body):
+                    if "belong together" in head(body):
+                        return {"command": "python3 conv.py data/orders.csv"}
+                    if "Which of these two files" in head(body):
+                        return {"file": "data/orders." + left.pop(0)}
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "program", "file": "conv.py", "do": "Print the rows as JSON", "contains": ["json"]}]}
+                    return {**WRITE, "path": "conv.py", "content": "print('[{\"id\": \"1\"}]')\n"} if kind(body) == "action" or wants_file(body) else {"file": "conv.py", "check": "python3 conv.py | grep -q id"}
+                self.run_task(script, task="Write conv.py: `python3 conv.py FILE` prints a CSV file as JSON. data/orders.csv and data/orders.json show what goes in and what comes out.", check="")
+                self.assertEqual(self.state()["steps"][0]["check"] == SAME % ("python3 conv.py data/orders.csv", "data/orders.json"), taken)
+
     @proves("P129", "P122")
     def test_what_a_step_is_checked_against_is_no_work_for_another(self):
         """Real: an 8B model planned "Write data/orders.csv: Create a sample CSV file" for the example of the user, and spoiled it."""
@@ -967,7 +990,7 @@ class Blood(Case):
                                                          "fi\n"
                                                          "exit 1\n", "utf-8")
         plan = {"steps": [{"file": "it.blood", "do": "Say it's fine", "contains": ["it's", "fn f',"]}]}
-        check = "test -s it.blood && if test -e package.blood; then blood check; else ! { blood run it.blood < /dev/null 2>&1 || true; } | grep -E -A6 '^\\[[a-z]+\\] rejected '; fi"
+        check = "test -s it.blood && if test -e package.blood; then blood check; fi && ! { blood run it.blood < /dev/null 2>&1 || true; } | grep -E -A6 '^(error: )?\\[[a-z]+\\] rejected '"
         self.model(lambda n, body: plan if kind(body) == "plan" else {"file": "a.txt", "check": "test -s a.txt"})
         code, out = self.cli("draft", "Make it", "--url", self.models[-1].url)
         self.assertEqual((code, self.text("TASK.md")), (0, "# Make it\n\n## Steps\n- [ ] Write it.blood: Say it's fine\n  check: `" + check + "`\n"), out)
@@ -982,6 +1005,23 @@ class Blood(Case):
         self.model(lambda n, body: plan if kind(body) == "plan" else {"file": "a.txt", "check": "test -s a.txt"})
         self.assertEqual(self.cli("draft", "Make it", "--url", self.models[-1].url)[0], 0)
         self.assertIn("check: `test -s it.blood && { test ! -e package.blood || blood check; }`", self.text("TASK.md"))
+
+    @proves("P143")
+    def test_a_program_in_a_package_must_start(self):
+        """Real: `blood check` liked `main() -> u64` and `blood run` refused to start it. Two programs were "done" that had never run."""
+        self.blood()
+        (self.base / "blood-tools" / "blood").write_text("#!/bin/sh\n"
+                                                         "case $1 in guide) echo 'Blood guide';; check) echo 'ok: check';;\n"
+                                                         "run) if grep -q u64 \"$2\"; then echo 'error: [lower] rejected emit: program result: found u64 (entry)' >&2; exit 1; fi;; esac\n", "utf-8")
+        for off, status in (("", 2), ("starts-too", 4)):
+            with self.subTest(off=off):
+                self.again()
+                self.put("package.blood", "Package {}\n")
+                (self.root / "it.blood").unlink(missing_ok=True)
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.steps("Write it.blood that prints hi")
+                self.assertEqual(self.run_task(lambda n, body: {"command": "neither", "file": "it.blood", "check": "", "answer": ""} if kind(body) not in ("action", "text") else "```\nfn main() -> u64\n```",
+                                               "--attempts", "1", "--turns", "2", task="TASK.md"), status, self.out)
 
     @proves("P144")
     def test_what_the_compiler_says_exactly_is_written_for_the_model(self):
