@@ -67,6 +67,7 @@ func TestWhatTheLibraryDeclaresIsLookedUp(t *testing.T) {
 			"The library of Blood declares (`blood show --sig NAME` prints this):\nThere is no `std.text.zz` in Blood."},
 		{"[check] rejected type_mismatch: expected `u64` (script.main) at a.blood:3:5", "let p = a + b", ""},
 		{"[check] rejected type_mismatch: expected `str`, found `u64` (script.main) at a.blood:3:5", "out.push(n)", numberToText},
+		{"[check] rejected type_mismatch: expected `str`, found `u8` (script.main) at a.blood:3:5", "out.push(c)", byteToText},
 		{"[check] rejected type_mismatch: expected `str`, found `u64` (script.main) at a.blood:3:5", "let p = std.text.repeat(' ', pad) ",
 			numberToText + "\n\nThe library of Blood declares (`blood show --sig NAME` prints this):\npub fn std.text.repeat(s: str, n: u64) -> str"},
 		{"[check] rejected type_mismatch: expected `u64`, found `str` (script.main) at a.blood:3:5", "let p = a + b",

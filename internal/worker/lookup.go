@@ -36,11 +36,15 @@ var (
 // two types and no way from one to the other. These two ways were run with Blood 0.0.25 before they were written here.
 var (
 	textWanted   = py.Compile("expected `str`, found `[iuf](?:8|16|32|64|size)`")
+	byteFound    = py.Compile("expected `str`, found `u8`")
 	numberWanted = py.Compile("expected `[iu](?:8|16|32|64|size)`, found `str`")
 )
 
 const (
 	numberToText = "In Blood a number becomes text inside a string: `\"${n}\"`. So `out.push(\"${n}\")`, and `\"${name} ${n}\"` joins a text and a number (there is no `+` for text)."
+	// "${c}" was the advice here too, and it compiles: of `x, y` it made 1204432121. A 40B model that had the right idea followed it.
+	byteToText = "A `u8` is one byte of a text, as `s.byte(i)` gives it. Do not write `\"${c}\"`: that is its number (120 for x). `s.push_byte(c)` appends it as the character, " +
+		"but only ASCII. So that every text is right: `let s = std.bytes.Bytes.new()`, `s.push_byte(c)`, and at the end `s.to_str()?`."
 	textToNumber = "In Blood a text is read as a number with `std.num.parse_u64(s)?`."
 )
 
@@ -163,7 +167,9 @@ func (w *Worker) lookedUp(at *refusal, line string) string {
 	}
 	names := namesIn(at.says, line)
 	way := ""
-	if textWanted.Search(at.says) != nil {
+	if byteFound.Search(at.says) != nil && !ruleOff("byte-is-text") {
+		way = byteToText
+	} else if textWanted.Search(at.says) != nil {
 		way = numberToText
 	} else if numberWanted.Search(at.says) != nil {
 		way = textToNumber

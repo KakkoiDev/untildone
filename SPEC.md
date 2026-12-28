@@ -774,6 +774,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P166** `rework` on a result that is `UNPROVEN` has a test written for each step that nothing tested, as in P165 and under the same rule, about what the step says. The program may be right: this test may pass at once, and the step is proven. When it fails at what it asserts, the program is repaired until it passes. A test that calls no function of the program, or that cannot run, is not taken. When no test comes, for a text for example, the step stays finished and unproven, and nothing is changed.
 
+**P167** (branch `blood`) When a text is wanted and a `u8` was found, the hint of P146 says that it is a byte of a text and how it is appended (`push_byte`, `std.bytes.Bytes`), not how a number is written (the rule `byte-is-text`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
