@@ -956,6 +956,29 @@ class Blood(Case):
         self.assertNotEqual(self.run_task(lambda n, body: draft, "--attempts", "1", "--turns", "1", task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi"), 0)
         self.assertEqual((self.journal("as_told"), self.text("tool.blood")), ([], "# let mut a\n# let mut b = c::d\n# e::f\n"))
 
+    @proves("P149")
+    def test_a_failure_nobody_handles_is_passed_on(self):
+        """The compiler names two ways out of a failure; the harness takes the first for every program, and it costs no turn."""
+        self.blood()
+        (self.base / "blood-tools" / "blood").write_text("#!/bin/sh\n"
+                                                         "if [ \"$1\" = guide ]; then echo 'Blood guide'; exit 0; fi\n"
+                                                         "if [ \"$1\" = run ]; then\n"
+                                                         "  [ -f \"$2\" ] || exit 2\n"
+                                                         "  if ! grep -q 'u64 fails { std.Overflow } {' \"$2\"; then echo \"[check] rejected unhandled_failure: \\`std.Overflow\\` is not handled here — add \\`std.Overflow\\` to this function's \\`fails { ... }\\` clause (script.double) at $2:2:5 (expr 1)\" >&2; exit 1; fi\n"
+                                                         "  if ! grep -q 'double(1)?' \"$2\"; then echo \"[check] rejected unhandled_failure: \\`script.double\\` raises \\`std.Overflow\\`, which is not handled here (script.main) at $2:5:5 (expr 3)\" >&2; exit 1; fi\n"
+                                                         "  echo hi\n"
+                                                         "fi\n", "utf-8")
+        draft = "```\nfn double(n: u64) -> u64 {\n    twice(n)?\n}\ntest \"it\" {\n    double(1)\n}\n```"
+        self.assertEqual(self.run_task(lambda n, body: draft, task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi"), 0, self.out)
+        self.assertEqual(self.text("tool.blood"), "fn double(n: u64) -> u64 fails { std.Overflow } {\n    twice(n)?\n}\ntest \"it\" {\n    double(1)?\n}\n")
+        self.assertEqual(([r["what"] for r in self.journal("as_told")], self.state()["steps"][0]["turns"]),
+                         (["`std.Overflow` added to the `fails` of `fn double` (1)", "`?` behind a call that can fail (1)"], 1))
+        self.again()
+        (self.root / "tool.blood").unlink()
+        self.env["UNTILDONE_WITHOUT"] = "passed-on,mend-line"
+        self.assertNotEqual(self.run_task(lambda n, body: draft, "--attempts", "1", "--turns", "1", task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi"), 0)
+        self.assertEqual((self.journal("as_told"), self.text("tool.blood")), ([], "fn double(n: u64) -> u64 {\n    twice(n)?\n}\ntest \"it\" {\n    double(1)\n}\n"))
+
     @proves("P145")
     def test_a_whole_program_is_shown_first(self):
         """The model writes what it has seen written: a program, not the package of the guide."""

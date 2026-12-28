@@ -76,6 +76,9 @@ func asTold(text string, at *refusal) (string, string) {
 			return found.SubFunc(with, code)
 		})
 	}
+	if fixed, what := toldMore(text, at); what != "" {
+		return fixed, what
+	}
 	switch {
 	case toldRemoved.Search(at.says) != nil:
 		told := toldRemoved.Search(at.says)

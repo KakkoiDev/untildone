@@ -134,11 +134,12 @@ installed, these rules are on (each can be switched off alone with `UNTILDONE_WI
 | `only-blood` | refuses a new program in another language with the name to take instead; puts Blood's own guide for agents at the head of the briefing | P141 |
 | `blood-reads` | the least proof of a Blood file is that the compiler reads it (`blood check` in a package, a run with nothing to read for a file alone) | P143 |
 | `shown-program` | shows one complete, working Blood program first, and of the guide's overview only its laws | P145 |
-| `as-told` | writes what the compiler says exactly (`let` for `let mut`, `.` for `::`, `.to_T()` for `as T`, no `&`), without a turn | P144 |
+| `as-told` | writes what the compiler says exactly (`let` for `let mut`, `.` for `::`, `.to_T()` for `as T`, no `&`, `"` for `'`, `mut` at a call, `.clone()` on what a callee keeps), without a turn | P144 |
 | `mend-line` | when the compiler names a line, asks the model for that line only (works for Go, C and Python syntax errors too) | P142 |
 | `looked-up` | looks up what the refused line names in Blood's own library (`blood show --sig`, `blood map`) and shows the declarations with the refusal; says how a number becomes text | P146 |
 | `moved-on` | a turn after which the compiler stops farther down the file does not use up the attempt | P147 |
 | `same-braces` | a line asked for alone must keep its `{` `}`, or the model is asked again | P148 |
+| `passed-on` | a failure nobody handles goes to the caller: the `fails { … }` of the function, `?` behind the call, `_ => ?` in a `catch`; without a turn | P149 |
 
 **What was measured** (FrogNano 4B, 4-bit, on a 4-core machine without a graphics card; 10 minutes per app; one run per app;
 the unseen checks decide). Raw rows; with one run per app these are observations, not rates.
