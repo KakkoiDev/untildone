@@ -199,7 +199,8 @@ func TestACommandAfterThreeLooks(t *testing.T) {
 
 func TestWhatOnlyLooks(t *testing.T) {
 	for command, want := range map[string]bool{
-		"ls -la": true, "which tesseract || echo 'not found'": true, "find /usr -name x 2>/dev/null | head -5": false, "find /usr -name x | head -5 && ls": true,
+		"ls -la": true, "which tesseract || echo 'not found'": true, "find /usr -name x 2>/dev/null | head -5": true, "blood guide 2>&1 | head": true, "blood guide > g.txt": false, "blood guide std; blood run a.blood": false, "ls 2>errors.txt": false,
+		"blood map --sig std/sys.blood 2>&1 | head -9": true, "make 2>/dev/null": false, "find /usr -name x | head -5 && ls": true,
 		"cat a.txt | grep b": true, "pip list": true, "python3 --version": true, "ls | xargs rm": true, // what it pipes into is not looked at: it had three turns
 		"chmod +x tool.sh": false, "echo hi > a.txt": false, "python3 app.py": false, "ls && make": false, "pip install x": false, "cat $(which x)": false, "": true,
 	} {

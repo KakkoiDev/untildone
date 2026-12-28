@@ -51,7 +51,11 @@ func (w *Worker) passedSecond() bool {
 
 // A command that can only look: nothing it does can finish a step.
 var looker = py.Compile(`^\s*(ls|cat|which|find|head|tail|grep|echo|pwd|file|stat|wc|type|whereis|tree|du|df|whoami|uname|date|id|env|printenv|true|` +
-	`command -v|pip3? (list|show|freeze)|python3? (-V|--version))(\s|$)`)
+	`blood (guide|map|show)|command -v|pip3? (list|show|freeze)|python3? (-V|--version))(\s|$)`)
+
+// nowhere is a `>` that writes no file. With it `blood guide 2>&1 | head` was taken for work: a 40B model with a program that ran, and
+// one mistake left in it that it had named itself, read the guide of its language in 29 of 48 turns.
+var nowhere = py.Compile(`[012&]?>\s*/dev/null|[012]?>&[012]`)
 
 // looksOnly: a look into files, or a command made of lookers only that writes nowhere.
 func looksOnly(action *actions.Action) bool {
@@ -60,6 +64,7 @@ func looksOnly(action *actions.Action) bool {
 		return true
 	case "run":
 		command := action.Get("command")
+		command = nowhere.Sub("", command)
 		if strings.ContainsAny(command, ">`$") {
 			return false
 		}

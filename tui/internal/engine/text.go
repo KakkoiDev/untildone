@@ -323,6 +323,8 @@ func sentence(r row) (string, bool) {
 			problem = why(r.str("cut"))
 		}
 		return "The reply of the model was of no use" + because(problem) + ". It is asked again.", false
+	case "search_refused":
+		return "The model wanted to search the whole disk, which takes minutes. It was told to stay in the project.", false
 	case "repeat_refused":
 		return "The model wanted to do the same thing again" + because(clip(r.str("call"), 100)) + " and was told to do something else.", false
 	case "compact":
