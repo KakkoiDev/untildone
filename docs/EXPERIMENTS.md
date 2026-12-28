@@ -22,8 +22,10 @@ Most raw results lived on a temporary machine and are gone; those that were kept
 
 Part 1 covers the first harness in Python, the comparison with other harnesses, the crash rounds, the bug hunt, the rewrite in Go,
 the terminal app and the first bench (phases 1 to 7). Part 2 covers the first real bench of the Go version, the OCR app, the six
-unseen apps and the rules with switches, plan mode, the research and the fresh drafts, the speed-up of `frognano-4b`, and the
-improvement loop towards a release (phases 8 to 15).
+unseen apps and the rules with switches, plan mode, the research and the fresh drafts, the speed-up of `frognano-4b`, the
+improvement loop towards a release, Blood as the only language, and the preparation for training (phases 8 to 17).
+
+In a hurry: [LEDGER.md](LEDGER.md) lists every entry of this file with its verdict in one line.
 
 ## Part 1 (25 to 26 December 2026): how to read it
 
@@ -1760,6 +1762,12 @@ Sources here are commits, the README and raw rows. No written report exists.
 - **What it changed:** all tasks looked the same in the list, because the long path was cut off. The queue now shows `TASK.md  in /the/folder` (commit fa0e8d2).
 - **Lesson:** the queue ran for about 40 minutes only. A night or a day of work with a real model is still not tested.
 
+## Phase 16: Blood as the only language the harness writes (2026-12-28)
+
+The owner asked for the same six apps in Blood, a new compiled language no model was trained on, and then for a harness that
+writes nothing but Blood. Model `frognano-4b`, 4-bit, own draft head, 4 CPU cores, 10 minutes per app unless noted. The report
+with the rules is [BLOOD.md](BLOOD.md); the language itself is described in [BLOOD-LANGUAGE.md](BLOOD-LANGUAGE.md).
+
 ### Blood, unchanged harness (stopped after three of six apps)
 - **Question:** can `frognano-4b` write programs in a language that it cannot know from training?
 - **Setup:** Blood 0.0.25, a new language in early pre-alpha. The six apps were rewritten as Blood tasks, with unseen checks that were first verified against reference solutions. Each task tells the model that `blood guide` and `blood guide std` print how to write the language. `frognano-4b` 4-bit, 10 minutes per app, one run per app. The harness of `next` at `fa0e8d2`.
@@ -1770,7 +1778,7 @@ Sources here are commits, the README and raw rows. No written report exists.
 | csvjson | "done, not everything checked" (exit 4) | 3 | 244 s | 1, 2, 3, 5 of 5 | a mix of other languages |
 | logstats | time limit (exit 2) | | 612 s | 1, 2, 3 of 4 | |
 
-- **Verdict:** 0 of 3. Stopped by hand: the cause was plain.
+- **Verdict:** failed: 0 of 3. Stopped by hand: the cause was plain.
 - **Root cause:** the harness did not know the ending `.blood`. The file was "a file", its proof was `test -s`.
 - **What it changed:** the branch `blood` (rules `runs-blood`, `only-blood`).
 
@@ -1784,14 +1792,14 @@ Sources here are commits, the README and raw rows. No written report exists.
 | csvjson | time limit | 2 + 5 one-line versions | 613 s | 1, 2, 3, 5 | the refusal moved from line 4 to line 23 |
 | logstats | "done, not everything checked" | | 236 s | 1, 2, 3 | the check of the step was `test -s` again (no examples in the task); the file was Rust with the guide's `package.blood:` header in it |
 
-- **Verdict:** 0 of 3.
+- **Verdict:** failed: 0 of 3.
 - **Root causes found:** (1) the model writes Rust with a Blood frame and does not apply the compiler's hints; (2) it copies the two-file package listing at the head of Blood's guide into its own file; (3) a Blood file without examples had no proof that the compiler reads it; (4) the search for other versions throws a compile fix away when the check still fails, because "the refusal moved down the file" is not progress by its measure.
 - **What it changed:** the rules `mend-line`, `blood-reads`, `shown-program`, `as-told` below.
 
 ### Ask for the refused line alone, once (`mend-line`, first form)
 - **Setup:** build `e7096ad`, columns only, stopped at about 6 minutes.
 - **Result:** three lines asked for. Two answers were the line as it stood (`let mut out = Vec::new();`). One replaced line 10 with a copy of another line of the file. The first question took 26 to 30 s (the guide is read), later ones 7 s.
-- **Verdict:** did not work as built. A 4B model shown a line and the words "write `let` instead" gives the line back.
+- **Verdict:** failed as built. A 4B model shown a line and the words "write `let` instead" gives the line back.
 - **What it changed:** the model is told that the line came back unchanged and asked again, up to three times in the turn; and what the compiler says exactly is no longer asked of the model at all (`as-told`).
 
 ### One fresh draft, three briefings (probe outside the harness)
@@ -1804,7 +1812,9 @@ Sources here are commits, the README and raw rows. No written report exists.
 | example program + library card, no overview | 2,511 | 81 s | right, no package header | `let mut`, `as u64`, `&s`, closures, ranges | 0 of 3 |
 
 - The compiler's exact instructions were then applied to the second draft by hand: `let mut`, `as u64` and four `&` fell in six rounds; the seventh refusal was a type that did not fit, the model's own mistake.
+- **Verdict:** inconclusive as a rate (one draft per briefing); as an observation it was clear: with a whole example the frame of the program is right, and what is left are Rust spellings the compiler names one by one.
 - **What it changed:** `shown-program` (the example first, of the overview only the laws) and `as-told`.
+- **Lesson:** an example program teaches the frame; it does not remove habits. Those the harness can write itself, from the compiler's own words.
 
 ### All Blood rules on (six apps)
 - **Setup:** build `7588a48`: `runs-blood`, `only-blood`, `blood-reads`, `shown-program`, `as-told`, `mend-line` with up to three questions. `frognano-4b`, 10 minutes per app, one run per app.
@@ -1818,7 +1828,7 @@ Sources here are commits, the README and raw rows. No written report exists.
 | roman | time limit | 9 | 614 s | 1, 3, 4, 5 of 5 | 1 of 3 |
 | twins | time limit | 13 | 612 s | 1, 2 of 3 | 0 of 1 |
 
-- **Verdict:** 0 of 6 really right. The mechanism works: 9 to 15 turns in 10 minutes where there were 2 to 4, and the harness wrote the Rust spellings away by itself (4 times in the first four apps). 24 of 25 lines asked for came back changed.
+- **Verdict:** failed: 0 of 6 really right. The mechanism works: 9 to 15 turns in 10 minutes where there were 2 to 4, and the harness wrote the Rust spellings away by itself (4 times in the first four apps). 24 of 25 lines asked for came back changed.
 - **What stops the model now** (25 refusals that it was asked to repair, first four apps): 9 a type that does not fit, 7 a method that does not exist (`.pad_left`, `.collect`, `.view`), 4 a name that is not bound (`std.mem.repeat`, `std.num.to_u64`), 3 how an argument is passed (`mut`, `move`), 1 syntax, 1 a failure that is not handled. That is knowledge of the library, and no rule has it.
 - **roman** is the first Blood program of this model that the compiler accepted: a package of 37 lines with one mistake of arithmetic (`(n % 1000) / 10` for the tens). Its tests then failed with a bounds trap, rightly.
 - **A false "done" that the harness caused:** logstats. The least proof of a Blood file was `! blood run F | grep rejected`. Checks run with pipefail; a compiler that refuses ends with 1, the pipe "failed", its negation passed. Found in this run, fixed in `524ed77` with a test that runs the check as checks are run.
@@ -1843,7 +1853,7 @@ Sources here are commits, the README and raw rows. No written report exists.
 | roman | time limit | 9 | 613 s | 1, 2, 3, 4, 5 of 5 | 0 of 3 |
 | twins | time limit | 12 | 612 s | 1, 2 of 3 | 0 of 1 |
 
-- **Verdict:** 0 of 6 really right; no false "done" (logstats, which was one in the run before, now fails its check as it should).
+- **Verdict:** failed: 0 of 6 really right; no false "done" (logstats, which was one in the run before, now fails its check as it should).
 - **columns was read to its end by the compiler for the first time**, ran, and printed its first row in the right shape (`Ann  Lee  Oslo` where `Ann          Lee  Oslo` is wanted; then a trap, integer overflow, in the padding). What was left was logic, as in Python.
 - **Two flaws of the harness seen in this run:**
   1. The program compiled at the eighth turn of its attempt. The attempt was over ("8 turns were not enough"), and the next attempt wrote the file again from nothing in 103 s and had its refusals again. Fixed by `moved-on` (P147).
@@ -1863,7 +1873,7 @@ Sources here are commits, the README and raw rows. No written report exists.
 | roman | "done, not everything checked" (exit 4) | 5 | 334 s | 2, 3 of 5 | 3 of 3 |
 | twins | time limit | 4 | 614 s | 1, 2 of 3 | 0 of 1 |
 
-- **Verdict:** 0 of 6 really right. One run ended by itself, with the honest exit code 4.
+- **Verdict:** failed: 0 of 6 really right. One run ended by itself, with the honest exit code 4.
 - **roman is the first Blood program of this model that does its work:** 14 gives XIV, 1994 MCMXCIV, 3999 MMMCMXCIX; its own tests pass under `blood test`; README written. It was accepted by the compiler after two repairs of one line each, both forced by the type system: "`std.Overflow` is not handled here", then "this `catch` does not cover every case". The two unseen lines that fail are the wrong inputs: 0 and `abc` print nothing and end with 0, where an error is wanted. The model's own test says `convert_roman(0) == ""`. The check of the step was "the compiler reads it", because the task holds no example of a wrong input.
 - **csvjson** compiled and ran; its error cases pass (lines 3 and 4), its JSON is still wrong.
 - In the six runs: 9 spellings written by the harness, 25 lines asked for alone (24 came back changed), 11 turns given back to an attempt.
@@ -1878,7 +1888,7 @@ Sources here are commits, the README and raw rows. No written report exists.
 - **Speed:** no cost. Tokens per second, two rounds: 7.3 and 7.0 without, 7.6 and 7.7 with. The server takes a grammar together with the draft head (`--spec-type draft-mtp`).
 - **The trap:** a grammar of characters cannot forbid ` mut` after `let`, because of names like `mutex`. The model wrote `let mutlines`, which is worse than `let mut`: the compiler's message for it says nothing useful. A variant that forbids the token itself (`docs/grammar/mktok.py`, token numbers of one model's vocabulary) made the model write plain `let`. It refuses 4 of 450 valid files (`let mutated`).
 - **Result with the model (one prompt, one seed):** without the grammar the compiler's first refusal was `let mut`; with it, `char` is not bound (`Vec<char>`). Neither program compiled.
-- **Verdict:** it works, and it is not worth building in now. What it removes is what the rule `as-told` already writes for the model without a turn (30 times in 25 runs: `let mut` 21, `as` 3, `.push_str` 3, `&` 2, `::` 1). The refusals that cost the time are knowledge: 49 of 88. A grammar of tokens holds no knowledge of types or of the library.
+- **Verdict:** mixed: it works, and it is not worth building in now. What it removes is what the rule `as-told` already writes for the model without a turn (30 times in 25 runs: `let mut` 21, `as` 3, `.push_str` 3, `&` 2, `::` 1). The refusals that cost the time are knowledge: 49 of 88. A grammar of tokens holds no knowledge of types or of the library.
 - **Where a grammar would pay:** a model without a harness around it, or a server other than llama.cpp where the harness cannot repair. And one thing only it can do: keep prose and code fences out of a file.
 - **Not verified:** any gain in programs that pass; the final token variant inside the server.
 
@@ -1898,7 +1908,7 @@ Sources here are commits, the README and raw rows. No written report exists.
 | roman | time limit | 6 | 613 s | all 5 | 0 of 3 |
 | twins | time limit | 6 | 612 s | 1, 2 of 3 | 0 of 1 |
 
-- **Verdict:** 0 of 6 really right, as before. The conversions do their work and the result does not move.
+- **Verdict:** failed: 0 of 6 really right, as before. The conversions do their work and the result does not move.
 - **What they did:** 19 changes written by the harness (12 in the run before), 11 of them of the new kinds: 8 times `"` for `'`, 2 times a failure added to `fails`, once `.clone()`. Lines asked of the model: 23 (27 before). Whole files written by the model: 9 (14 before).
 - **logstats is the first Blood program whose first draft was accepted:** the model wrote it, the harness added `std.Overflow` to the `fails` of `main`, the compiler read it, one turn. In the run before, the same app took 10 turns and ran out of time. It is still wrong: it takes the status code from the tenth word of a log line, and it is the ninth. Nothing in the task gives an example to compare with, so the check of the step was "the compiler reads it", and the harness ended with exit 4, not 0.
 - **roman did not finish this time** (it did in the run before): four questions for one line about a type that is "still open", then a whole file of 197 s that ended with the time. One run per app is noise of this size.
@@ -1920,6 +1930,8 @@ Sources here are commits, the README and raw rows. No written report exists.
 - **What the Blood compiler did do:** it forced the one program that got through to handle a failed parse and to cover every case of it. Python lets that pass.
 - **What is not tested:** a larger model; a model trained on Blood; several example programs chosen by the kind of task; more than one run per app.
 
+## Phase 17: Preparing to teach the model Blood (2026-12-28)
+
 ### Training data for Blood, and the scripts for a Mac (prepared, not run)
 - **Why:** what stops the Blood runs is what the model does not know. That is not repaired from outside; it is taught. The owner asked for the data and the script for the Mac, where there is a GPU.
 - **What was made** (`train/`, guide in `train/README.md`):
@@ -1936,6 +1948,17 @@ Sources here are commits, the README and raw rows. No written report exists.
 - **Seen on the way:** 51 of 114 packages and apps do not check when copied out of the repository on their own (`pkg/tui`, `pkg/md`, `pkg/tls`, `pkg/grpc`, `pkg/shader` among them), mostly because they depend on a neighbour. They gave no repairs; 63 did.
 - **Not verified:** everything that needs the Mac: that the model loads and trains, memory (estimated 14 to 18 GB), speed (estimated 50 to 100 tokens a second), the conversion on real output, whether what is learned survives 4 bits, and above all whether the trained model passes more of the bench.
 - **How it will be judged:** the six Blood tasks, three runs each, before and after, on the same Mac (`docs/MAC.md`).
+- **Verdict:** inconclusive: the data is made and checked, the training has not run, so nothing is known about its effect.
+- **What it changed:** `train/` exists; the work moves to the owner's Mac (`docs/MAC-PROMPT.md`).
+- **Lesson:** make the judge before the training: the bench tasks were taken out of the data first, and the baseline on the Mac comes before the first training step.
+
+### What Blood is: the repository and the language, tried feature by feature
+- **Question:** what does Blood offer, and could a harness like this one be written in it?
+- **Setup:** the whole repository read (4.6 million lines of Blood, half of them tests), and small programs written and run with compiler 0.0.25 on Linux x86-64 (`docs/blood-trials/`).
+- **Result:** ran here: a command-line program, a terminal UI with key presses, an HTTP server, an SSE client, a child process killed with its group, signals, file locks, JSON, C interop both ways, WebAssembly. 87 of 91 packages resolve and check as dependencies. A 110-line program checks in 0.44 s cold and 0.03 s after an edit. Cross-compiling worked only for WebAssembly. The ownership checker accepted one program that changes a vector while it is borrowed. Details and tables: [BLOOD-LANGUAGE.md](BLOOD-LANGUAGE.md).
+- **Verdict:** mixed: what a harness needs exists on Linux x86-64; the language is pre-alpha, breaks syntax in most releases, and one machine cannot build for all platforms as Go does.
+- **What it changed:** nothing yet. The owner's condition for a rewrite in Blood (a successful Blood test) is not met.
+- **Lesson:** the two questions are separate: a Go harness can make a model write Blood, because it only calls the `blood` program.
 
 ## What is still open at the end of this part
 
@@ -1948,6 +1971,10 @@ Sources here are commits, the README and raw rows. No written report exists.
 - **Ideas from the research not built:** fresh drafts first as the default, escalation to a bigger model, held-back examples, several requests at once.
 - **No sandbox:** the model runs shell commands freely in the project folder.
 - **MoE:** whether retraining on a GPU would recover the quality is unknown.
+- **Blood:** 0 of 31 runs right. Whether a model trained on Blood does better is the open question; the data and scripts are in `train/`, nothing is trained.
+- **The Mac:** no baseline at the Mac's speed, neither for Python nor for Blood. No training step has run. GitHub's Mac test jobs for the `blood` branch never started (no runner capacity on 28 December).
+- **Rewriting untildone in Blood:** the owner's condition (a successful Blood test) is not met; what Blood has and lacks for it is in [BLOOD-LANGUAGE.md](BLOOD-LANGUAGE.md), section 7.2.
+- **The speed-up code** has no repository of its own yet; it is on the branch `nanofrog-moe-backup` and described in [SPEED.md](SPEED.md).
 - **Release:** the Go version is on the `next` branch; the merge into `main` was planned in record 192 if the tests are green. Its result is not recorded.
 
 ## Decisions by the project owner (part 2)
@@ -1983,3 +2010,15 @@ Directions that show only in our replies, because the owner's own message is not
 - **Speed up `frognano-4b`**, including an attempt at a mixture of experts (record 177).
 - **Use the name `frognano-4b` everywhere** (record 180).
 - **Try the Blood programming language** as the next test; there is no written record of the request.
+
+Messages of the owner on 28 December, after the end of the record (in their words):
+
+- **Blood, the same bench:** "Try the same bench, but with the new blood programming language", then "update the harness on a new branch to optimize to use it".
+- **Blood only:** "Make the harness write only blood code. I think it will perform better than free language choice. And it seems that it will be able to handle the whole programming stack."
+- **The condition for a rewrite:** "If blood test successful, we rewrite the whole until done project in blood too." Not met: 0 of 31.
+- **Teach the model:** "Could we do a weight substraction or partial retraining to include blood in this 4b model?" Answered: a LoRA adapter yes, on the Mac; weight subtraction no.
+- **A grammar and conversions first:** "How about the llama.cpp grammar first? Could we catch rust code and convert it to it's blood equivalent?" Both built and measured (Phase 16): they work and do not change the result.
+- **The Mac:** "Prepare the fine-tuning data and script for the Mac. Make a prompt for other agent to take over all the work on the Mac mini." Done: `train/`, `docs/MAC-PROMPT.md`.
+- **Everything on GitHub:** "Push all on untildone repo".
+- **The language:** "Analyze the blood repo. Tell me about all it contains and all the specificities and capabilities of the blood programming language". Done: [BLOOD-LANGUAGE.md](BLOOD-LANGUAGE.md).
+- **The record:** "I want you to document very well all we did, even the failed model speed improvents and make a prompt for the other ai to be aware of it." Done: this file, [LEDGER.md](LEDGER.md), [SPEED.md](SPEED.md), `docs/MAC-PROMPT.md`.

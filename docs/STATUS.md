@@ -10,6 +10,22 @@ contract tests and the CI are green on Linux and macOS, and unattended runs with
 is not good enough yet is how often a run says "done" for work that is wrong, when the model had to write its own checks. Version
 0.1.0 is not released; `main` still holds the first version, written in Python.
 
+## On the branch `blood` (28 December 2026)
+
+`blood` is `next` plus everything about the Blood language. None of it is merged into `next`.
+
+| What | State | Where |
+|---|---|---|
+| A harness that writes only Blood: 12 rules with switches (`runs-blood` … `passed-on`), contract promises P140 to P149 | built, tested; **0 of 31 runs really right** with `frognano-4b` (Python: 5 of 12) | [BLOOD.md](BLOOD.md), EXPERIMENTS Phase 16 |
+| A grammar of Blood for the model server | works, not built in (removes only what `as-told` already writes) | `docs/grammar/` |
+| Training data that teaches a model Blood, and scripts for a Mac | made and checked; **nothing trained, no step run on a Mac** | `train/`, EXPERIMENTS Phase 17 |
+| A reference of the language and its repository | written; claims marked verified or from the docs | [BLOOD-LANGUAGE.md](BLOOD-LANGUAGE.md) |
+| The six apps as bench cases, in Python and in Blood | in the repository | `bench/cases-apps`, `bench/cases-blood` |
+| Hand-over to a session on the owner's Mac | written | [MAC.md](MAC.md), [MAC-PROMPT.md](MAC-PROMPT.md) |
+| The speed-up of `frognano-4b` | finished: the MoE conversion failed, the draft head works (1.4×) | [SPEED.md](SPEED.md), branch `nanofrog-moe-backup` |
+
+Every experiment with its verdict in one line: [LEDGER.md](LEDGER.md) (151 entries: 68 worked, 39 failed or refuted, 25 mixed, 19 inconclusive).
+
 ## What works, with the evidence
 
 | Promise | Evidence | Where |

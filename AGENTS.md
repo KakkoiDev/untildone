@@ -2,7 +2,7 @@
 
 Read this first. It says what the project is for, how the repository is laid out, how a change is made, and what not to do.
 Then read [docs/STATUS.md](docs/STATUS.md) (where we are), [docs/ROADMAP.md](docs/ROADMAP.md) (what comes next) and
-[docs/EXPERIMENTS.md](docs/EXPERIMENTS.md) (everything that was tried, with the failures).
+[docs/EXPERIMENTS.md](docs/EXPERIMENTS.md) (everything that was tried, with the failures; [docs/LEDGER.md](docs/LEDGER.md) is its index, one line per experiment, made by `python3 docs/ledger.py`).
 
 ## What untildone is
 
@@ -66,7 +66,7 @@ Today: `untildone plan`, `untildone run`, `untildone queue ...`, `untildone benc
 | `bench/cases-blood` | the same six, to be written in Blood (branch `blood`) |
 | `docs/BLOOD-LANGUAGE.md`, `docs/blood-trials/` | a reference of the Blood language and repository, and the small programs that proved its claims (branch `blood`) |
 | `train/` | training data and scripts that teach a model Blood on a Mac (branch `blood`; `train/README.md`) |
-| `docs/` | BENCH, GUARDRAILS, CLIG, SEARCH, RESULTS, STATUS, ROADMAP, EXPERIMENTS |
+| `docs/` | BENCH, GUARDRAILS, CLIG, SEARCH, RESULTS, STATUS, ROADMAP, EXPERIMENTS, LEDGER (index of the experiments), SPEED (the model speed-up, with its failures) |
 
 Branches: `main` still holds the first version, written in Python (it stays until the Go version is released). **`next` is the Go
 version and where all work happens.** `blood` is `next` plus support for the Blood programming language ([docs/BLOOD.md](docs/BLOOD.md) there).
@@ -112,7 +112,7 @@ then record again with `-record`.
 5. **Measure that rule alone**: the same cases, the same model, the same limits, once with `UNTILDONE_WITHOUT=name` and once without.
    Report both numbers. One run per case says little; say so.
 6. **Commit** it as one commit. The title is a sentence that states the promise ("No command and no check outlasts the run").
-   Keep or drop the rule by the measurement, and write the result into docs/EXPERIMENTS.md, also when it failed.
+   Keep or drop the rule by the measurement, and write the result into docs/EXPERIMENTS.md, also when it failed. Then run `python3 docs/ledger.py`.
 
 ## Things that are easy to get wrong
 

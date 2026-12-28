@@ -39,6 +39,11 @@ jobs:
         run: |
           tests/annotate.sh vet go vet ./...
           tests/annotate.sh gofmt sh -c 'files=$(gofmt -l cmd internal); if [ -n "$files" ]; then gofmt -d cmd internal; exit 1; fi'
+      - name: the record of experiments has a verdict for every entry and its index is up to date; the training-data scripts
+        if: always()
+        run: |
+          python docs/ledger.py --check
+          python train/test_prepare.py
       - name: test
         if: always()
         env:
