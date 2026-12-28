@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**171 experiments:** 74 worked, 44 failed or were refuted, 32 mixed, 21 inconclusive.
+**173 experiments:** 75 worked, 44 failed or were refuted, 33 mixed, 21 inconclusive.
 
 ## What failed or was refuted
 
@@ -323,3 +323,5 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Which file goes in is read from the task](EXPERIMENTS.md#which-file-goes-in-is-read-from-the-task) | **mixed**  | Do not look for better words for a question whose answer stands in the text. |
 | [Finished work that went on, and a check that was never heard](EXPERIMENTS.md#finished-work-that-went-on-and-a-check-that-was-never-heard) | **worked**  | That a check fails is no news about the check as long as the program does not compile. |
 | [`--rework N`: what did not end well is taken up again](EXPERIMENTS.md#--rework-n-what-did-not-end-well-is-taken-up-again) | **inconclusive**  | More rounds do not help against a fault of the harness: with the wrong hint for a byte all of them would have failed alike. |
+| [Six Blood tasks with Flint, round 4: right checks, kept examples and `--rework 2`](EXPERIMENTS.md#six-blood-tasks-with-flint-round-4-right-checks-kept-examples-and---rework-2) | **mixed**  | One run per case is a sign, no proof: round 1 had three as well. |
+| [What a type of the library is made of](EXPERIMENTS.md#what-a-type-of-the-library-is-made-of) | **worked**  | "There is no such method" is half an answer. The other half is what there is. |

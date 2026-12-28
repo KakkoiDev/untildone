@@ -177,7 +177,7 @@ func (w *Worker) lookedUp(at *refusal, line string) string {
 			names = append(names, "std.num.parse_u64")
 		}
 	}
-	key := way + strings.Join(names, " ")
+	key := way + strings.Join(names, " ") + strings.Join(libraryType.FindAll(at.says), " ")
 	if text, known := w.looked[key]; known {
 		return text
 	}
@@ -203,6 +203,9 @@ func (w *Worker) lookedUp(at *refusal, line string) string {
 	text := ""
 	if len(found) > 0 || len(out) > 0 {
 		text = "The library of Blood declares (`blood show --sig NAME` prints this):\n" + strings.Join(firstOf(out, mostShown), "\n")
+	}
+	if made := shapes(at.says); len(made) > 0 {
+		text = py.Strip(text + "\n" + strings.Join(made, "\n"))
 	}
 	if way != "" {
 		text = py.Strip(way + "\n\n" + text)

@@ -795,6 +795,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P176** The check that runs the tests which a step has to write is not dropped (P54): it is made by the harness and can be passed (the rule `tests-stay`).
 
+**P177** (branch `blood`) When a refusal names a type of the library in its first line, the declarations of P146 are followed by what the type is made of, from `blood show`: the public fields of a struct and how one is written, the names of an enum; also for the types of its fields, three types in all (the rule `shown-type`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

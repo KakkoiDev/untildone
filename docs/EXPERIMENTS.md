@@ -2216,6 +2216,24 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** P128 rewritten, default 2. Not measured with a real model yet.
 - **Lesson:** More rounds do not help against a fault of the harness: with the wrong hint for a byte all of them would have failed alike.
 
+### Six Blood tasks with Flint, round 4: right checks, kept examples and `--rework 2`
+
+- **Question:** Do the fixes of round 3 and `--rework` make the ends truer?
+- **Setup:** As round 3, build `70b8813`, `runs/flint-blood-six-4.jsonl`. Several rules changed at once.
+- **Result:** All six ended. 3 of 6 passed the hidden check (columns, logstats, roman), after 1 and 2. One SUCCESS, and it was right. roman was UNPROVEN only for its README. logstats was right and ended FAILED: the model had guessed the numbers of its check. csvjson was given up after 104 s, because the check that runs its tests was dropped as perhaps impossible. mdhtml thought for about two thirds of its time. `--rework` began twice (twins, the README of roman) and rescued neither.
+- **Verdict:** mixed
+- **What it changed:** saved-output (P175), tests-stay (P176), known-files for scripts too.
+- **Lesson:** One run per case is a sign, no proof: round 1 had three as well.
+
+### What a type of the library is made of
+
+- **Question:** Does the model repair a line when it sees the fields of the type that the compiler names?
+- **Setup:** Flint 1.1, the 14 recorded questions about `std.sys.DirEntry` of four rounds, asked once each with and without two lines from `blood show`. Not a whole run.
+- **Result:** Without them 0 of 14 answers used only what the type has (`.is_dir()`, `.path()`, `.name()`), with them 11 of 14.
+- **Verdict:** worked
+- **What it changed:** shown-type (P177). Library types stood in about a third of 152 refusals.
+- **Lesson:** "There is no such method" is half an answer. The other half is what there is.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

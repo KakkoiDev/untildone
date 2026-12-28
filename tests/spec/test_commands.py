@@ -1351,6 +1351,31 @@ class Blood(Case):
                     self.assertIn("{ blood run -- 0; test $? -eq 1; }", self.state()["steps"][0]["check"])
                     self.assertIn("XIV", self.text("main.blood"))
 
+    @proves("P177")
+    def test_what_a_type_is_made_of_is_shown_with_the_refusal(self):
+        """Real: twelve guesses at what a DirEntry can do, and each time only "there is no such method"."""
+        self.blood()
+        (self.base / "blood-tools" / "blood").write_text("#!/bin/sh\n"
+                                                         "[ \"$1\" = guide ] && { echo 'Blood guide'; exit 0; }\n"
+                                                         "if [ \"$1 $2\" = 'show std.sys.DirEntry' ]; then printf '1 | /// An entry.\\n2 | pub struct std.sys.DirEntry {\\n3 |     name: str,\\n4 |     kind: std.sys.FileKind,\\n5 |     hidden: bool = false,\\n6 |     priv x: u8,\\n7 | }\\n'; exit 0; fi\n"
+                                                         "if [ \"$1 $2\" = 'show std.sys.FileKind' ]; then printf '1 | pub enum std.sys.FileKind {\\n2 |     File,\\n3 |     Dir,\\n4 | }\\n'; exit 0; fi\n"
+                                                         "if [ \"$1\" = run ]; then\n"
+                                                         "  [ -f \"$2\" ] || exit 2\n"
+                                                         "  if grep -q bad \"$2\"; then echo \"[check] rejected dot_call: no method \\`.is_dir\\` on \\`std.sys.DirEntry\\` (script.main) at $2:2:9 (expr 3)\" >&2; exit 1; fi\n"
+                                                         "  echo hi\n"
+                                                         "fi\n", "utf-8")
+        drafts = ["```\n# a\n# bad.is_dir()\n```", "```\n# fine\n```"]
+        for off in ("", "shown-type"):
+            with self.subTest(off=off):
+                self.again()
+                (self.root / "tool.blood").unlink(missing_ok=True)
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.run_task(lambda n, body: drafts[min(n, 1)], task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi")
+                question = self.requests[1]["messages"][1]["content"]
+                self.assertIn("Write line 2 as it must be", question)
+                self.assertEqual(question.endswith("A `std.sys.DirEntry` has these fields, written `x.name` without (): name: str, kind: std.sys.FileKind, hidden: bool\n"
+                                                   "A `std.sys.FileKind` is one of: std.sys.FileKind.File, std.sys.FileKind.Dir"), not off, question[-700:])
+
     @proves("P167")
     def test_a_byte_of_a_text_is_appended_not_written_as_a_number(self):
         """"expected `str`, found `u8`" was answered with the advice for numbers: `x, y` became 1204432121."""

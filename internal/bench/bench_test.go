@@ -286,6 +286,8 @@ func TestTwoBenchesInOneFolder(t *testing.T) {
 	b.simple("a", "b")
 	b.delay = 500 * time.Millisecond
 	first := b.command("run", "--model", "good", "--runs", "2")
+	var told strings.Builder // why a run could not run, if one could not
+	first.Stdout, first.Stderr = &told, &told
 	if err := first.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -295,7 +297,7 @@ func TestTwoBenchesInOneFolder(t *testing.T) {
 	out, _ := b.says(0, "run", "--model", "liar", "--runs", "2", "--out", "other.jsonl")
 	b.has(out, "liar: 4 runs, 2 cases")
 	if err := first.Wait(); err != nil {
-		t.Error(err)
+		t.Error(err, told.String())
 	}
 	rows := b.rows()
 	for _, r := range rows {
