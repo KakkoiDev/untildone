@@ -1851,6 +1851,25 @@ Sources here are commits, the README and raw rows. No written report exists.
 - **All 88 refusals that the model was asked to repair in the three runs of this day, by kind:** 30 a type that does not fit (15 of them "expected `str`, found `u64`", 13 indexing a text with `[]`), 19 a method that does not exist, 11 syntax, 9 a name that is not bound, 6 a failure that is not handled, 5 how an argument is passed, 8 others.
 - **What it changed:** `moved-on`, `same-braces`; a sentence on how a number becomes text, shown with "expected `str`, found `u64`" (the compiler gives no hint there); `.push_str` on a text is written as `.push` by the harness.
 
+### All eleven Blood rules, quiet machine, six apps
+- **Setup:** build `4debb29`: `runs-blood`, `only-blood`, `blood-reads`, `shown-program`, `as-told`, `mend-line`, `looked-up`, `moved-on`, `same-braces`, with the sentence on numbers and text. `frognano-4b`, 10 minutes per app, one run per app, nothing else running.
+
+| App | End | Turns | Time | Unseen lines that fail | Steps done |
+|---|---|---|---|---|---|
+| columns | time limit | 4 | 614 s | 1, 2, 3 of 3 | 0 of 1 |
+| csvjson | time limit | 13 | 612 s | 1, 2, 5 of 5 | 0 of 2 |
+| logstats | time limit | 10 | 613 s | 1, 2, 3 of 4 | 0 of 2 |
+| mdhtml | time limit | 5 | 613 s | 1, 2, 3 of 3 | 0 of 1 |
+| roman | "done, not everything checked" (exit 4) | 5 | 334 s | 2, 3 of 5 | 3 of 3 |
+| twins | time limit | 4 | 614 s | 1, 2 of 3 | 0 of 1 |
+
+- **Verdict:** 0 of 6 really right. One run ended by itself, with the honest exit code 4.
+- **roman is the first Blood program of this model that does its work:** 14 gives XIV, 1994 MCMXCIV, 3999 MMMCMXCIX; its own tests pass under `blood test`; README written. It was accepted by the compiler after two repairs of one line each, both forced by the type system: "`std.Overflow` is not handled here", then "this `catch` does not cover every case". The two unseen lines that fail are the wrong inputs: 0 and `abc` print nothing and end with 0, where an error is wanted. The model's own test says `convert_roman(0) == ""`. The check of the step was "the compiler reads it", because the task holds no example of a wrong input.
+- **csvjson** compiled and ran; its error cases pass (lines 3 and 4), its JSON is still wrong.
+- In the six runs: 9 spellings written by the harness, 25 lines asked for alone (24 came back changed), 11 turns given back to an attempt.
+- **Where the time goes:** a whole file takes this model 100 to 200 s on four cores, with a briefing of about 3,300 tokens. columns and twins spent their ten minutes on three or four whole files; when the model is asked what to do after a repair that did not help, it writes the file again.
+- **Lesson:** with the harness doing what a machine can do, a 4B model reaches a Blood program that is right in its main work, about one time in six, in ten minutes. It does not reach six of six, and it is far from Python.
+
 ### Blood against Python, same model, same six apps
 | | Runs | Really right | Ended "done" but wrong |
 |---|---|---|---|
@@ -1859,9 +1878,11 @@ Sources here are commits, the README and raw rows. No written report exists.
 | Blood only, first build | 3 | 0 | 1 |
 | Blood only, six rules (`7588a48`) | 6 | 0 | 1 (the pipefail bug) |
 | Blood only, + `looked-up` (`809a04e`) | 6 | 0 | 0 |
+| Blood only, all eleven rules (`4debb29`), quiet machine | 6 | 0 | 1 (roman: right for right inputs, no error for wrong ones; exit 4) |
 
-- **Verdict:** refuted so far for a 4B model: writing Blood only does not do better than Python. The model knows Python from training and does not know Blood.
-- **What is not tested:** a larger model; a model trained on Blood; more than 10 minutes per app (running when this was written); several example programs chosen by the kind of task.
+- **Verdict:** refuted for a 4B model: writing Blood only does not do better than Python. 0 of 21 finished Blood runs are really right, against 5 of 12 in Python. The model knows Python from training and does not know Blood.
+- **What the Blood compiler did do:** it forced the one program that got through to handle a failed parse and to cover every case of it. Python lets that pass.
+- **What is not tested:** a larger model; a model trained on Blood; several example programs chosen by the kind of task; more than one run per app.
 
 ## What is still open at the end of this part
 
