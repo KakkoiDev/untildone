@@ -16,7 +16,7 @@ Not to be confused with `jkindrix/blood`, another language of the same name.
   SQL databases, data formats. So one language could do everything untildone and its users build.
 - A small model does not know it. Without help, a 4B model wrote pseudo-code. Blood answers that with a guide made for agents
   (`blood guide`) and compiler errors that carry a hint. The branch `blood` of untildone puts both to work, and makes the model
-  write Blood only. Measured: 0 of 21 Blood runs really right, against 5 of 12 in Python with the same model; one Blood program
+  write Blood only. Measured: 0 of 25 Blood runs really right, against 5 of 12 in Python with the same model; one Blood program
   was right for every right input.
 
 ## What we tried ourselves
@@ -172,7 +172,7 @@ The same model on the same six apps in Python, with the same harness: about 5 of
 - The compiler does guide, when a program gets that far: the one program that finished (roman) was made to handle a failed parse
   and to cover every case of it, by two refusals that Python would not have given. But it guides a model that follows; this one
   follows only when the harness turns the refusal into something to copy.
-- The honest answer to "does Blood-only beat a free choice of language?": **no, not with this model.** 0 of 21 finished Blood
+- The honest answer to "does Blood-only beat a free choice of language?": **no, not with this model.** 0 of 25 finished Blood
   runs are really right, against 5 of 12 in Python. Python is what a small model knows. A Blood-only harness needs a model that
   was trained on Blood, or a larger one.
 

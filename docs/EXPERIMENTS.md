@@ -1880,7 +1880,7 @@ Sources here are commits, the README and raw rows. No written report exists.
 | Blood only, + `looked-up` (`809a04e`) | 6 | 0 | 0 |
 | Blood only, all eleven rules (`4debb29`), quiet machine | 6 | 0 | 1 (roman: right for right inputs, no error for wrong ones; exit 4) |
 
-- **Verdict:** refuted for a 4B model: writing Blood only does not do better than Python. 0 of 21 finished Blood runs are really right, against 5 of 12 in Python. The model knows Python from training and does not know Blood.
+- **Verdict:** refuted for a 4B model: writing Blood only does not do better than Python. 0 of 25 finished Blood runs are really right, against 5 of 12 in Python. The model knows Python from training and does not know Blood.
 - **What the Blood compiler did do:** it forced the one program that got through to handle a failed parse and to cover every case of it. Python lets that pass.
 - **What is not tested:** a larger model; a model trained on Blood; several example programs chosen by the kind of task; more than one run per app.
 
