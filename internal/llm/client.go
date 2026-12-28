@@ -41,6 +41,7 @@ type Client struct {
 	apiKey     string
 	Quiet      bool            // the next requests ask for no thinking, whatever thinkChars says
 	Brief      bool            // the next requests ask for a thought of at most briefThought
+	deaf       bool            // it thought although it was asked not to: its answers need the room for a thought
 	thinkChars int             // below 0: as the model and its server do it
 	patience   int             // characters of thinking; grows for a model that thinks although it was told not to
 	without    map[string]bool // what this server does not take in a request

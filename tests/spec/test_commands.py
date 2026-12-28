@@ -1188,6 +1188,28 @@ class Blood(Case):
             heard = "\n".join(m["content"] for m in self.requests[1]["messages"] if isinstance(m["content"], str))
             self.assertEqual((declared in heard, where in heard), (where != "", True), heard[-900:])
 
+    @proves("P167")
+    def test_a_byte_of_a_text_is_appended_not_written_as_a_number(self):
+        """"expected `str`, found `u8`" was answered with the advice for numbers: `x, y` became 1204432121."""
+        self.blood()
+        (self.base / "blood-tools" / "blood").write_text("#!/bin/sh\n"
+                                                         "if [ \"$1\" = guide ]; then echo 'Blood guide'; exit 0; fi\n"
+                                                         "if [ \"$1\" = run ]; then\n"
+                                                         "  [ -f \"$2\" ] || exit 2\n"
+                                                         "  if grep -q bad \"$2\"; then echo \"[check] rejected type_mismatch: expected \\`str\\`, found \\`u8\\` (script.main) at $2:2:9 (expr 3)\" >&2; exit 1; fi\n"
+                                                         "  echo hi\n"
+                                                         "fi\n", "utf-8")
+        drafts = ["```\n# a\n# s.push(bad)\n```", "```\n# fine\n```"]
+        for off in ("", "byte-is-text"):
+            with self.subTest(off=off):
+                self.again()
+                (self.root / "tool.blood").unlink(missing_ok=True)
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.run_task(lambda n, body: drafts[min(n, 1)], task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi")
+                question = self.requests[1]["messages"][1]["content"]
+                self.assertIn("Write line 2 as it must be", question)
+                self.assertEqual("push_byte" in question, not off, question[-700:])
+
     @proves("P147")
     def test_a_turn_that_got_the_language_farther_is_not_taken_from_the_attempt(self):
         """Three lines to repair and two turns: each repair moves the place where the language stops down the file."""

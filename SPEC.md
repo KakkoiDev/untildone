@@ -776,6 +776,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P167** (branch `blood`) When a text is wanted and a `u8` was found, the hint of P146 says that it is a byte of a text and how it is appended (`push_byte`, `std.bytes.Bytes`), not how a number is written (the rule `byte-is-text`).
 
+**P168** The room that a thought needs is added to `max_tokens` only for a question that may be answered with a thought. A question asked without thinking (P27, P150, P151, P153) gets the room of its answer, 80 tokens for one line, unless the model has thought for more than 400 characters although it was asked not to.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

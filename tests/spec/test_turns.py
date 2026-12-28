@@ -70,6 +70,16 @@ class Requests(Case):
                 acted = [("reasoning_budget_tokens" in b) for b in self.requests if kind(b) == "action"]
                 self.assertEqual((set(asked), set(acted)), ({not off}, {False}), [kind(b) for b in self.requests])
 
+    @proves("P168")
+    def test_an_answer_without_a_thought_gets_no_room_for_one(self):
+        """80 tokens were asked for one line and 8,080 were sent: the line came, and 30,000 characters after it."""
+        self.asks_first()
+        choose = {k: v for k, v in WRITE.items() if k != "content"}
+        self.assertEqual(self.run_task(lambda n, body: choose if kind(body) == "action" else WRITE, "--think", "on"), 0, self.out)
+        room = {"reasoning_effort" in b: b["max_tokens"] for b in self.requests}
+        self.assertLessEqual(room[True], 2048, room)
+        self.assertGreater(room[False], 2048, room)
+
     @proves("P153")
     def test_a_file_is_written_out_without_thinking(self):
         """Asked for a whole file with thinking on, a 40B model wrote "<tool_call>" for ever, 4 times of 4; its thought had ended in the right decision."""

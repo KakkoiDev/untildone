@@ -25,7 +25,9 @@ type row struct {
 }
 
 func (c *Client) body(messages []Message, schema any, maxTokens int, temperature float64, seed int64) *py.Object {
-	if c.patience > 400 {
+	// A question asked without thinking has no thought to make room for. It got the room all the same, 5,000 tokens on top of 80 for one
+	// line, and a 40B model that wrote the line went on for 30,000 characters: 580 seconds of six runs of ten minutes.
+	if c.patience > 400 && (!c.Quiet || c.deaf) {
 		maxTokens += c.patience / 3 // thinking must not use up the answer
 	}
 	if half := c.Window / 2; half > 0 {
@@ -407,6 +409,9 @@ func (s *stream) judge() {
 	inside := s.thought
 	if inside == 0 && inline {
 		inside = s.chars
+	}
+	if s.c.Quiet && inside > 400 {
+		s.c.deaf = true
 	}
 	if why := s.over(); why != "" {
 		s.cut(why)
