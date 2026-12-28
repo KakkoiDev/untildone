@@ -51,7 +51,9 @@ jobs:
         run: |
           code=0
           for target in $(grep -rhoE '^func Fuzz[A-Za-z]+' internal/engine | cut -c6-); do
-            go test ./internal/engine -run '^$' -fuzz "^$target\$" -fuzztime 5s -json > "$RUNNER_TEMP/fuzz.json" || code=1
+            # A number of inputs, not a time: when the time is over while a fuzz worker is in the middle of an input, Go ends
+            # the run as failed with "context deadline exceeded" and nothing else. That made this step red about one time in three.
+            go test ./internal/engine -run '^$' -fuzz "^$target\$" -fuzztime 20000x -json > "$RUNNER_TEMP/fuzz.json" || code=1
             jq -rRn -f e2e/annotate.jq < "$RUNNER_TEMP/fuzz.json"
           done
           exit $code
