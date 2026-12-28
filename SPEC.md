@@ -56,7 +56,7 @@ all. 5: finished, but some step was given up, or its check never passed and was 
 | `--ctx` | the server's, at most 16384 | tokens |
 | `--shell-prefix` | | words put in front of `bash` for every command and check |
 | `--turns`, `--stall-turns` | 8, 4 | turns of one attempt; turns in a row without anything new |
-| `--command-seconds`, `--check-seconds` | 120, 300 | |
+| `--command-seconds`, `--check-seconds` | 120, 300 | with `--hours` less in a short run (P178) |
 | `--first-token-seconds`, `--idle-seconds`, `--turn-seconds` | 180, 45, 300 | the first and the last double when a slow server hits them |
 | `--think on\|off\|N` | off | `on`: thinking is left to the model and its server; `N`: characters of thought per turn; `off` is 0 |
 | `--no-constrain` | off | send no schemas |
@@ -796,6 +796,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P176** The check that runs the tests which a step has to write is not dropped (P54): it is made by the harness and can be passed (the rule `tests-stay`).
 
 **P177** (branch `blood`) When a refusal names a type of the library in its first line, the declarations of P146 are followed by what the type is made of, from `blood show`: the public fields of a struct and how one is written, the names of an enum; also for the types of its fields, three types in all (the rule `shown-type`).
+
+**P178** With `--hours`, one command or check that the person gave no limit of its own takes at most a twentieth of the run, but not less than 30 seconds, and never more than the default (the rule `time-share`).
 
 ## Appendix: the texts of the prompts
 

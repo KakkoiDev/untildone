@@ -2234,6 +2234,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** shown-type (P177). Library types stood in about a third of 152 refusals.
 - **Lesson:** "There is no such method" is half an answer. The other half is what there is.
 
+### Six Blood tasks with Flint, round 5: library types shown, saved output compared
+
+- **Question:** Do saved-output, tests-stay and shown-type make more runs end with a true verdict?
+- **Setup:** As round 4, build `ca1c6c2`, `runs/flint-blood-six-5.jsonl`. Several rules changed at once.
+- **Result:** All six ended. 2 of 6 passed the hidden check (columns 87 s, logstats 40 s), after 3 in round 4. Three SUCCESS, one of them wrong: csvjson splits a quoted comma, which neither the task nor its example shows. roman lost 300 of 612 s to one check of a loop that never ended (`let n = n - v`). twins had a check with an answer that the model made up. mdhtml spent about half its time in long thoughts.
+- **Verdict:** mixed
+- **What it changed:** time-share (P178): with `--hours`, one check or command takes at most a twentieth of the run, at least 30 s.
+- **Lesson:** A fixed limit that is fine for hours is half of a short run. shown-type is not proven in a whole run: twins got past `.is_dir` and failed on other errors.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

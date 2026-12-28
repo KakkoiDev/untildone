@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**173 experiments:** 75 worked, 44 failed or were refuted, 33 mixed, 21 inconclusive.
+**174 experiments:** 75 worked, 44 failed or were refuted, 34 mixed, 21 inconclusive.
 
 ## What failed or was refuted
 
@@ -325,3 +325,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [`--rework N`: what did not end well is taken up again](EXPERIMENTS.md#--rework-n-what-did-not-end-well-is-taken-up-again) | **inconclusive**  | More rounds do not help against a fault of the harness: with the wrong hint for a byte all of them would have failed alike. |
 | [Six Blood tasks with Flint, round 4: right checks, kept examples and `--rework 2`](EXPERIMENTS.md#six-blood-tasks-with-flint-round-4-right-checks-kept-examples-and---rework-2) | **mixed**  | One run per case is a sign, no proof: round 1 had three as well. |
 | [What a type of the library is made of](EXPERIMENTS.md#what-a-type-of-the-library-is-made-of) | **worked**  | "There is no such method" is half an answer. The other half is what there is. |
+| [Six Blood tasks with Flint, round 5: library types shown, saved output compared](EXPERIMENTS.md#six-blood-tasks-with-flint-round-5-library-types-shown-saved-output-compared) | **mixed**  | A fixed limit that is fine for hours is half of a short run. shown-type is not proven in a whole run: twins got past `.is_dir` and failed on other errors. |

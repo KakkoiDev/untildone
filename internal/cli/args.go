@@ -41,6 +41,7 @@ type Args struct {
 	Strict, NoConstrain, Quiet, Fresh   bool
 	Protect                             []string
 	CommandSeconds, CheckSeconds        float64
+	OwnCommand, OwnCheck                bool // the person set these limits
 	FirstToken, IdleSeconds, TurnSecond float64
 
 	Goal, Out string // draft
@@ -253,8 +254,8 @@ func commands(a *Args) *command {
 		option{name: "--shell-prefix", set: text(&a.ShellPrefix)},
 		option{name: "--turns", set: number(&a.Turns)},
 		option{name: "--stall-turns", set: number(&a.StallTurns)},
-		option{name: "--command-seconds", set: decimal(&a.CommandSeconds)},
-		option{name: "--check-seconds", set: decimal(&a.CheckSeconds)},
+		option{name: "--command-seconds", set: func(value string) error { a.OwnCommand = true; return decimal(&a.CommandSeconds)(value) }},
+		option{name: "--check-seconds", set: func(value string) error { a.OwnCheck = true; return decimal(&a.CheckSeconds)(value) }},
 		option{name: "--first-token-seconds", set: decimal(&a.FirstToken)},
 		option{name: "--idle-seconds", set: decimal(&a.IdleSeconds)},
 		option{name: "--turn-seconds", set: decimal(&a.TurnSecond)},

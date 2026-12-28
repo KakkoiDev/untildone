@@ -56,8 +56,8 @@ OPTIONS
   --no-constrain        send no action schema, for servers that cannot use it
 
   Limits in seconds
-  --command-seconds N      one command (default 120)
-  --check-seconds N        one check (default 300)
+  --command-seconds N      one command (default 120, less when --hours is short)
+  --check-seconds N        one check (default 300, less when --hours is short)
   --first-token-seconds N  until the reply begins; then doubled (default 180)
   --idle-seconds N         silence inside a reply (default 45)
   --turn-seconds N         one reply; doubles each time it is hit (default 300)

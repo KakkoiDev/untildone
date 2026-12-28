@@ -188,6 +188,18 @@ class Ends(Case):
         self.assertEqual(self.run_task(lambda n, body: WRITE, task="x", check=check), 5, self.out)
         self.assertEqual((len(self.journal("regressed")), [r["why"] for r in self.journal("settled")]), (3, ["other steps keep breaking it"]))
 
+    @proves("P178")
+    def test_one_check_takes_only_a_share_of_the_run(self):
+        """Real: a loop that never ended took 300 of 612 seconds in one check."""
+        for off, options, want in (("", ["--hours", "0.2"], (36, 36)), ("", ["--hours", "0.2", "--check-seconds", "200"], (36, 200)),
+                                   ("", ["--hours", "20"], (120, 300)), ("time-share", ["--hours", "0.2"], (120, 300))):
+            with self.subTest(off=off, options=options):
+                self.again()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.assertEqual(self.run_task(lambda n, body: WRITE, *options), 0, self.out)
+                config = self.state()["config"]
+                self.assertEqual((round(config["command_s"]), round(config["check_timeout"])), want)
+
     @proves("P4")
     def test_the_limit_of_attempts(self):
         self.assertEqual(self.run_task(lambda n, body: {**WRITE, "content": f"{n}\n"}, "--attempts", "2", "--turns", "3"), 2, self.out)

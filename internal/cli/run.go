@@ -63,6 +63,12 @@ func configuration(a *Args) task.Config {
 		MaxCrashes: 8, MaxWait: 300, ServerWait: 300}
 	if a.Hours != 0 {
 		cfg.EndIn(a.Hours * 3600)
+		if !a.OwnCommand {
+			cfg.CommandS = worker.ShareOf(a.Hours*3600, cfg.CommandS)
+		}
+		if !a.OwnCheck {
+			cfg.CheckTimeout = worker.ShareOf(a.Hours*3600, cfg.CheckTimeout)
+		}
 	}
 	if a.Strict {
 		cfg.Effort = 0
