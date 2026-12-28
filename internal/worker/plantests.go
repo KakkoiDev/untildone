@@ -54,7 +54,9 @@ func itReads(name string) string {
 	case runsBlood() && isBlood(name):
 		// A package is checked without running it. A file alone can only be run: with nothing to read, and only what the compiler
 		// says of it counts, not what the program does then. Without this a 4B model's seven lines of English were "a program".
-		alone := "! blood run " + py.Quote(filepath.Base(name)) + ` < /dev/null 2>&1 | grep -E -A6 '^\[[a-z]+\] rejected '`
+		// Checks run with pipefail: a compiler that refuses ends with 1, and without `|| true` that made the pipe "fail" and its
+		// negation pass. A 4B model's file with `let mut` in it was "done" that way.
+		alone := "! { blood run " + py.Quote(filepath.Base(name)) + ` < /dev/null 2>&1 || true; } | grep -E -A6 '^\[[a-z]+\] rejected '`
 		return "test -s " + file + " && " + inPackage(name, "if test -e package.blood; then blood check; else "+alone+"; fi")
 	}
 	return "test -s " + file

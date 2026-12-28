@@ -52,7 +52,7 @@ func TestTheHarnessKnowsHowBloodIsStartedComparedAndTested(t *testing.T) {
 	if got := runsTests("app/app_tests.blood"); got != "grep -q '^test ' app/app_tests.blood && (cd app && blood test)" {
 		t.Errorf("the tests of a package in a folder: %s", got)
 	}
-	if got := itReads("src/main.blood"); got != `test -s src/main.blood && (cd src && if test -e package.blood; then blood check; else ! blood run main.blood < /dev/null 2>&1 | grep -E -A6 '^\[[a-z]+\] rejected '; fi)` {
+	if got := itReads("src/main.blood"); got != `test -s src/main.blood && (cd src && if test -e package.blood; then blood check; else ! { blood run main.blood < /dev/null 2>&1 || true; } | grep -E -A6 '^\[[a-z]+\] rejected '; fi)` {
 		t.Errorf("the least that a Blood file must be: %s", got)
 	}
 	t.Setenv("UNTILDONE_WITHOUT", "blood-reads")
@@ -180,5 +180,23 @@ func TestAWholeProgramIsShownFirstWhenTheCompilerTakesIt(t *testing.T) {
 	t.Setenv("UNTILDONE_WITHOUT", "shown-program")
 	if now := first(); strings.Contains(now, "A COMPLETE PROGRAM") || !strings.Contains(now, "package.blood:") {
 		t.Errorf("without the rule:\n%s", now)
+	}
+}
+
+// TestAFileThatTheCompilerRefusesIsNotDone: the least proof is run as every check is, with pipefail, and a compiler that refuses ends
+// with 1. A file with `let mut` in it was "done" in a real run.
+func TestAFileThatTheCompilerRefusesIsNotDone(t *testing.T) {
+	fakeBloodScript(t, "#!/bin/sh\n"+
+		"if [ \"$1\" = guide ]; then echo 'Blood guide'; exit 0; fi\n"+
+		"if [ \"$1\" = run ] && grep -q 'let mut' \"$2\"; then echo \"[load] rejected old_syntax: nothing that the harness knows ($2) at $2:1:1\" >&2; exit 1; fi\n"+
+		"exit 3\n") // the program itself ends as it likes: that is not the matter
+	t.Setenv("UNTILDONE_WITHOUT", "mend-line")
+	for text, want := range map[string]string{"let mut a\n": "incomplete", "let a\n": "done"} {
+		got := play(t, oneStep("Write tool.blood", itReads("tool.blood"), 1, 1, func(n int, q *asked) answer {
+			return answer{text: "```\n" + text + "```"}
+		}), 1)
+		if got.status != want {
+			t.Errorf("%q: %s, want %s\n%s", text, got.status, want, strings.Join(got.journal, "\n"))
+		}
 	}
 }
