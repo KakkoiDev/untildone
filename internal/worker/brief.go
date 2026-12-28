@@ -181,6 +181,9 @@ func (w *Worker) job(step *task.Step, last, path string) string {
 		out = append(out, "It is right when this command succeeds: "+step.Check)
 	} else if step.Check != "" {
 		out = append(out, fmt.Sprintf("It is right when this command succeeds: %s\nNow it fails:\n%s", step.Check, clip(step.LastCheck, share(room, 0.1))))
+		if known := w.library(step.LastCheck); known != "" {
+			out = append(out, known)
+		}
 	}
 	return strings.Join(append(out, last), "\n\n")
 }

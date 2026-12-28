@@ -981,6 +981,49 @@ class Blood(Case):
         self.assertNotIn("A COMPLETE PROGRAM", again)
         self.assertIn("package.blood:", again)
 
+    @proves("P146")
+    def test_what_the_library_declares_is_shown_with_the_refusal(self):
+        """The model has never seen the library: the tools of the language say how a function is declared."""
+        self.blood()
+        (self.base / "blood-tools" / "blood").write_text("#!/bin/sh\n"
+                                                         "if [ \"$1\" = guide ]; then echo 'Blood guide'; exit 0; fi\n"
+                                                         "if [ \"$1 $2\" = \"show --sig\" ]; then\n"
+                                                         "  [ -f package.blood ] || exit 1\n"
+                                                         "  shift 2; echo \"$@\" >> \"$ASKED\"\n"
+                                                         "  for name in \"$@\"; do case \"$name\" in\n"
+                                                         "    std.text.repeat) echo '1 | pub fn std.text.repeat(s: str, n: u64) -> str';;\n"
+                                                         "    *) echo \"error: not found: definition \\`$name\\` — branch main has no such definition\";;\n"
+                                                         "  esac; done; exit 1\n"
+                                                         "fi\n"
+                                                         "if [ \"$1 $2\" = \"map std.text.*pad*\" ]; then\n"
+                                                         "  echo '// std/text/builder.blood — pub struct std.text.Builder'; echo 'pub fn pad(b: std.text.Builder)'\n"
+                                                         "  echo '// std/text/fmt.blood — std.text'; echo 'pub fn push_pad_start(mut s: str, x: str, width: u64)  // Appends x.'; exit 0\n"
+                                                         "fi\n"
+                                                         "if [ \"$1\" = map ]; then exit 0; fi\n"
+                                                         "if [ \"$1\" = run ]; then\n"
+                                                         "  [ -f \"$2\" ] || exit 2\n"
+                                                         "  at=$(grep -n 'pad_left' \"$2\" | head -1 | cut -d: -f1)\n"
+                                                         "  if [ -n \"$at\" ]; then echo \"[check] rejected dot_call: no method \\`.pad_left\\` on \\`str\\` (script.main) at $2:$at:9 (expr 3)\" >&2; exit 1; fi\n"
+                                                         "  echo hi\n"
+                                                         "fi\n", "utf-8")
+        self.env["ASKED"] = str(self.base / "asked.txt")
+        declared = ("The library of Blood declares (`blood show --sig NAME` prints this):\nThere is no `std.text.pad_left` in Blood.\nWhat there is:\n"
+                    "pub fn std.text.push_pad_start(mut s: str, x: str, width: u64)  // Appends x.\npub fn std.text.repeat(s: str, n: u64) -> str")
+        drafts = ["```\n# a\n# b.pad_left(3) + std.text.repeat(c, 2) // std.no.comment\n```", "```\n# fine\n```"]
+        code = self.run_task(lambda n, body: drafts[min(n, 1)], task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi")
+        self.assertEqual(code, 0, self.out)
+        self.assertEqual((self.base / "asked.txt").read_text("utf-8").splitlines()[0], "std.text.pad_left std.text.repeat")
+        question = self.requests[1]["messages"][1]["content"]
+        self.assertIn("Write line 2 as it must be", question)
+        self.assertTrue(question.endswith(declared), question[-600:])
+        for without, where in (("mend-line", "CHECK STILL FAILS"), ("mend-line,looked-up", "")):
+            self.again()
+            (self.root / "tool.blood").unlink()
+            self.env["UNTILDONE_WITHOUT"] = without
+            self.assertEqual(self.run_task(lambda n, body: drafts[min(n, 1)], task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi"), 0, self.out)
+            heard = "\n".join(m["content"] for m in self.requests[1]["messages"] if isinstance(m["content"], str))
+            self.assertEqual((declared in heard, where in heard), (where != "", True), heard[-900:])
+
 
 if __name__ == "__main__":
     unittest.main()

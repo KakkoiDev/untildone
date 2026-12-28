@@ -248,6 +248,9 @@ func (a *attempt) message(c *call, passed verdict, broken []*task.Step, better, 
 	out := "RESULT: " + clip(c.result, share(budget, 0.2))
 	if fails(passed) {
 		out += fmt.Sprintf("\n\nCHECK STILL FAILS (%s):\n%s", cmp.Or(a.step.Check, "none"), clip(a.step.LastCheck, share(budget, 0.1)))
+		if known := a.library(a.step.LastCheck); known != "" {
+			out += "\n\n" + known
+		}
 		if better {
 			out += "\n\nThis got farther than before: keep it, and fix what is left."
 		} else if worse {

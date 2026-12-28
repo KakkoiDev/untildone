@@ -28,8 +28,9 @@ type Worker struct {
 	state  *task.State
 	kept   *llm.Kept
 
-	blood *bool  // the tools of Blood are here; nil: not asked yet
-	guide string // what they print for agents; "-": nothing
+	blood  *bool             // the tools of Blood are here; nil: not asked yet
+	guide  string            // what they print for agents; "-": nothing
+	looked map[string]string // what the library of Blood said of the names in a refusal
 
 	failures    int               // of the server, in a row
 	pauses      int               // in a row, because it failed every request
