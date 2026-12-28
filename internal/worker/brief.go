@@ -113,6 +113,9 @@ func (w *Worker) brief(step *task.Step, way string) briefing {
 			check = "none; use done when finished"
 		}
 		out = append(out, fmt.Sprintf("YOUR STEP NOW (%d)\n%s\nCHECK: %s", step.ID, clipHead(step.Text, part(0.12)), check))
+		if told := personSays(step); told != "" {
+			out = append(out, told)
+		}
 		if known != "" {
 			out = append(out, known)
 		}
@@ -171,6 +174,9 @@ func (w *Worker) job(step *task.Step, last, path string) string {
 		out = append(out, "RESULTS SO FAR\n"+clip(strings.Join(lastOf(prints, 6), "\n"), share(room, 0.08)))
 	}
 	out = append(out, "WHAT TO DO\n"+clipHead(step.Text, share(room, 0.12)))
+	if told := personSays(step); told != "" {
+		out = append(out, told)
+	}
 	if also := w.also(step, path); also != "" {
 		out = append(out, also)
 	}

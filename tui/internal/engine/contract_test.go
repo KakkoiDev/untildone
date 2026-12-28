@@ -363,7 +363,7 @@ func TestRealQueueFromStartToEnd(t *testing.T) {
 	if p := task.Project; task.Status != Finished || task.Result != "done, every check passed" || p.Status != "done" || p.Steps[0].Status != "done" || p.Ended.Before(p.Created) || p.Alive || p.Model != m.Names[0] {
 		t.Errorf("%+v", task)
 	}
-	if report := l.Report(dir); !strings.HasPrefix(report, "done: 1/1 steps") || steppedIn(t, report) != task.Project.Rescues {
+	if report := l.Report(dir); !strings.HasPrefix(report, "SUCCESS: every check passes.\ndone: 1/1 steps") || steppedIn(t, report) != task.Project.Rescues {
 		t.Errorf("%d rescues\n%s", task.Project.Rescues, report)
 	}
 	events, _, err := l.Events(dir, 0)

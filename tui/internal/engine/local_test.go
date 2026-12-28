@@ -535,7 +535,7 @@ func TestLife(t *testing.T) {
 
 func TestReportIsOnlyShownForItsRun(t *testing.T) {
 	l, dir := local(t), sample(t, "restored")
-	if !strings.HasPrefix(l.Report(dir), "done: 3/3 steps") {
+	if !strings.Contains(l.Report(dir), "done: 3/3 steps") {
 		t.Fatal(l.Report(dir))
 	}
 	old := time.Now().Add(-time.Hour)

@@ -16,6 +16,11 @@ func (w *Worker) named(step *task.Step) []string {
 	if missing := w.missing(step); len(missing) > 0 {
 		return missing
 	}
+	// The person says "put it into a function of main.blood, and test that" about a step that writes the tests: both files are to be
+	// changed. Offered only the tests, the model was told that and could not do it.
+	if told := keepIf(w.spoken(step.Said), w.exists); len(told) > 0 {
+		return unique(append(told, w.spoken(step.Text)...))
+	}
 	names := w.spoken(step.Text)
 	// "Write demo.py using cart.py": demo.py stays the file to work on once it exists, and cart.py is finished work
 	if made := keepIf(step.Creates, func(name string) bool { return slices.Contains(names, name) }); len(made) > 0 {

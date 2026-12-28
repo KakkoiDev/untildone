@@ -1,0 +1,73 @@
+package cli
+
+import (
+	"fmt"
+
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
+	"github.com/KakkoiDev/untildone/internal/worker"
+)
+
+// rework gives the result back to the model, with what the person says about it. The files stay as they are.
+//
+// A step that did not pass is taken up again. Where all is done, or the step that is named is, what the person says is a step of its
+// own: its check passes, so nothing would be done for it otherwise.
+func rework(store *task.Store, a *Args) (problem string) {
+	state, said := store.State, py.Strip(a.Said)
+	find := func(id int) *task.Step {
+		for _, s := range state.Steps {
+			if s.ID == id {
+				return s
+			}
+		}
+		return nil
+	}
+	var again []*task.Step
+	about := (*task.Step)(nil)
+	if a.Step != 0 {
+		about = find(a.Step)
+		if about == nil {
+			return fmt.Sprintf("there is no step %d here. The steps: untildone status", a.Step)
+		}
+		if about.Status != "done" {
+			again = append(again, about)
+		}
+	} else {
+		for _, s := range state.Steps {
+			if s.Status != "done" {
+				again = append(again, s)
+			}
+		}
+	}
+	if len(again) == 0 {
+		if said == "" {
+			return "nothing failed here, so say what is wrong: untildone rework \"what should be different\""
+		}
+		text, last := said, 0
+		if about != nil {
+			text += fmt.Sprintf("\nThis is about what was made for: %s", firstLine(about.Text))
+		}
+		for _, s := range state.Steps {
+			last = max(last, s.ID)
+		}
+		source := ""
+		if a.Check != "" {
+			source = "user"
+		}
+		store.AddStep(last+1, text, a.Check, source)
+		added := state.Steps[len(state.Steps)-1]
+		added.Added = true
+		store.Log("rework", "steps", []int{added.ID}, "said", said)
+		return ""
+	}
+	if a.Check != "" && len(again) > 1 {
+		return fmt.Sprintf("--check is for one step, and %d are open: say which with --step", len(again))
+	}
+	ids := []int{}
+	for _, s := range again {
+		worker.TakeUp(s, said, a.Check)
+		ids = append(ids, s.ID)
+	}
+	store.Log("rework", "steps", ids, "said", said)
+	return ""
+}

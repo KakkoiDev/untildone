@@ -2114,6 +2114,45 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** two rules and one repaired fault; the script for single runs now refuses to start next to another run.
 - **Lesson:** look whether a process is gone after stopping it, and count the requests at the server against those of the run.
 
+### csvjson with Flint 1.1, run 6: a mistake that was named, and not repaired
+- **Question:** what is csvjson worth with the rules of runs 4 and 5, alone on the server?
+- **Setup:** build `8991549`, Flint 1.1, `--think on`, 0.17 h, one run.
+- **Result:** failed and said so (exit 5) after 523 s; hidden lines 1, 2 and 5 wrong; no step done. The first draft ran after 26 s with one mistake in it (wrong keys, the header not left out). The next thought named the repair, and then the guide of Blood was read: 29 of 48 turns and 252 s were reading and searching. The harness has a rule against that (three turns of looking, then only writing is offered), but it did not know `blood guide` as looking, and took the `>` of `2>&1` for a file.
+- **Verdict:** failed.
+- **What it changed:** the old rule knows both now. Replayed over the recorded runs it steps in in columns, roman and csvjson, and not in the three roman runs that passed. No new rule.
+- **Lesson:** before a new rule is written, look whether an old one was meant to do it and did not see the case.
+
+### What do the endings of 14 runs say, and are they true?
+- **Question:** the owner's measure: "the goal is not task success, but task completion and clear indicator: task success or failed."
+- **Setup:** the 14 Blood runs with Flint 1.1 of this phase that nobody stopped, their exit code against the hidden check.
+- **Result:** 14 of 14 ended by themselves.
+
+| It said | Runs | The hidden check agreed |
+|---|---|---|
+| done, every check passes (0) | 2 | 2 |
+| given up or out of time (5, 2) | 6 | 6 |
+| "done", but not everything was checked (4) | 6 | 4 |
+
+- **Verdict:** mixed: a yes or a no was always true; the third ending was called "done" like the first.
+- **What it changed:** the report begins with SUCCESS, UNPROVEN or FAILED and tells what went wrong (P160).
+- **Lesson:** small numbers, one model, one language.
+
+### rework: giving a failed result back with words (csvjson, four tries)
+- **Question:** can a person say what is wrong and have it repaired?
+- **Setup:** the folder of csvjson run 5, whose tests tried to start the program; `untildone rework "The tests must call a function of main.blood, not start the program: put the conversion into a function that takes the text and returns the JSON, and test that."`; Flint 1.1; each try from the same copy. The full test suites ran beside tries 1, 2 and 4, so their times say little.
+- **Result:** no try passed.
+
+| Try | What was new | What came of it |
+|---|---|---|
+| 1 | `rework` itself | the words were shown, but only the file of the tests was offered for writing |
+| 2 | files that the person names may be changed | it said what has to be done, and read the guide until the end |
+| 3 (stopped) | the named file is asked for at once | the function is there after a minute; the old tests were mended line by line |
+| 4 | then the file of the step, each once | function right, new tests call it; two of three do not compile: a `?` is missing |
+
+- **Verdict:** mixed: the words are followed now, the check still fails.
+- **What it changed:** `rework` (P161). A search of the disk with a bracket in its quotes is refused, too (it had run for 120 s).
+- **Lesson:** telling a model something helps only if the harness lets it do that.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

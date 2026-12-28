@@ -209,8 +209,11 @@ func same(old *task.State, goal string, steps []task.Item) bool {
 	}
 	var before []task.Item
 	for _, s := range old.Steps {
+		if s.Added {
+			continue
+		}
 		check := s.Check
-		if s.CheckFrom != "user" {
+		if s.CheckFrom != "user" || s.OwnCheck {
 			check = ""
 		}
 		before = append(before, task.Item{Text: s.Text, Check: check})
@@ -351,15 +354,30 @@ func run(a *Args, root string) int {
 		}
 	} else if store.State == nil {
 		return problem(nothingToGoOn)
+	} else if a.Cmd == "rework" {
+		if wrong := rework(store, a); wrong != "" {
+			return problem("%s", wrong)
+		}
+		if cfg.MaxAttempts > 0 { // the tries of before do not count against those of now
+			for _, s := range store.State.Steps {
+				if s.Status != "done" {
+					cfg.MaxAttempts = max(cfg.MaxAttempts, a.Attempts+s.Attempts)
+				}
+			}
+		}
 	}
 	if err == nil {
 		switch store.State.Status {
 		case "not started": // what was wrong then is asked again
 			store.State.Why = ""
 		case "done":
-			hint("This task was done before, so its checks run again. To begin it anew: %s", anew(a.Task))
+			if a.Cmd != "rework" {
+				hint("This task was done before, so its checks run again. To begin it anew: %s", anew(a.Task))
+			}
 		case "finished":
-			hint("What was given up stays given up. To begin this task anew: %s", anew(a.Task))
+			if a.Cmd != "rework" {
+				hint("What was given up stays given up. To have it repaired: untildone rework. To begin this task anew: %s", anew(a.Task))
+			}
 		}
 		store.State.Config, store.State.Status, store.State.Trouble = cfg, "running", ""
 		err = store.Save()

@@ -1,4 +1,5 @@
 """How a run ends: the exit codes, and that it always does end."""
+import json
 import os
 import signal
 import threading
@@ -22,6 +23,58 @@ class Ends(Case):
         self.put("out.txt", "ok\n")
         self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
         self.assertEqual(len(self.requests), 0)
+
+    @proves("P160")
+    def test_the_verdict_is_the_first_word(self):
+        self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
+        self.assertRegex(self.out, r"(?m)^SUCCESS: every check passes\.\ndone: 1/1 steps")
+        self.assertEqual(json.loads(self.cli("status", "--json")[1])["verdict"], "SUCCESS")
+        self.again()
+        check = "grep -q ok out.txt || { echo first; echo the second line; exit 1; }"
+        self.assertEqual(self.run_task(lambda n, body: {**WRITE, "content": f"no {n}\n"}, "--effort", "2", check=check), 5, self.out)
+        for part in (r"(?m)^FAILED: step 1 does not pass its check\.$", r"(?m)^WHAT WENT WRONG\n  Step 1: make out\.txt say ok\n    Its check did not pass in \d+ turns\.",
+                     r"(?m)^    It says:\n      first\n      the second line\n", r"untildone rework"):
+            self.assertRegex(self.out, part)
+        self.assertNotIn("thought up", self.out)                       # the check is the person's
+        self.again()
+        self.steps("make x.txt | test -s x.txt\nmake y.txt | test -s y.txt")
+        self.assertEqual(self.run_task(lambda n, body: shell(f"echo {n}"), "--attempts", "1", "--turns", "1", task="TASK.md"), 2, self.out)
+        self.assertRegex(self.out, r"(?m)^FAILED: it ran out of time or tries before steps 1 and 2 were done\.$")
+
+    @proves("P161")
+    def test_what_failed_is_repaired_with_the_words_of_the_person(self):
+        self.assertEqual(self.run_task(lambda n, body: {**WRITE, "content": "no\n"}, "--effort", "2"), 5, self.out)
+        self.put("kept.txt", "mine\n")
+        self.model(lambda n, body: WRITE)
+        code, out = self.cli("rework", "it must say ok, in small letters", *self.options())
+        self.assertEqual(code, 0, out)
+        self.assertIn("SUCCESS", out)
+        self.assertEqual((self.text("out.txt"), self.text("kept.txt")), ("ok\n", "mine\n"))
+        self.assertIn("THE PERSON LOOKED AT THE RESULT AND SAYS\nit must say ok, in small letters", json.dumps(self.requests[0]).replace("\\n", "\n"))
+
+    @proves("P161")
+    def test_the_files_that_the_person_names_may_be_changed(self):
+        """Real: "put it into a function of main.blood, and test that". Only the file of the tests was offered, seven times."""
+        self.put("lib.py", "old\n")
+        self.steps("Write out.py | bash check.sh")
+        self.put("check.sh", "grep -q ok lib.py && test -s out.py\n")
+        self.assertEqual(self.run_task(lambda n, body: {**WRITE, "path": "out.py", "content": f"{n}\n"}, "--effort", "2", task="TASK.md"), 5, self.out)
+        self.model(lambda n, body: {**WRITE, "path": "lib.py"})
+        code, out = self.cli("rework", "put ok into lib.py first", *self.options("--effort", "4"))
+        self.assertEqual((code, self.text("lib.py")), (0, "ok\n"), out)
+        self.assertIn("complete content of lib.py", json.dumps(self.requests))
+
+    @proves("P161")
+    def test_what_is_wrong_though_all_passed_becomes_a_step(self):
+        self.steps("make out.txt | grep -q ok out.txt")
+        self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
+        self.assertEqual(self.cli("rework", *self.options())[0], 3)                     # nothing failed, and nothing is said
+        self.assertEqual(self.cli("rework", "x", "--step", "7", *self.options())[0], 3)
+        self.model(lambda n, body: {**WRITE, "path": "b.txt", "content": "two\n"})
+        self.assertEqual(self.cli("rework", "b.txt with two in it is missing", "--check", "grep -q two b.txt", *self.options())[0], 0)
+        self.assertEqual([(s["id"], s["status"]) for s in self.state()["steps"]], [(1, "done"), (2, "done")])
+        self.assertEqual(self.cli("run", "TASK.md", *self.options())[0], 0)             # still the same task: nothing is begun anew
+        self.assertEqual((len(self.state()["steps"]), list((self.root / ".untildone").glob("previous-*"))), (2, []))
 
     @proves("P2")
     def test_claiming_done_does_not_finish(self):

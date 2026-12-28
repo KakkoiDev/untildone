@@ -16,6 +16,7 @@ USAGE
 COMMANDS
   plan      talk the problem through, end with a checklist and tests
   run       start or continue
+  rework    have what failed or is wrong repaired, with your words
   draft     write a TASK.md, from a goal or as a template
   check     try the checks of a TASK.md without doing the work
   status    how far it is

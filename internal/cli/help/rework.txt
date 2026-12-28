@@ -1,0 +1,66 @@
+Give the result back to the model to repair, with what you say about it.
+
+EXAMPLES
+  untildone rework                                  try again what failed
+  untildone rework "a comma in quotes splits the cell; it must not"
+  untildone rework --step 2 "the tests must call convert(), not run the program"
+  untildone rework --step 1 --check "python3 sum.py a.csv | grep -qx 18"
+
+USAGE
+  untildone rework [WHAT IS WRONG] [options]
+
+The files stay as they are now. What did not pass its check is worked on again,
+with all its tries. When everything passed, what you say becomes a step of its
+own, at the end. A check that the model wrote and that never passed is replaced.
+
+OPTIONS
+  --step N              only this step; its number is in: untildone status
+  --check COMMAND       exits with 0 when it is right: your proof, for one step
+  --dir FOLDER          the project (default: here)
+  --model MODEL         default: UNTILDONE_MODEL, else the first one of the
+                        server
+  --url URL             the model server, OpenAI-compatible. Default:
+                        UNTILDONE_URL, else http://127.0.0.1:11434/v1 (Ollama)
+  --hours N             time limit (default: none, it works until it is done)
+  -q, --quiet           print nothing, except why it could not run
+
+  How long it tries
+  --effort N            tries for one step (turns, and other versions of a
+                        file); then its best version is kept, reported as not
+                        passing, and the work moves on (default 30)
+  --strict              never move on: work on a step until its check passes
+  --attempts N          stop after this many attempts per open step (default:
+                        no limit)
+  --turns N             turns before a fresh conversation (default 8)
+  --stall-turns N       turns without any new result before a fresh conversation
+                        (default 4)
+
+  Safety
+  --shell-prefix WORDS  run the commands of the model through this, for example
+                        a sandbox
+
+  The model server
+  --api-key-file FILE   the key is in this file; - reads it from stdin
+  --server-cmd COMMAND  start this model server, and again when it dies or gets
+                        sick
+  --ctx N               context window to use (default: the server's, at most
+                        16384)
+  --think on|off|N      on: the model thinks as it and its server see fit, off:
+                        not at all, N: up to N characters per turn (default off)
+  --no-constrain        send no action schema, for servers that cannot use it
+
+  Limits in seconds
+  --command-seconds N      one command (default 120)
+  --check-seconds N        one check (default 300)
+  --first-token-seconds N  until the reply begins; then doubled (default 180)
+  --idle-seconds N         silence inside a reply (default 45)
+  --turn-seconds N         one reply; doubles each time it is hit (default 300)
+
+  -h, --help       show this help
+  --no-color       no colours
+  --no-input       never ask a question (rework never does)
+
+EXIT CODES as for run: 0 success, 4 unproven, 5 and 2 failed.
+
+MORE
+  https://github.com/KakkoiDev/untildone#first-steps

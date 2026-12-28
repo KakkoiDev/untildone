@@ -96,7 +96,7 @@ class People(Case):
                             (["queue", "run", "--modle", "x"], "Did you mean: --model\n"), (["run", "make", "x"], "needs quotes"), (["run", "x", "--hours", "soon"], "--hours takes a number, not 'soon'"),
                             (["run", "x", "--check"], "--check needs a value"), (["queue", "add"], "EXAMPLES\n"), (["queue", "mv", "1", "up"], "Did you mean: untildone queue move\n"),
                             (["queue", "move", "1", "frist"], "Did you mean: first\n"), (["queue", "move", "1"], "PLACE is missing"), (["queue", "move", "1", "before"], "OTHER ID is missing"),
-                            (["queue", "move", "1", "up", "2"], "OTHER ID goes only with before and after"), (["zzz"], "There are: run, draft, plan, check, queue, log, status, bench, ui\n"), (["benhc"], "Did you mean: untildone bench\n"),
+                            (["queue", "move", "1", "up", "2"], "OTHER ID goes only with before and after"), (["zzz"], "There are: run, rework, draft, plan, check, queue, log, status, bench, ui\n"), (["benhc"], "Did you mean: untildone bench\n"),
                             (["tui"], "Did you mean: untildone ui\n"), (["bench", "rnu"], "did you mean: untildone bench run\n"), (["ui", "--foo"], "--foo")):
             out, err = self.two(*words, code=2)
             self.assertEqual((out, said in err, "--help" in err, "Traceback" in err), ("", True, True, False), (words, err))
@@ -155,7 +155,7 @@ class People(Case):
         now = json.loads(self.two("status", "--json")[0])
         step, state = now.pop("steps")[0], self.state()
         self.assertEqual(now, {"status": "done", "active": False, "folder": str(self.root), "goal": "make a.txt say <ok>", "model": "bad", "turns": 1, "created": state["created"],
-                               "ended": state["ended"], "why": "", "trouble": "", "changed": ["a.txt"], "no_copy": [], "lost": []})
+                               "ended": state["ended"], "why": "", "trouble": "", "changed": ["a.txt"], "no_copy": [], "lost": [], "verdict": "SUCCESS"})
         self.assertEqual(step, {"id": 1, "text": "make a.txt say <ok>", "check": "grep -q ok a.txt", "check_from": "user", "status": "done", "empty": False, "ticked": False, "attempts": 1, "turns": 1,
                                 "last_check": state["steps"][0]["last_check"], "weak": [], "no_work": ""})
         rows = [json.loads(line) for line in self.two("log", "--json")[0].splitlines()]
@@ -248,7 +248,7 @@ class People(Case):
         self.model(lambda n, body: time.sleep(1.5) or WRITE)
         seen = self.terminal("run", "make out.txt", "--check", "grep -q ok out.txt", *self.options())
         self.assertRegex(seen, r"step 1 of 1, turn 1: the model writes .* 1s\r")
-        self.assertRegex(seen, r"\r\x1b\[Kdone: 1/1 steps")
+        self.assertRegex(seen, r"\r\x1b\[KSUCCESS: every check passes\.\ndone: 1/1 steps")
         self.assertNotIn("\x1b", self.text(".untildone/report.txt"))
         self.assertEqual(self.terminal("run", "--quiet", *self.options()), "")
 

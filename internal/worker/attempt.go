@@ -230,7 +230,13 @@ func (a *attempt) countTurn() {
 // 4B model that was asked for the content of stats.txt typed numbers of its own, three times of three; asked what to do, it ran
 // the program with `> stats.txt`, each time. What is in a .txt, a .json or a .csv can come out of a program, so the model says how.
 func (a *attempt) straightTo(allowed []string) string {
-	if ruleOff("straight-to-file") || a.turn != 1 || a.way != "named" || !slices.Contains(allowed, "write_file") {
+	if ruleOff("straight-to-file") || !slices.Contains(allowed, "write_file") {
+		return ""
+	}
+	if file := a.toRework(); file != "" {
+		return file
+	}
+	if a.turn != 1 || a.way != "named" {
 		return ""
 	}
 	files := a.mayWrite()
@@ -245,6 +251,23 @@ func (a *attempt) straightTo(allowed []string) string {
 		return ""
 	}
 	return only
+}
+
+// toRework is the next file to ask for after a person has looked at the result and named a file that is to be changed: that one, then
+// those of the step itself, each once. Asked what to do, a 40B model said itself which file has to change, and then read the guide of
+// its language for the seven minutes that were left; and when that file was right, it mended line after line of tests that were
+// written for the old one. What is in the files is shown with the question, so writing them does not lose it.
+func (a *attempt) toRework() string {
+	told := keepIf(a.spoken(a.step.Said), a.exists)
+	if len(told) == 0 || a.longFiles {
+		return ""
+	}
+	files := keepIf(unique(append(told, a.spoken(a.step.Text)...)), typed)
+	if a.step.Heard >= min(len(files), 4) {
+		return ""
+	}
+	a.step.Heard++
+	return files[a.step.Heard-1]
 }
 
 // idleHeat: warmer while nothing new comes. (float64 as in learn: the same number on every machine.)

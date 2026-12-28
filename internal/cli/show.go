@@ -34,6 +34,7 @@ type statusJSON struct {
 	Changed []string         `json:"changed"`
 	NoCopy  []string         `json:"no_copy"` // changed, and too large to have been copied
 	Lost    []workspace.Loss `json:"lost"`
+	Verdict string           `json:"verdict"` // SUCCESS, UNPROVEN, FAILED; "" while there is none
 }
 
 type stepJSON struct {
@@ -53,7 +54,10 @@ type stepJSON struct {
 
 func statusOf(store *task.Store) statusJSON {
 	s, root := store.State, filepath.Dir(store.Dir)
-	out := statusJSON{s.Status, !free(root), root, s.Goal, s.Model, s.Turns, s.Created, s.Ended, s.Why, s.Trouble, []stepJSON{}, nil, nil, []workspace.Loss{}}
+	out := statusJSON{s.Status, !free(root), root, s.Goal, s.Model, s.Turns, s.Created, s.Ended, s.Why, s.Trouble, []stepJSON{}, nil, nil, []workspace.Loss{}, ""}
+	if !out.Active {
+		out.Verdict, _ = verdict(s)
+	}
 	for _, step := range s.Steps {
 		out.Steps = append(out.Steps, stepJSON{step.ID, step.Text, step.Check, step.CheckFrom, step.Status, step.Empty, step.Ticked, step.Attempts, step.Turns, step.LastCheck, append([]string{}, step.Weak...), step.NoWork})
 	}
@@ -108,7 +112,8 @@ func next(state *task.State, root string, active bool) {
 		hint("It could not start. When that is repaired: untildone run%s", at)
 	case state.Status == "finished":
 		hint("What was tried: untildone log --full%s", at)
-		hint("To try again, perhaps with another --model: untildone run TASK --fresh%s", at)
+		hint("To have it repaired: untildone rework \"what should be different\"%s", at)
+		hint("To begin anew, perhaps with another --model: untildone run TASK --fresh%s", at)
 	}
 }
 

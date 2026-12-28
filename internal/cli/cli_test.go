@@ -140,7 +140,7 @@ func slowly(d time.Duration) func(int) string {
 	return func(int) string { time.Sleep(d); return write }
 }
 
-// testdata/records.json: what the first version (in Python) showed of testdata/project.
+// testdata/records.json: what the first version (in Python) showed of testdata/project; the report since then begins with a verdict (P160).
 func TestReportAndLogAsPythonShowsThem(t *testing.T) {
 	var want map[string]string
 	data, err := os.ReadFile("testdata/records.json")
@@ -176,7 +176,7 @@ func TestRunToTheEndAndTheRecords(t *testing.T) {
 	p := newProject(t)
 	url, count := model(t, always(write))
 	out := p.says(0, "run", "make out.txt", "--check", "grep -q ok out.txt", "--url", url)
-	if out != "done: 1/1 steps, 1 turns, model tiny\n  [x] 1. make out.txt  attempts 1, turns 1\n  new files: out.txt\n" || p.text(".untildone/report.txt") != out || count() != 1 {
+	if out != "SUCCESS: every check passes.\ndone: 1/1 steps, 1 turns, model tiny\n  [x] 1. make out.txt  attempts 1, turns 1\n  new files: out.txt\n" || p.text(".untildone/report.txt") != out || count() != 1 {
 		t.Errorf("%q, %d requests", out, count())
 	}
 	if out := p.says(0, "run", "--quiet", "--url", url); out != "" { // nothing left to do
@@ -386,7 +386,7 @@ func TestADraftForAnotherFolderLeavesThisOneAlone(t *testing.T) {
 func TestTheTimeEndsWhileThereIsNoServer(t *testing.T) {
 	p := newProject(t)
 	p.says(2, "run", "x", "--check", "false", "--hours", "0.0002")
-	if out := p.says(0, "status"); !strings.HasPrefix(out, "incomplete: 0/1") {
+	if out := p.says(0, "status"); !(strings.HasPrefix(out, "FAILED: it ran out of time") && strings.Contains(out, "\nincomplete: 0/1")) {
 		t.Error(out)
 	}
 	if out := p.says(0, "log", "--last", "1"); !strings.Contains(out, " end status=incomplete ") {

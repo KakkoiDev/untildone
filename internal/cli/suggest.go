@@ -13,7 +13,7 @@ import (
 
 // other words that people type for our commands
 var synonyms = map[string]map[string]string{
-	"top": {"start": "run", "begin": "run", "go": "run", "continue": "run", "resume": "run", "init": "draft", "new": "plan", "think": "plan",
+	"top": {"start": "run", "begin": "run", "go": "run", "continue": "run", "resume": "run", "fix": "rework", "repair": "rework", "retry": "rework", "redo": "rework", "init": "draft", "new": "plan", "think": "plan",
 		"create": "draft", "test": "check", "verify": "check", "validate": "check", "list": "queue", "ls": "queue", "tasks": "queue", "add": "queue add",
 		"stop": "queue stop", "remove": "queue remove", "journal": "log", "history": "log", "show": "status", "report": "status", "progress": "status", "version": "--version",
 		"benchmark": "bench", "measure": "bench", "compare": "bench compare", "tui": "ui", "gui": "ui", "screen": "ui", "open": "ui"},

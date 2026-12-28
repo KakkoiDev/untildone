@@ -396,7 +396,7 @@ class Tasks(Case):
         self.assertEqual((step["status"], step["check_from"], "never" in step["check"]), ("settled", "model", True))            # the file is there: that does not make it right
         self.assertIn("  [~] 1. Write out.py that says ok", self.out)
         self.assertIn("DROPPED CHECK: ", self.out)
-        self.assertIn("last check: exit 1", self.out)
+        self.assertIn("thought up this check", self.out)
 
 
 class Prepare(Case):

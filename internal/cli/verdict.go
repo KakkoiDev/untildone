@@ -1,0 +1,127 @@
+package cli
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
+	"github.com/KakkoiDev/untildone/internal/worker"
+)
+
+// The verdict is the first line of the report: one word that a person can act on. The exit codes say the same to programs.
+//
+//	SUCCESS   every check passed at the end, and each of them looked at the result (0)
+//	UNPROVEN  finished, but for some step nobody checked more than that a file is there (4)
+//	FAILED    some check does not pass, or the run ended before the work did (5, 2)
+//
+// UNPROVEN is a word of its own because either of the others would be wrong: of six runs that ended so, four were right.
+func verdict(state *task.State) (word, why string) {
+	var failed, unproven []string
+	for _, s := range state.Steps {
+		switch {
+		case s.Status != "done":
+			failed = append(failed, fmt.Sprint(s.ID))
+		case s.CheckFrom == "none" || s.CheckFrom == "file":
+			unproven = append(unproven, fmt.Sprint(s.ID))
+		}
+	}
+	switch state.Status {
+	case "incomplete":
+		return "FAILED", "it ran out of time or tries before " + steps(failed) + " " + isOrAre(failed) + " done"
+	case "finished":
+		return "FAILED", steps(failed) + " " + doesOrDo(failed) + " not pass " + itsOrTheir(failed)
+	case "done":
+		if len(unproven) > 0 {
+			return "UNPROVEN", "everything was made, but nothing tested what " + steps(unproven) + " made. Look at it yourself"
+		}
+		return "SUCCESS", "every check passes"
+	}
+	return "", "" // it works, was stopped, or never began
+}
+
+func steps(ids []string) string {
+	if len(ids) == 1 {
+		return "step " + ids[0]
+	}
+	if len(ids) == 0 {
+		return "the work"
+	}
+	return "steps " + strings.Join(ids[:len(ids)-1], ", ") + " and " + ids[len(ids)-1]
+}
+
+func one(ids []string, single, many string) string {
+	if len(ids) > 1 {
+		return many
+	}
+	return single
+}
+
+func isOrAre(ids []string) string    { return one(ids, "was", "were") }
+func doesOrDo(ids []string) string   { return one(ids, "does", "do") }
+func itsOrTheir(ids []string) string { return one(ids, "its check", "their checks") }
+
+// wentWrong tells, for every step that is not done, what was looked for, what came instead, and why the work on it ended.
+func wentWrong(state *task.State) (out []string) {
+	for _, s := range state.Steps {
+		if s.Status == "done" {
+			continue
+		}
+		out = append(out, fmt.Sprintf("  Step %d: %s", s.ID, py.Head(firstLine(s.Text), 160)))
+		switch {
+		case s.Status != "settled" && s.Turns == 0 && s.Attempts == 0:
+			out = append(out, "    Nobody worked on it: the run ended before.")
+			continue
+		case s.Status != "settled":
+			out = append(out, fmt.Sprintf("    The run ended while it was worked on, after %d turns.", s.Turns))
+		case s.Empty:
+			out = append(out, fmt.Sprintf("    The model made nothing for it in %d turns.", s.Turns))
+		default:
+			out = append(out, fmt.Sprintf("    Its check did not pass in %d turns. The best version was kept.", s.Turns))
+		}
+		if s.Check != "" {
+			out = append(out, "    The check: "+py.Head(oneLine(s.Check), 300))
+		}
+		if said := saidLast(s.LastCheck); len(said) > 0 {
+			out = append(out, "    It says:")
+			for _, line := range said {
+				out = append(out, "      "+line)
+			}
+		}
+		if s.Check != "" && worker.ThoughtUp(s) {
+			out = append(out, "    The model thought up this check, so the check itself may be wrong.")
+		}
+	}
+	return out
+}
+
+const mostSaid = 10 // lines of what a check printed
+
+// saidLast is what a check printed, whole lines, without what is meant for the model: the commands that ran. The end counts most.
+func saidLast(text string) []string {
+	text, _, _ = strings.Cut(text, "\nThe commands of the check that ran")
+	var lines []string
+	for n, line := range py.Splitlines(text) {
+		if line = strings.TrimRight(line, " \t\r"); py.Strip(line) != "" && !(n == 0 && strings.HasPrefix(line, "exit ")) {
+			lines = append(lines, py.Head(line, 240))
+		}
+	}
+	if len(lines) > mostSaid {
+		half := mostSaid / 2
+		lines = append(append(append([]string{}, lines[:half]...), "..."), lines[len(lines)-half:]...)
+	}
+	return lines
+}
+
+// whatNow is how a person gets it repaired.
+func whatNow(word string) []string {
+	switch word {
+	case "FAILED":
+		return []string{"  To have it repaired:            untildone rework",
+			"  Better, say what is wrong:      untildone rework \"what should be different\"",
+			"  Or say what proves it:          untildone rework --step N --check \"COMMAND\""}
+	case "UNPROVEN":
+		return []string{"  If something in it is wrong:    untildone rework \"what should be different\""}
+	}
+	return nil
+}

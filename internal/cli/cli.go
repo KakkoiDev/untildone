@@ -73,7 +73,7 @@ func dispatch(argv []string) int {
 		err = a.at.unknown(rest, nil)
 	case a.JSON && a.Action != "":
 		err = a.at.fail("--json shows the line, so it goes with: untildone queue --json")
-	case a.Cmd == "run" || a.Cmd == "draft" || a.Cmd == "plan":
+	case a.Cmd == "run" || a.Cmd == "rework" || a.Cmd == "draft" || a.Cmd == "plan":
 		a, err = withSettings(argv, a)
 	}
 	var text shown
@@ -101,7 +101,7 @@ func dispatch(argv []string) int {
 		tell(strings.TrimRight(err.Error(), "\n"))
 		return 2
 	}
-	if a.Cmd == "run" || a.Cmd == "draft" || a.Cmd == "plan" {
+	if a.Cmd == "run" || a.Cmd == "rework" || a.Cmd == "draft" || a.Cmd == "plan" {
 		if a.APIKey, err = key(a); err != nil {
 			return problem("%s", err)
 		}

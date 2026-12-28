@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**161 experiments:** 71 worked, 42 failed or were refuted, 28 mixed, 20 inconclusive.
+**164 experiments:** 71 worked, 43 failed or were refuted, 30 mixed, 20 inconclusive.
 
 ## What failed or was refuted
 
@@ -53,6 +53,7 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Flint 1.1 as shipped, on Ollama, one Python app (stopped)](EXPERIMENTS.md#flint-11-as-shipped-on-ollama-one-python-app-stopped) | Ollama does not pass "no thinking" on to this model, so the harness paid for thinking and threw it away. | before a model is measured, send one request with thinking off and look whether it thinks. |
 | [roman with Flint 1.1, run 1: thinking about the questions, and a loop nobody saw](EXPERIMENTS.md#roman-with-flint-11-run-1-thinking-about-the-questions-and-a-loop-nobody-saw) | Not for lack of knowledge of the language: the model hardly got to write. | whatever stands between the model and the harness must stream, or the limits of the harness see nothing. |
 | [roman with Flint 1.1, run 3: what is in the way of the model (stopped)](EXPERIMENTS.md#roman-with-flint-11-run-3-what-is-in-the-way-of-the-model-stopped) | And worked as a diagnosis: three of the four causes were faults of the harness. | before a model is called too weak, send its failed requests again in another form. |
+| [csvjson with Flint 1.1, run 6: a mistake that was named, and not repaired](EXPERIMENTS.md#csvjson-with-flint-11-run-6-a-mistake-that-was-named-and-not-repaired) |  | before a new rule is written, look whether an old one was meant to do it and did not see the case. |
 
 ## Everything, in the order it happened
 
@@ -311,3 +312,6 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Six Blood tasks with Flint 1.1, one run each: 3 of 6, and two programs that had never started](EXPERIMENTS.md#six-blood-tasks-with-flint-11-one-run-each-3-of-6-and-two-programs-that-had-never-started) | **mixed** 3 of 6 with a model that had 0 finished steps in the morning, and 2 of the 3 failures with a weak "done". | a check of the compiler is not a check that the program starts. Try the least proof on a program that is wrong. |
 | [Which of two example files goes in? A quick answer is a guess](EXPERIMENTS.md#which-of-two-example-files-goes-in-a-quick-answer-is-a-guess) | **worked** For the short thought. | a question that decides the check of a whole run is worth five seconds of thought; and six answers are no measurement. |
 | [csvjson with Flint 1.1, runs 3 to 5: right on the example, not yet passed, and two runs that spoiled each other](EXPERIMENTS.md#csvjson-with-flint-11-runs-3-to-5-right-on-the-example-not-yet-passed-and-two-runs-that-spoiled-each-other) | **inconclusive**  | look whether a process is gone after stopping it, and count the requests at the server against those of the run. |
+| [csvjson with Flint 1.1, run 6: a mistake that was named, and not repaired](EXPERIMENTS.md#csvjson-with-flint-11-run-6-a-mistake-that-was-named-and-not-repaired) | **failed**  | before a new rule is written, look whether an old one was meant to do it and did not see the case. |
+| [What do the endings of 14 runs say, and are they true?](EXPERIMENTS.md#what-do-the-endings-of-14-runs-say-and-are-they-true) | **mixed** A yes or a no was always true; the third ending was called "done" like the first. | small numbers, one model, one language. |
+| [rework: giving a failed result back with words (csvjson, four tries)](EXPERIMENTS.md#rework-giving-a-failed-result-back-with-words-csvjson-four-tries) | **mixed** The words are followed now, the check still fails. | telling a model something helps only if the harness lets it do that. |

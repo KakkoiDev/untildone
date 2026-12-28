@@ -24,6 +24,7 @@ commit is `bfac128`); this describes the one in Go that took its place.
 | Command | Does | Exit codes |
 |---|---|---|
 | `run [TASK] [options]` | Works on a task until it ends. TASK is the name of a file, or the goal itself. Without TASK: continue what the folder was doing | below |
+| `rework [WHAT IS WRONG] [--step N] [--check CMD] [options of run]` | Has what failed, or what the person says is wrong, repaired (P161) | as `run`; 3: nothing to repair, or no such step |
 | `draft [GOAL] [--out TASK.md] [--force] [--dir] [--url] [--model]` | Asks the model for steps and checks and writes them as a TASK.md. Without GOAL: a template | 0; 3: the file exists (and no `--force`), or no server |
 | `plan [--dir] [--search auto] [--search-url] [--no-search] [--answers FILE] [--url] [--model]` | A talk with a person that ends in PLAN.md and TASK.md, and in the line if they want; below | 0: approved and written; 2: a mistake, or nobody can answer; 3: no server; 130: stopped, everything is kept |
 | `check [TASK.md] [--dir]` | Tries every check on the files as they are, 60 s each | 0; 1: some check has a problem; 3: no such file |
@@ -79,7 +80,7 @@ the file.
 `journal.jsonl` and `original/` move to `previous-<unix time>/` and it starts anew. When a run is continued, all options are those of the new
 command line, but what was given up stays given up.
 
-**The report** (`run` prints it at the end, `status` at any time, `report.txt` holds the last one). First line:
+**The report** (`run` prints it at the end, `status` at any time, `report.txt` holds the last one). When the run has ended, it begins with the verdict (P160). Then:
 `<status>: <done>/<all> steps, <n> turns, model <name>` (`stopped` for a `running` that nobody works on). Then one line per step, `  [x] 1. <first line of the step, 90 characters>  attempts <n>, turns <n>`:
 `[x]` done, `[~]` given up with an answer, `[!]` given up without one, `[ ]` open. Where the user gave no check it ends in
 ` (the model wrote this check)`, ` (checked only that the file or folder is there, or gone)` or ` (no check: only the model's word)`.
@@ -246,6 +247,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `spared` | `step` `attempt` `turn` `from` `to` | the turn got the language farther through the file and is not taken from the attempt (P147, branch `blood`) |
 | `turn` | `step` `attempt` `turn` `tool` `call` `ok` `changed` `check` `partial` `s` `first_s` `tokens` `prompt` `cut` | an action was done. `changed`: the files are different; `check`: true, false, or null when it did not run; `s`, `first_s`: seconds, to the first token; `tokens`, `prompt`: as the server counts, or null |
 | `no_action` | `step` `attempt` `turn` `problem` `text` `thinking`? `s` `first_s` `tokens` `prompt` `cut` | a reply that could not be used. `thinking`: characters |
+| `rework` | `steps` `said` | a person gave the result back (P161): the steps that are worked on again or that came with it, and their words |
 | `search_refused` | `step` `command` | a search of the whole disk or home folder was not run (P154) |
 | `repeat_refused` | `step` `call` `strikes` | the same action again |
 | `protected_restored` | `files` | files of the check had been changed |
@@ -755,6 +757,10 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P158** When the code block of a file, opened by the harness, is closed and an empty line follows, the reply ends there and is whole, if no other code block stands in the file before (the rule `file-ends`). What a model writes after its file is not waited for.
 
 **P159** (branch `blood`) When the Blood compiler refuses a whole number that `main` returns, because `main` has no return type (``expected `()`, found `u64` ``), the harness writes `-> u8` at `fn main()`, in the way and under the limits of P144 (the rule `exit-code`).
+
+**P160** The report of a run that has ended begins with a verdict, one word and why: `SUCCESS` (exit code 0), `UNPROVEN` (4: finished, but nothing tested what some step made; the steps are named) or `FAILED` (5 and 2; the steps are named). After `FAILED` the part `WHAT WENT WRONG` tells for every step that is not done: the step, whether it was given up, cut off or never begun, its check, and what the check printed last, in whole lines, at most 10; and it says so when the model thought up the check, which may then be what is wrong. The part `WHAT YOU CAN DO` names the commands that go on from there. `status --json` has the word as `verdict`, `""` while there is none.
+
+**P161** `rework [WHAT IS WRONG]` gives a result back to be repaired. The files stay as they are. Without `--step` every step that is not done is taken up again, with all its tries; the words of the person stand in every briefing of the step, as `THE PERSON LOOKED AT THE RESULT AND SAYS`. Files that they name may be changed too. When they name one that is there, the files that they name and then those of the step are asked for at once, each once, at most 4, if they are such as people type. A check that the model thought up is replaced by another; one that compares with an example of the user, or runs the tests, stays; `--check` puts the check of the person in its place. When nothing failed, or the named step is done, the words become a new step at the end; without words nothing is done and it exits with 3. The task is still the same one: `run TASK.md` afterwards goes on with it.
 
 ## Appendix: the texts of the prompts
 

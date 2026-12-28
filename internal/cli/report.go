@@ -55,6 +55,13 @@ func report(store *task.Store, active bool) string {
 		first += ", model " + state.Model
 	}
 	out, weak := []string{first}, 0
+	word, why := "", ""
+	if !active {
+		word, why = verdict(state)
+	}
+	if word != "" {
+		out = []string{word + ": " + why + ".", first}
+	}
 	for _, s := range state.Steps {
 		mark := " "
 		switch {
@@ -78,7 +85,7 @@ func report(store *task.Store, active bool) string {
 			known = " (ticked by you, not checked)"
 		}
 		out = append(out, fmt.Sprintf("  [%s] %d. %s  attempts %d, turns %d%s", mark, s.ID, py.Head(firstLine(s.Text), 90), s.Attempts, s.Turns, known))
-		if s.Status != "done" && s.LastCheck != "" {
+		if s.Status != "done" && s.LastCheck != "" && word == "" { // else it is told below, whole
 			out = append(out, "        last check: "+py.Head(oneLine(s.LastCheck), 160))
 		}
 		if s.Dropped != "" && (s.Status == "settled" || s.Status == "done" && s.Check != s.Dropped) {
@@ -136,6 +143,12 @@ func report(store *task.Store, active bool) string {
 	}
 	if len(saves) > 0 {
 		out = append(out, "  the harness stepped in: "+strings.Join(saves, "; "))
+	}
+	if word == "FAILED" {
+		out = append(append(out, "", "WHAT WENT WRONG"), wentWrong(state)...)
+	}
+	if now := whatNow(word); len(now) > 0 {
+		out = append(append(out, "", "WHAT YOU CAN DO"), now...)
 	}
 	return strings.Join(out, "\n")
 }

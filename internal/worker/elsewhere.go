@@ -11,13 +11,29 @@ var (
 	goesDown     = regexp.MustCompile(`^-[a-zA-Z]*[rR][a-zA-Z]*$|^--(dereference-)?recursive$`)
 )
 
+// quotedText is what the shell takes as one word. A command that runs inside double quotes is left as it is.
+var quotedText = regexp.MustCompile("'[^']*'|\"[^\"`]*\"")
+
+// plainWords: `grep -rn "run(" / ` has no part that ends at its bracket. It ran for two minutes.
+func plainWords(quoted string) string {
+	if strings.HasPrefix(quoted, `"`) && strings.Contains(quoted, "$(") {
+		return quoted
+	}
+	return strings.Map(func(r rune) rune {
+		if strings.ContainsRune("|&;\n( ", r) {
+			return '_'
+		}
+		return r
+	}, quoted)
+}
+
 // searchesAbove gives the folder that a command searches with all that is in it, when the project itself is somewhere below that
 // folder: `find / -name '*.x'`. That is the whole disk or the whole home of a person. A 40B model that had read the guide of a language
 // wanted to see more programs in it; each such search ran into its limit of two minutes, and two of them were half of a run. What
 // it finds is not of this task either: files of other projects, and answers. "" for a command that does not, for one that says how
 // deep it goes, and for a folder that the task names.
 func searchesAbove(command, root, task string) string {
-	for _, part := range commandParts.Split(command, -1) {
+	for _, part := range commandParts.Split(quotedText.ReplaceAllStringFunc(command, plainWords), -1) {
 		words := strings.Fields(part)
 		if len(words) == 0 {
 			continue

@@ -55,6 +55,9 @@ type Args struct {
 	ID, Other    int
 	Place        string
 
+	Said string // rework
+	Step int
+
 	Full bool // log
 	Last int
 
@@ -257,6 +260,10 @@ func commands(a *Args) *command {
 		option{name: "--think", set: thinking(&a.Think)},
 		option{name: "--no-constrain", flag: &a.NoConstrain},
 		option{name: "--quiet", also: "-q", flag: &a.Quiet}, option{name: "--fresh", full: true, flag: &a.Fresh}, dry)...)}
+	again := &command{name: "rework", optional: true, words: []option{{name: "what is wrong", set: text(&a.Said)}},
+		options: append(slices.DeleteFunc(slices.Clone(run.options), func(o option) bool {
+			return o.name == "--fresh" || o.name == "--dry-run" || o.name == "--protect"
+		}), option{name: "--step", full: true, set: number(&a.Step)})}
 	draft := &command{name: "draft", words: []option{{name: "goal", set: text(&a.Goal)}}, optional: true,
 		options: append([]option{{name: "--out", set: text(&a.Out)}, force, dir}, server()...)}
 	a.Search, a.SearchURL = env("UNTILDONE_SEARCH", "auto"), env("UNTILDONE_SEARCH_URL", "")
@@ -277,7 +284,7 @@ func commands(a *Args) *command {
 			}, need: a.beside}}},
 	}}
 	top := &command{name: "untildone", file: "top", prog: "untildone", chosen: &a.Cmd, need: true, subs: []*command{
-		run, draft, plan,
+		run, again, draft, plan,
 		{name: "check", words: task, optional: true, options: []option{dir}},
 		queue,
 		{name: "log", options: []option{dir, {name: "--full", flag: &a.Full}, {name: "--last", set: number(&a.Last)}, asJSON}},

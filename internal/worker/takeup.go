@@ -1,0 +1,48 @@
+package worker
+
+import (
+	"slices"
+
+	"github.com/KakkoiDev/untildone/internal/task"
+)
+
+// TakeUp gives a step that was not done all its tries again, because a person asks for it: with what they say, and with their check
+// if they give one.
+//
+// A check that the model thought up and that never passed may be the impossible part, so another one is made. What compares with
+// the user's example, and what runs the tests, is no idea of the model: it stays.
+func TakeUp(step *task.Step, said, check string) {
+	step.Status, step.Before, step.Empty, step.Final = "todo", tries(step), false, false
+	step.Rounds, step.Regressed, step.Fails = 0, 0, 0
+	if said != "" {
+		step.Said, step.Heard = said, 0
+	}
+	known := !ThoughtUp(step)
+	switch {
+	case check != "":
+		step.Check, step.CheckFrom, step.LastCheck = check, "user", ""
+		step.OwnCheck = true
+	case !known:
+		if step.Check != "" && !slices.Contains(step.RejectedChecks, step.Check) {
+			step.RejectedChecks = append(step.RejectedChecks, step.Check)
+		}
+		step.Check, step.CheckFrom, step.LastCheck, step.Asked = "", "", "", 0
+	default:
+		step.RejectedChecks = slices.DeleteFunc(step.RejectedChecks, func(c string) bool { return c == step.Check })
+		step.CheckTurn = tries(step)
+	}
+	step.Dropped, step.DroppedSaid = "", ""
+}
+
+// ThoughtUp: the check is an idea of the model, so it may be the thing that is wrong.
+func ThoughtUp(step *task.Step) bool {
+	return step.CheckFrom == "model" && len(comparisons(step.Check)) == 0 && runsPython.Search(step.Check) == nil
+}
+
+// personSays is what the person told about the result, for the model.
+func personSays(step *task.Step) string {
+	if step.Said == "" {
+		return ""
+	}
+	return "THE PERSON LOOKED AT THE RESULT AND SAYS\n" + clipHead(step.Said, 1500)
+}
