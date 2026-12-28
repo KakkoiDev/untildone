@@ -34,6 +34,7 @@ CI is green on Linux and macOS at `fa0e8d2`.
 | A check with a wrong fact in it | seen three times on the Roman numeral app: the model wrote `grep MDXCIX` for 1994 (right is `MCMXCIV`) and once bent the program to print it | the model invents the truth it is then checked against. The harness drops a check that never passes after a third of the effort (P54); it cannot know the fact |
 | Not done in time on a CPU | 5 of 12 runs ended "not done" after 10 minutes | a 4B model on 4 cores makes about one action in 20 to 60 s |
 | "Really right" is modest | 5 of 12 on the six apps; 15 and 16 of 20 on the older 20 tasks | the model, mostly. More than one example and checks from the person help most (plan mode) |
+| Ctrl-C in the first second of `bench run` can end it without its goodbye | `TestCtrlCWhileNobodyAnswers` failed once in a full test run under load ("signal: interrupt"), and passed 3 of 3 alone | most likely: `bench run` starts itself again (`bench _go`), and for some milliseconds after that the new program has not yet taken over Ctrl-C, so the signal ends it the plain way. Nothing is lost (no run has begun), but the exit is by signal, not 130. Not fixed |
 
 The answer of the product to the first two is plan mode: the person confirms the tests before the autonomous part starts. Plan mode v1
 exists; it has not been measured with real users.
