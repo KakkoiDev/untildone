@@ -1,0 +1,110 @@
+namespace prog
+
+/// Word statistics over a file or standard input: a table or JSON.
+@derive(cli.Command)
+@cli.Command(name: "words", version: "0.1.0", about: "Count words")
+pub struct Args {
+    /// How many rows to print
+    @cli.Command(short: "n", default: "10")
+    top: u64
+    /// Print JSON instead of a table
+    @cli.Command(long: "json")
+    json: bool
+    /// Ignore words shorter than this
+    @cli.Command(short: "m", default: "1")
+    min_len: u64
+    /// Input files; standard input when empty
+    @cli.Command(positional: true)
+    files: Vec<str>
+}
+
+@derive(Eq, Show, std.Json)
+pub struct Row { word: str, count: u64 }
+
+@derive(std.Json)
+pub struct Report { total: u64, distinct: u64, rows: Vec<Row> }
+
+pub fn is_word_byte(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '\'' || b >= 128
+}
+
+pub fn words(text: str) -> Vec<str> {
+    let lower = text.lower()
+    let out: Vec<str> = []
+    let start: u64 = 0
+    let inside = false
+    for i in 0..lower.len() {
+        let w = is_word_byte(lower.byte(i))
+        if w && !inside {
+            start = i
+            inside = true
+        } else if !w && inside {
+            out.push(lower[start..i].clone())
+            inside = false
+        }
+    }
+    if inside { out.push(lower[start..].clone()) }
+    out
+}
+
+pub fn report(text: str, top: u64, min_len: u64) -> Report {
+    let counts: Map<str, u64> = Map.new()
+    let total: u64 = 0
+    for w in words(text) {
+        if w.len() < min_len { continue }
+        total += 1
+        let old = counts.lookup(w) ?? 0
+        counts.insert(w.clone(), old + 1)
+    }
+    let rows: Vec<Row> = []
+    counts.for_each { w, n => rows.push(Row { word: w.clone(), count: n }) }
+    rows.sort_by { a, b => b.count.cmp(a.count).then(a.word.cmp(b.word)) }
+    let distinct = rows.len()
+    rows.truncate(top)
+    Report { total, distinct, rows }
+}
+
+pub fn table(r: Report) -> str {
+    let width: u64 = 4
+    for row in r.rows { width = std.num.max(row.word.len(), width) + std.num.max(0, 0) }
+    let out = ""
+    for row in r.rows {
+        out.push(row.word)
+        out.push(std.text.repeat(" ", width - row.word.len() + 2))
+        out.push("${row.count}\n")
+    }
+    out.push("totals ${r.total}, distinct ${r.distinct}\n")
+    out
+}
+
+fn load(files: Vec<str>) -> str needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    if files.is_empty() { return std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()? }
+    let all = ""
+    for f in files {
+        all.push(std.sys.Fs.read_text(f)?)
+        all.push("\n")
+    }
+    all
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            let args = cli.parse<Args>(std.os.args())?
+            let r = report(load(args.files)?, args.top, args.min_len)
+            let text = if args.json { "${std.json.encode(r)}\n" } else { table(r) }
+            std.sys.Stdio.write_out(text)?
+            0
+        } catch {
+            std.sys.IoError { path, kind } => { std.sys.Stdio.eprintln("words: $path: $kind"); 1 }
+            std.Malformed { at } => { std.sys.Stdio.eprintln("words: not UTF-8 at byte $at"); 1 }
+            u => cli.report(u)
+        }
+    }
+}
+
+test "counts words" {
+    let r = report("The cat. the DOG, the end", 1, 1)
+    assert r.total == 6 && r.distinct == 4
+    assert r.rows[0] == Row { word: "the", count: 3 }
+}

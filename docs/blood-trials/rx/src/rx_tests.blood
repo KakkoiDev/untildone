@@ -1,0 +1,21 @@
+namespace rx
+test "linear engine" {
+    let m = regex.Matcher.compile(r"\b(\w+)@(\w+)\.com\b", .{})?
+    assert regex.is_match(m, "mail ada@example.com now")
+    assert regex.find(m, "x ada@example.com").is_some()
+}
+test "html escapes by default" {
+    let b = html.Buffer.new()
+    b.element("p", [("class", "a\"b")], "<script>")
+    assert b.to_str() == r#"<p class="a&quot;b">&lt;script&gt;</p>"#
+}
+test "lookbehind is refused by the linear engine" {
+    let r = try regex.Matcher.compile(r"(?<=a)b", .{})
+    assert r is .Err(_)
+}
+test "lookbehind works in the PCRE engine" {
+    let m = regex.compile_pcre(r"(?<=a)b(?!c)")?
+    assert m.is_match("xab")
+    assert !m.is_match("abc")
+    assert !m.is_match("xb")
+}

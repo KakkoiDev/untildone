@@ -1,0 +1,24 @@
+namespace book.tooling
+/// Doubles `n`. Shown by `blood show --docs`.
+pub fn double(n: u64) -> u64 { n * 2 }
+test "clock and captured output" {
+    provide { std.sys.Clock.Fixed } { assert std.sys.Clock.now() == 0 }
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.write_out("captured")?
+        assert std.sys.Stdio.Capture.stdout_text()? == "captured"
+    }
+}
+test "shared state" {
+    let s = std.sync.Shared.new_mutex<u64>(0)
+    s.with_mutex { mut n => n += 5 }
+    assert s.with_mutex { n => n + 0 } == 5
+    s.release_mutex()
+}
+test "arena and json cursor" {
+    provide { std.mem.Arena } { let xs = std.slice.new<u64>(3, 7); assert xs[2] == 7 }
+    let c = std.json.Cursor.new(r#"{"a":{"b":42}}"#)
+    assert c.field("a")?.field("b")?.as_u64()? == 42
+}
+@overflow(wrap) fn hash(s: str) -> u64 { let h: u64 = 5381; for i in 0..s.len() { h = h * 33 + s.byte(i).to_u64() }; h }
+@budget(max_heap_allocs: 0) fn cheap(n: u64) -> u64 { n + 1 }
+test "attributes" { assert cheap(1) == 2; assert hash("a") == 177670 }

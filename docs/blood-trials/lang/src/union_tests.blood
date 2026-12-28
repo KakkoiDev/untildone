@@ -1,0 +1,11 @@
+namespace book.un
+@derive(Copy) @repr(C, union) pub struct Bits { f: f32, u: u32 }
+@derive(Eq, Show, Default, Hash, Ord) pub struct Key { a: u64, b: str }
+pub trait Named { fn name(x: Self) -> str { "anon" } }
+impl Named for Key {}
+test "union, default methods, derived order and hash" {
+    let b = Bits { f: 1.0f32 }
+    assert b.u == 0x3f800000
+    assert Key.default() < Key { a: 1, b: "" }
+    assert Key { a: 1, b: "" }.name() == "anon"
+}

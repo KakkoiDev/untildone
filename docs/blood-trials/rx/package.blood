@@ -1,0 +1,1 @@
+Package { name: "rx", deps: [Dep { name: "regex", source: .Blood }, Dep { name: "html", source: .Blood }] }

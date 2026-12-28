@@ -1,0 +1,6 @@
+namespace bad
+pub fn total(v: Vec<u64>) -> i64 {
+    let t = 0u64
+    for x in v { t += x }
+    t.to_i64()
+}

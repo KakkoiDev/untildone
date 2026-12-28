@@ -1,0 +1,36 @@
+namespace book.conc
+pub fn both() -> u64 needs { std.tasks.Tasks } {
+    let (a, b) = all { 21u64, 20u64 }
+    a + b
+}
+test "race in virtual time" {
+    provide { std.tasks.Tasks.Deterministic } {
+        let first = race {
+            { std.tasks.sleep(std.time.millis(4000))?; "slow" },
+            { std.tasks.sleep(std.time.millis(1000))?; "fast" },
+        }
+        assert first == "fast"
+        assert both() == 41
+    }
+}
+test "threads" {
+    provide { std.tasks.PoolTasks } {
+        let xs: Vec<u64> = [1, 2, 3, 4]
+        let sq = std.tasks.par_map(xs, { x => x * x })
+        assert sq == [1, 4, 9, 16]
+        let ch = std.sync.Channel.new<u64>(2)
+        scope {
+            let t = fork { let sum = 0; while (try ch.recv()).ok() is .Some(v) { sum += v }; sum }
+            for i in 1..=5 { let _ = ch.send(i) }
+            ch.close()
+            assert t.join_ok() == 15
+        }
+        ch.release()
+    }
+}
+test "timeout" {
+    provide { std.tasks.Tasks.Deterministic } {
+        let r: u64 = try { with_timeout(std.time.millis(5)) { std.tasks.sleep(std.time.seconds(60))?; 1u64 } } catch { std.tasks.Timeout => 0, std.tasks.Cancelled => 5 }
+        assert r == 0
+    }
+}

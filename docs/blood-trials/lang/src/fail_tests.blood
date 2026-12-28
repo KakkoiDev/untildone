@@ -1,0 +1,22 @@
+namespace book.failing
+@derive(Copy, Show) pub struct TooBig { n: u64 }
+pub fn checked(n: u64) -> u64 fails { TooBig } {
+    if n > 100 { fail TooBig { n } }
+    n
+}
+pub fn parse_checked(s: str) -> u64 fails { TooBig, std.Malformed, std.Overflow } {
+    checked(std.num.parse_u64(s)?)?
+}
+pub fn half(n: u64) -> u64 requires n % 2 == 0 ensures { r => r * 2 == n } { n / 2 }
+test "failures" {
+    assert (checked(500) ?? 7) == 7
+    let msg = try { "${parse_checked("500")?}" } catch {
+        TooBig { n } => "too big: $n"
+        std.Malformed { at } => "bad at $at"
+        std.Overflow => "overflow"
+    }
+    assert msg == "too big: 500"
+    let r = try checked(3)
+    assert r is .Ok(_)
+    assert half(8) == 4
+}

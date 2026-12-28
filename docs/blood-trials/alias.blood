@@ -1,0 +1,3 @@
+fn bump(mut v: Vec<u64>) -> u64 { v.push(9); v.len() }
+fn two(a: Vec<u64>, n: u64) -> u64 { a.len() * 100 + n }
+pub fn main() -> u8 { provide { std.sys.Host } { let v: Vec<u64> = [1]; std.sys.Stdio.eprintln("${two(v, bump(mut v))}"); 0 } }

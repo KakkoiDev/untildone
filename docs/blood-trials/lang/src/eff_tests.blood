@@ -1,0 +1,17 @@
+namespace book.eff
+pub service Greeter { fn greet(name: str) -> str }
+pub layer Greeter.Polite: Greeter { fn greet(name: str) -> str { "Good day, $name" } }
+pub layer Greeter.Loud: Greeter needs { Greeter } { fn greet(name: str) -> str { "${Greeter.greet(name)}!" } }
+pub fn hello() -> str needs { Greeter } { Greeter.greet("Ada") }
+pub fn page_size() -> u64 needs { std.sys.Fs } {
+    std.num.parse_u64((std.sys.Fs.read_text("n.txt") ?? "").trim()) ?? 25
+}
+test "layers" {
+    provide { Greeter.Polite } { assert hello() == "Good day, Ada" }
+    provide { Greeter.Polite, Greeter.Loud } { assert hello() == "Good day, Ada!" }
+    provide { std.sys.MemFs } {
+        assert page_size() == 25
+        std.sys.write_text("n.txt", "50\n")?
+        assert page_size() == 50
+    }
+}

@@ -1,0 +1,21 @@
+namespace todo
+/// A tiny todo tool.
+@derive(cli.Command)
+@cli.Command(name: "todo", version: "0.1.0")
+pub enum Todo {
+    /// Add an item
+    Add { @cli.Command(positional: true) text: str, @cli.Command(short: "p", default: "1") priority: u64 },
+    /// List items
+    List { all: bool },
+}
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            match cli.parse<Todo>(std.os.args())? {
+                .Add { text, priority } => std.sys.Stdio.eprintln("add '$text' p$priority")
+                .List { all } => std.sys.Stdio.eprintln("list all=$all")
+            }
+            0
+        } catch { u => cli.report(u) }
+    }
+}

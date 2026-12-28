@@ -1,0 +1,30 @@
+namespace web
+
+@derive(std.Json, Eq, Show)
+struct Note { id: u64, text: str }
+
+@derive(http.Api)
+service Notes {
+    @http.get(path: "/notes/{id}")
+    fn get(id: u64) -> Note fails { std.NotFound }
+}
+
+layer Notes.Fixed: Notes {
+    fn get(id: u64) -> Note fails { std.NotFound } {
+        if id > 9 { fail std.NotFound {} }
+        Note { id, text: "note $id" }
+    }
+}
+
+pub fn main() fails { std.sys.IoError, http.RouteConflict } {
+    provide { std.sys.Host, Notes.Fixed, Notes.Http.App } {
+        std.sys.Stdio.eprintln("listening")
+        http.serve(18474)?
+    }
+}
+
+test "typed client over loopback" {
+    provide { Notes.Fixed, Notes.Http.App, http.Call.Loopback } {
+        assert Notes.Http.Client { base: "http://local" }.get(4)?.text == "note 4"
+    }
+}

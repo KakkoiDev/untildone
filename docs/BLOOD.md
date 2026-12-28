@@ -6,6 +6,11 @@ A report on the Blood programming language ([anomalyco/blood](https://github.com
 
 Not to be confused with `jkindrix/blood`, another language of the same name.
 
+
+> **The language itself** (what the repository holds, every feature with an example that was run, the toolchain, platforms,
+> UI, what is weak, and what a harness like this one would find or miss in Blood) is in
+> [BLOOD-LANGUAGE.md](BLOOD-LANGUAGE.md). This file is about what a small model does with Blood in this harness.
+
 ## In short
 
 - Blood is a general-purpose language that compiles to native code and WebAssembly. One toolchain (`blood`) checks, tests, builds,

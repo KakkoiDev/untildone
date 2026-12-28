@@ -1,0 +1,9 @@
+namespace book.linear_
+pub linear struct Ticket { id: u64 }
+pub fn Ticket.open(id: u64) -> Ticket { Ticket { id } }
+pub fn Ticket.close(move t: Ticket) -> u64 { let Ticket { id } = move t; id }
+test "a linear value is used exactly once" {
+    let t = Ticket.open(7)
+    assert t.id == 7
+    assert Ticket.close(move t) == 7
+}

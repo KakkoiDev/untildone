@@ -1,0 +1,44 @@
+namespace sup
+
+fn sh(script: str, secs: u64) -> std.sys.Command {
+    std.sys.Command { program: "/bin/sh", args: ["-c", script.clone()], cwd: "", stdout: .Capture, stderr: .MergeStdout, timeout_ns: secs * 1_000_000_000, }
+}
+
+/// Stream a child's output line by line, and kill its whole process group after a deadline.
+fn stream(script: str, limit_ns: u64) needs { std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    let opts = std.sys.SpawnOptions { own_group: true, ..std.sys.SpawnOptions.piped() }
+    let child = std.sys.spawn_io(sh(script, 0), opts)?
+    let start = std.sys.Clock.now()
+    let buf = std.bytes.Bytes.new()
+    defer child.abort()
+    while std.sys.Clock.now() - start < limit_ns {
+        let n = child.read_stdout_within(mut buf, 200_000_000) ?? 1
+        if n == 0 { break }
+    }
+    if child.try_wait()? is .Some(e) { std.sys.Stdio.eprintln("ended by itself") } else { std.sys.Stdio.eprintln("deadline: killing the group") }
+    std.sys.Stdio.eprintln("got ${buf.len()} bytes")
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let out = std.sys.Process.run_status(sh("echo hi; exit 3", 5))?
+        std.sys.Stdio.write_out("exit ${out.status} stdout ${out.stdout}\n")?
+        let timed = try { let _ = std.sys.Process.run_status(sh("echo x; sleep 77 & sleep 77", 1))?; "finished" } catch {
+            std.sys.IoError { kind, path } => { std.sys.Stdio.eprintln("failed: $kind on $path"); "timed out" }
+        }
+        std.sys.Stdio.write_out("slow: $timed\n")?
+        stream("i=0; while true; do i=$$((i+1)); echo line $$i; sleep 0.3 & wait; done", 1_000_000_000)?
+        std.sys.Fs.write_atomic("state.json", "{}\n")?
+        std.sys.Fs.with_lock("state.lock", .ExclusiveNonBlocking) { =>
+            std.sys.Stdio.eprintln("locked")
+            let again = try std.sys.Fs.with_lock("state.lock", .ExclusiveNonBlocking) { => 1u64 }
+            std.sys.Stdio.eprintln("second lock ok: ${again.is_ok()}")
+        }?
+        let w = std.sys.Signals.open([.Int, .Term])?
+        defer { w.close() ?? () }
+        std.sys.Stdio.eprintln("waiting for a signal")
+        let s = std.sys.Signals.wait(w, .Some(3_000_000_000))?
+        std.sys.Stdio.eprintln("signal seen: ${s.is_some()}")
+        0
+    }
+}

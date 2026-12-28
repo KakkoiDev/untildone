@@ -1,0 +1,33 @@
+namespace book.values
+test "ints and overflow" {
+    let small: u8 = 200
+    assert small.wrapping_add(100) == 44
+    let n: u64 = 1_000_000
+    assert n / 3 == 333333
+    let neg: i64 = -4
+    assert neg.to_u64() == 18446744073709551612
+    assert 3.9f64.to_u8() == 3
+    assert 'a' == 97u8
+}
+test "text and interpolation" {
+    let name = "Ada"
+    let xs: Vec<u64> = [1, 2, 3]
+    assert "hi $name, ${xs.len()} items" == "hi Ada, 3 items"
+    let s = "ab"
+    s.push("cd")
+    assert s[1..3] == "bc"
+    assert r#"raw $name"# == "raw $$name"
+}
+test "collections" {
+    let m = Map.new<str, u64>()
+    m.insert("a", 1)
+    m.insert("b", 2)
+    assert (m.lookup("a") ?? 0) == 1
+    assert (m.get("zz") ?? 9) == 9
+    let seen = Set.new<u64>()
+    assert seen.insert(3) && !seen.insert(3)
+    let (a, b) = (1u64, "two")
+    assert a == 1 && b == "two"
+    let arr: [u64; 3] = [1, 2, 3]
+    assert arr[2] == 3
+}

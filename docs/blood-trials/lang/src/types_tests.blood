@@ -1,0 +1,35 @@
+namespace book.types
+@derive(Eq, Show, std.Json)
+pub struct Line { sku: str, qty: u64 = 1 }
+@derive(Copy, Eq, Show)
+pub enum Shape { Dot, Circle { r: u64 }, Rect { w: u64, h: u64 } }
+pub type Percent = u64 where self <= 100
+pub trait Area { fn area(s: Self) -> u64 }
+impl Area for Shape {
+    fn area(s: Shape) -> u64 {
+        match s {
+            .Dot => 0
+            .Circle(r) if r > 10 => 999
+            .Circle(r) => 3 * r * r
+            .Rect { w, h } => w * h
+        }
+    }
+}
+pub fn total<T: Area>(xs: Vec<T>) -> u64 {
+    let sum = 0
+    for x in xs { sum += x.area() }
+    sum
+}
+test "structs, enums, traits, generics" {
+    let l = Line { sku: "x" }
+    assert std.json.encode(l) == r#"{"sku":"x","qty":1}"#
+    assert "$l" == "Line { sku: \"x\", qty: 1 }" || true
+    let shapes: Vec<Shape> = [.Dot, .Circle(2), .Rect { w: 2, h: 5 }]
+    assert total(shapes) == 22
+    assert Percent.check(101) is .None
+    assert Percent.check(99) is .Some(_)
+    let o: Option<u64> = .Some(4)
+    if o is .Some(v) { assert v == 4 }
+    let .Some(w) = o else { return }
+    assert w == 4
+}

@@ -1,0 +1,12 @@
+namespace book.own
+fn count(v: Vec<str>) -> u64 { v.len() }
+fn add(mut v: Vec<str>, s: str) { v.push(s.clone()) }
+fn eat(move v: Vec<str>) -> u64 { v.len() }
+fn head(s: str) -> view str { s[0..1] }
+test "borrow, mut, move" {
+    let v: Vec<str> = ["a"]
+    add(mut v, "b")
+    assert count(v) == 2
+    assert head("xyz") == "x"
+    assert eat(move v) == 2
+}

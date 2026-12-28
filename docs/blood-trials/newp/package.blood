@@ -1,0 +1,5 @@
+Package {
+    name: "newp"
+    version: "0.1.0"
+    entry: "newp.main"
+}

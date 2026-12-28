@@ -1,0 +1,25 @@
+namespace counter
+
+@derive(Copy, Eq) enum Msg { Add, Reset }
+@derive(Copy) struct State { count: u64 = 0 }
+
+fn draw(s: State, mut v: ui.View<Msg>) {
+    let t = ui.Theme.dark()
+    let root = v.style(ui.Style { bg: .Some(t.bg), pad: ui.Insets.all(24.0) })
+    v.col("root", ui.Box { h: .Fill, gap: 12.0, style: root }) { mut v =>
+        v.text("count", "Clicked ${s.count} times", ui.StyleId.none())
+        v.button("add", "Add one", .Add)
+    }
+}
+
+fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match msg {
+        .Add => s.count += 1
+        .Reset => s.count = 0
+    }
+    move cmds
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost } { ui.run("Counter", 320.0, 160.0, State {}, draw, on) }
+}

@@ -1,0 +1,32 @@
+namespace book.doc
+pub struct Square { side: u64 }
+pub trait Area { fn area(s: Self) -> u64 }
+impl Area for Square { fn area(s: Square) -> u64 { s.side * s.side } }
+pub fn total<T: Area>(xs: Vec<T>) -> u64 { let sum = 0; for x in xs { sum += x.area() }; sum }
+fn add(mut v: Vec<str>, s: str) { v.push(s.clone()) }
+fn eat(move v: Vec<str>) -> u64 { v.len() }
+fn head(s: str) -> view str { s[0..1] }
+@derive(Copy) pub struct TooBig { n: u64 }
+pub fn checked(n: u64) -> u64 fails { TooBig } {
+    if n > 100 { fail TooBig { n } }
+    n
+}
+test "doc variants" {
+    assert 200u8.wrapping_add(100) == 44
+    assert (-4i64).to_u64() == 18446744073709551612
+    assert 'a' == 97u8                       // a byte
+    let name = "Ada"
+    let ns: Vec<u64> = [1, 2]
+    assert "hi $name, ${ns.len()} items" == "hi Ada, 2 items"
+    let sq: Vec<Square> = [Square { side: 3 }]
+    assert total(sq) == 9
+    let v: Vec<str> = []
+    add(mut v, "a"); assert eat(move v) == 1
+    assert head("xyz") == "x"
+    let msg = try { "${checked(500)?}" } catch { TooBig { n } => "too big: $n" }
+    assert msg == "too big: 500"
+    provide { std.tasks.PoolTasks } {
+        let xs: Vec<u64> = [1, 2, 3, 4]
+        assert std.tasks.par_map(xs, { x => x * x }) == [1, 4, 9, 16]
+    }
+}

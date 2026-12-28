@@ -1,0 +1,25 @@
+namespace sse
+
+@derive(std.Json) struct Delta { content: str = "" }
+@derive(std.Json) struct Choice { delta: Delta }
+@derive(std.Json) struct Chunk { choices: Vec<Choice> }
+@derive(std.Json) struct Ask { stream: bool, prompt: str }
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, http.DnsLookup, http.TlsNone } {
+        let url = std.os.args()[0]
+        let body = std.json.encode(Ask { stream: true, prompt: "hi" })
+        let req = http.ClientRequest.post(url).with_json_body(body)
+        try {
+            let head = http.stream_request_sse(req, http.StreamConfig { allow_http: true, allow_private_ips: true }) { ev =>
+                if ev.data == "[DONE]" { false } else {
+                    let c = std.json.decode<Chunk>(ev.data) ?? Chunk { choices: [] }
+                    for ch in c.choices { let _ = try std.sys.Stdio.write_out("${std.sys.Clock.now() / 1_000_000} ${ch.delta.content}\n") }
+                    true
+                }
+            }?
+            std.sys.Stdio.eprintln("status ${head.status}")
+            0
+        } catch { e => { std.sys.Stdio.eprintln("failed: $e"); 1 } }
+    }
+}

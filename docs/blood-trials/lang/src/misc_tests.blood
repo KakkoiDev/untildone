@@ -1,0 +1,23 @@
+namespace book.misc
+pub const SQ: [u64; 4] = [0, 1, 4, 9]
+fn fact(n: u64) -> u64 { if n == 0 { 1 } else { n * fact(n - 1) } }
+pub const FACT10: u64 = fact(10)
+fn apply(x: u64, f: u64 -> u64) -> u64 { f(f(x)) }
+test "const, closures, iteration" {
+    assert FACT10 == 3628800
+    let k = 10
+    assert apply(1) { x => x + k } == 21
+    let xs: Vec<u64> = [5, 2, 9]
+    let big = xs.filter { x => x > 3 }
+    assert big.len() == 2
+    assert xs.map { x => x * 2 }.fold(0u64) { a, b => a + b } == 32
+    for x in mut xs { x += 1 }
+    assert xs[0] == 6
+    let s = loop (i: u64 = 0, acc: u64 = 0) { if i > 4 { break acc }; continue(i + 1, acc + i) }
+    assert s == 10
+}
+test "defer order" {
+    let log: Vec<u64> = []
+    for i in 0..2 { defer log.push(i + 10); log.push(i) }
+    assert log == [0, 10, 1, 11]
+}
