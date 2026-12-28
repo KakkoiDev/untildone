@@ -63,6 +63,7 @@ Everything is in `train/`; `train/README.md` is the guide. In short:
   training changes. It is not measured.
 
 The same six apps in Python, for comparison, are in `bench/cases-apps` (5 of 12 runs right on the cloud CPU).
+Run them with Blood **off** the `PATH`: where Blood is installed the harness refuses programs in any other language.
 
 ## 4. Write down what you find
 

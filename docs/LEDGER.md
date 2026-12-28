@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**151 experiments:** 68 worked, 39 failed or were refuted, 25 mixed, 19 inconclusive.
+**152 experiments:** 69 worked, 39 failed or were refuted, 25 mixed, 19 inconclusive.
 
 ## What failed or was refuted
 
@@ -293,3 +293,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 |---|---|---|
 | [Training data for Blood, and the scripts for a Mac (prepared, not run)](EXPERIMENTS.md#training-data-for-blood-and-the-scripts-for-a-mac-prepared-not-run) | **inconclusive** The data is made and checked, the training has not run, so nothing is known about its effect. | make the judge before the training: the bench tasks were taken out of the data first, and the baseline on the Mac comes before the first training step. |
 | [What Blood is: the repository and the language, tried feature by feature](EXPERIMENTS.md#what-blood-is-the-repository-and-the-language-tried-feature-by-feature) | **mixed** What a harness needs exists on Linux x86-64; the language is pre-alpha, breaks syntax in most releases, and one machine cannot build for all platforms as Go does. | the two questions are separate: a Go harness can make a model write Blood, because it only calls the `blood` program. |
+| [The base on the owner's Mac mini: two faults, both in the tests (2026-12-29)](EXPERIMENTS.md#the-base-on-the-owners-mac-mini-two-faults-both-in-the-tests-2026-12-29) | **worked** The program itself had no fault here. | where Blood is installed, Python programs are refused. The Python bench (`bench/cases-apps`) must run with Blood off the PATH. |

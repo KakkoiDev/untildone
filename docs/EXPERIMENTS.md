@@ -1960,6 +1960,24 @@ with the rules is [BLOOD.md](BLOOD.md); the language itself is described in [BLO
 - **What it changed:** nothing yet. The owner's condition for a rewrite in Blood (a successful Blood test) is not met.
 - **Lesson:** the two questions are separate: a Go harness can make a model write Blood, because it only calls the `blood` program.
 
+### The base on the owner's Mac mini: two faults, both in the tests (2026-12-29)
+- **Question:** do the build and all tests hold on the machine where the work goes on?
+- **Setup:** Mac mini, Apple M6, 32 GB, macOS 27.0.1, Go 1.26.8, Python 3.14.7, Blood 0.0.25, llama.cpp build 11429. Branch `blood` at 9bf3b5e.
+- **Result:**
+
+| What | At first | Cause | After |
+|---|---|---|---|
+| `go test ./internal/...` | 1 failure: `TestNothingGetsAroundTheLimits/the_same_word_for_ever` | the cases that flood a connection ran beside the timed ones. Six copies at once, 30 tables: 105 and 131 failures; the same without the floods: 0 | all packages pass |
+| contract tests, Blood on the PATH | stopped after 217 tests with 12 failures | the harness of the tests passed the installed Blood on, so `only-blood` refused the Python programs that the tests write | 316 passed, 0 failed, 5 skipped |
+
+  - The 12 contract tests: 0 of 11 passed with Blood on the PATH before the change (the twelfth, a slow one, was not run again), 12 of 12 after it.
+  - Floods now run one at a time, before the others. No limit was changed. Six copies at once still fail now and then (6 failures in 18 tables), because the floods of the copies overlap.
+  - FrogNano 4B, Q4_K_M: 47 tokens per second, one short request.
+- **Not known:** what in macOS holds the other connections up. The machine was mostly idle meanwhile (load about 3 on 12 cores).
+- **Verdict:** worked. The program itself had no fault here.
+- **What it changed:** `internal/llm/limits_test.go`, `tests/spec/harness.py`.
+- **Lesson:** where Blood is installed, Python programs are refused. The Python bench (`bench/cases-apps`) must run with Blood off the PATH.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
