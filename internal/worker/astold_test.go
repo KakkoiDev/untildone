@@ -22,6 +22,8 @@ func TestWhatTheCompilerSaysExactlyIsWritten(t *testing.T) {
 			"let n = v.len().to_u64()\nlet m = (a + b).to_i64() + c[0].to_u8() // x as y\nlet has = 1\n", "`.to_TYPE()` for `as TYPE` (3)"},
 		{"f(&v)\nif a && b { g(&mut w) }\n", said(2, "[load] rejected syntax_error: Blood has no `&`: pass `w`; a call borrows it unless you write `mut` or `move` (a.blood) at a.blood:2:15"),
 			"f(&v)\nif a && b { g(mut w) }\n", "without `&` (1)"},
+		{"let a = 1\nlet n = v.len().to_u64() + w.to_u64()\n", said(2, "[check] rejected dot_call: no method `.to_u64` on `u64` (script.main) at a.blood:2:9 (expr 5)\nhint: read a number"),
+			"let a = 1\nlet n = v.len() + w.to_u64()\n", "without `.to_u64()` on a `u64` (1)"},
 	} {
 		if fixed, what := asTold(c.text, c.at); fixed != c.fixed || what != c.what {
 			t.Errorf("%q\n got %q (%s)\nwant %q (%s)", c.text, fixed, what, c.fixed, c.what)
@@ -30,7 +32,8 @@ func TestWhatTheCompilerSaysExactlyIsWritten(t *testing.T) {
 	for _, c := range []*refusal{
 		said(1, "[check] rejected type_mismatch: expected `u64`, found `str` (script.main) at a.blood:1:5"), // that takes a decision
 		said(1, "[load] rejected syntax_error: Blood has no macros: every string interpolates, `\"n is ${n}\"` (a.blood) at a.blood:1:5"),
-		said(1, "[load] rejected syntax_error: a path uses dots: `Vec.new` (a.blood) at a.blood:1:5"), // and there is none in the code
+		said(1, "[load] rejected syntax_error: a path uses dots: `Vec.new` (a.blood) at a.blood:1:5"),   // and there is none in the code
+		said(1, "[check] rejected dot_call: no method `.to_u64` on `str` (script.main) at a.blood:1:5"), // a str has to be read as a number: a decision
 	} {
 		if fixed, what := asTold("let a = \"b::c\" + d\n", c); what != "" || fixed != "let a = \"b::c\" + d\n" {
 			t.Errorf("%s: %q (%s)", c.says, fixed, what)

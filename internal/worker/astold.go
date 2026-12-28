@@ -11,7 +11,7 @@ import (
 
 // The rule as-told. Some refusals of the Blood compiler are an instruction that leaves nothing to decide: "`let mut` was removed;
 // write `let` instead", "a path uses dots: `Vec.new`", "Blood has no `as` cast operator; use `.to_u64()` instead", "Blood has no
-// `&`: pass `v`". A model that has only ever written Rust puts all four into every draft, and a 4B model that was shown the line
+// `&`: pass `v`" (and "no method `.to_u64` on `u64`", which is what the third makes of a cast that was not needed). A model that has only ever written Rust puts all four into every draft, and a 4B model that was shown the line
 // and those words gave the line back as it was, or another line of the file in its place. Each one cost a turn of two minutes and
 // was still there after it.
 //
@@ -26,6 +26,7 @@ var (
 	toldDots    = py.Compile("rejected syntax_error: a path uses dots: `")
 	toldCast    = py.Compile("has no `as` cast operator; use `\\.to_\\w+\\(\\)` instead")
 	toldBorrow  = py.Compile("has no `&`: pass `")
+	toldSame    = py.Compile("rejected dot_call: no method `\\.to_(\\w+)` on `(\\w+)`")
 	position    = py.Compile(`:(\d+):(\d+)(?![\w.])`)
 	castTo      = py.Compile(`(?<=[\w)\]]) as (\w+)\b`)
 	twoColons   = py.Compile(`::(?!<)`)
@@ -87,6 +88,14 @@ func asTold(text string, at *refusal) (string, string) {
 	case toldCast.Search(at.says) != nil:
 		if fixed := counted(castTo, func(m *py.Match) string { return ".to_" + m.Group(1) + "()" }); count > 0 {
 			return fixed, fmt.Sprintf("`.to_TYPE()` for `as TYPE` (%d)", count)
+		}
+	case toldSame.Search(at.says) != nil:
+		// `n as u64` where n is a u64 already: written as `.to_u64()` it is a method that a u64 does not have, and nothing is what it does
+		told := toldSame.Search(at.says)
+		lines := py.SplitlinesKeep(text)
+		if call := ".to_" + told.Group(1) + "()"; told.Group(1) == told.Group(2) && at.line <= len(lines) && strings.Contains(lines[at.line-1], call) {
+			lines[at.line-1] = strings.Replace(lines[at.line-1], call, "", 1)
+			return strings.Join(lines, ""), fmt.Sprintf("without `%s` on a `%s` (1)", call, told.Group(2))
 		}
 	case toldBorrow.Search(at.says) != nil:
 		where := position.Search(at.says)
