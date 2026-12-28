@@ -2153,6 +2153,69 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** `rework` (P161). A search of the disk with a bracket in its quotes is refused, too (it had run for 120 s).
 - **Lesson:** telling a model something helps only if the harness lets it do that.
 
+### Six Blood tasks with Flint, round 2: with the first batch of fixes
+
+- **Question:** Is untildone sound with Flint after shown-test, blood-checks, broke-says, fail-first and byte-is-text?
+- **Setup:** Flint 1.1 (40B, 3-bit) on llama.cpp on the Mac mini, `--think on --ctx 16384`, the six cases of `bench/cases-blood`, one run each, 10 minutes per case, nothing else running. Build `baf473f`, `runs/flint-blood-six-2.jsonl`.
+- **Result:** All six ended by themselves. 1 of 6 passed the hidden check (logstats), against 3 of 6 in round 1. Four ran out of time. mdhtml said SUCCESS and was wrong. About 580 of 3,000 seconds went into text after an answer that was already complete.
+- **Verdict:** failed
+- **What it changed:** The room for a thought, a false success and refused checks were found in its journals (the next entries).
+- **Lesson:** One run per case moves by two either way. The journals say more than the count.
+
+### The room of a thought was added to questions that have none
+
+- **Question:** Why does a question for one line, limited to 80 tokens, get 30,000 characters?
+- **Setup:** The six replies longer than 8,000 characters of round 2, asked again with the limit that was meant.
+- **Result:** `max_tokens` was 80 plus a third of the thinking limit: 8,080 with `--think on`. With 80 the six answers took 0.9 to 2.3 s; they had taken up to 147 s.
+- **Verdict:** worked
+- **What it changed:** P168. No switch: the limit was wrong.
+- **Lesson:** A rule that made room for one kind of question applied to all. Look at what was sent, not at what was meant.
+
+### Six Blood tasks with Flint, round 3: that limit alone
+
+- **Question:** What does the limit alone bring?
+- **Setup:** Flint 1.1 (40B, 3-bit) on llama.cpp on the Mac mini, `--think on --ctx 16384`, the six cases of `bench/cases-blood`, one run each, 10 minutes per case, nothing else running. Build `b050576`, `runs/flint-blood-six-3.jsonl`.
+- **Result:** All six ended. 2 of 6 passed the hidden check (columns, logstats). columns took 327 s and had run out of time before. One ran out of time (four before). csvjson said SUCCESS and fails one hidden check, a comma in quotes, which its task does not mention. roman ended UNPROVEN and prints nothing. mdhtml and twins were given up, and mdhtml's example page.md was written over.
+- **Verdict:** mixed
+- **What it changed:** Four faults of the harness were found in it (the next entries).
+- **Lesson:** The time came back; what it is spent on is now decided by the checks.
+
+### Right checks were refused, and a hole in the ones that were taken
+
+- **Question:** Why was roman never checked by running it?
+- **Setup:** The proposed checks of roman in rounds 2 and 3.
+- **Result:** `blood run -- 3999 | grep -q MMMCMXCIX` was refused in every try as saying nothing of main.blood, though `blood run --` starts it. The same proposals held `a && b; test $? -eq 1`, which passes when `a` fails.
+- **Verdict:** worked
+- **What it changed:** package-run (P169) and own-status (P170). Proven by tests; not yet by a run with Flint.
+- **Lesson:** Before a check is accepted that was refused, look for what else it would let through.
+
+### Which file goes in is read from the task
+
+- **Question:** Why was nothing compared with the example of mdhtml?
+- **Setup:** The two questions about the pair page.md and page.html asked 10 times each; then three wordings of the second one on eight small tasks, four of them with `neither` as the right answer.
+- **Result:** The first question: right 10 of 10. The second: `neither` 10 of 10. On the eight tasks no wording ever got `neither` where it was right. The model's word is worth nothing there, in either direction. The task says it: `blood run md2html.blood -- FILE.md`.
+- **Verdict:** mixed
+- **What it changed:** shown-pair (P171): read from the command in the task; what the task calls an example is protected; a run that compares nothing with it is UNPROVEN. The new wordings were not used.
+- **Lesson:** Do not look for better words for a question whose answer stands in the text.
+
+### Finished work that went on, and a check that was never heard
+
+- **Question:** Why does logstats run out of time, and twins give up after 108 seconds?
+- **Setup:** The journals of round 3.
+- **Result:** logstats was right after 202 s. The check of its second step was refused because it passed at once, the next one looked for an invented step1.sh, and 410 s went into looking for that file. twins had a type error in one line; its check was dropped after ten tries as perhaps impossible, though the program had never run.
+- **Verdict:** worked
+- **What it changed:** known-files (P172), made-before (P173), heard-first (P174). Proven by tests; not yet by a run with Flint.
+- **Lesson:** That a check fails is no news about the check as long as the program does not compile.
+
+### `--rework N`: what did not end well is taken up again
+
+- **Question:** Can the run do by itself what a person does with `untildone rework`?
+- **Setup:** Contract tests with a fake model: farther each round, no farther, off, one round, and a result that nothing tested.
+- **Result:** It behaves as promised: at most N rounds, fewer when one gets no farther, no check taken away. It took the place of the two hidden rounds that needed `--hours`.
+- **Verdict:** inconclusive
+- **What it changed:** P128 rewritten, default 2. Not measured with a real model yet.
+- **Lesson:** More rounds do not help against a fault of the harness: with the wrong hint for a byte all of them would have failed alike.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/py"
@@ -34,6 +35,9 @@ func verdict(state *task.State) (word, why string) {
 	case "done":
 		if len(unproven) > 0 {
 			return "UNPROVEN", "everything was made, but nothing tested what " + steps(unproven) + " made. Look at it yourself"
+		}
+		if len(state.NotCompared) > 0 {
+			return "UNPROVEN", "every check passes, but none compares the result with your example " + strings.Join(state.NotCompared, " and ") + ". Look at it yourself"
 		}
 		return "SUCCESS", "every check passes"
 	}
@@ -114,7 +118,11 @@ func saidLast(text string) []string {
 }
 
 // whatNow is how a person gets it repaired.
-func whatNow(word string) []string {
+func whatNow(word string, state *task.State) []string {
+	if word == "UNPROVEN" && len(state.NotCompared) > 0 && !slices.ContainsFunc(state.Steps, worker.Unproven) {
+		return []string{"  If something in it is wrong:    untildone rework \"what should be different\"",
+			"  Or say what proves it:          untildone rework --step N --check \"COMMAND\""}
+	}
 	switch word {
 	case "FAILED":
 		return []string{"  To have it repaired:            untildone rework",

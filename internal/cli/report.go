@@ -156,7 +156,7 @@ func report(store *task.Store, active bool) string {
 	if word == "FAILED" {
 		out = append(append(out, "", "WHAT WENT WRONG"), wentWrong(state)...)
 	}
-	if now := whatNow(word); len(now) > 0 {
+	if now := whatNow(word, state); len(now) > 0 {
 		out = append(append(out, "", "WHAT YOU CAN DO"), now...)
 	}
 	return strings.Join(out, "\n")

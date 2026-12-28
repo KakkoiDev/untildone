@@ -72,7 +72,7 @@ func tried(space *workspace.Space, command string, seconds float64) string {
 	case space.Fingerprint() != before:
 		return "it changes files; a check may only look at or run the result"
 	case code == 0:
-		return "it already passes, before any work"
+		return alreadyPasses
 	case code == workspace.TimedOut:
 		return fmt.Sprintf("it did not end within %s seconds", py.G(seconds))
 	case code == workspace.RanAway:

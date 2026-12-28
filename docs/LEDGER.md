@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**164 experiments:** 71 worked, 43 failed or were refuted, 30 mixed, 20 inconclusive.
+**171 experiments:** 74 worked, 44 failed or were refuted, 32 mixed, 21 inconclusive.
 
 ## What failed or was refuted
 
@@ -54,6 +54,7 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [roman with Flint 1.1, run 1: thinking about the questions, and a loop nobody saw](EXPERIMENTS.md#roman-with-flint-11-run-1-thinking-about-the-questions-and-a-loop-nobody-saw) | Not for lack of knowledge of the language: the model hardly got to write. | whatever stands between the model and the harness must stream, or the limits of the harness see nothing. |
 | [roman with Flint 1.1, run 3: what is in the way of the model (stopped)](EXPERIMENTS.md#roman-with-flint-11-run-3-what-is-in-the-way-of-the-model-stopped) | And worked as a diagnosis: three of the four causes were faults of the harness. | before a model is called too weak, send its failed requests again in another form. |
 | [csvjson with Flint 1.1, run 6: a mistake that was named, and not repaired](EXPERIMENTS.md#csvjson-with-flint-11-run-6-a-mistake-that-was-named-and-not-repaired) |  | before a new rule is written, look whether an old one was meant to do it and did not see the case. |
+| [Six Blood tasks with Flint, round 2: with the first batch of fixes](EXPERIMENTS.md#six-blood-tasks-with-flint-round-2-with-the-first-batch-of-fixes) |  | One run per case moves by two either way. The journals say more than the count. |
 
 ## Everything, in the order it happened
 
@@ -315,3 +316,10 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [csvjson with Flint 1.1, run 6: a mistake that was named, and not repaired](EXPERIMENTS.md#csvjson-with-flint-11-run-6-a-mistake-that-was-named-and-not-repaired) | **failed**  | before a new rule is written, look whether an old one was meant to do it and did not see the case. |
 | [What do the endings of 14 runs say, and are they true?](EXPERIMENTS.md#what-do-the-endings-of-14-runs-say-and-are-they-true) | **mixed** A yes or a no was always true; the third ending was called "done" like the first. | small numbers, one model, one language. |
 | [rework: giving a failed result back with words (csvjson, four tries)](EXPERIMENTS.md#rework-giving-a-failed-result-back-with-words-csvjson-four-tries) | **mixed** The words are followed now, the check still fails. | telling a model something helps only if the harness lets it do that. |
+| [Six Blood tasks with Flint, round 2: with the first batch of fixes](EXPERIMENTS.md#six-blood-tasks-with-flint-round-2-with-the-first-batch-of-fixes) | **failed**  | One run per case moves by two either way. The journals say more than the count. |
+| [The room of a thought was added to questions that have none](EXPERIMENTS.md#the-room-of-a-thought-was-added-to-questions-that-have-none) | **worked**  | A rule that made room for one kind of question applied to all. Look at what was sent, not at what was meant. |
+| [Six Blood tasks with Flint, round 3: that limit alone](EXPERIMENTS.md#six-blood-tasks-with-flint-round-3-that-limit-alone) | **mixed**  | The time came back; what it is spent on is now decided by the checks. |
+| [Right checks were refused, and a hole in the ones that were taken](EXPERIMENTS.md#right-checks-were-refused-and-a-hole-in-the-ones-that-were-taken) | **worked**  | Before a check is accepted that was refused, look for what else it would let through. |
+| [Which file goes in is read from the task](EXPERIMENTS.md#which-file-goes-in-is-read-from-the-task) | **mixed**  | Do not look for better words for a question whose answer stands in the text. |
+| [Finished work that went on, and a check that was never heard](EXPERIMENTS.md#finished-work-that-went-on-and-a-check-that-was-never-heard) | **worked**  | That a check fails is no news about the check as long as the program does not compile. |
+| [`--rework N`: what did not end well is taken up again](EXPERIMENTS.md#--rework-n-what-did-not-end-well-is-taken-up-again) | **inconclusive**  | More rounds do not help against a fault of the harness: with the wrong hint for a byte all of them would have failed alike. |

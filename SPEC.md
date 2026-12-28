@@ -783,6 +783,14 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P170** In a check of the model `test $?` looks at the command before it only: `a && b; test $? -eq 1` is taken as `a && { b; test $? -eq 1; }`, so that it does not pass because `a` failed (the rule `own-status`).
 
+**P171** When a sentence of the task names two files of the person with the same name but for the ending and says that they are an example or show something (the rule `shown-pair`): both are protected; a command in the task that starts a program with a file of the kind of one of them, and none with the other's, says which one goes in, and the model is not asked for it a second time; and a run whose checks all pass, but none of which compares with them, is `UNPROVEN` (4).
+
+**P172** A check of the model is refused when it looks (`ls`, `cat`, `test -e` and their like) at a file that is not there and that neither the task nor a step names (the rule `known-files`).
+
+**P173** When all files that a step says to make are there and were made in this run, by an earlier step, a check that names one of them is taken although it passes at once, and without such a check it is looked for whether they are there; so nothing is done twice (the rule `made-before`).
+
+**P174** Tries in which the language of a file could not read it (P142) do not count toward dropping the check of the model (P54): it has said nothing yet. They count toward `--effort` (the rule `heard-first`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

@@ -179,6 +179,7 @@ func (w *Worker) lastLook() string {
 		if slices.ContainsFunc(state.Steps, func(s *task.Step) bool { return s.Status == "settled" }) {
 			return "finished"
 		}
+		state.NotCompared = w.notCompared()
 		return "done"
 	}
 	var ids []string
@@ -260,6 +261,11 @@ func (w *Worker) workOn(step *task.Step) {
 	third := w.cfg.Effort / 3
 	if w.cfg.Effort == 0 {
 		third = 10
+	}
+	// The rule heard-first. A check says nothing as long as the language cannot read the program: that is no sign that it is impossible. Of a
+	// 40B model that had a type wrong in one line the check was dropped after ten tries, and the step was given up after 108 of 600 seconds.
+	if step.CheckFrom == "model" && !ruleOff("heard-first") && refusedAt(step.LastCheck) != nil {
+		step.CheckTurn = tries(step)
 	}
 	// What compares with the example files of the user is not the model's idea: it stays. With it given up after ten tries, an
 	// 8B model "finished" a program that printed nothing right, checked only for being there.

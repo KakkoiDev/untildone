@@ -101,7 +101,7 @@ func TestAnExampleIsNoWork(t *testing.T) {
 
 // TestWithoutTheRuleTheModelIsAsked as before, and the user's example is worked on.
 func TestWithoutTheRuleTheModelIsAsked(t *testing.T) {
-	t.Setenv("UNTILDONE_WITHOUT", "truth-stays")
+	t.Setenv("UNTILDONE_WITHOUT", "truth-stays,shown-pair")
 	files := map[string]string{"data/orders.csv": "id\n1\n", "data/orders.json": "[{\"id\": \"1\"}]\n"}
 	w, about, _ := worked(t, csvjson, nil, files, []string{"csvjson.py", "data/orders.csv"}, "grep -q created STEP",
 		map[string]string{"csvjson.py": "import sys\nopen(sys.argv[1])\nprint('[{\"id\": \"1\"}]')\n", "data/orders.csv": "id\n1\ncreated\n"})

@@ -96,7 +96,7 @@ func (w *Worker) allPairs() (out []example) {
 		// by the ending alone, the csv was the answer of a program that turns csv into json: 6 hidden checks and 42 minutes lost.
 		// Only what a file IS decides here, never how long it is: a long answer leaves the pair out, it does not turn it round.
 		told := func(input, answer string) bool {
-			return slices.Contains(goesIn, filepath.Ext(input)) || slices.Contains(comesOut, filepath.Ext(answer))
+			return slices.Contains(goesIn, filepath.Ext(input)) || slices.Contains(comesOut, filepath.Ext(answer)) || w.givenTo(input, answer)
 		}
 		found := example{}
 		switch forth, back := w.isText(b), w.isText(a); {
@@ -180,6 +180,7 @@ func (w *Worker) exampleCheck(step *task.Step) string {
 	if len(found) == 0 {
 		return ""
 	}
+	w.keepExamples(found)
 	for _, other := range w.state.Steps { // one program of a plan prints the answers; the first that says so
 		if other != step && len(comparisons(other.Check)) > 0 {
 			return ""

@@ -457,6 +457,11 @@ func (w *Worker) MakeCheck(step *task.Step) {
 		step.Asked--
 		return
 	}
+	if made := w.madeBefore(step.Text); needs == "" && len(made) > 0 {
+		for _, name := range made {
+			needs = strings.TrimPrefix(needs+" && test -s "+py.Quote(name), " && ")
+		}
+	}
 	if needs != "" {
 		w.settleCheck(step, needs, "file")
 	} else {
@@ -537,12 +542,24 @@ func (w *Worker) useless(step *task.Step, check string) string {
 	if theTask.Search(check) != nil && !strings.Contains(step.Text, "TASK.md") {
 		return "it looks at the assignment, not at the work"
 	}
-	return w.judge(check)
+	if name := w.invented(check); name != "" {
+		return "it looks at " + name + ", which is not there and which nobody asked for"
+	}
+	why := w.judge(check)
+	if why == alreadyPasses && slices.ContainsFunc(w.madeBefore(step.Text), func(name string) bool { return strings.Contains(check, name) }) {
+		return ""
+	}
+	return why
 }
 
 // guard freezes the answers that a check compares with. A program that writes note.txt next to note.png would make its own truth.
 func (w *Worker) guard(check string) {
-	if names := answersIn(check); len(names) > 0 && w.store != nil && exists(filepath.Join(w.store.Dir, "protected", "list.json")) {
+	w.keep(answersIn(check))
+}
+
+// keep protects files of the person from now on.
+func (w *Worker) keep(names []string) {
+	if len(names) > 0 && w.store != nil && exists(filepath.Join(w.store.Dir, "protected", "list.json")) {
 		must(w.space.ProtectAlso(filepath.Join(w.store.Dir, "protected"), names))
 	}
 }

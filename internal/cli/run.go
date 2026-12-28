@@ -440,6 +440,9 @@ func run(a *Args, root string) int {
 			code = 4
 		}
 	}
+	if code == 0 && len(store.State.NotCompared) > 0 {
+		code = 4
+	}
 	if end = func() {}; !a.Quiet {
 		end = patient(comparing)
 	}

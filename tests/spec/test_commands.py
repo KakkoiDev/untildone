@@ -179,6 +179,96 @@ class Tasks(Case):
         self.assertEqual(([(e["step"], e["files"], e["held_by"]) for e in self.journal("no_work")], [e["name"] for e in self.journal("not_a_file")]), ([(2, ["data/orders.csv"], 1)], ["output file"]))
         self.assertEqual(asked[1]["response_format"]["json_schema"]["schema"]["properties"]["file"]["enum"], ["data/orders.csv", "data/orders.json", "neither"])
 
+    @proves("P172", "P173")
+    def test_what_an_earlier_step_made_is_not_made_again(self):
+        """Real: stats.txt was right after 202 s. Then a check for a step1.sh that never was, and 410 s of looking for it."""
+        self.put("access.log", "200\n200\n")
+        task = "Write logstats.py that counts the status codes of access.log.\nThen save what it prints for access.log in stats.txt."
+        program = "import collections\nfor code, n in collections.Counter(open('access.log').read().split()).items():\n    print(code, n)\n"
+        for name, off, second, source in (("a check of it", "", "grep -q '^200 2' stats.txt", "model"), ("an invented file", "", "ls step1.sh && cat step1.sh", "file"),
+                                          ("without the rules", "known-files,made-before", "ls step1.sh && cat step1.sh", "model")):
+            with self.subTest(name):
+                self.again()
+                for file in ("logstats.py", "stats.txt"):
+                    (self.root / file).unlink(missing_ok=True)
+                self.env["UNTILDONE_WITHOUT"] = off
+                turns = []
+
+                def script(n, body):
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "program", "file": "logstats.py", "do": "Count the codes", "contains": ["x"]}, {"asked": "result", "file": "stats.txt", "do": "Save the result", "contains": ["200"]}]}
+                    if kind(body) == "command":
+                        return {"file": "logstats.py", "check": "python3 logstats.py | grep -q '^200 2' && test -s stats.txt"} if not (self.root / "stats.txt").exists() else {"file": "stats.txt", "check": second}
+                    if kind(body) == "words":
+                        return {"file": "stats.txt", "contains": []}
+                    if kind(body) != "action":
+                        return "```\n" + program + "```"
+                    turns.append(step_of(body))
+                    return {**WRITE, "path": "logstats.py", "content": program} if not (self.root / "logstats.py").exists() else shell("python3 logstats.py > stats.txt")
+                self.run_task(script, "--rework", "0", "--effort", "6", task=task, check="")
+                last = self.state()["steps"][-1]
+                rejected = [r["rejected"] for r in self.journal("check_proposed") if "step1.sh" in r["check"]]
+                self.assertEqual(any("nobody asked for" in r for r in rejected), "step1" in second and not off, rejected)
+                self.assertEqual((last["status"], last["turns"]) == ("done", 0), not off, (last, self.out))
+                if not off:
+                    self.assertEqual(last["check_from"], source, last)
+
+    @proves("P174")
+    def test_a_check_that_could_not_be_heard_is_not_dropped(self):
+        """Real: a type was wrong in one line, and after ten tries the check "may be impossible": given up after 108 of 600 seconds."""
+        for off in ("", "heard-first"):
+            with self.subTest(off=off):
+                self.again()
+                (self.root / "up.py").unlink(missing_ok=True)
+                self.env["UNTILDONE_WITHOUT"] = "mend-line,closed," + off
+                bodies = []
+
+                def script(n, body):
+                    if kind(body) == "command":
+                        return {"file": "up.py", "check": "python3 up.py | grep -q ok"}
+                    if kind(body) == "action":
+                        bodies.append(n)
+                        return {**WRITE, "path": "up.py", "content": f"x = {len(bodies)} )\n"}
+                    return f"```\nx = {n} )\n```"
+                self.run_task(script, "--rework", "0", "--effort", "9", task="Write up.py that prints ok.", check="")
+                step = self.state()["steps"][0]
+                self.assertEqual(step.get("dropped", "") == "", not off, (step, self.out))
+
+    @proves("P171")
+    def test_what_the_person_calls_an_example_is_kept_and_compared_with(self):
+        """Real: page.md was "written" by a step of the plan, nothing was compared with page.html, and the report said SUCCESS."""
+        page, html = "# Tea\n", "<h1>Tea</h1>\n"
+        right = "import sys\nprint('<h1>' + open(sys.argv[1]).read().strip('# \\n') + '</h1>')\n"
+        task = "Write conv.py: `python3 conv.py FILE.md` prints the page as HTML.\npage.md and page.html are an example."
+        for name, off, first, end, asked in (("the task says what goes in", "", "python3 conv.py page.md", 0, 0), ("it is not compared", "", "neither", 4, 0),
+                                             ("without the rule", "shown-pair", "python3 conv.py page.md", 5, 1)):
+            with self.subTest(name):
+                self.again()
+                (self.root / "conv.py").unlink(missing_ok=True)
+                self.put("page.md", page)
+                self.put("page.html", html)
+                self.env["UNTILDONE_WITHOUT"] = off
+                which = []
+
+                def script(n, body):
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "program", "file": "conv.py", "do": "Print the page as HTML", "contains": ["html"]},
+                                          {"asked": "page.md", "file": "page.md", "do": "Keep the example", "contains": ["bold"]}]}
+                    if "belong together" in head(body):
+                        return {"command": first}
+                    if "Which of these two files" in head(body):
+                        which.append(n)
+                        return {"file": "neither"}
+                    if kind(body) != "action":
+                        return {"file": "conv.py", "check": "python3 conv.py page.md | grep -q h1"} if kind(body) == "command" else "```\n" + right + "```"
+                    return {**WRITE, "path": "page.md", "content": "spoiled\n"} if step_of(body) == 2 else {**WRITE, "path": "conv.py", "content": right}
+                self.assertEqual(self.run_task(script, "--rework", "0", task=task, check=""), end, self.out)
+                self.assertEqual(len(which), asked)
+                if not off:
+                    self.assertEqual(self.text("page.md"), page)
+                    self.assertEqual(len(self.journal("no_work")), 1, self.state()["steps"])
+                self.assertEqual("your example page.md and page.html" in self.out, end == 4, self.out)
+
     @proves("P157")
     def test_which_file_goes_in_is_answered_with_a_short_thought(self):
         """A 40B model that had to answer at once took the file that was named first, 13 times of 60; with a short thought it was right 28 times of 30."""
@@ -247,7 +337,7 @@ class Tasks(Case):
             if "Which of these two files" in head(body):
                 return {"file": "data/orders.json"}
             return {**WRITE, "path": "conv.py", "content": "print('id')\n"} if kind(body) == "action" else {"file": "conv.py", "check": "python3 conv.py | grep -q id"}
-        self.assertEqual(self.run_task(script, task="Write conv.py: `python3 conv.py FILE` prints a CSV file as JSON. data/orders.csv and data/orders.json show what goes in and what comes out.", check=""), 0, self.out)
+        self.assertEqual(self.run_task(script, task="Write conv.py: `python3 conv.py FILE` prints a CSV file as JSON. data/orders.csv and data/orders.json show what goes in and what comes out.", check=""), 4, self.out)
         self.assertEqual(self.state()["steps"][0]["check"], "python3 conv.py | grep -q id")
 
     @proves("P51")

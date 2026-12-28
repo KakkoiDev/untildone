@@ -632,6 +632,28 @@ func TestAPairThatGoesBothWaysIsAskedTwice(t *testing.T) {
 	}
 }
 
+// TestTheTaskSaysWhichFileGoesIn, when it shows the command.
+func TestTheTaskSaysWhichFileGoesIn(t *testing.T) {
+	for _, c := range []struct {
+		goal          string
+		called, given bool
+	}{
+		{"`blood run md2html.blood -- FILE.md` prints the page as HTML.\npage.md and page.html are an example.", true, true},
+		{"`blood run md2html.blood -- FILE` prints the page as HTML.\npage.md and page.html are an example.", true, false},
+		{"`blood run back.blood -- FILE.html` prints markdown.\npage.md and page.html are an example.", true, false},
+		{"`blood run same.blood -- A.md B.html` compares them.\npage.md and page.html are an example.", true, false},
+		{"`blood run words.blood -- FILE.md` counts words. The manual is in page.md and page.html.", false, false},
+		{"Write page.html from page.md, for example.", false, false},
+	} {
+		w, _ := idle(t, []task.Item{{Text: "Write a program"}}, func(int, *asked) answer { return answer{} })
+		w.state.Goal = c.goal
+		fill(t, w, map[string]string{"page.md": "# a\n", "page.html": "<h1>a</h1>\n"})
+		if called, given := w.calledExample("page.md", "page.html"), w.givenTo("page.md", "page.html"); called != c.called || given != c.given {
+			t.Errorf("%s: called an example %v, goes in %v", c.goal, called, given)
+		}
+	}
+}
+
 // TestRulesThatAreOff: a run whose name of a rule is misspelt would be a measurement of nothing.
 func TestRulesThatAreOff(t *testing.T) {
 	for _, c := range []struct {

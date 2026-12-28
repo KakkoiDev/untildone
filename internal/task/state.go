@@ -15,22 +15,23 @@ import (
 // A key marked omitempty is only written when it is set: "not there" and "empty" mean the same to every reader, except where the
 // type is a pointer or a list that can be nil.
 type State struct {
-	Goal    string   `json:"goal"`
-	Created float64  `json:"created"`
-	Status  string   `json:"status"` // running, done, finished, incomplete, not started
-	Protect []string `json:"protect"`
-	Config  Config   `json:"config"`
-	Seed    int      `json:"seed"`
-	Turns   int      `json:"turns"`
-	Notes   []string `json:"notes"`
-	Steps   []*Step  `json:"steps"`
-	Plans   int      `json:"plans,omitempty"`
-	Why     string   `json:"why,omitempty"`
-	Model   string   `json:"model,omitempty"`
-	Trouble string   `json:"trouble,omitempty"` // what the worker waits for: a server that is gone, says nothing or fails every request
-	Ended   float64  `json:"ended,omitempty"`
-	Reworks int      `json:"reworks,omitempty"` // rounds of --rework so far
-	Spoiled int      `json:"spoiled,omitempty"` // how often the search for weak checks was begun and not ended
+	Goal        string   `json:"goal"`
+	Created     float64  `json:"created"`
+	Status      string   `json:"status"` // running, done, finished, incomplete, not started
+	Protect     []string `json:"protect"`
+	Config      Config   `json:"config"`
+	Seed        int      `json:"seed"`
+	Turns       int      `json:"turns"`
+	Notes       []string `json:"notes"`
+	Steps       []*Step  `json:"steps"`
+	Plans       int      `json:"plans,omitempty"`
+	Why         string   `json:"why,omitempty"`
+	Model       string   `json:"model,omitempty"`
+	Trouble     string   `json:"trouble,omitempty"` // what the worker waits for: a server that is gone, says nothing or fails every request
+	Ended       float64  `json:"ended,omitempty"`
+	NotCompared []string `json:"not_compared,omitempty"` // an example of the person that no check looked at
+	Reworks     int      `json:"reworks,omitempty"`      // rounds of --rework so far
+	Spoiled     int      `json:"spoiled,omitempty"`      // how often the search for weak checks was begun and not ended
 
 	read *py.Object
 }
