@@ -1870,6 +1870,24 @@ Sources here are commits, the README and raw rows. No written report exists.
 - **Where the time goes:** a whole file takes this model 100 to 200 s on four cores, with a briefing of about 3,300 tokens. columns and twins spent their ten minutes on three or four whole files; when the model is asked what to do after a repair that did not help, it writes the file again.
 - **Lesson:** with the harness doing what a machine can do, a 4B model reaches a Blood program that is right in its main work, about one time in six, in ten minutes. It does not reach six of six, and it is far from Python.
 
+### A grammar for the model server (llama.cpp GBNF)
+- **Question (the project owner's):** can a grammar given to the model server make the Rust habits impossible while the text is written, before any training?
+- **What was built:** `docs/grammar/blood.gbnf`, 98 lines. Not a parser: Blood's own grammar (tree-sitter, 1,334 lines) needs a hand-written scanner and left recursion, which GBNF has not. It is the stream of tokens with brackets that must close, and the habits left out.
+- **Valid Blood passes:** 25 of 25 example programs, 450 of 450 of a fixed sample, and all 3,751 files of Blood's `std`, `pkg` and `apps`. (It was repaired against those files, so that is no test on unseen files.)
+- **What it makes impossible:** `let mut`, `::`, `&x`, `x as T`, `name!(`, `'abc'`, lifetimes, `#[..]`, `use`/`mod` at the top, a code fence or prose around the program, brackets that do not close: 36 of 51 Rust snippets tried, and the compiler refuses the same 36. What a grammar of tokens cannot see: `String`, `Some(x)`, `Vec<char>`, `.collect()`. They are words like any other.
+- **Speed:** no cost. Tokens per second, two rounds: 7.3 and 7.0 without, 7.6 and 7.7 with. The server takes a grammar together with the draft head (`--spec-type draft-mtp`).
+- **The trap:** a grammar of characters cannot forbid ` mut` after `let`, because of names like `mutex`. The model wrote `let mutlines`, which is worse than `let mut`: the compiler's message for it says nothing useful. A variant that forbids the token itself (`docs/grammar/mktok.py`, token numbers of one model's vocabulary) made the model write plain `let`. It refuses 4 of 450 valid files (`let mutated`).
+- **Result with the model (one prompt, one seed):** without the grammar the compiler's first refusal was `let mut`; with it, `char` is not bound (`Vec<char>`). Neither program compiled.
+- **Verdict:** it works, and it is not worth building in now. What it removes is what the rule `as-told` already writes for the model without a turn (30 times in 25 runs: `let mut` 21, `as` 3, `.push_str` 3, `&` 2, `::` 1). The refusals that cost the time are knowledge: 49 of 88. A grammar of tokens holds no knowledge of types or of the library.
+- **Where a grammar would pay:** a model without a harness around it, or a server other than llama.cpp where the harness cannot repair. And one thing only it can do: keep prose and code fences out of a file.
+- **Not verified:** any gain in programs that pass; the final token variant inside the server.
+
+### More of what the compiler says is written (`as-told` wider, `passed-on`), six apps
+- **Question (the project owner's):** could Rust code be caught and turned into its Blood equivalent?
+- **What the data says:** the Blood compiler is that catcher. For most Rust habits its refusal names the Blood form. Of the 110 lines the model was asked to repair in 25 runs: 9 an argument convention (`mut` at the call, `.clone()`), 9 a failure nobody handles (`fails { … }`, `?`), 3 a `catch` that leaves cases out (`_ => ?`), 2 a text in single quotes. All of them the compiler answers itself.
+- **What it changed:** `as-told` writes four more (P144); the new rule `passed-on` (P149) passes a failure nobody handles on to the caller. Each case was run through Blood 0.0.25 before it became a test: five small refused programs end as programs that compile and run, without the model.
+- **What is left to the model:** a type that does not fit, a method that does not exist (`.collect()`, `.as_bytes()`: the compiler offers two or three ways), a value used after it was moved, a text indexed with `[]`.
+
 ### Blood against Python, same model, same six apps
 | | Runs | Really right | Ended "done" but wrong |
 |---|---|---|---|

@@ -1,0 +1,98 @@
+# Blood, a lexical grammar for llama.cpp. Not a parser: a token automaton with balanced groups.
+# A rule is a STATE: it lists what may come next, and every alternative ends in the next state,
+# so the stack grows only inside ( [ { ${ and strings. An empty alternative lets a group close.
+#
+#   s   an operand is expected: after an operator, a comma, an opening bracket
+#   op  directly after an operand   ow  the same, after a space   on  the same, on a later line
+#   k   after `in if match while return`, `|` or `>`: anything but a binary & or *
+#   t*  outside every bracket, where only declarations stand; the text may end here
+#
+# Impossible: `::` `let mut` `x as T` `&x` `*x` `name!(` `++` `:=` 'abc' <'a> "\$" backticks #[..]
+# a line outside brackets that starts with use/mod/let/static/async or prose; unbalanced brackets.
+
+root  ::= t
+
+# ---- outside every bracket
+t     ::= "" | "\n" t | [ \t\r] tr | "//" tc | tl
+tl    ::= ("pub" | "priv") " "+ td | td | tk | "@" tr | [<>|,=-] tr | group tr
+td    ::= ("fn" | "const" | "struct" | "enum" | "trait" | "type" | "service" | "layer" | "bundle" | "extern" | "shareable" | "linear" | "prop" | "test") " " tr | "impl" [ <] tr
+tk    ::= ("namespace" | "needs" | "fails" | "requires" | "ensures" | "where" | "from" | "provide" | "Package" | "Workspace") " " tr
+tc    ::= "" | [^\n] tc | "\n" t
+tr    ::= tp | string tr | "r" (raw tr | "#"? tw) | [bc] (bytes tr | tb) | [ad-qs-zA-Z_] tw | "!" tr | char tr
+tw    ::= tb | string tr
+tb    ::= [a-zA-Z0-9_] tw | tp
+tp    ::= "" | "\n" t | [ \t\r0-9.,;<>=|+*%^~?$@-] tr | "@#" tr | "!=" tr | group tr | "/" tsl | ":" tco | "&" tam
+tsl   ::= "/" tc | [ =] tr
+tco   ::= [ \t\r] tr | "\n" t | [a-zA-Z_] tw | group tr
+tam   ::= [ =] tr | "\n" t | "&" [ =] tr | "&\n" t
+
+# ---- inside brackets
+group ::= "(" s ")" | "[" s "]" | "{" s "}"
+s     ::= "" | "=>" s | x | v | wd | "!" s | [ \t\r\n] s | "//" sc
+sc    ::= [^\n] sc | "\n" s
+x     ::= group oc | "@" at | "$" hn | "." dot | [-~,;] s | [|>] k | "?" op
+v     ::= [0-9] id | string op | char op
+bin   ::= [+%^=] eq | "-=" s | ":" s | "<" lt
+eq    ::= "=" s | s
+lt    ::= "<" eq | eq
+amp   ::= [&=] s | s
+op    ::= "" | x | bin | "!=" s | "&" amp | "*" eq | "/" sl | [ \t\r] ow | "\n" on
+oc    ::= op | wa
+ow    ::= "" | x | v | bin | wa | "!" eq | "&" amp | "*" eq | "/" sl | [ \t\r] ow | "\n" on
+on    ::= "" | x | v | bin | wd | "!" eq | "&" [&= \t\r\n] s | "*" [= \t\r\n] s | "/" sl | [ \t\r\n] on
+sl    ::= "/" oc2 | eq
+oc2   ::= [^\n] oc2 | "\n" on
+kp    ::= "" | x | string op | char op | bin | "!" eq | [ \t\r\n] k | "//" kc
+k     ::= kp | [0-9] id | wd
+kc    ::= [^\n] kc | "\n" k
+dot   ::= "." (s | "=" s | "." s) | [a-zA-Z0-9_] id | "r#" id | "$" hn | "{" s "}" oc
+at    ::= [a-zA-Z0-9_.#] at | "(" s ")" s | "" | [,; \t\r\n] s
+hn    ::= [a-zA-Z0-9_] hn | "(" s ")" ho | ho
+ho    ::= "::<" s | "." hn | op
+
+# ---- words. `wa` follows an operand on its line: no word there starts with `as`.
+wd    ::= "a" id | wx
+wa    ::= "a" ([a-rt-zA-Z0-9_] id | op) | wx
+wx    ::= [bc] by | [d-hjknopqs-vx-zA-Z_] id | "i" wi | "l" l1 | "m" m1 | "r" r1 | "w" w1 | kas
+id    ::= [a-zA-Z0-9_] id | op | string op
+kas   ::= ("mut" | "assert" | "move" | "for" | "else" | "requires" | "ensures" | "try" | "fail" | "fn" | "const" | "pub" | "priv" | "defer" | "errdefer" | "break" | "view" | "where") " "+ "as" id
+kw    ::= [a-zA-Z0-9_] id | kp
+by    ::= [a-zA-Z0-9_] id | op | bytes op
+wi    ::= [nf] kw | [a-eg-mo-zA-Z0-9_] id | op
+m1    ::= "a" m2 | [b-zA-Z0-9_] id | op
+m2    ::= "t" m3 | [a-su-zA-Z0-9_] id | op
+m3    ::= "c" m4 | [abd-zA-Z0-9_] id | op
+m4    ::= "h" kw | [a-gi-zA-Z0-9_] id | op
+w1    ::= "h" w2 | [a-gi-zA-Z0-9_] id | op
+w2    ::= "i" w3 | [a-hj-zA-Z0-9_] id | op
+w3    ::= "l" w4 | [a-km-zA-Z0-9_] id | op
+w4    ::= "e" kw | [a-df-zA-Z0-9_] id | op
+r1    ::= "e" r2 | [a-df-zA-Z0-9_] id | op | raw op | "#" [a-zA-Z_] id
+r2    ::= "t" r3 | [a-su-zA-Z0-9_] id | op
+r3    ::= "u" r4 | [a-tv-zA-Z0-9_] id | op
+r4    ::= "r" r5 | [a-qs-zA-Z0-9_] id | op
+r5    ::= "n" kw | [a-mo-zA-Z0-9_] id | op
+l1    ::= "e" l2 | [a-df-zA-Z0-9_] id | op
+l2    ::= "t" l3 | [a-su-zA-Z0-9_] id | op
+l3    ::= [a-zA-Z0-9_] id | x | [ \t\r\n] l4
+l4    ::= [ \t\r\n] l4 | x | v | [a-ln-qs-zA-Z_] id | "r" r1 | "m" n1
+n1    ::= "u" n2 | [a-tv-zA-Z0-9_] id | op
+n2    ::= "t" [a-zA-Z0-9_] id | [a-su-zA-Z0-9_] id | op
+
+# ---- literals
+char   ::= "'" ([^'\\\r\n] | "\\" esc) "'"
+esc    ::= ["'\\nrt0] | "x" [0-9a-fA-F] [0-9a-fA-F] | "u{" [0-9a-fA-F+]+ "}"
+string ::= "\"" sb | "\"\"\"" bb
+sb     ::= "\"" | [^"\\$] sb | "\\" esc sb | "$" sd
+sd     ::= "\"" | [^"\\${] sb | "\\" esc sb | "$" sb | "{" s "}" sb
+bb     ::= bx | "\"" b1
+b1     ::= bx | "\"" b2
+b2     ::= bx | "\""
+bx     ::= [^"\\$] bb | "\\" esc bb | "$" bd
+bd     ::= [^"\\${] bb | "\"" b1 | "\\" esc bb | "$" bb | "{" s "}" bb
+bytes  ::= "\"" ([^"\\] | "\\" [^\n])* "\""
+raw    ::= "\"" [^"]* "\"" | "#\"" h1 | "##\"" h2
+h1     ::= [^"] h1 | "\"" h1q
+h1q    ::= "#" | "\"" h1q | [^"#] h1
+h2     ::= [^"] h2 | "\"" h2q
+h2q    ::= "##" | "#" ([^"#] h2 | "\"" h2q) | "\"" h2q | [^"#] h2
