@@ -151,3 +151,44 @@ func TestWithoutTheRuleNoLineIsAskedFor(t *testing.T) {
 		t.Errorf("the journal:\n%s", journal)
 	}
 }
+
+// TestALineKeepsItsBraces: asked for `if a {`, the model wrote `if a`, and the blocks of the file no longer fitted.
+func TestALineKeepsItsBraces(t *testing.T) {
+	for text, want := range map[string]int{"if a {": 1, "} else {": 0, "}": -1, `let s = "{" // {`: 0, "f(|x| { g(x) })": 0, "match a { 1 => { 2": 2} {
+		if got := braces(text); got != want {
+			t.Errorf("%q: %d, want %d", text, got, want)
+		}
+	}
+	fakeBloodScript(t, "#!/bin/sh\n"+
+		"if [ \"$1\" = guide ]; then echo 'Blood guide'; exit 0; fi\n"+
+		"if [ \"$1\" = run ]; then\n"+
+		"  [ -f \"$2\" ] || exit 2\n"+
+		"  at=$(grep -n 'bad' \"$2\" | head -1 | cut -d: -f1)\n"+
+		"  if [ -n \"$at\" ]; then echo \"[check] rejected type_mismatch: expected \\`u64\\` ($2) at $2:$at:1\" >&2; exit 1; fi\n"+
+		"  echo hi\n"+
+		"fi\n")
+	var asked2 string
+	script := func(n int, q *asked) answer {
+		said := strings.Join(texts(q), "\n")
+		switch {
+		case strings.Contains(said, "the same `{` and `}` as it has now"):
+			asked2 = said
+			return answer{text: "```\n# if good {\n```"}
+		case strings.Contains(said, "Write line "):
+			return answer{text: "```\n# if good\n```"}
+		}
+		return answer{text: "```\n# if bad {\n# }\n```"}
+	}
+	got := play(t, oneStep("Write tool.blood that prints hi", "blood run tool.blood | grep -q hi", 1, 3, script), 1)
+	journal := strings.Join(got.journal, "\n")
+	if got.status != "done" || !strings.Contains(got.files, "# if good {\n# }\n") || !strings.Contains(journal, `"asked": 2, "came": true`) {
+		t.Fatalf("%s\n%s\n%s", got.status, got.files, journal)
+	}
+	if !strings.Contains(asked2, "Line 1 is now:\n# if bad {\nWhat you wrote opens or closes another number of `{` `}`") {
+		t.Errorf("the model was not told:\n%s", asked2)
+	}
+	t.Setenv("UNTILDONE_WITHOUT", "same-braces")
+	if got = play(t, oneStep("Write tool.blood that prints hi", "blood run tool.blood | grep -q hi", 1, 3, script), 1); !strings.Contains(got.files, "# if good\n# }\n") {
+		t.Errorf("without the rule the line is taken as it came:\n%s", got.files)
+	}
+}

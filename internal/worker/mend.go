@@ -163,11 +163,16 @@ func (a *attempt) mend(at *refusal) (llm.Reply, string, string, int) {
 			break
 		}
 		text, _ := actions.Body(reply.Text, cutBy(reply) != "", start)
-		if line := mendedLine(lines[at.line-1], text); line != "" {
+		line := mendedLine(lines[at.line-1], text)
+		opens := line != "" && !ruleOff("same-braces") && aboutBraces.Search(at.says) == nil && braces(line) != braces(lines[at.line-1])
+		if line != "" && !opens {
 			return all, question, line, asked
 		}
 		again := fmt.Sprintf("That is line %d as it is now, and so it is refused again:\n%s\n\nWrite it differently, so that this is gone. Only the line.", at.line, at.says)
-		if py.Strip(text) == "" {
+		if opens {
+			again = fmt.Sprintf("Line %d is now:\n%s\nWhat you wrote opens or closes another number of `{` `}` than it does, and so the blocks of the file would no longer fit. "+
+				"Write the line again so that this is gone, with the same `{` and `}` as it has now:\n%s", at.line, lines[at.line-1], at.says)
+		} else if py.Strip(text) == "" {
 			again = fmt.Sprintf("No line came. Write line %d as it must be, so that this is gone:\n%s", at.line, at.says)
 		}
 		messages = append(dialog(mender, prompt, start+py.Head(reply.Text, 600)), llm.Message{Role: "user", Content: again})
@@ -176,6 +181,23 @@ func (a *attempt) mend(at *refusal) (llm.Reply, string, string, int) {
 		}
 	}
 	return all, question, "", asked
+}
+
+// The rule same-braces. A line asked for alone is one line of a file whose blocks fit. A 4B model that was asked for line 7,
+// `if !std.sys.Fs.exists(path)? {`, wrote it without its `{`; the compiler then stopped at a `}` thirty lines below, which could
+// only be mended by taking it out, and the whole file was written again in three minutes. So a line that opens or closes another
+// number of braces than the one in its place is not taken: the model is told and asked again. Not when the language itself
+// speaks of a delimiter: then the braces are what is wrong.
+var aboutBraces = py.Compile("delimiter|unmatched|unclosed|never closed|brace|expected `?[{}]|[Uu]nexpected end|unexpected EOF")
+
+// braces is how many blocks a text opens more than it closes, outside strings and comments.
+func braces(text string) int {
+	n := 0
+	inCode(text, func(code string) string {
+		n += strings.Count(code, "{") - strings.Count(code, "}")
+		return code
+	})
+	return n
 }
 
 // mendedLine is the answer as it goes into the file, "" when it is no repair of the line.

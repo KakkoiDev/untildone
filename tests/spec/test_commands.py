@@ -1048,6 +1048,34 @@ class Blood(Case):
         self.assertNotEqual(self.run_task(model, "--attempts", "1", "--turns", "2", task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi"), 0)
         self.assertEqual(self.journal("spared"), [])
 
+    @proves("P148")
+    def test_a_line_asked_for_alone_keeps_its_braces(self):
+        """Asked for `if a {`, a small model wrote `if a`: the blocks of the file would no longer fit, so it is asked again."""
+        self.blood()
+        (self.base / "blood-tools" / "blood").write_text("#!/bin/sh\n"
+                                                         "if [ \"$1\" = guide ]; then echo 'Blood guide'; exit 0; fi\n"
+                                                         "if [ \"$1\" = run ]; then\n"
+                                                         "  [ -f \"$2\" ] || exit 2\n"
+                                                         "  at=$(grep -n 'bad' \"$2\" | head -1 | cut -d: -f1)\n"
+                                                         "  if [ -n \"$at\" ]; then echo \"[check] rejected type_mismatch: expected u64 ($2) at $2:$at:1\" >&2; exit 1; fi\n"
+                                                         "  echo hi\n"
+                                                         "fi\n", "utf-8")
+
+        def model(n, body):
+            said = "\n".join(m["content"] for m in body["messages"] if isinstance(m["content"], str))
+            if "the same `{` and `}` as it has now" in said:
+                return "```\n# if good {\n```"
+            return "```\n# if good\n```" if "Write line " in said else "```\n# if bad {\n# }\n```"
+        self.assertEqual(self.run_task(model, task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi"), 0, self.out)
+        self.assertEqual((self.text("tool.blood"), [(r["asked"], r["came"]) for r in self.journal("mend_line")]), ("# if good {\n# }\n", [(2, True)]))
+        again = self.requests[2]["messages"][-2]["content"] if self.requests[2]["messages"][-1]["role"] == "assistant" else self.requests[2]["messages"][-1]["content"]
+        self.assertIn("Line 1 is now:\n# if bad {\nWhat you wrote opens or closes another number of `{` `}` than it does", again)
+        self.again()
+        (self.root / "tool.blood").unlink()
+        self.env["UNTILDONE_WITHOUT"] = "same-braces"
+        self.assertEqual(self.run_task(model, task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi"), 0, self.out)
+        self.assertEqual(self.text("tool.blood"), "# if good\n# }\n")
+
 
 if __name__ == "__main__":
     unittest.main()

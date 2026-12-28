@@ -731,6 +731,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P147** (branch `blood`) A turn after which a language stops farther down the same file than before it, or no longer refuses the file, is not taken from the turns of the attempt (`--turns`), up to twice that number in one attempt (the rule `moved-on`). "Stops" is the place that P142 finds in what the check printed. Such a turn is in the journal as `spared` (`step`, `attempt`, `turn`, `from`, `to`: the lines, `to` 0 when the file is read to its end). The turn still counts in the turns of the step and of the run.
 
+**P148** (branch `blood`) A line that comes as the answer of P142 is not written when it opens or closes another number of `{` `}` than the line in its place (counted outside strings and `//` comments), unless what the language says speaks of a delimiter or a brace (the rule `same-braces`). The model is told that with the line as it is, and asked again, within the three questions of P142.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
