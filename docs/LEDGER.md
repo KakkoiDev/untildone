@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**152 experiments:** 69 worked, 39 failed or were refuted, 25 mixed, 19 inconclusive.
+**156 experiments:** 69 worked, 41 failed or were refuted, 27 mixed, 19 inconclusive.
 
 ## What failed or was refuted
 
@@ -50,6 +50,8 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [All eleven Blood rules, quiet machine, six apps](EXPERIMENTS.md#all-eleven-blood-rules-quiet-machine-six-apps) | 0 of 6 really right. One run ended by itself, with the honest exit code 4. | with the harness doing what a machine can do, a 4B model reaches a Blood program that is right in its main work, about one time in six, in ten minutes. It does not reach six of six, and it is far from Python. |
 | [More of what the compiler says is written (`as-told` wider, `passed-on`), six apps](EXPERIMENTS.md#more-of-what-the-compiler-says-is-written-as-told-wider-passed-on-six-apps) | 0 of 6 really right, as before. The conversions do their work and the result does not move. | converting is worth doing and is not enough. It takes away the refusals that have one answer. The ones that are left need knowledge of the language, which is training, or a faster machine that gives the model more tries in ten minutes. |
 | [Blood against Python, same model, same six apps](EXPERIMENTS.md#blood-against-python-same-model-same-six-apps) | For a 4B model: writing Blood only does not do better than Python. 0 of 31 finished Blood runs are really right, against 5 of 12 in Python. The model knows Python from training and does not know Blood. |  |
+| [Flint 1.1 as shipped, on Ollama, one Python app (stopped)](EXPERIMENTS.md#flint-11-as-shipped-on-ollama-one-python-app-stopped) | Ollama does not pass "no thinking" on to this model, so the harness paid for thinking and threw it away. | before a model is measured, send one request with thinking off and look whether it thinks. |
+| [roman with Flint 1.1, run 1: thinking about the questions, and a loop nobody saw](EXPERIMENTS.md#roman-with-flint-11-run-1-thinking-about-the-questions-and-a-loop-nobody-saw) | Not for lack of knowledge of the language: the model hardly got to write. | whatever stands between the model and the harness must stream, or the limits of the harness see nothing. |
 
 ## Everything, in the order it happened
 
@@ -294,3 +296,12 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Training data for Blood, and the scripts for a Mac (prepared, not run)](EXPERIMENTS.md#training-data-for-blood-and-the-scripts-for-a-mac-prepared-not-run) | **inconclusive** The data is made and checked, the training has not run, so nothing is known about its effect. | make the judge before the training: the bench tasks were taken out of the data first, and the baseline on the Mac comes before the first training step. |
 | [What Blood is: the repository and the language, tried feature by feature](EXPERIMENTS.md#what-blood-is-the-repository-and-the-language-tried-feature-by-feature) | **mixed** What a harness needs exists on Linux x86-64; the language is pre-alpha, breaks syntax in most releases, and one machine cannot build for all platforms as Go does. | the two questions are separate: a Go harness can make a model write Blood, because it only calls the `blood` program. |
 | [The base on the owner's Mac mini: two faults, both in the tests (2026-12-29)](EXPERIMENTS.md#the-base-on-the-owners-mac-mini-two-faults-both-in-the-tests-2026-12-29) | **worked** The program itself had no fault here. | where Blood is installed, Python programs are refused. The Python bench (`bench/cases-apps`) must run with Blood off the PATH. |
+
+### Phase 18: one Blood task at a time on the Mac, with Flint 1.1 (from 2026-12-29)
+
+| Experiment | Verdict | Lesson |
+|---|---|---|
+| [Flint 1.1 as shipped, on Ollama, one Python app (stopped)](EXPERIMENTS.md#flint-11-as-shipped-on-ollama-one-python-app-stopped) | **failed** Ollama does not pass "no thinking" on to this model, so the harness paid for thinking and threw it away. | before a model is measured, send one request with thinking off and look whether it thinks. |
+| [A switch for thinking (`--think on`), and a limit that threw away whole replies](EXPERIMENTS.md#a-switch-for-thinking---think-on-and-a-limit-that-threw-away-whole-replies) | **mixed** The switch works; its first limit was wrong, because 4,000 tokens, a common limit of servers, are about 16,000 characters. | a limit of the harness must not stand where servers have theirs. |
+| [roman with Flint 1.1, run 1: thinking about the questions, and a loop nobody saw](EXPERIMENTS.md#roman-with-flint-11-run-1-thinking-about-the-questions-and-a-loop-nobody-saw) | **failed** Not for lack of knowledge of the language: the model hardly got to write. | whatever stands between the model and the harness must stream, or the limits of the harness see nothing. |
+| [roman with Flint 1.1, run 2: fast, and after a check that nothing can pass (stopped)](EXPERIMENTS.md#roman-with-flint-11-run-2-fast-and-after-a-check-that-nothing-can-pass-stopped) | **mixed** Much faster to its first action; no step finished. Without thinking the model proposed worse checks than in run 1 (one of each: this may be chance). | a bad check does harm at once, long before it is dropped after a third of the effort. |

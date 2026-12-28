@@ -1978,6 +1978,52 @@ with the rules is [BLOOD.md](BLOOD.md); the language itself is described in [BLO
 - **What it changed:** `internal/llm/limits_test.go`, `tests/spec/harness.py`.
 - **Lesson:** where Blood is installed, Python programs are refused. The Python bench (`bench/cases-apps`) must run with Blood off the PATH.
 
+## Phase 18: one Blood task at a time on the Mac, with Flint 1.1 (from 2026-12-29)
+
+The owner's way of working from here: one run of one task, read it, fix the cause for every model, run again, and go to the next task when it
+passes. First with Flint 1.1 (40B, 3-bit), then with `frognano-4b`. Machine: Mac mini M6, 32 GB. Blood 0.0.25. 10 minutes per run, window 16,384.
+One run each: these are observations, not rates.
+
+### Flint 1.1 as shipped, on Ollama, one Python app (stopped)
+- **Question:** what does the harness do with Flint 1.1 as Ollama hosts it?
+- **Setup:** `flint-1.1:40b-ud-q3_k_xl-plain-c64k`, `bench/cases-apps`, build 9bf3b5e. Two of the six apps could not be graded (this Mac's Python had no pytest). Stopped after one app: the owner wants Blood.
+- **Result:** columns: "done, but not everything was checked" (exit 4) after 323 s, wrong (lines 1 and 3 of 3). The first six replies were thinking that the harness cut, at 400, 800 ... 12,800 characters: 175 s without an action.
+- **Verdict:** failed. Ollama does not pass "no thinking" on to this model, so the harness paid for thinking and threw it away.
+- **What it changed:** Flint is hosted with llama.cpp, which does as it is told (0 to 38 characters of thinking when it is off).
+- **Lesson:** before a model is measured, send one request with thinking off and look whether it thinks.
+
+### A switch for thinking (`--think on`), and a limit that threw away whole replies
+- **Question:** can thinking be left to the model where it helps, without endless thoughts?
+- **Setup:** `--think on` sends nothing about thinking; the harness still cuts at a limit. First limit 16,000 characters. Flint 1.1 behind agentbench's proxy, which ends a thought at 4,000 tokens.
+- **Result:** the first thought ended at 16,047 characters, 47 over the limit, and the whole reply was thrown away. With the limit at 24,000 such replies are kept.
+- **Verdict:** mixed. The switch works; its first limit was wrong, because 4,000 tokens, a common limit of servers, are about 16,000 characters.
+- **What it changed:** `--think on|off|N` (commit 287fce5), the limit for `on` at 24,000 (promise P24). Off is still the default.
+- **Lesson:** a limit of the harness must not stand where servers have theirs.
+
+### roman with Flint 1.1, run 1: thinking about the questions, and a loop nobody saw
+- **Question:** what stops Flint 1.1 from finishing roman?
+- **Setup:** llama.cpp behind agentbench's proxy (thinking ended at 4,000 tokens, Flint's own sampling), `--think on`.
+- **Result:** not finished after 612 s, 0 of 3 steps, honest exit 2. 9 turns.
+
+| Where the time went | Seconds |
+|---|---|
+| Two questions for the plan and one for a check, each thought about up to the limit, mostly about what the question might want | 213 |
+| `<tool_call>` written again and again, 44,311 characters | 154 |
+| The first program, written after 8 minutes | 97 |
+| One line to repair, thought about up to the limit | 75 |
+
+- **Verdict:** failed. Not for lack of knowledge of the language: the model hardly got to write.
+- **What it changed:** two rules. `think-to-act` (P150): a form or one line is asked without thinking. `act-now` (P151): after a turn without an action the next is asked without thinking. And the hosting: the proxy held each reply back until it was whole, so the harness could not cut the loop; llama.cpp now ends the thought itself (`--reasoning-budget 4000`) and streams.
+- **Lesson:** whatever stands between the model and the harness must stream, or the limits of the harness see nothing.
+
+### roman with Flint 1.1, run 2: fast, and after a check that nothing can pass (stopped)
+- **Question:** what do the two rules and the streaming host change?
+- **Setup:** as run 1, with them. Build 8dc3824. Stopped by hand after 247 s, when the cause was plain.
+- **Result:** the first attempt began after 12 s (213 s before); the loop was cut after 3 s (154 s before). Then the check that the model proposed: `test "$(cat main.blood)" = "namespace roman" && blood run -- 1 | grep -q I`. The model wrote its program over with that one line.
+- **Verdict:** mixed. Much faster to its first action; no step finished. Without thinking the model proposed worse checks than in run 1 (one of each: this may be chance).
+- **What it changed:** the rule `whole-source` (P152).
+- **Lesson:** a bad check does harm at once, long before it is dropped after a third of the effort.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
