@@ -101,7 +101,9 @@ func TestNothingGetsAroundTheLimits(t *testing.T) {
 		"whole and it says so":                 {headers + word("hello") + "data: [DONE]\n\n", 0, nil, "", 0, 0.1},
 	} {
 		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+			if c.more == nil || c.pause != fast { // a flood runs alone: on a Mac, floods side by side hold up every other connection
+				t.Parallel()
+			}
 			client, ended := raw(t, func(conn net.Conn, gone <-chan struct{}) {
 				io.WriteString(conn, c.begin)
 				if c.more != nil {
