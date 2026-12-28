@@ -246,6 +246,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `spared` | `step` `attempt` `turn` `from` `to` | the turn got the language farther through the file and is not taken from the attempt (P147, branch `blood`) |
 | `turn` | `step` `attempt` `turn` `tool` `call` `ok` `changed` `check` `partial` `s` `first_s` `tokens` `prompt` `cut` | an action was done. `changed`: the files are different; `check`: true, false, or null when it did not run; `s`, `first_s`: seconds, to the first token; `tokens`, `prompt`: as the server counts, or null |
 | `no_action` | `step` `attempt` `turn` `problem` `text` `thinking`? `s` `first_s` `tokens` `prompt` `cut` | a reply that could not be used. `thinking`: characters |
+| `search_refused` | `step` `command` | a search of the whole disk or home folder was not run (P154) |
 | `repeat_refused` | `step` `call` `strikes` | the same action again |
 | `protected_restored` | `files` | files of the check had been changed |
 | `copies_restored` | `files` | a command had changed the records, and they were repaired from the second copy (8.5); `files`: how many |
@@ -742,6 +743,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P152** A check of the model that compares everything in the program of the step with a text (`test "$(cat F)" = "…"`) is not taken: no program that also does its work can be that text (the rule `whole-source`).
 
 **P153** With `--think on` or `--think N` the content of a file is asked without thinking and with its code block opened, as with `--think off` (the rule `write-quietly`). The model thinks when it chooses the action; what it chose is then written out.
+
+**P154** A command of the model that searches a folder with all that is below it (`find`, `grep -r`, `ls -R`, `rg`, `tree`, `du`) is not run when the project folder is itself below that folder (`/`, `~`, `..`), unless `find` is given `-maxdepth` or the task names the folder (the rule `search-here`). The model is told why, and how to list the files of the project.
 
 ## Appendix: the texts of the prompts
 

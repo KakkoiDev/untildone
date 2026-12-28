@@ -86,6 +86,27 @@ class Requests(Case):
                 self.assertEqual({"reasoning_budget_tokens" in b for b in acted}, {False})
                 self.assertEqual({("reasoning_budget_tokens" in b, b["messages"][-1]["role"] == "assistant") for b in wrote}, {(not off, not off)})
 
+    @proves("P154")
+    def test_the_whole_disk_is_not_searched(self):
+        """Two searches for examples in / were half of a run."""
+        for off in ("", "search-here"):
+            with self.subTest(off=off):
+                self.again()
+                self.asks_first()
+                self.env["UNTILDONE_WITHOUT"] += "," + off
+                # `find` of our own, so that nothing is really searched
+                tools = self.home / "tools"
+                tools.mkdir(exist_ok=True)
+                (tools / "find").write_text(f"#!/bin/sh\necho \"$@\" >> {self.home}/searched\n")
+                (tools / "find").chmod(0o755)
+                self.env["PATH"] = f"{tools}:{self.env['PATH']}"
+                (self.home / "searched").unlink(missing_ok=True)
+                replies = [shell("find / -name '*.x' | head"), shell("find . -name '*.x'")]
+                self.assertEqual(self.run_task(lambda n, body: replies.pop(0) if replies and kind(body) == "action" else WRITE), 0, self.out)
+                searched = (self.home / "searched").read_text().split("\n")
+                self.assertEqual((any(s.startswith("/ ") for s in searched), any(s.startswith(". ") for s in searched)), (bool(off), True), searched)
+                self.assertEqual(len(self.journal("search_refused")), 0 if off else 1)
+
     @proves("P27")
     def test_thinking_switched_off_in_words(self):
         self.assertEqual(self.run_task(lambda n, body: WRITE, "--think", "off"), 0, self.out)
