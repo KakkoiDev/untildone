@@ -103,7 +103,7 @@ func (w *Worker) newPart(step *task.Step, path string, temperature float64, seed
 		kind = "code: new functions, and the new lines that call them"
 	}
 	question := fmt.Sprintf("%sWrite only the NEW %s. Not what is in %s now.", toAdd, kind, path)
-	reply, err := w.ask(request{messages: dialog(adder, w.job(step, question, path), ""), temperature: temperature, seed: seed, tokens: 500})
+	reply, err := w.ask(request{messages: dialog(adder, w.job(step, question, path), ""), temperature: temperature, seed: seed, tokens: 500, quiet: shortAnswer()})
 	if err != nil {
 		return ""
 	}
@@ -163,7 +163,7 @@ func (w *Worker) diagnose(step *task.Step, temperature float64, seed int64) stri
 	if !ruleOff("no-theory") && saysSomething(step.LastCheck) {
 		return "" // the check has said what happened: that is in the brief, and a guess beside it only competes with it
 	}
-	reply, err := w.ask(request{messages: dialog(finder, w.job(step, w.known(step)+question, ""), ""), temperature: temperature, seed: seed, tokens: 140})
+	reply, err := w.ask(request{messages: dialog(finder, w.job(step, w.known(step)+question, ""), ""), temperature: temperature, seed: seed, tokens: 140, quiet: shortAnswer()})
 	if err != nil {
 		return "(no answer)"
 	}
@@ -269,7 +269,7 @@ func onlyLooks(check string) bool {
 
 // small is a question with an answer of one line.
 func (w *Worker) small(prompt, start string, heat float64, seed int64, shape *py.Object) llm.Reply {
-	reply, err := w.ask(request{messages: dialog("You edit files one line at a time.", prompt, start), schema: shape, temperature: heat, seed: seed, tokens: 80})
+	reply, err := w.ask(request{messages: dialog("You edit files one line at a time.", prompt, start), schema: shape, temperature: heat, seed: seed, tokens: 80, quiet: shortAnswer()})
 	if err != nil {
 		return llm.Reply{Finish: "length"}
 	}

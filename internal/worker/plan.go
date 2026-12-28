@@ -35,7 +35,7 @@ func someWords() *py.Object {
 func (w *Worker) structured(prompt string, schema *py.Object, tries int) iter.Seq[*py.Object] {
 	return func(yield func(*py.Object) bool) {
 		for n := range tries {
-			reply, err := w.ask(request{messages: dialog("You plan work precisely. Reply with JSON only.", prompt, ""), schema: schema,
+			reply, err := w.ask(request{messages: dialog("You plan work precisely. Reply with JSON only.", prompt, ""), schema: schema, quiet: shortAnswer(),
 				temperature: min(1, 0.2+float64(0.2*float64(n))), seed: int64(n + 1)})
 			if err != nil {
 				prompt = clipHead(prompt, py.Len(prompt)/2)

@@ -36,14 +36,39 @@ class Requests(Case):
         self.assertFalse({"response_format", "chat_template_kwargs", "reasoning_effort"} & set(body))
         self.assertEqual(body["reasoning_budget_tokens"], 200)
 
+    THINKING = {"reasoning_budget_tokens", "chat_template_kwargs", "reasoning_effort"}
+
     @proves("P27", "P24")
     def test_thinking_can_be_left_to_the_model(self):
         """Some models work better when they think. The request then says nothing about it, and an endless thought still ends."""
         self.asks_first()
+        self.env["UNTILDONE_WITHOUT"] = "act-now"
         self.assertEqual(self.run_task(lambda n, body: ("think", 200_000) if n < 2 else ("thinks", 17_000, WRITE, False), "--think", "on"), 0, self.out)
         for body in self.requests:
-            self.assertFalse({"reasoning_budget_tokens", "chat_template_kwargs", "reasoning_effort"} & set(body))
+            self.assertFalse(self.THINKING & set(body))
         self.assertEqual([(r["cut"], 24000 < r["thinking"] <= 24100) for r in self.journal("no_action")], [("thinking", True)] * 2)   # a server that ends the thought at 4,000 tokens (17,000 here) comes first
+
+    @proves("P151")
+    def test_after_a_thought_without_an_action_it_acts_without_thinking(self):
+        """A 40B model thought for minutes, turn after turn, and did nothing."""
+        self.asks_first()
+        self.assertEqual(self.run_task(lambda n, body: ("think", 200_000) if n < 1 else WRITE, "--think", "on"), 0, self.out)
+        self.assertEqual([("reasoning_budget_tokens" in b, b.get("reasoning_effort")) for b in self.requests[:2]], [(False, None), (True, "none")])
+
+    @proves("P150")
+    def test_a_form_is_filled_in_without_thinking(self):
+        """The same model spent a third of a run on what the questions of the plan might mean."""
+        def script(n, body):
+            return {"steps": [{"asked": "a file", "file": "out.txt", "do": "Hold ok", "contains": ["ok"]}]} if kind(body) != "action" else WRITE
+        for off in ("", "think-to-act"):
+            with self.subTest(off=off):
+                self.again()
+                self.asks_first()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.run_task(script, "--think", "on", task="Write out.txt with ok in it. Then write a note.", check="")
+                asked = [("reasoning_budget_tokens" in b) for b in self.requests if kind(b) != "action"]
+                acted = [("reasoning_budget_tokens" in b) for b in self.requests if kind(b) == "action"]
+                self.assertEqual((set(asked), set(acted)), ({not off}, {False}), [kind(b) for b in self.requests])
 
     @proves("P27")
     def test_thinking_switched_off_in_words(self):

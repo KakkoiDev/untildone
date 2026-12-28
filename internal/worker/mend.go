@@ -151,7 +151,7 @@ func (a *attempt) mend(at *refusal) (llm.Reply, string, string, int) {
 	for try := range mendTries {
 		asked++
 		reply, err := a.ask(request{messages: messages, temperature: min(1.2, a.heat+a.idleHeat()+float64(0.3*float64(try))),
-			seed: a.seed(a.step.ID, a.step.Attempts, a.turn, "line", try), tokens: 300, stops: a.ends(prompt)})
+			seed: a.seed(a.step.ID, a.step.Attempts, a.turn, "line", try), tokens: 300, stops: a.ends(prompt), quiet: shortAnswer()})
 		all.Seconds += reply.Seconds
 		all.Cut, all.Finish = reply.Cut, reply.Finish
 		if all.Usage == nil {
