@@ -748,6 +748,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P155** When the language of a file says in a syntax error that it expected something and found the first word of a line instead (`syntax_error: expected X, found Y`, `error: expected X before Y`, with the column of that word), the line that P142 asks for is the last line of code above it, and the question says that what was expected is missing at its end (the rule `line-above`).
 
+**P156** When a silent check is explained by running again what it pipes into `grep`, only a piece that `bash -n` can read is run, without a `then`, `else`, `do`, `if` or `while` before it; a piece that is cut out of `{ …; }` or a loop is taken longer, or left out (the rule `whole-commands`). The model is never shown a syntax error that the harness made.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

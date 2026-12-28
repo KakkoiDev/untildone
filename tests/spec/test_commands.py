@@ -26,6 +26,18 @@ class Tasks(Case):
         return self.run_task(lambda n, body: act(n) if kind(body) == "action" else {"file": "", "contains": []} if kind(body) == "words" else {"file": "x", "check": proposal},
                              task="TASK.md")
 
+    @proves("P156")
+    def test_the_harness_shows_no_syntax_error_of_its_own(self):
+        """A piece cut out of the check, `}`, was run, and its syntax error shown as what is wrong with the program."""
+        for off in ("", "whole-commands"):
+            with self.subTest(off=off):
+                self.again()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.run_task(lambda n, body: {**WRITE, "content": "no\n"} if n < 2 else WRITE, check="{ cat out.txt 2>/dev/null || true; } | grep -q ok")
+                asked = json.dumps([b["messages"] for b in self.requests])
+                self.assertEqual("syntax error near" in asked, bool(off))
+                self.assertEqual("The command `{ cat out.txt 2>/dev/null || true; }` printed" in asked, not off)
+
     @proves("P152")
     def test_a_program_need_not_be_one_fixed_text(self):
         """Real: a 40B model wanted main.blood to be its first line and to print a numeral too, and wrote the program over with that line."""

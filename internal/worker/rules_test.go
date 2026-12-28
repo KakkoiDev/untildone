@@ -217,3 +217,19 @@ func TestPathsAsInPathlib(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestOnlyWholeCommandsAreRunAgain(t *testing.T) {
+	for check, want := range map[string][]string{
+		"test -s a.b && if test -e p.b; then x check; else ! { x run a.b < /dev/null 2>&1 || true; } | grep -E '^r'; fi": {"{ x run a.b < /dev/null 2>&1 || true; }"},
+		"if ./a | grep -q x; then echo y; fi":                 {"./a"},
+		"for i in 1 2; do ./a $i | grep -q x || exit 1; done": {"./a $i"},
+		"(cd b; ./a) | grep -q x":                             {"(cd b; ./a)"},
+		"for i in 1 2; do ./a $i; done | grep -q x":           {"for i in 1 2; do ./a $i; done"},
+		"python3 a.py; ./b | grep -q x":                       {"./b"},
+		"( ./a b | grep -q x ) && true":                       {"./a b"},
+	} {
+		if got := searched(check); !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", check, got, want)
+		}
+	}
+}

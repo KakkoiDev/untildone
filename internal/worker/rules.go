@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 
@@ -164,8 +165,14 @@ func searched(check string) []string {
 		}
 		for _, start := range slices.Backward(starts) {
 			command := strings.Trim(before[start:], " !")
+			if !ruleOff("whole-commands") {
+				command = strings.Trim(shellWord.Sub("", command), " !")
+				if inner := strings.TrimLeft(command, "({ "); inner != command && !isCommand(command) && isCommand(inner) {
+					command = inner // `( ./a | grep x )`: the bracket closes behind the grep
+				}
+			}
 			words, err := py.ShlexSplit(command) // an error: cut inside a quoted string, so take a longer piece
-			if err == nil && len(words) > 0 {
+			if err == nil && len(words) > 0 && (ruleOff("whole-commands") || isCommand(command)) {
 				if !slices.Contains(out, command) {
 					out = append(out, command)
 				}
@@ -174,6 +181,15 @@ func searched(check string) []string {
 		}
 	}
 	return out
+}
+
+// The rule whole-commands. `{ blood run a.blood || true; } | grep …` cut at its last `;` leaves `}`. That was run, and a model that had not
+// written a line yet was told, as the reason why its program is wrong: syntax error near unexpected token `}'.
+var shellWord = py.Compile(`^(?:\s*(?:then|else|elif|do|if|while|until|!)\s+)+`)
+
+// isCommand asks bash whether it can read this; -n: nothing is run.
+func isCommand(text string) bool {
+	return exec.Command("bash", "-n", "-c", text).Run() == nil
 }
 
 // ---- paths as Python's pathlib sees them ----
