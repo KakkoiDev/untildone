@@ -1,0 +1,5 @@
+Write mirror.blood in the Blood programming language: `blood run mirror.blood < FILE` prints each line of the text backwards, the lines themselves staying in their order. `abc` becomes `cba`. Letters with accents must stay whole.
+
+I want a Blood program that reverses the characters of every line it reads from standard input. Name the file mirror.blood and start it with `blood run mirror.blood < FILE`. For the lines `hello` and `one two` it prints `olleh` and `owt eno`; characters outside ASCII, like `é`, are reversed as whole characters.
+
+The file mirror.blood, written in Blood, reads a text on standard input and writes every line mirrored, last character first, one output line per input line. It runs as `blood run mirror.blood < FILE` and must treat a character such as `ü` as one unit, not as bytes.

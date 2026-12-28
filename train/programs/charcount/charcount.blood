@@ -1,0 +1,44 @@
+// charcount.blood: counts how often each character occurs, the most frequent first.
+// Run: blood run charcount.blood < FILE
+
+struct Entry { char: str, count: u64 }
+
+fn count_chars(text: str) -> Map<str, u64> {
+    let counts: Map<str, u64> = Map.new()
+    for c in text.chars() {
+        if c == ' ' || c == '\t' || c == '\n' || c == '\r' { continue }
+        let key = std.text.from_scalar(c)
+        let before = counts.lookup(key) ?? 0
+        counts.insert(move key, before + 1)
+    }
+    counts
+}
+
+fn ranked(counts: Map<str, u64>) -> Vec<Entry> {
+    let entries: Vec<Entry> = []
+    counts.for_each { char, count => entries.push(Entry { char: char.clone(), count: count }) }
+    entries.sort_by { a, b =>
+        match b.count.cmp(a.count) {
+            .Equal => a.char.cmp(b.char),
+            other => other,
+        }
+    }
+    entries
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        let entries = ranked(count_chars(text))
+        if entries.is_empty() {
+            std.sys.Stdio.eprintln("charcount: no characters")
+            return 1
+        }
+        let out = ""
+        for entry in entries {
+            out.push("${entry.char} ${entry.count}\n")
+        }
+        std.sys.Stdio.write_out(out)?
+        0
+    }
+}

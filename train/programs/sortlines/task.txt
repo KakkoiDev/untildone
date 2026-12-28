@@ -1,0 +1,5 @@
+Write sortlines.blood in the Blood programming language: `blood run sortlines.blood < FILE` prints the lines of the text sorted by their characters, capital letters before small ones. `blood run sortlines.blood -- down < FILE` prints them in the opposite order, and `up` is the normal order. Any other argument gives a message on standard error and exit code 1.
+
+A Blood program named sortlines.blood should sort the lines it reads from standard input and print them all, repeated lines included. It is started as `blood run sortlines.blood -- ORDER < FILE`, where ORDER is `up` or `down` and may be left out for `up`. For an ORDER it does not know it prints an error on standard error and ends with code 1.
+
+Sort a text line by line in Blood, in the file sortlines.blood. For `pear`, `apple`, `fig` the command `blood run sortlines.blood < FILE` prints `apple`, `fig`, `pear`; with the argument `down` the result is reversed. If the argument is neither `up` nor `down`, say so on standard error and return 1.

@@ -1,0 +1,5 @@
+Write sumcolumn.blood in the Blood programming language: `blood run sumcolumn.blood -- COLUMN < FILE` reads lines whose cells are separated by tabs and prints the sum of the whole numbers in that column, the first column being 1. Empty lines are skipped. A line where the column is missing or not a whole number, or a wrong COLUMN, gives a message on standard error and exit code 1.
+
+Add up a column of a tab-separated table with Blood. sumcolumn.blood is started with the number of the column, counted from 1: `blood run sumcolumn.blood -- 2 < FILE`. For the lines `tea<TAB>3` and `milk<TAB>4` it prints `7`. When a cell in this column is no whole number, or the line is too short, name the line on standard error and end with exit code 1; do the same without a valid column number.
+
+I want the total of one column of numbers. The program is sumcolumn.blood, written in Blood, and `blood run sumcolumn.blood -- COLUMN < FILE` prints nothing but the total. Columns are separated by single tab characters and numbered from 1, numbers may be negative, blank lines are ignored. Errors (bad column argument, bad or missing number in a row) go to standard error and set exit code 1.

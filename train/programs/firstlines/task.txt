@@ -1,0 +1,5 @@
+Write firstlines.blood in the Blood programming language: `blood run firstlines.blood -- N < FILE` prints the first N lines of the text. Without an argument it prints the first 10. If the text is shorter, all of it is printed; if N is not a whole number the program prints a message on standard error and ends with exit code 1.
+
+Show only the beginning of a text with a Blood program, firstlines.blood. It reads standard input and prints as many lines as its argument says, for example three with `blood run firstlines.blood -- 3 < FILE`, and ten when there is no argument. An argument that is not a number (zero is allowed) gives an error on standard error and exit code 1.
+
+firstlines.blood should be a Blood program that copies at most N lines from standard input to standard output and leaves out the rest. N is the argument in `blood run firstlines.blood -- N < FILE` and is 10 if missing. When N cannot be read as a number, print a message on standard error and return 1.

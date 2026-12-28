@@ -1,0 +1,5 @@
+Write timestable.blood in the Blood programming language: `blood run timestable.blood -- N` prints the multiplication table from 1 to N, one line for each number, with a tab between the products. Without an argument N is 10. If N is not a whole number from 1 to 100, it prints a message on standard error and ends with exit code 1.
+
+Print a multiplication table in Blood; name the program timestable.blood. For `blood run timestable.blood -- 3` the three lines are 1 2 3, then 2 4 6, then 3 6 9, with tabs as separators and none at the end of a line. No argument means a table up to 10, and an argument outside 1 to 100 or not a number means exit code 1 with a message on standard error.
+
+timestable.blood should be a Blood program that writes N lines with N products each, where line A holds A*1, A*2 up to A*N, separated by tab characters. N is given as in `blood run timestable.blood -- N`, is 10 when left out, and must lie between 1 and 100; anything else is refused on standard error with exit code 1.

@@ -1,0 +1,5 @@
+Write trimends.blood in the Blood programming language: `blood run trimends.blood < FILE` prints the text without the blanks and tabs at the end of its lines, and says on standard error how many lines it changed. With an argument it reads that file instead. A file that cannot be read gives a message on standard error and exit code 1.
+
+Blanks at the end of lines should go away. Write trimends.blood in Blood: it reads a text from the file given as argument (`blood run trimends.blood -- FILE`) or from standard input and prints each line with trailing blanks and tabs removed, while blanks at the start or in the middle stay. The number of changed lines goes to standard error; an unreadable file ends the program with exit code 1.
+
+Clean up line ends with the Blood program trimends.blood, run as `blood run trimends.blood < FILE` or `blood run trimends.blood -- FILE`. Each output line equals the input line up to its last visible character; a line of blanks becomes empty. On standard error it reports the count of lines it shortened, or, with exit code 1, that the file could not be read.

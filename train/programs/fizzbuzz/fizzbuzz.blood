@@ -1,0 +1,28 @@
+// fizzbuzz.blood: counts from 1 to N and prints Fizz, Buzz or FizzBuzz for some numbers.
+// Run: blood run fizzbuzz.blood -- N
+
+fn word(n: u64) -> str {
+    if n % 15 == 0 { return "FizzBuzz" }
+    if n % 3 == 0 { return "Fizz" }
+    if n % 5 == 0 { return "Buzz" }
+    "$n"
+}
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 1 {
+            std.sys.Stdio.eprintln("usage: fizzbuzz N")
+            return 1
+        }
+        let last = std.num.parse_u64(args[0]) ?? 0
+        if last == 0 {
+            std.sys.Stdio.eprintln("fizzbuzz: N must be a whole number above 0")
+            return 1
+        }
+        for n in 1..=last {
+            std.sys.Stdio.write_out("${word(n)}\n")?
+        }
+        0
+    }
+}

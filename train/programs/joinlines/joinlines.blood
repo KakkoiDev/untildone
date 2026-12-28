@@ -1,0 +1,29 @@
+// joinlines.blood: joins all lines of a text into one, with a separator between them.
+// Run: blood run joinlines.blood -- [SEPARATOR] < FILE
+
+fn joined(parts: Vec<str>, separator: str) -> str {
+    let out = ""
+    for i in 0..parts.len() {
+        if i > 0 { out.push(separator) }
+        out.push(parts[i])
+    }
+    out
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() > 1 {
+            std.sys.Stdio.eprintln("usage: joinlines [SEPARATOR] < FILE")
+            return 1
+        }
+        let separator = ", "
+        if args.len() == 1 { separator = args[0].clone() }
+        let text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        let parts = [line.trim() for line in text.lines() if !line.trim().is_empty()]
+        if parts.len() > 0 {
+            std.sys.Stdio.write_out("${joined(parts, separator)}\n")?
+        }
+        0
+    }
+}

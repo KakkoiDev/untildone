@@ -1,0 +1,39 @@
+// gcd.blood: prints the greatest common divisor and the least common multiple of two numbers.
+// Run: blood run gcd.blood -- A B
+
+fn gcd(a: u64, b: u64) -> u64 {
+    let x = a
+    let y = b
+    while y != 0 {
+        let rest = x % y
+        x = y
+        y = rest
+    }
+    x
+}
+
+// Dividing first keeps the numbers small.
+fn lcm(a: u64, b: u64) -> u64 fails { std.Overflow } {
+    (a / gcd(a, b)).checked_mul(b)?
+}
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 2 {
+            std.sys.Stdio.eprintln("usage: gcd A B")
+            return 1
+        }
+        let a = std.num.parse_u64(args[0]) ?? 0
+        let b = std.num.parse_u64(args[1]) ?? 0
+        if a == 0 || b == 0 {
+            std.sys.Stdio.eprintln("gcd: both arguments must be whole numbers above 0")
+            return 1
+        }
+        let multiple = try { lcm(a, b)? } catch {
+            std.Overflow {} => { std.sys.Stdio.eprintln("gcd: the numbers are too large"); return 1 }
+        }
+        std.sys.Stdio.write_out("gcd ${gcd(a, b)}\nlcm $multiple\n")?
+        0
+    }
+}

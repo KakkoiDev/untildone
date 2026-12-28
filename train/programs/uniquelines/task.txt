@@ -1,0 +1,5 @@
+Write uniquelines.blood in the Blood programming language: `blood run uniquelines.blood < FILE` prints every different line of the text once, in the order in which the lines first appear. With the option `-i` (`blood run uniquelines.blood -- -i < FILE`) upper and lower case count as the same and the first spelling is printed. Any other argument prints a usage message on standard error and ends with exit code 1.
+
+Create uniquelines.blood, a Blood program that removes repeated lines from standard input, also when they are not next to each other. Only the first copy of a line is kept, and the order does not change: `b`, `a`, `b` gives `b`, `a`. Start it with `blood run uniquelines.blood < FILE`; the argument `-i` ignores upper and lower case, and an unknown argument ends with a usage line on standard error and exit code 1.
+
+I have a list with repeated lines and want each line only once, without sorting. Do it in Blood in the file uniquelines.blood, run as `blood run uniquelines.blood -- [-i] < FILE`, where `-i` compares without regard to case. If the argument is something other than `-i`, write how to use the program to standard error and return exit code 1.

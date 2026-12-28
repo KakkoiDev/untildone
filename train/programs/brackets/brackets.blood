@@ -1,0 +1,48 @@
+// brackets.blood: checks that every bracket in a text is closed in the right order.
+// Run: blood run brackets.blood < FILE
+
+@derive(Copy)
+struct Open { bracket: u8, line: u64 }
+
+fn closing(bracket: u8) -> u8 {
+    match bracket {
+        '(' => ')',
+        '[' => ']',
+        _ => '}',
+    }
+}
+
+// The first mistake in the text as a message, or .None when all brackets fit.
+fn problem(text: str) -> Option<str> {
+    let stack: Vec<Open> = []
+    let line: u64 = 1
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        if b == '\n' { line = line + 1 }
+        if b == '(' || b == '[' || b == '{' {
+            stack.push(Open { bracket: b, line: line })
+        } else if b == ')' || b == ']' || b == '}' {
+            let name = text[i..i + 1]
+            let .Some(open) = stack.try_pop() else {
+                return .Some("line $line: $name was never opened")
+            }
+            if closing(open.bracket) != b {
+                return .Some("line $line: $name does not fit the bracket opened in line ${open.line}")
+            }
+        }
+    }
+    if stack.is_empty() { return .None }
+    .Some("line ${stack[stack.len() - 1].line}: a bracket is never closed")
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        if problem(text) is .Some(message) {
+            std.sys.Stdio.eprintln("brackets: $message")
+            return 1
+        }
+        std.sys.Stdio.write_out("balanced\n")?
+        0
+    }
+}

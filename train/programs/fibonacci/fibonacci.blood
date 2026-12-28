@@ -1,0 +1,38 @@
+// fibonacci.blood: prints the Fibonacci numbers that are not larger than N.
+// Run: blood run fibonacci.blood -- N
+
+fn fibonacci_up_to(limit: u64) -> Vec<u64> {
+    let numbers: Vec<u64> = []
+    let a: u64 = 0
+    let b: u64 = 1
+    while a <= limit {
+        numbers.push(a)
+        // the sum can grow past the largest u64; then the list is complete
+        let next = try { a.checked_add(b)? } catch { std.Overflow {} => { break } }
+        a = b
+        b = next
+    }
+    numbers
+}
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 1 {
+            std.sys.Stdio.eprintln("usage: fibonacci N")
+            return 1
+        }
+        let limit: Option<u64> = try std.num.parse_u64(args[0])
+        match limit {
+            .Some(n) => {
+                let words = ["$x" for x in fibonacci_up_to(n)]
+                std.sys.Stdio.write_out("${std.text.join(words, " ")}\n")?
+                0
+            }
+            .None => {
+                std.sys.Stdio.eprintln("fibonacci: ${args[0]} is not a whole number")
+                1
+            }
+        }
+    }
+}

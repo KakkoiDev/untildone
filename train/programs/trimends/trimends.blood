@@ -1,0 +1,33 @@
+// trimends.blood: removes the blanks and tabs at the end of every line.
+// Run: blood run trimends.blood < FILE      or: blood run trimends.blood -- FILE
+
+struct Trimmed { text: str, changed: u64 }
+
+fn trim_lines(text: str) -> Trimmed {
+    let result = Trimmed { text: "", changed: 0 }
+    for line in text.lines() {
+        let short = line.trim_end()
+        if short.len() < line.len() { result.changed = result.changed + 1 }
+        result.text.push(short)
+        result.text.push("\n")
+    }
+    result
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let text = ""
+        if args.len() == 0 {
+            text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        } else {
+            text = try { std.sys.Fs.read_text(args[0])? } catch {
+                _ => { std.sys.Stdio.eprintln("trimends: cannot read ${args[0]}"); return 1 }
+            }
+        }
+        let result = trim_lines(text)
+        std.sys.Stdio.write_out(result.text)?
+        std.sys.Stdio.eprintln("${result.changed} lines changed")
+        0
+    }
+}

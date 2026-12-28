@@ -1920,6 +1920,23 @@ Sources here are commits, the README and raw rows. No written report exists.
 - **What the Blood compiler did do:** it forced the one program that got through to handle a failed parse and to cover every case of it. Python lets that pass.
 - **What is not tested:** a larger model; a model trained on Blood; several example programs chosen by the kind of task; more than one run per app.
 
+### Training data for Blood, and the scripts for a Mac (prepared, not run)
+- **Why:** what stops the Blood runs is what the model does not know. That is not repaired from outside; it is taught. The owner asked for the data and the script for the Mac, where there is a GPU.
+- **What was made** (`train/`, guide in `train/README.md`):
+
+| Part | How | Checked by |
+|---|---|---|
+| 40 command-line programs, each with its task in three wordings | written for this set, none of the six bench tasks | 173 test cases with the real compiler: 40 of 40 pass (`train/programs/verify.py`, run twice) |
+| 7,371 repairs of one line | a line of valid Blood from the repository, spoiled in one of 24 Rust habits | `blood check`: kept only when the package is refused at exactly that line (5,203 of about 13,000 tries were not) |
+| library facts, documented functions, tests, whole files | read out of Blood's repository (MIT) | parsed, not compiled again: the repository's own tests cover them |
+| the set for one night | 5,810 examples, 1.6 million tokens (`--scale 4`: about 6.5 million) | same input and seed give the same files; tests in `train/test_prepare.py` |
+| `train.sh` | LoRA with mlx-lm 0.32.2, merge into the original weights, GGUF, 4 bits; fallback PyTorch on MPS | every flag against the tools' source; the shell logic with stand-ins. **No training step has run.** |
+
+- **Two traps found by reading the tools' source** (`train/TOOLCHAIN.md`): mlx-lm trains the Gated DeltaNet layers token by token (31 GB for one layer at 2,048 tokens, measured by the author of its pull request 1870), so the launcher puts a chunk-wise version in and compares it with the original before training; and `mlx_lm.fuse` followed by llama.cpp's converter adds 1 to the norm weights twice, so the merge is done on the original files.
+- **What 28 packages taught:** they "do not check alone" out of the repository (`pkg/tui`, `pkg/md`, `pkg/tls`, `pkg/grpc`, `pkg/shader` among them) and gave no repairs.
+- **Not verified:** everything that needs the Mac: that the model loads and trains, memory (estimated 14 to 18 GB), speed (estimated 50 to 100 tokens a second), the conversion on real output, whether what is learned survives 4 bits, and above all whether the trained model passes more of the bench.
+- **How it will be judged:** the six Blood tasks, three runs each, before and after, on the same Mac (`docs/MAC.md`).
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

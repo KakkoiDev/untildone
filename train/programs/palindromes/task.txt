@@ -1,0 +1,5 @@
+Write palindromes.blood in the Blood programming language: `blood run palindromes.blood < FILE` prints each line of the text with `yes ` in front if it reads the same forwards and backwards, and with `no ` in front if not. Only the letters a to z and the digits count, and upper and lower case are the same. A line without any letter or digit is a `no`.
+
+Check lines for palindromes with a Blood program in palindromes.blood. For `Never odd or even` it prints `yes Never odd or even` and for `Hello` it prints `no Hello`; blanks, commas and capital letters make no difference. It reads standard input: `blood run palindromes.blood < FILE`. Lines with no letters or digits at all get `no`.
+
+Each input line of palindromes.blood (Blood, started with `blood run palindromes.blood < FILE`) is a word or sentence. The output repeats it after the word yes or no and a blank: yes when its letters (a to z) and digits, without regard to case, are the same from both ends, no otherwise, also when it has none.

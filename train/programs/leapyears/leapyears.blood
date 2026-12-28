@@ -1,0 +1,35 @@
+// leapyears.blood: prints the leap years from one year to another.
+// Run: blood run leapyears.blood -- FROM TO
+
+fn is_leap(year: u64) -> bool {
+    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+}
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 2 {
+            std.sys.Stdio.eprintln("usage: leapyears FROM TO")
+            return 1
+        }
+        let from = std.num.parse_u64(args[0]) ?? 0
+        let to = std.num.parse_u64(args[1]) ?? 0
+        if from < 1 || to < 1 || from > 9999 || to > 9999 {
+            std.sys.Stdio.eprintln("leapyears: a year is a whole number from 1 to 9999")
+            return 1
+        }
+        if from > to {
+            std.sys.Stdio.eprintln("leapyears: $from comes after $to")
+            return 1
+        }
+        let found: u64 = 0
+        for year in from..=to {
+            if is_leap(year) {
+                std.sys.Stdio.write_out("$year\n")?
+                found = found + 1
+            }
+        }
+        std.sys.Stdio.write_out("$found leap years\n")?
+        0
+    }
+}

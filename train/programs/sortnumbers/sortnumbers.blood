@@ -1,0 +1,33 @@
+// sortnumbers.blood: sorts whole numbers by value, the smallest first.
+// Run: blood run sortnumbers.blood < FILE
+
+fn read_numbers(text: str) -> Vec<i64> fails { std.Malformed, std.Overflow } {
+    let numbers: Vec<i64> = []
+    for word in text.split_whitespace() {
+        numbers.push(std.num.parse_i64(word)?)
+    }
+    numbers
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        let numbers = try { read_numbers(text)? } catch {
+            std.Malformed { .. } => {
+                std.sys.Stdio.eprintln("sortnumbers: the input holds something that is not a number")
+                return 1
+            }
+            std.Overflow {} => {
+                std.sys.Stdio.eprintln("sortnumbers: a number is too large")
+                return 1
+            }
+        }
+        numbers.sort()
+        let out = ""
+        for n in numbers {
+            out.push("$n\n")
+        }
+        std.sys.Stdio.write_out(out)?
+        0
+    }
+}

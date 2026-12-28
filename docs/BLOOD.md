@@ -183,6 +183,10 @@ Two things were tried after that verdict, both asked for by the project owner. A
 of Rust into Blood, from what the compiler says (`as-told` wider, `passed-on`): they work, one app compiled on its first draft
 for the first time, and still 0 of 6 pass. Both are in [EXPERIMENTS.md](EXPERIMENTS.md).
 
+The next try is prepared and not run: teaching the model Blood. `train/` holds 5,810 training examples made from Blood's own
+repository (40 whole programs proven by 173 test cases, 7,371 one-line repairs judged by the compiler, library facts,
+functions, tests) and the scripts that train an adapter on a Mac and convert it for llama.cpp. See `train/README.md`.
+
 What would make it fair to try again: a model fine-tuned on Blood; a larger local model (the guide is written for one); more
 example programs chosen by the kind of task. More time alone did not help: 30 minutes for one app ended at the same wall.
 

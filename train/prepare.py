@@ -28,7 +28,7 @@ ADDER = "You write the part of a file that is asked for. Reply with one ``` code
 MENDER = "You repair one line of a file. Reply with that line as it must be, in one ``` code block, and nothing else."
 KNOWS = "You answer questions about the Blood programming language and its library. Short and exact."
 
-# Characters of each kind at --scale 1, about 3.3 characters to a token: 1.8 million tokens in all, which is about what a
+# Characters of each kind at --scale 1, about 3.3 characters to a token: 1.6 million tokens in all, which is about what a
 # Mac mini trains on in one night (train/TOOLCHAIN.md, section 6). --scale 4 takes nearly everything there is.
 BUDGET = {'program': 10_000_000, 'repair': 1_400_000, 'api': 900_000, 'fn': 1_200_000, 'test': 800_000, 'file': 900_000}
 LONGEST = 8_000  # characters of one example; the training cuts at 3,072 tokens

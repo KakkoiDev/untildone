@@ -1,0 +1,29 @@
+// firstlines.blood: prints the first N lines of a text, 10 when N is not given.
+// Run: blood run firstlines.blood -- [N] < FILE
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let count: u64 = 10
+        if args.len() > 0 {
+            // try with an Option type turns every failure into .None
+            let given: Option<u64> = try std.num.parse_u64(args[0])
+            let .Some(n) = given else {
+                std.sys.Stdio.eprintln("firstlines: ${args[0]} is not a number of lines")
+                return 1
+            }
+            count = n
+        }
+        let text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        let out = ""
+        let printed: u64 = 0
+        for line in text.lines() {
+            if printed == count { break }
+            out.push(line)
+            out.push("\n")
+            printed = printed + 1
+        }
+        std.sys.Stdio.write_out(out)?
+        0
+    }
+}

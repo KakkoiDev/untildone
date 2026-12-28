@@ -1,0 +1,6 @@
+# server
+port=80
+host = example.org
+
+query=a=b
+port=8080

@@ -1,0 +1,39 @@
+// centertext.blood: centres each line of a text in a given width.
+// Run: blood run centertext.blood -- WIDTH < FILE
+
+fn width_of(line: str) -> u64 {
+    let n: u64 = 0
+    for _ in line.chars() { n = n + 1 }
+    n
+}
+
+fn centered(line: str, width: u64) -> str {
+    let used = width_of(line)
+    if used == 0 || used >= width { return line.clone() }
+    let left = (width - used) / 2
+    "${" ".repeat(left)}$line"
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 1 {
+            std.sys.Stdio.eprintln("usage: centertext WIDTH < FILE")
+            return 1
+        }
+        // 0 stands for a width that cannot be read
+        let width = std.num.parse_u64(args[0]) ?? 0
+        if width == 0 || width > 1000 {
+            std.sys.Stdio.eprintln("centertext: the width must be a number from 1 to 1000")
+            return 1
+        }
+        let text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        let out = ""
+        for line in text.lines() {
+            out.push(centered(line.trim(), width))
+            out.push("\n")
+        }
+        std.sys.Stdio.write_out(out)?
+        0
+    }
+}

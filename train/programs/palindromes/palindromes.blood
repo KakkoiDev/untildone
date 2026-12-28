@@ -1,0 +1,39 @@
+// palindromes.blood: says for each line whether it reads the same backwards.
+// Run: blood run palindromes.blood < FILE
+
+// Only letters and digits count; upper and lower case are the same.
+fn letters(line: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let small = line.lower()
+    for i in 0..small.len() {
+        let b = small.byte(i)
+        if (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') { out.push(b) }
+    }
+    out
+}
+
+fn is_palindrome(line: str) -> bool {
+    let bytes = letters(line)
+    if bytes.is_empty() { return false }
+    let left: u64 = 0
+    let right = bytes.len() - 1
+    while left < right {
+        if bytes[left] != bytes[right] { return false }
+        left = left + 1
+        right = right - 1
+    }
+    true
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        let out = ""
+        for line in text.lines() {
+            let answer = if is_palindrome(line) { "yes" } else { "no" }
+            out.push("$answer $line\n")
+        }
+        std.sys.Stdio.write_out(out)?
+        0
+    }
+}

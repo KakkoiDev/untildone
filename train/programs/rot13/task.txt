@@ -1,0 +1,5 @@
+Write rot13.blood in the Blood programming language: `blood run rot13.blood < FILE` prints the text with each letter replaced by the one 13 places further in the alphabet, so that a second run gives the original text. Capitals stay capitals and other characters are unchanged. With arguments (`blood run rot13.blood -- WORD WORD`) it changes these words instead, joined by single blanks, and ends the line.
+
+ROT13 in Blood, please, in the file rot13.blood: `Hello, 13!` becomes `Uryyb, 13!`. The text comes from standard input (`blood run rot13.blood < FILE`), or, if there are arguments, it is these arguments with one blank between them, printed as one line. Only the letters A to Z and a to z change.
+
+Write a Blood program rot13.blood that hides a text by swapping each letter with its partner 13 places away (a and n, b and o, and so on, the same for capitals). It is a filter for standard input, `blood run rot13.blood < FILE`; given words as arguments, as in `blood run rot13.blood -- secret word`, it prints these words changed, on one line. Digits, blanks, signs and accented letters stay.

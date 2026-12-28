@@ -1,0 +1,45 @@
+// change.blood: pays an amount with as few coins and notes as possible.
+// Run: blood run change.blood -- AMOUNT        (for example 12.35)
+
+// The amount in cents: "12.35" is 1235, "12.5" is 1250 and "12" is 1200.
+fn cents_of(amount: str) -> u64 fails { std.Malformed, std.Overflow } {
+    let parts = amount.split(".")
+    let whole = std.num.parse_u32(parts[0])?.to_u64() * 100
+    if parts.len() == 1 { return whole }
+    if parts.len() > 2 || parts[1].len() > 2 { fail std.Malformed { at: parts[0].len() } }
+    // parse_u64 takes a leading plus sign, which has no place after the point
+    if parts[1].starts_with("+") { fail std.Malformed { at: parts[0].len() + 1 } }
+    let fraction = std.num.parse_u64(parts[1])?
+    if parts[1].len() == 1 { fraction = fraction * 10 }
+    whole + fraction
+}
+
+fn money(cents: u64) -> str {
+    let rest = cents % 100
+    let zero = if rest < 10 { "0" } else { "" }
+    "${cents / 100}.$zero$rest"
+}
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 1 {
+            std.sys.Stdio.eprintln("usage: change AMOUNT")
+            return 1
+        }
+        let left = try { cents_of(args[0])? } catch {
+            std.Malformed { .. } => { std.sys.Stdio.eprintln("change: ${args[0]} is not an amount"); return 1 }
+            std.Overflow {} => { std.sys.Stdio.eprintln("change: ${args[0]} is too large"); return 1 }
+        }
+        let values: Vec<u64> = [5000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5, 2, 1]
+        let out = ""
+        for value in values {
+            let times = left / value
+            if times == 0 { continue }
+            out.push("$times x ${money(value)}\n")
+            left = left % value
+        }
+        std.sys.Stdio.write_out(out)?
+        0
+    }
+}

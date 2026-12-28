@@ -1,0 +1,39 @@
+// caesar.blood: moves each letter of a text N places along the alphabet.
+// Run: blood run caesar.blood -- N < FILE
+
+// `by` is from 0 to 25, `first` is the letter the alphabet begins with.
+fn turn(c: std.text.Char, first: u32, by: u32) -> u32 {
+    (c - first + by) % 26 + first
+}
+
+fn shift(text: str, by: u32) -> str {
+    let out = ""
+    for c in text.chars() {
+        if c >= 'a' && c <= 'z' {
+            out.push_scalar(turn(c, 'a', by))
+        } else if c >= 'A' && c <= 'Z' {
+            out.push_scalar(turn(c, 'A', by))
+        } else {
+            out.push_char(c)
+        }
+    }
+    out
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 1 {
+            std.sys.Stdio.eprintln("usage: caesar N < FILE")
+            return 1
+        }
+        let n = try { std.num.parse_i64(args[0])? } catch {
+            _ => { std.sys.Stdio.eprintln("caesar: ${args[0]} is not a number"); return 1 }
+        }
+        // % keeps the sign of n, so 26 is added to bring a negative shift into 0..25
+        let by = ((n % 26 + 26) % 26).to_u32()
+        let text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        std.sys.Stdio.write_out(shift(text, by))?
+        0
+    }
+}

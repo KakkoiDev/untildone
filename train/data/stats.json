@@ -1,0 +1,49 @@
+{
+ "kinds": {
+  "program": {
+   "found": 120,
+   "taken": 120,
+   "characters": 219381,
+   "tokens_about": 66479
+  },
+  "repair": {
+   "found": 7371,
+   "taken": 1291,
+   "characters": 1399992,
+   "tokens_about": 424240
+  },
+  "api": {
+   "found": 21039,
+   "taken": 2056,
+   "characters": 899872,
+   "tokens_about": 272688
+  },
+  "fn": {
+   "found": 10271,
+   "taken": 1315,
+   "characters": 1199965,
+   "tokens_about": 363626
+  },
+  "test": {
+   "found": 16612,
+   "taken": 575,
+   "characters": 799973,
+   "tokens_about": 242416
+  },
+  "file": {
+   "found": 617,
+   "taken": 272,
+   "characters": 899860,
+   "tokens_about": 272685
+  }
+ },
+ "train": 5810,
+ "valid": 59,
+ "whole_programs_with_main": 367,
+ "characters": 5419043,
+ "tokens_about": 1642134,
+ "blood_commit": "99311e7cc0fd48179362c5645c6eb1df9a92205d",
+ "held_out": "roman|numeral|md2html|mdhtml|markdown|logstat|access.?log|twins|dedup|csv2json|csvjson",
+ "seed": 7,
+ "scale": 1.0
+}

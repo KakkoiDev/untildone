@@ -1,0 +1,36 @@
+// splitparts.blood: splits each line at a separator and prints every part on its own line.
+// Run: blood run splitparts.blood -- SEPARATOR [NUMBER] < FILE
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.is_empty() || args[0].is_empty() {
+            std.sys.Stdio.eprintln("usage: splitparts SEPARATOR [NUMBER] < FILE")
+            return 1
+        }
+        let separator = args[0].clone()
+        // wanted 0 means all parts
+        let wanted: u64 = 0
+        if args.len() > 1 {
+            wanted = std.num.parse_u64(args[1]) ?? 0
+            if wanted == 0 {
+                std.sys.Stdio.eprintln("splitparts: ${args[1]} is not the number of a part")
+                return 1
+            }
+        }
+        let text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        let out = ""
+        for line in text.lines() {
+            let parts = line.split(separator)
+            if wanted == 0 {
+                for part in parts { out.push("${part.trim()}\n") }
+            } else if wanted <= parts.len() {
+                out.push("${parts[wanted - 1].trim()}\n")
+            } else {
+                out.push("\n")
+            }
+        }
+        std.sys.Stdio.write_out(out)?
+        0
+    }
+}

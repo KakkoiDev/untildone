@@ -1,0 +1,53 @@
+// settings.blood: reads KEY=VALUE lines and prints them sorted by key.
+// Run: blood run settings.blood -- FILE
+
+struct Setting { key: str, value: str }
+
+@derive(Copy)
+struct BadLine { number: u64 }
+
+// A later line with the same key replaces the earlier value.
+fn parse(text: str) -> Map<str, str> fails { BadLine } {
+    let values: Map<str, str> = Map.new()
+    let number: u64 = 0
+    for raw in text.lines() {
+        number = number + 1
+        let line = raw.trim()
+        if line.is_empty() || line.starts_with("#") { continue }
+        let pair = try { line.split_once("=")? } catch {
+            std.NotFound {} => { fail BadLine { number: number } }
+        }
+        values.insert(pair.before.trim(), pair.after.trim())
+    }
+    values
+}
+
+fn sorted(values: Map<str, str>) -> Vec<Setting> {
+    let settings: Vec<Setting> = []
+    values.for_each { key, value => settings.push(Setting { key: key.clone(), value: value.clone() }) }
+    settings.sort_by { a, b => a.key.cmp(b.key) }
+    settings
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 1 {
+            std.sys.Stdio.eprintln("usage: settings FILE")
+            return 1
+        }
+        try {
+            let values = parse(std.sys.Fs.read_text(args[0])?)?
+            let out = ""
+            for setting in sorted(values) {
+                out.push("${setting.key} = ${setting.value}\n")
+            }
+            std.sys.Stdio.write_out(out)?
+            0
+        } catch {
+            BadLine { number } => { std.sys.Stdio.eprintln("settings: line $number has no = sign"); 1 }
+            std.sys.IoError { .. } => { std.sys.Stdio.eprintln("settings: cannot read ${args[0]}"); 1 }
+            std.Malformed { .. } => { std.sys.Stdio.eprintln("settings: ${args[0]} is not text"); 1 }
+        }
+    }
+}

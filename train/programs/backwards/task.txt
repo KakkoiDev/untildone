@@ -1,0 +1,5 @@
+Write backwards.blood in the Blood programming language: `blood run backwards.blood -- FILE` prints the lines of FILE in reverse order, the last line first. Without an argument it reads standard input. If the file cannot be read it prints a message on standard error and ends with exit code 1.
+
+Please write a Blood program in backwards.blood that turns a text upside down: the last line comes out first and the first line last, each line itself unchanged. `blood run backwards.blood < FILE` takes standard input and `blood run backwards.blood -- FILE` takes the named file; a file that cannot be opened means an error on standard error and exit code 1.
+
+With input lines `a`, `b`, `c` the program backwards.blood prints `c`, `b`, `a`. Write it in Blood; it reads the file given as its argument (`blood run backwards.blood -- FILE`), or standard input when there is none, and ends with exit code 1 and a message on standard error if it cannot read the file.

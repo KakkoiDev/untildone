@@ -1,0 +1,37 @@
+// wordlengths.blood: draws a bar for each word length that occurs in a text.
+// Run: blood run wordlengths.blood < FILE
+
+fn length(word: str) -> u64 {
+    let n: u64 = 0
+    for _ in word.chars() { n = n + 1 }
+    n
+}
+
+// counts[n] is the number of words with n characters.
+fn count_lengths(text: str) -> Vec<u64> {
+    let counts: Vec<u64> = []
+    for word in text.split_whitespace() {
+        let n = length(word)
+        while counts.len() <= n { counts.push(0) }
+        counts[n] = counts[n] + 1
+    }
+    counts
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        let counts = count_lengths(text)
+        if counts.is_empty() {
+            std.sys.Stdio.eprintln("wordlengths: no words")
+            return 1
+        }
+        let out = ""
+        for n in 1..counts.len() {
+            if counts[n] == 0 { continue }
+            out.push("$n ${"#".repeat(counts[n])} ${counts[n]}\n")
+        }
+        std.sys.Stdio.write_out(out)?
+        0
+    }
+}

@@ -1,0 +1,37 @@
+// numberbases.blood: prints whole numbers in binary and hexadecimal.
+// Run: blood run numberbases.blood -- NUMBER NUMBER ...
+
+// `base` is from 2 to 16.
+fn in_base(n: u64, base: u64) -> str {
+    if n == 0 { return "0" }
+    let digits = "0123456789abcdef"
+    let out = ""
+    let left = n
+    while left > 0 {
+        let d = left % base
+        // the last digit is found first, so each new one goes in front
+        out = "${digits[d..d + 1]}$out"
+        left = left / base
+    }
+    out
+}
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.is_empty() {
+            std.sys.Stdio.eprintln("usage: numberbases NUMBER ...")
+            return 1
+        }
+        let out = ""
+        for arg in args {
+            let n = try { std.num.parse_u64(arg)? } catch {
+                std.Malformed { .. } => { std.sys.Stdio.eprintln("numberbases: $arg is not a whole number"); return 1 }
+                std.Overflow {} => { std.sys.Stdio.eprintln("numberbases: $arg is too large"); return 1 }
+            }
+            out.push("$n = binary ${in_base(n, 2)} = hexadecimal ${in_base(n, 16)}\n")
+        }
+        std.sys.Stdio.write_out(out)?
+        0
+    }
+}

@@ -1,0 +1,5 @@
+Write fizzbuzz.blood in the Blood programming language: `blood run fizzbuzz.blood -- N` prints the numbers from 1 to N, one per line, but `Fizz` for multiples of 3, `Buzz` for multiples of 5 and `FizzBuzz` for multiples of both. If N is missing or not a whole number above 0, it prints a message on standard error and ends with exit code 1.
+
+The classic FizzBuzz, written in Blood in the file fizzbuzz.blood. The last number is the argument: `blood run fizzbuzz.blood -- 5` prints `1`, `2`, `Fizz`, `4`, `Buzz` on five lines, and 15 gives `FizzBuzz`. A missing, zero or unreadable argument is an error: message on standard error and exit code 1.
+
+Create a Blood program fizzbuzz.blood that counts up to the number given on the command line (`blood run fizzbuzz.blood -- N`), one number per line. Numbers divisible by three are printed as Fizz, those divisible by five as Buzz, those divisible by both as FizzBuzz. It accepts only whole numbers from 1 up; otherwise it writes to standard error and returns 1.

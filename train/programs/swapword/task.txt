@@ -1,0 +1,5 @@
+Write swapword.blood in the Blood programming language: `blood run swapword.blood -- OLD NEW < FILE` prints the text with every OLD replaced by NEW and reports the number of replacements on standard error. If there are not exactly two arguments, or if OLD is empty, it prints a message on standard error and ends with exit code 1.
+
+In Blood, write swapword.blood, which copies standard input to standard output and changes one word into another on the way: `blood run swapword.blood -- cat dog < FILE` turns `a cat, two cats` into `a dog, two dogs`. How many times it did so goes to standard error. A wrong number of arguments or an empty first argument ends with a message on standard error and exit code 1.
+
+The Blood program swapword.blood takes two arguments and a text on standard input (`blood run swapword.blood -- OLD NEW < FILE`). It writes the text back with all places where OLD occurs changed to NEW, everything else staying byte for byte the same, and tells the count on standard error. Anything but two arguments, or an empty OLD, is an error with exit code 1.

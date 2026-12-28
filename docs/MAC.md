@@ -51,7 +51,7 @@ One rule at a time: `UNTILDONE_WITHOUT=passed-on` (or any name from `docs/BENCH.
 
 Everything is in `train/`; `train/README.md` is the guide. In short:
 
-- **Data:** `train/data/`, about 6,000 examples and 1.8 million tokens, made from Blood's repository (MIT) by
+- **Data:** `train/data/`, 5,810 examples and 1.6 million tokens, made from Blood's repository (MIT) by
   `train/prepare.py`: whole programs proven by test cases, repairs judged by the compiler, library facts, functions, tests.
 - **Never train on `bench/cases-blood/` or `bench/cases-apps/`**, or the bench measures nothing. The data leaves them out.
 - **How:** `cd train && ./train.sh 0`, then `1`, `3`, `4`, `5`, `6`, `7`. A low-rank adapter (LoRA) with mlx-lm, merged into

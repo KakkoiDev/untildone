@@ -1,0 +1,5 @@
+Write primes.blood in the Blood programming language: `blood run primes.blood -- N` prints all prime numbers smaller than N, one per line. N can be at most 10000000. If N is missing, too large or not a whole number, the program prints a message on standard error and ends with exit code 1.
+
+List the primes below a limit with a Blood program named primes.blood, using the sieve of Eratosthenes. `blood run primes.blood -- 10` prints `2`, `3`, `5` and `7`, each on its own line; for 2 or less nothing is printed. The limit must be a whole number up to 10000000, otherwise the program complains on standard error and returns 1.
+
+I need a prime number generator in Blood. The file is primes.blood and the command is `blood run primes.blood -- N`; its output is every prime less than N in rising order, one on each line. Reject a missing argument, text that is not a number and numbers above ten million with a message on standard error and exit code 1.

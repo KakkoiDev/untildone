@@ -1,0 +1,5 @@
+Write wordlengths.blood in the Blood programming language: `blood run wordlengths.blood < FILE` prints a histogram of the word lengths in the text. For each length that occurs there is a line with the length, one `#` per word and the number of words, like `3 ## 2`, the shortest length first. Words are separated by blanks, tabs or line ends. With no words it prints a message on standard error and ends with exit code 1.
+
+Show how long the words of a text are, as a small bar chart made of `#` signs. Use Blood and the file name wordlengths.blood; standard input is the text (`blood run wordlengths.blood < FILE`). `the cat is here` gives the lines `2 # 1`, `3 ## 2` and `4 # 1`; lengths that no word has are left out. A text without words is an error: standard error and exit code 1.
+
+The Blood program wordlengths.blood counts words by their number of characters. Its output, in rising order of length, has lines of the form `LENGTH BAR COUNT`, where BAR is COUNT times the sign `#`. It is started with `blood run wordlengths.blood < FILE`; punctuation belongs to the word it touches. If the input holds no word, say so on standard error and return 1.

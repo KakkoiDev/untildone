@@ -1,0 +1,33 @@
+// timestable.blood: prints the multiplication table from 1 to N.
+// Run: blood run timestable.blood -- N
+
+fn row(factor: u64, last: u64) -> str {
+    let cells: Vec<str> = []
+    for n in 1..=last {
+        cells.push("${factor * n}")
+    }
+    std.text.join(cells, "\t")
+}
+
+fn table(last: u64) -> str {
+    let out = ""
+    for factor in 1..=last {
+        out.push(row(factor, last))
+        out.push("\n")
+    }
+    out
+}
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let last: u64 = 10
+        if args.len() > 0 { last = std.num.parse_u64(args[0]) ?? 0 }
+        if last < 1 || last > 100 {
+            std.sys.Stdio.eprintln("timestable: N must be a whole number from 1 to 100")
+            return 1
+        }
+        std.sys.Stdio.write_out(table(last))?
+        0
+    }
+}

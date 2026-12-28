@@ -1,0 +1,27 @@
+// squeeze.blood: turns several blank lines in a row into one.
+// Run: blood run squeeze.blood < FILE
+
+fn is_blank(line: str) -> bool {
+    line.trim().is_empty()
+}
+
+fn squeeze(text: str) -> str {
+    let out = ""
+    let previous_blank = false
+    for line in text.lines() {
+        let blank = is_blank(line)
+        if blank && previous_blank { continue }
+        if !blank { out.push(line) }
+        out.push("\n")
+        previous_blank = blank
+    }
+    out
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        std.sys.Stdio.write_out(squeeze(text))?
+        0
+    }
+}

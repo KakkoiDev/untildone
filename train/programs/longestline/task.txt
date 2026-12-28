@@ -1,0 +1,5 @@
+Write longestline.blood in the Blood programming language: `blood run longestline.blood < FILE` finds the longest line of the text and prints its number, its length in characters and the line itself, like `line 2, 5 characters: hello`. If several lines are equally long, the first one counts. A text without any character prints a message on standard error and ends with exit code 1.
+
+Which line of a file is the longest? Answer this with a Blood program, longestline.blood, that reads standard input (`blood run longestline.blood < FILE`). For the lines `ab`, `hello`, `abc` it prints `line 2, 5 characters: hello`. Characters are counted, not bytes, and the first of equally long lines wins; if there is no line with something in it, end with exit code 1 and a message on standard error.
+
+Print the longest line of standard input, together with where it is and how long it is. The program is longestline.blood, in Blood, run as `blood run longestline.blood < FILE`, and its one line of output has the form `line N, M characters: TEXT`. On a tie take the earlier line. Empty input is an error (standard error, exit code 1).

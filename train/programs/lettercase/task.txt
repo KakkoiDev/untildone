@@ -1,0 +1,5 @@
+Write lettercase.blood in the Blood programming language: `blood run lettercase.blood -- MODE < FILE` prints the text in another letter case. MODE is `upper` for capitals, `lower` for small letters or `title` for a capital at the start of each word and small letters after it. Any other mode, or none, prints a usage message on standard error and ends with exit code 1.
+
+Change the case of a text in Blood; the file is lettercase.blood. Started as `blood run lettercase.blood -- title < FILE` it turns `the OLD house` into `The Old House`; with `upper` the result is `THE OLD HOUSE` and with `lower` it is `the old house`. If the argument is missing or not one of the three, print how to use it on standard error and return 1.
+
+A Blood program, lettercase.blood, reads standard input and writes it back as capitals, small letters or with capital initials, depending on its only argument: upper, lower or title. Run it as `blood run lettercase.blood -- upper < FILE`. All other characters stay as they are, and an unknown argument is an error on standard error with exit code 1.

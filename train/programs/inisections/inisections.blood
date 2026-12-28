@@ -1,0 +1,42 @@
+// inisections.blood: lists the sections of an INI file and how many keys each one has.
+// Run: blood run inisections.blood -- FILE
+
+struct Section { name: str, keys: u64 }
+
+fn sections(text: str) -> Vec<Section> {
+    let found: Vec<Section> = []
+    for raw in text.lines() {
+        let line = raw.trim()
+        if line.starts_with("[") && line.ends_with("]") {
+            found.push(Section { name: line[1..line.len() - 1].trim(), keys: 0 })
+            continue
+        }
+        let comment = line.starts_with(";") || line.starts_with("#")
+        if comment || !line.contains("=") || found.is_empty() { continue }
+        let last = found.len() - 1
+        found[last].keys = found[last].keys + 1
+    }
+    found
+}
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.is_empty() {
+            std.sys.Stdio.eprintln("usage: inisections FILE")
+            return 1
+        }
+        let text = try { std.sys.Fs.read_text(args[0])? } catch {
+            _ => { std.sys.Stdio.eprintln("inisections: cannot read ${args[0]}"); return 1 }
+        }
+        let found = sections(text)
+        if found.is_empty() {
+            std.sys.Stdio.eprintln("inisections: no sections in ${args[0]}")
+            return 1
+        }
+        for section in found {
+            std.sys.Stdio.write_out("${section.name}: ${section.keys}\n")?
+        }
+        0
+    }
+}

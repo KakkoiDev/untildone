@@ -1,0 +1,5 @@
+Write sortnumbers.blood in the Blood programming language: `blood run sortnumbers.blood < FILE` reads whole numbers separated by blanks or line ends and prints them sorted by value, the smallest first, one per line. Negative numbers are allowed. If something in the input is not a whole number it prints only a message on standard error and ends with exit code 1.
+
+Numbers must be sorted as numbers, not as text: `10 9 -2` becomes `-2`, `9`, `10`, each on its own line. Write this in Blood in the file sortnumbers.blood, reading from standard input with `blood run sortnumbers.blood < FILE`. Input that is not a whole number leads to an error on standard error and exit code 1, with nothing on standard output.
+
+Make sortnumbers.blood, a Blood program for `blood run sortnumbers.blood < FILE`. The input holds whole numbers, several on a line or one per line; the output lists them in rising order, one per line. A word that is no number ends the program with exit code 1 and a message on standard error.

@@ -1,0 +1,5 @@
+Write textcount.blood in the Blood programming language: `blood run textcount.blood -- FILE` prints three lines, `lines N`, `words N` and `bytes N`, for the text in FILE. Without an argument it reads the text from standard input. If the file does not exist it prints a message on standard error and ends with exit code 1.
+
+I need a small counter in Blood, in the file textcount.blood. It takes a text from the file named as argument (`blood run textcount.blood -- notes.txt`) or, with no argument, from standard input, and prints how many lines, words and bytes it has; for `one two` and a line end that is `lines 1`, `words 2`, `bytes 8`, each on its own line. A missing file gives a message on standard error and exit code 1.
+
+Count lines, words and bytes with a Blood program named textcount.blood, started as `blood run textcount.blood < FILE` or `blood run textcount.blood -- FILE`. Words are separated by blanks or tabs. The output is `lines`, `words` and `bytes`, each followed by its number, one per line; when the named file is not there, complain on standard error and end with exit code 1.

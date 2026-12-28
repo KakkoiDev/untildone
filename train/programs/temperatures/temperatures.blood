@@ -1,0 +1,45 @@
+// temperatures.blood: prints a table from Celsius to Fahrenheit.
+// Run: blood run temperatures.blood -- FROM TO STEP
+
+// Tenths of a degree as text: -5 is "-0.5" and 986 is "98.6".
+fn tenths(n: i64) -> str {
+    let sign = if n < 0 { "-" } else { "" }
+    let size = n.abs()
+    "$sign${size / 10}.${size % 10}"
+}
+
+fn table(from: i64, to: i64, step: i64) -> str {
+    let out = ""
+    let celsius = from
+    while celsius <= to {
+        // F = C * 9 / 5 + 32, counted in tenths
+        out.push("$celsius C = ${tenths(celsius * 18 + 320)} F\n")
+        celsius = celsius + step
+    }
+    out
+}
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 3 {
+            std.sys.Stdio.eprintln("usage: temperatures FROM TO STEP")
+            return 1
+        }
+        let numbers: Vec<i64> = []
+        for arg in args {
+            let n: Option<i32> = try std.num.parse_i32(arg)
+            let .Some(value) = n else {
+                std.sys.Stdio.eprintln("temperatures: $arg is not a whole number")
+                return 1
+            }
+            numbers.push(value.to_i64())
+        }
+        if numbers[2] < 1 {
+            std.sys.Stdio.eprintln("temperatures: the step must be at least 1")
+            return 1
+        }
+        std.sys.Stdio.write_out(table(numbers[0], numbers[1], numbers[2]))?
+        0
+    }
+}

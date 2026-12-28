@@ -1,0 +1,5 @@
+Write fibonacci.blood in the Blood programming language: `blood run fibonacci.blood -- N` prints the Fibonacci numbers from 0 up to N on one line, separated by single blanks. N itself is included if it is a Fibonacci number. If N is missing or not a whole number, it prints a message on standard error and ends with exit code 1.
+
+Print the Fibonacci sequence in Blood until a limit is reached; use the file name fibonacci.blood. For example, `blood run fibonacci.blood -- 10` prints `0 1 1 2 3 5 8` on a single line. An argument that is not a whole number from 0 up, or no argument, ends with exit code 1 and an error on standard error.
+
+fibonacci.blood is to be a Blood program with one argument, the largest value wanted: `blood run fibonacci.blood -- N`. Beginning with 0 and 1, each number is the sum of the two before; all of them that are not above N come out on one line with a blank between them. Bad input is answered on standard error with exit code 1.

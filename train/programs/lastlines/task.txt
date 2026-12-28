@@ -1,0 +1,5 @@
+Write lastlines.blood in the Blood programming language: `blood run lastlines.blood -- N FILE` prints the last N lines of FILE in their normal order. If the file has fewer lines, all of them are printed. Missing arguments, an N that is not a number, or a file that cannot be read give a message on standard error and exit code 1.
+
+I often need only the end of a file. Write lastlines.blood in Blood so that `blood run lastlines.blood -- 2 log.txt` prints the last two lines of log.txt, first the second to last and then the last one. The program needs both the number and the file name; if either is missing or wrong, it explains that on standard error and ends with exit code 1.
+
+Write a Blood program lastlines.blood with two arguments, a number of lines and a file name: `blood run lastlines.blood -- N FILE`. Its output is the final N lines of that file, or the whole file when it is shorter. Errors (wrong count of arguments, no number, unreadable file) go to standard error and the exit code is then 1.

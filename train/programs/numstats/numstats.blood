@@ -1,0 +1,45 @@
+// numstats.blood: prints count, sum, minimum, maximum and average of whole numbers.
+// Run: blood run numstats.blood < FILE
+
+@derive(Copy)
+struct Stats { count: u64, sum: i64, min: i64, max: i64 }
+
+fn add(mut stats: Stats, n: i64) fails { std.Overflow } {
+    if stats.count == 0 || n < stats.min { stats.min = n }
+    if stats.count == 0 || n > stats.max { stats.max = n }
+    stats.count = stats.count + 1
+    stats.sum = stats.sum.checked_add(n)?
+}
+
+fn average(stats: Stats) -> f64 {
+    stats.sum.to_f64() / stats.count.to_f64()
+}
+
+fn collect(text: str) -> Stats fails { std.Malformed, std.Overflow } {
+    let stats = Stats { count: 0, sum: 0, min: 0, max: 0 }
+    for word in text.split_whitespace() {
+        add(mut stats, std.num.parse_i64(word)?)?
+    }
+    stats
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        let stats = try { collect(text)? } catch {
+            std.Malformed { .. } => { std.sys.Stdio.eprintln("numstats: not a whole number"); return 1 }
+            std.Overflow {} => { std.sys.Stdio.eprintln("numstats: the numbers are too large"); return 1 }
+        }
+        if stats.count == 0 {
+            std.sys.Stdio.eprintln("numstats: no numbers")
+            return 1
+        }
+        let out = "count ${stats.count}\n"
+        out.push("sum ${stats.sum}\n")
+        out.push("min ${stats.min}\n")
+        out.push("max ${stats.max}\n")
+        out.push("average ${average(stats)}\n")
+        std.sys.Stdio.write_out(out)?
+        0
+    }
+}

@@ -1,0 +1,5 @@
+Write brackets.blood in the Blood programming language: `blood run brackets.blood < FILE` checks the brackets `()`, `[]` and `{}` of a text. If each one is closed by the right bracket in the right order it prints `balanced`. Otherwise it prints nothing on standard output, a message with the line number on standard error, and ends with exit code 1.
+
+Is every bracket closed? Write a checker in Blood, brackets.blood, that reads standard input: `blood run brackets.blood < FILE`. `a(b[c]{d})` and a text with no brackets are `balanced`, which is what it then prints; `(]`, `(` and `)` are not, and for them it names the line of the mistake on standard error and returns 1. All characters other than round, square and curly brackets are ignored.
+
+The program brackets.blood, in Blood, keeps the open brackets on a stack while it reads a text with `blood run brackets.blood < FILE`. A closing bracket must match the one opened last, for the three kinds `( )`, `[ ]`, `{ }`, and none may be left open at the end. The answer is the word balanced, or exit code 1 with an explanation on standard error.

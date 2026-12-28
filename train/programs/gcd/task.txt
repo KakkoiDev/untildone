@@ -1,0 +1,5 @@
+Write gcd.blood in the Blood programming language: `blood run gcd.blood -- A B` prints two lines, `gcd` with the greatest common divisor of the two numbers and `lcm` with their least common multiple. Both arguments must be whole numbers above 0; otherwise, or if one is missing, it prints a message on standard error and ends with exit code 1.
+
+For two whole numbers given on the command line, compute the greatest common divisor and the least common multiple. Write it in Blood as gcd.blood; `blood run gcd.blood -- 12 18` prints `gcd 6` and, on the next line, `lcm 36`. Zero, text or a wrong number of arguments leads to a message on standard error and exit code 1.
+
+The Blood file gcd.blood should use the algorithm of Euclid. It is run as `blood run gcd.blood -- A B` and answers with the lines `gcd X` and `lcm Y`, X being the largest number that divides both A and B, Y the smallest number both divide. If A and B are not two positive whole numbers, explain that on standard error and return 1.

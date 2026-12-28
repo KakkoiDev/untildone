@@ -1,0 +1,5 @@
+Write numberlines.blood in the Blood programming language: `blood run numberlines.blood < FILE` prints every line of the text with its number in front, like `1: first line`. An optional argument gives the number of the first line: `blood run numberlines.blood -- 10 < FILE` starts at 10. An argument that is not a whole number gives a message on standard error and exit code 1.
+
+Make a Blood program, numberlines.blood, that numbers the lines of standard input. Each output line is the number, a colon, a space and the original line, so `apple` and `pear` become `1: apple` and `2: pear`. Counting starts at 1, or at the argument in `blood run numberlines.blood -- START < FILE`; if START is not a number, print a message on standard error and end with exit code 1.
+
+In Blood, create the file numberlines.blood. Started as `blood run numberlines.blood -- START < FILE`, it copies the text to standard output with `START: `, `START+1: ` and so on before the lines; START may be left out and is then 1. Empty lines are numbered too. For a START that is no number the program writes an error to standard error and ends with code 1.

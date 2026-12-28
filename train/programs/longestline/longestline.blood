@@ -1,0 +1,41 @@
+// longestline.blood: finds the longest line of a text.
+// Run: blood run longestline.blood < FILE
+
+struct Found { number: u64, length: u64, line: str }
+
+fn length(line: str) -> u64 {
+    let n: u64 = 0
+    for _ in line.chars() { n = n + 1 }
+    n
+}
+
+fn longest(text: str) -> Option<Found> {
+    let best: Option<Found> = .None
+    let most: u64 = 0
+    let number: u64 = 0
+    for line in text.lines() {
+        number = number + 1
+        let n = length(line)
+        if n > most {
+            most = n
+            best = .Some(Found { number: number, length: n, line: line.clone() })
+        }
+    }
+    best
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        match longest(text) {
+            .Some(found) => {
+                std.sys.Stdio.write_out("line ${found.number}, ${found.length} characters: ${found.line}\n")?
+                0
+            }
+            .None => {
+                std.sys.Stdio.eprintln("longestline: the text is empty")
+                1
+            }
+        }
+    }
+}

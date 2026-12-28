@@ -1,0 +1,5 @@
+Write caesar.blood in the Blood programming language: `blood run caesar.blood -- N < FILE` prints the text with each letter from a to z moved N places along the alphabet, going on at `a` after `z`. Capital letters stay capital and every other character is unchanged. N may be negative to undo a shift; if it is missing or not a whole number the program prints a message on standard error and ends with exit code 1.
+
+Implement the Caesar cipher in Blood in the file caesar.blood. The shift is the argument and the text is standard input, so with `blood run caesar.blood -- 3 < FILE` the line `Xyz, abc!` becomes `Abc, def!`, and with -3 it comes back. Anything that is not a letter from A to Z stays. For a shift that is not a whole number, or none at all, end with exit code 1 and a message on standard error.
+
+A text is to be encrypted by shifting letters. Create caesar.blood, a Blood program run as `blood run caesar.blood -- N < FILE`, where N is any whole number, also a negative one or one above 26. Only the 26 letters in both cases move, wrapping round at the end of the alphabet. A bad or missing N is reported on standard error with exit code 1.

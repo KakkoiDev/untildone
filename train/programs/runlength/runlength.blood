@@ -1,0 +1,63 @@
+// runlength.blood: packs runs of equal characters as COUNT and CHARACTER, and unpacks them.
+// Run: blood run runlength.blood -- pack|unpack < FILE
+
+fn pack(line: str) -> str {
+    let chars = [c for c in line.chars()]
+    let out = ""
+    let i: u64 = 0
+    while i < chars.len() {
+        let run: u64 = 1
+        while i + run < chars.len() && chars[i + run] == chars[i] { run = run + 1 }
+        out.push("$run")
+        out.push_char(chars[i])
+        i = i + run
+    }
+    out
+}
+
+fn unpack(line: str) -> str fails { std.Malformed, std.Overflow } {
+    let out = ""
+    let digits = ""
+    for c in line.chars() {
+        if c >= '0' && c <= '9' {
+            digits.push_char(c)
+        } else {
+            // without digits in front of c this fails with std.Malformed
+            let run = std.num.parse_u16(digits)?
+            out.push(std.text.from_scalar(c).repeat(run.to_u64()))
+            digits = ""
+        }
+    }
+    if !digits.is_empty() { fail std.Malformed { at: line.len() } }
+    out
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let mode = if args.len() == 1 { args[0].clone() } else { "" }
+        if mode != "pack" && mode != "unpack" {
+            std.sys.Stdio.eprintln("usage: runlength pack|unpack < FILE")
+            return 1
+        }
+        let text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        let out = ""
+        for line in text.lines() {
+            if mode == "pack" {
+                if line.find_byte_from(0, { b => b >= '0' && b <= '9' }) is .Some(_) {
+                    std.sys.Stdio.eprintln("runlength: a line with digits cannot be packed: $line")
+                    return 1
+                }
+                out.push(pack(line))
+            } else {
+                let plain = try { unpack(line)? } catch {
+                    _ => { std.sys.Stdio.eprintln("runlength: not a packed line: $line"); return 1 }
+                }
+                out.push(plain)
+            }
+            out.push("\n")
+        }
+        std.sys.Stdio.write_out(out)?
+        0
+    }
+}

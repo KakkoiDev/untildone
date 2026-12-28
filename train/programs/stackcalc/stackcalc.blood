@@ -1,0 +1,50 @@
+// stackcalc.blood: calculates expressions in reverse Polish notation, one per line.
+// Run: blood run stackcalc.blood < FILE
+
+struct BadExpression { reason: str }
+
+fn apply(operator: str, a: i64, b: i64) -> i64 fails { BadExpression, std.Overflow } {
+    match operator {
+        "+" => a.checked_add(b)?,
+        "-" => a.checked_sub(b)?,
+        "*" => a.checked_mul(b)?,
+        "/" => try { a.checked_div(b)? } catch {
+            std.DivByZero {} => { fail BadExpression { reason: "division by zero" } }
+            _ => ?
+        }
+        _ => { fail BadExpression { reason: "unknown word $operator" } }
+    }
+}
+
+fn calculate(line: str) -> i64 fails { BadExpression, std.Overflow } {
+    let stack: Vec<i64> = []
+    for word in line.split_whitespace() {
+        let number: Option<i64> = try std.num.parse_i64(word)
+        if number is .Some(n) {
+            stack.push(n)
+            continue
+        }
+        if stack.len() < 2 { fail BadExpression { reason: "too few numbers before $word" } }
+        // the second number was pushed last
+        let b = stack.pop() ?? 0
+        let a = stack.pop() ?? 0
+        stack.push(apply(word, a, b)?)
+    }
+    if stack.len() != 1 { fail BadExpression { reason: "${stack.len()} numbers left at the end" } }
+    stack[0]
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        for line in text.lines() {
+            if line.trim().is_empty() { continue }
+            let result = try { calculate(line)? } catch {
+                BadExpression { reason } => { std.sys.Stdio.eprintln("stackcalc: $reason in: $line"); return 1 }
+                std.Overflow {} => { std.sys.Stdio.eprintln("stackcalc: too large a result in: $line"); return 1 }
+            }
+            std.sys.Stdio.write_out("$result\n")?
+        }
+        0
+    }
+}

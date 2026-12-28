@@ -1,0 +1,5 @@
+Write numberbases.blood in the Blood programming language: `blood run numberbases.blood -- NUMBER ...` prints for each argument one line like `10 = binary 1010 = hexadecimal a`. Hexadecimal digits are small letters. If there is no argument, or one is not a whole number from 0 up, it prints only a message on standard error and ends with exit code 1.
+
+Convert decimal numbers to binary and hexadecimal in Blood. The program numberbases.blood takes one or more numbers as arguments, for instance `blood run numberbases.blood -- 255 2`, and prints `255 = binary 11111111 = hexadecimal ff` and `2 = binary 10 = hexadecimal 2`. A wrong or missing number gives an error on standard error, nothing on standard output, and exit code 1.
+
+numberbases.blood, a program in Blood, shows whole numbers in two other bases. For every number on its command line (`blood run numberbases.blood -- NUMBER NUMBER`) it writes a line `N = binary B = hexadecimal H`, without leading zeros. If any argument is not a number, or none is given, it only writes to standard error and returns 1.

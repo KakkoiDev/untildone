@@ -1,0 +1,42 @@
+// primes.blood: prints all prime numbers below N.
+// Run: blood run primes.blood -- N
+
+// The sieve of Eratosthenes: composite[k] becomes true for every multiple k of a prime.
+fn primes_below(limit: u64) -> Vec<u64> {
+    let primes: Vec<u64> = []
+    let composite: Vec<bool> = Vec.filled(limit, false)
+    for n in 2..limit {
+        if composite[n] { continue }
+        primes.push(n)
+        let multiple = n * n
+        while multiple < limit {
+            composite[multiple] = true
+            multiple = multiple + n
+        }
+    }
+    primes
+}
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 1 {
+            std.sys.Stdio.eprintln("usage: primes N")
+            return 1
+        }
+        let limit = try { std.num.parse_u64(args[0])? } catch {
+            std.Malformed { .. } => { std.sys.Stdio.eprintln("primes: ${args[0]} is not a number"); return 1 }
+            std.Overflow {} => { std.sys.Stdio.eprintln("primes: ${args[0]} is too large"); return 1 }
+        }
+        if limit > 10000000 {
+            std.sys.Stdio.eprintln("primes: N can be at most 10000000")
+            return 1
+        }
+        let out = ""
+        for p in primes_below(limit) {
+            out.push("$p\n")
+        }
+        std.sys.Stdio.write_out(out)?
+        0
+    }
+}

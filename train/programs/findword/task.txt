@@ -1,0 +1,5 @@
+Write findword.blood in the Blood programming language: `blood run findword.blood -- WORD FILE` prints the lines of FILE that contain WORD, unchanged and in their order. Without FILE it reads standard input. If no line contains the word, or if no word is given, it prints a message on standard error and ends with exit code 1.
+
+Make a simple search tool in Blood, findword.blood. `blood run findword.blood -- fox < story.txt` shows every line in which the text `fox` occurs, also inside a longer word; a second argument names a file to read instead of standard input. No argument at all, or no matching line, means a message on standard error and exit code 1.
+
+Filter a text with a Blood program called findword.blood: only lines containing the first argument are printed. The text comes from the file in the second argument or from standard input, so both `blood run findword.blood -- WORD FILE` and `blood run findword.blood -- WORD < FILE` work. End with exit code 1 and a message on standard error when the word is missing from the command or from the text.

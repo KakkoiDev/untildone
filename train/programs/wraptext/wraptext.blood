@@ -1,0 +1,62 @@
+// wraptext.blood: breaks a text into lines of at most N columns, each with a prefix.
+// Run: blood run wraptext.blood -- WIDTH [PREFIX] < FILE
+
+fn width_of(text: str) -> u64 {
+    let n: u64 = 0
+    for _ in text.chars() { n = n + 1 }
+    n
+}
+
+// One paragraph as lines; a word that is longer than the width gets a line of its own.
+fn wrap(words: Vec<str>, width: u64, prefix: str) -> str {
+    let out = ""
+    let line = prefix.clone()
+    let used = width_of(prefix)
+    let empty = true
+    for word in words {
+        let size = width_of(word)
+        if !empty && used + 1 + size > width {
+            out.push("$line\n")
+            line = prefix.clone()
+            used = width_of(prefix)
+            empty = true
+        }
+        if !empty { line.push(" "); used = used + 1 }
+        line.push(word)
+        used = used + size
+        empty = false
+    }
+    if !empty { out.push("$line\n") }
+    out
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.is_empty() || args.len() > 2 {
+            std.sys.Stdio.eprintln("usage: wraptext WIDTH [PREFIX] < FILE")
+            return 1
+        }
+        let width = std.num.parse_u32(args[0]) ?? 0
+        if width == 0 {
+            std.sys.Stdio.eprintln("wraptext: the width must be a whole number above 0")
+            return 1
+        }
+        let prefix = if args.len() == 2 { args[1].clone() } else { "" }
+        let text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        let out = ""
+        let words: Vec<str> = []
+        for line in text.lines() {
+            if line.trim().is_empty() {
+                out.push(wrap(words, width.to_u64(), prefix))
+                out.push("${prefix.trim_end()}\n")
+                words.clear()
+                continue
+            }
+            for word in line.split_whitespace() { words.push(word.clone()) }
+        }
+        out.push(wrap(words, width.to_u64(), prefix))
+        std.sys.Stdio.write_out(out)?
+        0
+    }
+}

@@ -1,0 +1,35 @@
+// mirror.blood: prints each line of a text with its characters in reverse order.
+// Run: blood run mirror.blood < FILE
+
+// Works on characters, not on bytes, so letters like é stay whole.
+fn reversed(line: str) -> str {
+    let chars = [c for c in line.chars()]
+    chars.reverse()
+    let out = ""
+    for c in chars {
+        out.push_char(c)
+    }
+    out
+}
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let text = try { std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()? } catch {
+            std.Malformed { .. } => {
+                std.sys.Stdio.eprintln("mirror: the input is not text")
+                return 1
+            }
+            std.sys.IoError { .. } => {
+                std.sys.Stdio.eprintln("mirror: cannot read the input")
+                return 1
+            }
+        }
+        let out = ""
+        for line in text.lines() {
+            out.push(reversed(line))
+            out.push("\n")
+        }
+        std.sys.Stdio.write_out(out)?
+        0
+    }
+}

@@ -1,0 +1,5 @@
+Write squeeze.blood in the Blood programming language: `blood run squeeze.blood < FILE` prints the text with every run of several blank lines reduced to one empty line. A line that holds only blanks or tabs counts as blank. All other lines stay as they are.
+
+Too many empty lines in a text? Write a Blood program, squeeze.blood, that reads standard input (`blood run squeeze.blood < FILE`) and prints it again, but never more than one empty line in a row. Lines with nothing but blanks are treated as empty and come out empty.
+
+In the file squeeze.blood, write a filter in Blood for `blood run squeeze.blood < FILE`: where the input has two or more blank lines after one another, the output has exactly one empty line, and single blank lines are kept. Blank means empty or made of blanks and tabs only.

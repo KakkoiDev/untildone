@@ -12,10 +12,10 @@ below says what to expect; `TOOLCHAIN.md` says what was verified from the tools'
 
 | File | What it is |
 |---|---|
-| `data/train.jsonl`, `data/valid.jsonl` | The training set: one chat per line, `{"messages": [system, user, assistant]}`. About 1.8 million tokens, sized for one night on a Mac mini. |
+| `data/train.jsonl`, `data/valid.jsonl` | The training set: one chat per line, `{"messages": [system, user, assistant]}`. 5,810 examples to train on and 59 to validate with, about 1.6 million tokens: sized for one night on a Mac mini. |
 | `data/stats.json` | How many examples of each kind, and the commit of Blood they were made from. |
 | `data/repairs.raw.jsonl.gz` | Every repair example before formatting: the line as a model writes it, what the compiler said, the right line. |
-| `programs/` | 40 small command-line programs in Blood, written for this set. Each has its task in three wordings and test cases; `programs/verify.py` runs them all with the real compiler. |
+| `programs/` | 40 small command-line programs in Blood, written for this set. Each has its task in three wordings and test cases (173 in all); `programs/verify.py` runs them all with the real compiler. `programs/NOTES.md`: what writing them taught about Blood, each point with the compiler message. |
 | `prepare.py` | Makes `data/` from a checkout of Blood, `programs/` and the raw repairs. Same input, same output. |
 | `repairs.py` | Makes the raw repairs: spoils one line of valid Blood the way a model that knows Rust writes it, and keeps it only when `blood check` refuses the package at exactly that line. |
 | `bloodsrc.py` | Reads Blood source text (functions, doc comments, tests). Holds the list of what is left out. |
@@ -71,7 +71,7 @@ Close the model server and other large programs first.
     ./train.sh 6     # merges into the original weights, converts to GGUF, quantizes to Q4_K_M
     ./train.sh 7     # prints the llama-server command for the new file
 
-`ITERS` is the number of examples trained on. The set has about 6,000; one pass over it is `ITERS=6000`. Start with what
+`ITERS` is the number of examples trained on. The set has 5,810; one pass over it is `ITERS=5800`. Start with what
 fits in the night at the speed step 3 printed. More than two passes over this set is likely to memorise it.
 
 Then measure, with the server from step 7 and the same command as the baseline (`docs/MAC.md`, section 2):

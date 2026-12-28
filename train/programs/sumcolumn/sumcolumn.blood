@@ -1,0 +1,47 @@
+// sumcolumn.blood: adds up one column of a table whose cells are separated by tabs.
+// Run: blood run sumcolumn.blood -- COLUMN < FILE
+
+struct BadCell { line: u64, text: str }
+
+fn sum_column(text: str, column: u64) -> i64 fails { BadCell, std.Overflow } {
+    let sum: i64 = 0
+    let number: u64 = 0
+    for line in text.lines() {
+        number = number + 1
+        if line.is_empty() { continue }
+        let cells = line.split("\t")
+        if column > cells.len() { fail BadCell { line: number, text: "" } }
+        let cell = cells[column - 1].trim()
+        let value = try { std.num.parse_i64(cell)? } catch {
+            std.Malformed { .. } => { fail BadCell { line: number, text: cell } }
+            _ => ?
+        }
+        sum = sum.checked_add(value)?
+    }
+    sum
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let column: u64 = 0
+        if args.len() == 1 { column = std.num.parse_u64(args[0]) ?? 0 }
+        if column == 0 {
+            std.sys.Stdio.eprintln("usage: sumcolumn COLUMN < FILE   (the first column is 1)")
+            return 1
+        }
+        let text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        try {
+            let sum = sum_column(text, column)?
+            std.sys.Stdio.write_out("$sum\n")?
+            0
+        } catch {
+            BadCell { line, text: cell } => {
+                std.sys.Stdio.eprintln("sumcolumn: line $line has no number in column $column: '$cell'")
+                1
+            }
+            std.Overflow {} => { std.sys.Stdio.eprintln("sumcolumn: the numbers are too large"); 1 }
+            _ => ?
+        }
+    }
+}

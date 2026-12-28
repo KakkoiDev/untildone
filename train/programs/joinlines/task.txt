@@ -1,0 +1,5 @@
+Write joinlines.blood in the Blood programming language: `blood run joinlines.blood -- SEPARATOR < FILE` prints all lines of the text as one line with SEPARATOR between them. Without an argument the separator is a comma and a blank. Blanks around a line are removed and empty lines are left out; if no line is left, nothing is printed. More than one argument gives a usage message on standard error and exit code 1.
+
+Turn a list with one item per line into a single line, in Blood. For `tea`, `milk`, `sugar`, `blood run joinlines.blood < FILE` prints `tea, milk, sugar`, and `blood run joinlines.blood -- + < FILE` prints `tea+milk+sugar`. The program file is joinlines.blood; it trims every item, ignores empty lines, and refuses more than one argument with a message on standard error and exit code 1.
+
+joinlines.blood is a Blood program that glues lines together. It reads standard input, drops blank lines and the white space around the others, and writes them on one line, separated by its argument or by `, ` when there is none: `blood run joinlines.blood -- SEPARATOR < FILE`. Two or more arguments are a mistake: usage on standard error, exit code 1.

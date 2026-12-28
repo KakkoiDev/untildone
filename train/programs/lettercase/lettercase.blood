@@ -1,0 +1,44 @@
+// lettercase.blood: prints a text in upper case, in lower case or with capital initials.
+// Run: blood run lettercase.blood -- upper|lower|title < FILE
+
+@derive(Copy)
+enum Mode { Upper, Lower, Title }
+
+fn mode_of(name: str) -> Option<Mode> {
+    match name {
+        "upper" => .Some(.Upper),
+        "lower" => .Some(.Lower),
+        "title" => .Some(.Title),
+        _ => .None,
+    }
+}
+
+// The first letter after a blank becomes a capital, every other letter a small one.
+fn title(text: str) -> str {
+    let out = ""
+    let at_start = true
+    for c in text.chars() {
+        if at_start { out.push_char(std.text.upper_char(c)) } else { out.push_char(std.text.lower_char(c)) }
+        at_start = c == ' ' || c == '\t' || c == '\n'
+    }
+    out
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let name = if args.len() > 0 { args[0].clone() } else { "" }
+        let .Some(mode) = mode_of(name) else {
+            std.sys.Stdio.eprintln("usage: lettercase upper|lower|title < FILE")
+            return 1
+        }
+        let text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        let changed = match mode {
+            .Upper => text.upper(),
+            .Lower => text.lower(),
+            .Title => title(text),
+        }
+        std.sys.Stdio.write_out(changed)?
+        0
+    }
+}

@@ -1,0 +1,31 @@
+// textcount.blood: counts the lines, words and bytes of a text.
+// Run: blood run textcount.blood -- FILE      or: blood run textcount.blood < FILE
+
+fn count_words(text: str) -> u64 {
+    let total: u64 = 0
+    for line in text.lines() {
+        total = total + line.split_whitespace().len()
+    }
+    total
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let text = ""
+        if args.len() > 0 {
+            if !std.sys.Fs.exists(args[0])? {
+                std.sys.Stdio.eprintln("textcount: no file ${args[0]}")
+                return 1
+            }
+            text = std.sys.Fs.read_text(args[0])?
+        } else {
+            text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        }
+        let out = "lines ${text.lines().len()}\n"
+        out.push("words ${count_words(text)}\n")
+        out.push("bytes ${text.len()}\n")
+        std.sys.Stdio.write_out(out)?
+        0
+    }
+}
