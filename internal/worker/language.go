@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -112,6 +113,9 @@ func (w *Worker) bloodGuide(room int) string {
 		if short != "" {
 			w.guide = strings.TrimSpace(short + "\n" + trimmed(long))
 		}
+		if short != "" && !ruleOff("shown-program") && exampleRuns() {
+			w.guide = strings.TrimSpace(shownProgram + strings.TrimSpace(laws(short)) + "\n" + trimmed(long))
+		}
 	}
 	if w.guide == "-" {
 		return ""
@@ -120,6 +124,99 @@ func (w *Worker) bloodGuide(room int) string {
 		"A program in one file is started with `blood run NAME.blood -- ARGUMENTS`. Tests are `test \"name\" { assert ... }` blocks.\n" +
 		"Blood is not Python and not Rust. Use only what this guide shows; `blood guide language` and `blood guide traps` print more.\n" +
 		"When the compiler rejects a line, it says where and often gives a hint: follow the hint.\n\n" + clipHead(w.guide, room)
+}
+
+// The rule shown-program. A small model writes what it has seen written. The guide of Blood begins with a package of two files,
+// a struct, an enum and a test: a 4B model put the names of those files into the first lines of its own program, and wrote the
+// rest as Rust, with the frame of Blood around it. Shown one whole program of the kind it has to write (arguments, a file or the
+// standard input, lines and words, two lists, loops, a text that is built up, the exit code), its drafts began with the right
+// frame and built their lists and their output as Blood does; the package was no longer copied.
+//
+// So the program stands first, and of the guide's overview only the laws follow: its package is left out, and its skeleton of
+// a command-line program is what the example is. The program is run once before it is shown: a compiler that no longer takes
+// it shows the guide as before.
+const bloodExample = `// wordfreq.blood: counts the words of a text and prints the most frequent first.
+// Run: blood run wordfreq.blood -- FILE      or: blood run wordfreq.blood < FILE
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let text = ""
+        if args.len() > 0 {
+            text = std.sys.Fs.read_text(args[0])?
+        } else {
+            text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        }
+        let words: Vec<str> = []
+        let counts: Vec<u64> = []
+        for line in text.lines() {
+            for part in line.split(" ") {
+                let word = part.trim()
+                if word.is_empty() { continue }
+                let found = false
+                let i: u64 = 0
+                while i < words.len() {
+                    if words[i] == word { counts[i] = counts[i] + 1; found = true }
+                    i = i + 1
+                }
+                if !found { words.push(word.clone()); counts.push(1) }
+            }
+        }
+        if words.len() == 0 {
+            std.sys.Stdio.eprintln("no words")
+            return 1
+        }
+        let out = ""
+        let left = words.len()
+        while left > 0 {
+            let best: u64 = 0
+            let i: u64 = 1
+            while i < words.len() {
+                if counts[i] > counts[best] { best = i }
+                i = i + 1
+            }
+            if counts[best] > 0 { out.push("${words[best]} ${counts[best]}\n") }
+            counts[best] = 0
+            left = left - 1
+        }
+        std.sys.Stdio.write_out(out)?
+        0
+    }
+}
+`
+
+const shownProgram = "A COMPLETE PROGRAM IN BLOOD, for how the language is written (it is not your task):\n```blood\n" + bloodExample + "```\n\n"
+
+// exampleRuns: the compiler that is installed takes the example, and it does what it says.
+func exampleRuns() bool {
+	folder, err := os.MkdirTemp("", "untildone-blood-")
+	if err != nil {
+		return false
+	}
+	defer os.RemoveAll(folder)
+	if os.WriteFile(filepath.Join(folder, "wordfreq.blood"), []byte(bloodExample), 0o666) != nil {
+		return false
+	}
+	limit, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	run := exec.CommandContext(limit, "blood", "run", "wordfreq.blood")
+	run.Dir, run.Stdin = folder, strings.NewReader("a b a\n")
+	out, err := run.Output()
+	return err == nil && string(out) == "a 2\nb 1\n"
+}
+
+// laws is the overview of the guide from its laws on, without the lines that only list commands and libraries.
+func laws(overview string) string {
+	_, rest, found := strings.Cut(overview, "\n5 core laws:")
+	if !found {
+		return overview
+	}
+	var out []string
+	for _, line := range strings.Split("5 core laws:"+rest, "\n") {
+		if !slices.ContainsFunc([]string{"CLI:", "Run:", "Stdlib:", "Verbs"}, func(start string) bool { return strings.HasPrefix(line, start) }) {
+			out = append(out, line)
+		}
+	}
+	return strings.Join(out, "\n")
 }
 
 // trimmed leaves out the blocks of `blood guide std` that small programs seldom need. A block is a line that is not indented and the

@@ -173,6 +173,20 @@ func (a *attempt) wrote(c *call) {
 func (a *attempt) tryCheck(c *call) bool {
 	step := a.step
 	passed := a.check(step)
+	if !passed {
+		if told, now := a.writeAsTold(step); len(told) > 0 {
+			passed = now
+			c.result += ". Blood could not read it as you wrote it, and its compiler said exactly how to write it. That was done: " + strings.Join(firstOf(told, 6), "; ")
+			if path, err := a.space.Resolve(c.Get("path")); err == nil && c.Tool == "write_file" && isFile(path) {
+				if now, err := py.ReadText(path); err == nil && now != c.Get("content") {
+					c.Set("content", now) // the model sees the file as it is now: it writes again what it sees
+					if c.wroteAFile() {
+						c.said[2] = block(now)
+					}
+				}
+			}
+		}
+	}
 	if passed || a.misplaced != "" || c.Tool != "write_file" || !c.ok || a.recheckCost >= 10 { // not ok: refused, and something else changed the files
 		return passed
 	}

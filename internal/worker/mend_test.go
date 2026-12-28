@@ -117,6 +117,27 @@ func TestALineIsAskedForOnceAndTheTurnsAreCounted(t *testing.T) {
 	}
 }
 
+func TestALineThatComesBackAsItWasIsAskedForAgainInTheSameTurn(t *testing.T) {
+	refusedBlood(t)
+	var lines []string
+	got := play(t, mendScene(6, func(n int, q *asked) answer {
+		if strings.Contains(q.system, "You repair one line") {
+			if lines = append(lines, q.last); len(lines) < 3 {
+				return answer{text: "```\n  x::y\n```"} // what it was shown
+			}
+			return answer{text: "```\necho hi\n```"}
+		}
+		return answer{text: "```\n# a tool\n  x::y\n```"}
+	}), 1)
+	journal := strings.Join(got.journal, "\n")
+	if got.status != "done" || len(lines) != 3 || !strings.Contains(journal, `"asked": 3, "came": true`) || !strings.Contains(got.state, `"turns": 2`) {
+		t.Fatalf("status %s, asked %d times\n%s\n%s", got.status, len(lines), journal, got.state)
+	}
+	if want := "That is line 2 as it is now, and so it is refused again:\n[load] rejected syntax_error: a path uses dots (Vec.new) at tool.blood:2:9\n\nWrite it differently"; !strings.Contains(lines[1], want) {
+		t.Errorf("the second question:\n%s", lines[1])
+	}
+}
+
 func TestWithoutTheRuleNoLineIsAskedFor(t *testing.T) {
 	refusedBlood(t)
 	t.Setenv("UNTILDONE_WITHOUT", "mend-line")

@@ -26,8 +26,11 @@ import (
 
 const mender = "You repair one line of a file. Reply with that line as it must be, in one ``` code block, and nothing else."
 
-// mostMended: an answer of more lines than this is no repair of a line.
-const mostMended = 6
+// mostMended: an answer of more lines than this is no repair of a line. mendTries: how often the line is asked for in its turn.
+const (
+	mostMended = 6
+	mendTries  = 3
+)
 
 var (
 	// "[load] rejected syntax_error: a path uses dots: `Vec.new` (columns.blood) at columns.blood:11:39" (Blood),
@@ -116,7 +119,7 @@ func (a *attempt) linesOf(name string) ([]string, bool) {
 }
 
 // mend asks for the line and makes the action of the turn of it. "" as the line when no repair came: the model has the next turn.
-func (a *attempt) mend(at *refusal) (llm.Reply, string, string) {
+func (a *attempt) mend(at *refusal) (llm.Reply, string, string, int) {
 	a.mended[at.key()] = true
 	lines, _ := a.linesOf(at.file)
 	first, last := max(1, at.line-3), min(len(lines), at.line+3)
@@ -137,13 +140,39 @@ func (a *attempt) mend(at *refusal) (llm.Reply, string, string) {
 	if a.cfg.Think == 0 {
 		start = actions.Opening(at.file)
 	}
-	reply, err := a.ask(request{messages: dialog(mender, prompt, start), temperature: min(1.2, a.heat+a.idleHeat()),
-		seed: a.seed(a.step.ID, a.step.Attempts, a.turn, "line"), tokens: 300, stops: a.ends(prompt)})
-	if err != nil {
-		return reply, question, ""
+	// A small model copies what it sees: shown the line, it gave the line back as it was, with the words of the language right
+	// above it. So it is told that, and asked again: each time takes seconds, the page again takes minutes.
+	messages := dialog(mender, prompt, start)
+	var all llm.Reply
+	asked := 0
+	for try := range mendTries {
+		asked++
+		reply, err := a.ask(request{messages: messages, temperature: min(1.2, a.heat+a.idleHeat()+float64(0.3*float64(try))),
+			seed: a.seed(a.step.ID, a.step.Attempts, a.turn, "line", try), tokens: 300, stops: a.ends(prompt)})
+		all.Seconds += reply.Seconds
+		all.Cut, all.Finish = reply.Cut, reply.Finish
+		if all.Usage == nil {
+			all.Usage = reply.Usage
+		} else {
+			all.Usage = llm.Usage{"completion_tokens": all.Usage["completion_tokens"] + reply.Usage["completion_tokens"], "prompt_tokens": all.Usage["prompt_tokens"]}
+		}
+		if err != nil || reply.Cut == "server" {
+			break
+		}
+		text, _ := actions.Body(reply.Text, cutBy(reply) != "", start)
+		if line := mendedLine(lines[at.line-1], text); line != "" {
+			return all, question, line, asked
+		}
+		again := fmt.Sprintf("That is line %d as it is now, and so it is refused again:\n%s\n\nWrite it differently, so that this is gone. Only the line.", at.line, at.says)
+		if py.Strip(text) == "" {
+			again = fmt.Sprintf("No line came. Write line %d as it must be, so that this is gone:\n%s", at.line, at.says)
+		}
+		messages = append(dialog(mender, prompt, start+py.Head(reply.Text, 600)), llm.Message{Role: "user", Content: again})
+		if start != "" {
+			messages = append(messages, llm.Message{Role: "assistant", Content: start})
+		}
 	}
-	text, _ := actions.Body(reply.Text, cutBy(reply) != "", start)
-	return reply, question, mendedLine(lines[at.line-1], text)
+	return all, question, "", asked
 }
 
 // mendedLine is the answer as it goes into the file, "" when it is no repair of the line.

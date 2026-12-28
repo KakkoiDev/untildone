@@ -142,3 +142,43 @@ func texts(q *asked) (out []string) {
 	}
 	return out
 }
+
+// TestAWholeProgramIsShownFirstWhenTheCompilerTakesIt: a model writes what it has seen written, so it sees a program, not a package.
+func TestAWholeProgramIsShownFirstWhenTheCompilerTakesIt(t *testing.T) {
+	overview := "printf 'Blood guide\\npackage.blood:\\nPackage { name: \"app\" }\\n5 core laws:\\n  2. Length: .len() not .len.\\nCLI: pub fn main()\\nVerbs (19): new\\n'"
+	takes := func(answer string) {
+		fakeBloodScript(t, "#!/bin/sh\n"+
+			"if [ \"$1 $2\" = \"guide std\" ]; then printf 'std.num: parse_u64\\n'; exit 0; fi\n"+
+			"if [ \"$1\" = guide ]; then "+overview+"; exit 0; fi\n"+
+			"if [ \"$1 $2\" = \"run wordfreq.blood\" ]; then cat > /dev/null; printf '"+answer+"'; exit 0; fi\n"+
+			"exit 1\n")
+	}
+	first := func() string {
+		script := turnsAndTexts(func(int) string { return "hello.blood" }, func(int) string { return "pub fn main() { }" })
+		return read(play(t, oneStep("Write hello.blood that prints hello", "grep -q main hello.blood", 1, 2, script), 1).requests[0]).last
+	}
+	takes("a 2\\nb 1\\n")
+	shown := first()
+	for _, part := range []string{"A COMPLETE PROGRAM IN BLOOD, for how the language is written (it is not your task):\n```blood\n// wordfreq.blood", "5 core laws:\n  2. Length: .len() not .len.", "std.num: parse_u64"} {
+		if !strings.Contains(shown, part) {
+			t.Errorf("the first request does not say %q:\n%s", part, shown)
+		}
+	}
+	for _, part := range []string{"package.blood:", "CLI: pub fn main()", "Verbs (19)"} {
+		if strings.Contains(shown, part) {
+			t.Errorf("the first request still has %q", part)
+		}
+	}
+	if strings.Index(shown, "A COMPLETE PROGRAM") > strings.Index(shown, "5 core laws") {
+		t.Error("the program does not stand first")
+	}
+	takes("a 3\\n") // a compiler that does something else with it: it is not shown as how Blood is written
+	if now := first(); strings.Contains(now, "A COMPLETE PROGRAM") || !strings.Contains(now, "package.blood:") {
+		t.Errorf("a program that the compiler does not take is shown:\n%s", now)
+	}
+	takes("a 2\\nb 1\\n")
+	t.Setenv("UNTILDONE_WITHOUT", "shown-program")
+	if now := first(); strings.Contains(now, "A COMPLETE PROGRAM") || !strings.Contains(now, "package.blood:") {
+		t.Errorf("without the rule:\n%s", now)
+	}
+}

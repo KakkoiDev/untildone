@@ -932,6 +932,55 @@ class Blood(Case):
         self.assertEqual(self.cli("draft", "Make it", "--url", self.models[-1].url)[0], 0)
         self.assertIn("check: `test -s it.blood && { test ! -e package.blood || blood check; }`", self.text("TASK.md"))
 
+    @proves("P144")
+    def test_what_the_compiler_says_exactly_is_written_for_the_model(self):
+        """`let mut` and `::`: the compiler says what to write, the harness writes it, and it costs no turn."""
+        self.blood()
+        (self.base / "blood-tools" / "blood").write_text("#!/bin/sh\n"
+                                                         "if [ \"$1\" = guide ]; then echo 'Blood guide'; exit 0; fi\n"
+                                                         "if [ \"$1\" = run ]; then\n"
+                                                         "  [ -f \"$2\" ] || exit 2\n"
+                                                         "  at=$(grep -n 'let mut' \"$2\" | head -1 | cut -d: -f1)\n"
+                                                         "  if [ -n \"$at\" ]; then echo \"[load] rejected old_syntax: \\`let mut\\` was removed; write \\`let\\` instead ($2) at $2:$at:1\" >&2; exit 1; fi\n"
+                                                         "  at=$(grep -n '::' \"$2\" | head -1 | cut -d: -f1)\n"
+                                                         "  if [ -n \"$at\" ]; then echo \"[load] rejected syntax_error: a path uses dots: \\`a.b\\` ($2) at $2:$at:1\" >&2; exit 1; fi\n"
+                                                         "  echo hi\n"
+                                                         "fi\n", "utf-8")
+        draft = "```\n# let mut a\n# let mut b = c::d\n# e::f\n```"
+        self.assertEqual(self.run_task(lambda n, body: draft, task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi"), 0, self.out)
+        self.assertEqual(self.text("tool.blood"), "# let a\n# let b = c.d\n# e.f\n")
+        self.assertEqual(([r["what"] for r in self.journal("as_told")], self.state()["steps"][0]["turns"]), (["`let` for `let mut` (2)", "`.` for `::` (2)"], 1))
+        self.again()
+        (self.root / "tool.blood").unlink()
+        self.env["UNTILDONE_WITHOUT"] = "as-told,mend-line"
+        self.assertNotEqual(self.run_task(lambda n, body: draft, "--attempts", "1", "--turns", "1", task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi"), 0)
+        self.assertEqual((self.journal("as_told"), self.text("tool.blood")), ([], "# let mut a\n# let mut b = c::d\n# e::f\n"))
+
+    @proves("P145")
+    def test_a_whole_program_is_shown_first(self):
+        """The model writes what it has seen written: a program, not the package of the guide."""
+        self.blood()
+        tool = self.base / "blood-tools" / "blood"
+        tool.write_text("#!/bin/sh\n"
+                        "if [ \"$1 $2\" = \"guide std\" ]; then echo 'std.num: parse_u64'; exit 0; fi\n"
+                        "if [ \"$1\" = guide ]; then printf 'Blood guide\\npackage.blood:\\n5 core laws:\\n  2. Length: .len() not .len.\\nCLI: pub fn main()\\n'; exit 0; fi\n"
+                        "if [ \"$1 $2\" = \"run wordfreq.blood\" ]; then cat > /dev/null; printf 'a 2\\nb 1\\n'; exit 0; fi\n"
+                        "exit 1\n", "utf-8")
+        write = {**WRITE, "path": "tool.blood", "content": "hi\n"}
+        self.assertEqual(self.run_task(lambda n, body: write, task="Write tool.blood with hi in it", check="grep -qs hi tool.blood"), 0, self.out)
+        first = self.requests[0]["messages"][1]["content"]
+        self.assertIn("A COMPLETE PROGRAM IN BLOOD, for how the language is written (it is not your task):\n```blood\n// wordfreq.blood", first)
+        self.assertIn("```\n\n5 core laws:\n  2. Length: .len() not .len.\nstd.num: parse_u64", first)
+        self.assertNotIn("package.blood:", first)
+        self.assertNotIn("CLI: pub fn main()", first)
+        self.again()
+        (self.root / "tool.blood").unlink()
+        self.env["UNTILDONE_WITHOUT"] = "shown-program"
+        self.assertEqual(self.run_task(lambda n, body: write, task="Write tool.blood with hi in it", check="grep -qs hi tool.blood"), 0, self.out)
+        again = self.requests[0]["messages"][1]["content"]
+        self.assertNotIn("A COMPLETE PROGRAM", again)
+        self.assertIn("package.blood:", again)
+
 
 if __name__ == "__main__":
     unittest.main()

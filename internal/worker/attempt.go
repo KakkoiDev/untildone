@@ -120,13 +120,14 @@ func (a *attempt) oneTurn() string {
 		reply.Text = py.Dumps(py.NewObject("thought", "", "tool", "write_file", "path", only), false)
 		a.log("straight_to_file", "step", a.step.ID, "attempt", a.step.Attempts, "turn", a.turn, "path", only)
 	} else if line != nil {
-		reply, question, mended = a.mend(line)
+		asked := 0
+		reply, question, mended, asked = a.mend(line)
 		if reply.Cut == "server" && a.cfg.Over(0) {
 			return outOfTime
 		}
 		a.countTurn()
 		a.log("mend_line", "step", a.step.ID, "attempt", a.step.Attempts, "turn", a.turn, "path", line.file, "line", line.line, "says", line.says,
-			"s", py.Round(reply.Seconds, 1), "tokens", reply.Usage.Tokens("completion_tokens"), "came", mended != "")
+			"s", py.Round(reply.Seconds, 1), "tokens", reply.Usage.Tokens("completion_tokens"), "asked", asked, "came", mended != "")
 		if mended == "" {
 			return "" // no repair of the line came: the model is asked what to do, as always
 		}
