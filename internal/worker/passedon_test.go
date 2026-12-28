@@ -119,6 +119,12 @@ func TestAMainThatReturnsANumberReturnsAnExitCode(t *testing.T) {
 			t.Errorf("%s:%d: %q (%s)", c.name, c.line, got, what)
 		}
 	}
+	// the whole way, from what the check printed: the message has more than 300 characters, and the place is its end
+	long := "namespace csvjson\npub fn main() fails { std.sys.IoError } {\n        if lines.len() == 0 { std.sys.Stdio.eprintln(\"no csv\"); return 1 }\n}\n"
+	at := refusedAt("exit 1\n" + strings.ReplaceAll(fmt.Sprintf(says, "csvjson.main", 3, 72), "a.blood", "main.blood") + "\n")
+	if got, what := asTold(long, at); !strings.Contains(got, "main() -> u8 fails") {
+		t.Errorf("a long message: %q (%s) from %+v", got, what, at)
+	}
 	typed := strings.Replace(text, "main() fails", "main() -> u64 fails", 1)
 	if got, what := asTold(typed, said(3, fmt.Sprintf(says, "a.main", 3, 19))); got != typed {
 		t.Errorf("a type that is there stays: %q (%s)", got, what)

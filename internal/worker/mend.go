@@ -75,7 +75,9 @@ func refusedAt(printed string) *refusal {
 		if err != nil || number < 1 {
 			continue
 		}
-		says := []string{py.Head(py.Strip(line), 300)}
+		// The place stands at the end of the line. Cut at 300 characters, "main.blood:9:72" became "main.blood:9:7", and what was to be
+		// written at that place was written nowhere.
+		says := []string{py.Head(py.Strip(line), 800)}
 		for _, more := range lines[n+1 : min(len(lines), n+8)] {
 			if hint.Search(more) != nil && len(says) < 3 {
 				says = append(says, py.Head(py.Strip(more), 300))
