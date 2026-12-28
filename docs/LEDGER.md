@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**158 experiments:** 70 worked, 42 failed or were refuted, 27 mixed, 19 inconclusive.
+**160 experiments:** 71 worked, 42 failed or were refuted, 28 mixed, 19 inconclusive.
 
 ## What failed or was refuted
 
@@ -308,3 +308,5 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [roman with Flint 1.1, run 2: fast, and after a check that nothing can pass (stopped)](EXPERIMENTS.md#roman-with-flint-11-run-2-fast-and-after-a-check-that-nothing-can-pass-stopped) | **mixed** Much faster to its first action; no step finished. Without thinking the model proposed worse checks than in run 1 (one of each: this may be chance). | a bad check does harm at once, long before it is dropped after a third of the effort. |
 | [roman with Flint 1.1, run 3: what is in the way of the model (stopped)](EXPERIMENTS.md#roman-with-flint-11-run-3-what-is-in-the-way-of-the-model-stopped) | **failed** And worked as a diagnosis: three of the four causes were faults of the harness. | before a model is called too weak, send its failed requests again in another form. |
 | [roman with Flint 1.1, runs 4 to 6: passed, one rule more each time](EXPERIMENTS.md#roman-with-flint-11-runs-4-to-6-passed-one-rule-more-each-time) | **worked** For `write-quietly`. Not shown for the others: they did nothing in these runs. They stay for now for their cause, and are first in line when rules are taken out. | what helped most asks less of the model: it thinks when it chooses, and not while it writes out. |
+| [Six Blood tasks with Flint 1.1, one run each: 3 of 6, and two programs that had never started](EXPERIMENTS.md#six-blood-tasks-with-flint-11-one-run-each-3-of-6-and-two-programs-that-had-never-started) | **mixed** 3 of 6 with a model that had 0 finished steps in the morning, and 2 of the 3 failures with a weak "done". | a check of the compiler is not a check that the program starts. Try the least proof on a program that is wrong. |
+| [Which of two example files goes in? A quick answer is a guess](EXPERIMENTS.md#which-of-two-example-files-goes-in-a-quick-answer-is-a-guess) | **worked** For the short thought. | a question that decides the check of a whole run is worth five seconds of thought; and six answers are no measurement. |

@@ -2055,6 +2055,46 @@ Whether these programs were right was not looked at.
 - **What it changed:** next are all six Blood tasks, and then the same with the optional rules off.
 - **Lesson:** what helped most asks less of the model: it thinks when it chooses, and not while it writes out.
 
+### Six Blood tasks with Flint 1.1, one run each: 3 of 6, and two programs that had never started
+- **Question:** do the changes that made roman pass carry over to other tasks?
+- **Setup:** `bench/cases-blood`, build 4e74900 (rules up to `whole-commands`), `--think on`, window 16,384, 10 minutes per run.
+- **Result:**
+
+| Case | Hidden check | Said | Seconds | Turns |
+|---|---|---|---|---|
+| columns | passed | done, exit 0 | 528 | 21 |
+| csvjson | failed (3 of 5 lines) | "done, but not everything was checked", exit 4 | 187 | 17 |
+| logstats | passed | exit 4 | 138 | 8 |
+| mdhtml | passed | done, exit 0 | 372 | 12 |
+| roman | failed (3 of 5 lines), after three passes in a row | exit 4 | 214 | 18 |
+| twins | failed (2 lines) | given up, exit 5 | 339 | 10 |
+
+- **Why csvjson and roman were wrong:** `main() -> u64`. `blood check` finds nothing wrong with it, `blood run` refuses to start it, and in a package the least proof was `blood check` alone. Neither program had ever run. csvjson was wrong beside that: it printed each value as its own name, and the example of the user was not compared, see the next entry.
+- **Why twins was given up:** its check was a chain of `grep -q 'def …'`, words of another language that no Blood program has. Not repaired yet.
+- **Verdict:** mixed. 3 of 6 with a model that had 0 finished steps in the morning, and 2 of the 3 failures with a weak "done".
+- **What it changed:** the rule `starts-too` (P143): the least proof starts the program, in a package too.
+- **Lesson:** a check of the compiler is not a check that the program starts. Try the least proof on a program that is wrong.
+
+### Which of two example files goes in? A quick answer is a guess
+- **Question:** csvjson had an example of the user in the folder. Why was the output not compared with it?
+- **Setup:** the harness asks which command prints which file, then in other words which file is read, and both must agree. Since `think-to-act` both were asked without thinking. Measured by itself on ten tasks written for this, in no bench, with the direction both ways; Flint 1.1.
+- **Result:**
+
+| Way of asking | Right | Seconds per question |
+|---|---|---|
+| Which command, no thinking, both orders of the files | 47 of 60 | 0.6 |
+| Which file is read, no thinking | 21 of 30 | 0.6 |
+| First one sentence on what is read and printed, then the command | 43 of 60 | 1.4 |
+| Which command, at most 256 tokens of thought, both orders | 19 of 20 | 5 |
+| Which file is read, at most 256 tokens of thought | 9 of 10 | 5 |
+| Which command, thinking without a small limit (csvjson only) | 4 of 4 | 70 |
+
+Without thinking nearly every wrong answer is the file that was named first.
+- **Tried and thrown out:** asking twice more after an answer that does not fit (`slip-is-no-no`). It rested on 5 right of 6, a sample too small; in the next run of csvjson the answer was wrong 2 times of 3.
+- **Verdict:** worked, for the short thought.
+- **What it changed:** the rule `brief-thought` (P157). `think-to-act` was wrong for these two questions.
+- **Lesson:** a question that decides the check of a whole run is worth five seconds of thought; and six answers are no measurement.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
