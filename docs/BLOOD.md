@@ -15,7 +15,8 @@ Not to be confused with `jkindrix/blood`, another language of the same name.
 - It covers the whole stack on paper: command-line tools, terminal UIs, native windows, web (WebAssembly), HTTP servers and clients,
   SQL databases, data formats. So one language could do everything untildone and its users build.
 - A small model does not know it. Without help, a 4B model wrote pseudo-code. Blood answers that with a guide made for agents
-  (`blood guide`) and compiler errors that carry a hint. The branch `blood` of untildone puts both to work.
+  (`blood guide`) and compiler errors that carry a hint. The branch `blood` of untildone puts both to work, and makes the model
+  write Blood only. Measured so far: 0 Blood programs really right, against about 5 of 12 in Python with the same model.
 
 ## What we tried ourselves
 
@@ -121,37 +122,80 @@ inside a small context.
 
 ## What this means for untildone
 
-### 1. Blood as the language the model writes (branch `blood`)
+### 1. Blood as the only language the model writes (branch `blood`)
 
-The owner's idea: the harness makes the model write Blood only, instead of letting it choose a language.
+The owner's decision: the harness makes the model write Blood only. The branch `blood` does that. Where the tools of Blood are
+installed, these rules are on (each can be switched off alone with `UNTILDONE_WITHOUT`, see [BENCH.md](BENCH.md)):
 
-For it: one toolchain for every kind of program; a strict compiler that finds mistakes before a check runs, with hints; tests in
-the language; no environment to set up (no pip, no node_modules); small fast programs.
+| Rule | What the harness does | Promise |
+|---|---|---|
+| `runs-blood` | knows a `.blood` file as a program: starts it with `blood run FILE -- ARGS`, compares it with the person's examples, runs `*_tests.blood` with `blood test` | P140 |
+| `only-blood` | refuses a new program in another language with the name to take instead; puts Blood's own guide for agents at the head of the briefing | P141 |
+| `blood-reads` | the least proof of a Blood file is that the compiler reads it (`blood check` in a package, a run with nothing to read for a file alone) | P143 |
+| `shown-program` | shows one complete, working Blood program first, and of the guide's overview only its laws | P145 |
+| `as-told` | writes what the compiler says exactly (`let` for `let mut`, `.` for `::`, `.to_T()` for `as T`, no `&`), without a turn | P144 |
+| `mend-line` | when the compiler names a line, asks the model for that line only (works for Go, C and Python syntax errors too) | P142 |
 
-Against it: no small model has seen Blood, so every program is written from the guide alone, in a context of 8,000 tokens. Python is
-what small models write best. So this has to be measured, not assumed. The first measurement is in
-[EXPERIMENTS.md](EXPERIMENTS.md), under Blood.
+**What was measured** (FrogNano 4B, 4-bit, on a 4-core machine without a graphics card; 10 minutes per app; one run per app;
+the unseen checks decide). Raw rows; with one run per app these are observations, not rates.
 
-### 2. Blood as the language of untildone itself (a later migration)
+| Harness | Apps run | Really right | What happened |
+|---|---|---|---|
+| unchanged (did not know `.blood`) | 3 of 6 | 0 | two ended "done, but not everything was checked" with files that are no Blood at all (one was seven lines of English); `test -s` was their only proof |
+| `runs-blood` + `only-blood` | 3 of 6 | 0 | the compiler refused every version; the model wrote the whole file again each time (130 to 150 s) with the same `Vec::new()` in it; one app ended "done" on `test -s` again |
+| + `mend-line`, asked once | 1 of 6, stopped | 0 | of three lines asked for, two came back unchanged and one came back as another line of the file |
+| all six rules | running when this was written | | the first app: the harness wrote `let` and `.to_u64()` by itself; the model then repaired eight compiler errors of its own in 6 to 30 s each, and was still stuck on how to pad a text with spaces when its time was over |
+
+The same model on the same six apps in Python, with the same harness: about 5 of 12 runs really right
+([EXPERIMENTS.md](EXPERIMENTS.md)).
+
+**What we learned**
+
+- A 4B model writes Blood as Rust with a Blood frame around it. Blood's guide is written for a strong model: five laws in five
+  lines. The small model reads "`.` not `::`" and writes `::`.
+- It imitates far better than it follows rules. With one whole Blood program in view, the frame, the lists and the output of its
+  drafts were Blood.
+- Blood's compiler messages are exact ("`let mut` was removed; write `let` instead"). The model does not apply them reliably, even
+  when asked for the one line. A program can: that is the rule `as-told`.
+- After the spelling comes what no rule can do: the model does not know the library (how to repeat a text, how to read a number),
+  and gropes for names. Each try is cheap now (seconds, not minutes), but ten minutes are not enough.
+- The honest answer to "does Blood-only beat a free choice of language?": **not with this model, as measured so far.** Python is
+  what a small model knows. A Blood-only harness needs either a model that was trained on Blood, a much larger context with many
+  examples, or far more time per task.
+
+What would make it fair to try again: a model fine-tuned on Blood; a larger local model (the guide is written for one); more
+example programs chosen by the kind of task; 30 to 60 minutes per app instead of 10.
+
+### 2. Blood as the language of untildone itself
+
+The owner's plan: if the Blood test is successful, untildone itself is rewritten in Blood.
+
+That test has not been successful so far (see above). The two questions are also different ones: whether a small model can write
+Blood says little about whether untildone can be written in it. For that second question, here is what we know.
 
 What untildone needs, and whether Blood has it:
 
 | Need | In Blood | Note |
 |---|---|---|
-| Start, watch and kill processes | `std.sys.Process`, `pty` | docs |
+| Start, watch and kill processes and their groups | `std.sys.Process` (spawn in a group, kill, signals) | read in the source, not tried |
+| File locks | `std.sys.Fs.lock` | read in the source, not tried |
 | Talk to a local model server over HTTP with streaming | `http` client with server-sent events | docs; TLS is unaudited, but a local server needs none |
-| JSON, files, atomic writes, locks | `std.json`, `std.sys.Fs` | JSON and files tried; locks not looked at |
+| JSON, files, atomic writes | `std.json`, `std.sys.Fs` | JSON and files tried |
+| Patterns with look-behind (the engine has 143 patterns, 45 look-behinds) | `regex` with a separate PCRE engine | docs |
 | Terminal UI | `tui` | builds and draws on Linux |
 | Command line with help and completion | `cli` | docs |
 | A web front end later | `http` server, `html`, WebAssembly UI | docs |
 | Tests of a supervisor without real waiting | services replaced in tests, simulated tasks and clock | docs; a real advantage over Go |
-| Binaries for Mac, Linux, Windows | Mac arm64 and Linux solid, Windows experimental, Intel Mac without CI | Go builds all of them today |
+| Binaries for Mac, Linux, Windows | Mac arm64 and Linux solid, Windows experimental, Intel Mac without CI; cross-building from Linux failed here | Go builds all of them today |
 | Stability | pre-alpha, no compatibility promise | the main risk |
 
-Our advice: do not move untildone's engine now. Go gives one binary on every platform today, and Blood says of itself that it will
-break. What keeps the door open is already there: `SPEC.md` and the contract tests in `tests/spec` test the finished program from
-the outside, so an engine in Blood has to pass the same tests and nothing else. A sensible first step, when the owner wants it, is
-one small part in Blood behind the same tests (for example `untildone status`), on Mac and Linux only.
+The size of the work: the engine is 26,300 lines of Go with 14,300 lines of Go tests, the terminal UI another 6,700. The 4,500
+lines of contract tests in `tests/spec` test the finished program from the outside and would carry over unchanged: an engine in
+Blood has to pass them and nothing else. That is what keeps this door open.
+
+Our advice: do not move the engine now. Go gives one binary on every platform today, and Blood says of itself that it will break
+before 1.0. A sensible first step, when the owner wants it, is one small command in Blood behind the same contract tests (for
+example `untildone status`), on Mac and Linux only. It would show the real cost of a port in a week, without betting the project.
 
 ## Sources
 
