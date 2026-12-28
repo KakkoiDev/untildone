@@ -422,7 +422,7 @@ func TestAStepThatWasGivenUpIsTakenUpAgain(t *testing.T) {
 			{Text: "Write a.txt with the word right", Check: "grep -q right a.txt"}, {Text: "Write b.txt with the word fine", Check: "grep -q fine b.txt"}}}
 		s.cfg.Effort, s.cfg.Versions, s.cfg.AttemptTurns = 4, 0, 2
 		if limited {
-			s.cfg.EndIn(3600)
+			s.cfg.Rework = 2
 		}
 		first := 0
 		s.script = func(_ int, q *asked) answer {
@@ -432,7 +432,7 @@ func TestAStepThatWasGivenUpIsTakenUpAgain(t *testing.T) {
 				if strings.Contains(q.last, "content of b.txt") {
 					return answer{text: "fine\n```"}
 				}
-				if first++; first > 6 {
+				if first++; first > 4 {
 					return answer{text: "right\n```"}
 				}
 				return answer{text: fmt.Sprintf("wrong %d\n```", first)}

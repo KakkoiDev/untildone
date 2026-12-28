@@ -32,6 +32,10 @@ OPTIONS
   --effort N            tries for one step (turns, and other versions of a
                         file); then its best version is kept, reported as not
                         passing, and the work moves on (default 30)
+  --rework N            when all steps have ended, take up again what was given
+                        up, and write a test for what nothing tested: up to N
+                        rounds, fewer when one gets no farther (default 2,
+                        0: never)
   --strict              never move on: work on a step until its check passes
   --attempts N          stop after this many attempts per open step (default:
                         no limit)

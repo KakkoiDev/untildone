@@ -105,6 +105,15 @@ func report(store *task.Store, active bool) string {
 	if settled > 0 {
 		out = append(out, fmt.Sprintf("  [~] = worked on and finished, but the check does not pass (%d): the model's best version was kept", settled))
 	}
+	if state.Reworks > 0 {
+		line := fmt.Sprintf("  It took up again by itself what did not end well: %s (--rework)", times(state.Reworks))
+		if slices.ContainsFunc(state.Steps, func(s *task.Step) bool {
+			return s.Status == "settled" && s.Rounds > 0 && slices.Compare(s.Best, s.Reached) <= 0
+		}) {
+			line += ". The last time it got no farther, so more of the same will not help"
+		}
+		out = append(out, line)
+	}
 	if state.Why != "" && state.Status != "done" {
 		out = append(out, "  WARNING, needs a look: "+state.Why)
 	}
@@ -166,3 +175,10 @@ func some(names []string) string {
 
 // oneLine is " ".join(text.split()).
 func oneLine(text string) string { return strings.Join(py.Split(text), " ") }
+
+func times(n int) string {
+	if n == 1 {
+		return "once"
+	}
+	return fmt.Sprintf("%d times", n)
+}

@@ -14,6 +14,7 @@ import (
 // own: its check passes, so nothing would be done for it otherwise.
 func rework(store *task.Store, a *Args) (problem string) {
 	state, said := store.State, py.Strip(a.Said)
+	state.Reworks = 0 // a person asks: it has all its rounds again
 	find := func(id int) *task.Step {
 		for _, s := range state.Steps {
 			if s.ID == id {

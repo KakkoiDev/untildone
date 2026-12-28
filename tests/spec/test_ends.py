@@ -259,17 +259,46 @@ class Ends(Case):
         self.assertEqual(self.state()["steps"][0]["turns"], 8)                  # and not one attempt more
 
     @proves("P128")
-    def test_what_was_given_up_is_taken_up_again_when_there_is_time(self):
+    def test_what_was_given_up_is_taken_up_again(self):
+        """In rounds: as long as one gets farther, two at most. Without a time limit too."""
         self.asks_first()
-        self.steps("Write one.txt | grep -q perfect one.txt\nWrite two.txt | grep -q ok two.txt")
-        script = lambda n, body: {**WRITE, "path": "two.txt"} if step_of(body) == 2 else shell(f"echo {n} > one.txt")
-        self.assertEqual(self.run_task(script, "--effort", "8", "--hours", "0.1", task="TASK.md", limit=300), 5, self.out)
-        self.assertEqual([r["steps"] for r in self.journal("once_more")], [[1], [1]])           # twice, after the other step
-        self.assertEqual((self.state()["steps"][0]["turns"], [s["status"] for s in self.state()["steps"]]), (24, ["settled", "done"]))
-        self.again()
-        self.steps("Write one.txt | grep -q perfect one.txt\nWrite two.txt | grep -q ok two.txt")
-        self.assertEqual(self.run_task(script, "--effort", "8", task="TASK.md"), 5, self.out)   # no time limit to speak of: as before
-        self.assertEqual((self.state()["steps"][0]["turns"], self.journal("once_more")), (8, []))
+        two = "Write one.txt | grep -q aa one.txt && grep -q bb one.txt && grep -q cc one.txt\nWrite two.txt | grep -q ok two.txt"
+        def script(got):
+            def model(n, body):
+                if step_of(body) == 2:
+                    return {**WRITE, "path": "two.txt"}
+                rounds = len(self.journal("once_more")) if got else 0
+                return shell(f"echo {'aa bb cc'[:2 + 3 * rounds]} {n} > one.txt")
+            return model
+        for name, got, options, rounds, end in (("each gets farther", True, (), 2, 0), ("no farther", False, (), 1, 5), ("none", True, ("--rework", "0"), 0, 5), ("one", True, ("--rework", "1"), 1, 5)):
+            with self.subTest(name):
+                self.again()
+                for file in ("one.txt", "two.txt"):
+                    (self.root / file).unlink(missing_ok=True)
+                self.steps(two)
+                self.assertEqual(self.run_task(script(got), "--effort", "8", "--hours", "0", *options, task="TASK.md", limit=300), end, self.out)
+                self.assertEqual([r["steps"] for r in self.journal("once_more")], [[1]] * rounds)
+                self.assertEqual("took up again by itself" in self.out, rounds > 0, self.out)
+                self.assertEqual("no farther" in self.out, name == "no farther", self.out)
+                self.assertEqual(self.state()["steps"][0]["check"].count("grep"), 3)
+
+    @proves("P128")
+    def test_what_nothing_tested_gets_its_test_without_being_asked(self):
+        made = "def add(a, b):\n    return a + b\n"
+        test = "import unittest\nfrom calc import add\n\nclass T(unittest.TestCase):\n    def test_add(self):\n        self.assertEqual(add(2, 3), 5)\n"
+        for options, end in ((("--rework", "0"), 4), ((), 0)):
+            with self.subTest(options):
+                self.again()
+                self.put("calc.py", made)
+                self.steps("calc.py has a function add that adds two numbers | test -s calc.py")
+                self.run_task(lambda n, body: WRITE, "--rework", "0", task="TASK.md")
+                state = self.state()
+                state["steps"][0]["check_from"], state["status"] = "file", "running"
+                (self.root / ".untildone/state.json").write_text(json.dumps(state), "utf-8")
+                code = self.run_task(lambda n, body: "```\n" + test + "```" if "with ONE test that shows whether" in body["messages"][-1]["content"] else WRITE,
+                                     "--hours", "0", *options, task=None)
+                self.assertEqual(code, end, self.out)
+                self.assertIn("UNPROVEN" if end else "SUCCESS", self.out)
 
     @proves("P6")
     def test_strict_never_settles_but_lets_the_others_have_their_turn(self):

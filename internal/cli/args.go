@@ -36,7 +36,7 @@ type Args struct {
 
 	ServerCmd, ShellPrefix              string
 	Hours                               float64
-	Attempts, Effort, Ctx               int
+	Attempts, Effort, Rework, Ctx       int
 	Turns, StallTurns, Think            int
 	Strict, NoConstrain, Quiet, Fresh   bool
 	Protect                             []string
@@ -215,7 +215,7 @@ func tooSmall(a *Args) string {
 	for _, o := range []struct {
 		name  string
 		value float64
-	}{{"--hours", a.Hours}, {"--attempts", float64(a.Attempts)}, {"--effort", float64(a.Effort)}, {"--ctx", float64(a.Ctx)}, {"--turns", float64(a.Turns)},
+	}{{"--hours", a.Hours}, {"--attempts", float64(a.Attempts)}, {"--effort", float64(a.Effort)}, {"--rework", float64(a.Rework)}, {"--ctx", float64(a.Ctx)}, {"--turns", float64(a.Turns)},
 		{"--stall-turns", float64(a.StallTurns)}, {"--command-seconds", a.CommandSeconds}, {"--check-seconds", a.CheckSeconds},
 		{"--first-token-seconds", a.FirstToken}, {"--idle-seconds", a.IdleSeconds}, {"--turn-seconds", a.TurnSecond}, {"--slice", a.Slice}} {
 		if o.value < 0 {
@@ -237,7 +237,7 @@ func commands(a *Args) *command {
 	dry := option{name: "--dry-run", also: "-n", full: true, flag: &a.DryRun}
 	asJSON := option{name: "--json", full: true, flag: &a.JSON}
 	task := []option{{name: "task", set: func(value string) error { a.Task, a.HasTask = value, true; return nil }}}
-	a.Dir, a.Effort, a.Turns, a.StallTurns = ".", 30, 8, 4
+	a.Dir, a.Effort, a.Rework, a.Turns, a.StallTurns = ".", 30, 2, 8, 4
 	a.CommandSeconds, a.CheckSeconds, a.FirstToken, a.IdleSeconds, a.TurnSecond = 120, 300, 180, 45, 300
 	a.Out, a.Slice = "TASK.md", 1
 
@@ -246,6 +246,7 @@ func commands(a *Args) *command {
 		option{name: "--hours", set: decimal(&a.Hours)},
 		option{name: "--attempts", set: number(&a.Attempts)},
 		option{name: "--effort", set: number(&a.Effort)},
+		option{name: "--rework", set: number(&a.Rework)},
 		option{name: "--strict", flag: &a.Strict},
 		option{name: "--protect", set: func(value string) error { a.Protect = append(a.Protect, value); return nil }},
 		option{name: "--ctx", set: number(&a.Ctx)},

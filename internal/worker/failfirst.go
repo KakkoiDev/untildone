@@ -51,7 +51,11 @@ func (w *Worker) failFirst(step *task.Step) string {
 		return ""
 	}
 	program := ""
-	for _, name := range append(w.spoken(step.Text), w.programs()...) {
+	names := w.spoken(step.Text)
+	if !step.Prove { // a test of another program would prove nothing about what this step made
+		names = append(names, w.programs()...)
+	}
+	for _, name := range names {
 		if tested(name) && !isTest(name) && w.exists(name) && (isBlood(name) || strings.HasSuffix(name, ".py")) {
 			program = name
 			break

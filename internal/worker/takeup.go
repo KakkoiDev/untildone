@@ -13,7 +13,7 @@ import (
 // the user's example, and what runs the tests, is no idea of the model: it stays.
 func TakeUp(step *task.Step, said, check string) {
 	step.Status, step.Before, step.Empty, step.Final = "todo", tries(step), false, false
-	step.Rounds, step.Regressed, step.Fails = 0, 0, 0
+	step.Rounds, step.Regressed, step.Fails, step.Reached = 0, 0, 0, nil
 	if said != "" {
 		step.Said, step.Heard = said, 0
 	}

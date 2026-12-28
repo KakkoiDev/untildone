@@ -57,7 +57,7 @@ func settingsForTests() {
 
 func configuration(a *Args) task.Config {
 	cfg := task.Config{URL: a.URL, Model: a.Model, APIKey: a.APIKey, ServerCmd: a.ServerCmd, Deadline: 1e12,
-		MaxAttempts: a.Attempts, Effort: a.Effort, Ctx: a.Ctx, ShellPrefix: a.ShellPrefix, AttemptTurns: a.Turns, StallTurns: a.StallTurns,
+		MaxAttempts: a.Attempts, Effort: a.Effort, Rework: a.Rework, Ctx: a.Ctx, ShellPrefix: a.ShellPrefix, AttemptTurns: a.Turns, StallTurns: a.StallTurns,
 		CommandS: a.CommandSeconds, CheckTimeout: a.CheckSeconds, FirstTokenS: a.FirstToken, IdleS: a.IdleSeconds, TurnS: a.TurnSecond,
 		Think: a.Think, Constrain: !a.NoConstrain, Temperature: 0.2, RoundTurns: 30, Versions: 3, CleanTurns: 16, Poll: 1, Grace: 20,
 		MaxCrashes: 8, MaxWait: 300, ServerWait: 300}

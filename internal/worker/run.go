@@ -104,27 +104,40 @@ func (w *Worker) finishPassing(open []*task.Step) bool {
 	return len(passing) > 0
 }
 
-// onceMore takes up the steps that were given up, when all others have ended and the time limit leaves room: twice at most, each
-// time with all its tries. A step is given up so that the work goes on, not because there was nothing left to try: an 8B model had
-// used a quarter of its four hours when the one step that the others needed was left for good.
-func (w *Worker) onceMore() bool {
-	limited := w.cfg.Until > 0 || w.cfg.Deadline < 1e11
-	if !limited || w.cfg.Effort <= 0 || w.cfg.Left() < 120 {
+// rework takes up again what did not end well, when every step has ended: a step that was given up gets all its tries once more, and a
+// step that nobody tested gets a test. At most --rework rounds. A step is given up so that the work goes on, not because there was
+// nothing left to try: an 8B model had used a quarter of its four hours when the one step that the others needed was left for good.
+//
+// It never takes away or changes a check. A step whose last round got no farther than it was before is left as it is: more of the
+// same is only time.
+func (w *Worker) rework() bool {
+	if w.state.Reworks >= w.cfg.Rework || w.cfg.Left() < 120 {
 		return false
 	}
-	var again []int
+	var again, untested []int
 	for _, s := range w.state.Steps {
-		if s.Status == "settled" && !s.Final && s.Check != "" && s.Rounds < 2 && (w.cfg.MaxAttempts <= 0 || s.Attempts < w.cfg.MaxAttempts) {
+		switch {
+		case s.Status == "settled" && !s.Final && s.Check != "" && (w.cfg.MaxAttempts <= 0 || s.Attempts < w.cfg.MaxAttempts):
+			if s.Rounds > 0 && !farther(s.Best, s.Reached) {
+				continue
+			}
 			s.Status, s.Before, s.Empty = "todo", tries(s), false
+			s.Reached = slices.Clone(s.Best)
 			s.Rounds++
 			again = append(again, s.ID)
+		case Unproven(s) && s.Rounds == 0 && !s.Ticked:
+			ProveIt(s)
+			s.Rounds = 1
+			untested = append(untested, s.ID)
 		}
 	}
-	if len(again) > 0 {
-		w.log("once_more", "steps", again, "left_s", int(w.cfg.Left()))
-		w.save()
+	if len(again)+len(untested) == 0 {
+		return false
 	}
-	return len(again) > 0
+	w.state.Reworks++
+	w.log("once_more", "round", w.state.Reworks, "steps", slices.Concat(again, untested), "untested", untested)
+	w.save()
+	return true
 }
 
 // withAttempts leaves the steps that --attempts still allows to be worked on. A check that passes now and then uses no attempt when
@@ -158,7 +171,7 @@ func (w *Worker) lastLook() string {
 			break
 		}
 	}
-	if len(broken) == 0 && w.onceMore() {
+	if len(broken) == 0 && w.rework() {
 		return ""
 	}
 	if len(broken) == 0 {

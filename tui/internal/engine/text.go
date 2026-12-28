@@ -367,7 +367,7 @@ func sentence(r row) (string, bool) {
 	case "new_part":
 		return path + " is still as it was before this step, so the model was asked for the new part alone first.", false
 	case "once_more":
-		return "Every other step has ended and there is time left, so what was given up is tried again (step " + r.names("steps", 6) + ").", false
+		return "Every step has ended, so what did not end well is taken up again (step " + r.names("steps", 6) + ").", false
 	case "finished_work_restored":
 		return fmt.Sprintf("Step %d had damaged finished work, so that was put back%s.", r.count("step"), because(files)), false
 	case "protected_restored":

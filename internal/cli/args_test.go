@@ -32,7 +32,7 @@ func (a *Args) named() map[string]any {
 	}
 	f := func(n int) any { return float64(n) }
 	return map[string]any{"cmd": a.Cmd, "action": action, "task": task, "dir": dir, "check": a.Check, "url": a.URL, "model": a.Model, "server_cmd": a.ServerCmd,
-		"shell_prefix": a.ShellPrefix, "hours": a.Hours, "attempts": f(a.Attempts), "effort": f(a.Effort), "ctx": f(a.Ctx), "turns": f(a.Turns),
+		"shell_prefix": a.ShellPrefix, "hours": a.Hours, "attempts": f(a.Attempts), "effort": f(a.Effort), "rework": f(a.Rework), "ctx": f(a.Ctx), "turns": f(a.Turns),
 		"stall_turns": f(a.StallTurns), "think": f(a.Think), "strict": a.Strict, "no_constrain": a.NoConstrain, "quiet": a.Quiet, "protect": protect,
 		"command_seconds": a.CommandSeconds, "check_seconds": a.CheckSeconds, "first_token_seconds": a.FirstToken, "idle_seconds": a.IdleSeconds,
 		"turn_seconds": a.TurnSecond, "goal": a.Goal, "out": a.Out, "force": a.Force, "first": a.First, "watch": a.Watch, "slice": a.Slice,

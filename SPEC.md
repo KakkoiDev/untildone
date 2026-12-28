@@ -50,6 +50,7 @@ all. 5: finished, but some step was given up, or its check never passed and was 
 | `--hours` | 0 = none | counted from the start of this command |
 | `--attempts` | 0 = none | per open step |
 | `--effort` | 30 | tries for one step |
+| `--rework` | 2 | rounds in which it takes up again by itself what did not end well (P128); 0: none |
 | `--strict` | off | the same as `--effort 0`: no step is given up for lack of success |
 | `--protect PATTERN` | | repeatable; `*` also matches `/`. Read only when the task is new |
 | `--ctx` | the server's, at most 16384 | tokens |
@@ -267,7 +268,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `attempt_over` | `step` `n` `why` | |
 | `interrupted_attempt` | `step` `n` | the attempt before had been cut off by a crash or a stop |
 | `finished_work_restored` | `step` `files` | |
-| `once_more` | `steps` `left_s` | steps that were given up are taken up again (P128) |
+| `once_more` | `round` `steps` `untested` | steps that were given up, or that nothing tested, are taken up again (P128) |
 | `back_to_best` | `step` `files` `score` `was` | |
 | `start_clean` | `step` `files` `kept_in` | the step starts again from the files as they were |
 | `step_done` | `step` `how` `attempts` `turns` | |
@@ -684,7 +685,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P129** A step of a plan is not worked on when all that it names are files of the user that the check of another step is measured with: the two files of an example (P127), or a protected file (P45) that the check names. That is seen as soon as that check is made, before the model is asked anything about the step. The files stay as they are, the report says what they are for (`nothing to do`), and the exit code is that of the other steps. `draft` leaves such a step out of the TASK.md and says so. The step is worked on as any other when it has a check of its own, also makes a new file, or when a sentence of the goal plainly says to write one of the files. That a check only reads a file is not enough.
 
-**P128** With `--hours`, when every step has ended, 2 minutes or more are left and a step was given up after its tries, that step is worked on again with all its tries (`once_more` in the journal): at most twice per step. A step that was given up because the worker crashed on it, because other steps keep breaking it, or with a check of the model that was dropped (P54), is not. Without `--hours` nothing is taken up again.
+**P128** With `--rework N` (2 unless told otherwise, 0 for never), when every step has ended and 2 minutes or more are left of `--hours`, or there is no limit, what did not end well is taken up again by itself, in at most N rounds of the run (`once_more` in the journal). A step that was given up after its tries is worked on again with all its tries, from its best version, in a new conversation that names what was tried; when the round before got its check no farther, it is not. A step that nothing tested has a test written for it, once, as in P166. No check is taken away or changed by this. A step that was given up because the worker crashed on it, because other steps keep breaking it, or with a check of the model that was dropped (P54), is not taken up. The report says how often it was done, and when the last round got no farther. `untildone rework` gives the run its rounds back.
 
 **P113** When all is done, the result is spoiled in a copy, to see whether the checks notice. The report and `status --json` say `WEAK CHECK` for a step whose check also passes when a file that the step made is empty, or when most of its parts are missing one at a time, and when a program prints the same although the file that the step names as its input is empty. Neither the files of the user, nor the status, nor the exit code change; it takes at most about a minute, and a run that dies there twice ends without it.
 
