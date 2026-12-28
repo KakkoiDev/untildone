@@ -1024,6 +1024,30 @@ class Blood(Case):
             heard = "\n".join(m["content"] for m in self.requests[1]["messages"] if isinstance(m["content"], str))
             self.assertEqual((declared in heard, where in heard), (where != "", True), heard[-900:])
 
+    @proves("P147")
+    def test_a_turn_that_got_the_language_farther_is_not_taken_from_the_attempt(self):
+        """Three lines to repair and two turns: each repair moves the place where the language stops down the file."""
+        self.blood()
+        (self.base / "blood-tools" / "blood").write_text("#!/bin/sh\n"
+                                                         "if [ \"$1\" = guide ]; then echo 'Blood guide'; exit 0; fi\n"
+                                                         "if [ \"$1\" = run ]; then\n"
+                                                         "  [ -f \"$2\" ] || exit 2\n"
+                                                         "  at=$(grep -n 'bad' \"$2\" | head -1 | cut -d: -f1)\n"
+                                                         "  if [ -n \"$at\" ]; then echo \"[check] rejected type_mismatch: expected u64 ($2) at $2:$at:1\" >&2; exit 1; fi\n"
+                                                         "  echo hi\n"
+                                                         "fi\n", "utf-8")
+
+        def model(n, body):
+            return "```\n# good\n```" if "Write line " in body["messages"][1]["content"] else "```\n# bad\n# bad\n# bad\n```"
+        self.assertEqual(self.run_task(model, "--attempts", "1", "--turns", "2", task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi"), 0, self.out)
+        self.assertEqual([(r["from"], r["to"]) for r in self.journal("spared")], [(1, 2), (2, 3)])
+        self.assertEqual((self.state()["steps"][0]["turns"], self.text("tool.blood")), (4, "# good\n# good\n# good\n"))
+        self.again()
+        (self.root / "tool.blood").unlink()
+        self.env["UNTILDONE_WITHOUT"] = "moved-on"
+        self.assertNotEqual(self.run_task(model, "--attempts", "1", "--turns", "2", task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi"), 0)
+        self.assertEqual(self.journal("spared"), [])
+
 
 if __name__ == "__main__":
     unittest.main()

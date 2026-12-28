@@ -40,6 +40,7 @@ type attempt struct {
 	offLimits  bool            // the last write was to a file that may not be written
 	checked    string          // the files as they were when the check last failed in this attempt
 	mended     map[string]bool // the lines that were asked for once, by where and what the language said
+	spared     int             // turns that got the language farther through the file: they are not taken from the attempt's turns
 	same       string          // the file it wrote again without a change
 }
 
@@ -80,12 +81,39 @@ func (w *Worker) attempt(step *task.Step) string {
 	w.passedSecond() // the caller has just seen it fail; a check that passes now and then is seen again at the next turn
 	a.now = w.space.Fingerprint()
 	a.seenStates[a.now] = true
-	for a.turn = 1; a.turn <= w.cfg.AttemptTurns; a.turn++ {
+	for a.turn = 1; a.turn <= w.cfg.AttemptTurns+a.spared; a.turn++ {
+		before := refusedAt(step.LastCheck)
 		if over := a.oneTurn(); over != "" {
 			return over
 		}
+		a.spare(before)
 	}
 	return fmt.Sprintf("%d turns were not enough", w.cfg.AttemptTurns)
+}
+
+// spare gives the attempt a turn back when the turn got the language farther through the file (the rule moved-on).
+//
+// An attempt has eight turns, so that a model which goes in circles begins again with a clear head. A language that refuses one
+// line at a time makes many small steps of one right repair each, of some seconds: a 4B model's Blood program was read to its end
+// by the compiler for the first time at the eighth turn of its attempt, the attempt was over, and the next one wrote the file
+// again from nothing and had its refusals again. A turn after which the compiler stops farther down the same file, or reads all
+// of it, has not gone in a circle. At most twice the attempt's turns are given back, so that it still ends.
+func (a *attempt) spare(before *refusal) {
+	if before == nil || ruleOff("moved-on") || a.spared >= 2*a.cfg.AttemptTurns {
+		return
+	}
+	now := refusedAt(a.step.LastCheck)
+	if now == nil || now.file == before.file && now.line > before.line {
+		a.spared++
+		a.log("spared", "step", a.step.ID, "attempt", a.step.Attempts, "turn", a.turn, "from", before.line, "to", lineOf(now))
+	}
+}
+
+func lineOf(at *refusal) int {
+	if at == nil {
+		return 0
+	}
+	return at.line
 }
 
 // toolbox describes the tools that this step can need.
