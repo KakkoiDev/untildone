@@ -15,6 +15,7 @@ func bookBlood(t *testing.T) {
 		"  shift 2; code=0\n"+
 		"  for name in \"$@\"; do case \"$name\" in\n"+
 		"    std.text.repeat) echo '1 | pub fn std.text.repeat(s: str, n: u64) -> str';;\n"+
+		"    std.num.parse_u64) echo 'pub fn std.num.parse_u64(s: str) -> u64 fails { std.Malformed, std.Overflow }';;\n"+
 		"    std.mem.repeat) echo \"error: not found: definition \\`std.mem.repeat\\` — branch main has no such definition; did you mean: std.mem.replace, std.x.y?\"; code=1;;\n"+
 		"    std.mem.replace) echo 'pub fn std.mem.replace<T>(mut place: T, move value: T) -> T';;\n"+
 		"    std.Gen.repeat) echo 'pub fn std.Gen.repeat<T>(x: T) -> std.Gen<T>';;\n"+
@@ -56,7 +57,7 @@ func TestWhatTheLibraryDeclaresIsLookedUp(t *testing.T) {
 	bookBlood(t)
 	w := &Worker{}
 	for _, c := range []struct{ says, line, want string }{
-		{"[check] rejected type_mismatch: expected `str`, found `u64` (script.main) at a.blood:3:5", "let p = std.text.repeat(' ', pad)",
+		{"[check] rejected type_mismatch: expected `bool`, found `u64` (script.main) at a.blood:3:5", "let p = std.text.repeat(' ', pad)",
 			"The library of Blood declares (`blood show --sig NAME` prints this):\npub fn std.text.repeat(s: str, n: u64) -> str"},
 		{"[load] rejected unbound_name: std.mem.repeat is not bound; did you mean std.text.repeat? (a.blood) at a.blood:3:5", "let p = std.mem.repeat(x)",
 			"The library of Blood declares (`blood show --sig NAME` prints this):\nThere is no `std.mem.repeat` in Blood.\nWhat there is:\npub fn std.mem.replace<T>(mut place: T, move value: T) -> T\npub fn std.text.repeat(s: str, n: u64) -> str"},
@@ -65,6 +66,12 @@ func TestWhatTheLibraryDeclaresIsLookedUp(t *testing.T) {
 		{"[check] rejected dot_call: no method `.zz` on `str` (script.main) at a.blood:3:5", "let p = val.zz()",
 			"The library of Blood declares (`blood show --sig NAME` prints this):\nThere is no `std.text.zz` in Blood."},
 		{"[check] rejected type_mismatch: expected `u64` (script.main) at a.blood:3:5", "let p = a + b", ""},
+		{"[check] rejected type_mismatch: expected `str`, found `u64` (script.main) at a.blood:3:5", "out.push(n)", numberToText},
+		{"[check] rejected type_mismatch: expected `str`, found `u64` (script.main) at a.blood:3:5", "let p = std.text.repeat(' ', pad) ",
+			numberToText + "\n\nThe library of Blood declares (`blood show --sig NAME` prints this):\npub fn std.text.repeat(s: str, n: u64) -> str"},
+		{"[check] rejected type_mismatch: expected `u64`, found `str` (script.main) at a.blood:3:5", "let p = a + b",
+			textToNumber + "\n\nThe library of Blood declares (`blood show --sig NAME` prints this):\npub fn std.num.parse_u64(s: str) -> u64 fails { std.Malformed, std.Overflow }"},
+		{"[check] rejected type_mismatch: expected `str`, found `()` (script.main) at a.blood:3:5", "let p = a", ""},
 	} {
 		if got := w.lookedUp(&refusal{"a.blood", 3, c.says}, c.line); got != c.want {
 			t.Errorf("%s\n got %q\nwant %q", c.says, got, c.want)

@@ -11,7 +11,8 @@ import (
 
 // The rule as-told. Some refusals of the Blood compiler are an instruction that leaves nothing to decide: "`let mut` was removed;
 // write `let` instead", "a path uses dots: `Vec.new`", "Blood has no `as` cast operator; use `.to_u64()` instead", "Blood has no
-// `&`: pass `v`" (and "no method `.to_u64` on `u64`", which is what the third makes of a cast that was not needed). A model that has only ever written Rust puts all four into every draft, and a 4B model that was shown the line
+// `&`: pass `v`" (and "no method `.to_u64` on `u64`", which is what the third makes of a cast that was not needed; and "no method
+// `.push_str` on `str`" with the hint "on `str` use `s.push(more)`"). A model that has only ever written Rust puts all four into every draft, and a 4B model that was shown the line
 // and those words gave the line back as it was, or another line of the file in its place. Each one cost a turn of two minutes and
 // was still there after it.
 //
@@ -26,6 +27,7 @@ var (
 	toldDots    = py.Compile("rejected syntax_error: a path uses dots: `")
 	toldCast    = py.Compile("has no `as` cast operator; use `\\.to_\\w+\\(\\)` instead")
 	toldBorrow  = py.Compile("has no `&`: pass `")
+	toldPush    = py.Compile("no method `\\.push_str` on `str`[^\n]*\n.*on `str` use `s\\.push\\(more\\)`", py.S)
 	toldSame    = py.Compile("rejected dot_call: no method `\\.to_(\\w+)` on `(\\w+)`")
 	position    = py.Compile(`:(\d+):(\d+)(?![\w.])`)
 	castTo      = py.Compile(`(?<=[\w)\]]) as (\w+)\b`)
@@ -96,6 +98,12 @@ func asTold(text string, at *refusal) (string, string) {
 		if call := ".to_" + told.Group(1) + "()"; told.Group(1) == told.Group(2) && at.line <= len(lines) && strings.Contains(lines[at.line-1], call) {
 			lines[at.line-1] = strings.Replace(lines[at.line-1], call, "", 1)
 			return strings.Join(lines, ""), fmt.Sprintf("without `%s` on a `%s` (1)", call, told.Group(2))
+		}
+	case toldPush.Search(at.says) != nil:
+		lines := py.SplitlinesKeep(text)
+		if at.line <= len(lines) && strings.Contains(lines[at.line-1], ".push_str(") {
+			lines[at.line-1] = strings.Replace(lines[at.line-1], ".push_str(", ".push(", 1)
+			return strings.Join(lines, ""), "`.push(` for `.push_str(` on a text (1)"
 		}
 	case toldBorrow.Search(at.says) != nil:
 		where := position.Search(at.says)

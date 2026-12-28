@@ -31,6 +31,19 @@ var (
 	wordOnly = py.Compile(`\w+`)
 )
 
+// What the compiler says without saying how. "expected `str`, found `u64`" was 15 of 88 refusals that a 4B model was asked to
+// repair, more than any other: it wrote `text + number` and `out.push(number)` as in other languages, and the compiler names the
+// two types and no way from one to the other. These two ways were run with Blood 0.0.25 before they were written here.
+var (
+	textWanted   = py.Compile("expected `str`, found `[iuf](?:8|16|32|64|size)`")
+	numberWanted = py.Compile("expected `[iu](?:8|16|32|64|size)`, found `str`")
+)
+
+const (
+	numberToText = "In Blood a number becomes text inside a string: `\"${n}\"`. So `out.push(\"${n}\")`, and `\"${name} ${n}\"` joins a text and a number (there is no `+` for text)."
+	textToNumber = "In Blood a text is read as a number with `std.num.parse_u64(s)?`."
+)
+
 // mostLooked: so many names are looked up for one refusal, and so many lines are shown.
 const mostLooked, mostShown = 6, 8
 
@@ -149,7 +162,16 @@ func (w *Worker) lookedUp(at *refusal, line string) string {
 		return ""
 	}
 	names := namesIn(at.says, line)
-	key := strings.Join(names, " ")
+	way := ""
+	if textWanted.Search(at.says) != nil {
+		way = numberToText
+	} else if numberWanted.Search(at.says) != nil {
+		way = textToNumber
+		if !slices.Contains(names, "std.num.parse_u64") {
+			names = append(names, "std.num.parse_u64")
+		}
+	}
+	key := way + strings.Join(names, " ")
 	if text, known := w.looked[key]; known {
 		return text
 	}
@@ -175,6 +197,9 @@ func (w *Worker) lookedUp(at *refusal, line string) string {
 	text := ""
 	if len(found) > 0 || len(out) > 0 {
 		text = "The library of Blood declares (`blood show --sig NAME` prints this):\n" + strings.Join(firstOf(out, mostShown), "\n")
+	}
+	if way != "" {
+		text = py.Strip(way + "\n\n" + text)
 	}
 	if w.looked == nil {
 		w.looked = map[string]string{}

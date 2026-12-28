@@ -24,6 +24,8 @@ func TestWhatTheCompilerSaysExactlyIsWritten(t *testing.T) {
 			"f(&v)\nif a && b { g(mut w) }\n", "without `&` (1)"},
 		{"let a = 1\nlet n = v.len().to_u64() + w.to_u64()\n", said(2, "[check] rejected dot_call: no method `.to_u64` on `u64` (script.main) at a.blood:2:9 (expr 5)\nhint: read a number"),
 			"let a = 1\nlet n = v.len() + w.to_u64()\n", "without `.to_u64()` on a `u64` (1)"},
+		{"out.push_str(a)\nout.push_str(b) // out.push_str(c)\n", said(2, "[check] rejected dot_call: no method `.push_str` on `str` (script.main) at a.blood:2:5 (expr 3)\nhint: on `str` use `s.push(more)` (mutating `mut s: str`); `b.push_str(more)` is for `std.bytes.Bytes`"),
+			"out.push_str(a)\nout.push(b) // out.push_str(c)\n", "`.push(` for `.push_str(` on a text (1)"},
 	} {
 		if fixed, what := asTold(c.text, c.at); fixed != c.fixed || what != c.what {
 			t.Errorf("%q\n got %q (%s)\nwant %q (%s)", c.text, fixed, what, c.fixed, c.what)
