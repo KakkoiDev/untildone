@@ -257,6 +257,21 @@ untildone ever sees.
 So it reliably finishes, and it is as right as the model and your checks allow. One run per task is little: a difference of one or two says nothing.
 The LFM2.5 column was measured with a slightly older version of untildone than the Qwen3 column.
 The warnings were tried on these same results afterwards; 6 of the 31 right results got one too, because their checks are loose as well.
+Six small apps that untildone was never tuned on (a table aligner, a CSV to JSON converter, log statistics, a Markdown to HTML converter, Roman
+numerals with tests and a README, a finder of duplicate files), each given as a few sentences without checks, so the model also has to say how its
+work is checked. FrogNano 4B (4-bit) on the same CPU, 10 minutes per app at most, two runs each:
+
+| | FrogNano 4B |
+|---|---|
+| Ended by itself, no restart needed | **12/12** |
+| Really right | 5/12 |
+| Said "done", but was wrong | 2 |
+| Said itself that it was not done | 5 |
+
+Ten minutes is little on a CPU: the five that were not done had run out of time. Of the two wrong "done", one passed a check that the model
+had written itself and that was too easy, the other printed the one example of the task rightly and other pages wrongly. Checks of your own, and more
+than one example of what goes in and what comes out, are what prevents that: see [Plan first](#plan-first).
+
 [docs/RESULTS.md](docs/RESULTS.md) has older measurements: against other harnesses, and with the agent and the model server killed all the time.
 
 ## Tests
