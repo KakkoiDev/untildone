@@ -160,3 +160,20 @@ func TestTheCheckOfAProgramRunsIt(t *testing.T) {
 		t.Errorf("program: %q", got)
 	}
 }
+
+func TestAProgramIsNotOneFixedText(t *testing.T) {
+	for check, bad := range map[string]bool{
+		`test "$(cat main.py)" = "import sys" && python3 main.py 1 | grep -q I`:                             true,
+		`bash -c "test \"$(cat main.py 2>/dev/null)\" = \"import sys\" && python3 main.py 1 | grep -q 'I'"`: true,
+		`[ "$(< ./main.py)" == x ] && python3 main.py 1`:                                                    true,
+		`test "import sys" = "$(cat main.py)" && python3 main.py 1 | grep -q I`:                             true,
+		`test "$(python3 main.py 1)" = I`:                                                                   false,
+		`python3 main.py 1 > out.txt; test "$(cat out.txt)" = I`:                                            false,
+		`test "$(cat main.py)" != "" && python3 main.py 1 | grep -q I`:                                      false,
+		`test "$(head -1 main.py)" = "import sys" && python3 main.py 1 | grep -q I`:                         false,
+	} {
+		if got := wholeSource(check, "main.py"); got != bad {
+			t.Errorf("%s: refused %v, want %v", check, got, bad)
+		}
+	}
+}

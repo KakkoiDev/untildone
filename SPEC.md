@@ -739,6 +739,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P151** After a turn without an action the next action of the attempt is asked without thinking, until one comes (the rule `act-now`). So a thought that goes round and leads to nothing is followed by an action, not by the same thought.
 
+**P152** A check of the model that compares everything in the program of the step with a text (`test "$(cat F)" = "…"`) is not taken: no program that also does its work can be that text (the rule `whole-source`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"iter"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -476,6 +477,15 @@ func (w *Worker) take(step *task.Step, made, needs, check, from string) bool {
 	return true
 }
 
+// wholeSource: the check compares all that stands in the program with a text. Asked for a program whose first line is given, a 40B model
+// proposed `test "$(cat main.blood)" = "namespace roman" && blood run -- 1 | grep -q I`. Nothing passes that, and to get nearer to
+// it the model wrote its program over with that one line.
+func wholeSource(check, program string) bool {
+	name := `(?:\./)?` + regexp.QuoteMeta(program)
+	return regexp.MustCompile(`\$\(\s*(?:cat\s+|<\s*)[\\"']*`+name+`[\\"']*(?:\s+2>\s*/dev/null)?\s*\)[\\"']*\s*==?\s`).MatchString(check) ||
+		regexp.MustCompile(`\s==?\s+[\\"']*\$\(\s*(?:cat\s+|<\s*)[\\"']*`+name+`[\\"')\s]`).MatchString(check)
+}
+
 // useless says why a proposed check is not taken.
 func (w *Worker) useless(step *task.Step, check string) string {
 	if check == "" {
@@ -497,6 +507,9 @@ func (w *Worker) useless(step *task.Step, check string) string {
 	}
 	if onlySearches.Fullmatch(check) != nil && w.programOf(step, "") != "" && !w.exists(w.programOf(step, "")) {
 		return "it only looks for words in the program; run it"
+	}
+	if name := w.programOf(step, ""); name != "" && !ruleOff("whole-source") && wholeSource(check, name) {
+		return "it wants " + name + " to be one fixed text, and a program can be written in many ways; run it"
 	}
 	if theTask.Search(check) != nil && !strings.Contains(step.Text, "TASK.md") {
 		return "it looks at the assignment, not at the work"

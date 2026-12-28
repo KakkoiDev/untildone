@@ -26,6 +26,17 @@ class Tasks(Case):
         return self.run_task(lambda n, body: act(n) if kind(body) == "action" else {"file": "", "contains": []} if kind(body) == "words" else {"file": "x", "check": proposal},
                              task="TASK.md")
 
+    @proves("P152")
+    def test_a_program_need_not_be_one_fixed_text(self):
+        """Real: a 40B model wanted main.blood to be its first line and to print a numeral too, and wrote the program over with that line."""
+        proposal, refused = 'test "$(cat up.py)" = "import sys" && python3 up.py | grep -q A', "to be one fixed text"
+        for off in ("", "whole-source"):
+            with self.subTest(off=off):
+                self.again()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.own_check("Write up.py that prints A", proposal, lambda n: {**WRITE, "path": "up.py", "content": "print('A')\n"})
+                self.assertEqual(any(refused in r["rejected"] for r in self.journal("check_proposed")), not off, self.journal("check_proposed"))
+
     @proves("P51")
     def test_a_goal_becomes_steps_and_an_input_file_gets_none(self):
         """Only without the rule truth-stays, which does not ask the model what is only read."""
