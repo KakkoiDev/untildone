@@ -2095,6 +2095,25 @@ Without thinking nearly every wrong answer is the file that was named first.
 - **What it changed:** the rule `brief-thought` (P157). `think-to-act` was wrong for these two questions.
 - **Lesson:** a question that decides the check of a whole run is worth five seconds of thought; and six answers are no measurement.
 
+### csvjson with Flint 1.1, runs 3 to 5: right on the example, not yet passed, and two runs that spoiled each other
+- **Question:** does csvjson pass once its output is compared with the example of the user, and what is in the way?
+- **Setup:** Flint 1.1, `--think on`, limit 0.17 h, one run each. Run 3 with build `106ace7`, run 4 with `86a9ee9` (`file-ends`, `exit-code`), run 5 with `8991549` (whole compiler messages).
+- **Result:** no run passed.
+
+| Run | Ended | Hidden lines that failed | First draft that compiled |
+|---|---|---|---|
+| 3 | 586 s, step given up, said so | 2 and 5 of 5 | after 470 s |
+| 4 | 612 s, out of time | 1, 2, 3 and 5 | never |
+| 5 | 542 s, step given up, said so | 2 and 5 | after 56 s |
+
+**Runs 4 and 5 are no measurement.** Run 4 was to be stopped after its first minute; the command that should have done it found no process, and nobody looked. Run 5 was started two minutes later on the same server, and for eight minutes each waited for the other: 160 to 170 s of each run. What they show of causes is true, their times are not. It came out because the server had answered 63 requests in a run that had asked 33.
+
+Causes found: after its file was complete the model wrote on for 27,000 characters (rule `file-ends`, P158); the compiler advises `-> u64` for a `main` that returns a number and then refuses to start it, met in 5 of 6 tasks (rule `exit-code`, P159); messages of the compiler were cut at 300 characters, and so `main.blood:9:72` became `main.blood:9:7` and the repair looked in the wrong place (a fault, no rule). In run 5 `exit-code` wrote the type at the first draft.
+- **Not fixed, on purpose:** line 2 is a comma inside quotes, which the task does not mention; a hint for it would be made for this one test. Line 5 is the tests: the whole program is in `main`, so the model tries to start it from a test. Only csvjson has this; roman always had a function to test.
+- **Verdict:** inconclusive.
+- **What it changed:** two rules and one repaired fault; the script for single runs now refuses to start next to another run.
+- **Lesson:** look whether a process is gone after stopping it, and count the requests at the server against those of the run.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
