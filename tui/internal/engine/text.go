@@ -301,6 +301,20 @@ func sentence(r row) (string, bool) {
 		return fmt.Sprintf("%s: try %d was cut off in the middle.", step, r.count("n")), false
 	case "straight_to_file":
 		return step + " makes one file, so the model is asked for " + path + " at once.", false
+	case "mend_line":
+		if !r.yes("came") {
+			return fmt.Sprintf("The language refused line %d of %s. The model was asked for that line alone, and no repair came.", r.count("line"), path), false
+		}
+		return fmt.Sprintf("The language refused line %d of %s, so the model was asked for that line alone.", r.count("line"), path), false
+	case "as_told":
+		return fmt.Sprintf("The compiler said exactly how line %d of %s is written. That was done without asking the model: %s.", r.count("line"), path, clip(r.str("what"), 80)), false
+	case "spared":
+		if r.count("to") == 0 {
+			return "The language now reads the whole file. This turn is not taken from the try.", false
+		}
+		return fmt.Sprintf("The language got from line %d to line %d. This turn is not taken from the try.", r.count("from"), r.count("to")), false
+	case "other_language":
+		return "The model wanted to write " + path + ", a program in another language. Programs are written in Blood here: refused.", false
 	case "turn":
 		return turn(r)
 	case "no_action":
