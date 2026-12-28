@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -11,6 +12,9 @@ const alreadyPasses = "it already passes, before any work"
 
 // looksAtFile: a command of a check that fails when this file is not there.
 var looksAtFile = regexp.MustCompile(`(?:^|[;&|({]\s*)(?:ls|cat|test\s+-[efsrx]|\[\s+-[efsrx])\s+["']?([\w./-]+\.\w{1,6})["']?(?:\s|$|[;&|)])`)
+
+// startsScript: a script that a check starts, by itself or with its language.
+var startsScript = regexp.MustCompile(`(?:^|[;&|({]\s*)(?:(?:bash|sh|python3?|blood run)\s+)?["']?((?:[\w.-]*/)*[\w.-]+\.(?:sh|bash|py|blood|js|rb|pl))["']?(?:\s|$|[;&|)])`)
 
 // invented is the rule known-files: a file that a proposed check looks at, that is not there, and that neither the task nor a step
 // names. Nobody will make it. A 40B model proposed `ls step1.sh && cat step1.sh`, and then looked for that file on the whole disk until its
@@ -26,6 +30,11 @@ func (w *Worker) invented(check string) string {
 	for _, m := range looksAtFile.FindAllStringSubmatch(check, -1) {
 		if name := strings.TrimPrefix(m[1], "./"); !filepath.IsAbs(name) && !w.exists(name) && !strings.Contains(told, filepath.Base(name)) {
 			return name
+		}
+	}
+	for _, m := range startsScript.FindAllStringSubmatch(check, -1) {
+		if _, err := os.Stat(under(w.space.Root, m[1])); err != nil && !(filepath.IsAbs(m[1]) && isFile(m[1])) && !strings.Contains(told, filepath.Base(m[1])) {
+			return m[1]
 		}
 	}
 	return ""

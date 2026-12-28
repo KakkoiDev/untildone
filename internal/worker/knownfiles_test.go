@@ -15,9 +15,10 @@ func TestAFileThatNobodyAskedFor(t *testing.T) {
 		"ls step1.sh && cat step1.sh":                           "step1.sh",
 		"grep -q x access.log && test -s step1.sh":              "step1.sh",
 		"test -s stats.txt && cat notes.md && cat ./access.log": "",
-		"test ! -e old.txt":                                     "",
-		"grep -q 'cat old.txt' access.log":                      "",
-		"cat /etc/hosts.txt":                                    "",
+		"/tmp/step_check.sh":                                    "/tmp/step_check.sh", "bash step.sh && true": "step.sh", "blood run a.blood -- x": "",
+		"test ! -e old.txt":                "",
+		"grep -q 'cat old.txt' access.log": "",
+		"cat /etc/hosts.txt":               "",
 	} {
 		if got := w.invented(check); got != want {
 			t.Errorf("%s: %q, want %q", check, got, want)

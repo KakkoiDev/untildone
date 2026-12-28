@@ -380,7 +380,7 @@ func (w *Worker) MakeCheck(step *task.Step) {
 	}
 	// What the step asks for by name is required by the harness, whatever the model proposes: a 1.7B model asked to write the.py that
 	// counts words in story.txt proposed `test ! -e story.txt`, and then deleted the story.
-	for _, propose := range []func(*task.Step) string{w.testCheck, w.exampleCheck} {
+	for _, propose := range []func(*task.Step) string{w.testCheck, w.savedCheck, w.exampleCheck} {
 		check := propose(step)
 		if check == "" || slices.Contains(step.RejectedChecks, check) {
 			continue

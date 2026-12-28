@@ -270,7 +270,7 @@ func (w *Worker) workOn(step *task.Step) {
 	// What compares with the example files of the user is not the model's idea: it stays. With it given up after ten tries, an
 	// 8B model "finished" a program that printed nothing right, checked only for being there.
 	// A test that was seen to fail because of the mistake is no guess either.
-	if step.CheckFrom == "model" && !w.shownMistake(step) && (ruleOff("examples-stay") || len(comparisons(step.Check)) == 0) && tries(step)-step.CheckTurn >= float64(third) {
+	if step.CheckFrom == "model" && !w.shownMistake(step) && !ownTests(step) && (ruleOff("examples-stay") || len(comparisons(step.Check)) == 0) && tries(step)-step.CheckTurn >= float64(third) {
 		step.CheckTurn = tries(step)
 		if (step.Dropped == "" || step.Dropped == step.Check) && !ruleOff("earned-done") { // the first: tests come before what the model thinks up
 			step.Dropped, step.DroppedSaid = step.Check, step.LastCheck

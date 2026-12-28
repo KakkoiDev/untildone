@@ -179,6 +179,48 @@ class Tasks(Case):
         self.assertEqual(([(e["step"], e["files"], e["held_by"]) for e in self.journal("no_work")], [e["name"] for e in self.journal("not_a_file")]), ([(2, ["data/orders.csv"], 1)], ["output file"]))
         self.assertEqual(asked[1]["response_format"]["json_schema"]["schema"]["properties"]["file"]["enum"], ["data/orders.csv", "data/orders.json", "neither"])
 
+    @proves("P175")
+    def test_saved_output_is_compared_with_what_the_program_prints(self):
+        """Real: the model guessed "404 2" for its check where there are three, and the right file failed it to the end."""
+        self.put("access.log", "200\n404\n404\n")
+        program = "import sys\nprint(len(open(sys.argv[1]).read().split()))\n"
+        for off, end in (("", 0), ("saved-output,made-before", 5)):
+            with self.subTest(off=off):
+                self.again()
+                for file in ("count.py", "stats.txt"):
+                    (self.root / file).unlink(missing_ok=True)
+                self.env["UNTILDONE_WITHOUT"] = off
+
+                def script(n, body):
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "program", "file": "count.py", "do": "Count", "contains": ["x"]}, {"asked": "result", "file": "stats.txt", "do": "Save it", "contains": ["3"]}]}
+                    if kind(body) == "command":
+                        return {"file": "count.py", "check": "python3 count.py access.log | grep -q 3"} if step_of(body) == 1 or not (self.root / "count.py").exists() else {"file": "stats.txt", "check": "grep -qx 2 stats.txt"}
+                    if kind(body) == "words":
+                        return {"file": "stats.txt", "contains": ["2"]}
+                    if kind(body) != "action":
+                        return "```\n" + program + "```"
+                    return shell("python3 count.py access.log > stats.txt") if (self.root / "count.py").exists() else {**WRITE, "path": "count.py", "content": program}
+                code = self.run_task(script, "--rework", "0", "--effort", "6", task="Write count.py: `python3 count.py access.log` prints how many lines there are.\nThen save what it prints for access.log in stats.txt.", check="")
+                self.assertEqual(code == 0, end == 0, self.out)
+                if not off:
+                    self.assertEqual(self.state()["steps"][-1]["check"], "python3 count.py access.log > /dev/null && python3 count.py access.log | diff - stats.txt")
+
+    @proves("P176")
+    def test_the_check_that_runs_the_tests_of_a_step_is_not_dropped(self):
+        """Real: `blood test` was "perhaps impossible" after ten tries, and the step was given up with 500 of 600 seconds left."""
+        self.put("calc.py", "def add(a, b):\n    return a + b\n")
+        wrong = "import unittest\nfrom calc import add\n\nclass T(unittest.TestCase):\n    def test_add(self):\n        self.assertEqual(add(2, %d), 5)\n"
+        for off in ("", "tests-stay"):
+            with self.subTest(off=off):
+                self.again()
+                (self.root / "test_calc.py").unlink(missing_ok=True)
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.run_task(lambda n, body: {**WRITE, "path": "test_calc.py", "content": wrong % (n + 10)} if kind(body) == "action" else "```\n" + wrong % (n + 10) + "```",
+                              "--rework", "0", "--effort", "9", task="Write tests for calc.py in test_calc.py.", check="")
+                step = self.state()["steps"][0]
+                self.assertEqual(step.get("dropped", "") == "", not off, (step, self.out))
+
     @proves("P172", "P173")
     def test_what_an_earlier_step_made_is_not_made_again(self):
         """Real: stats.txt was right after 202 s. Then a check for a step1.sh that never was, and 410 s of looking for it."""

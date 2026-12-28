@@ -785,11 +785,15 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P171** When a sentence of the task names two files of the person with the same name but for the ending and says that they are an example or show something (the rule `shown-pair`): both are protected; a command in the task that starts a program with a file of the kind of one of them, and none with the other's, says which one goes in, and the model is not asked for it a second time; and a run whose checks all pass, but none of which compares with them, is `UNPROVEN` (4).
 
-**P172** A check of the model is refused when it looks (`ls`, `cat`, `test -e` and their like) at a file that is not there and that neither the task nor a step names (the rule `known-files`).
+**P172** A check of the model is refused when it looks (`ls`, `cat`, `test -e` and their like) at a file, or starts a script, that is not there and that neither the task nor a step names (the rule `known-files`).
 
 **P173** When all files that a step says to make are there and were made in this run, by an earlier step, a check that names one of them is taken although it passes at once, and without such a check it is looked for whether they are there; so nothing is done twice (the rule `made-before`).
 
 **P174** Tries in which the language of a file could not read it (P142) do not count toward dropping the check of the model (P54): it has said nothing yet. They count toward `--effort` (the rule `heard-first`).
+
+**P175** The check of a step that saves what a program prints in a file ("save what it prints for access.log in stats.txt") runs the program and compares, when the task shows one whole command for it whose files are there: `COMMAND > /dev/null && COMMAND | diff - stats.txt`. The model is not asked (the rule `saved-output`).
+
+**P176** The check that runs the tests which a step has to write is not dropped (P54): it is made by the harness and can be passed (the rule `tests-stay`).
 
 ## Appendix: the texts of the prompts
 
