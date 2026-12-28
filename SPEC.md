@@ -707,7 +707,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P137** An action has a largest size, since the content of a file is never part of it: the form limits its command to 1000 characters and the text of a note to 500. A reply to the question for an action that is longer than 1640 characters is stopped at once (`cut`: `long`), and a command of 1000 characters or more is not run: its end is missing. The model is told so, and the turn is a useless reply like any other (`no_action`).
 
-**P138** In the comparison with an example, white space that the program prints at the end of a line with something in it is a difference, also a carriage return, whatever the answer has there (the rule `exact-ends`). The model is shown the line as it printed it and as it must be, with the white space made visible.
+**P138** In the comparison with an example, white space that the program prints at the end of a line with something in it is a difference, also a carriage return, whatever the answer has there (the rule `exact-ends`). The model is shown the line as it printed it and as it must be, with the white space made visible, and is told in words what is at the end ("1 space", "3 spaces", "a carriage return").
 
 **P139** A file is of a kind that people write by hand when it is a program (`.py`, `.sh`, `.js`, `.rb`, `.pl`, `.php`, `.c`, `.h`, `.cpp`, `.go`, `.rs`, `.java`, `.ts`, `.tsx`, `.jsx`, `.sql`), a page or a document (`.md`, `.html`, `.htm`, `.css`), a `.toml`, `.yaml` or `.yml`, a `Makefile` or a `Dockerfile`. Every other file (`.txt`, `.json`, `.csv`, `.log`, no ending) can be what a program printed, so for a step that makes one the model is asked for an action first: it can run the program (the rule `typed-only`).
 

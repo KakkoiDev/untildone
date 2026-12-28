@@ -124,7 +124,7 @@ class Tasks(Case):
         self.assertEqual(((self.root / "samples/a.txt").read_bytes(), (self.root / "samples/b.txt").read_bytes()), (b"RED  FOX\r\n", b"BLUE"))
         last = "\n".join(m["content"] for m in written[-1]["messages"])
         self.assertIn("`python3 up.py samples/a.in` prints what is in samples/a.txt", last)
-        self.assertIn("only the white space is wrong. With · for a space and → for a tab, the program printed\nRED··FOX··\nand it must be\nRED··FOX", last)
+        self.assertIn("only the end of the line is wrong: the program printed 2 spaces after `RED  FOX`, where the line must end. With · for a space, it printed\nRED··FOX··\nand it must be\nRED··FOX", last)
         before = "\n".join(m["content"] for m in written[-2]["messages"])
         self.assertIn("only the white space is wrong. With · for a space and → for a tab, the program printed\nRED→FOX\nand it must be\nRED··FOX", before)
 

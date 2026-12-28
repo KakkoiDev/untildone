@@ -304,6 +304,10 @@ func onlySpaces(output string) string {
 	shown := strings.NewReplacer(" ", "·", "\t", "→", "\u00a0", "⍽", "\r", "␍", "\f", "␌")
 	for n := range min(len(got), len(want)) {
 		if got[n] != want[n] && bare(got[n]) == bare(want[n]) {
+			if end := strings.TrimRight(got[n], " \t\r\f\u00a0"); end == want[n] && !ruleOff("exact-ends") { // dots at the end of a line are easy to miss
+				return fmt.Sprintf("\nThe letters are right; only the end of the line is wrong: the program printed %s after `%s`, where the line must end. With · for a space, it printed\n%s\nand it must be\n%s",
+					counted(got[n][len(end):]), py.Strip(end), shown.Replace(got[n]), shown.Replace(want[n]))
+			}
 			return fmt.Sprintf("\nThe letters are right; only the white space is wrong. With · for a space and → for a tab, the program printed\n%s\nand it must be\n%s",
 				shown.Replace(got[n]), shown.Replace(want[n]))
 		}
@@ -441,4 +445,18 @@ func whereItDiffers(output string) string {
 	}
 	return fmt.Sprintf("\nNearly right. %s: the program printed\n%s\nand it must be\n%s\nThe difference: %s. Look for the same in the other %d wrong lines.",
 		lines, got[first], want[first], what, wrong-1)
+}
+
+// counted says in words what white space is: "1 space", "3 spaces", "a carriage return (\\r)".
+func counted(space string) string {
+	if strings.Trim(space, " ") == "" {
+		if len(space) == 1 {
+			return "1 space"
+		}
+		return fmt.Sprintf("%d spaces", len(space))
+	}
+	if strings.Trim(space, "\r") == "" {
+		return "a carriage return (\\r)"
+	}
+	return "white space"
 }

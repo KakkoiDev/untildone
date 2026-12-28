@@ -109,7 +109,7 @@ func TestExactEndsCanBeSwitchedOff(t *testing.T) {
 	os.WriteFile(filepath.Join(folder, "printed"), []byte("apple       0.50 \nfig         3    \n"), 0o666)
 	os.WriteFile(filepath.Join(folder, "answer.txt"), []byte("apple       0.50\nfig         3\n"), 0o666)
 	exit, out := shellExit(t, folder, sameAs("cat printed", "answer.txt"))
-	if hint := onlySpaces(out); exit != 1 || !strings.Contains(hint, "apple·······0.50·\nand it must be\napple·······0.50") {
+	if hint := onlySpaces(out); exit != 1 || !strings.Contains(hint, "only the end of the line is wrong: the program printed 1 space after `apple       0.50`, where the line must end. With · for a space, it printed\napple·······0.50·\nand it must be\napple·······0.50") {
 		t.Errorf("exit %d, and the model is shown:%s\n%s", exit, hint, out)
 	}
 	t.Setenv("UNTILDONE_WITHOUT", "exact-ends")
