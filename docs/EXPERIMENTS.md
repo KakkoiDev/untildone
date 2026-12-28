@@ -1831,13 +1831,34 @@ Sources here are commits, the README and raw rows. No written report exists.
 - **Lesson:** the model does not find out how a function is called by trying. It has to be shown.
 - **What it changed:** the rule `looked-up` (P146): the harness asks `blood show --sig` and `blood map` for what the refused line names, and shows the declarations with the refusal.
 
+### Show how the library declares it (`looked-up`), six apps
+- **Setup:** build `809a04e`: all rules above and `looked-up`. `frognano-4b`, 10 minutes per app, one run per app. **Disturbed:** the Go test suite ran beside apps 2 and 3 (a whole file took the model 188 s there, against about 100 s); read those two rows with that in mind.
+
+| App | End | Turns | Time | Unseen lines that fail | Steps done |
+|---|---|---|---|---|---|
+| columns | time limit | 11 | 612 s | 1, 2, 3 of 3 | 0 of 1 |
+| csvjson | time limit | 6 | 613 s | 1, 2, 3, 5 of 5 | 0 of 2 |
+| logstats | time limit | 6 | 613 s | 1, 2, 3 of 4 | 0 of 2 |
+| mdhtml | time limit | 14 | 613 s | 1, 2, 3 of 3 | 0 of 1 |
+| roman | time limit | 9 | 613 s | 1, 2, 3, 4, 5 of 5 | 0 of 3 |
+| twins | time limit | 12 | 612 s | 1, 2 of 3 | 0 of 1 |
+
+- **Verdict:** 0 of 6 really right; no false "done" (logstats, which was one in the run before, now fails its check as it should).
+- **columns was read to its end by the compiler for the first time**, ran, and printed its first row in the right shape (`Ann  Lee  Oslo` where `Ann          Lee  Oslo` is wanted; then a trap, integer overflow, in the padding). What was left was logic, as in Python.
+- **Two flaws of the harness seen in this run:**
+  1. The program compiled at the eighth turn of its attempt. The attempt was over ("8 turns were not enough"), and the next attempt wrote the file again from nothing in 103 s and had its refusals again. Fixed by `moved-on` (P147).
+  2. csvjson: asked for the line `if !std.sys.Fs.exists(path)? {`, the model gave it back without the `{`. The compiler then stopped at a `}` thirty lines below, and the file was written again in 188 s. Fixed by `same-braces` (P148).
+- **All 88 refusals that the model was asked to repair in the three runs of this day, by kind:** 30 a type that does not fit (15 of them "expected `str`, found `u64`", 13 indexing a text with `[]`), 19 a method that does not exist, 11 syntax, 9 a name that is not bound, 6 a failure that is not handled, 5 how an argument is passed, 8 others.
+- **What it changed:** `moved-on`, `same-braces`; a sentence on how a number becomes text, shown with "expected `str`, found `u64`" (the compiler gives no hint there); `.push_str` on a text is written as `.push` by the harness.
+
 ### Blood against Python, same model, same six apps
 | | Runs | Really right | Ended "done" but wrong |
 |---|---|---|---|
 | Python, harness of `next` | 12 | 5 | 2 |
 | Blood, unchanged harness | 3 | 0 | 2 |
 | Blood only, first build | 3 | 0 | 1 |
-| Blood only, all rules | 6 | 0 | 1 (the pipefail bug) |
+| Blood only, six rules (`7588a48`) | 6 | 0 | 1 (the pipefail bug) |
+| Blood only, + `looked-up` (`809a04e`) | 6 | 0 | 0 |
 
 - **Verdict:** refuted so far for a 4B model: writing Blood only does not do better than Python. The model knows Python from training and does not know Blood.
 - **What is not tested:** a larger model; a model trained on Blood; more than 10 minutes per app (running when this was written); several example programs chosen by the kind of task.

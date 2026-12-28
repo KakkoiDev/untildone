@@ -135,6 +135,9 @@ installed, these rules are on (each can be switched off alone with `UNTILDONE_WI
 | `shown-program` | shows one complete, working Blood program first, and of the guide's overview only its laws | P145 |
 | `as-told` | writes what the compiler says exactly (`let` for `let mut`, `.` for `::`, `.to_T()` for `as T`, no `&`), without a turn | P144 |
 | `mend-line` | when the compiler names a line, asks the model for that line only (works for Go, C and Python syntax errors too) | P142 |
+| `looked-up` | looks up what the refused line names in Blood's own library (`blood show --sig`, `blood map`) and shows the declarations with the refusal; says how a number becomes text | P146 |
+| `moved-on` | a turn after which the compiler stops farther down the file does not use up the attempt | P147 |
+| `same-braces` | a line asked for alone must keep its `{` `}`, or the model is asked again | P148 |
 
 **What was measured** (FrogNano 4B, 4-bit, on a 4-core machine without a graphics card; 10 minutes per app; one run per app;
 the unseen checks decide). Raw rows; with one run per app these are observations, not rates.
@@ -144,7 +147,9 @@ the unseen checks decide). Raw rows; with one run per app these are observations
 | unchanged (did not know `.blood`) | 3 of 6 | 0 | two ended "done, but not everything was checked" with files that are no Blood at all (one was seven lines of English); `test -s` was their only proof |
 | `runs-blood` + `only-blood` | 3 of 6 | 0 | the compiler refused every version; the model wrote the whole file again each time (130 to 150 s) with the same `Vec::new()` in it; one app ended "done" on `test -s` again |
 | + `mend-line`, asked once | 1 of 6, stopped | 0 | of three lines asked for, two came back unchanged and one came back as another line of the file |
-| all six rules | running when this was written | | the first app: the harness wrote `let` and `.to_u64()` by itself; the model then repaired eight compiler errors of its own in 6 to 30 s each, and was still stuck on how to pad a text with spaces when its time was over |
+| six rules (to `mend-line`) | 6 of 6 | 0 | 9 to 15 turns in 10 minutes where there were 2 to 4; the harness wrote the Rust spellings away; one program (roman) was accepted by the compiler; one false "done" from a bug in our own check, fixed |
+| the same, one app with 30 minutes | 1 | 0 | after 26 minutes the compiler still refused the same call, `std.text.repeat(' ', pad)` |
+| + `looked-up` | 6 of 6 | 0 | columns compiled, ran and printed its first row in the right shape; no false "done"; two flaws of the harness found and fixed (`moved-on`, `same-braces`) |
 
 The same model on the same six apps in Python, with the same harness: about 5 of 12 runs really right
 ([EXPERIMENTS.md](EXPERIMENTS.md)).
@@ -157,8 +162,11 @@ The same model on the same six apps in Python, with the same harness: about 5 of
   drafts were Blood.
 - Blood's compiler messages are exact ("`let mut` was removed; write `let` instead"). The model does not apply them reliably, even
   when asked for the one line. A program can: that is the rule `as-told`.
-- After the spelling comes what no rule can do: the model does not know the library (how to repeat a text, how to read a number),
-  and gropes for names. Each try is cheap now (seconds, not minutes), but ten minutes are not enough.
+- After the spelling comes the library: the model does not know how to repeat a text or read a number, and gropes for names. More
+  time does not help (30 minutes: the same wall). Blood's tools know the answer, so the harness asks them and shows it
+  (`looked-up`). With that, a program compiled and ran for the first time.
+- Of 88 compiler refusals that the model was asked to repair, 30 were a type that did not fit and 19 a method that does not
+  exist. That is where the work is.
 - The honest answer to "does Blood-only beat a free choice of language?": **not with this model, as measured so far.** Python is
   what a small model knows. A Blood-only harness needs either a model that was trained on Blood, a much larger context with many
   examples, or far more time per task.
