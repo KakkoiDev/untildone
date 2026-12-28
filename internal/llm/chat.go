@@ -420,7 +420,7 @@ func (s *stream) judge() {
 	}
 	if inside > s.c.patience && (py.Strip(s.reply.Text) == "" || s.thought == 0) {
 		s.cut("thinking")
-		s.c.patience = min(mostThought, s.c.patience*2) // endless thinking stays cut; long thinking gets to its answer
+		s.c.patience = max(s.c.patience, min(mostThought, s.c.patience*2)) // endless thinking stays cut; long thinking gets to its answer
 	}
 }
 

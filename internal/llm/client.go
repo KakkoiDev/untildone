@@ -48,14 +48,16 @@ type Client struct {
 // ThinkOn leaves thinking to the model and its server: a request says nothing about it. An endless thought is still cut.
 const ThinkOn = -1
 
-const mostThought = 16000 // characters
+// Characters. With ThinkOn the model's server may end the thought itself, often at 4,000 tokens, which is about 16,000 characters. The
+// cut must come well after that, or it throws away replies that are whole.
+const mostThought, mostWithOn = 16000, 24000
 
 // New makes a client with the usual limits (180, 45 and 300 seconds); change the fields for others. thinkChars is how long
 // the model may think in a turn, 0 for not at all, ThinkOn for as the model and its server do it.
 func New(address, model, apiKey string, thinkChars int) *Client {
 	patience := max(thinkChars, 400)
 	if thinkChars < 0 {
-		patience = mostThought
+		patience = mostWithOn
 	}
 	address = strings.TrimRight(address, "/")
 	if !strings.Contains(address, "://") {

@@ -40,10 +40,10 @@ class Requests(Case):
     def test_thinking_can_be_left_to_the_model(self):
         """Some models work better when they think. The request then says nothing about it, and an endless thought still ends."""
         self.asks_first()
-        self.assertEqual(self.run_task(lambda n, body: ("think", 200_000) if n < 1 else ("thinks", 9000, WRITE, False), "--think", "on"), 0, self.out)
+        self.assertEqual(self.run_task(lambda n, body: ("think", 200_000) if n < 2 else ("thinks", 17_000, WRITE, False), "--think", "on"), 0, self.out)
         for body in self.requests:
             self.assertFalse({"reasoning_budget_tokens", "chat_template_kwargs", "reasoning_effort"} & set(body))
-        self.assertEqual([(r["cut"], 16000 < r["thinking"] <= 16100) for r in self.journal("no_action")], [("thinking", True)])
+        self.assertEqual([(r["cut"], 24000 < r["thinking"] <= 24100) for r in self.journal("no_action")], [("thinking", True)] * 2)   # a server that ends the thought at 4,000 tokens (17,000 here) comes first
 
     @proves("P27")
     def test_thinking_switched_off_in_words(self):
