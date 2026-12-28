@@ -16,7 +16,7 @@ Not to be confused with `jkindrix/blood`, another language of the same name.
   SQL databases, data formats. So one language could do everything untildone and its users build.
 - A small model does not know it. Without help, a 4B model wrote pseudo-code. Blood answers that with a guide made for agents
   (`blood guide`) and compiler errors that carry a hint. The branch `blood` of untildone puts both to work, and makes the model
-  write Blood only. Measured: 0 of 25 Blood runs really right, against 5 of 12 in Python with the same model; one Blood program
+  write Blood only. Measured: 0 of 31 Blood runs really right, against 5 of 12 in Python with the same model; one Blood program
   was right for every right input.
 
 ## What we tried ourselves
@@ -153,6 +153,7 @@ the unseen checks decide). Raw rows; with one run per app these are observations
 | the same, one app with 30 minutes | 1 | 0 | after 26 minutes the compiler still refused the same call, `std.text.repeat(' ', pad)` |
 | + `looked-up` | 6 of 6 | 0 | columns compiled, ran and printed its first row in the right shape; no false "done"; two flaws of the harness found and fixed (`moved-on`, `same-braces`) |
 | all rules, quiet machine | 6 of 6 | 0 | roman finished by itself in 334 s: right for every right input, its own tests pass, but no error for the wrong inputs 0 and `abc` (3 of 5 unseen lines pass); csvjson compiled, 2 of 5 lines pass; the other four ran out of time |
+| + wider `as-told`, `passed-on` | 6 of 6 | 0 | logstats: first draft accepted after one change by the harness, done in 305 s with exit 4, wrong by one column; 19 changes by the harness (12 before), 9 whole files by the model (14 before); the other five ran out of time |
 
 The same model on the same six apps in Python, with the same harness: about 5 of 12 runs really right
 ([EXPERIMENTS.md](EXPERIMENTS.md)).
@@ -173,9 +174,14 @@ The same model on the same six apps in Python, with the same harness: about 5 of
 - The compiler does guide, when a program gets that far: the one program that finished (roman) was made to handle a failed parse
   and to cover every case of it, by two refusals that Python would not have given. But it guides a model that follows; this one
   follows only when the harness turns the refusal into something to copy.
-- The honest answer to "does Blood-only beat a free choice of language?": **no, not with this model.** 0 of 25 finished Blood
+- The honest answer to "does Blood-only beat a free choice of language?": **no, not with this model.** 0 of 31 finished Blood
   runs are really right, against 5 of 12 in Python. Python is what a small model knows. A Blood-only harness needs a model that
   was trained on Blood, or a larger one.
+
+Two things were tried after that verdict, both asked for by the project owner. A grammar for the model server
+(`docs/grammar/blood.gbnf`): it works and costs no speed, and removes only what `as-told` already writes. And more conversions
+of Rust into Blood, from what the compiler says (`as-told` wider, `passed-on`): they work, one app compiled on its first draft
+for the first time, and still 0 of 6 pass. Both are in [EXPERIMENTS.md](EXPERIMENTS.md).
 
 What would make it fair to try again: a model fine-tuned on Blood; a larger local model (the guide is written for one); more
 example programs chosen by the kind of task. More time alone did not help: 30 minutes for one app ended at the same wall.

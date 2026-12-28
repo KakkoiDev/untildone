@@ -1887,6 +1887,23 @@ Sources here are commits, the README and raw rows. No written report exists.
 - **What the data says:** the Blood compiler is that catcher. For most Rust habits its refusal names the Blood form. Of the 110 lines the model was asked to repair in 25 runs: 9 an argument convention (`mut` at the call, `.clone()`), 9 a failure nobody handles (`fails { … }`, `?`), 3 a `catch` that leaves cases out (`_ => ?`), 2 a text in single quotes. All of them the compiler answers itself.
 - **What it changed:** `as-told` writes four more (P144); the new rule `passed-on` (P149) passes a failure nobody handles on to the caller. Each case was run through Blood 0.0.25 before it became a test: five small refused programs end as programs that compile and run, without the model.
 - **What is left to the model:** a type that does not fit, a method that does not exist (`.collect()`, `.as_bytes()`: the compiler offers two or three ways), a value used after it was moved, a text indexed with `[]`.
+- **Setup of the measurement:** build `d6490c8`, `frognano-4b`, 10 minutes per app, one run per app, nothing else running.
+
+| App | End | Turns | Time | Unseen lines that fail | Steps done |
+|---|---|---|---|---|---|
+| columns | time limit | 5 | 613 s | 1, 2, 3 of 3 | 0 of 1 |
+| csvjson | time limit | 6 | 613 s | 1, 2, 3, 5 of 5 | 0 of 2 |
+| logstats | "done, not everything checked" (exit 4) | 3 | 305 s | 1, 2, 3 of 4 | 2 of 2 |
+| mdhtml | time limit | 10 | 612 s | 1, 2, 3 of 3 | 0 of 1 |
+| roman | time limit | 6 | 613 s | all 5 | 0 of 3 |
+| twins | time limit | 6 | 612 s | 1, 2 of 3 | 0 of 1 |
+
+- **Verdict:** 0 of 6 really right, as before. The conversions do their work and the result does not move.
+- **What they did:** 19 changes written by the harness (12 in the run before), 11 of them of the new kinds: 8 times `"` for `'`, 2 times a failure added to `fails`, once `.clone()`. Lines asked of the model: 23 (27 before). Whole files written by the model: 9 (14 before).
+- **logstats is the first Blood program whose first draft was accepted:** the model wrote it, the harness added `std.Overflow` to the `fails` of `main`, the compiler read it, one turn. In the run before, the same app took 10 turns and ran out of time. It is still wrong: it takes the status code from the tenth word of a log line, and it is the ninth. Nothing in the task gives an example to compare with, so the check of the step was "the compiler reads it", and the harness ended with exit 4, not 0.
+- **roman did not finish this time** (it did in the run before): four questions for one line about a type that is "still open", then a whole file of 197 s that ended with the time. One run per app is noise of this size.
+- **What stops the runs now:** what the model does not know and the compiler cannot say in one line (`std.text.Str`, then `std.str`, then `std.text.str` for a type that is `str`; a type that is still open), and the time of a whole file on this machine: 97 to 238 s.
+- **Lesson:** converting is worth doing and is not enough. It takes away the refusals that have one answer. The ones that are left need knowledge of the language, which is training, or a faster machine that gives the model more tries in ten minutes.
 
 ### Blood against Python, same model, same six apps
 | | Runs | Really right | Ended "done" but wrong |
@@ -1897,8 +1914,9 @@ Sources here are commits, the README and raw rows. No written report exists.
 | Blood only, six rules (`7588a48`) | 6 | 0 | 1 (the pipefail bug) |
 | Blood only, + `looked-up` (`809a04e`) | 6 | 0 | 0 |
 | Blood only, all eleven rules (`4debb29`), quiet machine | 6 | 0 | 1 (roman: right for right inputs, no error for wrong ones; exit 4) |
+| Blood only, + wider `as-told` and `passed-on` (`d6490c8`) | 6 | 0 | 0 (logstats compiled at once and ended with exit 4; one column off) |
 
-- **Verdict:** refuted for a 4B model: writing Blood only does not do better than Python. 0 of 25 finished Blood runs are really right, against 5 of 12 in Python. The model knows Python from training and does not know Blood.
+- **Verdict:** refuted for a 4B model: writing Blood only does not do better than Python. 0 of 31 finished Blood runs are really right, against 5 of 12 in Python. The model knows Python from training and does not know Blood.
 - **What the Blood compiler did do:** it forced the one program that got through to handle a failed parse and to cover every case of it. Python lets that pass.
 - **What is not tested:** a larger model; a model trained on Blood; several example programs chosen by the kind of task; more than one run per app.
 
