@@ -328,6 +328,9 @@ func answersIn(check string) (names []string) {
 
 // forTests tells a step that writes tests what is known to be right.
 func (w *Worker) forTests(step *task.Step) string {
+	if shown := w.testExample(step.Check); shown != "" {
+		return shown
+	}
 	if !strings.Contains(step.Check, "pytest") && !strings.Contains(step.Check, "unittest") {
 		return ""
 	}

@@ -762,6 +762,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P161** `rework [WHAT IS WRONG]` gives a result back to be repaired. The files stay as they are. Without `--step` every step that is not done is taken up again, with all its tries; the words of the person stand in every briefing of the step, as `THE PERSON LOOKED AT THE RESULT AND SAYS`. Files that they name may be changed too. When they name one that is there, the files that they name and then those of the step are asked for at once, each once, at most 4, if they are such as people type. A check that the model thought up is replaced by another; one that compares with an example of the user, or runs the tests, stays; `--check` puts the check of the person in its place. When nothing failed, or the named step is done, the words become a new step at the end; without words nothing is done and it exits with 3. The task is still the same one: `run TASK.md` afterwards goes on with it.
 
+**P162** (branch `blood`) A step whose check runs `blood test` is shown two tests in Blood that work (the rule `shown-test`): one that calls a function of the program, and one that reads files, under the line `HOW TESTS ARE WRITTEN IN BLOOD (an example, not your task).` They are run once before they are shown; a compiler that does not pass them shows nothing.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

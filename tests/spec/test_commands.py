@@ -479,7 +479,10 @@ class Prepare(Case):
         fake.chmod(0o755)
         self.env["PATH"] = f"{fake.parent}:{os.environ['PATH']}"
         self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
-        self.assertRegex((self.base / "called").read_text(), r"^-i -s -w \d+\n$")
+        called, until = self.base / "called", time.monotonic() + 10
+        while not (called.exists() and called.read_text()) and time.monotonic() < until:
+            time.sleep(0.05)  # it is started beside the run, and a Mac looks at a new program first: a short run can be over before
+        self.assertRegex(called.read_text(), r"^-i -s -w \d+\n$")
 
 
 class Queue(Case):
@@ -1022,6 +1025,21 @@ class Blood(Case):
                 self.steps("Write it.blood that prints hi")
                 self.assertEqual(self.run_task(lambda n, body: {"command": "neither", "file": "it.blood", "check": "", "answer": ""} if kind(body) not in ("action", "text") else "```\nfn main() -> u64\n```",
                                                "--attempts", "1", "--turns", "2", task="TASK.md"), status, self.out)
+
+    @proves("P162")
+    def test_a_step_that_writes_tests_is_shown_tests(self):
+        """Six files of tests for a right function, and none compiled: no `?`, no `provide`."""
+        self.blood()
+        for passed, off, shown in (("passed=2 failed=0", "", True), ("passed=1 failed=1", "", False), ("passed=2 failed=0", "shown-test", False)):
+            with self.subTest(passed=passed, off=off):
+                self.again()
+                (self.base / "blood-tools" / "blood").write_text("#!/bin/sh\n"
+                                                                 "if [ \"$1\" = guide ]; then echo 'Blood guide'; exit 0; fi\n"
+                                                                 f"if [ -f shop_tests.blood ]; then echo 'ok {passed}'; exit 0; fi\n"
+                                                                 "echo no; exit 1\n", "utf-8")
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.run_task(lambda n, body: "```\ntest \"x\" { assert true }\n```", "--attempts", "1", "--turns", "1", task="Write a_tests.blood", check="blood test")
+                self.assertEqual("HOW TESTS ARE WRITTEN IN BLOOD" in json.dumps(self.requests), shown)
 
     @proves("P159")
     def test_a_main_that_returns_a_number_gets_its_type(self):
