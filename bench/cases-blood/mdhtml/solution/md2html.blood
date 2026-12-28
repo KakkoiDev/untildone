@@ -1,0 +1,45 @@
+fn bold(text: str) -> str {
+    let parts = text.split("**")
+    let out = ""
+    let i: u64 = 0
+    while i < parts.len() {
+        if i % 2 == 1 && i + 1 < parts.len() { out.push("<strong>${parts[i]}</strong>") } else {
+            if i % 2 == 1 { out.push("**") }
+            out.push(parts[i])
+        }
+        i = i + 1
+    }
+    out
+}
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let a = std.os.args()
+        if a.len() == 0 { std.sys.Stdio.eprintln("usage: md2html FILE.md"); return 1 }
+        let text = std.sys.Fs.read_text(a[0])?
+        let out = ""
+        let para = ""
+        let in_list = false
+        let lines = text.lines()
+        lines.push("")
+        for raw in lines {
+            let line = raw.trim()
+            if !line.starts_with("- ") && in_list { out.push("</ul>\n"); in_list = false }
+            if (line.is_empty() || line.starts_with("#") || line.starts_with("- ")) && !para.is_empty() {
+                out.push("<p>${bold(para)}</p>\n")
+                para = ""
+            }
+            if line.is_empty() { continue }
+            if line.starts_with("## ") { out.push("<h2>${bold(line[3..line.len()])}</h2>\n") }
+            else if line.starts_with("# ") { out.push("<h1>${bold(line[2..line.len()])}</h1>\n") }
+            else if line.starts_with("- ") {
+                if !in_list { out.push("<ul>\n"); in_list = true }
+                out.push("<li>${bold(line[2..line.len()])}</li>\n")
+            } else {
+                if !para.is_empty() { para.push(" ") }
+                para.push(line)
+            }
+        }
+        std.sys.Stdio.write_out(out)?
+        0
+    }
+}

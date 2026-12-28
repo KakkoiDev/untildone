@@ -1,0 +1,63 @@
+namespace csvjson
+
+/// The cells of one CSV line; a cell in double quotes can hold commas, and "" in it is one quote.
+pub fn cells(line: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let cell = ""
+    let quoted = false
+    let i: u64 = 0
+    let n = line.len()
+    while i < n {
+        let c = line[i..i + 1]
+        if quoted {
+            if c == "\"" {
+                if i + 1 < n && line[i + 1..i + 2] == "\"" { cell.push("\""); i = i + 1 } else { quoted = false }
+            } else { cell.push(c) }
+        } else if c == "\"" { quoted = true } else if c == "," { out.push(cell.clone()); cell = "" } else { cell.push(c) }
+        i = i + 1
+    }
+    out.push(move cell)
+    out
+}
+
+fn quote(text: str) -> str {
+    "\"${text.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+}
+
+pub fn convert(text: str) -> str {
+    let lines: Vec<str> = []
+    for line in text.lines() { if !line.trim().is_empty() { lines.push(line.clone()) } }
+    if lines.len() == 0 { return "[]\n" }
+    let names = cells(lines[0])
+    let out = "["
+    let r: u64 = 1
+    while r < lines.len() {
+        let row = cells(lines[r])
+        if r > 1 { out.push(", ") }
+        out.push("{")
+        let i: u64 = 0
+        while i < names.len() {
+            if i > 0 { out.push(", ") }
+            let value = if i < row.len() { row[i].clone() } else { "" }
+            out.push("${quote(names[i])}: ${quote(value)}")
+            i = i + 1
+        }
+        out.push("}")
+        r = r + 1
+    }
+    out.push("]\n")
+    out
+}
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let a = std.os.args()
+        if a.len() != 1 { std.sys.Stdio.eprintln("usage: csvjson FILE"); return 1 }
+        let text = try { std.sys.Fs.read_text(a[0])? } catch {
+            std.sys.IoError { .. } => { std.sys.Stdio.eprintln("csvjson: cannot read ${a[0]}"); return 1 }
+            std.Malformed { .. } => { std.sys.Stdio.eprintln("csvjson: ${a[0]} is not text"); return 1 }
+        }
+        std.sys.Stdio.write_out(convert(text))?
+        0
+    }
+}

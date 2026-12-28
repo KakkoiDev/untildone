@@ -1,0 +1,31 @@
+pub fn main() fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        let rows: Vec<Vec<str>> = []
+        let widths: Vec<u64> = []
+        for line in text.lines() {
+            if line.is_empty() { continue }
+            let cells = line.split(",")
+            let i: u64 = 0
+            for cell in cells {
+                if i >= widths.len() { widths.push(cell.len()) } else if cell.len() > widths[i] { widths[i] = cell.len() }
+                i = i + 1
+            }
+            rows.push(move cells)
+        }
+        let out = ""
+        for row in rows {
+            let i: u64 = 0
+            for cell in row {
+                out.push(cell)
+                if i + 1 < row.len() {
+                    let pad = widths[i] - cell.len() + 2
+                    while pad > 0 { out.push(" "); pad = pad - 1 }
+                }
+                i = i + 1
+            }
+            out.push("\n")
+        }
+        std.sys.Stdio.write_out(out)?
+    }
+}

@@ -1,0 +1,2 @@
+Write twins.blood in the Blood programming language: `blood run twins.blood -- FOLDER` finds files with the same content in a folder and everything below it. For each group of equal files it prints one line with their paths, sorted, with a space between them. Files without a twin are not printed.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

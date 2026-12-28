@@ -1,0 +1,3 @@
+blood run columns.blood < "$CASE/start/examples/prices.in" | diff - "$CASE/start/examples/prices.out"
+blood run columns.blood < "$CASE/start/examples/names.in" | diff - "$CASE/start/examples/names.out"
+test "$(printf 'a,bb,c\nlong,x,yy\n' | blood run columns.blood)" = "$(printf 'a     bb  c\nlong  x   yy')"

@@ -1,0 +1,37 @@
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let a = std.os.args()
+        if a.len() == 0 { std.sys.Stdio.eprintln("usage: logstats FILE"); return 1 }
+        let text = std.sys.Fs.read_text(a[0])?
+        let codes: Vec<str> = []
+        let counts: Vec<u64> = []
+        for line in text.lines() {
+            let parts = line.split("\"")
+            if parts.len() < 3 { continue }
+            let rest = parts[2].trim().split(" ")
+            let code = rest[0].clone()
+            let found = false
+            let i: u64 = 0
+            while i < codes.len() {
+                if codes[i] == code { counts[i] = counts[i] + 1; found = true }
+                i = i + 1
+            }
+            if !found { codes.push(move code); counts.push(1) }
+        }
+        let out = ""
+        let left = codes.len()
+        while left > 0 {
+            let best: u64 = 0
+            let i: u64 = 0
+            while i < codes.len() {
+                if counts[i] > counts[best] { best = i }
+                i = i + 1
+            }
+            out.push("${codes[best]} ${counts[best]}\n")
+            counts[best] = 0
+            left = left - 1
+        }
+        std.sys.Stdio.write_out(out)?
+        0
+    }
+}

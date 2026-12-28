@@ -1,0 +1,5 @@
+test "$(blood run -- 14)" = XIV && test "$(blood run -- 1994)" = MCMXCIV && test "$(blood run -- 3999)" = MMMCMXCIX && test "$(blood run -- 1)" = I
+test "$(blood run -- 5)" = V && ! blood run -- 0 2> err.txt && test -s err.txt && ! grep -q "blood trap" err.txt
+test "$(blood run -- 5)" = V && ! blood run -- abc 2> err.txt && test -s err.txt && ! grep -q "blood trap" err.txt
+test -s roman_tests.blood && grep -q '^test ' roman_tests.blood && blood test
+grep -qi roman README.md

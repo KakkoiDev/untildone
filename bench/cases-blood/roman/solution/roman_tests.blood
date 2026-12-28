@@ -1,0 +1,12 @@
+namespace roman
+
+test "small numbers" {
+    assert roman(1) == "I"
+    assert roman(4) == "IV"
+    assert roman(14) == "XIV"
+}
+
+test "large numbers" {
+    assert roman(1994) == "MCMXCIV"
+    assert roman(3999) == "MMMCMXCIX"
+}

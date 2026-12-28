@@ -1,0 +1,5 @@
+Package {
+    name: "csvjson"
+    version: "0.1.0"
+    entry: "csvjson.main"
+}

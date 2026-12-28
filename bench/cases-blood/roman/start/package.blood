@@ -1,0 +1,5 @@
+Package {
+    name: "roman"
+    version: "0.1.0"
+    entry: "roman.main"
+}

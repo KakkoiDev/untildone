@@ -1,0 +1,4 @@
+blood run logstats.blood -- access.log | diff -w - "$CASE/solution/stats.txt"
+diff -w stats.txt "$CASE/solution/stats.txt"
+printf '1.1.1.1 - - [01/Jan/2026:00:00:01 +0000] "GET /200 HTTP/1.1" 500 12\n' > t1.log; test "$(blood run logstats.blood -- t1.log | xargs)" = "500 1"
+cmp access.log "$CASE/start/access.log"

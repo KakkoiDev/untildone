@@ -1,0 +1,35 @@
+fn walk(dir: str, mut paths: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for entry in std.sys.Fs.list(dir)? {
+        let path = std.path.join(dir, entry.name)
+        if entry.kind == std.sys.FileKind.Dir { walk(path, mut paths)? } else { paths.push(move path) }
+    }
+}
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let a = std.os.args()
+        if a.len() == 0 { std.sys.Stdio.eprintln("usage: twins FOLDER"); return 1 }
+        let paths: Vec<str> = []
+        walk(a[0], mut paths)?
+        paths.sort()
+        let contents: Vec<Vec<u8>> = []
+        for p in paths { contents.push(std.sys.Fs.read(p)?) }
+        let used: Vec<bool> = Vec.filled<bool>(paths.len(), false)
+        let out = ""
+        let i: u64 = 0
+        while i < paths.len() {
+            if !used[i] {
+                let line = paths[i].clone()
+                let twins: u64 = 0
+                let j = i + 1
+                while j < paths.len() {
+                    if !used[j] && contents[j] == contents[i] { used[j] = true; twins = twins + 1; line.push(" "); line.push(paths[j]) }
+                    j = j + 1
+                }
+                if twins > 0 { out.push(line); out.push("\n") }
+            }
+            i = i + 1
+        }
+        std.sys.Stdio.write_out(out)?
+        0
+    }
+}
