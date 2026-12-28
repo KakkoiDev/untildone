@@ -44,6 +44,11 @@ func (b *bench) one(j job) (row Row, err error) {
 		if data, err := os.ReadFile(note); err == nil {
 			json.Unmarshal(data, &s)
 		}
+		if info, err := os.Stat(place); s.Started == 0 && err == nil {
+			// The bench was killed between the start of the run and its first note, and the run may have gone on alone, to its
+			// end. What it did since the folder was made is in its records.
+			s.Started, s.Tick = info.ModTime().Unix(), float64(info.ModTime().UnixMicro())/1e6
+		}
 	} else {
 		removeAll(place + ".new")
 		os.Remove(note)
@@ -53,6 +58,7 @@ func (b *bench) one(j job) (row Row, err error) {
 		if err := os.Rename(place+".new", place); err != nil {
 			return row, err
 		}
+		s.Tick = now() // records that a case brings with it are not work
 	}
 	keep := func() error {
 		s.Tick = now()
@@ -61,10 +67,9 @@ func (b *bench) one(j job) (row Row, err error) {
 	}
 	if s.Started == 0 {
 		s.Started = time.Now().Unix()
-	} else if last := readRecords(project).last; s.Exit == nil && last > s.Tick {
-		s.Seconds += last - s.Tick // it worked on without the bench
 	}
 	for idle := 0; s.Exit == nil; {
+		s.Seconds += worked(project, s.Tick) // without the bench, after a kill
 		before := readRecords(project).Turns
 		code, said, err := b.sit(j, project, &s, keep)
 		if err != nil {
@@ -148,6 +153,21 @@ func (b *bench) one(j job) (row Row, err error) {
 	row.Passed = len(v.failed) == 0
 	row.HiddenFailed = append(row.HiddenFailed, v.failed...)
 	return row, nil
+}
+
+// worked is how long a run was at work after the bench last looked at it (since), as far as its records show: until it last
+// wrote one of them. A reply that came and was kept counts although no line of the journal says so yet, since the next
+// start takes the reply from there and does not ask again. The time of the files is the time of this machine, whatever a
+// run believes the time to be.
+func worked(project string, since float64) float64 {
+	last := 0.0
+	entries, _ := os.ReadDir(filepath.Join(project, recordsDir))
+	for _, entry := range entries {
+		if info, err := entry.Info(); err == nil && !info.IsDir() {
+			last = max(last, float64(info.ModTime().UnixMicro())/1e6)
+		}
+	}
+	return max(0, min(last, now())-since)
 }
 
 // sit starts untildone and stays with it until it ends.

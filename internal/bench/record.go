@@ -117,7 +117,6 @@ type records struct {
 	state
 	present bool           // state.json is there and can be read
 	events  map[string]int // of the journal
-	last    float64        // time of its last line
 }
 
 type state struct {
@@ -137,7 +136,6 @@ func readRecords(project string) (r records) {
 	}
 	eachLine(filepath.Join(project, recordsDir, "journal.jsonl"), func(l []byte) {
 		var row struct {
-			T     float64
 			Event string
 			Cut   any
 			Again bool
@@ -145,7 +143,6 @@ func readRecords(project string) (r records) {
 		if json.Unmarshal(l, &row) != nil {
 			return
 		}
-		r.last = max(r.last, row.T)
 		if cut, _ := row.Cut.(string); cut != "" {
 			r.events["cut"]++
 		}
