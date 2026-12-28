@@ -34,7 +34,9 @@ func (c *Client) body(messages []Message, schema any, maxTokens int, temperature
 	body := py.NewObject("model", c.Model, "messages", messages, "stream", true, "max_tokens", maxTokens,
 		"temperature", temperature, "seed", seed, "stream_options", py.NewObject("include_usage", true))
 	// llama-server ends the thought itself at this many tokens, and the model goes on to its answer. A cut only ends the turn.
-	body.Set("reasoning_budget_tokens", c.thinkChars/5)
+	if c.thinkChars >= 0 {
+		body.Set("reasoning_budget_tokens", c.thinkChars/5)
+	}
 	if c.thinkChars == 0 { // each server reads the one it knows and ignores the other
 		body.Set("chat_template_kwargs", py.NewObject("enable_thinking", false))
 		body.Set("reasoning_effort", "none")
@@ -418,7 +420,7 @@ func (s *stream) judge() {
 	}
 	if inside > s.c.patience && (py.Strip(s.reply.Text) == "" || s.thought == 0) {
 		s.cut("thinking")
-		s.c.patience = min(16000, s.c.patience*2) // endless thinking stays cut; long thinking gets to its answer
+		s.c.patience = min(mostThought, s.c.patience*2) // endless thinking stays cut; long thinking gets to its answer
 	}
 }
 

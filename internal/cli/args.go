@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/KakkoiDev/untildone/internal/llm"
 	"github.com/KakkoiDev/untildone/internal/meant"
 	"github.com/KakkoiDev/untildone/internal/py"
 )
@@ -141,6 +142,29 @@ func number(to *int) func(string) error {
 	}
 }
 
+// thinking takes on, off or a number of characters.
+func thinking(to *int) func(string) error {
+	return func(value string) error {
+		switch strings.ToLower(strings.TrimSpace(value)) {
+		case "on":
+			*to = llm.ThinkOn
+			return nil
+		case "off":
+			*to = 0
+			return nil
+		}
+		n, err := strconv.Atoi(digits(value))
+		if err != nil {
+			return fmt.Errorf("takes on, off or a number of characters, not %s", py.Repr(value))
+		}
+		if n < 0 {
+			return fmt.Errorf("cannot be less than 0, and it is %d", n)
+		}
+		*to = n
+		return nil
+	}
+}
+
 func decimal(to *float64) func(string) error {
 	return func(value string) error {
 		n, err := strconv.ParseFloat(digits(value), 64)
@@ -189,7 +213,7 @@ func tooSmall(a *Args) string {
 		name  string
 		value float64
 	}{{"--hours", a.Hours}, {"--attempts", float64(a.Attempts)}, {"--effort", float64(a.Effort)}, {"--ctx", float64(a.Ctx)}, {"--turns", float64(a.Turns)},
-		{"--stall-turns", float64(a.StallTurns)}, {"--think", float64(a.Think)}, {"--command-seconds", a.CommandSeconds}, {"--check-seconds", a.CheckSeconds},
+		{"--stall-turns", float64(a.StallTurns)}, {"--command-seconds", a.CommandSeconds}, {"--check-seconds", a.CheckSeconds},
 		{"--first-token-seconds", a.FirstToken}, {"--idle-seconds", a.IdleSeconds}, {"--turn-seconds", a.TurnSecond}, {"--slice", a.Slice}} {
 		if o.value < 0 {
 			return fmt.Sprintf("%s cannot be less than 0, and it is %v", o.name, o.value)
@@ -230,7 +254,7 @@ func commands(a *Args) *command {
 		option{name: "--first-token-seconds", set: decimal(&a.FirstToken)},
 		option{name: "--idle-seconds", set: decimal(&a.IdleSeconds)},
 		option{name: "--turn-seconds", set: decimal(&a.TurnSecond)},
-		option{name: "--think", set: number(&a.Think)},
+		option{name: "--think", set: thinking(&a.Think)},
 		option{name: "--no-constrain", flag: &a.NoConstrain},
 		option{name: "--quiet", also: "-q", flag: &a.Quiet}, option{name: "--fresh", full: true, flag: &a.Fresh}, dry)...)}
 	draft := &command{name: "draft", words: []option{{name: "goal", set: text(&a.Goal)}}, optional: true,

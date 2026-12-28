@@ -78,7 +78,7 @@ class First(Case):
                                   (["run", "todo.txt"], 3, "--out todo.txt"), (["run", "empty.md"], 3, "empty.md is empty"), (["run", "sub"], 3, "untildone run --dir sub"),
                                   (["run", "x", "--dir", "a.txt"], 3, "a.txt is a file"), (["draft", "--dir", "new"], 3, "mkdir -p "), (["draft", "--out", "sub"], 3, "sub is a folder"),
                                   (["check", "--dir", "new"], 3, "there is no folder"), (["check", "sub"], 3, "untildone check --dir sub"), (["run", " "], 2, "the task is empty"), (["run", ""], 2, "the task is empty"),
-                                  (["queue", "add", ""], 2, "the task is empty"), (["run", "x", "--hours", "-1"], 2, "--hours cannot be less than 0"), (["queue", "run", "--effort=-1"], 2, "--effort cannot be less than 0"),
+                                  (["queue", "add", ""], 2, "the task is empty"), (["run", "x", "--hours", "-1"], 2, "--hours cannot be less than 0"), (["run", "x", "--think=-1"], 2, "cannot be less than 0"), (["run", "x", "--think", "maybe"], 2, "on, off or a number"), (["queue", "run", "--effort=-1"], 2, "--effort cannot be less than 0"),
                                   (["run", "x", "--dir", self.home], 3, "mkdir my-project"), (["run", "--fresh"], 2, "untildone run TASK.md --fresh"), (["queue", "run", "--fresh"], 2, "no --fresh")):
             out, err = self.two(*words, code=code)
             self.assertEqual((out, said in err, "Errno" in err), ("", True, False), (words, err))

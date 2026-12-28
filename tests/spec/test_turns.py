@@ -36,6 +36,20 @@ class Requests(Case):
         self.assertFalse({"response_format", "chat_template_kwargs", "reasoning_effort"} & set(body))
         self.assertEqual(body["reasoning_budget_tokens"], 200)
 
+    @proves("P27", "P24")
+    def test_thinking_can_be_left_to_the_model(self):
+        """Some models work better when they think. The request then says nothing about it, and an endless thought still ends."""
+        self.asks_first()
+        self.assertEqual(self.run_task(lambda n, body: ("think", 200_000) if n < 1 else ("thinks", 9000, WRITE, False), "--think", "on"), 0, self.out)
+        for body in self.requests:
+            self.assertFalse({"reasoning_budget_tokens", "chat_template_kwargs", "reasoning_effort"} & set(body))
+        self.assertEqual([(r["cut"], 16000 < r["thinking"] <= 16100) for r in self.journal("no_action")], [("thinking", True)])
+
+    @proves("P27")
+    def test_thinking_switched_off_in_words(self):
+        self.assertEqual(self.run_task(lambda n, body: WRITE, "--think", "off"), 0, self.out)
+        self.assertEqual((self.requests[0]["reasoning_budget_tokens"], self.requests[0]["reasoning_effort"]), (0, "none"))
+
     @proves("P27")
     def test_two_runs_draw_differently(self):
         seeds = []

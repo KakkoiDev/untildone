@@ -39,15 +39,24 @@ type Client struct {
 
 	url        *url.URL
 	apiKey     string
-	thinkChars int
+	thinkChars int             // below 0: as the model and its server do it
 	patience   int             // characters of thinking; grows for a model that thinks although it was told not to
 	without    map[string]bool // what this server does not take in a request
 	http       *http.Client
 }
 
+// ThinkOn leaves thinking to the model and its server: a request says nothing about it. An endless thought is still cut.
+const ThinkOn = -1
+
+const mostThought = 16000 // characters
+
 // New makes a client with the usual limits (180, 45 and 300 seconds); change the fields for others. thinkChars is how long
-// the model may think in a turn, 0 for not at all.
+// the model may think in a turn, 0 for not at all, ThinkOn for as the model and its server do it.
 func New(address, model, apiKey string, thinkChars int) *Client {
+	patience := max(thinkChars, 400)
+	if thinkChars < 0 {
+		patience = mostThought
+	}
 	address = strings.TrimRight(address, "/")
 	if !strings.Contains(address, "://") {
 		address = "http://" + address
@@ -59,7 +68,7 @@ func New(address, model, apiKey string, thinkChars int) *Client {
 	parsed = &url.URL{Scheme: parsed.Scheme, Host: parsed.Host, Path: parsed.Path, RawPath: parsed.RawPath}
 	return &Client{
 		Model: model, FirstTokenS: 180, IdleS: 45, TurnS: 300, Beat: func(float64, string) {}, Left: func() float64 { return 1e9 },
-		url: parsed, apiKey: apiKey, thinkChars: thinkChars, patience: max(thinkChars, 400), without: map[string]bool{},
+		url: parsed, apiKey: apiKey, thinkChars: thinkChars, patience: patience, without: map[string]bool{},
 		// Nothing between us and the server: no proxy, no redirect, a connection for each request that ends with it.
 		http: &http.Client{
 			Transport: &http.Transport{DisableKeepAlives: true, DisableCompression: true,

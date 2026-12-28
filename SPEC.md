@@ -56,7 +56,7 @@ all. 5: finished, but some step was given up, or its check never passed and was 
 | `--turns`, `--stall-turns` | 8, 4 | turns of one attempt; turns in a row without anything new |
 | `--command-seconds`, `--check-seconds` | 120, 300 | |
 | `--first-token-seconds`, `--idle-seconds`, `--turn-seconds` | 180, 45, 300 | the first and the last double when a slow server hits them |
-| `--think N` | 0 | characters of thought per turn |
+| `--think on\|off\|N` | off | `on`: thinking is left to the model and its server; `N`: characters of thought per turn; `off` is 0 |
 | `--no-constrain` | off | send no schemas |
 | `--quiet` | off | print nothing, except why it could not run |
 | `--fresh` | off | begin the same task anew; needs TASK, not for `queue run` |
@@ -302,7 +302,7 @@ A chat request:
 ```
 {"model", "messages": [{"role", "content"}...], "stream": true, "stream_options": {"include_usage": true},
  "max_tokens": 2048 or a quarter of the window if that is less (with room to think at most half of it), "temperature", "seed",
- "reasoning_budget_tokens": THINK / 5,
+ "reasoning_budget_tokens": THINK / 5,                                                                   not with --think on
  "chat_template_kwargs": {"enable_thinking": false}, "reasoning_effort": "none",                          only without --think
  "response_format": {"type": "json_schema", "json_schema": {"name": "action", "strict": true, "schema"}}}  only where a form is wanted, never with --no-constrain
 ```
@@ -501,7 +501,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P23** A reply that repeats itself is cut while it arrives, and is never taken as an action.
 
-**P24** Thinking without an answer is cut at 400 characters (or `--think`), at twice as many each next time (up to 16,000), and the end of the thought is given back to the model. So a model that always thinks long still gets to act.
+**P24** Thinking without an answer is cut at 400 characters (or `--think N`; 16,000 with `--think on`), at twice as many each next time (up to 16,000), and the end of the thought is given back to the model. So a model that always thinks long still gets to act.
 
 **P25** There is only one run per folder: a second one exits with 3.
 
