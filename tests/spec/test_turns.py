@@ -191,17 +191,17 @@ class Straight(Case):
 
     @proves("P136")
     def test_a_step_that_makes_one_file_begins_with_the_request_for_it(self):
-        self.assertEqual(self.run_task(lambda n, body: "```\nok\n```"), 0, self.out)
-        self.assertEqual((self.asked(), self.text("out.txt")), (["file"], "ok\n"))
+        self.assertEqual(self.run_task(lambda n, body: "```\nok\n```", task="Write out.md with ok", check="grep -q ok out.md"), 0, self.out)
+        self.assertEqual((self.asked(), self.text("out.md")), (["file"], "ok\n"))
         self.assertNotIn("response_format", self.requests[0])
-        self.assertIn("content of out.txt", head(self.requests[0]))
-        self.assertEqual([(r["step"], r["attempt"], r["turn"], r["path"]) for r in self.journal("straight_to_file")], [(1, 1, 1, "out.txt")])      # who chose it
+        self.assertIn("content of out.md", head(self.requests[0]))
+        self.assertEqual([(r["step"], r["attempt"], r["turn"], r["path"]) for r in self.journal("straight_to_file")], [(1, 1, 1, "out.md")])      # who chose it
         self.assertEqual([(r["turn"], r["tool"], r["check"]) for r in self.journal("turn")], [(1, "write_file", True)])
         self.assertEqual(self.state()["turns"], 1)
 
     @proves("P136")
     def test_only_the_first_turn_does(self):
-        self.assertEqual(self.run_task(lambda n, body: name("out.txt") if kind(body) == "action" else "```\nno\n```" if n < 1 else "```\nok\n```"), 0, self.out)
+        self.assertEqual(self.run_task(lambda n, body: name("out.md") if kind(body) == "action" else "```\nno\n```" if n < 1 else "```\nok\n```", task="Write out.md with ok", check="grep -q ok out.md"), 0, self.out)
         self.assertEqual(self.asked(), ["file", "action", "file"])
         self.assertEqual(len(self.journal("straight_to_file")), 1)
 
@@ -218,8 +218,21 @@ class Straight(Case):
     @proves("P136")
     def test_switched_off_the_model_is_asked_first(self):
         self.asks_first()
-        self.assertEqual(self.run_task(lambda n, body: name("out.txt") if kind(body) == "action" else "```\nok\n```"), 0, self.out)
+        self.assertEqual(self.run_task(lambda n, body: name("out.md") if kind(body) == "action" else "```\nok\n```", task="Write out.md with ok", check="grep -q ok out.md"), 0, self.out)
         self.assertEqual((self.asked(), self.journal("straight_to_file"), self.journal("worker_start")[0]["without"]), (["action", "file"], [], ["straight-to-file"]))
+
+    @proves("P139")
+    def test_a_file_that_a_program_can_print_is_not_typed_unasked(self):
+        """"Save what it prints in stats.txt": the model is asked what to do, and it can run the program."""
+        self.put("count.sh", "echo 200 5\n")
+        save = shell("bash count.sh > stats.txt")
+        self.assertEqual(self.run_task(lambda n, body: save if kind(body) == "action" else "```\n200 7\n```", task="Save what count.sh prints in stats.txt", check="grep -qx '200 5' stats.txt"), 0, self.out)
+        self.assertEqual((self.asked(), self.journal("straight_to_file"), self.text("stats.txt")), (["action"], [], "200 5\n"))
+        self.again()
+        (self.root / "stats.txt").unlink()
+        self.env["UNTILDONE_WITHOUT"] = "typed-only"
+        self.run_task(lambda n, body: save if kind(body) == "action" else "```\n200 7\n```", "--attempts", "1", "--turns", "1", task="Save what count.sh prints in stats.txt", check="grep -qx '200 5' stats.txt")
+        self.assertEqual((self.asked()[0], [r["path"] for r in self.journal("straight_to_file")]), ("file", ["stats.txt"]))
 
 
 class Short(Case):
@@ -430,7 +443,7 @@ class Repairs(Case):
         both = "# all\n--- a.txt\na\nfrom m import one\nassert one() == 1, 'must be 1'\n"
         self.assertEqual(self.run_task(lambda n, body: name("all.txt") if kind(body) == "action" else f"```text\n{both}```", task="Put a.txt and test_m.py into all.txt",
                                        check="grep -q '^a$' all.txt && grep -q must all.txt && python3 test_m.py"), 0, self.out)
-        self.assertEqual((self.text("all.txt"), len(self.requests)), (both, 1))
+        self.assertEqual((self.text("all.txt"), len(self.requests)), (both, 2))
         shutil.rmtree(self.root / ".untildone")
         (self.root / "all.txt").unlink()
 

@@ -95,7 +95,7 @@ func TestTheModelIsAskedWhenTheStepDoesNotMakeExactlyOneFile(t *testing.T) {
 // TestOnlyTheFirstTurnOfAnAttemptGoesStraightToTheFile: after it there is a result, and the model decides what follows from it.
 func TestOnlyTheFirstTurnOfAnAttemptGoesStraightToTheFile(t *testing.T) {
 	for name, first := range map[string]string{"a wrong file": "wrong", "no content": ""} {
-		s := oneStep("Write out.txt", "grep -q ok out.txt", 1, 3, turnsAndTexts(func(int) string { return "out.txt" },
+		s := oneStep("Write out.md", "grep -q ok out.md", 1, 3, turnsAndTexts(func(int) string { return "out.md" },
 			func(n int) string { return []string{"", first, "still wrong", "ok"}[n] }))
 		got := play(t, s, 1)
 		if asked := questions(got); !slices.Equal(asked, []string{"file", "action", "file", "action", "file"}) || len(chosen(got)) != 1 {
@@ -107,16 +107,42 @@ func TestOnlyTheFirstTurnOfAnAttemptGoesStraightToTheFile(t *testing.T) {
 // TestOnlyTheAttemptsThatWriteTheNamedFilesGoStraightToTheFile: the third may only run commands, and the fourth may do anything. The
 // second begins with what is wrong with the first file, and the request for the content holds it.
 func TestOnlyTheAttemptsThatWriteTheNamedFilesGoStraightToTheFile(t *testing.T) {
-	s := oneStep("Write out.txt", "grep -q ok out.txt", 4, 1, turnsAndTexts(func(int) string { return "echo hi" }, func(n int) string { return strings.Repeat("wrong ", n) }))
+	s := oneStep("Write out.md", "grep -q ok out.md", 4, 1, turnsAndTexts(func(int) string { return "echo hi" }, func(n int) string { return strings.Repeat("wrong ", n) }))
 	got := play(t, s, 1)
-	want := []string{`{"event": "straight_to_file", "step": 1, "attempt": 1, "turn": 1, "path": "out.txt"}`, `{"event": "straight_to_file", "step": 1, "attempt": 2, "turn": 1, "path": "out.txt"}`}
+	want := []string{`{"event": "straight_to_file", "step": 1, "attempt": 1, "turn": 1, "path": "out.md"}`, `{"event": "straight_to_file", "step": 1, "attempt": 2, "turn": 1, "path": "out.md"}`}
 	if !slices.Equal(chosen(got), want) {
 		t.Errorf("chosen %q\n%s", chosen(got), strings.Join(got.journal, "\n"))
 	}
 	if asked := questions(got); !slices.Equal(asked, []string{"file", "file", "action", "action"}) {
 		t.Errorf("asked for %q", asked)
-	} else if !strings.Contains(read(got.requests[1]).last, "THE CHANGE TO MAKE: The file out.txt does not contain the text ok.") {
+	} else if !strings.Contains(read(got.requests[1]).last, "THE CHANGE TO MAKE: The file out.md does not contain the text ok.") {
 		t.Errorf("the second file is asked for without what is wrong with the first:\n%s", got.requests[1])
+	}
+}
+
+// TestAFileThatAProgramCanPrintIsNotAskedForStraightAway: "save what it prints in stats.txt" names one new file too, and a 4B model
+// that was asked for its content typed numbers of its own. The model says how the file comes to be: it can run the program.
+func TestAFileThatAProgramCanPrintIsNotAskedForStraightAway(t *testing.T) {
+	for name, straight := range map[string]bool{"stats.txt": false, "out.json": false, "data.csv": false, "result": false, "run.log": false,
+		"tool.py": true, "twins.sh": true, "README.md": true, "page.html": true, "Makefile": true, "src/main.go": true} {
+		if typed(name) != straight {
+			t.Errorf("%s: typed by people is %v", name, !straight)
+		}
+	}
+	ran := func(n int, q *asked) answer {
+		if q.schema == "" {
+			return answer{text: "200 7\n"} // what it types when it is asked for the content
+		}
+		return answer{text: `{"thought":"","tool":"run","command":"echo 200 5 > stats.txt"}`}
+	}
+	got := play(t, oneStep("Save what it prints in stats.txt", "grep -q '200 5' stats.txt", 1, 2, ran), 1)
+	if asked := questions(got); got.status != "done" || len(asked) == 0 || asked[0] != "action" || len(chosen(got)) > 0 {
+		t.Errorf("%s, asked for %q, chosen %q", got.status, asked, chosen(got))
+	}
+	t.Setenv("UNTILDONE_WITHOUT", "typed-only")
+	got = play(t, oneStep("Save what it prints in stats.txt", "grep -q '200 5' stats.txt", 1, 1, ran), 1)
+	if asked := questions(got); len(asked) == 0 || asked[0] != "file" || len(chosen(got)) != 1 {
+		t.Errorf("without the rule: asked for %q, chosen %q", asked, chosen(got))
 	}
 }
 

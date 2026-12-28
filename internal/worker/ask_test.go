@@ -184,7 +184,7 @@ func TestNoReplyOutlastsTheRun(t *testing.T) {
 			}
 			return answer{text: text, how: how}
 		})
-		if status != "incomplete" || time.Since(began) > 6*time.Second || len(model.requests) != 1 { // the step makes one file, so the first request is for it
+		if status != "incomplete" || time.Since(began) > 6*time.Second || len(model.requests) != 2 { // the action, then the file
 			t.Errorf("%s: %s after %v, %d requests", how, status, time.Since(began), len(model.requests))
 		}
 		if kept, _ := os.ReadFile(filepath.Join(w.store.Dir, "replies.json")); !strings.Contains(string(kept), text) {

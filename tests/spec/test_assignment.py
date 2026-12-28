@@ -12,7 +12,7 @@ class Assignment(Case):
     def test_a_ticked_step_without_a_check_is_left_alone(self):
         self.put("TASK.md", "# G\n## Steps\n- [x] write notes.txt\n- [ ] write out.txt\n  check: `grep -q ok out.txt`\n")
         self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 4, self.out)
-        self.assertEqual((["content of out.txt" in head(r) for r in self.requests], self.there("notes.txt")), ([True], [False]))
+        self.assertEqual((len(self.requests), self.there("notes.txt")), (1, [False]))
         self.assertRegex(self.out, r"done: 2/2 steps[^\n]*\n  \[x\] 1\. write notes\.txt .*\(ticked by you, not checked\)\n  \[x\] 2\. write out\.txt [^(]*\n")
         self.assertEqual([(s["status"], s["check_from"], s.get("ticked", False), s["attempts"]) for s in self.state()["steps"]], [("done", "none", True, 0), ("done", "user", False, 1)])
 

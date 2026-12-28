@@ -3,6 +3,7 @@ package worker
 import (
 	"cmp"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -170,6 +171,10 @@ func (a *attempt) countTurn() {
 //
 // It has to be a file that was not there when the step began: "Make tool.sh executable" and "Count the words in story.txt" name one
 // file too, and to write that one would destroy it. One that has to be moved or copied there is not written either (8.11 of SPEC.md).
+//
+// And it has to be a file that people type (the rule typed-only). "Save what it prints in stats.txt" names one file too, and a
+// 4B model that was asked for the content of stats.txt typed numbers of its own, three times of three; asked what to do, it ran
+// the program with `> stats.txt`, each time. What is in a .txt, a .json or a .csv can come out of a program, so the model says how.
 func (a *attempt) straightTo(allowed []string) string {
 	if ruleOff("straight-to-file") || a.turn != 1 || a.way != "named" || !slices.Contains(allowed, "write_file") {
 		return ""
@@ -179,6 +184,9 @@ func (a *attempt) straightTo(allowed []string) string {
 		return ""
 	}
 	only := files[0]
+	if !ruleOff("typed-only") && !typed(only) {
+		return ""
+	}
 	if !slices.Contains(a.step.Creates, only) || slices.ContainsFunc(a.owing(a.step), func(o arrival) bool { return slices.Contains(o.to, only) }) {
 		return ""
 	}
@@ -430,4 +438,18 @@ func (a *attempt) close(c *call) bool {
 	c.closed = append(c.closed, lines...)
 	a.log("closed", "step", a.step.ID, "path", c.Get("path"), "lines", lines)
 	return true
+}
+
+// typed says whether people write a file of this name by hand: a program, a page, a document. Of the other kinds (.txt, .log,
+// .csv, .json, no ending) a file is often what a program printed.
+func typed(path string) bool {
+	switch name := strings.ToLower(filepath.Base(path)); name {
+	case "makefile", "dockerfile":
+		return true
+	}
+	ending := strings.ToLower(filepath.Ext(path))
+	if _, runs := runners[ending]; runs {
+		return true
+	}
+	return slices.Contains([]string{".md", ".html", ".htm", ".css", ".c", ".h", ".cpp", ".go", ".rs", ".java", ".ts", ".tsx", ".jsx", ".sql", ".toml", ".yaml", ".yml"}, ending)
 }
