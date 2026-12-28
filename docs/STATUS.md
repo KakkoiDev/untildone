@@ -14,10 +14,10 @@ is not good enough yet is how often a run says "done" for work that is wrong, wh
 
 | Promise | Evidence | Where |
 |---|---|---|
-| A run ends by itself | 12 of 12 runs ended on their own, no restart needed (frognano-4b, six apps never tuned on, 10 minutes each, twice) | README, "How well does it work?" |
+| A run ends by itself | 12 of 12 runs ended without a person and without a restart: 7 finished, 5 were ended by their time limit and said so (frognano-4b, six apps never tuned on, 10 minutes each, twice) | README, "How well does it work?" |
 | A run survives a dead worker, a dead supervisor, a dead model server | contract tests `test_survives.py`, random runs with kills (`tests/fuzz.py`), older measurement with everything killed all the time | `tests/spec`, [RESULTS.md](RESULTS.md) |
 | A time limit holds | no command and no check outlasts the run (promise P4); found by a run that overran by 143 s | commit `c2bbefc` |
-| The queue loses nothing | six tasks with a real model: `queue stop`, a worker killed with SIGKILL, and every process killed at once. Each time the finished tasks stayed finished and the work went on | [EXPERIMENTS.md](EXPERIMENTS.md), queue run |
+| The queue loses nothing | six tasks with a real model: `queue stop`, a worker killed with SIGKILL, and every process killed at once. Each time the finished tasks stayed finished and the work went on. Five of six tasks ended; we stopped the run while the sixth was in its second round | [EXPERIMENTS.md](EXPERIMENTS.md), queue run |
 | The model acts on every turn | each reply is forced to be one tool call (JSON schema); thinking has a limit that ends in an action | `internal/actions`, `internal/worker/turn.go` |
 | Long context stays small | a fresh conversation per attempt, built from facts on disk; compaction inside an attempt | `internal/worker/brief.go`, `conversation.go` |
 | The report is honest about weak checks | exit code 4 and `WEAK CHECK` when a step was only weakly checked; who wrote a check is recorded | SPEC.md, promises on weak checks |

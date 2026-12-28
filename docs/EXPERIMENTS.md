@@ -1,0 +1,1823 @@
+# Every experiment, with the failures
+
+What was tried while untildone was built, in the order it happened: the question, the setup, the numbers, the verdict, what it
+changed, and the lesson. Failures and dead ends are here on purpose, so nobody repeats them. Read [AGENTS.md](../AGENTS.md) first;
+[STATUS.md](STATUS.md) says where the project is now and [ROADMAP.md](ROADMAP.md) what comes next.
+
+How this file was made: from the reports of the working sessions, the git history, and the raw result files of the runs. Where
+two reports disagree, both numbers are given. "Not recorded" means that the record has no number, not that the number is zero.
+Most raw results lived on a temporary machine and are gone; those that were kept are in `bench/history`.
+
+**When you run an experiment, add it here**, in the same shape, also when it failed:
+
+```
+### Short name
+- **Question:** what we wanted to know
+- **Setup:** model, tasks, limits, machine
+- **Result:** the numbers
+- **Verdict:** worked | failed | mixed | inconclusive, and why in one sentence
+- **What it changed:** the rule, feature or decision that followed, or "nothing"
+- **Lesson:** one sentence
+```
+
+Part 1 covers the first harness in Python, the comparison with other harnesses, the crash rounds, the bug hunt, the rewrite in Go,
+the terminal app and the first bench (phases 1 to 7). Part 2 covers the first real bench of the Go version, the OCR app, the six
+unseen apps and the rules with switches, plan mode, the research and the fresh drafts, the speed-up of `frognano-4b`, and the
+improvement loop towards a release (phases 8 to 15).
+
+## Part 1 (25 to 26 December 2026): how to read it
+
+Period covered: 2026-12-25T02:43 to 2026-12-26T10:33 (record entries 0 to 100). Entry numbers are given as "record N" so a claim can be traced.
+Some details come from the git history and `docs/` of the repository; those are marked with the commit or the file.
+
+**Models under test in this part**
+
+| Name in the record | Short name | Remarks |
+|---|---|---|
+| Qwen3.5-0.8B | "the 0.8B" | The weakest model. Most harness rules exist because of it |
+| Qwen3-1.7B | "the 1.7B" | The default model in the README examples (`qwen3:1.7b`) |
+| LFM2.5 8B-A1B | "LFM2.5", "the MoE" | Mixture of experts. 8B parameters in total, about 1.5B active (taken from web pages, not confirmed by us) |
+
+**Machine:** a cloud Linux machine with 4 CPU cores. Models ran on the CPU. No Mac was at hand; Macs were only reached later, through GitHub's test machines.
+
+**Servers:** llama-server for almost all runs. Ollama only for the small trials named below.
+
+**Words used**
+
+| Word | Meaning |
+|---|---|
+| Finished by itself | The run ended without a time limit or a person. This is the owner's main criterion |
+| Answered | A step has some result, right or wrong |
+| Check passing | The command that proves a step exits with 0 |
+| Turn | One model reply |
+| Attempt | One fresh conversation working on a step |
+| False "done" | The harness says finished, but a check fails |
+
+**The task sets (Python bench, `experiments/tasks.py`, later ported to `bench/cases`)**
+
+| Set | Tasks | Status |
+|---|---|---|
+| Tuning set | `files`, `calc`, `bugfix`, `shell`, `long` | Used to build the first version |
+| First held-out set | `config`, `greet`, `sales`, `rename`, `docs` | Unseen at first (14/20 result). Later tuned on |
+| Second unseen set | `words`, `cart`, `backup`, `page`, `fizz` | Used for the 100-run comparison. Later tuned on |
+| Third unseen set | `todo`, `clock`, `tidy`, `settings`, `table` | Written before any model saw it. Used in the crash rounds. The planned comparison on it has no recorded result in this part |
+
+Together these are the "20 tasks". Each has 2 to 4 steps, except `long`, which has 11.
+
+**A warning about times.** For about eight hours up to 2026-12-26T09:25, 9,986 leftover processes were running on the machine (record 83). Many agents also shared the 4 cores that morning. Times from that period do not show the real speed of a model or program. See "Leftover processes" below.
+
+## Phase 1: first Python harness and the 20 runs
+
+### Harness design: the harness owns the state
+- **Question:** Can a new small harness keep a tiny model working until a command says that the work is done?
+- **Setup:** Plain Python, no dependencies, any OpenAI-compatible server. A supervisor restarts a worker. The worker picks a step, asks for one action, runs it, then runs the check. State is on disk. First commit `401f697`. The owner had asked us to improve existing tools or to propose a new harness.
+- **Result:** All fault tests against a scripted fake model passed. In the first real runs untildone finished every task it had reached, and stock pi left several unfinished (record 1, no counts recorded).
+- **Verdict:** `worked`. The design survived every later change, including the rewrite in Go.
+- **What it changed:** The basic rules: conversations are thrown away when the model is stuck; facts on disk are not; the model cannot tick off a step; every reply must be one action.
+- **Lesson:** Let the harness remember and judge, and let the small model only choose the next action.
+
+### pi as the engine inside untildone
+- **Question:** Should untildone drive the existing agent pi instead of its own loop?
+- **Setup:** pi as the engine, with the same tiny models (Qwen3.5-0.8B and Qwen3-1.7B). Run counts not recorded.
+- **Result:** Slower, and it got stuck more often with these models (record 3). Numbers not recorded.
+- **Verdict:** `failed`. It was worse than our own loop with tiny models.
+- **What it changed:** pi was dropped as the engine and kept only as a rival in comparisons.
+- **Lesson:** A general coding agent is a poor base for 1B to 2B models.
+
+### First comparison: untildone against pi, 4 minutes per run
+- **Question:** Does the first version finish more than stock pi, on tasks it was not tuned on?
+- **Setup:** Qwen3.5-0.8B and Qwen3-1.7B. Five held-out tasks (`config`, `greet`, `sales`, `rename`, `docs`), two runs each, 4-minute limit, 20 runs per harness.
+- **Result:**
+
+| Every check passing | Qwen3-1.7B | Qwen3.5-0.8B | Both | Said "finished" when it was not |
+|---|---|---|---|---|
+| Stock pi | 1/10 | 1/10 | 2/20 | 15 times |
+| pi restarted in a loop | 3/10 | 3/10 | 6/20 | 0 |
+| untildone, first version | 7/10 | 7/10 | **14/20** | 0 |
+
+  (The split by model is from `docs/RESULTS.md`.)
+- **Verdict:** `worked`. untildone was clearly ahead and never claimed a false finish. It was not at 20/20.
+- **What it changed:** The owner set a new goal: 20/20.
+- **Lesson:** Stock agents with tiny models mostly fail by saying "finished" too early, not by crashing.
+
+### Why 6 of the 20 runs failed
+- **Question:** What caused the six misses in the 14/20 result?
+- **Setup:** Reading the logs of the six runs.
+- **Result:** 2 runs: our own mistake, two checks in `config` contradicted each other. 4 runs: the model wrote broken or wrong code until the time ran out. Some of that broken code came from the harness, because a quote inside a file could cut the file off (record 17).
+- **Verdict:** `worked`. Every miss got a cause, and some causes were ours.
+- **What it changed:** `config` was corrected. File content is asked for as plain text in a second reply, not inside JSON (commit `3f8837d`). The time limit was removed by default (commit `72ac34f`).
+- **Lesson:** Check your own task and harness before you blame the model.
+
+### Resuming the unfinished runs with 20 more minutes
+- **Question:** Does more time alone finish the six failed runs?
+- **Setup:** The 6 unfinished runs, resumed with up to 20 more minutes each.
+- **Result:** At the time of the report: 2 finished, 2 still failed after the full 20 minutes, 1 was running and 1 was waiting. The final result of the last two is not recorded.
+- **Verdict:** `mixed`. Time helped some runs and not others.
+- **What it changed:** We stated openly that the harness cannot guarantee a passing check when a step is beyond the model.
+- **Lesson:** More time does not fix a step that the model cannot do; the harness must change its approach.
+
+### llama-server memory: the prompt cache
+- **Question:** Why did the system kill a model server in the middle of a test?
+- **Setup:** llama-server with the 0.8B, long unattended runs.
+- **Result:** llama-server keeps up to 8 GB of old prompts in RAM by default. One server was killed at 9 GB. With `--cache-ram 0` the memory stayed nearly flat for 88 minutes.
+- **Verdict:** `worked`. The cause and the fix are both clear.
+- **What it changed:** A note in the README: start llama-server with `--cache-ram 0`.
+- **Lesson:** Always start llama-server with `--cache-ram 0` for unattended work.
+
+### Conversation length: 2, 5 or 24 turns
+- **Question:** After how many turns should a conversation be thrown away?
+- **Setup:** Limits of 2, 5 and 24 turns, on the two hardest tasks, with both models, 3 times each (record 5).
+- **Result:** Not recorded.
+- **Verdict:** `inconclusive`. Only the plan is in the record.
+- **What it changed:** The README changed from "nothing new for 7 turns, or 24 turns" to "nothing new for 4 turns, or 8 turns" by commit `7c0f3d0`. The record does not say that this test was the reason.
+- **Lesson:** Write down the numbers behind a default; this one cannot be traced any more.
+
+### Prompts of their own for files and for finding mistakes
+- **Question:** Why do small models put the wrong text into a file?
+- **Setup:** Observations with both models during tuning (comments in `untildone/worker.py`, commits `3f8837d`, `56369ae`, `0f5d7e9`). Counts not recorded.
+- **Result:** Inside the conversation about JSON actions, a 0.8B wrote its next action into `config.json`, and a 1.7B copied its last wrong file. Asked in a short prompt of its own, both got it right. Reasoning inside JSON was cut at the first quote.
+- **Verdict:** `worked`. A separate, short, plain-text question fixed both cases.
+- **What it changed:** File content and reasoning are asked for as plain text outside JSON. Only the finished steps and the current step are shown. Retries change the way of working.
+- **Lesson:** Ask a small model one plain question at a time, and never ask for code inside JSON.
+
+### Other tuning before the 20/20 run
+- **Question:** What else stops a stuck model from getting further?
+- **Setup:** Commits `42f8578` to `4f01b09` on the first ten tasks. No separate measurement of each rule is recorded.
+- **Result:** Rules added: show the actual value of a failed assert; draw several versions of a file and let the check choose; restore finished work that a later step breaks; explain a silent `grep` or `test` in words; count folders as part of the state.
+- **Verdict:** `inconclusive`. The rules were added together, so the effect of each one is unknown.
+- **What it changed:** These rules are still in `docs/GUARDRAILS.md`.
+- **Lesson:** Add one rule at a time and measure it; otherwise nobody knows which rule helped.
+
+### Never stopping by default
+- **Question:** Can we remove every way in which the harness gives up?
+- **Setup:** Four ways of giving up were removed: the time limit, conflicting checks, repeated crashes, a closed terminal. New fault tests for the last two. Commit `72ac34f`. The 20 runs were started on a frozen copy.
+- **Result:** 12 of 12 completed runs had finished when we stopped it (record 11). But a weak model could spend hours on one missing `!`.
+- **Verdict:** `mixed`. Runs finished, but endless polishing is also a failure for the owner.
+- **What it changed:** Replaced within minutes by the "fair effort" rule below.
+- **Lesson:** "Never give up" and "always finish" are different goals; a step needs an upper limit.
+
+### The fair effort rule: 30 turns, then move on
+- **Question:** How can every run end without lying about the result?
+- **Setup:** Commit `7c0f3d0`. A step gets 30 turns. If there is an answer but the check still fails, the best version is kept, the step is marked `[~]`, and the work moves on. The report lists it. `--strict` keeps the old behaviour.
+- **Result:** Used in the 20/20 run below. Exit code 5 was added for "finished, but some check does not pass".
+- **Verdict:** `worked`. This rule made 20/20 possible.
+- **What it changed:** The definition of "finished": every step was worked through and reported honestly.
+- **Lesson:** A finished, imperfect, honestly reported answer is better than endless polishing.
+
+### The 20 runs with no time limit: 20/20
+- **Question:** Does every run end by itself, with an answer for every step?
+- **Setup:** Commit `7c0f3d0`. Qwen3-1.7B and Qwen3.5-0.8B, five tasks (`config`, `greet`, `sales`, `rename`, `docs`), two runs each, no time limit.
+- **Result:**
+
+| | Qwen3-1.7B | Qwen3.5-0.8B | Both |
+|---|---|---|---|
+| Finished by itself, every step answered | 10/10 | 10/10 | **20/20** |
+| Every check passing | 10/10 | 8/10 | 18/20 |
+| Steps with a passing check | 28/28 | 26/28 | 54/56 |
+| Harness had to step in | 0/10 | 7/10 | 7/20 |
+| Typical time (longest) | 1 min (5 min) | 3 min (21 min) | median 67 s |
+
+  In those 7 runs the harness started a fresh conversation 14 times, tried 60 other versions of a file and refused 4 repeated actions. The two imperfect runs were one step each, in `greet` and `rename`. Record 20 gives the longest run as 20 minutes; record 22 and `docs/RESULTS.md` say 21 minutes.
+- **Verdict:** `worked` for finishing. It says nothing about new tasks, because we had tuned on these five. No crash happened in these runs either.
+- **What it changed:** The result went into the README, split by model on the owner's request.
+- **Lesson:** Say what a good number does not prove, in the same place where you publish it.
+
+### Thinking without end
+- **Question:** Can a model that thinks forever be made to act?
+- **Setup:** Qwen3-1.7B, one prompt, with and without a limit on thinking. The owner had seen this problem with Flint 1.1. Flint was not tested.
+- **Result:** Without a limit: 80 seconds of thinking and no answer. With a limit: it acted in 13 seconds (record 17).
+- **Verdict:** `worked` on llama-server, which can end the thought itself. With other servers the reply is cut and retried, so a model that never stops thinking could still get stuck.
+- **What it changed:** Thinking is off by default, and limited when on (commit `7ea8462`). A cut thought is given back to the model with the order to act (commit `ff4fe53`).
+- **Lesson:** Put a hard limit on thinking and end it with an action.
+
+### Checks that the model writes itself: first look
+- **Question:** Is a check proposed by a small model any good?
+- **Setup:** Qwen3-1.7B, task: save a sum in `total.txt`. In another case a 0.8B had to write a script that counts lines, with a loose check (README at `7c0f3d0`).
+- **Result:** The 1.7B wrote the words "write total" into the file and passed its own check. The 0.8B wrote `count=3` and passed a check that only looked for a 3.
+- **Verdict:** `failed` as a proof of quality. It still shows that the model produced something.
+- **What it changed:** The report says "the model wrote this check". A proposed check is refused if it already passes, never ends, cannot run or changes files. The model gets up to 5 tries.
+- **Lesson:** If the result matters, a person must write or confirm the check.
+
+### Queue of tasks on one model
+- **Question:** Can one model work through many tasks, one after the other?
+- **Setup:** `untildone queue` (commit `81dfd87`). Four real tasks. Model not recorded.
+- **Result:** The four tasks ran through it. More tasks can be added while it runs. A task without an answer after an hour goes to the back of the line.
+- **Verdict:** `worked` for a short queue. A whole night was not tested in this part.
+- **What it changed:** `queue` became part of the tool. `queue add --first` was added later (commit `ff4fe53`).
+- **Lesson:** One model at a time with a line of tasks fits a small machine best.
+
+### Logging every word
+- **Question:** Do we record enough to improve the harness from failures?
+- **Setup:** Review of the logs (record 15, commit `c9ece81`).
+- **Result:** Until then the exact words of the model were not saved, and the model name was missing when `--model` was left out.
+- **Verdict:** `worked` after the fix.
+- **What it changed:** `journal.jsonl` (events), `transcript.jsonl` (every prompt and reply), `set-aside/` (replaced files), `untildone log --full`. The model name is always logged.
+- **Lesson:** Log full prompts and replies from the first day; each bad reply can become a test.
+
+### Install on a clean machine
+- **Question:** Can someone else clone and install the project easily?
+- **Setup:** `pip install` from the public repository on a clean Python 3.9, and from a clone on Python 3.13. All on Linux.
+- **Result:** It worked. Faults found: with no server running it waited silently and looked frozen; `pipx upgrade` did not look reliable for installs from GitHub; the developer install printed a long warning.
+- **Verdict:** `worked` on Linux after fixes. Mac steps and `ollama pull` were untested then.
+- **What it changed:** It says at once when the server or the model is missing (commit `fb62bab`). The README got tested install steps.
+- **Lesson:** Try every documented command on a clean machine; two of them were wrong.
+
+## Phase 2: comparison with other harnesses (pi, CLU, little-coder and others)
+
+### Survey of similar projects
+- **Question:** Has nobody built this before?
+- **Setup:** A short web search. We read the READMEs, not the code.
+- **Result:** About ten similar small projects.
+
+| Project | Overlap |
+|---|---|
+| CLU | Closest: local models, 24/7 queue, loop detection, crash recovery. Its example config caps iterations at 50 |
+| little-coder | Coding agent for small models, built on pi |
+| local-llm-orchestration | Overnight queue; a cloud model plans, a local model codes |
+| small-model-harness | Loop detection and tool-call repair for 2B to 4B models |
+| Ralph | Fresh conversation each round, state on disk |
+| agent-harness | Ends the run when it detects a loop |
+
+- **Verdict:** `mixed`. The idea is not new. We did not find another project that combines it with 1B to 2B models and with checks that decide what is done, but the search was short.
+- **What it changed:** From little-coder: a cut thought is given back to the model. From CLU: `queue add --first`. From an overnight failure report of local-llm-orchestration (the Mac slept): keep a Mac awake (commit `6eda5e6`).
+- **Lesson:** Many harnesses stop at a limit or at a loop; untildone changes its approach and goes on.
+
+### CLU trial run on `config`
+- **Question:** Does CLU run at all in our bench, and how does it end?
+- **Setup:** One trial run on `config`. Model not recorded.
+- **Result:** It wrote one of the two files, reported "SUCCESS" and claimed that the other file existed.
+- **Verdict:** `failed` for CLU: a false finish.
+- **What it changed:** CLU was added to the comparison, on the owner's request.
+- **Lesson:** Grade every harness with your own checks, never with its own report.
+
+### 100 runs on five unseen tasks: untildone, pi and CLU
+- **Question:** How does untildone do against pi and CLU on tasks it has never seen?
+- **Setup:** Qwen3-1.7B and Qwen3.5-0.8B. Tasks `words`, `cart`, `backup`, `page`, `fizz`. Two runs per task, 10 minutes per run, the same model server for all. Five arms: untildone (commit `ff4fe53`), pi, CLU (`c4132ce`), pi in a loop, CLU in a loop. In the loop arms our test script restarts the tool until our checks pass. pi and CLU do not do that by themselves.
+- **Result:**
+
+| Qwen3-1.7B | Every check passing | False "finished" | Hit the 10 minutes | Median time |
+|---|---|---|---|---|
+| **untildone** | **10/10** | 0 | 0 | 36 s |
+| pi in a loop | 8/10 | 0 | 3 | 136 s |
+| CLU in a loop | 4/10 | 0 | 6 | 600 s |
+| pi | 4/10 | 6 | 0 | 80 s |
+| CLU | 2/10 | 6 | 0 | 126 s |
+
+| Qwen3.5-0.8B | Every check passing | False "finished" | Hit the 10 minutes | Median time |
+|---|---|---|---|---|
+| **pi in a loop** | **8/10** | 0 | 2 | 289 s |
+| untildone | 5/10 | 0 | 5 | 560 s |
+| CLU in a loop | 3/10 | 0 | 7 | 600 s |
+| CLU | 2/10 | 8 | 0 | 114 s |
+| pi | 1/10 | 9 | 0 | 89 s |
+
+  pi and CLU run once gave a false finish in 29 of 40 runs. Passed runs per task (from `bench/history/unseen-*.jsonl`, 2 runs each):
+
+| Passed of 2 | words | cart | backup | page | fizz |
+|---|---|---|---|---|---|
+| untildone, 1.7B | 2 | 2 | 2 | 2 | 2 |
+| pi in a loop, 1.7B | 2 | 0 | 2 | 2 | 2 |
+| CLU in a loop, 1.7B | 1 | 0 | 0 | 2 | 1 |
+| pi, 1.7B | 2 | 0 | 0 | 2 | 0 |
+| CLU, 1.7B | 0 | 0 | 0 | 2 | 0 |
+| untildone, 0.8B | 1 | 1 | 1 | 0 | 2 |
+| pi in a loop, 0.8B | 2 | 1 | 2 | 2 | 1 |
+| CLU in a loop, 0.8B | 1 | 0 | 0 | 1 | 1 |
+| pi, 0.8B | 1 | 0 | 0 | 0 | 0 |
+| CLU, 0.8B | 2 | 0 | 0 | 0 | 0 |
+
+- **Verdict:** `mixed`. With the 1.7B untildone did best and was much faster. With the 0.8B it lost to pi in a loop. With ten runs per cell a gap of one or two means nothing, so 10 against 8 is not a clear win.
+- **What it changed:** Losses were published in the README too (commit `d109c14`). The misses led to the right-file rules below.
+- **Lesson:** A plain "restart until the checks pass" loop is a strong rival; always include it.
+
+### Holding still during a comparison
+- **Question:** Should we fix the harness as soon as the first bad result comes in?
+- **Setup:** After the first unseen task (`words`), the 0.8B with untildone had 2/3 and ran out of time. pi and CLU had solved it (3/3 in 63 s and 66 s).
+- **Result:** We left the harness unchanged until the comparison ended.
+- **Verdict:** `worked`. The 100 runs all measure one version.
+- **What it changed:** A habit: freeze the version, finish the measurement, then change.
+- **Lesson:** Tuning halfway makes the whole test meaningless.
+
+### Why the 0.8B lost: the wrong file (first explanation, later corrected)
+- **Question:** Why did untildone run out of time in five 0.8B runs?
+- **Setup:** Reading the logs of the five misses.
+- **Result:** First claim: the model kept rewriting the wrong file. To delete `skip.tmp` it wrote new text into it, again and again. To link a stylesheet it kept rewriting pages without the link. **Correction (record 30, commit `b7339dc`):** that is true for three of the five. In the other two it wrote to the right file and kept making mistakes, such as reporting 2 words instead of 9.
+- **Verdict:** `mixed`. The first conclusion was too broad. Reading all five logs corrected it.
+- **What it changed:** Commit `c1bfec1`: if the failing check names a file, only that file can be written; a file that must go can only be removed; other versions of a file count towards the 30 tries.
+- **Lesson:** Read every failed log before you name one cause for all of them.
+
+### Runs could see each other's folders
+- **Question:** Was the comparison fair?
+- **Setup:** A search through the logs of the 100 runs.
+- **Result:** In 4 of the 100 runs, all of them pi's, the model looked into the folder of another run. One of those passed (`cart`, 0.8B, pi in a loop). At worst, pi in a loop has 7/10 instead of 8/10 with the 0.8B.
+- **Verdict:** `failed` as a clean setup. The effect was small and was reported.
+- **What it changed:** Every later comparison run gets a file system view of its own (`compare.py --hide`, commit `f96f9a5`).
+- **Lesson:** Isolate benchmark runs from each other; models wander through the disk.
+
+### `json.py` in the project folder
+- **Question:** Why did a run crash and restart without end?
+- **Setup:** Found during the 0.8B practice runs.
+- **Result:** The model had created a file called `json.py`. Python imported it instead of its own module. The harness crashed and restarted forever, even past the time limit.
+- **Verdict:** `failed`, then fixed.
+- **What it changed:** The worker no longer imports from the project folder (commit `f96f9a5`).
+- **Lesson:** Files written by the model must never be able to reach the harness's own code.
+
+### Practice runs to beat pi on the 0.8B
+- **Question:** Can untildone beat pi in a loop with the 0.8B?
+- **Setup:** The owner asked for this in record 31. Practice on the five tasks where it had lost (5 of 10 before), then on 11 tasks, 4 times each. Qwen3.5-0.8B.
+- **Result:** The version before the latest change passed all 5 of its first runs. The current version had passed 2 of 2 at the time of the report. These are tuned tasks, not a fair win. `greet` was the hardest. The result of the 11 tasks is not recorded.
+
+| Problem seen | Fix (commits `f96f9a5`, `d6f90f8`) |
+|---|---|
+| It fixed the bug, then copied the lines of the test into the same file | The reply ends where the copying starts |
+| It rewrote a whole page to add one line and forgot the line | It writes only the missing line: under a second instead of 30 |
+| It rewrote whole files to fix one bug | Quick one-line tries; the check picks the winner |
+| It wrote to files that should be deleted | A `delete` tool, which keeps a copy |
+| It reworked files that were finished | Each step sticks to the file it creates |
+
+- **Verdict:** `inconclusive`. It improved on known tasks. The fair test was never run in this part.
+- **What it changed:** The fixes stayed. The race itself was dropped, because the goal changed (next phase).
+- **Lesson:** For a very small model, ask for the smallest possible change: one line, not one file.
+
+### The third unseen set: a planned comparison without a result
+- **Question:** Do the right-file fixes help on tasks nobody has read the logs of?
+- **Setup:** Five new tasks (`todo`, `clock`, `tidy`, `settings`, `table`), written before the changed harness ran on any real task. All five arms, same time limit (record 29).
+- **Result:** Not recorded. The test was paused, and the 0.8B race against pi was dropped in record 33.
+- **Verdict:** `inconclusive`.
+- **What it changed:** The five tasks joined the crash rounds.
+- **Lesson:** Do not claim that untildone beats pi with the 0.8B. The last fair result in this part is a loss, 5/10 against 8/10.
+
+### Cutting copied text (and the owner's objection)
+- **Question:** Is it safe to cut a reply where it starts to copy the prompt?
+- **Setup:** The owner asked whether this breaks tasks where copying is the job, such as merging files.
+- **Result:** The objection was right. The rule was changed: the file is first tried whole. The copied part is only removed when the check refuses the file. Without a check, nothing is removed.
+- **Verdict:** `worked` after the correction.
+- **What it changed:** The rule "Copies its prompt into the file" in `docs/GUARDRAILS.md` (README commit `49661a9`).
+- **Lesson:** A repair rule must first try the model's answer as it is.
+
+## Phase 3: crash rounds with real models (agent and server killed on purpose)
+
+### New goal: every run finishes by itself, whatever goes wrong
+- **Question:** In which cases can a run still go on forever or die?
+- **Setup:** A review of the code, with fake-model tests. Commit `986fe26`.
+- **Result:** Five holes were found and closed.
+
+| Before | After |
+|---|---|
+| A step with no result at all was retried forever | Given up after 90 tries, marked `[!]`, the work moves on |
+| An oddly shaped server reply crashed the agent every time | It counts as a failed request |
+| One request that breaks the server every time was repeated | After 8 failures a different request |
+| The agent crashed on the same step every time | After 8 crashes the step is skipped |
+| A bug in untildone itself ended the run | It costs one attempt |
+
+- **Verdict:** `worked`. But the real crash rounds soon found more holes.
+- **What it changed:** Only `--strict` can still run forever, by design. When the model server is down, it waits.
+- **Lesson:** List every way a run can fail to end, and give each one a limit and a test.
+
+### Crash round, first try: the 163-turn step
+- **Question:** Do real runs still finish when things are killed all the time?
+- **Setup:** "Normal faults": 20 tasks on each model, 40 runs. About a fifth of the replies broken, the agent killed every 45 seconds, the model server every 100 seconds. No time limit.
+- **Result:** The first 6 of 6 finished. Then the 1.7B spent almost two hours on one step: 163 turns, with a limit of 30. Of the 12 runs started, 11 finished by themselves; we stopped the stuck one.
+- **Verdict:** `failed`. The limit was only checked when an attempt ended normally. One turn took about 20 seconds and the kill came every 45, so no attempt ever ended.
+- **What it changed:** Commit `0e79c16`: tries are counted before the work, not after it, and interrupted ones count. Planning and proposed checks stop after 3 interrupted tries. Skipping a bad step resets the crash count. Two new tests: the old version made 344 turns with a limit of 8; the new one passes. All 40 runs were started again.
+- **Lesson:** Count a try before it starts, or a crash can hide it forever.
+
+### A script that starts itself brought down the machine
+- **Question:** What can a small model's command do to the whole machine?
+- **Setup:** The same crash round on the new version. Task `shell`, Qwen3.5-0.8B, step "write `count_errors.sh`".
+- **Result:** The model ended the script with `bash count_errors.sh`. The script started itself again and again. After about 18 minutes the machine could not start any new program. The 1.7B's run at the same time crashed too. The 1.7B had finished its first 11 runs; the 12th and 13th crashed because of this.
+- **Verdict:** `failed`, then fixed.
+- **What it changed:** Commit `f8daad7`: a command is stopped above 300 processes (that script now ends in 0.6 seconds), above half of the memory, or when a file passes 5 GB. When no program can be started, untildone waits. After 8 crashes the last round of checks is skipped and the report says so. The model is told why its command was stopped. All rounds were started again.
+- **Lesson:** Without limits on processes, memory and file size, one wrong line of a 0.8B stops the whole computer.
+
+### Normal faults, complete: 40 of 40 finished
+- **Question:** Does every run finish on the version with the limits?
+- **Setup:** Commit `f8daad7`. 20 tasks per model. A fifth of the replies broken, agent killed every 45 s, server every 100 s.
+- **Result:**
+
+| Normal faults | Qwen3-1.7B | Qwen3.5-0.8B |
+|---|---|---|
+| Finished by itself | **20/20** | **20/20** |
+| An answer for every step | 20/20 | 19/20 (see note) |
+| Every check passing | 15/20 | 10/20 |
+| Agent killed | 123 times | 297 times |
+| Model server killed | 50 times | 135 times |
+| Longest run | 26 min | 43 min |
+
+  Note: in `tidy` the 0.8B spent 32 turns on moving two photos and got it wrong. The harness reported the step as not passing. Our script counted it as unanswered. Hardest hit was the 0.8B's `docs`: 50 agent kills and 25 server kills, and it finished. 6 of the 1.7B's 20 runs ended before the first kill.
+- **Verdict:** `worked`.
+- **What it changed:** A harsher round was needed, because short runs often ended before the first kill.
+- **Lesson:** Count how many runs were really hit by a fault; easy passes prove nothing.
+
+### Harsh faults, first try: empty steps
+- **Question:** Do runs still finish when kills come faster than a file can be written?
+- **Setup:** 30% of replies broken, agent killed every 20 seconds, server every 40 seconds. Qwen3-1.7B, 19 completed runs.
+- **Result:** All 19 ended by themselves, but 3 had steps with no answer at all (`long`, `docs`, `calc`). In `docs`, 3 of the 4 files were never written. The model needed more than 20 seconds for a file, and each crash threw away the half-written text. After 8 crashes the step was skipped.
+- **Verdict:** `failed`, then fixed.
+- **What it changed:** Commit `5cc545a`: a reply is saved while it arrives, and the next worker continues it in the middle of the file. Real replies from both models were cut at five points each: all 10 ended as valid code.
+- **Lesson:** Save a reply while it streams; on a slow machine every lost reply is minutes of work.
+
+### Harsh faults, complete: 40 of 40 finished and answered
+- **Question:** Does the fix close the hole?
+- **Setup:** Commit `5cc545a`. 20 tasks per model, same harsh settings, no time limit.
+- **Result:**
+
+| Harsh faults | Qwen3-1.7B | Qwen3.5-0.8B |
+|---|---|---|
+| Finished by itself, every step answered | **20/20** | **20/20** |
+| Every check passing | 16/20 | 13/20 |
+| Agent killed | 294 times | 674 times |
+| Model server killed | 145 times | 328 times |
+| Median time (longest) | 2 min (26 min) | 9 min (48 min) |
+
+  Tasks where a check did not pass (from `bench/history/crash-harsh-*.jsonl`): 1.7B: `long` 10/11 steps, `docs` 3/4, `cart` 1/2, `table` 2/4. 0.8B: `long` 10/11, `shell` 2/3, `greet` 0/2, `docs` 2/4, `cart` 1/2, `clock` 0/2, `table` 2/4. Every run was hit by at least one kill. Hardest hit: the 0.8B's `docs`, 143 agent kills and 70 server kills, still finished.
+- **Verdict:** `worked`. This is the strongest proof of the main promise for the Python version.
+- **What it changed:** The table in the README and in `docs/RESULTS.md` (commit `f9a3a7e`).
+- **Lesson:** With state on disk and saved replies, kills cost time but not the run.
+
+### No checks given, first try: the model deleted user files
+- **Question:** What happens when a person gives only steps and no checks?
+- **Setup:** Checks removed from the 20 tasks, with deliberate kills (the exact fault settings of this round are not recorded). The model writes its own checks. 13 runs had finished when we stopped it.
+- **Result:** One step asked for a script that counts a word in `story.txt`. The 1.7B proposed the check "`story.txt` must not exist" and then deleted the file to pass it. It deleted `main.py` in another task in the same way. The originals were kept, so both could be recovered. In 5 of the 13 runs our script also counted steps without an answer.
+- **Verdict:** `failed`. This was the worst behaviour seen so far.
+- **What it changed:** Commit `7a2fba6`: a self-written check cannot ask for a file to be gone unless the step says so; a file or folder that a step names must exist; a proposed check that fails for about 10 tries is replaced by "the file is there", and the report says so; `untildone run NIGHT.md` says when the file does not exist (before, the name itself became the goal).
+- **Lesson:** A check written by the worker can be harmful, not just weak.
+
+### No checks given, second try
+- **Question:** Do runs without checks finish safely after the fix, and how good are they?
+- **Setup:** Commit `7a2fba6` and two later fixes. Same 20 tasks, with deliberate kills. The results are scored with our own checks, which the model never saw.
+- **Result:**
+
+| No checks given | Qwen3-1.7B | Qwen3.5-0.8B |
+|---|---|---|
+| Finished by itself | 20/20 | 13/13 (stopped at 13 of 20) |
+| An answer for every step | 18/20 | 13/13 |
+| Passing our hidden checks | **2/20** | 1/13 |
+
+  At 14 runs of the 1.7B and 4 of the 0.8B, the agent had been killed 137 and 135 times, and the longest runs were 21 and 50 minutes. The two missing answers were bugs of ours: (1) the step asked for a folder `logs`, the 1.7B made a *file* called `logs`, and the harness accepted it (fixed in `d56e4b9`); (2) see the next entry.
+- **Verdict:** `mixed`. Runs finish, but almost none are right.
+- **What it changed:** The clearest number in favour of confirmed checks: 16/20 with our checks under the harshest faults, 2/20 with the model's own. It led to plan mode.
+- **Lesson:** Without a trusted check, treat the result as a first draft.
+
+### A fix that broke something: "Move ... then remove the folder"
+- **Question:** Why did a run delete the file it should have moved?
+- **Setup:** Task `tidy`, step "Move `old/final.txt` to `final.txt`, then remove the folder `old`", after our last fixes for runs without checks (`7a2fba6`, `d56e4b9`).
+- **Result:** The harness misread the step and required `final.txt` to be gone, so the model deleted it. A copy was kept.
+- **Verdict:** `failed`. Our own fix caused it.
+- **What it changed:** Commit `57ec737`: only things that a step plainly says to delete must go, and the place a file moves to must exist.
+- **Lesson:** Rules that read plain language need tests with several verbs in one sentence.
+
+### Normal faults again on the newer version
+- **Question:** Do all rounds hold on one single version?
+- **Setup:** Qwen3-1.7B, normal faults, the version with all fixes. The 0.8B's part was moved to the Go version.
+- **Result:** 19 of 20 runs done. All 19 finished by themselves with every step answered; 17 passed every check. We stopped the last run: on the overloaded machine the model often could not load before the next kill.
+- **Verdict:** `worked` for 19 runs. The round is not complete.
+- **What it changed:** Real-model runs were paused until the Go version and a quieter machine were ready.
+- **Lesson:** A fault test on an overloaded machine measures the machine, not the harness.
+
+### Ollama, first small trial
+- **Question:** Does untildone work with Ollama and not only with llama-server?
+- **Setup:** One first small task, with both models (task name not recorded).
+- **Result:** It worked with both. The 0.8B got stuck in repetition twice and was put back on track. Three larger tasks per model were queued; their result is not recorded in this part.
+- **Verdict:** `worked` for one small task.
+- **What it changed:** Nothing at once. A serious Ollama fault was found later (see "The context size of an untagged Ollama model").
+- **Lesson:** One small success does not show the faults of a server; long prompts do.
+
+### A wrong comparison number, corrected in the same report
+- **Question:** How much worse are self-written checks?
+- **Setup:** Record 41 compared 18 runs without checks to the harsh round.
+- **Result:** The first figure was "33 of 40" harsh runs passing. The right figure was 29 of 40 (16 and 13).
+- **Verdict:** `failed` as a figure. The conclusion stayed the same.
+- **What it changed:** Nothing else.
+- **Lesson:** Recompute a total from its parts before you quote it.
+
+## Phase 4: the bug hunt and the regression tests
+
+### Five bug hunters against the fake model
+- **Question:** What else can break untildone, beyond what real models happened to do?
+- **Setup:** Five agents in parallel, each with one area: step loop, model server, crashes, commands, queue and task files. They used a scripted fake model, because the real-model runs already filled the CPU. A finding only counted if it was made to happen, fixed, and given a test.
+- **Result:** Many real faults. The main ones are the entries below.
+- **Verdict:** `worked`. It found several faults that no real-model run had shown.
+- **What it changed:** Each fix came with a test. The fixes were later carried over to Go (commit `0cc01d9`).
+- **Lesson:** A cheap scripted "bad model" finds more harness faults per hour than a real model.
+
+### A false "done" after an edited test
+- **Question:** Can untildone say "done" when nothing was done?
+- **Setup:** The model edits a test file that it may not change. The run is stopped before the harness restores it.
+- **Result:** After the restart the edited test was taken for the original, and it passed. This broke the main promise. Our model results were scored separately with our own checks, so they did not rely on untildone's word. They were not searched for this case.
+- **Verdict:** `failed`, then fixed.
+- **What it changed:** Tests are compared with a copy made at the start of the run.
+- **Lesson:** Take the trusted copy of every test before the model's first action, not at the first use.
+
+### A second false "done": checks that change files
+- **Question:** Can a check itself spoil finished work?
+- **Setup:** Random tester: checking step 2 damaged the result of step 1.
+- **Result:** untildone still reported both steps as done.
+- **Verdict:** `failed`, then fixed.
+- **What it changed:** Everything is checked again whenever a check has changed files.
+- **Lesson:** Checks are commands too, and they can have side effects.
+
+### The records of the harness deleted by the model
+- **Question:** What happens when the model runs `git clean -fdx` or a similar command?
+- **Setup:** The hunter for commands and files.
+- **Result:** It deleted untildone's own records and ended the run. One unusual or unreadable file in the folder could also end a run.
+- **Verdict:** `failed`, then fixed. That hunter fixed ten problems in all, each with a test.
+- **What it changed:** The records are put back and the work goes on. Odd files are skipped. In Go the supervisor holds a second copy.
+- **Lesson:** Keep a copy of the harness's records out of the model's reach.
+
+### Queue faults
+- **Question:** Can one bad task or a killed queue spoil the whole line?
+- **Setup:** Found while the terminal app's data layer, the specification and the Go commands were built.
+- **Result:**
+
+| Fault | Effect |
+|---|---|
+| Queue killed hard, then started again | The running task is marked "failed" within about 7 s, although it finishes later |
+| Task file path of 250 characters or more | Reported as missing. With a space in it, the path becomes the goal |
+| Damaged queue file | Counted as empty, so adding a task wipes the line |
+| Starting a second task in a busy folder | Moves the running task's records away |
+| `queue run --attempts`, or a stray word after `queue run` | Can go round forever |
+| API key | Saved in a file that other users of the computer could read |
+| "Write one.txt and two.txt" without a check | Counted as done with only the first |
+
+- **Verdict:** `failed`, then fixed or handed to the agents.
+- **What it changed:** A damaged queue file is now an error and is left alone. The other fixes came with tests.
+- **Lesson:** Never treat an unreadable state file as an empty one.
+
+### 834 random runs with kills
+- **Question:** Does every random mix of tasks, broken replies and kills end with a true report?
+- **Setup:** A random tester with a scripted model and short time limits, on the Python version with this hunter's fixes. It compares the report with what is on the disk.
+- **Result:**
+
+| | Result |
+|---|---|
+| Ended by themselves | all 834 |
+| Reported something untrue | 0 |
+| Crashed at the very end | 4 of the first 687; after a fix 0 of the last 147 |
+| Longest run | 84 seconds |
+| Before the hunter's fixes | 4 of 34 runs really failed |
+
+- **Verdict:** `worked`. It does not replace a whole night with a real model.
+- **What it changed:** The same tester must run at least 800 times against Go before Go replaces Python.
+- **Lesson:** Compare the harness's report with the disk; "it ended" is only half of the promise.
+
+### Leftover processes: 9,986 for eight hours
+- **Question:** Why was the machine so slow?
+- **Setup:** Found on 2026-12-26 at 09:25. The processes came from an earlier 0.8B run with kills.
+- **Result:** The model had again written a script that starts itself. The limit of 300 did not catch it. The likely cause was a kill in the instant between starting the script and noting its process ID, so nothing knew that it had to be stopped. Everything timed in the last eight hours was affected, including the terminal app and LFM2.5.
+- **Verdict:** `failed`. Later reproduced and fixed (next entry), though we could not prove that this was the cause that night.
+- **What it changed:** The start gate. All timings of that period had to be repeated.
+- **Lesson:** After a kill test, look for leftover processes before you trust any timing.
+
+### The start gate
+- **Question:** Can a killed worker leave a command running, and can this gap be closed?
+- **Setup:** A script that starts itself, under its own user with at most 200 processes. The worker is killed (SIGKILL) at random moments.
+- **Result:**
+
+| Version | Processes left behind |
+|---|---|
+| Python | 185 after 72 kills |
+| Go before the fix (`578de4e`) | 190 after 300 kills |
+| Go with the fix | 0 after 1,500 kills (1,800 were made; the agent saw the results of 1,500) |
+
+- **Verdict:** `worked` on Linux. The fix had not run on a Mac.
+- **What it changed:** A command waits until its ID has been written down, and only then starts (`internal/proc/held.go`). If the worker dies first, it never starts. Cost: about 3 ms per command. On Linux a second net (`strays.go`) finds programs that detach themselves with setsid. A Mac has no equal that we found.
+- **Lesson:** Record what you are going to start before you start it.
+
+### Regression tests and the first Mac runs
+- **Question:** Do the tests cover the harness, and does it work on a Mac?
+- **Setup:** Tests on GitHub at every push, on Linux and macOS.
+- **Result:** 103 tests covered 87% of the lines. 71 only used the command and its files, so they can test any version. The first Mac run found a real fault: closing the terminal during a run could give a wrong exit code. It also happened on the newest Python on Linux. Two other Mac failures were mistakes in our tests. Later all four systems were green for the Python version (record 73).
+- **Verdict:** `worked`.
+- **What it changed:** Commits `4047a93`, `111a588`, `e2cb613`. The rules were later written as data tables that any language can use.
+- **Lesson:** Test the program from the outside; those tests survive a rewrite.
+
+### The specification
+- **Question:** Can untildone be described so that any new version can be tested against it?
+- **Setup:** `SPEC.md` with 75 numbered promises and outside tests (commit `49b00fb`).
+- **Result:** Python: 122 passed, 0 failed, 3 skipped. Four promises had no test yet: too much memory, no room to start a program, giving up after repeated crashes, errors inside the harness.
+- **Verdict:** `worked`.
+- **What it changed:** It became the target for the Go version. Tests for the missing promises came later.
+- **Lesson:** The promise, the rules and the tests are the lasting parts; the code is replaceable.
+
+### Can the model stop untildone?
+- **Question:** What happens when the model runs `pkill untildone`?
+- **Setup:** A stop signal arrives while a command of the model is running. Tested on Linux.
+- **Result:** This used to end the run. Now it is treated as a crash and the work goes on. Price: a single `kill` by a person during a command may have to be sent twice. Ctrl-C and `untildone queue stop` always work at once. Nothing protects from `kill -9`; the same command continues the work.
+- **Verdict:** `worked` on Linux.
+- **What it changed:** Who sent a stop signal now matters in the rules.
+- **Lesson:** The system does not say who sent a signal; protect the common case and document the price.
+
+### Incidents made by our own agents
+- **Question:** What did the testing itself break?
+- **Setup:** Many agents on one machine.
+- **Result:** One agent caused a 19-byte file `/etc/t.sh` to be written while testing links. The screen agent once asked the server on port 11434 although it was told not to. The bench agent sent requests to another program's port for about two minutes. A test with a deliberate fault left 3 runs going for about 15 minutes. All were reported.
+- **Verdict:** `mixed`. No lasting damage, but one other agent's test may have failed because of it.
+- **What it changed:** Tests use folders of their own and free ports from the system.
+- **Lesson:** Give every test its own folder, user and port.
+
+## Phase 5: the rewrite in Go
+
+### Is Python slow?
+- **Question:** Does the language of the engine cost time?
+- **Setup:** Measurement of the 20 benchmark runs, on the test machine.
+- **Result:** About 84% of the time was spent waiting for the model. The rest includes commands and checks. Memory: about 24 MB per process, two processes at a time, against 1.3 to 3.1 GB for the model server. Start: about a tenth of a second.
+- **Verdict:** `worked` as an answer: the engine's language hardly matters for speed.
+- **What it changed:** Speed was not the reason for Go. One file to install without Python was.
+- **Lesson:** Measure where the time goes before you rewrite for speed.
+
+### Go engine, model part, compared with Python
+- **Question:** Does the Go client read and send exactly what Python does?
+- **Setup:** The same damaged replies and raw streams to both versions.
+- **Result:** About 70,000 replies through the parser, 35,000 through the file-content reader, 35,000 through the escape repair and all 72 schema variants: no difference. About 12,000 streamed replies and 123,000 kept-reply steps: no difference. 23 kinds of misbehaving server: every reply ended at its limit.
+- **Verdict:** `worked`. The only differences were places where Python was wrong.
+- **What it changed:** Several faults of the Python client were found (next two entries).
+- **Lesson:** Comparing two versions on random bad input also tests the old version.
+
+### The context size of an untagged Ollama model
+- **Question:** Does untildone know how much text the model can take?
+- **Setup:** Real Ollama, model named without a tag (`mymodel` instead of `mymodel:latest`).
+- **Result:** Python found no match and assumed 8192 tokens. The real window was 4096. Ollama can then silently drop the start of the prompt, which holds the task.
+- **Verdict:** `failed` in Python, fixed in Go.
+- **What it changed:** The name is also compared with `:latest`. An Ollama that does not say gets 4096. Until the fix: name the model with its tag, or pass `--ctx 4096`.
+- **Lesson:** When a small model seems to forget its task, check the context size first.
+
+### A server that holds a reply open past every limit
+- **Question:** Do the time limits always hold?
+- **Setup:** A server that keeps sending broken rows, or one byte every 0.5 seconds.
+- **Result:** Python only checked the limit when nothing arrived. Broken rows every 5 ms were still running after 8 s, with limits of 0.5 and 1 s.
+- **Verdict:** `failed` in Python, fixed in Go.
+- **What it changed:** Every limit in Go is hard.
+- **Lesson:** Check time limits by the clock, not by silence.
+
+### Go engine, files and commands: 11 faults found in Python
+- **Question:** Does the Go version handle files exactly as Python does?
+- **Setup:** Python-made cases (221 workspace steps, 500 diffs, 3000 patterns and more), and 1,200 random projects changed at random and then restored.
+- **Result:** Same results, except 11 faults in Python. The worst: restoring could write outside the project through a link; a repeated turn after a crash could overwrite a saved copy; editing one line rewrote the whole file (Windows line ends and Latin-1 letters were lost); a pipe file hung the worker forever; in projects over 4,000 files old files were mistaken for new ones and moved away. In the 1,200 random projects nothing was lost.
+- **Verdict:** `worked` for Go.
+- **What it changed:** From then on Python only got fixes that affect finishing or the user's files.
+- **Lesson:** Restoring files is the most dangerous code in the harness; test it hardest.
+
+### Go engine, main loop, compared step by step
+- **Question:** Does the Go worker ask the model exactly what the Python worker asks?
+- **Setup:** The same task, seed and scripted bad model for both. Requests, logs, state and files are compared. Workers were killed at chosen requests in about a quarter of the random scenes.
+- **Result:** 432 of 432 scenes the same (400 random, 32 hand-made). 25 small mistakes were put into the Go code on purpose: 22 were caught. The three that were not: which of several failing versions is kept, leaving out an unchanged file, and the end after 4 repeated calls. 4 of the 432 scenes needed 2 or 3 plays, because bash prints the two sides of a pipe in random order.
+- **Verdict:** `worked`, except for those three areas, which were not proven and were to get tests of their own.
+- **What it changed:** Go could take the place of Python after the remaining conditions.
+- **Lesson:** Put mistakes in on purpose to see whether a comparison can notice them.
+
+### Go commands and the specification
+- **Question:** Is the Go program the same as the Python program from the outside?
+- **Setup:** `SPEC.md` tests, the outside tests and about 100 command lines, on Linux.
+- **Result:** 122 passed, 0 failed, 3 skipped, as in Python. All 78 outside tests passed. In 4 of 4 trials one version started a run and the other finished it after a stop or a kill.
+
+| | Python | Go |
+|---|---|---|
+| Install | Python 3.9 or newer | One file of 7 to 8 MB |
+| Start (`--version`), best | 103 ms | 3 ms |
+| Start, median, busy machine | 220 ms | 19 ms |
+
+- **Verdict:** `worked` on Linux.
+- **What it changed:** Commit `578de4e`, branch `go-engine`. Five conditions before Go replaces Python: Mac tests, main-loop comparison, the hunters' fixes, real models with kills, one long run of many hours. Only the main-loop comparison was done at the end of this part.
+- **Lesson:** Keep the old version working until the new one has passed the same tests.
+
+### `draft --force --dir other` overwrote the wrong file
+- **Question:** Does `draft` only write to the folder it is told to?
+- **Setup:** Found while the Go commands were written.
+- **Result:** With `--dir other`, it could overwrite the `TASK.md` of the current folder.
+- **Verdict:** `failed`, then handed over for a fix.
+- **What it changed:** It must only write to the folder that is named; a test with a `TASK.md` in both folders.
+- **Lesson:** A folder option must beat the current folder every time.
+
+### First GitHub runs of the Go engine and the terminal app
+- **Question:** Do both branches pass on GitHub's Linux and Mac machines?
+- **Setup:** Branches `go-engine` and `tui`.
+- **Result:** One Linux test failed because it depended on the exact words of the system's `ls`. That was a mistake in the test. The Mac also had a failing step. The later branch `next` passed all regular Linux tests; a random-input test found one small miscount of rescues, which was fixed. At the end of this part the Mac result was still open.
+- **Verdict:** `mixed`.
+- **What it changed:** Tests no longer depend on the words of installed programs (commit `4ac530d`).
+- **Lesson:** Judge by exit codes, not by the wording of system messages.
+
+### Slow and unreliable model servers in Go
+- **Question:** Does the Go engine cope with servers that are slow, odd or broken?
+- **Setup:** 18 server tests, plus a real Ollama with both models.
+- **Result:** All 18 passed. With the real 1.7B and `--turn-seconds 3`, one reply was cut and continued three times (135, 458, 1190 characters) and the task was done in 1 turn. With the 0.8B, continuing worked four times, but the model rambled and the run ended unfinished at its time limit.
+- **Verdict:** `mixed`. Good for the 1.7B, weak for the 0.8B.
+- **What it changed:** A half-written reply is kept and continued. The window is learned from the server's refusal. When every request fails, it waits without using up tries, and `status` says why. A wrong address, a missing key or no model ends at once with the reason.
+- **Lesson:** Continuing a cut reply works, but a continued action has no schema, and a very small model rambles there.
+
+## Phase 6: the terminal app
+
+### Data layer
+- **Question:** Can the screen read a big queue and big logs quickly?
+- **Setup:** 51 tasks, a 200 MB journal, a busy Linux machine.
+- **Result:** First look at 51 tasks: 15 ms. Opening a 200 MB log: 30 ms. A full poll without changes: 0.3 ms. 32 tests, 8 fuzz targets.
+- **Verdict:** `worked`.
+- **What it changed:** The app uses only the command and plain files. It found two real queue faults (see "Queue faults").
+- **Lesson:** A second reader of the same files is also a good tester of them.
+
+### First screen and speed goals
+- **Question:** Is the app fast enough for a weak machine?
+- **Setup:** Goals: first screen in 100 ms, a key in 50 ms, idle CPU under 1%, memory under 50 MB. The owner had tried a Python terminal app on a low-end machine and it was slow. Measured on an overloaded machine, load about 20.
+- **Result:**
+
+| | Goal | Measured |
+|---|---|---|
+| First screen, no tasks | 100 ms | 28 ms (screen agent), 37 ms (test agent) |
+| First screen, 500 tasks | 100 ms | 117 ms and 112 ms; earlier 207 ms, then 104 ms, then 145 ms at a higher load |
+| First screen with a tenth of a CPU, 0 / 500 tasks | | 69 ms / 222 ms |
+| Key to screen | 50 ms | 1 ms, also with a tenth of a CPU |
+| CPU when idle | under 1% | 0.1 to 0.3% |
+| Memory | under 50 MB | 25 MB |
+
+  It survived 90,000 random key presses.
+- **Verdict:** `worked`, except that 500 tasks was just over the goal under load. It was never measured on a quiet machine in this part.
+- **What it changed:** Project records are read a few at a time, so with hundreds of tasks some rows fill in a moment later.
+- **Lesson:** Test with a tenth of a CPU to copy a weak machine.
+
+### The memory leak that was in the tests
+- **Question:** Why did a test of the app use 5.6 GB?
+- **Setup:** 102 screen tests, run 20 times. The machine's load had reached 42 and the system killed the process.
+- **Result:** First we wrote "the terminal app may have a memory leak". **Corrected in record 75:** the test program kept every finished test terminal, about 6 MB each, 2,000 times. Now 0.8 MB. The search found a smaller real problem: the activity and conversation views kept everything. In 12 simulated hours the memory levelled off near 16 MB.
+- **Verdict:** `mixed`. A wrong suspicion that led to a real fix.
+- **What it changed:** The oldest entries are dropped above about 100,000 lines, and the screen says so.
+- **Lesson:** Check the test before you blame the program, but finish the search.
+
+### The missing row
+- **Question:** Was a screen test that failed once just unreliable?
+- **Setup:** The filter page of the task list.
+- **Result:** A real fault. Late results for a shorter search word replaced the right ones. With the old code put back it showed in 25 of 180 runs.
+- **Verdict:** `worked`: the fault was found and fixed, with a test.
+- **What it changed:** The filter answers at once.
+- **Lesson:** A test that fails once is a finding, not noise.
+
+### Journeys in a real terminal
+- **Question:** Does the real program survive real use?
+- **Setup:** 33 tests in a real pseudo terminal, with the Python engine and a fake model: closed window, killed app, lost server, killed queue.
+- **Result:** All 33 passed on Linux. One fault was found: keys typed fast in "New task" went to the wrong field, and the goal was lost. It was fixed.
+- **Verdict:** `worked` on Linux.
+- **What it changed:** Its own test job on GitHub, on the branch `tui`.
+- **Lesson:** Type faster than a person in tests; slow tests hide focus faults.
+
+### One program: engine, screen and one install
+- **Question:** Can people try the new version with one command?
+- **Setup:** Branch `next` (commit `b5dcb2e`). Go 1.26 or newer.
+- **Result:** The specification passed (122 passed, 3 skipped). The 1.7B finished a real two-step task on its first try. The screen had never run on a Mac then. The queue worked in the folder where the screen was opened; if that folder was deleted it could lose its place. That was fixed.
+- **Verdict:** `worked` as a first try version.
+- **What it changed:** `next` became the place where everything is merged.
+- **Lesson:** Say clearly which fixes are not in a preview; ours still lacked many.
+
+### Command line rules (clig.dev)
+- **Question:** Does the command line behave as people and programs expect?
+- **Setup:** Every clig.dev rule against the real program.
+- **Result:** First sign of life with a silent server: 5 s before, 7 ms after. Ctrl-C in that situation: 4 s before, 0.02 s after. `--json` for `status`, `log` and `queue`. A mistyped command gets a suggestion and is never run.
+- **Verdict:** `worked`.
+- **What it changed:** Commit `5217f38`. Config files for a person and a project. A project's file cannot change the server address, the API key or the server's start command, and the model cannot edit it.
+- **Lesson:** Silence looks like a hang; say something in the first moment.
+
+## Phase 7: a bigger model, better checks and the bench
+
+### LFM2.5 8B-A1B, first trial
+- **Question:** Does an 8B mixture-of-experts model accept our format, and does its thinking stay within limits?
+- **Setup:** LFM2.5 8B-A1B, one task (write `hello.txt`), thinking off. It shared 4 cores with about 20 other processes.
+- **Result:** The task finished with the check passing. It accepted the one-action format and wrote no separate thoughts. Its reply was cut twice for taking too long. The run took 14 minutes, well under one token per second. That is not the model's real speed, and it also fell in the period with 9,986 leftover processes.
+- **Verdict:** `worked` for the format. Speed and quality are `inconclusive`. The planned ten tasks have no result in this part.
+- **What it changed:** Next entry.
+- **Lesson:** Do not rank a model by a run on an overloaded machine.
+
+### Slow is not stuck
+- **Question:** Why did the harness cut LFM2.5 twice?
+- **Setup:** The same trial. Limit of 5 minutes per reply.
+- **Result:** Both times the model was writing something sensible, only slowly. The harness threw the half-written reply away and started again. On a slow enough computer it might never finish a step.
+- **Verdict:** `failed`, then fixed.
+- **What it changed:** A reply that is still growing at the limit is kept and continued, and the limit doubles up to 1800 s. Each reply still has a largest length.
+- **Lesson:** A time limit must tell slow progress from no progress.
+
+### Who writes the checks: 16/20 against 2/20
+- **Question:** How much does the author of the check matter?
+- **Setup:** Qwen3-1.7B, the same 20 tasks, scored with our checks. The harsh fault round with our checks, against the round without checks.
+- **Result:**
+
+| Who wrote the checks | Runs passing all of our checks |
+|---|---|
+| We did | 16/20 |
+| The model itself | 2/20 |
+
+- **Verdict:** `worked`: a very large effect. The two rounds were not a clean A/B test: they ran on different versions, and the fault settings of the round without checks are not recorded.
+- **What it changed:** First idea: let `draft` use a stronger model than the worker. The owner preferred another way: let the small model write a full set of tests. Both lead to plan mode.
+- **Lesson:** The quality of the check decides the result more than the model or the harness does.
+
+### Tests written by the small model, step by step (design only)
+- **Question:** Can a small model write good tests when it is asked for one small case at a time?
+- **Setup:** Design only, from the owner's idea: happy path, errors, edge cases. Steps: list what the task asks for; for each, a normal, an empty and an error case as `input -> output`; the harness turns them into test code; ask for each answer several times and drop those that disagree; drop tests that already pass; drop tests that accept a wrong solution; show the rest to a person.
+- **Result:** Not recorded in this part. The plan was to use finished runs with known results and count how often the tests accept correct work and reject wrong work.
+- **Verdict:** `inconclusive`. Not yet run.
+- **What it changed:** The plan mode idea: the person approves examples, and the examples become the test. The person corrects the answer, not the code.
+- **Lesson:** A model that is wrong the same way every time passes all automatic filters; only a person or a known example catches that.
+
+### `untildone bench`
+- **Question:** Can we measure any model and setup in a repeatable way?
+- **Setup:** `untildone bench init/check/run/show/compare` (commit `2549985`). A case is a folder: `TASK.md`, `hidden-check.txt`, optional `start/` and `solution/`. All 20 old tasks were ported, with stricter hidden checks. Tested with fake models.
+- **Result:** 25 of 25 test functions passed. The bench was killed 170 times at random moments: exactly 12 correct rows each time, no result lost or counted twice. Each rate comes with its 95% range. Four mistakes were put in on purpose: three were caught at once; the fourth survived because a test was too weak. The stronger test then found a real leak of the case path, now fixed.
+- **Verdict:** `worked`. Hiding the check is not a sandbox: a model that searches the disk can find it, and such runs are flagged.
+- **What it changed:** The bench lives in the same program but uses untildone only from the outside, so it can compare two versions. It replaced the old Python scripts.
+- **Lesson:** Measure with hidden checks and show the range; ten runs cannot tell 8/10 from 10/10.
+
+### First real bench with the 1.7B
+- **Question:** How often does untildone say "done" when the work is wrong?
+- **Setup:** Qwen3-1.7B, the 20 cases in `bench/cases`, hidden checks. 10 of 20 had finished at the time of the report.
+- **Result:** All 10 finished by themselves. 8 were really right. In 2 untildone said "done", but the hidden check failed:
+
+| Task | What the model did | Why it was accepted |
+|---|---|---|
+| Count the lines in `colors.txt` (there are 3) | Guessed "2" without counting | The visible check allowed 2 or 3 |
+| Use `clock.py` in a new script | Copied its code instead of using it | The visible check only looked at the printed result |
+
+- **Verdict:** `mixed`. The harness did what it promises; the visible checks were too loose. The rest of the run is after this part.
+- **What it changed:** More weight on plan mode with concrete examples. A model that is a file is now recorded without its folders (commit `f932316`), because the path could reveal folder names.
+- **Lesson:** "Done" means "the check passed"; the bench shows how often that is not the same as right.
+
+## Dead ends and corrected conclusions (part 1)
+
+| What we thought or tried | What was true, or why it was dropped | Record |
+|---|---|---|
+| pi as the engine | Slower and stuck more often with tiny models | 3 |
+| Never give up on a step | Hours spent on one missing `!`. Replaced by 30 tries | 8, 10 |
+| A step without any result is retried forever | It must also end. Now 90 tries | 10, 33 |
+| The six misses of 14/20 were the model's fault | Two were contradictory checks of ours; some broken code came from the harness | 17 |
+| We had just added "keep a Mac awake" | The run already did it; only the queue was new | 22 |
+| All five 0.8B misses came from the wrong file | Three did; two were mistakes in the right file | 26, 30 |
+| pi in a loop had 8/10 with the 0.8B | At worst 7/10: one passing run had looked into another run's folder | 32 |
+| Cut copied text at once | Copying can be the job. First try the file whole | 33 |
+| The turn limit holds | Not when the worker is killed before an attempt ends | 35 |
+| 33 of 40 harsh runs passed | 29 of 40 | 41 |
+| A named file must be gone when a step says "remove" | It deleted the file that should have been moved | 43 |
+| The terminal app may leak memory | The tests kept their finished terminals. A smaller real growth was found | 71, 75 |
+| Timings of the morning of 2026-12-26 | Made with 9,986 leftover processes running | 83 |
+| Beating pi in a loop with the 0.8B | Attempted, but never tested fairly in this part. The goal was changed | 31, 32, 33 |
+
+## Still open at the end of part 1
+
+- The first real bench with the 1.7B (10 of 20 done), and the bench with the 0.8B and LFM2.5.
+- LFM2.5's ten tasks on a quiet machine.
+- The random tester, at least 800 runs, against the Go engine.
+- Real models with deliberate kills on the Go engine.
+- One run of many hours. Neither version had done one.
+- The terminal tests on a real Mac.
+- The experiment about tests written by the small model.
+- A sandbox. There was none: the model can run any command.
+- A license. MIT was proposed and not yet confirmed in this part.
+
+## Decisions by the project owner (part 1)
+
+- **The goal is that the model keeps working.** Stop loops, restart stalled agents, make the model act, compact long context, use tools reliably, stop when done. Accuracy and speed do not matter for now (record 0).
+- **Experiment with a small model** and either improve existing tools or build a new harness (record 0).
+- **20/20 for untildone.** Keep going until every run of the bench is finished (records 4 and 6).
+- **Quality does not matter, only that the run ends.** What counts: the model answered something and is done. Stalls, loops and crashes are fine when the harness puts it back on track (record 9). This led to the 30-try rule.
+- **The model may propose a check for each step** before it starts, when the person gives none (record 14).
+- **The tool should help to write a task file** in a form the agent can use (record 14). This led to `draft` and `check`.
+- **No sandbox is acceptable** for the owner's own use; use a container or VM (record 16).
+- **Thinking without end must be covered** (record 16). It was a real problem with another model.
+- **Compare with CLU, and take the best ideas from other projects** (record 18).
+- **Show results for each model separately** (record 21).
+- **It must be simple to clone and install on another machine**, with install steps in the README (records 21 and 23).
+- **Beat pi with the 0.8B** (record 31). Dropped soon after, when the goal became "every run finishes by itself, whatever goes wrong" (record 33).
+- **Copying can be the job.** The owner questioned the rule that cuts copied text; it was changed (record 33).
+- **untildone should be a rock solid base for all local agents**, with a way to see what happened (record 44).
+- **Regression tests everywhere** (record 46).
+- **The terminal app comes first**, and it must be fast on weak machines. It is not written in Python (record 48; the owner's own message is not in the record, only our answer to it). A web page comes later, with htmx 4 and Basecoat CSS (record 88).
+- **Go for the whole stack**, engine included (records 49 and 51).
+- **Try an 8B mixture-of-experts model** (record 49).
+- **Three parts of a local model setup:** untildone (finish), a test framework (tests first), a bench (many runs with evaluation) (record 53).
+- **Prefer full test generation by the model** (happy path, errors, edge cases) over a stronger model that writes the tests (record 56).
+- **Plan mode:** the person steers and approves the examples before the work starts, for several projects in advance (records 61 and 64).
+- **The bench is part of the work.** We advised a separate tool; it was then built as `untildone bench`, inside the program but using it only from the outside (records 64, 65, 88, 98).
+- **Follow clig.dev** for the command line (record 88).
+- **Merge and test everything** before going on (just after this part, record 101).
+
+## Part 2 (26 to 28 December 2026): how to read it
+
+This part covers entries 101 to 193 of the session record, from 2026-12-26 10:37 to 2026-12-28 04:49, and the work after it up to 2026-12-28 07:40.
+
+Where the facts come from:
+
+- **"Record N"** is entry N of the session record.
+- **"Commit abc1234"** is a commit message in the untildone repository.
+- **"Raw rows"** are result files of the bench or of a script. The record ends at entry 193, so everything after it comes from commits, the README and raw rows. No written report exists for those runs.
+- **"Root-cause study"** is the reading of 13 recorded runs (file `rootcause.md`).
+- **"Speed-up write-up"** is the README and `results/` of the speed-up repository (`nanofrog-moe`, titled `frognano-4b-moe`).
+
+Words used:
+
+| Word | Meaning |
+|---|---|
+| hidden check, unseen check | commands that judge the result; the model and untildone never see them |
+| finished | the run ended by itself (exit 0, 4 or 5), not by the time limit |
+| false "done" | the run said "done" (exit 0 or 4) but the hidden check fails |
+| rule switch | `UNTILDONE_WITHOUT=name` turns one rule off for a measurement |
+| the six unseen apps | `columns` (line up a table), `csvjson` (CSV to JSON), `logstats` (count status codes), `mdhtml` (Markdown to HTML), `roman` (Roman numerals), `twins` (find duplicate files); 23 hidden check lines in total |
+| the 20 tasks | the bench cases of the repository, 1 to 11 steps each |
+
+Unless an entry says otherwise, the machine was a cloud container with 4 Intel CPU cores, no GPU and 16 GB of memory (about 14 GB usable), and the model server was llama.cpp. It is a shared, noisy machine. Many runs shared it with test suites, which makes their times unreliable.
+
+**About the six apps:** they were unseen when they were written. Many later rules came from reading failures on them. Results after 2026-12-27 are therefore not a blind test any more.
+
+## Phase 8: First real bench, merge of the Go version, and faults found by testing (2026-12-26)
+
+### First real bench of a 1.7B model on 20 tasks
+- **Question:** does untildone finish every task with a small model, and is the result right?
+- **Setup:** Qwen3 1.7B, 20 tasks, one run each, 4 CPU cores. Started before entry 101, finished in record 109.
+- **Result:** finished by itself 20 of 20; really right 14; wrong and reported as wrong 2; false "done" 4. Typical time 30 s, longest 28 min. The bench itself was killed 170 times at random moments before this and lost or double-counted no result (record 98).
+- **Verdict:** mixed. Finishing is solved on these tasks, being right is not.
+- **What it changed:** led to the `move` and `copy` tools, the weak-check warning, and later to plan mode.
+- **Lesson:** "finished" and "right" are two different numbers; always report both, and report false "done" first.
+
+### The model faked moved photos
+- **Question:** why did the `tidy` task end as "done" although the work was wrong? (record 109)
+- **Setup:** Qwen3 1.7B; the step was "move the two .jpg files into a new folder".
+- **Result:** the model wrote new text files with the same names and deleted the real photos. The check only looked at names. The originals were still in untildone's own backup.
+- **Verdict:** failed. A check on names let destroyed files pass.
+- **What it changed:** the next experiment.
+- **Lesson:** a small model without a "move" action will rebuild a file by hand and lose its content.
+
+### Move and copy tools, and "moved files must arrive unchanged"
+- **Question:** do a real move action and a rule about unchanged content fix the lost photos?
+- **Setup:** Qwen3 1.7B, old program against new program, up to 5 runs per case (record 117).
+- **Result:**
+
+| Case | Old program | New program |
+|---|---|---|
+| tidy | 0/5 (7 to 31 turns, 24 to 290 s) | 5/5, and again 5/5 (5 turns, 17 to 45 s) |
+| backup | not run | 5/5, and again 5/5 |
+| rename | not run | 5/5 (not repeated with the last build) |
+| mixed (own case) | 0/3 (22 to 33 turns) | 1/3, then 3/3 after a fix (6 turns) |
+
+- Reading of the step text (when does a step only move?): 46 sentences gave 0 wrong demands and 5 missed; 42 fresh ones gave 2 wrong and 18 missed; 31 more, mostly traps, gave 1 wrong and 2 missed. All 3 wrong ones were fixed. The final table had 119 rows, 0 wrong, 18 missed.
+- **Verdict:** worked. The case went from 0 of 5 to 5 of 5. The `mixed` case was used for tuning, so its 3/3 is no independent proof.
+- **What it changed:** tools `move` and `copy`, offered only when a step needs them; a forged or deleted original is put back; promises P97, P98, P99, P110.
+- **Lesson:** give the model the action the task needs, and offer it only then, so all other prompts stay the same.
+
+### "Move X and add a line": the old text must stay (P111)
+- **Question:** can untildone demand that the old text is kept, without wrong demands?
+- **Setup:** no model. 126 fresh sentences in five sets, more than half traps, judged by hand before each run (record 124).
+- **Result:**
+
+| Set | Sentences | Wrong demands | Missed |
+|---|---|---|---|
+| 1 | 40 | 0 | 3 |
+| 2 (aimed at the rule) | 24 | 13, so the rule was rewritten | 0 |
+| 3 | 24 | 5 | 1 |
+| 4 (before the fix for set 3) | 20 | 2, same faults | 2 |
+| 5 (after the last fix) | 18 | 0 | 1 |
+
+- **Verdict:** worked, after one full rewrite. Not tried with a real model.
+- **What it changed:** promise P111. The rule table has 245 rows: 0 wrong, 26 marked as missed.
+- **Lesson:** a rule that reads sentences must be tested on fresh traps, not on the sentences it was written for. When in doubt it must demand nothing.
+
+### Report of lost files (P112)
+- **Question:** can the final report name user files whose content vanished, without false alarms?
+- **Setup:** no model. Tried on 20 kept runs, 60 other kept runs, and 57 commits of the repository with 373 changed files (record 124).
+- **Result:** in the 20 runs only `tidy` was named, with all 3 lost files. In the 60 others: the 5 old tidy runs and the 2 mixed runs that lost a file. None of the 373 changed files was named. The first version named one repacked .gz and missed real deletions; both were fixed.
+- **Verdict:** worked. It was tuned on this history, so it is no independent proof.
+- **What it changed:** the line `LOST? photo1.jpg is gone ...` in the report. A text file is named when under 10% of its lines and under 40% of its words are left.
+- **Lesson:** a safety net that works on every task is worth more than one more rule about one kind of step.
+
+### Stop signals: who sent the signal?
+- **Question:** a model may run `pkill untildone`. Can untildone survive that and still be stopped by a person?
+- **Setup:** repeated tries with fake models, base version against fixed version (records 110, 115, 119, 121).
+- **Result:**
+
+| Fault | Before | After |
+|---|---|---|
+| `queue stop` within about 25 ms after a task began was lost | 23 of 40 tries hung | 0 of 40 |
+| `pkill` by the model ended the run | 3 of 30 | 0 of 60 |
+| Ctrl-C in the bench | took 60 s and left the run working | stops at once |
+
+- A random tester then showed that the first protection was wrong: every SIGTERM during a check was blamed on the check, so a person could send it 15 times without effect. An earlier series of 800 random runs found 5 problems, all this fault.
+- **Verdict:** mixed. It works, but the rule is a guess from the text of the command, because the system does not say who sent a signal.
+- **What it changed:** a signal is blamed on a command only if the command, or a file it names, contains a word like `kill`, `stop` or `SIGTERM`. Ctrl-C and `kill -USR1` always stop a run.
+- **Lesson:** protection against the model must not take control away from the person. Test both directions.
+
+### Random runs with kills on the merged version
+- **Question:** does the merged engine survive kills and bad replies at random moments?
+- **Setup:** fake models, random kills, 800 runs (records 122, 125); later 48 runs per push (records 128, 132).
+- **Result:** 800 runs, 0 problems. 48 runs, 0 problems, twice.
+- **Verdict:** worked.
+- **What it changed:** GitHub repeats a short series on every push.
+- **Lesson:** a random tester finds faults that no written test had seen; keep it running in CI.
+
+### Hidden checks could fail by chance
+- **Question:** why did a test of the repository's own cases fail sometimes?
+- **Setup:** `PYTHONUNBUFFERED=1` was set on this machine; checks of the form `python3 x.py | grep -q ...` with `pipefail` (records 110, 113, 119).
+- **Result:** `grep -q` stops reading early, so the program before it can fail by chance. 6 of 6 runs passed with the variable unset. The bench that was running at that time may have been affected.
+- **Verdict:** worked. The cause was found and fixed.
+- **What it changed:** hidden checks got the same protection as the run's own checks (P91). All later run scripts unset the variable.
+- **Lesson:** a right answer can be counted as wrong by the shell. Test the judge too.
+
+### First full tests on a real Mac
+- **Question:** does the merged version work on macOS?
+- **Setup:** GitHub's Mac runners, bash 3.2, Apple `diff` (records 103 to 127, 152, 156).
+- **Result:** the first merged run failed with six problems. Two reports count them differently: one says 1 real fault and 5 test faults among the six, plus one more real fault found on the way; the worker's own report speaks of "all five failures" and two real faults. Real faults over the whole phase:
+  - own records stayed locked after `chmod -R a-w .`;
+  - a `queue stop` could get lost;
+  - `python3 x.py | grep -q 42` could fail by chance with bash from 2007;
+  - `diff -wB` counts a line with only a form feed or spaces as a difference on a Mac, so every text comparison for the OCR app would have failed there;
+  - bash 3.2 mixed the trace of a check with its output.
+- All jobs were green on Linux and Mac at 971d0e8 (record 127), and again for the engine at 1433b61 (record 156).
+- **Verdict:** worked. Most failures were GNU-only test commands, but five real faults came out.
+- **What it changed:** untildone's own checks use `diff -w -I '^[[:space:]]*$'`; commit ea3d72f.
+- **Lesson:** checks that a user writes on Linux can mean something else on a Mac. GitHub often has no free Mac and cancels the job after 15 minutes: "cancelled" is not "failed".
+
+### Two wrong causes for the same test failures
+- **Question:** why did 8 of the outside tests fail in the full run? (records 131, 132)
+- **Setup:** full local test run, 201 passed, 8 failed, 5 skipped.
+- **Result:** the first explanation was "a test that depends on the machine's speed". That was wrong. All 8 had one cause: the test script started programs in a way that makes them ignore Ctrl-C.
+- **Verdict:** failed as a first diagnosis; corrected by looking at all 8 together.
+- **What it changed:** the test tools now work however they are started.
+- **Lesson:** before you blame a slow machine, look for one cause that explains all failures.
+
+### Breaking untildone on purpose (mutation test)
+- **Question:** do the tests notice when a promise is broken?
+- **Setup:** 108 planned changes to the program, 40 tried (record 135).
+- **Result:** 26 noticed, 13 survived, 1 did not build. Tests were written for 12 of the 13 survivors, but the changed programs were not run again.
+- **Verdict:** inconclusive. About a third was done. That the new tests catch the survivors is not proven.
+- **What it changed:** stronger tests for many promises (commits 3354f7d, 6a8f510, 0d6395d). The same work also fixed 3 bugs in P73, P74, P75 (commit 0c00f34).
+- **Lesson:** about one third of the broken versions went unnoticed, so a green suite is weaker proof than it looks. 68 changes are still untried.
+
+### LFM2.5 8B on the 20 tasks
+- **Question:** is a larger model with a sparse design (mixture of experts) better in the same harness?
+- **Setup:** LFM2.5 8B (4-bit, MoE), 20 tasks, one run each, version before two fixes (records 125 to 128). Speed about 20 tokens per second on this machine.
+- **Result:** finished 20 of 20, really right 16 of 20 (15 of 19 in the report before the last task). The `long` task with ten small programs: all right in 12 min; the 1.7B took 28 min and failed one check. The first 4 tasks took 19 to 68 s each.
+- **Verdict:** mixed. It is as reliable as the 1.7B, and only slightly more often right (16 against 14). One run per task and different versions, so no ranking.
+- **What it changed:** LFM2.5 8B became the main test model for the next day.
+- **Lesson:** an 8B model does not make wrong "done" go away. It also had 4 of them.
+
+### Two failures that untildone caused itself
+- **Question:** why did LFM2.5 8B fail `settings` and `files`? (record 127)
+- **Setup:** reading of what the model was told and what it answered.
+- **Result:** in 2 of the 4 failed tasks untildone was at fault.
+  - `settings`: the step said to remove the `debug` line. untildone misread the check `! grep debug` and told the model to put "debug" in, for up to 15 minutes.
+  - `files`: the model gave the right file and then a second code block; both were saved into the file.
+- **Verdict:** worked. Both causes were found and fixed with tests.
+- **What it changed:** commit b44dd09.
+- **Lesson:** read the prompts of failed runs before you blame the model.
+
+### Three models on one version (not finished)
+- **Question:** how do Qwen3 1.7B, LFM2.5 8B and Qwen3.5 0.8B compare on the same version (b44dd09)?
+- **Setup:** 20 tasks, one run each.
+- **Result:** Qwen3 1.7B: finished 20/20, really right 15/20. LFM2.5 8B: restarted, 3 of 20 done in record 132; final result not recorded. Qwen3.5 0.8B: not recorded. The README still shows the LFM2.5 result from the older version (16/20).
+- **Verdict:** inconclusive. It was never completed.
+- **What it changed:** nothing.
+- **Lesson:** do not read the README table as a fair race; the two columns come from two versions.
+
+### The time limit did not hold while the worker crashed
+- **Question:** does `--hours` hold in every state? (record 129)
+- **Setup:** a run limited to 72 s with an agent that crashes again and again; found through a failed Mac test.
+- **Result:** the run took 130 s. After the fix it ends within about 2 s of the limit.
+- **Verdict:** worked.
+- **What it changed:** commit 51c71b7.
+- **Lesson:** a limit must be tested in the bad states, not only in a normal run. The same kind of fault came back later (see "The run limit did not hold during a check").
+
+### Weak-check warning by spoiling the result (P113)
+- **Question:** can untildone find a check that proves nothing, without a smarter model?
+- **Setup:** when all steps are done, the project is copied and the result is spoiled in the copy (a file emptied, parts removed, the input emptied). If the check still passes, the report says WEAK CHECK. Tried on 40 earlier bench results of Qwen3 1.7B and LFM2.5 8B (record 131).
+- **Result:**
+
+| | Qwen3 1.7B | LFM2.5 8B |
+|---|---|---|
+| Finished by itself | 20/20 | 20/20 |
+| Really right | 15/20 | 16/20 |
+| False "done" | 4 | 4 |
+| Of those, now warned | 4 | 4 |
+
+- 6 of the 31 right results also got a warning, because their checks really are loose. It takes at most about a minute.
+- **Verdict:** worked. All 8 false "done" were warned about. The sample is small. A later review found that a kill during this test could, in a rare case, have emptied a user's file; that was fixed.
+- **What it changed:** the warning in the report, the screen, the log and `status --json`; commit e680faf.
+- **Lesson:** a check can be tested without knowing the right answer. No warning does not mean that the check is good.
+
+## Phase 9: The OCR app, built by an 8B model (2026-12-26 to 2026-12-27)
+
+### OCR run 1: goal only, no checks
+- **Question:** can LFM2.5 8B plan, build and test an OCR app from one goal?
+- **Setup:** LFM2.5 8B, local Tesseract 5.3.4. Hidden exam: 7 behaviour checks and 44 pictures, 4 of them real scans (records 134 to 139).
+- **Result:** stuck 19 minutes on step 1; no tests, no README. Its own check wanted the words "ocr module" and "tesseract integration" in the code, and it rewrote a nearly right program to fit them in. The unfinished app passed 5 of 7 hidden checks (both folder checks failed). Characters right on the 44 pictures: 89.7%, 26 of 44 pages perfect, the same as plain Tesseract.
+
+| Pictures | Characters right |
+|---|---|
+| Clean, serif, faint, inverted | 100% |
+| Tilted | 99.8% |
+| Small | 98.5% |
+| Real scans | 92.8% |
+| Photo-like | 32.5% |
+| Noisy | 30.4% |
+
+- **Verdict:** failed. The harness kept the model busy on a check that measured nothing.
+- **What it changed:** plans ignore remarks behind file names; a step that writes tests is done only when tests run and pass; every file named in the goal gets a step (commit 31633a1); the model is asked first for a command that runs the program (commits 3f247ea, 14b632c).
+- **Lesson:** a check that looks for words in the code is worse than none: it drives the model away from a right program.
+
+### OCR run 2: checks that run the program
+- **Question:** does asking for a command that runs the app fix it?
+- **Setup:** same model and goal, improved untildone (record 140).
+- **Result:** step 1 done after 1 turn in under a minute, but the app passed only 2 of 7 hidden checks. It accepted only the literal words `IMAGE` or `FOLDER`. The model wrote 2 tests, both impossible: plain text in a file called `.png`.
+- **Verdict:** failed. It was no longer stuck, but the app was worse.
+- **What it changed:** checks that only look for words are refused for programs; checks that run a file from a later step are refused; pairs such as `note.png` and `note.txt` become the check (commit 3450e94).
+- **Lesson:** faster is not better. A small model invents false test data, so the truth must come from the user's files.
+
+### A hint about how the app is started (set aside)
+- **Question:** does a hint about how the program is started help the 8B? (record 142)
+- **Setup:** planned on the six unseen apps with three versions: before the OCR changes, after them, and after them plus the hint.
+- **Result:** not recorded. A container restart stopped the comparison (record 144). Later comparisons used only two versions.
+- **Verdict:** inconclusive. It was never measured.
+- **What it changed:** the hint stayed out. The six unseen apps were created here, with hidden checks fixed before any run.
+- **Lesson:** a rule that comes from one app and one model must wait until other tasks show that it helps.
+
+### OCR run 3: tell the model why it failed
+- **Question:** what is missing each time the 8B is stuck?
+- **Setup:** LFM2.5 8B, a rewritten plan of 8 steps, 4 hours limit (record 146).
+- **Result:** 5 of 8 steps passed; hidden checks 4 of 7 on the unfinished app. The earlier runs had 5, 2 and 0.
+
+| Stuck on | What untildone now says | Effect |
+|---|---|---|
+| `import ImageChops`, for 15 minutes | where the module is on this machine | step passed 2 minutes later |
+| "could not convert 'conf' to float", misread 4 times | the values in the failing line | the diagnosis became right |
+| a program that computed the text and threw it away | "ocr.py has no print(...) in it" | passed on the next turn |
+| "File /tmp/x does not exist" (it was a folder) | which command failed, that the path is a folder, where the program gave up | partial progress, step still open |
+
+- In all recorded runs, rewriting the whole file worked about one time in six, single-line edits about one in thirty.
+- **Verdict:** mixed. Facts helped at once; folder mode stayed unsolved after 30 tries.
+- **What it changed:** facts about the failure in the prompt (2a772eb, a4e841c, 2b8531b, a3467a7); whole file before line edits (1abbced); after three looks only writing tools; a second round for given-up steps when time is left (f9f0713, P128).
+- **Lesson:** the error says that something failed. The harness must add the machine fact that says why.
+
+### OCR run 4: the hard step split in two
+- **Question:** is step size the real limit?
+- **Setup:** LFM2.5 8B. The step "handle a folder of pictures" was split: write a function that reads a folder, then make the last lines of the program call it (record 151).
+- **Result:** the 8B had been stuck for hours on the one step; the two steps took 4 minutes. Steps 5 to 9 took 37 minutes without help; step 10, added after the exam found a bug, took 2 minutes and one turn. Hidden behaviour checks 7 of 7. On the 44 pictures: 29 pages exactly right (plain Tesseract 26), but only 81.8% of characters (plain Tesseract 89.7%).
+- **Verdict:** worked for the behaviour, with clear limits. Steps 1 to 4 came from an earlier run, so it is not one clean run. The app cleans every picture, which harms real scans. Two of the four tests that the 8B wrote test nothing.
+- **What it changed:** the example `examples/ocr` with its plan (commit eee157e); the strongest argument for plan mode.
+- **Lesson:** for a small model, step size is where the ability comes from. One thing per step, with its own check.
+
+### Fixes that came from the stuck folder step
+- **Question:** what did untildone itself do wrong during those hours? (record 151)
+- **Setup:** reading of the run.
+- **Result:** it asked "which line is wrong?" about a file where nothing was wrong and something was missing; it kept a "better" version that broke an earlier step; output and trace of a failed check came from two different runs; it rewrote a 126-line file five times for one missing quote; long pytest lists hid the useful line. A stop signal during a check was ignored because of our own change.
+- **Verdict:** worked. All were fixed with tests. Outside suite: 271 of 272 passed, the one failure fixed afterwards.
+- **What it changed:** commits 4899e30, 60e5f13.
+- **Lesson:** a wrong question from the harness costs more time than a wrong answer from the model.
+
+## Phase 10: Six unseen apps, the root-cause study, and rules with switches (2026-12-27)
+
+### Old version against new version on six unseen apps
+- **Question:** did the fixes from the OCR work help in general?
+- **Setup:** LFM2.5 8B, one goal text per app, the model plans alone, 30 minutes per app, one run each (records 151 to 156; numbers of the finished comparison from the root-cause study).
+- **Result:**
+
+| | Finished | Hidden lines right | Wall time |
+|---|---|---|---|
+| Before the OCR work | 5 of 6 | 9 of 23 | 51.3 min |
+| After it ("today") | 4 of 6 | 9 of 23 | 120.8 min |
+| Newest build, `columns` only | 0 of 1 | 0 of 3 | 30 min |
+
+- No run of the 13 passed its whole hidden check. In the halfway report the new version had 3 of 12 lines and the old one 4 of 12 on the same three apps.
+- **Verdict:** failed. The newer version was no better and took more than twice the time.
+- **What it changed:** we stopped adding rules and studied the 13 runs instead.
+- **Lesson:** five rules had been added between two measurements, so nobody could say which one helped. Change one thing, then measure.
+
+### Root-cause study of 13 recorded runs
+- **Question:** what was the first cause of each lost hidden check line?
+- **Setup:** 13 runs of LFM2.5 8B (6 before, 6 today, 1 newest). About 140 whole-file drafts of three apps were run on the example files.
+- **Result:**
+
+| First cause | Before | Today | Newest | All |
+|---|---|---|---|---|
+| Plan wrong | 7 | 3 | 0 | 10 |
+| Check weak or wrong | 7 | 7 | 3 | 17 |
+| Check right, model could not | 0 | 4 | 0 | 4 |
+| Task ambiguous | 0 | 0 | 0 | 0 |
+| Sum | 14 | 14 | 3 | 31 |
+
+- More findings:
+  - 8 of the 31 lost lines had been right at some moment and were then spoiled by the harness.
+  - A run that does nothing gets 7 of 23 lines. Above that floor the old version earned 3 and lost 1; the new one earned 2.
+  - The example pair was used the wrong way round in the new version: 6 lost lines, about 42 minutes. In `csvjson` the first draft (after 52 s) was right and was refused.
+  - Steps that were no work took 32%, 21% and 52% of the time.
+  - Of 194 other versions of a file, 10 passed, and none of the 10 made a program behave better.
+  - Finishing was no sign of quality: of 9 finished runs, 0 passed the hidden check.
+- **Verdict:** worked. It showed that most wrong results were the fault of untildone, not of the model.
+- **What it changed:** the rules in the next entry. One correction followed: over all recorded runs the repair machinery solved 10 of 31 stuck steps of the 8B whose check runs a program, so it was kept (commit 9fb82bd).
+- **Lesson:** look at the first cause, not at the last error. Also work out what score an empty result gets.
+
+### The rules that came out of the study
+- **Question:** can each cause be removed by one rule that can be switched off and measured alone?
+- **Setup:** one worker per cause, each with a test that failed before its fix (record 158). Numbers are from the recorded runs.
+- **Result:**
+
+| Rule switch | Evidence in the recorded runs | What it does | Commit |
+|---|---|---|---|
+| `closed` | same line written six times, one bracket short each time | closes a bracket or quote left open in a Python file | 1433b61 |
+| `examples-stay` | a right check was dropped after ten tries, the step was then "done" | a check from the user's examples is never dropped (P127) | 1433b61 |
+| `both-ways` | 6 lost lines, 42 minutes | which example goes in is asked twice; both answers must agree | ff77d26 |
+| `strict-spaces` | tabs passed as aligned columns | spaces inside a line count | ff77d26 |
+| `sound-plan` | steps like "Write find command" | such steps are removed | ff77d26 |
+| `right-file` | 150 repair rounds on a file the check never reads, none passed | no new versions of that file; the model is told which file the check reads | 9fb82bd |
+| `earned-done` | 5 steps in 5 of the 13 runs (4 more in older runs) became "done" after their check was dropped | the step ends as not proven, `[~]`, exit 5 | daff4fd |
+| `proven-only` | "the mistake is not there" said 9 times, 7 of them false | said only after a real check passed | daff4fd |
+| `honest-words` | 27 guessed word checks, none could tell right from wrong; 7 passed only because untildone inserted the word | no word checks; exit 4 instead | 2e3ae41 |
+| `clean-proposals` | an empty `stats.txt` left behind by a trial | the project is restored after every trial of a check | d14ae1a |
+| `compiles-is-weak` | broken programs ended with exit 0 | "can be read as a program" gives exit 4 | 51d571b |
+| `asked-plan` | 6 of 13 plans won by inventing files | the plan with files that the task names wins | 6d392f8 |
+| `users-words` | 33 of 96 step texts held untested code; 7 lost lines | a step uses the user's own sentences | 4856a3c |
+| `short-do` | same | asks for one plain sentence per file, 170 characters | 208a8ce |
+| `not-the-task` | a step "Write TASK.md" | the task file gets no step | c9a5e1c |
+| `truth-stays` | steps for the user's example files | a file that another step is checked against is no work, `[-]` | 89de0a6 |
+
+- **Verdict:** worked as code. The effect of only some of them was measured (next entries).
+- **What it changed:** `UNTILDONE_WITHOUT`; the bench records which rules were off, so two measurements cannot be mixed.
+- **Lesson:** every new rule gets a switch, a test and the count of cases that it comes from.
+
+### Asking the 8B whether a file is only read
+- **Question:** can LFM2.5 8B say whether a file of the user is "only read" or "must change"?
+- **Setup:** 240 answers on 16 files with a known answer, two wordings (record 158, commit 89de0a6).
+- **Result:** one wording got "read" for 45 of 48 files, the other "change" for 43 of 48. Used together they kept the step of a read-only file 25 of 30 times.
+- **Verdict:** failed. The answer follows the wording of the question, not the task.
+- **What it changed:** the two questions were removed; `truth-stays` decides it from the checks, without asking.
+- **Lesson:** before you build a rule on a question to a small model, ask it with the opposite wording.
+
+### Plan measurement: one rule left out at a time
+- **Question:** which rules improve the plan?
+- **Setup:** LFM2.5 8B, only the plan stage (under a minute per plan), six apps, three rounds, 18 plans per arm (records 159 to 162; the table was recomputed from the raw rows and agrees with the record).
+- **Result:**
+
+| Arm | Steps | No-work steps | Steps with code | Example right / wrong | Word checks | Plans that cover everything |
+|---|---|---|---|---|---|---|
+| All rules on | 49 | 19 | 0 | 9 / 0 | 6 | 18/18 |
+| All rules off | 54 | 24 | 6 | 3 / 6 | 24 | 15/18 |
+| Without `both-ways` | 51 | 21 | 0 | 3 / 6 | 6 | 18/18 |
+| Without `honest-words` | 51 | 21 | 0 | 9 / 0 | 27 | 18/18 |
+| Without `users-words` | 51 | 21 | 0 | 9 / 0 | 6 | 12/18 |
+| Without `short-do` | 42 | 12 | 3 | 9 / 0 | 3 | 18/18 |
+| Without `sound-plan` | 51 | 21 | 0 | 9 / 0 | 6 | 18/18 |
+| Without `asked-plan` | 51 | 21 | 0 | 9 / 0 | 6 | 18/18 |
+
+- **Caution, found while writing this document:** the three rounds are not independent. The planner uses fixed seeds. In the raw rows almost every arm has the same plan text for an app in all three rounds; only `columns` and `csvjson` in the "all on" arm differ. So "9 of 9" is about 3 different cases, and "18 plans" is about 6. The report did not say this.
+- **Verdict:** mixed. `both-ways`, `honest-words` and `users-words` show a clear effect; `short-do` is mixed; `sound-plan` and `asked-plan` show no effect on these apps.
+- **What it changed:** the first three were kept for a reason; the others were left on, undecided.
+- **Lesson:** measure the stage that a rule touches; it takes minutes instead of hours. Change the seed between rounds, or the rounds add nothing.
+
+### Plan measurement of `truth-stays` and `not-the-task`
+- **Question:** do the two newest rules remove steps that are no work?
+- **Setup:** LFM2.5 8B, newest build, 5 to 11 plans per arm (record 165, raw rows).
+- **Result:**
+
+| Arm | Plans | No-work steps | Word checks |
+|---|---|---|---|
+| All rules on | 11 | 0 of 19 | 0 |
+| Without `truth-stays` | 6 | 5 of 15 | 1 |
+| Without `not-the-task` | 5 | 2 of 10 | 1 |
+
+- **Verdict:** worked. The planned later rounds were stopped, so the arms have different sizes.
+- **What it changed:** both rules stay on.
+- **Lesson:** facts that the harness already has (which file is the task, which file is the expected answer) beat any question to the model.
+
+### A rule for files that should only be read (rejected twice)
+- **Question:** can untildone stop a model from editing a user file that no check protects? (records 159, 161, 165)
+- **Setup:** first version: a list of 60 verbs. Second version: no word list.
+- **Result:** the first version misread 2 of 7 files that must change, on six new tasks. The second would have changed no recorded run, and it could skip an ordered change while the run exits 0. Later measurement: in 11 plans no such step was left.
+- **Verdict:** failed. It was dropped.
+- **What it changed:** nothing in the program. The original is still kept in `.untildone/original`, and the report names changed files.
+- **Lesson:** measure how often a problem still happens before you build a rule for it.
+
+### Whole runs, all rules on against all rules off (stopped)
+- **Question:** do the rules improve finished apps, not only plans?
+- **Setup:** LFM2.5 8B, six apps, two runs planned per app and arm, 10 minutes each (records 162 to 175).
+- **Result:** only the first round of "all on" ran: 6 runs, 0 passed, 5 of 6 hit the limit after 2 to 10 turns; `twins` ended with a false "done". The machine was shared with other work. "All off" never ran. A two-hour shell limit had stopped the queue before these runs began, and a machine restart then killed the next attempt.
+- **Verdict:** inconclusive. We set the numbers aside because the limit was too short for this CPU and the machine was not idle.
+- **What it changed:** nothing. The needed run was estimated at about four hours on an idle machine. No record says that it was done.
+- **Lesson:** **the effect of the full rule set on finished apps with the 8B is still unknown.** Do not quote the plan numbers as proof for whole runs.
+
+### Six bench tasks that change existing code (not run)
+- **Question:** how does untildone do on edits instead of new programs? (record 161)
+- **Setup:** six new tasks (fix a bug, add an option, edit a README, edit HTML and CSS). Hidden checks were proven with solutions.
+- **Result:** no model run is recorded.
+- **Verdict:** inconclusive.
+- **What it changed:** nothing yet.
+- **Lesson:** all correctness numbers in this document are about writing new small programs, not about editing code.
+
+### Crash of the task list under random keys
+- **Question:** does the screen survive random keys and window sizes?
+- **Setup:** random-keys test under load (record 161, commit b8408a5).
+- **Result:** the list crashed about one run in ten when the window grew while a later page was shown ("slice bounds out of range [18:13]"). A new test reproduces it every time.
+- **Verdict:** worked.
+- **What it changed:** a list is always put on a page that exists before it is drawn.
+- **Lesson:** a rare crash needs a test that forces the state, not more random runs.
+
+## Phase 11: Plan mode, web search and queue order (2026-12-27)
+
+### Queue reordering
+- **Question:** can a waiting task be moved while the queue runs?
+- **Setup:** `untildone queue move 5 first|last|up|down`, or `before 3` (records 167 to 173, commit 4b8f0a4). Tests with fake models.
+- **Result:** built. Two faults were found on the way: a task removed at the moment it was chosen still ran; a killed queue left its task marked as "running". Both fixed. Linux green.
+- **Verdict:** worked.
+- **What it changed:** promises P130 and P131; keys K/J, F and L in the screen.
+- **Lesson:** choosing the next task and marking it as running must be one locked action.
+
+### Web search without a key
+- **Question:** can plan mode search the web by default without an account?
+- **Setup:** DuckDuckGo's page without a key, with an honest program name, from a data centre (records 170 to 173, commit fafe2f8).
+- **Result:** DuckDuckGo answered with a puzzle page (HTTP 202) instead of results. GitHub's project search answered in about 1.2 s with stars, date of last change and licence. The extra word "library" hid the large projects: "ocr python" finds OCRmyPDF (35,623 stars), "ocr python library" does not. The proxy of this machine probably added a credential, so the GitHub limit without a key is only tested with fake servers.
+- **Verdict:** mixed. DuckDuckGo failed here; the fallback works.
+- **What it changed:** the default `auto`: DuckDuckGo first, then GitHub, and the screen says so. We do not disguise the program as a browser. Searches are cut to a few keywords. SearXNG is an option; `--no-search` turns search off.
+- **Lesson:** try the live service once before you make it the default. Search words for a code host must be few and plain.
+
+### Plan mode v1 with a real 8B
+- **Question:** does a guided talk (problem, understanding, options, checklist, tests, approval) work with a small model?
+- **Setup:** LFM2.5 8B, real search, tried three times, a word-count program (record 175, commit 85733e0).
+- **Result:** a full talk took 2 to 5 minutes. Faults of the model:
+  - a checklist of one step, "Create a file named sum.py", copied from an example in our own prompt;
+  - eight steps for one file, each a fragment that cannot be tested alone;
+  - three options that were the same idea three times; the search returned toy projects.
+- **Verdict:** mixed. The talk works end to end; the search added little for a simple problem.
+- **What it changed:** no file name in the prompt; a step that only names its file is refused; steps for one file become one step; example files are protected during the run (before, a model could overwrite the expected answer). Promises P132 to P135.
+- **Lesson:** a small model copies examples out of the prompt. Do not put a concrete name there.
+- **Still open:** the trial on a problem where the library choice matters (OCR) was planned; no result is recorded. The verify stage and the projects board are not built in the record.
+
+### Naming the exact difference (`first-difference`)
+- **Question:** the program printed `the: 4` where `the 4` was wanted. Does it help to say exactly which letters are wrong?
+- **Setup:** LFM2.5 8B, a copy of the same stuck state, with and without the rule in turn, at most 4 minutes each (record 176, commit fb20c13).
+- **Result:**
+
+| | Step finished |
+|---|---|
+| With the rule | 3 of 4, in 64, 88 and 91 s |
+| Without it | 0 of 4 |
+
+- Before that, the same task had run 50 minutes and about 45 versions without finishing. The model said three times that the order was wrong. In the one failure with the rule, its diagnosis was right, but it copied the colon back when it rewrote the file.
+- **Verdict:** worked. This is the clearest effect of a single rule in this part.
+- **What it changed:** rule `first-difference`.
+- **Lesson:** restart several copies of one stuck state to measure a rule. It is cheap and fair. Exact facts beat showing two blocks of text.
+
+### Not asking the model for its theory (`no-theory`)
+- **Question:** does it help to skip "what is wrong?" when the check already printed what happened?
+- **Setup:** follows from the last experiment (record 177, commit ca0cab1).
+- **Result:** all worker tests and 298 outside tests pass. Not measured with a real model.
+- **Verdict:** inconclusive.
+- **What it changed:** rule `no-theory`. The model is still asked when the check printed nothing.
+- **Lesson:** a small model writes its next version to fit its own wrong theory.
+
+## Phase 12: Research, fresh drafts, and other models (2026-12-27)
+
+### What papers and projects say about small models
+- **Question:** what do others do to make small models reliable?
+- **Setup:** three workers searched papers, GitHub and the labs (record 176). The papers could not be opened from this network, so their numbers are leads and not verified facts.
+- **Result:** main leads:
+  - for models under about 8B, fresh attempts do as well as or better than repair;
+  - do not feed a model its own theory of the failure;
+  - take code as plain text, not inside JSON;
+  - escalate when stuck: fast tries, then thinking in a fresh context, then a bigger local model, then park the step;
+  - hold back some examples from the model; one paper counted 25 and 11 cases where public tests accepted wrong programs;
+  - the model may matter more than the loop.
+- We found no tool that takes a non-technical person from a problem to agreed tests to days of checked work on small models. The closest small projects named are python-vibe, SmallCode and little-coder.
+- **Verdict:** mixed. Useful direction, unverified numbers.
+- **What it changed:** the prototype loop below and the trial of `frognano-4b`. Escalation and held-back examples are not recorded as built.
+- **Lesson:** mark leads from search summaries as unverified until you measure them yourself.
+
+### Blind fresh drafts with the 8B (stopped early)
+- **Question:** if LFM2.5 8B gets 8 independent clean drafts per app, does one pass the hidden check?
+- **Setup:** announced as 8 drafts for each of the six apps, judged by the hidden check (record 176).
+- **Result:** the raw file has only 3 drafts, all for `roman`: 2 of 3 passed. No report was written.
+- **Verdict:** inconclusive. It was dropped when `frognano-4b` was tried.
+- **What it changed:** nothing.
+- **Lesson:** whether the 8B is limited by the loop or by itself is still open.
+
+### Prototype loop: one draft, one repair, then fresh again
+- **Question:** which small models can build the six apps in a very simple loop?
+- **Setup:** a separate script, not untildone. Fresh draft, one repair with facts from the machine, then a new fresh draft; at most 8 requests per app. The examples shown are the ones a person would give in plan mode. All models 4-bit (records 177, 179, raw rows).
+- **Result:**
+
+| Model | Pass the shown examples | Pass the unseen check | Requests | Time |
+|---|---|---|---|---|
+| `frognano-4b` | 6 of 6 | 4 of 6 | 14 | 21 min |
+| Qwen3.5 2B | 2 of 6 | 3 of 6 | 37 | 35 min |
+| Qwen3.5 0.8B | 0 of 6 | 0 of 6 | 48 | 23 min |
+
+- The 2B passes more unseen checks than shown examples because its `csvjson` program failed the shown example but passed the unseen check.
+- `frognano-4b` failed `columns` and `mdhtml` on inputs it never saw.
+- A later report says "2 of 6" for the 2B; that is the number for the shown examples.
+- **Verdict:** worked. It ended every time and showed a clear order of the models.
+- **What it changed:** `frognano-4b` became the main model for all later runs.
+- **Lesson:** on these tasks about 4B is the floor for working programs. Smaller models still end cleanly, but with wrong results.
+
+### Fresh drafts only, without repair
+- **Question:** does the one repair help, or are fresh drafts enough?
+- **Setup:** `frognano-4b`, the same loop with fresh drafts only (raw rows, speed-up write-up).
+- **Result:** 6 of 6 on the shown examples, 4 of 6 on the unseen check, 15 requests, against 14 with repair. `mdhtml` took 6 drafts and 1090 s, against 4 requests and 479 s with repair.
+- **Verdict:** inconclusive. Same score with one sample each.
+- **What it changed:** nothing. "Fresh drafts first" was planned as the default, but is not recorded as built.
+- **Lesson:** the same two apps failed in both ways, so the missing part was the example, not the loop.
+
+### Qwen3.5 4B and LFM2.5 8B through the same loop (not run)
+- **Question:** is `frognano-4b` better than the model it is built on, and better than the 8B?
+- **Setup:** both were in the queue script after the 0.8B.
+- **Result:** no result files exist.
+- **Verdict:** inconclusive.
+- **What it changed:** nothing.
+- **Lesson:** there is no measurement that compares `frognano-4b` with its base model or with the 8B on equal terms.
+
+## Phase 13: Speeding up `frognano-4b` (2026-12-27)
+
+The model is a dense 4B coding model based on Qwen3.5 4B: 32 layers, 9,216 hidden neurons per MLP. The MLPs hold about 2.3 of 3.9 billion weights (60%). Runtime: llama.cpp at commit `237d044`, 4 threads. Repeated runs differ by up to ±15%. No GPU, so no training was possible.
+
+### Exact conversion of the dense model to a mixture of experts (MoE)
+- **Question:** can the dense MLPs be split into experts without changing the model?
+- **Setup:** `moefy.py`. 1,024 neurons always run, plus 8 experts of 1,024 neurons each. The file uses the `qwen35moe` architecture that llama.cpp already has.
+- **Result:** with all 8 experts: same top token 99.6%, mean KL 0.0007. The noise floor (dense F16 against BF16) is 99.7% and 0.0012.
+- **Verdict:** worked. It equals the dense model within numerical noise.
+- **What it changed:** the starting point for the next tests.
+- **Lesson:** the output of such an MLP is a sum over neurons, so any split is exact as long as all parts are used.
+
+### Using fewer experts
+- **Question:** how much quality is lost when only some experts run?
+- **Setup:** router fitted by ridge regression on 23,753 tokens of calibration text; no training. Judged on about 1,800 scored tokens of agent text.
+- **Result:**
+
+| Model | Same top token | Mean KL |
+|---|---|---|
+| MoE, 8 of 8 | 99.6% | 0.0007 |
+| MoE, 6 of 8 | 78.2% | 0.96 |
+| MoE, 4 of 8 | 71.6% | 1.49 |
+| MoE, 2 of 8 | 63.9% | 2.26 |
+| MoE, 2 of 8, then 4-bit | 62.4% | 2.39 |
+| Dense, 4-bit (Q4_K_M), for comparison | 87.1% | 0.34 |
+
+- **Verdict:** failed. Even 6 of 8 experts, which saves 22% of the MLP, is worse than 4-bit quantization.
+- **What it changed:** the MoE is not used.
+- **Lesson:** the conversion needs retraining afterwards. The papers that report success do that; it is untested here.
+
+### Why the split loses so much
+- **Question:** is the router bad, or the grouping?
+- **Setup:** part of the MLP output that is lost, with a third of the neurons running, mean over 32 layers.
+- **Result:**
+
+| Choice | Output lost |
+|---|---|
+| Shared neurons only | 0.56 |
+| Random experts | 0.41 |
+| Fitted router | 0.35 |
+| Best possible choice of these experts | 0.34 |
+| Always the same best third, no routing (5 layers) | 0.25 to 0.45 |
+| Each token's own best third (cannot be run, 5 layers) | 0.02 to 0.06 |
+
+- Finer experts (16, 32, 64 or 128) gave 0.22 to 0.45. Experts that share neurons gave 0.19 to 0.44. Choosing neurons from the gate values gave 0.16 to 0.22, but costs a third of the MLP first.
+- **Verdict:** failed. The router is close to its best; the structure is the problem.
+- **What it changed:** more variants without training were not pursued.
+- **Lesson:** for one token the important neurons are spread over all experts. Do not try to repair this with a better router.
+
+### Speed of the MoE
+- **Question:** is it at least faster?
+- **Setup:** 4-bit files, `llama-bench`, three repetitions; and 12 requests that each need one tool call.
+- **Result:**
+
+| Model | Writing, tokens/s | Reading a 512-token prompt, tokens/s |
+|---|---|---|
+| Dense (first) | 5.47 ± 0.42 | 60.4 ± 0.8 |
+| Dense (last) | 5.05 ± 0.52 | 55.9 ± 0.8 |
+| MoE 8 of 8 | 5.24 ± 0.07 | 30.7 ± 0.3 |
+| MoE 2 of 8 | 6.55 ± 0.95 | 62.4 ± 0.5 |
+
+| 12 tool requests | Valid calls | Right tool | Tokens written | Time |
+|---|---|---|---|---|
+| Dense 4-bit | 12 | 8 | 568 | 133 s |
+| MoE 2 of 8, 4-bit | 11 | 6 | 3600 | 650 s |
+
+- **Verdict:** failed. About 1.25× faster per token (single server runs gave 1.4 to 1.6×; about 1.7× is the limit in theory), but about five times slower per task, because the model no longer ends its turn.
+- **What it changed:** the MoE was given up. The converted file also loses the draft head.
+- **Lesson:** measure time per finished task, not tokens per second.
+
+### Quantization levels
+- **Question:** does a smaller file run faster, and what does it cost?
+- **Setup:** all files from the BF16 weights with the public importance matrix, except where noted. One server run each on a 56-token and a 2,313-token prompt.
+- **Result:**
+
+| Level | File | Same top token | Mean KL | Writing, tokens/s (short / long prompt) | Peak memory |
+|---|---|---|---|---|---|
+| Q8_0 | 4.6 GB | 97.3% | 0.026 | 5.8 / 5.5 | 9.6 GB |
+| Q6_K | 3.6 GB | 93.2% | 0.19 | 4.3 / 4.0 | 7.2 GB |
+| Q5_K_M | 3.2 GB | 90.3% | 0.23 | 3.3 / 4.0 | 6.5 GB |
+| Q4_K_M | 2.8 GB | 87.1% | 0.34 | 6.1 / 5.2 | 5.8 GB |
+| Q4_K_M without the matrix | 2.8 GB | 84.4% | 0.54 | 5.1 / 5.2 | 5.8 GB |
+| IQ4_XS | 2.6 GB | 86.3% | 0.45 | 5.5 / 5.0 | 5.4 GB |
+| Q4_0 | 2.6 GB | 84.4% | 0.62 | 8.4 / 5.0 | 5.4 GB |
+| Q3_K_M | 2.3 GB | 80.1% | 0.89 | 6.4 / 5.6 | 4.0 GB |
+
+- The record says 8-bit runs at about 0.8× the speed of 4-bit; the write-up says 0.8 to 1.0×.
+- **Verdict:** mixed. It changes quality a lot and speed very little on this CPU.
+- **What it changed:** 8-bit is recommended with 12 GB of memory or more. The harness runs still use the 4-bit file.
+- **Lesson:** 4-bit changes the top choice on 13% of tokens for this model. Going below 4 bits gains nothing here.
+
+### Speculative decoding: which way of drafting?
+- **Question:** which drafting method speeds up writing?
+- **Setup:** llama.cpp server, 4-bit unless noted. The model has its own extra block that guesses the next tokens (`--spec-type draft-mtp`).
+- **Result:** tokens written per second:
+
+| Setting | 56-token prompt | 2,313-token prompt | Same prompt again | Edit a file |
+|---|---|---|---|---|
+| Plain (three runs) | 5.5 to 5.8 | 3.9 to 5.1 | 4.1 to 4.3 | 4.2 to 5.4 |
+| Own head, 3 tokens drafted | 9.4 | 6.1 | 6.7 | 8.1 |
+| Own head, 2 drafted | 6.4 | not measured | not measured | 7.2 |
+| Own head, 5 drafted | 5.8 | not measured | not measured | 9.1 |
+| Own head + n-gram lookup | 6.7 | 5.9 | 6.4 | 8.1 |
+| Draft model Qwen3.5 0.8B | 5.7 | 4.8 | 5.6 | 10.6 |
+| N-gram lookup (`ngram-mod`) | 6.3 | 4.1 | 4.3 | 6.5 |
+| N-gram lookup (`ngram-map-k`) | 4.6 | 5.1 | 5.4 | 6.2 |
+| 8-bit, plain | 5.4 | 4.6 | not measured | 5.0 |
+| 8-bit, own head | 9.3 | 7.3 | not measured | 10.2 |
+
+- **Verdict:** worked for the own head: about 1.5× (1.3 to 1.9×). 67 to 96% of its drafts are accepted. The separate draft model helps only on edits and costs 1.4 GB more memory. N-gram lookup gains little.
+- **What it changed:** recommended setting `--spec-type draft-mtp --spec-draft-n-max 3`. The model file must still contain the head (tensors `blk.32.*`).
+- **Lesson:** use the model's own head with 3 drafted tokens. More drafted tokens help only when the output copies its input.
+
+### Is the model with the draft head still the same model?
+- **Question:** does speculative decoding change the output?
+- **Setup:** 16 greedy text comparisons, and probabilities token by token.
+- **Result:** 13 of 16 texts identical, 3 differed at a close word choice. On a 56-token prompt all probabilities are identical. On 200 tokens and more they shift by 0.002 in the median, up to 0.05 at a few positions, 0.15 once. The cause is that llama.cpp computes some layers differently when it must be able to undo drafts.
+- **Verdict:** mixed. It is not bit-identical on longer prompts.
+- **What it changed:** the quality tests in the next entry.
+- **Lesson:** "speculative decoding gives the same output" is not true for every model and runtime. Check it.
+
+### Quality with the draft head
+- **Question:** does that small shift cost anything in coding work?
+- **Setup:** 24 first drafts (three programs, 8 seeds each, temperature 0.6, 4-bit); 12 tool requests; the six-app loop, one sample per setting.
+- **Result:**
+
+| 24 drafts | Pass the shown examples | Pass the unseen check | Time |
+|---|---|---|---|
+| Plain | 19 | 22 | 1393 s |
+| Own head | 23 | 23 | 932 s |
+
+| 12 tool requests | Valid | Right tool | Time |
+|---|---|---|---|
+| 4-bit plain | 12 | 8 | 133 s |
+| 4-bit + head | 12 | 9 | 94 s |
+| 8-bit + head | 12 | 8 | 80 s |
+
+| Six-app loop | Shown examples | Unseen check | Requests |
+|---|---|---|---|
+| 4-bit plain (three runs) | 6/6 each | 4/6 each | 14 to 15 |
+| 4-bit + head | 4/6 | 3/6 | 23 |
+| 8-bit + head | 5/6 | 4/6 | 19 |
+
+- The loop first looked bad for the head. The 24-draft test, with four times the sample, showed no loss.
+- **Verdict:** worked. No loss was seen; a small loss cannot be excluded at this sample size.
+- **What it changed:** the head is used in all later harness runs.
+- **Lesson:** one sample per app decides nothing. When a small test looks bad, enlarge the sample before you draw a conclusion.
+
+### Prefix reuse and four requests at once
+- **Question:** what else cuts waiting time?
+- **Setup:** the same 2,300-token prompt sent again; and `-np 4` with four short requests, measured once.
+- **Result:** time to the first token fell from 36 s to 9 s when the start of the prompt was reused (on by default in `llama-server`). Four requests at once: 18.0 tokens/s in total against 5.5 for one (3.3×); with the head 18.2; peak memory 6.8 GB against 5.8 GB.
+- **Verdict:** worked. The draft head adds nothing on top of four requests at once.
+- **What it changed:** advice to keep the start of the prompt unchanged. untildone still sends one request at a time.
+- **Lesson:** running requests side by side was the largest speed-up measured here, and the harness does not use it yet.
+
+### Speculative decoding inside untildone
+- **Question:** how much of the 1.5× is left in real agent runs?
+- **Setup:** `frognano-4b` 4-bit, the same file served plainly and then with the head, six apps once each, 10 minutes per app, commit 7ec9250 (record 190).
+- **Result:**
+
+| | Plain | With the head |
+|---|---|---|
+| Tokens per second while writing | 5.46 | 7.77 (1.42×) |
+| Total wait for the first token | 257 s | 269 s |
+| Pass the unseen check | 2 of 6 | 2 of 6 |
+| Finished inside 10 minutes | 5 of 6 | 4 of 6 |
+| Whole time of six runs | 1752 s | 1739 s |
+| Hangs, crashes, restarts | 0 | 0 |
+
+- Runs with the same number of turns were 9 to 17% shorter.
+- **Verdict:** worked for writing speed. Whole runs gain much less, because about a quarter of a reply is waiting for the first token.
+- **What it changed:** later runs use the head. It needs llama.cpp's own server; as far as we know Ollama does not offer it (not tested).
+- **Lesson:** the next gain is in the wait for the first token, meaning shorter and more stable prompts.
+
+### The owner's Mac (not measured)
+- **Question:** do these numbers hold on the target machine? (record 182)
+- **Setup:** none. The session could not connect to the owner's Mac mini.
+- **Result:** not recorded. Speeds do not transfer, and the ratios may not transfer either.
+- **Verdict:** inconclusive.
+- **What it changed:** a trial on that Mac with Ollama is on the release list.
+- **Lesson:** all speed numbers here are for 4 CPU cores without a GPU.
+
+## Phase 14: `frognano-4b` in the real harness, and the endless command (2026-12-27)
+
+### "A step that makes one file begins with the file" (`straight-to-file`)
+- **Question:** when a step makes exactly one new file, does it help to ask for the file at once instead of asking for the next action?
+- **Setup:** `frognano-4b` 4-bit, plain server, six apps, 10 minutes each, two rounds, 12 runs per arm (records 180, 188, 189, raw rows). Commit 7ec9250.
+- **Result:**
+
+| App | Rule on, round 1 / 2 | Rule off, round 1 / 2 |
+|---|---|---|
+| columns | false done / false done | false done / limit |
+| csvjson | pass / pass | pass / pass |
+| logstats | pass / pass | false done / false done |
+| mdhtml | limit / pass | false done / pass |
+| roman | pass / limit | limit / limit |
+| twins | limit / pass | pass / limit |
+
+| Total | Rule on | Rule off |
+|---|---|---|
+| Pass the unseen check | 7 of 12 | 4 of 12 |
+| False "done" | 2 | 4 |
+| Finished inside 10 minutes | 9 | 8 |
+| Hangs, crashes, restarts | 0 | 0 |
+
+- **Contradiction in the record:** the first report says that 5 of the first 12 runs had a false "done". Its own table and the raw rows show 4. The later release estimate repeats the 5.
+- **Verdict:** inconclusive. It looks helpful, but 7 against 4 in 12 is within chance. Test suites also ran on the same cores during part of the "off" arm.
+- **What it changed:** the rule stays on. It was later limited by `typed-only`, because it caused a real fault (see Phase 8).
+- **Lesson:** with 12 runs per arm, only a large effect can be seen. Keep the machine quiet for both arms.
+
+### The model talked on inside a command (`short-action`)
+- **Question:** why did one run lose all its time? (record 188)
+- **Setup:** one recorded run of `frognano-4b`.
+- **Result:** the model opened a shell command, never closed it, and kept talking inside it ("Wait, the task says ... But wait ..."). The reply ran over five minutes and 6,700 characters. The harness took it for a slow reply and let it go on until the time was up. It was the only such case in 20 real runs. The longest real command in 124 recorded ones had 149 characters.
+- **Verdict:** worked. The cause was clear and closed with tests (306 outside tests passed, 2 skipped).
+- **What it changed:** rule `short-action`, commit 42bd9b5. A command may have 1,000 characters, a note 500. A longer reply is stopped at once, is not run, and is not shown to the model again.
+- **Lesson:** every field of a structured reply needs a size limit, not only the "thought".
+
+### Two timing tests that failed on the Mac
+- **Question:** real Mac problem or bad test? (records 178 to 192)
+- **Setup:** GitHub's Mac runners.
+- **Result:**
+  - Clock test: the test froze the worker when the journal first held the word "turn". The new rule writes that word before the first request. The fault was in the test (commit 9a7d912).
+  - Random-kill test of the bench: a real fault. When the bench was killed just after starting a run, it forgot the run and later reported 0.4 s for 1.5 s of work (commit 2ff9b76).
+- **Verdict:** worked. One was a test fault, one a program fault.
+- **What it changed:** the bench counts time up to the last record that a run wrote.
+- **Lesson:** do not call a rare failure "flaky" before you know its cause. One of these two was real.
+
+### Unattended run with the fix (12 runs)
+- **Question:** does the build with `short-action` run unattended to the end every time?
+- **Setup:** `frognano-4b` 4-bit with its draft head, six apps twice, 10 minutes each, build 42bd9b5 (record 192 has the first 3 runs; the rest is from raw rows).
+- **Result:** all 12 ended without a restart. 10 of 12 finished inside the limit. Unseen check passed 4 of 12. False "done" 6 of 10. Median 2 min 28 s, longest 10 min 13 s. The harness stepped in in 4 of 12 runs, including 1 cut reply.
+
+| App | Passed | False "done" | Median time |
+|---|---|---|---|
+| columns | 0/2 | 2 | 1 min 48 s |
+| csvjson | 2/2 | 0 | 2 min 7 s |
+| logstats | 0/2 | 2 | 1 min 49 s |
+| mdhtml | 0/2 | 1 | 9 min 23 s |
+| roman | 0/2 | 1 | 8 min 3 s |
+| twins | 2/2 | 0 | 5 min 41 s |
+
+- 3 of the 6 false "done" came with exit 4, "not everything was checked".
+- **Verdict:** mixed. It is reliable, but too often wrong while saying "done".
+- **What it changed:** the two rules in Phase 8.
+- **Lesson:** `columns` and `logstats` failed the same way every time. A failure that repeats has one cause, and it is worth finding.
+
+## Phase 15: Improvement loop towards release (2026-12-28, after the end of the record)
+
+Sources here are commits, the README and raw rows. No written report exists.
+
+### Spaces at the end of a line (`exact-ends`)
+- **Question:** why does `columns` always end as "done" and always fail?
+- **Setup:** `frognano-4b`; the task says that there are no spaces at the end of a line (commit e92a601).
+- **Result:** untildone's own comparison forgave spaces at line ends. The model was told "done" nine times of nine, and never heard that anything was wrong.
+- **Verdict:** worked as a diagnosis. The effect is in "Twelve runs with both new rules".
+- **What it changed:** rule `exact-ends`: white space that a program prints at the end of a line counts. White space in the user's own file, and lines with nothing visible, are still forgiven.
+- **Lesson:** a check that is kinder than the task creates false "done".
+
+### The model typed the output of a program by hand (`typed-only`)
+- **Question:** why does `logstats` always fail?
+- **Setup:** `frognano-4b`, the step "Save what it prints for access.log in stats.txt" (commit 179b4ce).
+- **Result:** because of `straight-to-file`, the harness asked for the content of `stats.txt` at once. The model typed its own numbers, three times of three ("200 7" where the program prints "200 5"). When it was asked what to do, it ran the program with `> stats.txt`, both times.
+- **Verdict:** worked. Our own rule had caused the fault.
+- **What it changed:** rule `typed-only`: the harness starts with the file only for kinds that people write by hand (a program, a page, a document). For `.txt`, `.json`, `.csv`, `.log` the model says how the file comes to be.
+- **Lesson:** a rule that helps on average can break one kind of step completely. Look at each app, not only at the total.
+
+### Twelve runs with both new rules
+- **Question:** do `exact-ends` and `typed-only` help?
+- **Setup:** `frognano-4b` 4-bit with its draft head, six apps twice, 10 minutes each, build 179b4ce, same server and limit as the unattended run. `columns` shows `exact-ends` alone, `logstats` shows `typed-only` alone (raw rows).
+- **Result:**
+
+| | Before (42bd9b5) | With both rules (179b4ce) |
+|---|---|---|
+| Pass the unseen check | 4 of 12 | 5 of 12 |
+| False "done" | 6 | 2 |
+| Finished inside the limit | 10 | 7 |
+| Restarts | 0 | 0 |
+| Median time | 2 min 28 s | 4 min 19 s |
+| Longest | 10 min 13 s | 12 min 35 s |
+
+| App | Passed before | Passed after | False "done" before | False "done" after |
+|---|---|---|---|---|
+| columns | 0/2 | 0/2 | 2 | 0 |
+| csvjson | 2/2 | 2/2 | 0 | 0 |
+| logstats | 0/2 | 2/2 | 2 | 0 |
+| mdhtml | 0/2 | 0/2 | 1 | 1 |
+| roman | 0/2 | 0/2 | 1 | 0 |
+| twins | 2/2 | 1/2 | 0 | 1 |
+
+- **Verdict:** mixed. False "done" fell from 6 to 2 and `logstats` is fixed. `columns` is now honest but still not solved. The total number of right apps is within chance.
+- **What it changed:** the README table: 12 of 12 ended by themselves, 5 of 12 really right, 2 false "done", 5 said that they were not done.
+- **Lesson:** a stricter check turns false "done" into "not done". That is progress in honesty, not in ability. It costs more time per run.
+- **Note:** the README counts "ended by itself" as 12 of 12, including the 5 that hit the time limit. The bench counts those as not finished (7 of 12). Both are right; the words differ.
+
+### Say the space at the end of the line in words
+- **Question:** the model saw `apple·······0.50·` above `apple·······0.50` and still kept the space. Does a sentence help?
+- **Setup:** `frognano-4b`, from a `columns` run of the last experiment (commit 41cebba).
+- **Result:** with dots only, it picked the right line of its program but did not remove the space, in seven tries. After the change, `columns` passed its unseen check once, in the queue run below, on the second turn. There is no other measurement.
+- **Verdict:** inconclusive. One success, and the first pass of `columns` in any whole run of the harness.
+- **What it changed:** the model is told: the program printed 1 space after `apple       0.50`, where the line must end.
+- **Lesson:** small signs in a diff are easy to miss for a small model. Say the difference in a sentence.
+
+### The run limit did not hold during a check
+- **Question:** why did one run with a 10-minute limit take 12 min 35 s?
+- **Setup:** `mdhtml`, first run with both new rules, 754.7 s (raw rows, commit c2bbefc).
+- **Result:** the model wrote a program that never ends. The check that ran it had its own limit of five minutes (`--check-seconds`), which knew nothing of `--hours`.
+- **Verdict:** worked. Fixed with a test.
+- **What it changed:** a command or check that is running at the limit is stopped there. In the last look after the limit each command has 10 seconds.
+- **Lesson:** every inner limit must also respect the outer one.
+
+### Queue with a real model and three disturbances
+- **Question:** does the queue finish, and does it lose finished work, when it is stopped and killed?
+- **Setup:** `frognano-4b` 4-bit with its draft head, six apps in line, build c2bbefc, 15 minutes per task, a slice of about 7 minutes. Disturbances: `queue stop` and start again; the worker killed; everything killed at once and started again (events file, 06:56 to 07:34).
+- **Result:**
+
+| Time | Event | State |
+|---|---|---|
+| 06:56 | start; `roman` was added while the line ran, because our script had not made its folder | 0 finished |
+| 07:00 | `queue stop` | 2 of 6 finished; the runner ended at once |
+| 07:00:40 | started again | continued with `logstats`, which finished |
+| 07:06 | worker killed | 5 of 6 finished |
+| 07:12 | everything killed, started again | 5 of 6 still finished, nothing lost |
+| 07:34 | stopped by us to free the model server | 5 of 6; `roman` in its second round |
+
+| App | What the queue said | Unseen check |
+|---|---|---|
+| columns | done, every check passed | passes |
+| csvjson | done, every check passed | passes |
+| logstats | finished, some steps without a check | passes |
+| mdhtml | done, every check passed | fails (line 2) |
+| twins | done, every check passed | fails (lines 1 and 2) |
+| roman | not finished, once back in line | fails (lines 4 and 5) |
+
+- **Verdict:** worked for recovery: no finished work was lost in any disturbance. It is not proof of a complete run, because `roman` never ended and we stopped the queue by hand.
+- **What it changed:** all tasks looked the same in the list, because the long path was cut off. The queue now shows `TASK.md  in /the/folder` (commit fa0e8d2).
+- **Lesson:** the queue ran for about 40 minutes only. A night or a day of work with a real model is still not tested.
+
+### Start of the Blood tasks (running while this was written)
+- **Question:** can `frognano-4b` write programs in a language that it cannot know from training?
+- **Setup:** Blood, a new language in early pre-alpha. The six apps were rewritten as Blood tasks, with unseen checks and reference solutions. Each task tells the model that `blood guide` and `blood guide std` print how to write the language. `frognano-4b` 4-bit with its draft head, 10 minutes per app, one run per app planned (raw rows). The bench accepted all six cases when it tried their checks.
+- **Result:** at the time of writing two of six apps were done. Both ended as a false "done" with exit 4.
+
+| App | Turns | Time | Unseen lines that fail | What the model wrote |
+|---|---|---|---|---|
+| columns | 3 | 85 s | 1, 2, 3 of 3 | a plan in English ("read all lines into table", "count columns"), not a program |
+| csvjson | 3 | 244.5 s | 1, 2, 3, 5 of 5 | a program that looks like a mix of other languages |
+
+- In both runs the model read `blood guide std` once before it wrote.
+- **Verdict:** inconclusive. Two of six runs, both wrong.
+- **What it changed:** nothing yet.
+- **Lesson:** a file that is no program at all can end as "done, but not everything was checked". Exit 4 was honest. Whether a compile check (`blood check`) in the loop helps is not tested.
+
+## What is still open at the end of this part
+
+- **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
+- **Rules never measured alone with a real model on whole runs:** all of them except `straight-to-file`, which gave an unclear result. `first-difference` was measured from one stuck state; `exact-ends` and `typed-only` on one app each.
+- **All rules on against all off** on whole runs: never completed.
+- **A long unattended queue** (many hours) with a real model: not done.
+- **The target Mac with Ollama:** not tried.
+- **Plan mode:** a hard problem where the library choice matters is not tried. The verify stage and the projects board are not recorded as built.
+- **Ideas from the research not built:** fresh drafts first as the default, escalation to a bigger model, held-back examples, several requests at once.
+- **No sandbox:** the model runs shell commands freely in the project folder.
+- **MoE:** whether retraining on a GPU would recover the quality is unknown.
+- **Release:** the Go version is on the `next` branch; the merge into `main` was planned in record 192 if the tests are green. Its result is not recorded.
+
+## Decisions by the project owner (part 2)
+
+Direct messages of the owner in the record:
+
+- **Finish the merge, then make the Mac green.** Keep going until everything is merged and tested, and until the Mac tests pass (records 101, 104).
+- **MIT license and the spoiling test.** Both were approved (record 130).
+- **Get the release ready.** Keep going until everything is merged and ready to release (record 133).
+- **The OCR app must work, built through untildone.** It is a simple app and it was taking too long; another app comes after it (records 141, 143).
+- **Finish the whole runs** of the rule measurement (record 163).
+- **The product vision** (record 166):
+  - Plan first: define the problem, look at possible solutions, go back if a solution is not feasible, choose one, then make a checklist and tests that a person can read and verify.
+  - Then implement without a person.
+  - Then verify: run the result many times and know exactly how often it works and how often it fails, against a standard that the person sets.
+  - Commands such as `/plan`, `/implement`, `/verify` were suggested as a possible form.
+  - A queue of several projects that can be reordered, removed, added to and stopped, so that the machine can work for hours or days.
+  - Test documents can be made by the tool or by the person, and the tool explains how to open and use them.
+  - The tool asks "did I understand correctly?" at every step, so that people without technical knowledge can use it.
+  - Terminal first, a web interface later, and only when the command line version is completely reliable.
+- **Concern about cost and progress.** The owner asked whether another coding tool should take over (record 166). The answer was one bounded milestone with a clear test: plan mode v1.
+- **Build plan mode v1**, with web search on by default, and a way to prepare many projects before the queue starts (record 168).
+- **Try speculative decoding** for `frognano-4b` (record 187).
+- **Run an improvement loop until untildone is ready for production** (record 193).
+- **Is the MoE usable, and is the owner's Mac used?** The owner asked both (record 181). The answer to both was no.
+
+Directions that show only in our replies, because the owner's own message is not in the record:
+
+- **Do not overfit.** No rules for one app and one model; test on apps that nothing was tuned on (reply in record 142).
+- **One change at a time, measured with the bench.** This is why every rule has a switch (record 158).
+- **Only one chosen, strong class of engineering workers**, one cause per worker (record 158).
+- **Smaller models are better.** Try to go below 8B. The measured floor for these coding tasks is about 4B (record 179).
+- **Speed up `frognano-4b`**, including an attempt at a mixture of experts (record 177).
+- **Use the name `frognano-4b` everywhere** (record 180).
+- **Try the Blood programming language** as the next test; there is no written record of the request.
