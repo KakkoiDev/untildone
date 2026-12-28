@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func said(line int, words string) *refusal { return &refusal{"a.blood", line, words} }
+func said(line int, words string) *refusal { return &refusal{file: "a.blood", line: line, says: words} }
 
 func TestWhatTheCompilerSaysExactlyIsWritten(t *testing.T) {
 	for _, c := range []struct {

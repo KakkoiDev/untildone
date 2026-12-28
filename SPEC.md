@@ -746,6 +746,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P154** A command of the model that searches a folder with all that is below it (`find`, `grep -r`, `ls -R`, `rg`, `tree`, `du`) is not run when the project folder is itself below that folder (`/`, `~`, `..`), unless `find` is given `-maxdepth` or the task names the folder (the rule `search-here`). The model is told why, and how to list the files of the project.
 
+**P155** When the language of a file says in a syntax error that it expected something and found the first word of a line instead (`syntax_error: expected X, found Y`, `error: expected X before Y`, with the column of that word), the line that P142 asks for is the last line of code above it, and the question says that what was expected is missing at its end (the rule `line-above`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

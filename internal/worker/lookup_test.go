@@ -73,11 +73,11 @@ func TestWhatTheLibraryDeclaresIsLookedUp(t *testing.T) {
 			textToNumber + "\n\nThe library of Blood declares (`blood show --sig NAME` prints this):\npub fn std.num.parse_u64(s: str) -> u64 fails { std.Malformed, std.Overflow }"},
 		{"[check] rejected type_mismatch: expected `str`, found `()` (script.main) at a.blood:3:5", "let p = a", ""},
 	} {
-		if got := w.lookedUp(&refusal{"a.blood", 3, c.says}, c.line); got != c.want {
+		if got := w.lookedUp(&refusal{file: "a.blood", line: 3, says: c.says}, c.line); got != c.want {
 			t.Errorf("%s\n got %q\nwant %q", c.says, got, c.want)
 		}
 	}
-	if got := w.lookedUp(&refusal{"a.py", 3, "SyntaxError: std.text.repeat"}, "std.text.repeat()"); got != "" {
+	if got := w.lookedUp(&refusal{file: "a.py", line: 3, says: "SyntaxError: std.text.repeat"}, "std.text.repeat()"); got != "" {
 		t.Errorf("another language: %q", got)
 	}
 }

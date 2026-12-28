@@ -15,9 +15,9 @@ const (
 
 func TestTheLineThatALanguageRefusedIsFound(t *testing.T) {
 	for printed, want := range map[string]refusal{
-		bloodSays:  {"tool.blood", 2, "[load] rejected syntax_error: a path uses dots: `Vec.new` (tool.blood) at tool.blood:2:17\nhint: write `Vec.new`"},
-		pythonSaid: {"/work/up.py", 3, "SyntaxError: '(' was never closed"},
-		goSays:     {"main.go", 7, "./main.go:7:2: syntax error: unexpected } in argument list"},
+		bloodSays:  {file: "tool.blood", line: 2, says: "[load] rejected syntax_error: a path uses dots: `Vec.new` (tool.blood) at tool.blood:2:17\nhint: write `Vec.new`"},
+		pythonSaid: {file: "/work/up.py", line: 3, says: "SyntaxError: '(' was never closed"},
+		goSays:     {file: "main.go", line: 7, says: "./main.go:7:2: syntax error: unexpected } in argument list"},
 	} {
 		if got := refusedAt(printed); got == nil || *got != want {
 			t.Errorf("%q\n got %+v\nwant %+v", printed, got, want)
@@ -190,5 +190,26 @@ func TestALineKeepsItsBraces(t *testing.T) {
 	t.Setenv("UNTILDONE_WITHOUT", "same-braces")
 	if got = play(t, oneStep("Write tool.blood that prints hi", "blood run tool.blood | grep -q hi", 1, 3, script), 1); !strings.Contains(got.files, "# if good\n# }\n") {
 		t.Errorf("without the rule the line is taken as it came:\n%s", got.files)
+	}
+}
+
+func TestWhatIsMissingStandsOnTheLineAbove(t *testing.T) {
+	lines := strings.Split("fn main() {\n    if a is .Some(n)\n\n    // big enough\n        if n > 1 { }\n    }\n}", "\n")
+	for _, c := range []struct {
+		line int
+		says string
+		want int
+	}{
+		{5, "[load] rejected syntax_error: expected `{`, found `if` (a.blood) at a.blood:5:9", 2},
+		{5, "a.c:5:9: error: expected ';' before 'if'", 2},
+		{5, "[load] rejected syntax_error: expected `{`, found `n` (a.blood) at a.blood:5:12", 0}, // in the middle of the line
+		{5, "[load] rejected syntax_error: a path uses dots (a.blood) at a.blood:5:9", 0},         // nothing was missed
+		{5, "[check] rejected type_mismatch: expected `()`, found `u64`; add `-> u64` (a.main) at a.blood:5:9 (expr 4)", 0},
+		{5, "SyntaxError: expected ':'", 0},                                                             // no column
+		{1, "[load] rejected syntax_error: expected `Package`, found `fn` (a.blood) at a.blood:1:1", 0}, // nothing above
+	} {
+		if got := unfinished(&refusal{file: "a.blood", line: c.line, says: c.says}, lines); got != c.want {
+			t.Errorf("%s: line %d, want %d", c.says, got, c.want)
+		}
 	}
 }

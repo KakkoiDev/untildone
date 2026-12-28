@@ -49,6 +49,7 @@ type refusal struct {
 	file string
 	line int
 	says string
+	ends int // the line where the language stopped, when what it missed is at the end of `line`, above it; 0 else
 }
 
 func (p refusal) key() string { return fmt.Sprintf("%s:%d %s", p.file, p.line, p.says) }
@@ -80,7 +81,7 @@ func refusedAt(printed string) *refusal {
 				says = append(says, py.Head(py.Strip(more), 300))
 			}
 		}
-		return &refusal{strings.TrimPrefix(at.Group(1), "./"), number, strings.Join(says, "\n")}
+		return &refusal{file: strings.TrimPrefix(at.Group(1), "./"), line: number, says: strings.Join(says, "\n")}
 	}
 	return nil
 }
@@ -100,10 +101,41 @@ func (a *attempt) toMend(allowed []string) *refusal {
 	if may := a.mayWrite(); len(may) > 0 && !slices.Contains(may, at.file) {
 		return nil
 	}
-	if lines, good := a.linesOf(at.file); !good || at.line > len(lines) {
+	lines, good := a.linesOf(at.file)
+	if !good || at.line > len(lines) {
 		return nil
 	}
+	if above := unfinished(at, lines); above > 0 && !ruleOff("line-above") {
+		at.line, at.ends = above, at.line
+	}
 	return at
+}
+
+// The rule line-above. A language reads on over the end of a line, so what is missing there is only missed at the first word of the
+// next: "expected `{`, found `if`" names line 7 when line 6 is `if a is .Some(n)` without its `{`. A 40B model that was asked for
+// line 7 gave it back as it was, three times, and then with a brace that made the file worse. So the line above is asked for.
+var (
+	missed   = py.Compile("syntax.?error: expected .*, found |: error: expected .+ before ") // not a type: "type_mismatch: expected `()`, found `u64`"
+	columnAt = py.Compile(`:\d+:(\d+)(?![\w.])`)
+)
+
+// unfinished is the last line with code above the one where the language stopped, when it missed something at the first word there. 0: no.
+func unfinished(at *refusal, lines []string) int {
+	first, _, _ := strings.Cut(at.says, "\n")
+	found := columnAt.Search(first)
+	if found == nil || missed.Search(first) == nil {
+		return 0
+	}
+	here := lines[at.line-1]
+	if column, err := strconv.Atoi(found.Group(1)); err != nil || column != len(here)-len(strings.TrimLeft(here, " \t"))+1 {
+		return 0
+	}
+	for n := at.line - 1; n > 0; n-- {
+		if code := py.Strip(lines[n-1]); code != "" && !strings.HasPrefix(code, "//") && !strings.HasPrefix(code, "#") {
+			return n
+		}
+	}
+	return 0
 }
 
 func (a *attempt) linesOf(name string) ([]string, bool) {
@@ -122,14 +154,19 @@ func (a *attempt) linesOf(name string) ([]string, bool) {
 func (a *attempt) mend(at *refusal) (llm.Reply, string, string, int) {
 	a.mended[at.key()] = true
 	lines, _ := a.linesOf(at.file)
-	first, last := max(1, at.line-3), min(len(lines), at.line+3)
+	first, last := max(1, at.line-3), min(len(lines), max(at.line, at.ends)+3)
 	shown := []string{}
 	for n := first; n <= last; n++ {
 		shown = append(shown, fmt.Sprintf("%*d | %s", len(strconv.Itoa(last)), n, lines[n-1]))
 	}
-	question := fmt.Sprintf("%s cannot be read by its language, so it did not run. Lines %d to %d of it:\n```\n%s\n```\nIt stopped at line %d and says:\n%s\n\n"+
+	stopped, why := at.line, ""
+	if at.ends > 0 {
+		stopped = at.ends
+		why = fmt.Sprintf("That is the first word of line %d: what it expected before it is missing at the end of line %d.\n", at.ends, at.line)
+	}
+	question := fmt.Sprintf("%s cannot be read by its language, so it did not run. Lines %d to %d of it:\n```\n%s\n```\nIt stopped at line %d and says:\n%s\n%s\n"+
 		"Write line %d as it must be: only that line, without its number, changed so that this is gone. When what is wrong stands before it, "+
-		"write what is missing there and then the line.", at.file, first, last, strings.Join(shown, "\n"), at.line, at.says, at.line)
+		"write what is missing there and then the line.", at.file, first, last, strings.Join(shown, "\n"), stopped, at.says, why, at.line)
 	if known := a.lookedUp(at, lines[at.line-1]); known != "" {
 		question += "\n\n" + known
 	}

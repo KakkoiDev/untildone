@@ -915,6 +915,34 @@ class Blood(Case):
         self.run_task(script, "--attempts", "1", "--turns", "3", task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi")
         self.assertEqual((len(lines), self.journal("mend_line")), (1, []))
 
+    @proves("P155")
+    def test_what_is_missing_at_the_end_of_a_line_is_asked_for_there(self):
+        """The compiler stops at the first word of line 3; the brace is missing in line 2. Asked for line 3, a 40B model gave it back three times."""
+        self.blood()
+        (self.base / "blood-tools" / "blood").write_text("#!/bin/sh\n"
+                                                         "if [ \"$1\" = guide ]; then echo 'Blood guide'; exit 0; fi\n"
+                                                         "[ -s \"$2\" ] || exit 1\n"
+                                                         "if grep -q '^if true$' \"$2\"; then echo \"[load] rejected syntax_error: expected \\`{\\`, found \\`echo\\` ($2) at $2:3:3\" >&2; exit 1; fi\n"
+                                                         "echo hi\n", "utf-8")
+        for off, asked in (("", 2), ("line-above", 3)):
+            with self.subTest(off=off):
+                self.again()
+                (self.root / "tool.blood").unlink(missing_ok=True)
+                self.env["UNTILDONE_WITHOUT"] = off
+                lines = []
+
+                def script(n, body):
+                    if "You repair one line" in body["messages"][0]["content"]:
+                        lines.append(body["messages"][1]["content"])
+                        return "```\nif true {\n```"
+                    return "```\n# a tool\nif true\n  echo hi\n}\n```"
+                self.run_task(script, "--attempts", "1", "--turns", "3", task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi")
+                self.assertIn(f"Write line {asked} as it must be", lines[0])
+                self.assertEqual("missing at the end of line 2" in lines[0], not off)
+                self.assertEqual(self.journal("mend_line")[0]["line"], asked)
+                if not off:
+                    self.assertEqual(self.text("tool.blood"), "# a tool\nif true {\n  echo hi\n}\n")
+
     @proves("P143")
     def test_a_blood_file_alone_must_be_read_by_its_language(self):
         """Words in a file prove nothing: the least proof of a Blood file without a package is that the compiler does not refuse it."""
