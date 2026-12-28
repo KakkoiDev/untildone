@@ -28,10 +28,11 @@ type Worker struct {
 	state  *task.State
 	kept   *llm.Kept
 
-	blood    *bool             // the tools of Blood are here; nil: not asked yet
-	guide    string            // what they print for agents; "-": nothing
-	testsRun *bool             // the example of shown-test runs here; nil: not tried yet
-	looked   map[string]string // what the library of Blood said of the names in a refusal
+	blood     *bool             // the tools of Blood are here; nil: not asked yet
+	guide     string            // what they print for agents; "-": nothing
+	brokeSays map[int]string    // by step: what its check said when later work broke it
+	testsRun  *bool             // the example of shown-test runs here; nil: not tried yet
+	looked    map[string]string // what the library of Blood said of the names in a refusal
 
 	failures    int               // of the server, in a row
 	pauses      int               // in a row, because it failed every request

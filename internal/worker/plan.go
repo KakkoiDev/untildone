@@ -374,6 +374,10 @@ func (w *Worker) onlyRead(name string) bool {
 // MakeCheck gives a step a check. One that the model proposes counts only if it runs and fails now: one that already passes proves
 // nothing.
 func (w *Worker) MakeCheck(step *task.Step) {
+	if check := w.failFirst(step); check != "" {
+		w.settleCheck(step, check, "model")
+		return
+	}
 	// What the step asks for by name is required by the harness, whatever the model proposes: a 1.7B model asked to write the.py that
 	// counts words in story.txt proposed `test ! -e story.txt`, and then deleted the story.
 	for _, propose := range []func(*task.Step) string{w.testCheck, w.exampleCheck} {

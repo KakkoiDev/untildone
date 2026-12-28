@@ -39,6 +39,29 @@ func rework(store *task.Store, a *Args) (problem string) {
 			}
 		}
 	}
+	// Finished, and nothing tested it: a test is written for it, and passed. Also when the person has something to say about the rest.
+	var unproven []*task.Step
+	for _, s := range state.Steps {
+		if worker.Unproven(s) && a.Check == "" && (about == nil || about == s && said == "") {
+			unproven = append(unproven, s)
+		}
+	}
+	if len(again) == 0 && said == "" && a.Check != "" && about != nil {
+		again = append(again, about) // done, and the person knows a better proof
+	}
+	for _, s := range unproven {
+		worker.ProveIt(s)
+	}
+	if len(unproven) > 0 {
+		ids := []int{}
+		for _, s := range unproven {
+			ids = append(ids, s.ID)
+		}
+		store.Log("prove", "steps", ids)
+		if len(again) == 0 && said == "" {
+			return ""
+		}
+	}
 	if len(again) == 0 {
 		if said == "" {
 			return "nothing failed here, so say what is wrong: untildone rework \"what should be different\""

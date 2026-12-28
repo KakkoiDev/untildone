@@ -458,7 +458,11 @@ func (w *Worker) brokenBy(step *task.Step) []*task.Step {
 	var out []*task.Step
 	for _, other := range w.state.Steps {
 		if other.Status == "done" && other.Check != "" && other.Cost < 3 && other != step {
-			if code, _ := w.space.Prove(other.Check, min(20, w.cfg.CheckTimeout), false); code != 0 {
+			if code, said := w.space.Prove(other.Check, min(20, w.cfg.CheckTimeout), false); code != 0 {
+				if w.brokeSays == nil {
+					w.brokeSays = map[int]string{}
+				}
+				w.brokeSays[other.ID] = said
 				out = append(out, other)
 			}
 		}

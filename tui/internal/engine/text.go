@@ -323,6 +323,13 @@ func sentence(r row) (string, bool) {
 			problem = why(r.str("cut"))
 		}
 		return "The reply of the model was of no use" + because(problem) + ". It is asked again.", false
+	case "failing_test":
+		if r.yes("shows") {
+			return "A test now shows what is wrong (" + clip(r.str("path"), 60) + "). It fails, and has to pass after the repair.", false
+		}
+		return "A test for what is wrong was written, but it does not show the mistake yet.", false
+	case "prove":
+		return "Nothing had tested step " + r.names("steps", 6) + ". The model writes a test for it now.", false
 	case "rework":
 		return "A person asked for more work on it" + because(clip(r.str("said"), 100)) + ".", false
 	case "search_refused":

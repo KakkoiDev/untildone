@@ -272,6 +272,13 @@ func (a *attempt) message(c *call, passed verdict, broken []*task.Step, better, 
 		}
 		a.log("broke", "step", a.step.ID, "broken", ids)
 		out += "\n\nWARNING: this BROKE finished work. Repair it: " + strings.Join(rows, "; ")
+		// Without what the check said, a 40B model that had left out one conversion guessed for five minutes what it had broken.
+		if said := py.Strip(a.brokeSays[broken[0].ID]); said != "" && !ruleOff("broke-says") {
+			out += fmt.Sprintf("\nThe check of step %d says:\n%s", broken[0].ID, clip(said, share(budget, 0.1)))
+			if known := a.library(said); known != "" {
+				out += "\n\n" + known
+			}
+		}
 	}
 	if a.looks >= 4 {
 		a.denied["read_file"] = true

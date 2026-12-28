@@ -121,7 +121,8 @@ func whatNow(word string) []string {
 			"  Better, say what is wrong:      untildone rework \"what should be different\"",
 			"  Or say what proves it:          untildone rework --step N --check \"COMMAND\""}
 	case "UNPROVEN":
-		return []string{"  If something in it is wrong:    untildone rework \"what should be different\""}
+		return []string{"  To have a test written for it:  untildone rework",
+			"  If something in it is wrong:    untildone rework \"what should be different\""}
 	}
 	return nil
 }

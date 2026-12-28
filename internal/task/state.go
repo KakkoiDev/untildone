@@ -80,6 +80,7 @@ type Step struct {
 	Weak           []string `json:"weak,omitempty"`      // how the result could be wrong without the check noticing
 	Given          []string `json:"given,omitempty"`     // the files of the user that a planned step names, when it names nothing else
 	Said           string   `json:"said,omitempty"`      // what the person said about the result when they asked for more work
+	Prove          bool     `json:"prove,omitempty"`     // it was finished and nothing tested it: a test for it is to be written
 	Heard          int      `json:"heard,omitempty"`     // so many of the files that this is about were asked for
 	Added          bool     `json:"added,omitempty"`     // a step that came with it: it is not in the TASK.md
 	OwnCheck       bool     `json:"own_check,omitempty"` // so is its check

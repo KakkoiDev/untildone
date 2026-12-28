@@ -64,6 +64,70 @@ class Ends(Case):
         self.assertEqual((code, self.text("lib.py")), (0, "ok\n"), out)
         self.assertIn("complete content of lib.py", json.dumps(self.requests))
 
+    @proves("P165")
+    def test_what_is_wrong_is_caught_in_a_failing_test_first(self):
+        """Every check passed, and a comma was wrong. What the model proposed to look for was there already, so nothing could prove the repair."""
+        wrong, right = "def add(a, b):\n    return a - b\n", "def add(a, b):\n    return a + b\n"
+        shows = "import unittest\nfrom calc import add\n\nclass T(unittest.TestCase):\n    def test_add(self):\n        self.assertEqual(add(2, 3), 5)\n"
+        passes, broken = shows.replace("(2, 3), 5", "(2, 0), 2"), shows.replace("import add", "import plus as add")
+        for name, off, tests, taken in (("a good one", "", [shows], True), ("after two bad ones", "", [broken, passes, shows], True),
+                                        ("none", "", [passes], False), ("the rule is off", "fail-first", [shows], False)):
+            with self.subTest(name):
+                self.again()
+                (self.root / "test_rework_2.py").unlink(missing_ok=True)
+                self.put("calc.py", wrong)
+                self.steps("make out.txt | grep -q ok out.txt")
+                self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
+                self.env["UNTILDONE_WITHOUT"] = off
+                asked = []
+
+                def script(n, body):
+                    last = body["messages"][-1]["content"]
+                    if "with ONE test that shows this mistake" in last:
+                        asked.append(last)
+                        return "```\n" + tests[min(len(asked), len(tests)) - 1] + "```"
+                    return "```\n" + right + "```" if kind(body) != "action" else {**WRITE, "path": "calc.py", "content": right}
+                self.model(script)
+                code, out = self.cli("rework", "add in calc.py must add, not subtract", *self.options("--effort", "4"))
+                step = self.state()["steps"][-1]
+                self.assertEqual((self.root / "test_rework_2.py").exists(), taken, out)
+                self.assertEqual("test_rework_2.py" in (step.get("check") or ""), taken, step)
+                if taken:
+                    self.assertEqual((code, self.text("calc.py"), len(asked)), (0, right, len(tests)), out)
+                    self.assertIn("SUCCESS", out)
+                    self.assertEqual([r["shows"] for r in self.journal("failing_test")], [False] * (len(tests) - 1) + [True])
+
+    @proves("P166")
+    def test_what_is_unproven_gets_a_test_and_passes_it(self):
+        """The owner: "the user asks for rework, the model creates the test and passes it"."""
+        wrong, right = "def add(a, b):\n    return a - b\n", "def add(a, b):\n    return a + b\n"
+        test = "import unittest\nfrom calc import add\n\nclass T(unittest.TestCase):\n    def test_add(self):\n        self.assertEqual(add(2, 3), 5)\n"
+        hollow = "import unittest\n\nclass T(unittest.TestCase):\n    def test_add(self):\n        self.assertTrue(True)\n"
+        for name, made, tests, end in (("it was right", right, [test], 0), ("it was wrong", wrong, [test], 0),
+                                       ("a hollow test first", right, [hollow, right, test], 0), ("only hollow ones", right, [hollow], 4)):
+            with self.subTest(name):
+                self.again()
+                (self.root / "test_rework_1.py").unlink(missing_ok=True)
+                self.put("calc.py", made)
+                self.steps("calc.py has a function add that adds two numbers | test -s calc.py")
+                self.run_task(lambda n, body: WRITE, task="TASK.md")
+                state = self.state()
+                state["steps"][0]["check_from"] = "file"  # as after a run in which nothing better was found
+                (self.root / ".untildone/state.json").write_text(json.dumps(state), "utf-8")
+                asked = []
+
+                def script(n, body):
+                    last = body["messages"][-1]["content"]
+                    if "with ONE test that shows whether" in last:
+                        asked.append(last)
+                        return "```\n" + tests[min(len(asked), len(tests)) - 1] + "```"
+                    return "```\n" + right + "```" if kind(body) != "action" else {**WRITE, "path": "calc.py", "content": right}
+                self.model(script)
+                code, out = self.cli("rework", *self.options("--effort", "4"))
+                self.assertEqual((code, self.text("calc.py")), (end, right), out)
+                self.assertIn("UNPROVEN" if end else "SUCCESS", out)
+                self.assertEqual((self.root / "test_rework_1.py").exists(), not end)
+
     @proves("P161")
     def test_a_new_step_begins_with_the_file_that_the_person_names(self):
         """Real: everything had passed, main.blood was named, and 163 seconds went into reading before anything was written."""

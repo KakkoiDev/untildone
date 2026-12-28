@@ -130,6 +130,25 @@ class Kept(Case):
                                        "--effort", "8", check="python3 test_x.py", task="make the file right"), 5, self.out)
         self.assertEqual(self.text("out.txt"), "one two\n")
 
+    @proves("P164")
+    def test_the_model_reads_what_the_broken_check_said(self):
+        """Real: "this BROKE finished work", and not that the compiler had named the line. Five minutes of guessing."""
+        for off, told in (("", True), ("broke-says", False)):
+            with self.subTest(off=off):
+                self.again()
+                self.put("look.sh", "grep -q one a.txt || { echo line 7 of a.txt is wrong; exit 1; }\n")
+                self.steps("a says one | bash look.sh\nb says two | grep -q two b.txt")
+                self.env["UNTILDONE_WITHOUT"] = off
+
+                def script(n, body):
+                    if step_of(body) == 1:
+                        return {**WRITE, "path": "a.txt", "content": "one\n"}
+                    return shell(f"echo {n} > a.txt; echo {n} > c.txt")
+                self.run_task(script, "--turns", "3", "--effort", "3", task="TASK.md")
+                heard = [m["content"] for r in self.requests for m in r["messages"] if "BROKE finished work" in m["content"]]
+                self.assertTrue(heard)
+                self.assertEqual("line 7 of a.txt is wrong" in heard[0], told, heard[0])
+
     @proves("P49")
     def test_finished_work_that_a_later_step_destroys_comes_back(self):
         self.steps("a says one | grep -q one a.txt\nb says two | grep -q two b.txt")

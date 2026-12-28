@@ -192,6 +192,16 @@ func (w *Worker) lastLook() string {
 
 // workOn gives a step one attempt, or ends it.
 func (w *Worker) workOn(step *task.Step) {
+	if step.Prove { // it was finished, and a test for it is wanted: without one it stays what it was, and nothing is changed
+		check := w.failFirst(step)
+		step.Prove = false
+		if check == "" {
+			step.Status = "done"
+			w.save()
+			return
+		}
+		w.settleCheck(step, check, "model")
+	}
 	if step.Check == "" && step.CheckFrom != "none" {
 		w.MakeCheck(step)
 		w.leaveOut() // the first moment at which it can be seen
@@ -240,7 +250,8 @@ func (w *Worker) workOn(step *task.Step) {
 	}
 	// What compares with the example files of the user is not the model's idea: it stays. With it given up after ten tries, an
 	// 8B model "finished" a program that printed nothing right, checked only for being there.
-	if step.CheckFrom == "model" && (ruleOff("examples-stay") || len(comparisons(step.Check)) == 0) && tries(step)-step.CheckTurn >= float64(third) {
+	// A test that was seen to fail because of the mistake is no guess either.
+	if step.CheckFrom == "model" && !w.shownMistake(step) && (ruleOff("examples-stay") || len(comparisons(step.Check)) == 0) && tries(step)-step.CheckTurn >= float64(third) {
 		step.CheckTurn = tries(step)
 		if (step.Dropped == "" || step.Dropped == step.Check) && !ruleOff("earned-done") { // the first: tests come before what the model thinks up
 			step.Dropped, step.DroppedSaid = step.Check, step.LastCheck

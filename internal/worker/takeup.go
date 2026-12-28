@@ -34,6 +34,17 @@ func TakeUp(step *task.Step, said, check string) {
 	step.Dropped, step.DroppedSaid = "", ""
 }
 
+// Unproven: finished, and nobody looked at more than that a file is there.
+func Unproven(step *task.Step) bool {
+	return step.Status == "done" && step.NoWork == "" && (step.CheckFrom == "none" || step.CheckFrom == "file")
+}
+
+// ProveIt takes up a step that is finished but unproven, to have a test written for it. Its files may well be right as they are.
+func ProveIt(step *task.Step) {
+	step.Status, step.Before, step.Final, step.Prove = "todo", tries(step), false, true
+	step.Rounds, step.Regressed, step.Fails, step.CheckTurn = 0, 0, 0, tries(step)
+}
+
 // ThoughtUp: the check is an idea of the model, so it may be the thing that is wrong.
 func ThoughtUp(step *task.Step) bool {
 	return step.CheckFrom == "model" && len(comparisons(step.Check)) == 0 && runsPython.Search(step.Check) == nil
