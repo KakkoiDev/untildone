@@ -1760,20 +1760,80 @@ Sources here are commits, the README and raw rows. No written report exists.
 - **What it changed:** all tasks looked the same in the list, because the long path was cut off. The queue now shows `TASK.md  in /the/folder` (commit fa0e8d2).
 - **Lesson:** the queue ran for about 40 minutes only. A night or a day of work with a real model is still not tested.
 
-### Start of the Blood tasks (running while this was written)
+### Blood, unchanged harness (stopped after three of six apps)
 - **Question:** can `frognano-4b` write programs in a language that it cannot know from training?
-- **Setup:** Blood, a new language in early pre-alpha. The six apps were rewritten as Blood tasks, with unseen checks and reference solutions. Each task tells the model that `blood guide` and `blood guide std` print how to write the language. `frognano-4b` 4-bit with its draft head, 10 minutes per app, one run per app planned (raw rows). The bench accepted all six cases when it tried their checks.
-- **Result:** at the time of writing two of six apps were done. Both ended as a false "done" with exit 4.
+- **Setup:** Blood 0.0.25, a new language in early pre-alpha. The six apps were rewritten as Blood tasks, with unseen checks that were first verified against reference solutions. Each task tells the model that `blood guide` and `blood guide std` print how to write the language. `frognano-4b` 4-bit, 10 minutes per app, one run per app. The harness of `next` at `fa0e8d2`.
 
-| App | Turns | Time | Unseen lines that fail | What the model wrote |
-|---|---|---|---|---|
-| columns | 3 | 85 s | 1, 2, 3 of 3 | a plan in English ("read all lines into table", "count columns"), not a program |
-| csvjson | 3 | 244.5 s | 1, 2, 3, 5 of 5 | a program that looks like a mix of other languages |
+| App | End | Turns | Time | Unseen lines that fail | What the model wrote |
+|---|---|---|---|---|---|
+| columns | "done, not everything checked" (exit 4) | 3 | 85 s | 1, 2, 3 of 3 | a plan in English ("read all lines into table", "count columns"), not a program |
+| csvjson | "done, not everything checked" (exit 4) | 3 | 244 s | 1, 2, 3, 5 of 5 | a mix of other languages |
+| logstats | time limit (exit 2) | | 612 s | 1, 2, 3 of 4 | |
 
-- In both runs the model read `blood guide std` once before it wrote.
-- **Verdict:** inconclusive. Two of six runs, both wrong.
-- **What it changed:** nothing yet.
-- **Lesson:** a file that is no program at all can end as "done, but not everything was checked". Exit 4 was honest. Whether a compile check (`blood check`) in the loop helps is not tested.
+- **Verdict:** 0 of 3. Stopped by hand: the cause was plain.
+- **Root cause:** the harness did not know the ending `.blood`. The file was "a file", its proof was `test -s`.
+- **What it changed:** the branch `blood` (rules `runs-blood`, `only-blood`).
+
+### Blood only: the harness knows the language, the model may write nothing else (`runs-blood`, `only-blood`)
+- **Decision of the owner:** the harness makes the model write Blood only; he expects that to do better than a free choice of language.
+- **Setup:** as above, build `54e7e06`. Programs are started with `blood run`, compared with the person's examples, tests run with `blood test`; a new program in another language is refused; Blood's guide for agents heads the briefing. Stopped after three of six apps.
+
+| App | End | Turns | Time | Unseen lines that fail | What happened |
+|---|---|---|---|---|---|
+| columns | time limit | 4 | 614 s | 1, 2, 3 | the compiler refused every version (`Vec::new()`); the model wrote the whole file again each time, 130 to 150 s, and changed `Vec::new()` to `std.Vec::new()` and back |
+| csvjson | time limit | 2 + 5 one-line versions | 613 s | 1, 2, 3, 5 | the refusal moved from line 4 to line 23 |
+| logstats | "done, not everything checked" | | 236 s | 1, 2, 3 | the check of the step was `test -s` again (no examples in the task); the file was Rust with the guide's `package.blood:` header in it |
+
+- **Verdict:** 0 of 3.
+- **Root causes found:** (1) the model writes Rust with a Blood frame and does not apply the compiler's hints; (2) it copies the two-file package listing at the head of Blood's guide into its own file; (3) a Blood file without examples had no proof that the compiler reads it; (4) the search for other versions throws a compile fix away when the check still fails, because "the refusal moved down the file" is not progress by its measure.
+- **What it changed:** the rules `mend-line`, `blood-reads`, `shown-program`, `as-told` below.
+
+### Ask for the refused line alone, once (`mend-line`, first form)
+- **Setup:** build `e7096ad`, columns only, stopped at about 6 minutes.
+- **Result:** three lines asked for. Two answers were the line as it stood (`let mut out = Vec::new();`). One replaced line 10 with a copy of another line of the file. The first question took 26 to 30 s (the guide is read), later ones 7 s.
+- **Verdict:** did not work as built. A 4B model shown a line and the words "write `let` instead" gives the line back.
+- **What it changed:** the model is told that the line came back unchanged and asked again, up to three times in the turn; and what the compiler says exactly is no longer asked of the model at all (`as-told`).
+
+### One fresh draft, three briefings (probe outside the harness)
+- **Question:** what does the model need to see to write Blood-shaped code?
+- **Setup:** `probe.py`: one draft of columns straight from the model, with the writer's system prompt of the harness. Seed 1, one draft each. An observation, not a rate.
+
+| Briefing | Prompt tokens | Time | Frame of the program | Rust spellings left | Unseen check |
+|---|---|---|---|---|---|
+| guide + library card + one whole example program | 3,290 | 81 s | right, but `package.columns` / `namespace columns` as first lines | `let mut`, `as u64`, `&mut` | 0 of 3 |
+| example program + library card, no overview | 2,511 | 81 s | right, no package header | `let mut`, `as u64`, `&s`, closures, ranges | 0 of 3 |
+
+- The compiler's exact instructions were then applied to the second draft by hand: `let mut`, `as u64` and four `&` fell in six rounds; the seventh refusal was a type that did not fit, the model's own mistake.
+- **What it changed:** `shown-program` (the example first, of the overview only the laws) and `as-told`.
+
+### All Blood rules on (six apps)
+- **Setup:** build `7588a48`: `runs-blood`, `only-blood`, `blood-reads`, `shown-program`, `as-told`, `mend-line` with up to three questions. `frognano-4b`, 10 minutes per app, one run per app.
+
+| App | End | Turns | Time | Unseen lines that fail | Steps done |
+|---|---|---|---|---|---|
+| columns | time limit | 12 | 612 s | 1, 2, 3 of 3 | 0 of 1 |
+| csvjson | time limit | 15 | 612 s | 1, 2, 3, 5 of 5 | 0 of 2 |
+| logstats | "done, not everything checked" | 3 | 226 s | 1, 2, 3 of 4 | 2 of 2 |
+| mdhtml | time limit | 13 | 612 s | 1, 2, 3 of 3 | 0 of 1 |
+| roman | time limit | 9 | 614 s | 1, 3, 4, 5 of 5 | 1 of 3 |
+| twins | time limit | 13 | 612 s | 1, 2 of 3 | 0 of 1 |
+
+- **Verdict:** 0 of 6 really right. The mechanism works: 9 to 15 turns in 10 minutes where there were 2 to 4, and the harness wrote the Rust spellings away by itself (4 times in the first four apps). 24 of 25 lines asked for came back changed.
+- **What stops the model now** (25 refusals that it was asked to repair, first four apps): 9 a type that does not fit, 7 a method that does not exist (`.pad_left`, `.collect`, `.view`), 4 a name that is not bound (`std.mem.repeat`, `std.num.to_u64`), 3 how an argument is passed (`mut`, `move`), 1 syntax, 1 a failure that is not handled. That is knowledge of the library, and no rule has it.
+- **roman** is the first Blood program of this model that the compiler accepted: a package of 37 lines with one mistake of arithmetic (`(n % 1000) / 10` for the tens). Its tests then failed with a bounds trap, rightly.
+- **A false "done" that the harness caused:** logstats. The least proof of a Blood file was `! blood run F | grep rejected`. Checks run with pipefail; a compiler that refuses ends with 1, the pipe "failed", its negation passed. Found in this run, fixed in `524ed77` with a test that runs the check as checks are run.
+- **Lesson:** test a check command the way the harness runs it. The contract test used plain `bash -c` and passed.
+
+### Blood against Python, same model, same six apps
+| | Runs | Really right | Ended "done" but wrong |
+|---|---|---|---|
+| Python, harness of `next` | 12 | 5 | 2 |
+| Blood, unchanged harness | 3 | 0 | 2 |
+| Blood only, first build | 3 | 0 | 1 |
+| Blood only, all rules | 6 | 0 | 1 (the pipefail bug) |
+
+- **Verdict:** refuted so far for a 4B model: writing Blood only does not do better than Python. The model knows Python from training and does not know Blood.
+- **What is not tested:** a larger model; a model trained on Blood; more than 10 minutes per app (running when this was written); several example programs chosen by the kind of task.
 
 ## What is still open at the end of this part
 
