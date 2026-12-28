@@ -457,7 +457,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P3** Before a run ends, all checks run once more. A step that fails then is opened again, at most 3 times; after that it is given up, so checks that contradict each other come to an end too.
 
-**P4** `--hours` and `--attempts` end the run with exit 2 and the status `incomplete`, also while it waits for a server.
+**P4** `--hours` and `--attempts` end the run with exit 2 and the status `incomplete`, also while it waits for a server, and also while a command or a check runs that does not end: at the limit of `--hours` it is stopped, whatever `--command-seconds` and `--check-seconds` say. When the checks are looked at once more after the limit, to report what is done, each command has 10 seconds.
 
 **P5** A step with an answer whose check still fails is given up after `--effort` tries (30), counted when an attempt is over. Its best version stays, it is reported as `[~]`, the other steps go on, and the run ends with 5.
 

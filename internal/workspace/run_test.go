@@ -202,3 +202,28 @@ func TestCommandsHaveAUTF8Locale(t *testing.T) {
 		}
 	}
 }
+
+// TestNoCommandOutlastsTheRun: with two seconds of the run left a command has two seconds, whatever its own limit is. When the
+// limit is behind (the last look at the end), it has its own time again.
+func TestNoCommandOutlastsTheRun(t *testing.T) {
+	s := newSpace(t, ":")
+	left := 2.0
+	s.Left = func() float64 { return left }
+	started := time.Now()
+	if code, text := s.Prove("sleep 60", 300, false); code == 0 || time.Since(started) > 20*time.Second || !strings.Contains(text, "[stopped after ") {
+		t.Errorf("exit %d after %v: %s", code, time.Since(started), text)
+	}
+	if code, text := s.Run("sleep 60", 0, false); code == 0 || time.Since(started) > 40*time.Second {
+		t.Errorf("a command of the model: exit %d after %v: %s", code, time.Since(started), text)
+	}
+	for _, now := range []float64{-5, 1e9} { // a quick look after the limit is whole
+		left = now
+		if code, text := s.Run("sleep 3 && echo whole", 30, false); code != 0 || text != "whole" {
+			t.Errorf("with %v s left: exit %d: %s", now, code, text)
+		}
+	}
+	left, started = -5, time.Now()
+	if code, _ := s.Prove("sleep 60", 300, false); code == 0 || time.Since(started) > AfterTheLimit*time.Second+10*time.Second {
+		t.Errorf("after the limit: exit %d after %v", code, time.Since(started))
+	}
+}

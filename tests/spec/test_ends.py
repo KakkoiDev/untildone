@@ -74,6 +74,22 @@ class Ends(Case):
         self.assertLess(time.monotonic() - started, 30)
         self.assertEqual((self.state()["status"], self.journal("end")[0]["status"]), ("incomplete", "incomplete"))
 
+    @proves("P4")
+    def test_a_check_that_never_ends_does_not_outlast_the_limit(self):
+        """The model's program hangs; the check that runs it has five minutes of its own, the run has six seconds."""
+        started = time.monotonic()
+        self.assertEqual(self.run_task(lambda n, body: WRITE, "--hours", "0.0017", check="grep -q ok out.txt && sleep 120"), 2, self.out)
+        self.assertLess(time.monotonic() - started, 60)                  # the limit, and 10 s for each look after it
+        self.assertEqual((self.state()["status"], self.text("out.txt")), ("incomplete", "ok\n"))
+
+    @proves("P4")
+    def test_a_command_that_never_ends_does_not_outlast_the_limit(self):
+        self.asks_first()
+        started = time.monotonic()
+        self.assertEqual(self.run_task(lambda n, body: shell("sleep 120"), "--hours", "0.0017", "--command-seconds", "100"), 2, self.out)
+        self.assertLess(time.monotonic() - started, 30)
+        self.assertEqual(self.state()["status"], "incomplete")
+
     @proves("P4", "P13")
     def test_the_time_limit_while_every_worker_dies(self):
         """The waits between the crashes, 1, 2, 4 ... 64 s, went on after the limit."""

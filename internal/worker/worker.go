@@ -49,6 +49,9 @@ type Worker struct {
 // New makes a worker for a store that has a state.
 func New(store *task.Store, space *workspace.Space, client *llm.Client, cfg *task.Config) *Worker {
 	client.Left = cfg.Left
+	if space != nil {
+		space.Left = cfg.Left
+	}
 	return &Worker{store: store, space: space, client: client, cfg: cfg, state: store.State,
 		kept: llm.NewKept(filepath.Join(store.Dir, "replies.json")), second: Second}
 }

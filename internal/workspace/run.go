@@ -37,9 +37,22 @@ func (s *Space) waitForRoom(seconds int, _ error) {
 
 // Run gives (exit code, output). The whole process group dies with the command. timeout 0: the one of the workspace.
 // explain makes a Python program that fails say more, and note how far it got.
+// AfterTheLimit is how many seconds a command has when the time of the run is over.
+const AfterTheLimit = 10
+
 func (s *Space) Run(command string, timeout float64, explain bool) (int, string) {
 	if timeout == 0 {
 		timeout = s.Timeout
+	}
+	// No command outlasts the run. A 4B model wrote a program that never ends; the check that ran it had its own five minutes, and
+	// a run with a limit of ten minutes ended after twelve and a half. After the limit the checks are looked at once more, to
+	// report what is done: each has AfterTheLimit seconds for that.
+	if s.Left != nil {
+		if left := s.Left(); left <= 0 {
+			timeout = min(timeout, AfterTheLimit)
+		} else if left < timeout {
+			timeout = max(left, 1)
+		}
 	}
 	if strings.Contains(command, "\x00") {
 		return NotStarted, "could not start: embedded null byte"
