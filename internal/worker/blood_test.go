@@ -52,6 +52,10 @@ func TestTheHarnessKnowsHowBloodIsStartedComparedAndTested(t *testing.T) {
 	if got := runsTests("app/app_tests.blood"); got != "grep -q '^test ' app/app_tests.blood && (cd app && blood test)" {
 		t.Errorf("the tests of a package in a folder: %s", got)
 	}
+	if got := itReads("src/main.blood"); got != `test -s src/main.blood && (cd src && if test -e package.blood; then blood check; else ! blood run main.blood < /dev/null 2>&1 | grep -E -A6 '^\[[a-z]+\] rejected '; fi)` {
+		t.Errorf("the least that a Blood file must be: %s", got)
+	}
+	t.Setenv("UNTILDONE_WITHOUT", "blood-reads")
 	if got := itReads("main.blood"); got != "test -s main.blood && { test ! -e package.blood || blood check; }" {
 		t.Errorf("the least that a Blood file must be: %s", got)
 	}

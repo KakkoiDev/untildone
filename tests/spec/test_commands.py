@@ -5,6 +5,7 @@ import os
 import pty
 import re
 import signal
+import subprocess
 import sys
 import termios
 import threading
@@ -902,6 +903,34 @@ class Blood(Case):
         self.env["UNTILDONE_WITHOUT"] = "mend-line"
         self.run_task(script, "--attempts", "1", "--turns", "3", task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi")
         self.assertEqual((len(lines), self.journal("mend_line")), (1, []))
+
+    @proves("P143")
+    def test_a_blood_file_alone_must_be_read_by_its_language(self):
+        """Words in a file prove nothing: the least proof of a Blood file without a package is that the compiler does not refuse it."""
+        self.blood()
+        (self.base / "blood-tools" / "blood").write_text("#!/bin/sh\n"
+                                                         "if [ \"$1\" = guide ]; then echo 'Blood guide'; exit 0; fi\n"
+                                                         "if [ \"$1\" = run ]; then\n"
+                                                         "  if grep -q '::' \"$2\"; then echo \"[load] rejected syntax_error: a path uses dots at $2:1:1\" >&2; exit 1; fi\n"
+                                                         "  echo ran >> ran.txt; exit 3\n"
+                                                         "fi\n"
+                                                         "exit 1\n", "utf-8")
+        plan = {"steps": [{"file": "it.blood", "do": "Say it's fine", "contains": ["it's", "fn f',"]}]}
+        check = "test -s it.blood && if test -e package.blood; then blood check; else ! blood run it.blood < /dev/null 2>&1 | grep -E -A6 '^\\[[a-z]+\\] rejected '; fi"
+        self.model(lambda n, body: plan if kind(body) == "plan" else {"file": "a.txt", "check": "test -s a.txt"})
+        code, out = self.cli("draft", "Make it", "--url", self.models[-1].url)
+        self.assertEqual((code, self.text("TASK.md")), (0, "# Make it\n\n## Steps\n- [ ] Write it.blood: Say it's fine\n  check: `" + check + "`\n"), out)
+        for text, passes, said in (("a::b\n", False, "[load] rejected syntax_error: a path uses dots at it.blood:1:1\n"), ("fine\n", True, "")):
+            self.put("it.blood", text)
+            done = subprocess.run(["bash", "-c", check], cwd=self.root, env=self.env, capture_output=True, text=True)
+            self.assertEqual((done.returncode == 0, done.stdout), (passes, said))       # that the program ends with 3 is not the matter
+        self.assertEqual(self.text("ran.txt"), "ran\n")
+        (self.root / "TASK.md").unlink()
+        (self.root / "it.blood").unlink()
+        self.env["UNTILDONE_WITHOUT"] = "blood-reads"
+        self.model(lambda n, body: plan if kind(body) == "plan" else {"file": "a.txt", "check": "test -s a.txt"})
+        self.assertEqual(self.cli("draft", "Make it", "--url", self.models[-1].url)[0], 0)
+        self.assertIn("check: `test -s it.blood && { test ! -e package.blood || blood check; }`", self.text("TASK.md"))
 
 
 if __name__ == "__main__":

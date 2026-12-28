@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -48,8 +49,13 @@ func itReads(name string) string {
 		return "test -s " + file + " && python3 -m py_compile " + file
 	case strings.HasSuffix(name, ".sh"):
 		return "test -s " + file + " && bash -n " + file
-	case runsBlood() && isBlood(name): // only a package can be checked without running it
+	case runsBlood() && isBlood(name) && ruleOff("blood-reads"): // as it was: a file alone was only there
 		return "test -s " + file + " && " + inPackage(name, "{ test ! -e package.blood || blood check; }")
+	case runsBlood() && isBlood(name):
+		// A package is checked without running it. A file alone can only be run: with nothing to read, and only what the compiler
+		// says of it counts, not what the program does then. Without this a 4B model's seven lines of English were "a program".
+		alone := "! blood run " + py.Quote(filepath.Base(name)) + ` < /dev/null 2>&1 | grep -E -A6 '^\[[a-z]+\] rejected '`
+		return "test -s " + file + " && " + inPackage(name, "if test -e package.blood; then blood check; else "+alone+"; fi")
 	}
 	return "test -s " + file
 }
