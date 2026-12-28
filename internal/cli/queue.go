@@ -85,7 +85,7 @@ func remove(line *task.Queue, a *Args) int {
 		if row.ID != a.ID {
 			continue
 		}
-		what := fmt.Sprintf("task %d (%s, in %s)", row.ID, py.Head(oneLine(row.Task), 80), row.Dir)
+		what := fmt.Sprintf("task %d (%s, in %s)", row.ID, row.Name(), row.Dir)
 		if a.DryRun {
 			say(what + " would be taken out of the line")
 			return 0
@@ -120,7 +120,7 @@ func move(line *task.Queue, a *Args) int {
 	if err != nil {
 		return problem("%s", proc.Error(err))
 	}
-	what := fmt.Sprintf("task %d (%s, in %s)", a.ID, py.Head(oneLine(done.Row.Task), 80), done.Row.Dir)
+	what := fmt.Sprintf("task %d (%s, in %s)", a.ID, done.Row.Name(), done.Row.Dir)
 	where := fmt.Sprintf("number %d of the %d that wait", done.Number, done.Waiting)
 	if done.Number == 1 && done.Running {
 		where = "after the task that runs now"
@@ -346,7 +346,7 @@ func (r *runner) work() error {
 			continue
 		}
 		waiting = false
-		tell(fmt.Sprintf("[%d] %s  in %s", row.ID, py.Head(oneLine(row.Task), 80), row.Dir))
+		tell(fmt.Sprintf("[%d] %s  in %s", row.ID, row.Name(), row.Dir))
 		limit := time.Duration(r.hours * float64(time.Hour))
 		wait := limit
 		if wait <= 0 {

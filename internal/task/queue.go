@@ -353,6 +353,16 @@ func (q *Queue) Show() (string, error) {
 	return Text(rows), nil
 }
 
+// Name is what a task is called in a list: its goal in one line, or its file. A file in the project folder is named from there:
+// the folder is in the same line, and with the whole path twice, cut off after 80 characters, six tasks all looked the same.
+func (r *Row) Name() string {
+	name := strings.Join(py.Split(r.Task), " ")
+	if inside, err := filepath.Rel(r.Dir, r.Task); err == nil && filepath.IsAbs(r.Task) && filepath.IsLocal(inside) {
+		name = inside
+	}
+	return py.Head(name, 80)
+}
+
 // Text is the line for people.
 func Text(rows []*Row) string {
 	finished := 0
@@ -377,7 +387,7 @@ func Text(rows []*Row) string {
 		if result == "" {
 			result = r.Status
 		}
-		out = append(out, fmt.Sprintf("  [%s] %d. %s  in %s  %s%s", mark, r.ID, py.Head(strings.Join(py.Split(r.Task), " "), 80), r.Dir, result, again))
+		out = append(out, fmt.Sprintf("  [%s] %d. %s  in %s  %s%s", mark, r.ID, r.Name(), r.Dir, result, again))
 	}
 	out[0] = fmt.Sprintf("%d/%d tasks finished", finished, len(rows))
 	return strings.Join(out, "\n")
