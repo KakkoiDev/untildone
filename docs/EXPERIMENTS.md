@@ -2243,6 +2243,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** time-share (P178): with `--hours`, one check or command takes at most a twentieth of the run, at least 30 s.
 - **Lesson:** A fixed limit that is fine for hours is half of a short run. shown-type is not proven in a whole run: twins got past `.is_dir` and failed on other errors.
 
+### Six Blood tasks with Flint, round 6: thinking closed at 2,000 tokens
+
+- **Question:** Does a lower limit of thought leave more time to act, and do more runs pass?
+- **Setup:** As round 5, build `3ce773b`, but the server closes a thought at 2,000 tokens instead of 4,000. `runs/flint-blood-six-6-think2000.jsonl`. time-share (P178) was new too; no check or command hung, so it changed nothing here.
+- **Result:** All six ended. 2 of 6 passed the hidden check (logstats, roman), as in round 5 (columns, logstats). Turns with a long thought took 915 s in all, after 1,105 and 1,197 in rounds 5 and 4. csvjson was a wrong SUCCESS again: the quoted comma that neither the task nor its example shows. columns failed for the first time since round 2. twins was given up after 273 s because its check may be impossible.
+- **Verdict:** inconclusive
+- **What it changed:** Nothing.
+- **Lesson:** With one run per case, the rounds differ by which cases pass more than by what was changed: 3, 2 and 2 of 6 in rounds 4 to 6. The next question is whether ten minutes are enough at all.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
