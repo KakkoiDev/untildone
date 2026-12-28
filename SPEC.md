@@ -752,6 +752,10 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P157** Two files of the user that belong together become the check of a program only when the model says which command prints one of them, and, where the names do not tell, also which of the two is read. Where the model may think (`--think on`, `--think N`), these two questions are asked with a thought of at most 256 tokens (`reasoning_budget_tokens`), and not without one as those of P150 (the rule `brief-thought`).
 
+**P158** When the code block of a file, opened by the harness, is closed and an empty line follows, the reply ends there and is whole, if no other code block stands in the file before (the rule `file-ends`). What a model writes after its file is not waited for.
+
+**P159** (branch `blood`) When the Blood compiler refuses a whole number that `main` returns, because `main` has no return type (``expected `()`, found `u64` ``), the harness writes `-> u8` at `fn main()`, in the way and under the limits of P144 (the rule `exit-code`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

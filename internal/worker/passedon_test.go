@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -99,4 +100,27 @@ func TestAFailureThatNobodyHandlesIsPassedOn(t *testing.T) {
 		told{c.text, c.at, "", ""}.try(t) // without the rule each of them is the model's
 	}
 	told{"words.push(part)\n", said(1, saysKeeps+"1:12"), "words.push(part.clone())\n", "`.clone()` on what the callee keeps (1)"}.try(t)
+}
+
+func TestAMainThatReturnsANumberReturnsAnExitCode(t *testing.T) {
+	const says = "[check] rejected type_mismatch: expected `()`, found `u64`; this function's return type is `()` (omitting `-> T` defaults to `()`): add `-> u64` to the signature to return this value, or discard it with `let _ = ...` (a trailing `;` still returns the last expression) (%s) at a.blood:%d:%d (expr 13)"
+	text := "namespace a\npub fn main() fails { std.sys.IoError } {\n    if x { return 1 }\n    n\n}\nfn half(n: u64) {\n    2\n}\n"
+	for _, c := range []struct {
+		name         string
+		line, column int
+		want         string
+	}{
+		{"a.main", 3, 19, strings.Replace(text, "main() fails", "main() -> u8 fails", 1)},
+		{"script.main", 3, 19, strings.Replace(text, "main() fails", "main() -> u8 fails", 1)},
+		{"a.main", 4, 5, text}, // no number: `n` may be left over from a call
+		{"a.half", 7, 5, text}, // another function returns what it likes
+	} {
+		if got, what := asTold(text, said(c.line, fmt.Sprintf(says, c.name, c.line, c.column))); got != c.want {
+			t.Errorf("%s:%d: %q (%s)", c.name, c.line, got, what)
+		}
+	}
+	typed := strings.Replace(text, "main() fails", "main() -> u64 fails", 1)
+	if got, what := asTold(typed, said(3, fmt.Sprintf(says, "a.main", 3, 19))); got != typed {
+		t.Errorf("a type that is there stays: %q (%s)", got, what)
+	}
 }

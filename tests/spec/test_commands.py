@@ -1023,6 +1023,23 @@ class Blood(Case):
                 self.assertEqual(self.run_task(lambda n, body: {"command": "neither", "file": "it.blood", "check": "", "answer": ""} if kind(body) not in ("action", "text") else "```\nfn main() -> u64\n```",
                                                "--attempts", "1", "--turns", "2", task="TASK.md"), status, self.out)
 
+    @proves("P159")
+    def test_a_main_that_returns_a_number_gets_its_type(self):
+        """The compiler advises `-> u64` and then refuses to start such a main. 5 of 6 tasks met it."""
+        self.blood()
+        (self.base / "blood-tools" / "blood").write_text("#!/bin/sh\n"
+                                                         "if [ \"$1\" = guide ]; then echo 'Blood guide'; exit 0; fi\n"
+                                                         "[ -s \"$2\" ] || exit 1\n"
+                                                         "if ! grep -q 'main() -> u8 fails' \"$2\"; then echo \"[check] rejected type_mismatch: expected \\`()\\`, found \\`u64\\`; this function's return type is \\`()\\` (script.main) at $2:2:12 (expr 5)\" >&2; exit 1; fi\n"
+                                                         "echo hi\n", "utf-8")
+        for off in ("", "exit-code"):
+            with self.subTest(off=off):
+                self.again()
+                (self.root / "tool.blood").unlink(missing_ok=True)
+                self.env["UNTILDONE_WITHOUT"] = off
+                code = self.run_task(lambda n, body: "```\npub fn main() fails { E } {\n    return 1\n}\n```", "--attempts", "1", "--turns", "1", task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi")
+                self.assertEqual((code == 0, "-> u8" in self.text("tool.blood")), (not off, not off), self.out)
+
     @proves("P144")
     def test_what_the_compiler_says_exactly_is_written_for_the_model(self):
         """`let mut` and `::`: the compiler says what to write, the harness writes it, and it costs no turn."""

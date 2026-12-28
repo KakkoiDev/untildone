@@ -39,11 +39,16 @@ var (
 	paramMut    = py.Compile(`(\w+):\s*mut\s+`)
 	startsValue = py.Compile(`^[A-Za-z_]`)
 	plainValue  = py.Compile(`[A-Za-z_][\w.]*(?:\[[^\[\]]*\])*`)
-	fnStart     = py.Compile(`^\s*(?:pub\s+)?fn\s+(\w+)`)
-	failsRow    = py.Compile(`\bfails\s*\{([^{}]*)\}`)
-	needsRow    = py.Compile(`\bneeds\b`)
-	catchOpen   = py.Compile(`\bcatch\s*\{`)
-	restArm     = py.Compile(`(?:^|[\s,{])_\s*=>`)
+	// The rule exit-code. `return 1` in a main without a type: the compiler says "add `-> u64` to the signature", and refuses to start a
+	// main that returns a u64: "a program's entry returns () or u8". It came in 5 of 6 tasks, and each time the line with the
+	// number was asked for, where nothing is wrong.
+	toldExit  = py.Compile("rejected type_mismatch: expected `\\(\\)`, found `[ui]\\d+`;.*\\([\\w.]*\\bmain\\) at ")
+	mainHead  = py.Compile(`^\s*(?:pub\s+)?(fn\s+main\s*\(\s*\))(?!\s*->)`)
+	fnStart   = py.Compile(`^\s*(?:pub\s+)?fn\s+(\w+)`)
+	failsRow  = py.Compile(`\bfails\s*\{([^{}]*)\}`)
+	needsRow  = py.Compile(`\bneeds\b`)
+	catchOpen = py.Compile(`\bcatch\s*\{`)
+	restArm   = py.Compile(`(?:^|[\s,{])_\s*=>`)
 )
 
 // columnOf is where on its line the compiler points, counted from 0 in characters; -1 when it does not say.
@@ -118,6 +123,13 @@ func toldMore(text string, at *refusal) (string, string) {
 	}
 	passes := !ruleOff("passed-on")
 	switch {
+	case toldExit.Search(at.says) != nil && here && line[place] >= '0' && line[place] <= '9' && !ruleOff("exit-code"):
+		for n, head := range lines {
+			if m := mainHead.Search(head); m != nil {
+				lines[n] = head[:m.End(1)] + " -> u8" + head[m.End(1):]
+				return strings.Join(lines, ""), "`-> u8` at `fn main`, which returns an exit code (1)"
+			}
+		}
 	case toldQuotes.Search(at.says) != nil && here && line[place] == '\'':
 		end := place + 1
 		for ; end < len(line) && line[end] != '\''; end++ {

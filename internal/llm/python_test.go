@@ -142,7 +142,7 @@ func sameTurn(t *testing.T, client *Client, server *replay, turn *py.Object) boo
 	var stops []Stop
 	for _, stop := range turn.Get("stops").([]any) {
 		stop := stop.([]any)
-		stops = append(stops, Stop{stop[0].(string), stop[1].(string), int(stop[2].(int64))})
+		stops = append(stops, Stop{Text: stop[0].(string), Cut: stop[1].(string), Room: int(stop[2].(int64))})
 	}
 	kept, last, now := 0, "", false
 	reply, err := client.Chat(conversation(turn.Get("messages")), turn.Get("schema"), int(turn.Get("max_tokens").(int64)), turn.Get("temperature").(float64),

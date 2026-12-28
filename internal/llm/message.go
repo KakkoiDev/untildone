@@ -38,6 +38,7 @@ type Reply struct {
 type Stop struct {
 	Text, Cut string
 	Room      int
+	Unless    string // it does not count when this stands before it
 }
 
 // ServerDown: nothing usable came back. Connection refused or dropped, HTTP 5xx, model not loaded.

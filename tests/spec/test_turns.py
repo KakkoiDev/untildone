@@ -107,6 +107,24 @@ class Requests(Case):
                 self.assertEqual((any(s.startswith("/ ") for s in searched), any(s.startswith(". ") for s in searched)), (bool(off), True), searched)
                 self.assertEqual(len(self.journal("search_refused")), 0 if off else 1)
 
+    @proves("P158")
+    def test_a_file_ends_where_its_code_block_is_closed(self):
+        """Real: "Wait, I need the complete program", and 27,000 characters after a file that was finished."""
+        late = "".join(f"I could also say it in way {n}.\n" for n in range(600))
+        for off, text, whole in (("", "ok\n```\n\n" + late, True), ("file-ends", "ok\n```\n\n" + late, False), ("", "ok\nRun it:\n```sh\nls\n```\n\nmore\n```\n", None)):
+            with self.subTest(off=off, whole=whole):
+                self.again()
+                (self.root / "out.txt").unlink(missing_ok=True)
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.run_task(lambda n, body: text if wants_file(body) else {k: v for k, v in WRITE.items() if k != "content"})
+                said = [r["reply"] for r in map(json.loads, self.text(".untildone/transcript.jsonl").splitlines()) if r["reply"].startswith("ok")][0]
+                if whole is None:
+                    self.assertEqual(self.text("out.txt"), "ok\nRun it:\n```sh\nls\n```\n\nmore\n")      # a block inside the file does not end it
+                else:
+                    self.assertEqual(len(said) < 100, whole)
+                    if whole:
+                        self.assertEqual(self.text("out.txt"), "ok\n")
+
     @proves("P27")
     def test_thinking_switched_off_in_words(self):
         self.assertEqual(self.run_task(lambda n, body: WRITE, "--think", "off"), 0, self.out)

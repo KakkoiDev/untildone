@@ -26,9 +26,9 @@ func (w *Worker) written(step *task.Step, path, start, change string, temperatur
 	added := w.newPart(step, path, temperature, seed)
 	for range fittings { // each time it did not fit the job is told shorter
 		prompt := w.job(step, w.wish(step, path, change, added)+lacks(step, path), path)
-		reply, err := w.ask(request{messages: dialog(writer, prompt, start), temperature: temperature, seed: seed, stops: w.ends(prompt), quiet: writesQuietly()})
+		reply, err := w.ask(request{messages: dialog(writer, prompt, start), temperature: temperature, seed: seed, stops: w.fileEnds(prompt, start), quiet: writesQuietly()})
 		if err == nil {
-			return reply
+			return closed(reply)
 		}
 	}
 	return llm.Reply{Finish: "length"}
@@ -55,13 +55,34 @@ func (w *Worker) content(talk *conversation, said []string, start string, temper
 	}
 	for range fittings {
 		messages := append(talk.messages(), alternate(said)...)
-		reply, err := w.ask(request{messages: messages, temperature: temperature, seed: seed, stops: w.ends(messages[1].Content), quiet: writesQuietly()})
+		reply, err := w.ask(request{messages: messages, temperature: temperature, seed: seed, stops: w.fileEnds(messages[1].Content, start), quiet: writesQuietly()})
 		if err == nil {
-			return reply
+			return closed(reply)
 		}
 		w.refit(talk)
 	}
 	return llm.Reply{Finish: "length"}
+}
+
+// The rule file-ends. When the code block that was opened for the model is closed and an empty line follows, the file is there: actions.Body
+// takes nothing after it. A 40B model closed the block after 400 characters, wrote "Wait, I need the complete program", and went on
+// for 27,000 more: 135 seconds of a run of ten minutes, all thrown away.
+const blockClosed = "file-end"
+
+func (w *Worker) fileEnds(prompt, start string) []llm.Stop {
+	stops := w.ends(prompt)
+	if start != "" && !ruleOff("file-ends") {
+		stops = append(stops, llm.Stop{Text: "\n```\n\n", Cut: blockClosed, Unless: "\n```"})
+	}
+	return stops
+}
+
+// closed: a reply that was ended there is whole.
+func closed(reply llm.Reply) llm.Reply {
+	if reply.Cut == blockClosed {
+		reply.Cut, reply.Finish = "", "stop"
+	}
+	return reply
 }
 
 // notYet: the file is one that the step names, it is exactly as it was when the step began, and a finished step with a check is

@@ -436,7 +436,7 @@ func (s *stream) over() string {
 	for i, stop := range s.stops {
 		if s.found[i] < 0 {
 			from := max(0, s.searched-len(stop.Text))
-			if at := strings.Index(text[from:], stop.Text); at >= 0 {
+			if at := strings.Index(text[from:], stop.Text); at >= 0 && (stop.Unless == "" || !strings.Contains(text[:from+at], stop.Unless)) {
 				s.found[i] = utf8.RuneCountInString(text[:from+at])
 			}
 		}
