@@ -1824,6 +1824,13 @@ Sources here are commits, the README and raw rows. No written report exists.
 - **A false "done" that the harness caused:** logstats. The least proof of a Blood file was `! blood run F | grep rejected`. Checks run with pipefail; a compiler that refuses ends with 1, the pipe "failed", its negation passed. Found in this run, fixed in `524ed77` with a test that runs the check as checks are run.
 - **Lesson:** test a check command the way the harness runs it. The contract test used plain `bash -c` and passed.
 
+### Is more time enough? (30 minutes for one app)
+- **Setup:** build `524ed77` (all rules above, the pipefail fix), columns, 30 minutes.
+- **Result:** not done after 1,801 s and 19 turns; all three unseen lines fail. After 26 minutes the compiler still refused `std.text.repeat(' ', pad)` with "expected `str`, found `u64`", as it had in the 10-minute run. The model had tried `.pad_left`, `std.mem.repeat` and `std.num.to_u64` on the way.
+- **Verdict:** refuted for this app: three times the time, the same wall. roman with 30 minutes was not run (stopped to measure the next rule).
+- **Lesson:** the model does not find out how a function is called by trying. It has to be shown.
+- **What it changed:** the rule `looked-up` (P146): the harness asks `blood show --sig` and `blood map` for what the refused line names, and shows the declarations with the refusal.
+
 ### Blood against Python, same model, same six apps
 | | Runs | Really right | Ended "done" but wrong |
 |---|---|---|---|
