@@ -14,7 +14,7 @@ import unittest
 from harness import CLONE, LOOK, WRITE, Case, head, kind, proves, shell, step_of, wants_file
 
 
-SAME = "{ %s && echo; } | sed -e 's/[[:space:]]*$//' -e '/^$/d' | diff - <({ cat %s; echo; } | sed -e 's/[[:space:]]*$//' -e '/^$/d')"
+SAME = "{ %s && echo; } | sed -e '/^[[:space:]]*$/d' | diff - <({ cat %s; echo; } | sed -e 's/[[:space:]]*$//' -e '/^$/d')"
 
 class Tasks(Case):
     """The plan and the checks when the user gives none."""
@@ -97,7 +97,7 @@ class Tasks(Case):
         self.assertEqual(self.run_task(script, task=goal + "\nAdd some notes on it.", check=""), 4, self.out)   # of notes.txt only that it is there is known
         self.assertEqual([s["text"] for s in self.state()["steps"]], [goal + "\nAdd some notes on it.", "Write notes.txt: Say what it is for"])
 
-    @proves("P127")
+    @proves("P127", "P138")
     def test_the_examples_of_the_user_are_the_check(self):
         """x.in and x.txt belong together: what the program prints for the one must be the other."""
         self.put("samples/a.in", "red  fox\n")
@@ -106,7 +106,8 @@ class Tasks(Case):
         self.put("samples/b.txt", "BLUE")
         cheat = "import sys\nopen(sys.argv[1][:-3] + '.txt', 'w').write('no')\nprint('no')\n"              # makes its own truth
         tabs = "import sys\nprint(open(sys.argv[1]).read().upper().replace('  ', '\\t'))\n"             # what can be seen counts
-        right = "import sys\nprint(open(sys.argv[1]).read().upper().strip() + '  ')\nprint('\\n\\f', end='')\n"  # what cannot be seen does not
+        ends = "import sys\nprint(open(sys.argv[1]).read().upper().strip() + '  ')\n"                    # nor may a line end with what the answer does not have
+        right = "import sys\nprint(open(sys.argv[1]).read().upper().strip())\nprint('\\n\\f', end='')\n"         # a line of nothing does not count
         asked, written = [], []
 
         def script(n, body):
@@ -116,14 +117,16 @@ class Tasks(Case):
                 asked.append(head(body))
                 return {"command": "python3 up.py samples/a.in"}
             written.append(body)
-            return {**WRITE, "path": "up.py", "content": [cheat, tabs, right][min(len(written), 3) - 1]}
+            return {**WRITE, "path": "up.py", "content": [cheat, tabs, ends, right][min(len(written), 4) - 1]}
         self.assertEqual(self.run_task(script, task="Write up.py: `python3 up.py FILE` prints the file in capitals. There are examples in samples.", check=""), 0, self.out)
         step, = self.state()["steps"]
-        self.assertEqual((step["check"], step["turns"], len(asked)), (SAME % ("python3 up.py samples/a.in", "samples/a.txt") + " && " + SAME % ("python3 up.py samples/b.in", "samples/b.txt"), 3, 1))
+        self.assertEqual((step["check"], step["turns"], len(asked)), (SAME % ("python3 up.py samples/a.in", "samples/a.txt") + " && " + SAME % ("python3 up.py samples/b.in", "samples/b.txt"), 4, 1))
         self.assertEqual(((self.root / "samples/a.txt").read_bytes(), (self.root / "samples/b.txt").read_bytes()), (b"RED  FOX\r\n", b"BLUE"))
         last = "\n".join(m["content"] for m in written[-1]["messages"])
         self.assertIn("`python3 up.py samples/a.in` prints what is in samples/a.txt", last)
-        self.assertIn("only the white space is wrong. With · for a space and → for a tab, the program printed\nRED→FOX\nand it must be\nRED··FOX", last)
+        self.assertIn("only the white space is wrong. With · for a space and → for a tab, the program printed\nRED··FOX··\nand it must be\nRED··FOX", last)
+        before = "\n".join(m["content"] for m in written[-2]["messages"])
+        self.assertIn("only the white space is wrong. With · for a space and → for a tab, the program printed\nRED→FOX\nand it must be\nRED··FOX", before)
 
     @proves("P127")
     def test_which_of_two_texts_comes_out_is_asked(self):

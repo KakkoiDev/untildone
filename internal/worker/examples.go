@@ -23,15 +23,25 @@ var (
 	goesIn   = []string{".in", ".input"}
 	comesOut = []string{".out", ".expected"}
 	runners  = map[string]string{".py": "python3", ".sh": "bash", ".js": "node", ".rb": "ruby", ".pl": "perl", ".php": "php"}
-	// the forms of a comparison with an example: the one that is written here, and the two that were written before it
+	// the forms of a comparison with an example: the one that is written here, and the three that were written before it
+	exactRun   = py.Compile(`\{ ((?:python3|bash|node|ruby|perl|php) [^|&;{}]+?) && echo; \} \| sed -e '/\^\[\[:space:\]\]\*\$/d' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
 	strictRun  = py.Compile(`\{ ((?:python3|bash|node|ruby|perl|php) [^|&;{}]+?) && echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
 	exampleRun = py.Compile(`((?:python3|bash|node|ruby|perl|php) [^|&;{}]+?) \| diff (?:-wB|-w -I '\^\[\[:space:\]\]\*\$') - ('[^']*'|\S+)`)
 )
 
-// sameAs compares what a command prints with a file. What a person cannot see does not count: spaces at the end of a line, lines
-// with nothing but spaces, a carriage return, the form feed that Tesseract ends its text with, a last line without its end.
-// What a person can see does: with `diff -w`, which takes "a b", "a\tb" and "ab" for the same, an 8B model "finished" a program
-// that lines up the columns of a table with tabs in place of the spaces. Tried with the diff, the sed and the bash 3.2 of a Mac too.
+// sameAs compares what a command prints with a file. What a person cannot see in the file does not count: spaces at the end of
+// its lines, a carriage return, lines with nothing in them, a last line without its end. The file is the person's, and nobody
+// wants a program that copies what they left there without seeing it. Neither do lines that the program prints with nothing but
+// white space in them, like the form feed that Tesseract ends its text with.
+//
+// What the program prints at the end of a line that has something in it does count (the rule exact-ends). It did not: a 4B model
+// was told "done" nine times of nine for a table with spaces at the ends of its lines, where the task said in so many words that
+// there are none, and the check of the person who had asked failed each time. A check that lets something pass cannot teach
+// the model that it is wrong; an exact one can, and says which characters (onlySpaces).
+//
+// What a person can see always counted: with `diff -w`, which takes "a b", "a\tb" and "ab" for the same, an 8B model "finished"
+// a program that lines up the columns of a table with tabs in place of the spaces (the rule strict-spaces). Tried with the diff,
+// the sed and the bash 3.2 of a Mac too.
 //
 // The program is in the pipe, not in a `<( )`: there its exit code would be lost, and a program that prints the right answer and
 // then fails would pass. The echo is the end of a last line that has none.
@@ -40,14 +50,18 @@ func sameAs(command, answer string) string {
 	if ruleOff("strict-spaces") {
 		return command + ` | diff -w -I '^[[:space:]]*$' - ` + answer
 	}
-	return fmt.Sprintf(`{ %s && echo; } | %s | diff - <({ cat %s; echo; } | %s)`, command, tidy, answer, tidy)
+	printed := `sed -e '/^[[:space:]]*$/d'`
+	if ruleOff("exact-ends") {
+		printed = tidy
+	}
+	return fmt.Sprintf(`{ %s && echo; } | %s | diff - <({ cat %s; echo; } | %s)`, command, printed, answer, tidy)
 }
 
 // compared is a command of a check whose output is compared with a file of the user.
 type compared struct{ command, answer string }
 
 func comparisons(check string) (out []compared) {
-	for _, form := range []*py.Regexp{strictRun, exampleRun} {
+	for _, form := range []*py.Regexp{exactRun, strictRun, exampleRun} {
 		for _, m := range form.FindIter(check) {
 			out = append(out, compared{m.Group(1), m.Group(2)})
 		}
@@ -255,7 +269,7 @@ func failedExamples(check, trace, output string) (lines []string) {
 		if n == strict {
 			failed = true
 			for _, line := range ran[at+1:] {
-				failed = failed && (strings.HasPrefix(line, "++ ") || line == "+ echo" || strings.HasPrefix(line, "+ sed -e 's/[[:space:]]*$//'") ||
+				failed = failed && (strings.HasPrefix(line, "++ ") || line == "+ echo" || strings.HasPrefix(line, "+ sed ") ||
 					strings.HasPrefix(line, "+ diff - /dev/fd/") || unquoted(line) == "+ "+unquoted(py.Strip(strings.Split(c.command, " < ")[0])))
 			}
 		}
@@ -287,7 +301,7 @@ func onlySpaces(output string) string {
 	if len(got) == 0 || len(want) == 0 || bare(got...) != bare(want...) {
 		return ""
 	}
-	shown := strings.NewReplacer(" ", "·", "\t", "→", "\u00a0", "⍽")
+	shown := strings.NewReplacer(" ", "·", "\t", "→", "\u00a0", "⍽", "\r", "␍", "\f", "␌")
 	for n := range min(len(got), len(want)) {
 		if got[n] != want[n] && bare(got[n]) == bare(want[n]) {
 			return fmt.Sprintf("\nThe letters are right; only the white space is wrong. With · for a space and → for a tab, the program printed\n%s\nand it must be\n%s",

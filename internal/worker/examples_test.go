@@ -45,9 +45,11 @@ func TestOnlyWhatAPersonSeesCounts(t *testing.T) {
 		exit                  int
 	}{
 		{"identical", "RED FOX\n  two\n", "RED FOX\n  two\n", 0},
-		{"spaces and tabs at the end of printed lines", "RED FOX \t \ntwo  \n", "RED FOX\ntwo\n", 0},
+		{"spaces and tabs at the end of printed lines", "RED FOX \t \ntwo  \n", "RED FOX\ntwo\n", 1},
+		{"one space at the end of one printed line", "RED FOX\ntwo \n", "RED FOX\ntwo\n", 1},
+		{"the same spaces at the end as the answer has", "RED FOX \ntwo\n", "RED FOX \ntwo\n", 1}, // nobody saw them there
 		{"spaces and tabs at the end of lines of the answer", "RED FOX\ntwo\n", "RED FOX \t\ntwo \n", 0},
-		{"CRLF printed", "RED FOX\r\ntwo\r\n", "RED FOX\ntwo\n", 0},
+		{"CRLF printed", "RED FOX\r\ntwo\r\n", "RED FOX\ntwo\n", 1},
 		{"CRLF in the answer", "RED FOX\ntwo\n", "RED FOX\r\ntwo\r\n", 0},
 		{"blank lines at the end", "RED FOX\ntwo\n\n\n", "RED FOX\ntwo\n", 0},
 		{"blank lines at the end of the answer", "RED FOX\ntwo\n", "RED FOX\ntwo\n\n \n", 0},
@@ -101,6 +103,24 @@ func TestStrictSpacesCanBeSwitchedOff(t *testing.T) {
 	}
 }
 
+// TestExactEndsCanBeSwitchedOff: then a space that the program prints at the end of a line does not count, as before.
+func TestExactEndsCanBeSwitchedOff(t *testing.T) {
+	folder := t.TempDir()
+	os.WriteFile(filepath.Join(folder, "printed"), []byte("apple       0.50 \nfig         3    \n"), 0o666)
+	os.WriteFile(filepath.Join(folder, "answer.txt"), []byte("apple       0.50\nfig         3\n"), 0o666)
+	exit, out := shellExit(t, folder, sameAs("cat printed", "answer.txt"))
+	if hint := onlySpaces(out); exit != 1 || !strings.Contains(hint, "apple·······0.50·\nand it must be\napple·······0.50") {
+		t.Errorf("exit %d, and the model is shown:%s\n%s", exit, hint, out)
+	}
+	t.Setenv("UNTILDONE_WITHOUT", "exact-ends")
+	if exit, out := shellExit(t, folder, sameAs("cat printed", "answer.txt")); exit != 0 {
+		t.Errorf("without the rule: exit %d\n%s", exit, out)
+	}
+	if got, want := sameAs("x", "y"), "{ x && echo; } | sed -e 's/[[:space:]]*$//' -e '/^$/d' | diff - <({ cat y; echo; } | sed -e 's/[[:space:]]*$//' -e '/^$/d')"; got != want {
+		t.Errorf("not the form of before:\n%s", got)
+	}
+}
+
 // TestAComparisonIsKnownInEachForm: queues that were written with an older version hold the older forms, and their answers are
 // protected and explained in the same way.
 func TestAComparisonIsKnownInEachForm(t *testing.T) {
@@ -112,6 +132,7 @@ func TestAComparisonIsKnownInEachForm(t *testing.T) {
 		{sameAs("python3 x.py a.in", "a.out"), []compared{{"python3 x.py a.in", "a.out"}}},
 		{sameAs("python3 x.py < in.txt", "out.txt"), []compared{{"python3 x.py < in.txt", "out.txt"}}},
 		{"python3 x.py a.in | diff -wB - a.out", []compared{{"python3 x.py a.in", "a.out"}}},
+		{"{ python3 x.py a.in && echo; } | sed -e 's/[[:space:]]*$//' -e '/^$/d' | diff - <({ cat a.out; echo; } | sed -e 's/[[:space:]]*$//' -e '/^$/d')", []compared{{"python3 x.py a.in", "a.out"}}},
 		{"python3 x.py < in.txt | diff -wB - out.txt", []compared{{"python3 x.py < in.txt", "out.txt"}}},
 		{"python3 x.py a.in" + blank + "a.out", []compared{{"python3 x.py a.in", "a.out"}}},
 		{sameAs("node x.js a.in", "a.out") + " && " + sameAs("node x.js b.in", "b.out"), []compared{{"node x.js a.in", "a.out"}, {"node x.js b.in", "b.out"}}},
