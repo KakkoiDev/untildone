@@ -13,7 +13,7 @@ import (
 const (
 	named = `py|ipynb|js|mjs|cjs|ts|tsx|jsx|vue|svelte|html|htm|css|scss|less|md|markdown|rst|txt|text|tex|csv|tsv|json|jsonl|yaml|yml|toml|ini|cfg|conf|env|xml|svg|sh|bash|zsh|` +
 		`fish|bat|ps1|sql|db|sqlite|c|h|cc|cpp|hpp|cs|java|kt|go|rs|rb|php|pl|lua|r|jl|hs|ml|ex|zig|nim|dart|scala|swift|png|jpg|jpeg|gif|webp|ico|bmp|pdf|doc|docx|xls|xlsx|` +
-		`ppt|pptx|odt|zip|tar|gz|tgz|bz2|xz|mp3|mp4|wav|bak|old|orig|tmp|log|lock|ics|vcf|srt|bib|tpl|example|sample|diff|patch`
+		`ppt|pptx|odt|zip|tar|gz|tgz|bz2|xz|mp3|mp4|wav|bak|old|orig|tmp|log|lock|ics|vcf|srt|bib|tpl|example|sample|diff|patch|blood`
 	// Japanese has no spaces: 結果をresult.txtに書く names result.txt. A name of kanji or katakana counts after a space, a quote or を, と, から, して.
 	file = `(?:(?<![\w.*}>-])|(?<=[HIRA])(?=[A-Za-z])|(?<=ファイル)(?=[A-Za-z])|(?<=を)|(?<=から)|(?<=して)|(?<=[A-Za-z0-9]と))(?!ファイル|[^\WHIRA]*ファイル[A-Za-z])` +
 		`(?!(?i:node|next|nuxt|vue|react|express|three|d3|chart|p5)\.js\b|(?:console|math|np|numpy)\.log\b)` +

@@ -120,6 +120,9 @@ func (a *attempt) run(c *call) string {
 	switch {
 	case c.Tool == "done":
 		c.ok, c.result = true, "The check decides."
+	case actions.Writes(c.Tool) && a.notBlood(c.Get("path")): // nothing is written: the file would be in the wrong language
+		c.result = refusedLanguage(c.Get("path"))
+		a.log("other_language", "step", a.step.ID, "path", c.Get("path"))
 	case c.Tool == "note":
 		c.ok, c.result = true, "Already noted. Now act."
 		if fact := py.Head(flat(c.Get("text")), 200); fact != "" && !slices.Contains(a.state.Notes, fact) {

@@ -819,5 +819,57 @@ class Records(Case):
             self.again()
 
 
+class Blood(Case):
+    """Programs are written in the Blood language (P140, P141). The tools of Blood are a stand-in here: `blood run F -- A` runs F as a shell script."""
+
+    def blood(self):
+        tools = self.base / "blood-tools"
+        tools.mkdir()
+        (tools / "blood").write_text("#!/bin/sh\n"
+                                     "if [ \"$1\" = guide ]; then echo 'Blood guide'; echo '2. Length: .len() not .len.'; exit 0; fi\n"
+                                     "if [ \"$1\" = run ]; then file=$2; shift 2; [ \"$1\" = -- ] && shift; exec sh \"$file\" \"$@\"; fi\n"
+                                     "exit 1\n", "utf-8")
+        (tools / "blood").chmod(0o755)
+        self.env["PATH"] = f"{tools}{os.pathsep}{os.environ['PATH']}"
+
+    @proves("P140")
+    def test_a_blood_program_is_compared_with_the_examples(self):
+        """It is started as Blood starts a program, with -- before its arguments; not only looked at with `test -s`."""
+        self.blood()
+        self.put("samples/a.in", "red fox\n")
+        self.put("samples/a.txt", "RED FOX\n")
+        written = []
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "program", "file": "up.blood", "do": "Print in capitals", "contains": []}]}
+            if "belong together" in head(body):
+                return {"command": "blood run up.blood -- samples/a.in"}
+            written.append(body)
+            return {**WRITE, "path": "up.blood", "content": ["cat \"$1\"\n", "tr a-z A-Z < \"$1\"\n"][min(len(written), 2) - 1]}
+        self.assertEqual(self.run_task(script, task="Write up.blood: `blood run up.blood -- FILE` prints the file in capitals. There are examples in samples.", check=""), 0, self.out)
+        step, = self.state()["steps"]
+        self.assertEqual((step["check"], len(written)), (SAME % ("blood run up.blood -- samples/a.in", "samples/a.txt"), 2))
+
+    @proves("P141")
+    def test_only_blood_is_written_and_its_guide_is_shown(self):
+        """A program in another language is refused, with the name to take; what the tools of Blood print for agents is in the briefing."""
+        self.blood()
+
+        def script(n, body):
+            return {**WRITE, "path": "tool.blood" if "Write tool.blood" in json.dumps(body) else "tool.py", "content": "hi\n"}
+        self.assertEqual(self.run_task(script, task="Make a tool that prints hi", check="grep -qs hi tool.blood"), 0, self.out)
+        self.assertEqual((self.there("tool.py", "tool.blood"), [r["path"] for r in self.journal("other_language")]), ([False, True], ["tool.py"]))
+        first = self.requests[0]["messages"][-1]["content"]
+        self.assertIn("PROGRAMS ARE WRITTEN IN THE BLOOD LANGUAGE ONLY", first)
+        self.assertIn("Length: .len() not .len.", first)
+        self.again()
+        (self.root / "tool.blood").unlink()
+        self.env["UNTILDONE_WITHOUT"] = "only-blood"
+        self.assertEqual(self.run_task(script, task="Make a tool that prints hi", check="grep -qs hi tool.py"), 0, self.out)
+        self.assertEqual((self.there("tool.py"), self.journal("other_language")), ([True], []))
+        self.assertNotIn("BLOOD LANGUAGE", json.dumps(self.requests))
+
+
 if __name__ == "__main__":
     unittest.main()

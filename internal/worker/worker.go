@@ -28,6 +28,9 @@ type Worker struct {
 	state  *task.State
 	kept   *llm.Kept
 
+	blood *bool  // the tools of Blood are here; nil: not asked yet
+	guide string // what they print for agents; "-": nothing
+
 	failures    int               // of the server, in a row
 	pauses      int               // in a row, because it failed every request
 	copied      []string          // what the content of a file may have been copied from, see ends

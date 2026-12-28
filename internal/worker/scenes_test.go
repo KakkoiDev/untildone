@@ -39,7 +39,20 @@ func TestMain(m *testing.M) {
 		return
 	}
 	log.SetOutput(io.Discard)
+	withoutBlood()
 	os.Exit(m.Run())
+}
+
+// withoutBlood takes the tools of Blood from the PATH of the tests: what a test sees must not depend on what is installed here.
+// A test that needs them puts its own in front (fakeBlood).
+func withoutBlood() {
+	var kept []string
+	for _, folder := range filepath.SplitList(os.Getenv("PATH")) {
+		if _, err := os.Stat(filepath.Join(folder, "blood")); err != nil {
+			kept = append(kept, folder)
+		}
+	}
+	must(os.Setenv("PATH", strings.Join(kept, string(os.PathListSeparator))))
 }
 
 type scene struct {

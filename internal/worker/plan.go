@@ -127,7 +127,7 @@ func (w *Worker) Plan(ask bool) {
 	for n := range steps {
 		if check := runsTests(steps[n].key); check != "" {
 			steps[n].check = check
-		} else if program.Search(steps[n].key) != nil {
+		} else if isProgramName(steps[n].key) {
 			steps[n].check = "" // MakeCheck asks for a command that runs it
 		} else if !ruleOff("honest-words") {
 			steps[n].check, steps[n].thereOnly = w.isThere(steps[n]), true

@@ -39,7 +39,7 @@ func (w *Worker) failure(step *task.Step) string {
 
 // isProgram: source code, which is written and not the result of a command.
 func isProgram(name string) bool {
-	return slices.Contains([]string{".py", ".sh", ".js", ".ts", ".rb", ".go", ".pl", ".php", ".lua", ".c", ".rs", ".java", ".html", ".css"}, filepath.Ext(name))
+	return slices.Contains([]string{".py", ".sh", ".js", ".ts", ".rb", ".go", ".pl", ".php", ".lua", ".c", ".rs", ".java", ".html", ".css", bloodEnding}, filepath.Ext(name))
 }
 
 // passedSecond: the check passed when failure measured it again. Asked once.

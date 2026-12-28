@@ -91,7 +91,7 @@ func (w *Worker) ordered(name string) bool {
 // examplesLast puts the steps for files of the user that come in twos behind the others, when the plan has a program: whether they are its
 // examples is known when its check is made. An 8B model names them in the order of the text, sometimes before the program.
 func (w *Worker) examplesLast(steps []part) []part {
-	if ruleOff("truth-stays") || !slices.ContainsFunc(steps, func(s part) bool { return runners[filepath.Ext(s.key)] != "" && !isTest(s.key) }) {
+	if ruleOff("truth-stays") || !slices.ContainsFunc(steps, func(s part) bool { return runnerOf(s.key) != "" && !isTest(s.key) }) {
 		return steps
 	}
 	twin := map[string]bool{}

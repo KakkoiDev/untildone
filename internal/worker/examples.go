@@ -24,9 +24,9 @@ var (
 	comesOut = []string{".out", ".expected"}
 	runners  = map[string]string{".py": "python3", ".sh": "bash", ".js": "node", ".rb": "ruby", ".pl": "perl", ".php": "php"}
 	// the forms of a comparison with an example: the one that is written here, and the three that were written before it
-	exactRun   = py.Compile(`\{ ((?:python3|bash|node|ruby|perl|php) [^|&;{}]+?) && echo; \} \| sed -e '/\^\[\[:space:\]\]\*\$/d' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
-	strictRun  = py.Compile(`\{ ((?:python3|bash|node|ruby|perl|php) [^|&;{}]+?) && echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
-	exampleRun = py.Compile(`((?:python3|bash|node|ruby|perl|php) [^|&;{}]+?) \| diff (?:-wB|-w -I '\^\[\[:space:\]\]\*\$') - ('[^']*'|\S+)`)
+	exactRun   = py.Compile(`\{ ((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) && echo; \} \| sed -e '/\^\[\[:space:\]\]\*\$/d' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
+	strictRun  = py.Compile(`\{ ((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) && echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
+	exampleRun = py.Compile(`((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) \| diff (?:-wB|-w -I '\^\[\[:space:\]\]\*\$') - ('[^']*'|\S+)`)
 )
 
 // sameAs compares what a command prints with a file. What a person cannot see in the file does not count: spaces at the end of
@@ -143,7 +143,7 @@ func (w *Worker) twins() (out [][]string) {
 	for _, stem := range stems {
 		names := same[stem]
 		if len(names) != 2 || stem == "" || strings.HasSuffix(stem, "/") || made[names[0]] || made[names[1]] || !w.speaksOf(names[0]) || !w.speaksOf(names[1]) ||
-			program.Search(names[0]) != nil || program.Search(names[1]) != nil {
+			isProgramName(names[0]) || isProgramName(names[1]) {
 			continue // .env and .gitignore have no name before the ending: no pair
 		}
 		out = append(out, names)
@@ -172,7 +172,7 @@ func (w *Worker) speaksOf(name string) bool {
 // it has a choice of three.
 func (w *Worker) exampleCheck(step *task.Step) string {
 	name := w.programOf(step, "")
-	runner := runners[filepath.Ext(name)]
+	runner := runnerOf(name)
 	if runner == "" || strings.HasPrefix(name, "-") {
 		return ""
 	}
@@ -186,6 +186,9 @@ func (w *Worker) exampleCheck(step *task.Step) string {
 		}
 	}
 	command := func(e example, between string) string {
+		if between == " " {
+			between = beforeArgs(name)
+		}
 		return runner + " " + py.Quote(name) + between + py.Quote(e.input)
 	}
 	first := found[0]
@@ -353,7 +356,7 @@ func Runner(name string) string {
 	if strings.HasPrefix(name, "-") {
 		return ""
 	}
-	return runners[filepath.Ext(name)]
+	return runnerOf(name)
 }
 
 // Examples are the files of the examples that `untildone plan` writes into a TASK.md: the answers that the checks of the person compare

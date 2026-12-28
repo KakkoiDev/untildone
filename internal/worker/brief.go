@@ -16,6 +16,9 @@ import (
 
 // What the model gets to read.
 
+// guideShare is the part of a briefing that the guide of the language may take.
+const guideShare = 0.4
+
 const system = `You are a worker that completes a task by acting. Each reply is ONE JSON object: a short thought, then one tool.
 Tools:
 %s
@@ -71,7 +74,7 @@ var (
 	pathWord    = py.Compile(`[\w./-]+`)
 	anyFileName = py.Compile(`[\w-]+(?:[./][\w-]+)*\.\w{1,8}\b`)
 	shownFile   = py.Compile(`^--- (?:[^\n(]+?)(?= \(part of|$)`, py.M)
-	runsPython  = py.Compile(`\bpython3 -m (?:pytest|unittest)\b`)
+	runsPython  = py.Compile(`\bpython3 -m (?:pytest|unittest)\b|\bblood test\b`)
 	testLine    = py.Compile(`^(?:assert\b|from \w+ import|def test_|class Test).{8,}`, py.M)
 	filesPart   = py.Compile(`^(?:CURRENT CONTENT OF THE )?FILES\n(.*?)(?=\n\n[A-Z][A-Z ]{6,}\n|\Z)`, py.M, py.S)
 )
@@ -80,7 +83,16 @@ var (
 func (w *Worker) brief(step *task.Step, way string) briefing {
 	return func(ledger []string, budget int) string {
 		part := func(size float64) int { return share(budget, size) }
+		guide := ""
+		if speaksBlood(step.Text, step.Check, w.state.Goal) { // it stands first, so that a server keeps what it has read of it
+			if guide = w.bloodGuide(share(budget, guideShare)); guide != "" {
+				part = func(size float64) int { return share(budget, size*(1-guideShare)) }
+			}
+		}
 		out := []string{"TASK\n" + clipHead(w.state.Goal, part(0.18))}
+		if guide != "" {
+			out = append(out, guide)
+		}
 		// Steps that come later are not shown: a small model starts on them and forgets the one it is in.
 		var rows []string
 		for _, s := range w.state.Steps {
@@ -142,6 +154,11 @@ func (w *Worker) job(step *task.Step, last, path string) string {
 		files = "(none yet)"
 	}
 	out := []string{"TASK\n" + clipHead(w.state.Goal, share(room, 0.12))}
+	if speaksBlood(step.Text, step.Check, path) {
+		if guide := w.bloodGuide(share(room, guideShare)); guide != "" {
+			out = append(out, guide)
+		}
+	}
 	if len(w.state.Notes) > 0 {
 		out = append(out, "NOTES\n"+clip(bullets(lastOf(w.state.Notes, 15)), share(room, 0.06)))
 	}

@@ -20,7 +20,7 @@ var (
 	unsteady  = py.Compile(`\d{1,2}:\d{2}(:\d{2})?|\d+(\.\d+)?\s?(ms|s|seconds)\b|0x[0-9a-f]+|\d{6,}|\btmp[a-z0-9_]{8}\b|\btmp\.\w{6,}`)
 
 	checkGone  = py.Compile(`(?:! *test +-|(?:test|\[) +! +-|! *\[ +-)[efsdr]\s+(\S+)|! *(?:ls|cat|stat) +(\S+)`)
-	errorLine  = py.Compile(`^\s*(E\s+)?[\w.]*(Error|Exception)\b|^It ended with exit code|\berror:`)
+	errorLine  = py.Compile(`^\s*(E\s+)?[\w.]*(Error|Exception)\b|^It ended with exit code|\berror:|\brejected \w+:|^\s*hint:`)
 	special    = py.Compile(`[\[\\*^$|]`)
 	intoGrep   = py.Compile(`\|\s*grep\b`)
 	commandEnd = py.Compile(`&&|\|\||;`)
@@ -55,7 +55,7 @@ func contains(name string, words any) string {
 		if !ok || strings.Contains(word, "\n") {
 			continue
 		}
-		if word = strings.Trim(word, " '\"`,;:."); py.Len(word) < 2 || word == name && program.Search(name) != nil { // that a program contains its own name proves nothing
+		if word = strings.Trim(word, " '\"`,;:."); py.Len(word) < 2 || word == name && isProgramName(name) { // that a program contains its own name proves nothing
 			continue
 		}
 		if part := "grep -qiF -- " + py.Quote(word) + " " + py.Quote(name); !slices.Contains(parts, part) {

@@ -1,0 +1,134 @@
+package worker
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/KakkoiDev/untildone/internal/py"
+)
+
+// fakeBlood puts a `blood` in front of the PATH that prints a guide and runs nothing else.
+func fakeBlood(t *testing.T) {
+	t.Helper()
+	bin := t.TempDir()
+	script := "#!/bin/sh\n" +
+		"if [ \"$1 $2\" = \"guide std\" ]; then printf 'Blood std\\nstr:\\n  .len()->u64\\nstd.json (derive):\\n  encode\\nstd.num: parse_u64\\n'; exit 0; fi\n" +
+		"if [ \"$1\" = guide ]; then printf 'Blood guide\\n5 core laws:\\n  2. Length: .len() not .len.\\n'; exit 0; fi\n" +
+		"exit 1\n"
+	must(os.WriteFile(filepath.Join(bin, "blood"), []byte(script), 0o755))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// TestTheHarnessKnowsHowBloodIsStartedComparedAndTested: without that a Blood file is only "a file", and `test -s` is all its proof.
+func TestTheHarnessKnowsHowBloodIsStartedComparedAndTested(t *testing.T) {
+	if runnerOf("columns.blood") != "blood run" || beforeArgs("columns.blood") != " -- " || beforeArgs("a.py") != " " {
+		t.Errorf("start: %q, before the arguments: %q", runnerOf("columns.blood"), beforeArgs("columns.blood"))
+	}
+	for _, command := range []string{"blood run 'columns.blood' < 'examples/prices.in'", "blood run 'logstats.blood' -- 'access.log'"} {
+		check, known := Compare(command, "examples/prices.out")
+		if found := comparisons(check); !known || len(found) != 1 || found[0].command != command {
+			t.Errorf("%s: not read as a comparison: %s", command, check)
+		}
+	}
+	if !isProgramName("src/main.blood") || !isProgramName("a.py") || isProgramName("notes.txt") || !typed("main.blood") || !isProgram("a.blood") {
+		t.Error("which files are programs")
+	}
+	for name, test := range map[string]bool{"roman_tests.blood": true, "pkg/csv_test.blood": true, "main.blood": false, "tests.blood": false, "test_a.py": true} {
+		if isTest(name) != test {
+			t.Errorf("%s: a file of tests is %v", name, !test)
+		}
+	}
+	if got := runsTests("roman_tests.blood"); got != "grep -q '^test ' roman_tests.blood && blood test" {
+		t.Errorf("the tests of a package: %s", got)
+	}
+	if got := runsTests("app/app_tests.blood"); got != "grep -q '^test ' app/app_tests.blood && (cd app && blood test)" {
+		t.Errorf("the tests of a package in a folder: %s", got)
+	}
+	if got := itReads("main.blood"); got != "test -s main.blood && { test ! -e package.blood || blood check; }" {
+		t.Errorf("the least that a Blood file must be: %s", got)
+	}
+	if names := asksFor("Write tests in roman_tests.blood, as test blocks."); len(names) != 1 || names[0] != "roman_tests.blood" {
+		t.Errorf("the file of tests that a sentence asks for: %q", names)
+	}
+	if names := fileNames("Write up.blood: `blood run up.blood -- FILE` prints the file in capitals."); len(names) == 0 || names[0] != "up.blood" {
+		t.Errorf("the names of files in a sentence: %q", names) // an ending that is not known is no file, and then nothing is known of the step
+	}
+	if file := runsFile.Search("blood run twins.blood -- box | grep -q a.txt"); file == nil || file.Group(1) != "twins.blood" {
+		t.Error("the file that a check runs")
+	}
+	if errorLine.Search("[load] rejected unbound_name: int (bad.blood) at bad.blood:4:17") == nil || errorLine.Search("  hint: `int` is `i64`") == nil {
+		t.Error("the lines of the compiler that say what is wrong")
+	}
+	t.Setenv("UNTILDONE_WITHOUT", "runs-blood")
+	if runnerOf("columns.blood") != "" || isTest("roman_tests.blood") || isProgramName("main.blood") || itReads("main.blood") != "test -s main.blood" {
+		t.Error("without the rule a Blood file is a file like any other")
+	}
+}
+
+// TestTheGuideOfBloodIsInTheBriefing: no small model has seen Blood. Asked for columns.blood with nothing but the task, a 4B
+// model wrote seven lines of pseudo-code.
+func TestTheGuideOfBloodIsInTheBriefing(t *testing.T) {
+	fakeBlood(t)
+	script := turnsAndTexts(func(int) string { return "hello.blood" }, func(int) string { return "pub fn main() { }" })
+	step := func() scene {
+		return oneStep("Write hello.blood that prints hello", "grep -q main hello.blood", 1, 2, script)
+	}
+	got := play(t, step(), 1)
+	if got.status != "done" || len(got.requests) == 0 {
+		t.Fatalf("%s after %d requests", got.status, len(got.requests))
+	}
+	first := read(got.requests[0]).last
+	for _, part := range []string{"PROGRAMS ARE WRITTEN IN THE BLOOD LANGUAGE ONLY", "Length: .len() not .len.", "std.num: parse_u64"} {
+		if !strings.Contains(first, part) {
+			t.Errorf("the first request does not say %q:\n%s", part, first)
+		}
+	}
+	if strings.Contains(first, "std.json") || strings.Contains(first, "  encode") {
+		t.Errorf("a part that small programs seldom need is there:\n%s", first)
+	}
+	other := play(t, oneStep("Write notes.txt with the word hello", "grep -q hello notes.txt", 1, 2,
+		turnsAndTexts(func(int) string { return "notes.txt" }, func(int) string { return "hello" })), 1)
+	if strings.Contains(strings.Join(other.requests, "\n"), "BLOOD LANGUAGE") {
+		t.Error("a step that makes no program got the guide")
+	}
+	t.Setenv("UNTILDONE_WITHOUT", "only-blood")
+	if got = play(t, step(), 1); strings.Contains(strings.Join(got.requests, "\n"), "BLOOD LANGUAGE") {
+		t.Error("without the rule the guide is there")
+	}
+}
+
+// TestNoProgramInAnotherLanguageIsWritten: where only Blood is written, tool.py is refused and nothing is written, and the model
+// hears which name to take. A file that is there already may be worked on.
+func TestNoProgramInAnotherLanguageIsWritten(t *testing.T) {
+	fakeBlood(t)
+	script := func(n int, q *asked) answer {
+		switch {
+		case q.schema == "":
+			return answer{text: "```\nhi\n```"}
+		case strings.Contains(strings.Join(texts(q), "\n"), "Write tool.blood"): // it was told so
+			return answer{text: `{"thought":"","tool":"write_file","path":"tool.blood"}`}
+		}
+		return answer{text: `{"thought":"","tool":"write_file","path":"tool.py"}`}
+	}
+	got := play(t, oneStep("Make a tool that prints hi", "grep -qs hi tool.blood", 1, 4, script), 1)
+	all := strings.Join(got.requests, "\n")
+	if got.status != "done" || strings.Contains(got.files, "tool.py") || !strings.Contains(got.files, "tool.blood") ||
+		!strings.Contains(all, "programs are written in the Blood language here") || !strings.Contains(strings.Join(got.journal, "\n"), "other_language") {
+		t.Errorf("%s\n%s\n%s", got.status, got.files, strings.Join(got.journal, "\n"))
+	}
+	t.Setenv("UNTILDONE_WITHOUT", "only-blood")
+	got = play(t, oneStep("Make a tool that prints hi", "grep -qs hi tool.py", 1, 4, script), 1)
+	if got.status != "done" || !strings.Contains(got.files, "tool.py") {
+		t.Errorf("without the rule: %s\n%s", got.status, got.files)
+	}
+}
+
+// texts are the messages of a request, to see what the model was told so far.
+func texts(q *asked) (out []string) {
+	for _, message := range q.body.Get("messages").([]any) {
+		out = append(out, message.(*py.Object).String("content"))
+	}
+	return out
+}

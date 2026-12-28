@@ -67,7 +67,7 @@ func (w *Worker) attempt(step *task.Step) string {
 	if a.way == "command" && slices.ContainsFunc(slices.Concat(step.Creates, w.named(step)), isProgram) {
 		a.way = "named" // a program is written: with commands only, an 8B model wrote it eight times with `cat > file`, without any of the help a write gets
 	}
-	a.talk = newConversation(fmt.Sprintf(system, a.toolbox()), w.brief(step, a.way), w.cfg.Ctx, w.cfg.ReplyTokens)
+	a.talk = newConversation(w.inBlood(fmt.Sprintf(system, a.toolbox())), w.brief(step, a.way), w.cfg.Ctx, w.cfg.ReplyTokens)
 	// The first try acts at once. A retry first says in plain text what is wrong, in one bounded reply.
 	if len(step.Tried) > 0 { // not after a crash: then nothing has failed yet
 		if a.diagnosed = w.diagnose(step, 0.4, int64(step.Attempts)); a.diagnosed != "" {
@@ -141,7 +141,7 @@ func (a *attempt) oneTurn() string {
 	}
 	c.straight = only != ""
 	if actions.Writes(c.Tool) {
-		a.offLimits = a.unwritable(c.Get("path"))
+		a.offLimits = a.unwritable(c.Get("path")) || a.notBlood(c.Get("path"))
 		switch {
 		case c.Has("content"): // it came along, from a server without schemas
 		case a.offLimits:
@@ -448,7 +448,7 @@ func typed(path string) bool {
 		return true
 	}
 	ending := strings.ToLower(filepath.Ext(path))
-	if _, runs := runners[ending]; runs {
+	if _, runs := runners[ending]; runs || isBlood(ending) {
 		return true
 	}
 	return slices.Contains([]string{".md", ".html", ".htm", ".css", ".c", ".h", ".cpp", ".go", ".rs", ".java", ".ts", ".tsx", ".jsx", ".sql", ".toml", ".yaml", ".yml"}, ending)

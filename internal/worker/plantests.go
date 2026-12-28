@@ -16,7 +16,7 @@ import (
 var (
 	remark     = py.Compile(`^(.*\.\w{1,8})\s*(\([^()]*\)|\[[^\[\]]*\])$`)
 	program    = py.Compile(`\.(py|sh|js|ts|rb|go|pl|php|lua)$`)
-	testsIn    = py.Compile("\\b(?:write|add|create|make)\\b[^\n]*?\\btests?\\b[^\n]*?\\b(?:in|into|to|as)\\s+(?:the file )?`?([\\w./-]+\\.py)\\b", py.I)
+	testsIn    = py.Compile("\\b(?:write|add|create|make)\\b[^\n]*?\\btests?\\b[^\n]*?\\b(?:in|into|to|as)\\s+(?:the file )?`?([\\w./-]+\\.(?:py|blood))\\b", py.I)
 	pythonTest = py.Compile(`(^|/)(test_[^/]*|[^/]*_test)\.py$`)
 )
 
@@ -34,7 +34,7 @@ func (w *Worker) programOf(step *task.Step, made string) string {
 	if made == "" {
 		made = strings.Join(firstOf(w.named(step), 1), "")
 	}
-	if program.Search(made) == nil || isTest(made) {
+	if !isProgramName(made) || isTest(made) {
 		return ""
 	}
 	return made
@@ -48,6 +48,8 @@ func itReads(name string) string {
 		return "test -s " + file + " && python3 -m py_compile " + file
 	case strings.HasSuffix(name, ".sh"):
 		return "test -s " + file + " && bash -n " + file
+	case runsBlood() && isBlood(name): // only a package can be checked without running it
+		return "test -s " + file + " && " + inPackage(name, "{ test ! -e package.blood || blood check; }")
 	}
 	return "test -s " + file
 }
@@ -57,7 +59,7 @@ func (w *Worker) examples() string {
 	out := ""
 	for _, path := range w.space.FilesN(100) {
 		info, err := os.Stat(path)
-		if err != nil || info.Size() == 0 || info.Size() > 2000 || program.Search(path) != nil || w.space.IsProtected(w.space.Rel(path)) {
+		if err != nil || info.Size() == 0 || info.Size() > 2000 || isProgramName(path) || w.space.IsProtected(w.space.Rel(path)) {
 			continue
 		}
 		if text, good := readStrict(path); good {
@@ -73,7 +75,7 @@ func (w *Worker) examples() string {
 	return "WHAT IS IN THEM\n" + out + "\n"
 }
 
-var runsFile = py.Compile(`(?:^|[\s;&|(])(?:python3?|bash|sh|node|ruby|perl|php)\s+(?:-[a-zA-Z]\s+)?([\w./-]+\.\w{1,4})\b`)
+var runsFile = py.Compile(`(?:^|[\s;&|(])(?:python3?|bash|sh|node|ruby|perl|php|blood run)\s+(?:-[a-zA-Z]\s+)?([\w./-]+\.\w{1,5})\b`)
 
 // notYetThere: a check that runs a file which is not there and which this step says nothing of. Another step makes it, or nobody does.
 func (w *Worker) notYetThere(step *task.Step, check string) string {
@@ -108,12 +110,17 @@ func (w *Worker) onlyMentions(check string) string {
 	return ""
 }
 
-func isTest(name string) bool { return pythonTest.Search(name) != nil }
+func isTest(name string) bool {
+	return pythonTest.Search(name) != nil || runsBlood() && bloodTest.Search(name) != nil
+}
 
 // runsTests is the check of a file with tests: there is at least one, and all pass. "" if we do not know how to run them.
 func runsTests(name string) string {
 	if !isTest(name) || strings.HasPrefix(name, "-") {
 		return ""
+	}
+	if isBlood(name) { // `blood test` fails when there is no test, and runs those of the whole package
+		return "grep -q '^test ' " + py.Quote(name) + " && " + inPackage(name, "blood test")
 	}
 	if exec.Command("python3", "-c", "import pytest").Run() == nil {
 		return "python3 -m pytest -q -p no:cacheprovider " + py.Quote(name) // it fails when there are none
@@ -125,7 +132,7 @@ func runsTests(name string) string {
 func testsLast(steps []part) []part {
 	last := -1
 	for n, s := range steps {
-		if strings.HasSuffix(s.key, ".py") && !isTest(s.key) {
+		if tested(s.key) && !isTest(s.key) {
 			last = n
 		}
 	}
@@ -175,7 +182,7 @@ func (w *Worker) testCheck(step *task.Step) string {
 		}
 		for _, later := range w.state.Steps {
 			if later.ID > step.ID && later.Status != "done" && slices.ContainsFunc(toMake(later.Text), func(o output) bool {
-				return strings.HasSuffix(o.name, ".py") && !isTest(o.name) && !w.exists(o.name)
+				return tested(o.name) && !isTest(o.name) && !w.exists(o.name)
 			}) {
 				return ""
 			}
