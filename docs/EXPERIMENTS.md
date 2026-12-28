@@ -2024,6 +2024,37 @@ One run each: these are observations, not rates.
 - **What it changed:** the rule `whole-source` (P152).
 - **Lesson:** a bad check does harm at once, long before it is dropped after a third of the effort.
 
+### roman with Flint 1.1, run 3: what is in the way of the model (stopped)
+- **Question:** the check that nothing can pass is refused now; what is left?
+- **Setup:** as run 2, with `whole-source`. Build 2e88ae7. Stopped by hand after 491 s, no step finished. Four requests of it were sent to the model again, in three forms.
+- **Result:** 240 of 491 s were two searches of the whole disk (`find /`, each ended by the limit of 120 s). 83 s were one thought that ended in the right decision, to write the file again; the request for the file then failed. The request for a whole file with thinking on failed 4 times of 4. In two attempts and more the harness asked for line 7, when the brace was missing at the end of line 6. And the harness cut its own check in pieces, ran a lone `}`, and showed that syntax error as what is wrong.
+
+| The same four requests for a file, sent again | A program came |
+|---|---|
+| With thinking, as the harness sent them | 0 of 4 (three times `<tool_call>` for ever, once still thinking at 900 tokens) |
+| Without thinking | 4 of 4, about 6 s each |
+| Without thinking, the code block opened | 4 of 4, about 6 s each |
+
+Whether these programs were right was not looked at.
+- **Verdict:** failed, and worked as a diagnosis: three of the four causes were faults of the harness.
+- **What it changed:** the rules `write-quietly` (P153), `search-here` (P154), `line-above` (P155), `whole-commands` (P156), one commit each.
+- **Lesson:** before a model is called too weak, send its failed requests again in another form.
+
+### roman with Flint 1.1, runs 4 to 6: passed, one rule more each time
+- **Question:** does each of the four changes help?
+- **Setup:** the same task, model, limits; one run after each commit, with all that came before it.
+
+| Run | New in it | Hidden check | Seconds | Turns | Exit |
+|---|---|---|---|---|---|
+| 4 | `write-quietly` | passed | 118 | 19 | 4 |
+| 5 | `search-here` | passed | 138 | 6 | 4 |
+| 6 | `line-above` | passed | 56 | 5 | 4 |
+
+- **Result:** three of three passed; runs 1 to 3 finished no step in 8 to 10 minutes. The journals show that no search was refused in runs 5 and 6 and that `line-above` never had a line to choose: the three passes speak for `write-quietly` only, and the difference between 56 and 138 s is chance. Exit 4 is honest: step 1 was only proven by the compiler.
+- **Verdict:** worked, for `write-quietly`. Not shown for the others: they did nothing in these runs. They stay for now for their cause, and are first in line when rules are taken out.
+- **What it changed:** next are all six Blood tasks, and then the same with the optional rules off.
+- **Lesson:** what helped most asks less of the model: it thinks when it chooses, and not while it writes out.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

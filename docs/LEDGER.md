@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**156 experiments:** 69 worked, 41 failed or were refuted, 27 mixed, 19 inconclusive.
+**158 experiments:** 70 worked, 42 failed or were refuted, 27 mixed, 19 inconclusive.
 
 ## What failed or was refuted
 
@@ -52,6 +52,7 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Blood against Python, same model, same six apps](EXPERIMENTS.md#blood-against-python-same-model-same-six-apps) | For a 4B model: writing Blood only does not do better than Python. 0 of 31 finished Blood runs are really right, against 5 of 12 in Python. The model knows Python from training and does not know Blood. |  |
 | [Flint 1.1 as shipped, on Ollama, one Python app (stopped)](EXPERIMENTS.md#flint-11-as-shipped-on-ollama-one-python-app-stopped) | Ollama does not pass "no thinking" on to this model, so the harness paid for thinking and threw it away. | before a model is measured, send one request with thinking off and look whether it thinks. |
 | [roman with Flint 1.1, run 1: thinking about the questions, and a loop nobody saw](EXPERIMENTS.md#roman-with-flint-11-run-1-thinking-about-the-questions-and-a-loop-nobody-saw) | Not for lack of knowledge of the language: the model hardly got to write. | whatever stands between the model and the harness must stream, or the limits of the harness see nothing. |
+| [roman with Flint 1.1, run 3: what is in the way of the model (stopped)](EXPERIMENTS.md#roman-with-flint-11-run-3-what-is-in-the-way-of-the-model-stopped) | And worked as a diagnosis: three of the four causes were faults of the harness. | before a model is called too weak, send its failed requests again in another form. |
 
 ## Everything, in the order it happened
 
@@ -305,3 +306,5 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [A switch for thinking (`--think on`), and a limit that threw away whole replies](EXPERIMENTS.md#a-switch-for-thinking---think-on-and-a-limit-that-threw-away-whole-replies) | **mixed** The switch works; its first limit was wrong, because 4,000 tokens, a common limit of servers, are about 16,000 characters. | a limit of the harness must not stand where servers have theirs. |
 | [roman with Flint 1.1, run 1: thinking about the questions, and a loop nobody saw](EXPERIMENTS.md#roman-with-flint-11-run-1-thinking-about-the-questions-and-a-loop-nobody-saw) | **failed** Not for lack of knowledge of the language: the model hardly got to write. | whatever stands between the model and the harness must stream, or the limits of the harness see nothing. |
 | [roman with Flint 1.1, run 2: fast, and after a check that nothing can pass (stopped)](EXPERIMENTS.md#roman-with-flint-11-run-2-fast-and-after-a-check-that-nothing-can-pass-stopped) | **mixed** Much faster to its first action; no step finished. Without thinking the model proposed worse checks than in run 1 (one of each: this may be chance). | a bad check does harm at once, long before it is dropped after a third of the effort. |
+| [roman with Flint 1.1, run 3: what is in the way of the model (stopped)](EXPERIMENTS.md#roman-with-flint-11-run-3-what-is-in-the-way-of-the-model-stopped) | **failed** And worked as a diagnosis: three of the four causes were faults of the harness. | before a model is called too weak, send its failed requests again in another form. |
+| [roman with Flint 1.1, runs 4 to 6: passed, one rule more each time](EXPERIMENTS.md#roman-with-flint-11-runs-4-to-6-passed-one-rule-more-each-time) | **worked** For `write-quietly`. Not shown for the others: they did nothing in these runs. They stay for now for their cause, and are first in line when rules are taken out. | what helped most asks less of the model: it thinks when it chooses, and not while it writes out. |
