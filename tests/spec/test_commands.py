@@ -1026,6 +1026,21 @@ class Blood(Case):
                 self.assertEqual(self.run_task(lambda n, body: {"command": "neither", "file": "it.blood", "check": "", "answer": ""} if kind(body) not in ("action", "text") else "```\nfn main() -> u64\n```",
                                                "--attempts", "1", "--turns", "2", task="TASK.md"), status, self.out)
 
+    @proves("P163")
+    def test_the_examples_of_a_check_are_in_the_language_of_the_task(self):
+        """`grep -q 'def add' main.blood`: copied from the question, and nothing in Blood can pass it."""
+        self.blood()
+        for name, off, python in (("main.blood", "", False), ("main.blood", "blood-checks", True), ("main.py", "", True)):
+            with self.subTest(name=name, off=off):
+                self.again()
+                self.put(name, "old\n")
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.run_task(lambda n, body: WRITE, "--attempts", "1", "--turns", "1", task=f"Change {name}: say hello", check=None)
+                asked = [text for text in map(json.dumps, self.requests) if "Write one shell command that exits 0" in text]
+                self.assertTrue(asked)
+                self.assertEqual("def add" in asked[0], python)
+                self.assertEqual("blood run -- in.txt" in asked[0], not python)
+
     @proves("P162")
     def test_a_step_that_writes_tests_is_shown_tests(self):
         """Six files of tests for a right function, and none compiled: no `?`, no `provide`."""

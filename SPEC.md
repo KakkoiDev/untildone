@@ -764,6 +764,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P162** (branch `blood`) A step whose check runs `blood test` is shown two tests in Blood that work (the rule `shown-test`): one that calls a function of the program, and one that reads files, under the line `HOW TESTS ARE WRITTEN IN BLOOD (an example, not your task).` They are run once before they are shown; a compiler that does not pass them shows nothing.
 
+**P163** (branch `blood`) When the goal or the step names a file in Blood, the question for a command that proves the step has examples in Blood, not in Python (the rule `blood-checks`): `blood run -- in.txt | grep -qi hello`, `blood test`, `test ! -e old.txt`.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

@@ -65,6 +65,17 @@ class Ends(Case):
         self.assertIn("complete content of lib.py", json.dumps(self.requests))
 
     @proves("P161")
+    def test_a_new_step_begins_with_the_file_that_the_person_names(self):
+        """Real: everything had passed, main.blood was named, and 163 seconds went into reading before anything was written."""
+        self.put("lib.py", "old\n")
+        self.steps("make out.txt | grep -q ok out.txt")
+        self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
+        self.model(lambda n, body: {**WRITE, "path": "lib.py"})
+        self.assertEqual(self.cli("rework", "lib.py has to say ok", "--check", "grep -q ok lib.py", *self.options())[0], 0)
+        self.assertEqual(self.journal("straight_to_file")[-1]["path"], "lib.py")
+        self.assertEqual(self.text("lib.py"), "ok\n")
+
+    @proves("P161")
     def test_what_is_wrong_though_all_passed_becomes_a_step(self):
         self.steps("make out.txt | grep -q ok out.txt")
         self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)

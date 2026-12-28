@@ -258,7 +258,11 @@ func (a *attempt) straightTo(allowed []string) string {
 // its language for the seven minutes that were left; and when that file was right, it mended line after line of tests that were
 // written for the old one. What is in the files is shown with the question, so writing them does not lose it.
 func (a *attempt) toRework() string {
-	told := keepIf(a.spoken(a.step.Said), a.exists)
+	said := a.step.Said
+	if a.step.Added { // everything had passed: the words are the step itself
+		said = a.step.Text
+	}
+	told := keepIf(a.spoken(said), a.exists)
 	if len(told) == 0 || a.longFiles {
 		return ""
 	}

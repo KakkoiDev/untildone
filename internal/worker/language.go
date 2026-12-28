@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
 )
 
 // Blood is the one language that programs are written in here.
@@ -258,4 +259,14 @@ func (w *Worker) inBlood(instructions string) string {
 	}
 	return strings.Replace(instructions, `"The script is missing.","tool":"write_file","path":"hello.py"`,
 		`"The program is missing.","tool":"write_file","path":"hello.blood"`, 1)
+}
+
+// checkExamples are the commands that the model is shown when it is asked for one that proves a step. Models copy them: for programs
+// in Blood, which has no `def`, a 40B model looked for `def` in 5 of 15 replies, in four tasks of six, and a check like that can
+// never pass. With examples in Blood it did so in none of 15 (the rule blood-checks).
+func (w *Worker) checkExamples(step *task.Step) string {
+	if !ruleOff("blood-checks") && strings.Contains(w.state.Goal+"\n"+step.Text, bloodEnding) {
+		return "`blood run -- in.txt | grep -qi hello`, `blood test`, `test ! -e old.txt`."
+	}
+	return "`grep -q 'def add' calc.py`, `python3 hello.py | grep -qi hello`, `test ! -e old.txt`."
 }

@@ -430,8 +430,7 @@ func (w *Worker) MakeCheck(step *task.Step) {
 		byCommand := func() bool {
 			return w.propose(step, made, needs, about+"Write one shell command that exits 0 only when this step is done, and fails now. Name the main file the step "+
 				"produces or changes. The command must only look at or run the result, never create it. Run a program with what is in FILES NOW, and look for "+
-				"a word that must come out. Examples: "+
-				"`grep -q 'def add' calc.py`, `python3 hello.py | grep -qi hello`, `test ! -e old.txt`.", hard, 4)
+				"a word that must come out. Examples: "+w.checkExamples(step), hard, 4)
 		}
 		first, then := byWords, byCommand
 		if aProgram != "" { // words prove little there: an 8B model damaged a good program again and again to get "tesseract integration" into it
