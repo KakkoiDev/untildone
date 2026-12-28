@@ -1,0 +1,170 @@
+package worker
+
+import (
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/KakkoiDev/untildone/internal/actions"
+	"github.com/KakkoiDev/untildone/internal/llm"
+	"github.com/KakkoiDev/untildone/internal/py"
+)
+
+// The rule mend-line. When the language of a file refuses to read it, it names one line and says what is wrong with it. That is
+// all there is to know: the program did not start, so what it should have printed says nothing yet.
+//
+// A 4B model that wrote a first program in a language new to it put `Vec::new()` in line 11. The compiler said "a path uses
+// dots: `Vec.new`" three times. Each time the model was shown that among 1,300 characters about the examples the program did not
+// print, wrote all 45 lines again in 130 to 150 seconds, and line 11 still had `::` in it. Asked for the one line, there is
+// nothing else to look at and nothing else to write.
+//
+// So the harness chooses the action of the turn (edit_lines, that line), as it does for the first file of a step, and the
+// model writes the line. A line that comes back as it was, or that is refused again in the same words, is not asked for a
+// second time: then the model has its turn as always. Every question is a turn, so the limits of an attempt hold.
+
+const mender = "You repair one line of a file. Reply with that line as it must be, in one ``` code block, and nothing else."
+
+// mostMended: an answer of more lines than this is no repair of a line.
+const mostMended = 6
+
+var (
+	// "[load] rejected syntax_error: a path uses dots: `Vec.new` (columns.blood) at columns.blood:11:39" (Blood),
+	// "./main.go:7:2: syntax error: unexpected }" (Go), "x.c:3:5: error: expected ';' before 'return'" (C).
+	notRead = py.Compile(`\brejected \w+:|\bsyntax error\b|: error: expected\b`)
+	lineAt  = py.Compile(`(?<![\w./-])((?:[\w.-]+/)*[\w.-]+\.\w+):(\d+)(?::\d+)?(?![\w.])`)
+	// Python says where first, then shows the line, then says what: `  File "up.py", line 3` ... `SyntaxError: invalid syntax`.
+	pythonSays = py.Compile(`^(?:Syntax|Indentation|Tab)Error: `)
+	pythonAt   = py.Compile(`^\s*File "([^"]+)", line (\d+)`)
+	hint       = py.Compile(`^\s*(?:hint|help|note):`)
+	lineNumber = py.Compile(`^\s*\d+ \| ?`)
+)
+
+// refusal is the line that a language could not read, and what it said about it.
+type refusal struct {
+	file string
+	line int
+	says string
+}
+
+func (p refusal) key() string { return fmt.Sprintf("%s:%d %s", p.file, p.line, p.says) }
+
+// refusedAt finds the first place in what a check printed. nil when no language refused a file there.
+func refusedAt(printed string) *refusal {
+	printed, _, _ = strings.Cut(printed, "\nThe commands of the check that ran")
+	lines := py.Splitlines(printed)
+	for n, line := range lines {
+		var at *py.Match
+		switch {
+		case pythonSays.Search(line) != nil:
+			for back := n - 1; back >= max(0, n-6) && at == nil; back-- {
+				at = pythonAt.Search(lines[back])
+			}
+		case notRead.Search(line) != nil:
+			at = lineAt.Search(line)
+		}
+		if at == nil {
+			continue
+		}
+		number, err := strconv.Atoi(at.Group(2))
+		if err != nil || number < 1 {
+			continue
+		}
+		says := []string{py.Head(py.Strip(line), 300)}
+		for _, more := range lines[n+1 : min(len(lines), n+8)] {
+			if hint.Search(more) != nil && len(says) < 3 {
+				says = append(says, py.Head(py.Strip(more), 300))
+			}
+		}
+		return &refusal{strings.TrimPrefix(at.Group(1), "./"), number, strings.Join(says, "\n")}
+	}
+	return nil
+}
+
+// toMend is the line to ask for now, nil when the model is asked what to do.
+func (a *attempt) toMend(allowed []string) *refusal {
+	if ruleOff("mend-line") || a.checked == "" || a.checked != a.now || !slices.Contains(allowed, "write_file") {
+		return nil // only what the check said of the files as they are now is true of them
+	}
+	at := refusedAt(a.step.LastCheck)
+	if at != nil && filepath.IsAbs(at.file) { // Python names the file by its whole path
+		at.file = a.space.Rel(at.file)
+	}
+	if at == nil || a.mended[at.key()] || a.unwritable(at.file) || a.notBlood(at.file) {
+		return nil
+	}
+	if may := a.mayWrite(); len(may) > 0 && !slices.Contains(may, at.file) {
+		return nil
+	}
+	if lines, good := a.linesOf(at.file); !good || at.line > len(lines) {
+		return nil
+	}
+	return at
+}
+
+func (a *attempt) linesOf(name string) ([]string, bool) {
+	full, err := a.space.Resolve(name)
+	if err != nil || !isFile(full) {
+		return nil, false
+	}
+	text, err := py.ReadText(full)
+	if err != nil {
+		return nil, false
+	}
+	return py.Splitlines(text), true
+}
+
+// mend asks for the line and makes the action of the turn of it. "" as the line when no repair came: the model has the next turn.
+func (a *attempt) mend(at *refusal) (llm.Reply, string, string) {
+	a.mended[at.key()] = true
+	lines, _ := a.linesOf(at.file)
+	first, last := max(1, at.line-3), min(len(lines), at.line+3)
+	shown := []string{}
+	for n := first; n <= last; n++ {
+		shown = append(shown, fmt.Sprintf("%*d | %s", len(strconv.Itoa(last)), n, lines[n-1]))
+	}
+	question := fmt.Sprintf("%s cannot be read by its language, so it did not run. Lines %d to %d of it:\n```\n%s\n```\nIt stopped at line %d and says:\n%s\n\n"+
+		"Write line %d as it must be: only that line, without its number, changed so that this is gone.", at.file, first, last, strings.Join(shown, "\n"), at.line, at.says, at.line)
+	prompt := question
+	if speaksBlood(at.file) {
+		if guide := a.bloodGuide(share(a.talk.budget(), guideShare)); guide != "" {
+			prompt = guide + "\n\n" + question // first, so that the next line asked for finds it read already
+		}
+	}
+	start := ""
+	if a.cfg.Think == 0 {
+		start = actions.Opening(at.file)
+	}
+	reply, err := a.ask(request{messages: dialog(mender, prompt, start), temperature: min(1.2, a.heat+a.idleHeat()),
+		seed: a.seed(a.step.ID, a.step.Attempts, a.turn, "line"), tokens: 300, stops: a.ends(prompt)})
+	if err != nil {
+		return reply, question, ""
+	}
+	text, _ := actions.Body(reply.Text, cutBy(reply) != "", start)
+	return reply, question, mendedLine(lines[at.line-1], text)
+}
+
+// mendedLine is the answer as it goes into the file, "" when it is no repair of the line.
+func mendedLine(old, answer string) string {
+	got := py.Splitlines(strings.Trim(answer, "\n"))
+	if len(got) > 0 && !slices.ContainsFunc(got, func(line string) bool { return lineNumber.Search(line) == nil }) {
+		for n := range got { // it copied the numbers that it was shown
+			got[n] = lineNumber.Sub("", got[n])
+		}
+	}
+	if len(got) == 0 || len(got) > mostMended || py.Strip(strings.Join(got, "")) == "" {
+		return ""
+	}
+	if indent := old[:len(old)-len(strings.TrimLeft(old, " \t"))]; indent != "" && got[0] == strings.TrimLeft(got[0], " \t") {
+		for n := range got { // the line stands where it stood
+			if got[n] != "" {
+				got[n] = indent + got[n]
+			}
+		}
+	}
+	if len(got) == 1 && strings.TrimRight(got[0], " \t") == strings.TrimRight(old, " \t") {
+		return ""
+	}
+	return strings.Join(got, "\n") + "\n"
+}

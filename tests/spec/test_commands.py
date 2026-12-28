@@ -870,6 +870,39 @@ class Blood(Case):
         self.assertEqual((self.there("tool.py"), self.journal("other_language")), ([True], []))
         self.assertNotIn("BLOOD LANGUAGE", json.dumps(self.requests))
 
+    @proves("P142")
+    def test_a_line_that_the_language_refused_is_asked_for_alone(self):
+        """The compiler names line 2: the model writes line 2, not the file again, and is not told what the program should print."""
+        self.blood()
+        tools = self.base / "blood-tools" / "blood"
+        tools.write_text("#!/bin/sh\n"
+                         "if [ \"$1\" = guide ]; then echo 'Blood guide'; exit 0; fi\n"
+                         "if [ \"$1\" = run ]; then\n"
+                         "  at=$(grep -n '::' \"$2\" | head -1 | cut -d: -f1)\n"
+                         "  if [ -n \"$at\" ]; then echo \"[load] rejected syntax_error: a path uses dots at $2:$at:9\" >&2; echo '  hint: write a dot' >&2; exit 1; fi\n"
+                         "  exec sh \"$2\"\n"
+                         "fi\n"
+                         "exit 1\n", "utf-8")
+        lines = []
+
+        def script(n, body):
+            if "You repair one line" in body["messages"][0]["content"]:
+                lines.append(body["messages"][1]["content"])
+                return "```\necho hi\n```"
+            return "```\n# a tool\n  x::y\n```"
+        self.assertEqual(self.run_task(script, task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi"), 0, self.out)
+        self.assertEqual(len(lines), 1)
+        self.assertIn("1 | # a tool\n2 |   x::y\n```\nIt stopped at line 2 and says:\n[load] rejected syntax_error: a path uses dots at tool.blood:2:9\nhint: write a dot\n\nWrite line 2 as it must be", lines[0])
+        self.assertTrue(lines[0].startswith("PROGRAMS ARE WRITTEN IN THE BLOOD LANGUAGE ONLY"))
+        self.assertEqual(self.text("tool.blood"), "# a tool\n  echo hi\n")
+        mend, = self.journal("mend_line")
+        self.assertEqual((mend["path"], mend["line"], mend["came"], self.state()["steps"][0]["turns"]), ("tool.blood", 2, True, 2))
+        self.again()
+        (self.root / "tool.blood").unlink()
+        self.env["UNTILDONE_WITHOUT"] = "mend-line"
+        self.run_task(script, "--attempts", "1", "--turns", "3", task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi")
+        self.assertEqual((len(lines), self.journal("mend_line")), (1, []))
+
 
 if __name__ == "__main__":
     unittest.main()

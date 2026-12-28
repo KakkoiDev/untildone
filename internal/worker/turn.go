@@ -53,6 +53,7 @@ func (a *attempt) act(c *call) string {
 		}
 		passed = &good
 		a.now = a.space.Fingerprint()
+		a.checked = a.now
 		c.changed = c.changed || a.now != before
 	}
 	if step.Check == "" && (c.changed || c.Tool == "done") {

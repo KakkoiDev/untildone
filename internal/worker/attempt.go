@@ -37,8 +37,10 @@ type attempt struct {
 	denied     map[string]bool   // tools taken away for the next turn
 	progress   bool
 	acted      bool
-	offLimits  bool   // the last write was to a file that may not be written
-	same       string // the file it wrote again without a change
+	offLimits  bool            // the last write was to a file that may not be written
+	checked    string          // the files as they were when the check last failed in this attempt
+	mended     map[string]bool // the lines that were asked for once, by where and what the language said
+	same       string          // the file it wrote again without a change
 }
 
 // result of a call, and the state of the files right after it.
@@ -61,7 +63,7 @@ func (w *Worker) attempt(step *task.Step) string {
 	w.save()
 	w.log("attempt", "step", step.ID, "n", step.Attempts)
 	a := &attempt{Worker: w, step: step, longFiles: w.space.LongFiles(), heat: min(1, w.cfg.Temperature+float64(0.2*float64((step.Attempts-1)%5))),
-		seenStates: map[string]bool{}, seenChecks: map[string]bool{}, results: map[string]result{}, denied: map[string]bool{}}
+		seenStates: map[string]bool{}, seenChecks: map[string]bool{}, results: map[string]result{}, denied: map[string]bool{}, mended: map[string]bool{}}
 	// Retries do not only repeat, they change the way: the files the step names, a shell command, then anything goes.
 	a.way = []string{"named", "named", "command", "free"}[step.Fails%4]
 	if a.way == "command" && slices.ContainsFunc(slices.Concat(step.Creates, w.named(step)), isProgram) {
@@ -109,9 +111,28 @@ func (a *attempt) oneTurn() string {
 	allowed := a.allowed()
 	var reply llm.Reply
 	only := a.straightTo(allowed)
+	var line *refusal
+	question, mended := "", ""
+	if only == "" {
+		line = a.toMend(allowed)
+	}
 	if only != "" {
 		reply.Text = py.Dumps(py.NewObject("thought", "", "tool", "write_file", "path", only), false)
 		a.log("straight_to_file", "step", a.step.ID, "attempt", a.step.Attempts, "turn", a.turn, "path", only)
+	} else if line != nil {
+		reply, question, mended = a.mend(line)
+		if reply.Cut == "server" && a.cfg.Over(0) {
+			return outOfTime
+		}
+		a.countTurn()
+		a.log("mend_line", "step", a.step.ID, "attempt", a.step.Attempts, "turn", a.turn, "path", line.file, "line", line.line, "says", line.says,
+			"s", py.Round(reply.Seconds, 1), "tokens", reply.Usage.Tokens("completion_tokens"), "came", mended != "")
+		if mended == "" {
+			return "" // no repair of the line came: the model is asked what to do, as always
+		}
+		allowed = append(slices.Clone(allowed), "edit_lines")
+		reply.Text = py.Dumps(py.NewObject("thought", "", "tool", "edit_lines", "path", line.file, "first", line.line, "last", line.line), false)
+		reply.Cut, reply.Finish = "", "stop"
 	} else {
 		var err error
 		schema, stops := actions.Schema(allowed, thought, a.longFiles, a.mayWrite(), a.step.Aim.Gone), []llm.Stop(nil)
@@ -140,6 +161,10 @@ func (a *attempt) oneTurn() string {
 		return over
 	}
 	c.straight = only != ""
+	if mended != "" {
+		c.Set("content", mended)
+		c.said = append(c.said, question+oneBlock, block(mended))
+	}
 	if actions.Writes(c.Tool) {
 		a.offLimits = a.unwritable(c.Get("path")) || a.notBlood(c.Get("path"))
 		switch {

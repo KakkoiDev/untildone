@@ -12,11 +12,17 @@ import (
 // fakeBlood puts a `blood` in front of the PATH that prints a guide and runs nothing else.
 func fakeBlood(t *testing.T) {
 	t.Helper()
-	bin := t.TempDir()
 	script := "#!/bin/sh\n" +
 		"if [ \"$1 $2\" = \"guide std\" ]; then printf 'Blood std\\nstr:\\n  .len()->u64\\nstd.json (derive):\\n  encode\\nstd.num: parse_u64\\n'; exit 0; fi\n" +
 		"if [ \"$1\" = guide ]; then printf 'Blood guide\\n5 core laws:\\n  2. Length: .len() not .len.\\n'; exit 0; fi\n" +
 		"exit 1\n"
+	fakeBloodScript(t, script)
+}
+
+// fakeBloodScript puts a program `blood` first on the PATH.
+func fakeBloodScript(t *testing.T, script string) {
+	t.Helper()
+	bin := t.TempDir()
 	must(os.WriteFile(filepath.Join(bin, "blood"), []byte(script), 0o755))
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
