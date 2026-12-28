@@ -125,7 +125,8 @@ func (a *attempt) mend(at *refusal) (llm.Reply, string, string) {
 		shown = append(shown, fmt.Sprintf("%*d | %s", len(strconv.Itoa(last)), n, lines[n-1]))
 	}
 	question := fmt.Sprintf("%s cannot be read by its language, so it did not run. Lines %d to %d of it:\n```\n%s\n```\nIt stopped at line %d and says:\n%s\n\n"+
-		"Write line %d as it must be: only that line, without its number, changed so that this is gone.", at.file, first, last, strings.Join(shown, "\n"), at.line, at.says, at.line)
+		"Write line %d as it must be: only that line, without its number, changed so that this is gone. When what is wrong stands before it, "+
+		"write what is missing there and then the line.", at.file, first, last, strings.Join(shown, "\n"), at.line, at.says, at.line)
 	prompt := question
 	if speaksBlood(at.file) {
 		if guide := a.bloodGuide(share(a.talk.budget(), guideShare)); guide != "" {
