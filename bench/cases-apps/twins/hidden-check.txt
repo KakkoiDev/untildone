@@ -1,0 +1,3 @@
+test "$(bash twins.sh box | sed 's/ *$//' | sort)" = "$(printf 'box/a.txt box/deep/copy.txt\nbox/b.txt box/c.txt')"
+mkdir t1; echo 1 > t1/x; echo 2 > t1/y; bash twins.sh t1 > t1.out && test ! -s t1.out
+test "$(find box -type f | wc -l | xargs)" = 5

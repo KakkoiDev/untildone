@@ -1,0 +1,53 @@
+# Read by train_mlx.py (same keys as `mlx_lm.lora --config`, mlx-lm 0.32.2).
+# train.sh passes --model, --data, --adapter-path, --iters, --seed and, when resuming,
+# --resume-adapter-file on the command line; command-line values win over this file.
+
+fine_tune_type: lora
+train: true
+
+# Loss only on the last message (the assistant answer). The system and user text is context.
+mask_prompt: true
+
+# --- size of the adapter -------------------------------------------------------------
+# Train the last N of 32 layers; -1 = all. 16 is mlx-lm's default and roughly halves the
+# backward pass. If the model learns the syntax too slowly, -1 is the first thing to raise.
+num_layers: 16
+lora_parameters:
+  # Modules relative to one layer. Three of four layers are linear_attn, every fourth is
+  # self_attn; both have the mlp. Left out on purpose: linear_attn.in_proj_a and in_proj_b
+  # (32 outputs each; they set decay and write strength of the recurrent state).
+  keys:
+    - linear_attn.in_proj_qkv
+    - linear_attn.in_proj_z
+    - linear_attn.out_proj
+    - self_attn.q_proj
+    - self_attn.k_proj
+    - self_attn.v_proj
+    - self_attn.o_proj
+    - mlp.gate_proj
+    - mlp.up_proj
+    - mlp.down_proj
+  rank: 16
+  # mlx-lm multiplies B @ A by `scale` directly. scale = alpha / rank, so 2.0 is alpha 32.
+  # (mlx-lm's own default is 20 with a learning rate of 1e-5; do not mix the two styles.)
+  scale: 2.0
+  # Small, against memorising a data set of a few thousand examples.
+  dropout: 0.05
+
+# --- memory --------------------------------------------------------------------------
+batch_size: 1                 # one example at a time; the biggest lever on memory
+grad_accumulation_steps: 4    # an optimizer update every 4 examples: acts like batch size 4
+max_seq_length: 3072          # longer examples are cut off at the end, with a warning
+grad_checkpoint: true         # recompute each layer in the backward pass; needed here
+
+# --- optimisation --------------------------------------------------------------------
+optimizer: adamw
+# Constant on purpose: a schedule would start again at every resume. NaN or a rising loss: 5e-5.
+learning_rate: 0.0001
+iters: 1000                   # examples, not updates (batch size 1); train.sh overrides it
+
+# --- reports and checkpoints ----------------------------------------------------------
+steps_per_report: 10
+steps_per_eval: 200           # validation loss; also at the first and last iteration
+val_batches: 50               # examples from valid.jsonl per validation; -1 = all
+save_every: 100               # numbered checkpoint every 100 examples

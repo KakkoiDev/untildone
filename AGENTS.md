@@ -62,6 +62,9 @@ Today: `untildone plan`, `untildone run`, `untildone queue ...`, `untildone benc
 | `tests/spec` | **the contract tests**: Python, drive the built binary against a fake model server, one promise of SPEC.md each |
 | `tests/run.py`, `tests/fuzz.py` | older outside tests, and random runs with kills |
 | `bench/cases` | bench cases that ship with the repository |
+| `bench/cases-apps` | six small apps with hidden checks, for whole runs with a real model (the numbers in `docs/EXPERIMENTS.md`) |
+| `bench/cases-blood` | the same six, to be written in Blood (branch `blood`) |
+| `train/` | training data and scripts that teach a model Blood on a Mac (branch `blood`; `train/README.md`) |
 | `docs/` | BENCH, GUARDRAILS, CLIG, SEARCH, RESULTS, STATUS, ROADMAP, EXPERIMENTS |
 
 Branches: `main` still holds the first version, written in Python (it stays until the Go version is released). **`next` is the Go

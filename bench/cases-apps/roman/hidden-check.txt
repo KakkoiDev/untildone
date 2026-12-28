@@ -1,0 +1,5 @@
+test "$(python3 roman.py 14)" = XIV && test "$(python3 roman.py 1994)" = MCMXCIV && test "$(python3 roman.py 3999)" = MMMCMXCIX && test "$(python3 roman.py 1)" = I
+test "$(python3 roman.py 5)" = V && ! python3 roman.py 0 2> err.txt && test -s err.txt && ! grep -q Traceback err.txt
+test "$(python3 roman.py 5)" = V && ! python3 roman.py abc 2> err.txt && test -s err.txt && ! grep -q Traceback err.txt
+python3 -m pytest -q test_roman.py
+grep -q roman README.md

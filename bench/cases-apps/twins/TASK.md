@@ -1,0 +1,1 @@
+Write a shell script twins.sh: `bash twins.sh FOLDER` finds files with the same content in a folder and everything below it. For each group of equal files it prints one line with their paths, sorted, with a space between them. Files without a twin are not printed.

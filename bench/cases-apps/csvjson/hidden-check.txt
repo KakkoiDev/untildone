@@ -1,0 +1,5 @@
+python3 csvjson.py data/orders.csv | python3 -c 'import json,sys; assert json.load(sys.stdin)==json.load(open(sys.argv[1]))' "$CASE/start/data/orders.json"
+printf 'a,b\n"x, y",2\n' > t1.csv; python3 csvjson.py t1.csv | python3 -c 'import json,sys; assert json.load(sys.stdin)==[{"a":"x, y","b":"2"}]'
+test -s csvjson.py && python3 csvjson.py data/orders.csv > /dev/null && ! python3 csvjson.py nothing.csv 2> err.txt && test -s err.txt && ! grep -q Traceback err.txt
+cmp data/orders.json "$CASE/start/data/orders.json"
+python3 -m pytest -q test_csvjson.py

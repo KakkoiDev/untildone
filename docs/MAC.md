@@ -47,15 +47,22 @@ by itself. The question for the Mac: with the time per file no longer the limit,
 
 One rule at a time: `UNTILDONE_WITHOUT=passed-on` (or any name from `docs/BENCH.md`) in front of the command turns one rule off.
 
-## 3. Teaching the model Blood (not started)
+## 3. Teaching the model Blood (prepared, never run)
 
-- **Data:** the Blood repository (MIT) holds about 6,500 `.blood` files and 42,000 test blocks. The harness also records every
-  repair in a run's `.untildone/journal.jsonl` (`mend_line`, `as_told`): refused line, what the compiler said, the line after.
-- **Never train on `bench/cases-blood/`**, or the bench measures nothing.
-- **How:** a low-rank adapter (LoRA), for example with `mlx-lm`. First check that the tool loads this model at all: it is a
-  hybrid (Gated DeltaNet and attention), not a plain transformer. Then: adapter, merge, GGUF, 4-bit, and section 2 again.
+Everything is in `train/`; `train/README.md` is the guide. In short:
+
+- **Data:** `train/data/`, about 6,000 examples and 1.8 million tokens, made from Blood's repository (MIT) by
+  `train/prepare.py`: whole programs proven by test cases, repairs judged by the compiler, library facts, functions, tests.
+- **Never train on `bench/cases-blood/` or `bench/cases-apps/`**, or the bench measures nothing. The data leaves them out.
+- **How:** `cd train && ./train.sh 0`, then `1`, `3`, `4`, `5`, `6`, `7`. A low-rank adapter (LoRA) with mlx-lm, merged into
+  the original weights, converted to GGUF, quantized to 4 bits. The model is a hybrid (Gated DeltaNet and attention), so two
+  things in the plain tools go wrong; `train/TOOLCHAIN.md` says which and how the scripts avoid them.
+- **Not verified:** that any training step runs on a Mac. The scripts were checked against the tools' source code only.
+- **Then:** section 2 again with the trained model, under its own name (`frognano-4b-blood`).
 - **What to expect:** 49 of the 88 refusals the model was asked to repair were knowledge (a type, a method name). That is what
   training changes. It is not measured.
+
+The same six apps in Python, for comparison, are in `bench/cases-apps` (5 of 12 runs right on the cloud CPU).
 
 ## 4. Write down what you find
 
