@@ -180,27 +180,27 @@ class Tasks(Case):
         self.assertEqual(asked[1]["response_format"]["json_schema"]["schema"]["properties"]["file"]["enum"], ["data/orders.csv", "data/orders.json", "neither"])
 
     @proves("P157")
-    def test_one_slip_does_not_throw_the_example_away(self):
-        """A 40B model says 5 times of 6 which file is read. The sixth time the example was no check any more, and a wrong program was "done"."""
+    def test_which_file_goes_in_is_answered_with_a_short_thought(self):
+        """A 40B model that had to answer at once took the file that was named first, 13 times of 60; with a short thought it was right 28 times of 30."""
         self.put("data/orders.csv", "id\n1\n")
         self.put("data/orders.json", '[{"id": "1"}]\n')
-        for off, says, taken in (("", ["json", "csv", "csv"], True), ("", ["json", "csv", "json"], False), ("slip-is-no-no", ["json", "csv", "csv"], False)):
-            with self.subTest(off=off, says=says):
+        for off, think, budget in (("", "on", 256), ("brief-thought", "on", 0), ("", "off", 0)):
+            with self.subTest(off=off, think=think):
                 self.again()
                 (self.root / "conv.py").unlink(missing_ok=True)
                 self.env["UNTILDONE_WITHOUT"] = off
-                left = list(says)
+                asked = []
 
                 def script(n, body):
-                    if "belong together" in head(body):
-                        return {"command": "python3 conv.py data/orders.csv"}
-                    if "Which of these two files" in head(body):
-                        return {"file": "data/orders." + left.pop(0)}
+                    if "belong together" in head(body) or "Which of these two files" in head(body):
+                        asked.append((body.get("reasoning_budget_tokens"), "reasoning_effort" in body))
+                        return {"command": "python3 conv.py data/orders.csv"} if len(asked) == 1 else {"file": "data/orders.csv"}
                     if kind(body) == "plan":
                         return {"steps": [{"asked": "program", "file": "conv.py", "do": "Print the rows as JSON", "contains": ["json"]}]}
                     return {**WRITE, "path": "conv.py", "content": "print('[{\"id\": \"1\"}]')\n"} if kind(body) == "action" or wants_file(body) else {"file": "conv.py", "check": "python3 conv.py | grep -q id"}
-                self.run_task(script, task="Write conv.py: `python3 conv.py FILE` prints a CSV file as JSON. data/orders.csv and data/orders.json show what goes in and what comes out.", check="")
-                self.assertEqual(self.state()["steps"][0]["check"] == SAME % ("python3 conv.py data/orders.csv", "data/orders.json"), taken)
+                self.run_task(script, "--think", think, task="Write conv.py: `python3 conv.py FILE` prints a CSV file as JSON. data/orders.csv and data/orders.json show what goes in and what comes out.", check="")
+                self.assertEqual(asked, [(budget, not budget)] * 2)
+                self.assertEqual(self.state()["steps"][0]["check"], SAME % ("python3 conv.py data/orders.csv", "data/orders.json"))
 
     @proves("P129", "P122")
     def test_what_a_step_is_checked_against_is_no_work_for_another(self):

@@ -750,7 +750,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P156** When a silent check is explained by running again what it pipes into `grep`, only a piece that `bash -n` can read is run, without a `then`, `else`, `do`, `if` or `while` before it; a piece that is cut out of `{ …; }` or a loop is taken longer, or left out (the rule `whole-commands`). The model is never shown a syntax error that the harness made.
 
-**P157** Two files of the user that belong together and can each be printed become the check of a program only when the model, asked which command is right, is also right about which of the two is read. When that second answer does not fit the first, it is asked twice more, and both must fit; else there is no such check (the rule `slip-is-no-no`).
+**P157** Two files of the user that belong together become the check of a program only when the model says which command prints one of them, and, where the names do not tell, also which of the two is read. Where the model may think (`--think on`, `--think N`), these two questions are asked with a thought of at most 256 tokens (`reasoning_budget_tokens`), and not without one as those of P150 (the rule `brief-thought`).
 
 ## Appendix: the texts of the prompts
 

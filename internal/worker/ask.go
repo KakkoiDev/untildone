@@ -21,6 +21,7 @@ type request struct {
 	tokens      int // 0: as many as a reply may have
 	stops       []llm.Stop
 	quiet       bool // asked without thinking, also when the model may think
+	brief       bool // asked with a short thought at most
 }
 
 const tooOften = 8 // failures in a row before somebody is to blame: the prompt or the server
@@ -63,7 +64,7 @@ func (w *Worker) ask(q request) (llm.Reply, error) {
 		if goesOn || half != "" {
 			keep = func(text string, now bool) { w.kept.Grow(key, text, now) }
 		}
-		w.client.Quiet = q.quiet
+		w.client.Quiet, w.client.Brief = q.quiet, q.brief
 		reply, err := w.client.Chat(asked, schema, tokens, q.temperature, q.seed, q.stops, half, keep)
 		var overflow llm.ContextOverflow
 		if errors.As(err, &overflow) {

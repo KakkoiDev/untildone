@@ -37,6 +37,8 @@ func (c *Client) body(messages []Message, schema any, maxTokens int, temperature
 	think := c.thinkChars
 	if c.Quiet {
 		think = 0
+	} else if c.Brief && (think == ThinkOn || think > briefThought) {
+		think = briefThought
 	}
 	if think >= 0 {
 		body.Set("reasoning_budget_tokens", think/5)

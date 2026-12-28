@@ -40,6 +40,7 @@ type Client struct {
 	url        *url.URL
 	apiKey     string
 	Quiet      bool            // the next requests ask for no thinking, whatever thinkChars says
+	Brief      bool            // the next requests ask for a thought of at most briefThought
 	thinkChars int             // below 0: as the model and its server do it
 	patience   int             // characters of thinking; grows for a model that thinks although it was told not to
 	without    map[string]bool // what this server does not take in a request
@@ -48,6 +49,8 @@ type Client struct {
 
 // ThinkOn leaves thinking to the model and its server: a request says nothing about it. An endless thought is still cut.
 const ThinkOn = -1
+
+const briefThought = 1280 // characters, 256 tokens
 
 // Characters. With ThinkOn the model's server may end the thought itself, often at 4,000 tokens, which is about 16,000 characters. The
 // cut must come well after that, or it throws away replies that are whole.

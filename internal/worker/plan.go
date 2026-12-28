@@ -34,9 +34,25 @@ func someWords() *py.Object {
 
 // structured gives the objects that the model answers with, one per try, until the caller is satisfied.
 func (w *Worker) structured(prompt string, schema *py.Object, tries int) iter.Seq[*py.Object] {
+	return w.forms(request{quiet: shortAnswer()}, prompt, schema, tries)
+}
+
+// decide asks a question whose answer the whole run hangs on: with a short thought, where the model may think (the rule brief-thought).
+// Which of two example files goes in? A 40B model that had to answer at once took the one that was named first: right 47 times
+// of 60, on ten tasks. Asked again it guessed again. With 256 tokens of thought it was right 28 times of 30, in 5 seconds; without
+// a limit it thought for 70. A wrong answer is a check that no program can pass, or no check at all: a program that printed each
+// value as its own name was "done".
+func (w *Worker) decide(prompt string, schema *py.Object) iter.Seq[*py.Object] {
+	if ruleOff("brief-thought") {
+		return w.structured(prompt, schema, 1)
+	}
+	return w.forms(request{brief: true}, prompt, schema, 1)
+}
+
+func (w *Worker) forms(how request, prompt string, schema *py.Object, tries int) iter.Seq[*py.Object] {
 	return func(yield func(*py.Object) bool) {
 		for n := range tries {
-			reply, err := w.ask(request{messages: dialog("You plan work precisely. Reply with JSON only.", prompt, ""), schema: schema, quiet: shortAnswer(),
+			reply, err := w.ask(request{messages: dialog("You plan work precisely. Reply with JSON only.", prompt, ""), schema: schema, quiet: how.quiet, brief: how.brief,
 				temperature: min(1, 0.2+float64(0.2*float64(n))), seed: int64(n + 1)})
 			if err != nil {
 				prompt = clipHead(prompt, py.Len(prompt)/2)

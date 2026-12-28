@@ -203,7 +203,7 @@ func (w *Worker) exampleCheck(step *task.Step) string {
 			clipHead(w.state.Goal, 3000), first.input, first.answer, name, name)
 	}
 	chosen := -1
-	for value := range w.structured(prompt, object(py.NewObject("command", oneOf(append(slices.Clone(options), "neither")...))), 1) {
+	for value := range w.decide(prompt, object(py.NewObject("command", oneOf(append(slices.Clone(options), "neither")...)))) {
 		chosen = slices.Index(options, value.String("command"))
 	}
 	if chosen < 0 {
@@ -213,23 +213,11 @@ func (w *Worker) exampleCheck(step *task.Step) string {
 		reads := []string{first.input, first.answer}[chosen/2]
 		again := fmt.Sprintf("TASK\n%s\n\nWhich of these two files does %s read, to print what is in the other one? Answer neither when it is not so.",
 			clipHead(w.state.Goal, 3000), name)
-		// One slip is not a no (the rule slip-is-no-no). A 40B model answers this question right 5 times of 6; the sixth threw away the best
-		// check there is, and a program that printed each value as its own name was "done". So after an answer that does not fit it
-		// is asked twice more, and both must fit: who only guesses gets that right one time in four.
-		agreed, answers, tries := 0, 0, 3
-		if ruleOff("slip-is-no-no") {
-			tries = 1
+		agreed := false
+		for value := range w.decide(again, object(py.NewObject("file", oneOf(first.input, first.answer, "neither")))) {
+			agreed = value.String("file") == reads
 		}
-		for value := range w.structured(again, object(py.NewObject("file", oneOf(first.input, first.answer, "neither"))), tries) {
-			answers++
-			if value.String("file") == reads {
-				agreed++
-			}
-			if answers == 1 && agreed == 1 || answers == 2 && agreed == 0 {
-				break
-			}
-		}
-		if agreed == 0 || agreed < answers-1 {
+		if !agreed {
 			return ""
 		}
 	}
