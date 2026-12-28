@@ -1,0 +1,143 @@
+# For agents and people who work on untildone
+
+Read this first. It says what the project is for, how the repository is laid out, how a change is made, and what not to do.
+Then read [docs/STATUS.md](docs/STATUS.md) (where we are), [docs/ROADMAP.md](docs/ROADMAP.md) (what comes next) and
+[docs/EXPERIMENTS.md](docs/EXPERIMENTS.md) (everything that was tried, with the failures).
+
+## What untildone is
+
+A harness for small local language models (0.8B to 8B, on a CPU if need be). You give it a task; it keeps the model working, unattended,
+until the task is finished, and then it stops and says honestly how it ended.
+
+The one promise: **a run ends by itself, and its report is true.** How good the work is depends on the model and on the checks. That the
+run ends, and that "done" is only said when the checks pass, is the job of the harness.
+
+What it must do, in the owner's words: stop loops and make the agent continue; restart agents after they stall; make the agent act
+(small models think and hesitate); compact long context cheaply; use tools reliably; stop when the task is complete.
+
+## Principles (decisions of the project owner; do not undo them without asking)
+
+1. **Finishing comes before quality.** A run that ends with "this step was given up, here is the best version" is a success of the
+   harness. A run that hangs, loops or crashes is a failure of the harness, whatever the model did.
+2. **Honest ends.** Never report "done" for work that no check has proven. A weak check is said to be weak. A false "done" is the
+   worst result there is, worse than "not done".
+3. **Local, auditable, for anyone.** Everything a run did is in files in `.untildone/` in the project folder. No service, no account.
+4. **Small models and slow machines are the target.** A fix that needs a bigger model or a longer context is no fix.
+5. **Understand the structure; do not overfit.** A rule must come from a cause that would also occur in other tasks. A rule that
+   only makes one test app pass is refused. The test apps are trials, not the goal.
+6. **One change at a time.** Each rule has a switch and is measured alone (see "How a change is made"). Five rules were once added
+   between two measurements and nobody could say which helped.
+7. **One Go binary for the whole stack.** A Python TUI was too slow on a low-end machine. The terminal UI (Bubble Tea) comes first
+   and must be solid; a web front end comes later, with htmx 4 and Basecoat CSS.
+8. **The command line follows [clig.dev](https://clig.dev)** ([docs/CLIG.md](docs/CLIG.md)).
+9. **The engine must be replaceable.** [SPEC.md](SPEC.md) is the contract and `tests/spec` tests it from the outside, against the
+   finished program. That is what would let the engine be rewritten in Rust, Blood or anything else: the same tests must pass.
+
+## The product, as the owner sees it
+
+Open the console and go through steps: **plan** (state the problem, find solutions, choose an implementation, write the tests and have
+the person confirm them; go back when something is not feasible), then **implement** (autonomous, for hours or days), then **verify**
+(bench the result). Several projects wait in a **queue** that can be reordered, paused and added to while it runs. The person who is
+not technical should still get engineering discipline: tests first, checks that prove the work, an honest report.
+
+Today: `untildone plan`, `untildone run`, `untildone queue ...`, `untildone bench ...`, `untildone status|log`, and the TUI.
+
+## Layout
+
+| Path | What is there |
+|---|---|
+| `cmd/untildone` | `main`, nothing else |
+| `internal/cli` | commands, flags, help, the queue runner, output for people and for programs (`--json`) |
+| `internal/supervisor` | starts the worker, restarts it when it dies or freezes, restarts the model server, holds the time limit |
+| `internal/worker` | the loop: plan, attempt, turn, checks, rules. Most rules live here. `without.go` lists the rule switches |
+| `internal/task` | `TASK.md`, the state (`state.json`), steps, the queue file |
+| `internal/workspace` | the project folder: files, running commands and checks with limits |
+| `internal/actions` | the tools the model may call, and the JSON schema that forces one tool call per reply |
+| `internal/llm` | the client for an OpenAI-compatible server (llama.cpp, Ollama, LM Studio) |
+| `internal/plan` | plan mode (`untildone plan`): the talk that ends in a `TASK.md` with tests the person confirmed |
+| `internal/search` | web search for plan mode ([docs/SEARCH.md](docs/SEARCH.md)) |
+| `internal/bench` | `untildone bench`: cases, runs, hidden checks, results |
+| `internal/py`, `internal/proc`, `internal/tables`, `internal/meant` | helpers (regular expressions as in the first Python version, processes, tables, "did you mean") |
+| `tui/` | the terminal UI (Bubble Tea), with its own tests (`tui/e2e`) |
+| `tests/spec` | **the contract tests**: Python, drive the built binary against a fake model server, one promise of SPEC.md each |
+| `tests/run.py`, `tests/fuzz.py` | older outside tests, and random runs with kills |
+| `bench/cases` | bench cases that ship with the repository |
+| `docs/` | BENCH, GUARDRAILS, CLIG, SEARCH, RESULTS, STATUS, ROADMAP, EXPERIMENTS |
+
+Branches: `main` still holds the first version, written in Python (it stays until the Go version is released). **`next` is the Go
+version and where all work happens.** `blood` is `next` plus support for the Blood programming language ([docs/BLOOD.md](docs/BLOOD.md) there).
+`go-engine`, `tui`, `mac-try` are old working branches.
+
+## Build and test
+
+```bash
+go build -o untildone ./cmd/untildone
+```
+
+```bash
+go test ./internal/... -count=1
+```
+
+The contract tests need a build with short waits and low limits:
+
+```bash
+go build -ldflags "-X github.com/KakkoiDev/untildone/internal/cli.forTests=yes" -o /tmp/untildone-test ./cmd/untildone
+```
+
+```bash
+cd tests/spec && UNTILDONE_BIN=/tmp/untildone-test python3 run.py
+```
+
+`python3 run.py Queue Line Plan` runs only those test classes. The whole suite takes several minutes; 309 tests passed at `c2bbefc`.
+CI (`.github/workflows/go.yml`, `tui.yml`) runs build, vet, gofmt, `go test -race`, the outside tests, the contract and the random
+runs, on Linux and macOS, on every push.
+
+Recorded scenes: `go test ./internal/worker -run TestRecorded` replays whole runs against recorded model replies and compares every
+prompt. When a rule changes a prompt on purpose: first check that with the new rule switched off the old recording still matches,
+then record again with `-record`.
+
+## How a change is made (the improvement loop)
+
+1. **Measure with a real model.** `untildone bench run CASES --model NAME --runs N --hours H --url URL --out FILE`
+   ([docs/BENCH.md](docs/BENCH.md)). The hidden check of a case is never shown to the model or to the harness.
+2. **Find one failure and read its journal** (`.untildone/journal.jsonl`, `untildone log --full`). Ask what the harness did, not what
+   the model did. Sort the failure: false "done", ran out of time, hung, looped, crashed, wrong report.
+3. **Find the root cause.** It must be a cause that other tasks would also hit. Write it down in one sentence.
+4. **Fix it as a rule with its own switch**: a name in `Rules` in `internal/worker/without.go`, `if ruleOff("name")` around the old
+   behaviour. Add a Go test, a contract test in `tests/spec` with `@proves("Pnnn")`, and the promise `Pnnn` in SPEC.md.
+5. **Measure that rule alone**: the same cases, the same model, the same limits, once with `UNTILDONE_WITHOUT=name` and once without.
+   Report both numbers. One run per case says little; say so.
+6. **Commit** it as one commit. The title is a sentence that states the promise ("No command and no check outlasts the run").
+   Keep or drop the rule by the measurement, and write the result into docs/EXPERIMENTS.md, also when it failed.
+
+## Things that are easy to get wrong
+
+- **A model-written check is not a proof.** The harness records who wrote a check (`check_from`) and says so in the report.
+- **Do not make a check looser to make a run pass.** Forgiving white space in a comparison caused 9 false "done" out of 9 (rule `exact-ends`).
+- **Time limits must hold everywhere.** A check had 300 s of its own and a run overran its limit by 143 s. Every command and check now
+  ends at the run's limit (`internal/workspace/run.go`).
+- **Do not ask the model for a fact when a program can print it.** Asked for the content of a statistics file, the model typed
+  numbers instead of running its program (rule `typed-only`).
+- **Random names hide loops.** Temporary file names differ on every turn; compare what was done without them (`unsteady` in `rules.go`).
+- **Prompts are part of the contract.** Their texts are in the appendix of SPEC.md and in the recorded scenes.
+- **Model servers hang.** The supervisor restarts them; never wait on a server without a limit.
+- **On a small machine run one model server at a time**, and do not run the Go tests at full speed next to a measurement (`nice`).
+- The model named FrogNano / nanofrog in older notes is written `frognano-4b` in results and file names.
+
+## A model server for measuring
+
+llama.cpp, one slot, the context the target machines can afford:
+
+```bash
+llama-server -m MODEL.gguf --alias NAME --port 8152 -t 4 -c 8192 -np 1 --jinja --cache-ram 0 --reasoning-budget 0
+```
+
+Then `--url http://127.0.0.1:8152/v1 --model NAME`. Ollama and LM Studio work through the same kind of URL.
+
+## Do not
+
+- Do not publish a release, a package or a container; the owner does that.
+- Do not put keys or tokens into files, prompts, journals or commits. The API key travels in the environment (`UNTILDONE_API_KEY`).
+- Do not add a dependency for something small. The binary must stay one file that starts fast on a slow machine.
+- Do not delete results of measurements; move them to `bench/history` or name them in docs/EXPERIMENTS.md.
+- Do not hide a failure. A measurement that got worse is written down like one that got better.

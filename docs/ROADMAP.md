@@ -1,0 +1,75 @@
+# The plan: from here to production
+
+What "ready for production" means for untildone, what is missing, and in which order to do it. [STATUS.md](STATUS.md) says where we
+are; [EXPERIMENTS.md](EXPERIMENTS.md) says what was already tried. Change this file when a gate is passed or the order changes.
+
+## What "production ready" means
+
+The owner wants a base for all local agents that people who are not engineers can trust. So the gates are about trust, not about
+how clever the model is. Each gate has a measurement; a gate is passed when the measurement was made and written down.
+
+| Gate | Passed when | State |
+|---|---|---|
+| G1. It always ends | 0 hangs, 0 crashes and 0 runs over their limit in 100 real-model runs, on at least two models | 12 of 12 and earlier 20 of 20, twice. 100 runs: not done |
+| G2. It survives | random kills of worker, supervisor and model server lose no finished step; the queue loses no finished task | passed in tests and in one real queue run |
+| G3. It does not lie | a false "done" without a `WEAK CHECK` warning in under 2% of runs when the checks come from the person (plan mode or `--check`) | not measured in that form. With model-written checks: 2 of 12 |
+| G4. It runs for a day | a queue of 20 or more tasks runs 24 hours on one machine with no person, and ends with every task finished or honestly given up | longest run so far about 40 minutes |
+| G5. It runs where people are | Mac with Ollama, Linux with llama.cpp, a slow machine (4 cores, 8 GB) with a 2B to 4B model | Linux measured; Mac and Ollama not tried |
+| G6. A person can use it | someone who has not seen it installs it, plans a task, runs it and understands the report, from the README alone | not tried |
+| G7. It can be released | tests green on Linux and macOS, release files built at the tagged commit, install in one command, MIT license | all there except the tag |
+
+## The order
+
+### 1. Release 0.1.0 as a preview (days)
+
+- Merge `next` into `main`. Build `dist/` at the final commit. Write the release notes. The owner publishes the release.
+- Say plainly in the notes what is measured and what is not (the "Not verified" list of STATUS.md).
+
+### 2. Close the honest-report gap (G3)
+
+This is the main weakness. Do these one at a time, each with a switch, each measured alone on the six apps and on new ones.
+
+1. Label checks that the harness built from the person's examples as the person's (`check_from`), so the report is right about them.
+2. A check written by the model that contains a literal answer (a number, a word the program must print) is only as true as the
+   model. Have such a fact confirmed: by an example of the person, by a second independent draft, or mark the step `WEAK CHECK`.
+   Seen three times: `grep MDXCIX` for 1994.
+3. One example is not a proof. When a task has one example pair, say so in the report, and in plan mode ask for a second one.
+4. Measure plan mode end to end: a person (or a larger model standing in for one) confirms the tests, a small model implements.
+   This is the path G3 is defined on.
+
+### 3. Make long runs boring (G1, G4)
+
+- 100 runs with two models (a 4B and a 2B or smaller) on the six apps and on new apps: count hangs, crashes, limits passed.
+- A 24-hour queue with 20 tasks, with kills now and then. Watch disk use of `.untildone/`, memory of the binary, and model server
+  restarts.
+- Every new failure becomes a contract test first, then a fix.
+
+### 4. Real machines (G5)
+
+- The owner's Mac mini with Ollama: install from the README, run the six apps with a 4B model, send back `results.jsonl`.
+- A slow machine: 4 cores, 8 GB, a 2B model. The time limits and defaults must make sense there.
+- Speed matters for trust too: a run that is "not done" after 10 minutes is honest but not useful. The speed-up work for
+  frognano-4b (4-bit quantization with an importance matrix, its own draft head for speculative decoding) is documented in
+  [EXPERIMENTS.md](EXPERIMENTS.md).
+
+### 5. First users (G6)
+
+- A first-run path with no decisions: find the local server (Ollama, LM Studio, llama.cpp), pick the model, say what is missing.
+- The TUI is the main screen: projects, their progress, their scores. Test it on a slow terminal.
+- Watch one person who is not an engineer use plan mode. Fix what they did not understand.
+
+### 6. After that
+
+- The web front end: htmx 4 and Basecoat CSS, served by the same binary. Not before the CLI and TUI are released and steady.
+- "Fresh drafts first" as the default loop for steps that have a test: several independent drafts, keep the first that passes.
+  Measured as an experiment; needs a clean measurement inside the harness.
+- More languages for the programs the model writes. The harness knows how to start and check Python, shell, JavaScript, Ruby,
+  Perl and PHP. Branch `blood` adds the Blood language and shows what a language needs ([BLOOD.md](BLOOD.md) on that branch).
+- The engine in another language, if the owner wants it. The contract tests in `tests/spec` are what makes that possible; nothing
+  else has to be kept.
+
+## How to choose the next thing
+
+Take the failure that breaks trust most, in this order: a run that does not end; a report that is false; a finished task that is
+lost; a run that is honest but useless (too slow, gives up too early); everything else. Then follow "How a change is made" in
+[AGENTS.md](../AGENTS.md): one cause, one rule, one switch, one measurement.
