@@ -81,7 +81,7 @@ func (w *Worker) holds(check, name string) bool {
 	}
 	drafting := !exists(filepath.Join(w.store.Dir, "protected", "list.json")) // nothing is worked on, so nothing is protected
 	return slices.ContainsFunc(comparisons(check), func(c compared) bool {
-		return (drafting || w.space.IsProtected(strings.Trim(c.answer, "'"))) && (c.answer == py.Quote(name) || strings.HasSuffix(c.command, " "+py.Quote(name)) || strings.HasSuffix(c.command, `"file://$PWD/`+name+`"`))
+		return (drafting || w.space.IsProtected(strings.Trim(c.answer, "'"))) && (c.answer == py.Quote(name) || slices.Contains(strings.Fields(c.command), py.Quote(name)) || strings.HasSuffix(c.command, `"file://$PWD/`+name+`"`))
 	})
 }
 

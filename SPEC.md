@@ -820,6 +820,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P188** When the task shows the program in backticks with the word `URL` where its input goes, a check that is made from an example gives the program the URL of the example file, `"file://$PWD/FILE"`, and not its name (the rule `url-example`).
 
+**P189** The files of an example need no common name (the rule `told-example`). When the task shows in backticks how the program is started with more than one thing going in, or with a file or folder of the person to the letter, or when no two files belong together by their names (P127), the commands that the task can mean are put together from what it shows and from the files and folders of the person that it names: `prog ROUTES REQUESTS` with routes.txt and requests.txt. The model says which of these commands prints what is in which file, or none, and then, asked in other words, which file has what the command prints. When both answers agree, the check of the program is that comparison. At most 12 are offered; when there would be more, none is.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

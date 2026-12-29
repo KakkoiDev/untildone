@@ -334,6 +334,36 @@ class Tasks(Case):
                 self.assertEqual(asked, [(budget, not budget)] * 2)
                 self.assertEqual(self.state()["steps"][0]["check"], SAME % ("python3 conv.py data/orders.csv", "data/orders.json"))
 
+    @proves("P189")
+    def test_an_example_needs_no_common_name(self):
+        """Real: "routes.txt and requests.txt are an example, and answers.txt is what is printed for them" was compared with nothing."""
+        goal = "Write add.py: `python3 add.py LEFT RIGHT` prints the sum. left.txt and right.txt are an example, and sum.out is what is printed for them."
+        right = "python3 add.py left.txt right.txt prints what is in sum.out"
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "program", "file": "add.py", "do": "Print the sum", "contains": ["sum"]}]}
+            if "Which of these is right" in head(body):
+                self.assertIn(right, json.dumps(body))
+                return {"right": right}
+            if "Which file has, to the letter" in head(body):
+                return {"file": second}
+            if kind(body) == "action" or wants_file(body):
+                return {**WRITE, "path": "add.py", "content": "import sys\nprint(sum(int(open(f).read()) for f in sys.argv[1:]))\n"}
+            return {"command": "python3 add.py left.txt right.txt | grep -q 5", "file": "none"}
+        for without, second, compared in (("", "sum.out", True), ("", "none", False), ("told-example", "sum.out", False)):
+            with self.subTest(without=without, second=second):
+                for name, text in (("left.txt", "2\n"), ("right.txt", "3\n"), ("sum.out", "5\n")):
+                    self.put(name, text)
+                self.env["UNTILDONE_WITHOUT"] = without
+                code = self.run_task(script, "--rework", "0", task=goal, check="")
+                self.assertEqual("diff - <({ cat sum.out" in self.state()["steps"][0]["check"], compared, self.out)
+                if compared:
+                    self.assertEqual(code, 0, self.out)
+                    self.assertIn("`python3 add.py left.txt right.txt` prints what is in sum.out", self.out)
+                self.again()
+                (self.root / "add.py").unlink(missing_ok=True)
+
     @proves("P187")
     def test_an_example_alone_is_no_work(self):
         """Real: a 40B model planned "Write site.txt" for the example of the user, worked on it for 32 turns, and a right program was FAILED."""

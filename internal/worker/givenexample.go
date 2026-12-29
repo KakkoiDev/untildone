@@ -38,7 +38,7 @@ func (w *Worker) toChange(name string) bool {
 	named := false
 	for _, sentence := range split(sentenceEnd, w.state.Goal) {
 		names := strings.Contains(sentence, filepath.Base(name))
-		if (names || named) && changes.Search(sentence) != nil {
+		if (names || named) && changes.Search(anyFileName.Sub("", sentence)) != nil { // edits.txt is a name, not a wish
 			return true
 		}
 		named = names

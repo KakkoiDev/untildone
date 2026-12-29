@@ -177,7 +177,8 @@ func (w *Worker) exampleCheck(step *task.Step) string {
 		return ""
 	}
 	found := w.pairs()
-	if len(found) == 0 {
+	more := !ruleOff("told-example") && w.saysMore(name)
+	if len(found) == 0 && ruleOff("told-example") {
 		return ""
 	}
 	w.keepExamples(found)
@@ -185,6 +186,9 @@ func (w *Worker) exampleCheck(step *task.Step) string {
 		if other != step && len(comparisons(other.Check)) > 0 {
 			return ""
 		}
+	}
+	if more || len(found) == 0 {
+		return w.toldCheck(name)
 	}
 	command := func(e example, between string) string {
 		if between == " " {
