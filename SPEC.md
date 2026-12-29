@@ -233,7 +233,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `worker_start` | `model` `url` `ctx` `think` `version` `without`? (the rules that are switched off for a measurement) | a worker begins, the first one and every new one |
 | `plan` | `steps` `fallback` | the goal was split into these texts; `fallback`: it was not, the goal is the step |
 | `input_file` | `path` | the plan had a step for a file that is only read: the model said so twice. Only with the rule `truth-stays` switched off |
-| `no_work` | `step` `files` `held_by` | the step is not worked on: all that it names are these files of the user, and the check of the step `held_by` is measured with them (P129) |
+| `no_work` | `step` `files` `held_by` | the step is not worked on: all that it names are these files of the user, and the check of the step `held_by` is measured with them (P129), or, with 0, the task calls them examples (P187) |
 | `not_a_file` | `name` | the plan had a step for something that is no file to write: words and no name, or the file that holds the task |
 | `check_proposed` | `step` `check` `rejected` | the model proposed a check; `rejected`: why not, empty when taken |
 | `proposal_undone` | `check` `files` `lost` `kept_in` | trying a proposed check, or one in a plan, had changed files; they are as before again. `lost`: those that could not be put back. What it wrote is in `kept_in` |
@@ -815,6 +815,10 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P185** (branch `blood`) A text is written as it is (the rule `text-is-bytes`). When the compiler says ``rejected dot_call: no method `.as_bytes` on `str` ``, the `.as_bytes()` that ends the argument list of a `write_out(…)` or `write_text(…)` on the line that is named is left out, every one of that line, as P144 does it: no turn is counted, the journal has `as_told`, and the model is told. Anywhere else the bytes may be wanted, and the line is left to the model.
 
 **P186** (branch `blood`) Behind the guide of P141 stand at most two small whole programs in Blood for the kind of job that the words of the task name (the rule `job-cards`): files in a folder and below it, JSON read, another program started, counts sorted, a text gone through by character, lines of names and values, a message with exit code 1. Each stands under a line that begins with `HOW IT IS DONE IN BLOOD:`. They take only the room that the guide leaves of its share, so with a small context there may be none, and they are shown only when the first example of the guide runs with the compiler that is installed. The choice depends on the task alone and stays the same for the whole run.
+
+**P187** A step of a plan is not worked on either when each file that it names is there, the task calls it an example in a sentence that names it, and the task asks nothing for it (the rule `given-example`): no sentence says to write it, and neither a sentence that names it nor the one after that speaks of a change. The report says `nothing to do: FILE is an example that you gave`, and in the event `no_work` the field `held_by` is 0. As in P129, a step with a check of its own is worked on. For one of two files that belong together (P127) this is decided after the checks of the other steps, so that P129 comes first.
+
+**P188** When the task shows the program in backticks with the word `URL` where its input goes, a check that is made from an example gives the program the URL of the example file, `"file://$PWD/FILE"`, and not its name (the rule `url-example`).
 
 ## Appendix: the texts of the prompts
 

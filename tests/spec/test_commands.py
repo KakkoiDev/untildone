@@ -334,6 +334,49 @@ class Tasks(Case):
                 self.assertEqual(asked, [(budget, not budget)] * 2)
                 self.assertEqual(self.state()["steps"][0]["check"], SAME % ("python3 conv.py data/orders.csv", "data/orders.json"))
 
+    @proves("P187")
+    def test_an_example_alone_is_no_work(self):
+        """Real: a 40B model planned "Write site.txt" for the example of the user, worked on it for 32 turns, and a right program was FAILED."""
+        goal = "Write page.py: `python3 page.py FILE` prints the name in FILE. site.txt is an example."
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "example", "file": "site.txt", "do": "site.txt is an example.", "contains": ["name"]},
+                                  {"asked": "program", "file": "page.py", "do": "Print the name", "contains": ["name"]}]}
+            if kind(body) == "action" or wants_file(body):
+                return {**WRITE, "path": "page.py", "content": "print('name: A')\n"}
+            return {"command": "python3 page.py site.txt | grep -q A", "file": "neither"}
+        for without, ends in (("", [(1, ["site.txt"], 0)]), ("given-example", [])):
+            with self.subTest(without=without):
+                self.put("site.txt", "name: A\n")
+                self.env["UNTILDONE_WITHOUT"] = without
+                self.run_task(script, "--rework", "0", task=goal, check="")
+                self.assertEqual([(e["step"], e["files"], e["held_by"]) for e in self.journal("no_work")], ends, self.out)
+                self.assertEqual("nothing to do: site.txt is an example that you gave" in self.out, not without, self.out)
+                self.assertEqual(self.text("site.txt"), "name: A\n")
+                self.again()
+                (self.root / "page.py").unlink(missing_ok=True)
+
+    @proves("P188")
+    def test_a_program_for_a_url_is_checked_with_a_url(self):
+        """Real: the task said `weather.blood -- URL`, and the check gave the program the name of a file."""
+        self.put("a.json", "sun\n")
+        self.put("a.txt", "sun\n")
+        goal = "Write w.py: `python3 w.py URL` prints what comes from URL. a.json is an example of what comes, and a.txt is what is printed for it."
+        program = "import sys, urllib.request\nprint(urllib.request.urlopen(sys.argv[1]).read().decode().strip())\n"
+        given = 'python3 w.py "file://$PWD/a.json"'
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "program", "file": "w.py", "do": "Print what comes from URL", "contains": ["url"]}]}
+            if "belong together" in head(body):
+                return {"command": given}
+            if "Which of these two files" in head(body):
+                return {"file": "a.json"}
+            return {**WRITE, "path": "w.py", "content": program} if kind(body) == "action" or wants_file(body) else {"command": ""}
+        self.assertEqual(self.run_task(script, task=goal, check=""), 0, self.out)
+        self.assertIn(given, self.state()["steps"][0]["check"])
+
     @proves("P129", "P122")
     def test_what_a_step_is_checked_against_is_no_work_for_another(self):
         """Real: an 8B model planned "Write data/orders.csv: Create a sample CSV file" for the example of the user, and spoiled it."""

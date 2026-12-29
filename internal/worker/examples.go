@@ -190,7 +190,10 @@ func (w *Worker) exampleCheck(step *task.Step) string {
 		if between == " " {
 			between = beforeArgs(name)
 		}
-		return runner + " " + py.Quote(name) + between + py.Quote(e.input)
+		if between == " < " {
+			return runner + " " + py.Quote(name) + between + py.Quote(e.input)
+		}
+		return runner + " " + py.Quote(name) + between + w.inputWord(name, e.input)
 	}
 	first := found[0]
 	prompt := fmt.Sprintf("TASK\n%s\n\nThe files %s and %s belong together. When %s is finished, which command prints what is in %s? "+
@@ -285,7 +288,10 @@ func failedExamples(check, trace, output string) (lines []string) {
 }
 
 // unquoted is a command without its quotes: the trace of bash leaves them out where it sees no need, and it sees none in `é.in`.
-func unquoted(command string) string { return strings.ReplaceAll(command, "'", "") }
+// It also has the folder where the command has $PWD (the rule url-example).
+func unquoted(command string) string {
+	return fileURL.ReplaceAllString(strings.NewReplacer("'", "", `"`, "").Replace(command), "file://")
+}
 
 // onlySpaces says so when what was printed and what was expected are the same letters with other white space, and shows one line
 // of each with the spaces and the tabs made visible. A small model that reads "< a  b" above "> a	b" sees the same line twice.

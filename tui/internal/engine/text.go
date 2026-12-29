@@ -278,6 +278,9 @@ func sentence(r row) (string, bool) {
 		if len(r.list("files")) > 1 {
 			is = "are"
 		}
+		if r.count("held_by") == 0 {
+			return fmt.Sprintf("%s has nothing to do: %s %s an example that you gave.", step, files, is), false
+		}
 		return fmt.Sprintf("%s has nothing to do: %s %s what step %d is checked against.", step, files, is, r.count("held_by")), false
 	case "not_a_file":
 		return fmt.Sprintf("The model planned a step for %q, which is no file to write: left out.", r.str("name")), false

@@ -42,7 +42,7 @@ func (w *Worker) leaveOut() {
 	}
 }
 
-// NoWork says why there is nothing to do for a planned step, and which step's check says so; "" when there may be something: every file
+// NoWork says why there is nothing to do for a planned step, and which step's check says so (0: the task itself does); "" when there may be something: every file
 // that it names is a file of the user, and the check of that other step is measured with it.
 //
 // Not when the step has a check of its own (the tests of the user in test_calc.py: with them the step is how the tests are run, and
@@ -61,6 +61,12 @@ func (w *Worker) NoWork(step *task.Step) (by int, why string) {
 			return other.ID, fmt.Sprintf("%s %s what step %d is checked against", strings.Join(step.Given, " and "), is, other.ID)
 		}
 	}
+	if w.onlyExamples(step) {
+		if len(step.Given) > 1 {
+			return 0, strings.Join(step.Given, " and ") + " are examples that you gave"
+		}
+		return 0, step.Given[0] + " is an example that you gave"
+	}
 	return 0, ""
 }
 
@@ -75,7 +81,7 @@ func (w *Worker) holds(check, name string) bool {
 	}
 	drafting := !exists(filepath.Join(w.store.Dir, "protected", "list.json")) // nothing is worked on, so nothing is protected
 	return slices.ContainsFunc(comparisons(check), func(c compared) bool {
-		return (drafting || w.space.IsProtected(strings.Trim(c.answer, "'"))) && (c.answer == py.Quote(name) || strings.HasSuffix(c.command, " "+py.Quote(name)))
+		return (drafting || w.space.IsProtected(strings.Trim(c.answer, "'"))) && (c.answer == py.Quote(name) || strings.HasSuffix(c.command, " "+py.Quote(name)) || strings.HasSuffix(c.command, `"file://$PWD/`+name+`"`))
 	})
 }
 
