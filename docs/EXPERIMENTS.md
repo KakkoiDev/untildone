@@ -2405,6 +2405,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The rule `text-is-bytes` (P185). Runs with the model are still to be measured.
 - **Lesson:** Alone, before the other repairs, the same change let 1 of 11 programs start: a repair is measured inside the chain it belongs to. Forcing the syntax with a grammar would reach 9% of the refusals.
 
+### little-coder with the same model on the same tasks (stopped)
+
+- **Question:** Does an existing harness for small models finish more of the Blood tasks than untildone does?
+- **Setup:** little-coder 1.21.0, Flint 1.1 on the same server (thinking closed at 2,000 tokens), the text of the task with the Blood guide that untildone shows, 612 s a run, the same hidden checks, in a sandbox that reads nothing of ours. A first set was thrown away: the sandbox let the model find old programs of ours for the same tasks (`runs/little-coder-flint-0-invalid`). The owner stopped the second set after four runs (`runs/little-coder-flint-1`).
+- **Result:** 0 of 4 (`columns`, `csvjson`, `logstats`, `mdhtml`, one run each), all four out of time. untildone on `a449f3b`: 9 of 12 on these four tasks. untildone has been tuned on them and little-coder has not, and one run per task says little.
+- **Verdict:** inconclusive
+- **What it changed:** Work goes on with untildone. Two techniques are worth a try: short knowledge cards that are chosen by the words of the task or by the last failure, and prompts whose beginning stays the same, so that the server reads less again. Over the life of the server log, reading prompts took 24% of the model's time; of the characters in untildone's prompts 54% are the same as at the start of the prompt before.
+- **Lesson:** Before another harness is measured, look for what it can read on the disk. A model that searches the whole disk finds the answers.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
