@@ -72,6 +72,14 @@ One at a time, in this order:
    has tesseract, poppler and lld for macOS (arm64) and Linux, and pixi (one file) puts them into `.pixi/` of a folder. Not tried yet.
    The harness downloads, never the model; only names that the person has confirmed; the report lists each with its version.
 
+### 5b. A library of cards, if the first seven help (asked for by the owner, 2026-12-29)
+
+Cards for what software does again and again, like the small set of functions that functional programming is built from: search and
+sort, files, network calls, work at the same time, retries and time limits, text and dates, saved state, a small server. First the
+seven cards of the rule `job-cards` are measured on and off. Only when they help, the library grows, one group at a time. Each card is a
+whole program under 1,000 characters, is run with the real compiler by the tests, and belongs to no measured task. At most two are
+shown, so what grows is the choice, not the prompt: the choice by words has to be measured too.
+
 ### 6. After that
 
 - The web front end: htmx 4 and Basecoat CSS, served by the same binary. Not before the CLI and TUI are released and steady.
