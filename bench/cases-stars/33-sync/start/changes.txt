@@ -1,0 +1,3 @@
+changed b.txt
+gone sub/c.txt
+new sub/d.txt

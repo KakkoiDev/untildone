@@ -1,0 +1,5 @@
+anna follows bob
+bob follows anna
+carl follows anna
+bob follows carl
+carl follows bob

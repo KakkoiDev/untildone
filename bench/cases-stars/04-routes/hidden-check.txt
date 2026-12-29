@@ -1,0 +1,3 @@
+blood run routes.blood -- routes.txt requests.txt | sed 's/ *$//' | diff -B - "$CASE/start/answers.txt"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/answers.txt && cd .second && blood run ../routes.blood -- routes.txt requests.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/answers.txt"

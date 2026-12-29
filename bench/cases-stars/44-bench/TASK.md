@@ -1,0 +1,2 @@
+Write bench.blood in the Blood programming language: `blood run bench.blood -- FILE` sums up measurements. A line of FILE is `NAME MS` with a whole number. For each name, in the order in which the names first come, it prints `NAME min N median N max N`. Each name has an odd number of measurements, so the median is the one in the middle when they are sorted. times.txt is an example, and times.out is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

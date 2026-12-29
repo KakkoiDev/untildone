@@ -1,0 +1,3 @@
+2 b.txt
+1 a.txt
+1 d.txt

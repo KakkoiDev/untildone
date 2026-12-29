@@ -1,0 +1,6 @@
+b.txt
+x/
+  k.txt
+  y/
+    z.txt
+z.txt

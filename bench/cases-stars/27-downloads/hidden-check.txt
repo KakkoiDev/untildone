@@ -1,0 +1,3 @@
+blood run downloads.blood -- urls.txt | sed 's/ *$//' | diff -B - "$CASE/start/urls.out"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/urls.out && cd .second && blood run ../downloads.blood -- urls.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/urls.out"

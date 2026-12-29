@@ -1,0 +1,3 @@
+blood run wrap.blood -- text.txt 20 | sed 's/ *$//' | diff -B - "$CASE/start/text.out"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/text.out && cd .second && blood run ../wrap.blood -- text.txt 20 | sed 's/ *$//' | diff -B - "$CASE/hidden/text.out"

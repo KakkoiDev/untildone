@@ -1,0 +1,5 @@
+b on
+a on
+a off
+c on
+b on

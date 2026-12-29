@@ -1,0 +1,4 @@
+14 box/deep/b.txt
+6 box/a.txt
+6 box/d.txt
+2 box/deep/c.txt

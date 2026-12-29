@@ -1,0 +1,4 @@
+grass #228b22
+paper #fafafa
+blood #8a0303
+mid #808080

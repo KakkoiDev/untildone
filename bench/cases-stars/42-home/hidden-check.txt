@@ -1,0 +1,3 @@
+blood run home.blood -- rules.txt events.txt | sed 's/ *$//' | diff -B - "$CASE/start/actions.txt"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/actions.txt && cd .second && blood run ../home.blood -- rules.txt events.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/actions.txt"

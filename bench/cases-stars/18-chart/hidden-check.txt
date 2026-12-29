@@ -1,0 +1,3 @@
+blood run chart.blood -- sales.txt | sed 's/ *$//' | diff -B - "$CASE/start/sales.svg"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/sales.svg && cd .second && blood run ../chart.blood -- sales.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/sales.svg"

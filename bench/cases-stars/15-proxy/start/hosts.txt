@@ -1,0 +1,4 @@
+www.example.com
+ads.example.com
+x.ads.example.com
+example.org

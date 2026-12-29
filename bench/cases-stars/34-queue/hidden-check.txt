@@ -1,0 +1,3 @@
+blood run queue.blood -- messages.txt | sed 's/ *$//' | diff -B - "$CASE/start/messages.out"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/messages.out && cd .second && blood run ../queue.blood -- messages.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/messages.out"

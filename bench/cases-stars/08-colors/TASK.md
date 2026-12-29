@@ -1,0 +1,2 @@
+Write colors.blood in the Blood programming language: `blood run colors.blood -- FILE` says which text can be read on a color. A line of FILE is `NAME #rrggbb`, with two hexadecimal digits each for red, green and blue. The brightness is (red * 299 + green * 587 + blue * 114) / 1000, as a whole number. It prints `NAME black` when the brightness is 128 or more, else `NAME white`. colors.txt is an example, and colors.out is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

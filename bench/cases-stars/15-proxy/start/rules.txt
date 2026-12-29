@@ -1,0 +1,2 @@
+example.com tokyo
+ads.example.com block

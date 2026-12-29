@@ -1,0 +1,2 @@
+Write tree.blood in the Blood programming language: `blood run tree.blood -- FOLDER` prints what is in FOLDER, sorted by name, one name on each line. The name of a folder ends with `/`, and what is in it follows below it with two more spaces at the beginning of the line. app is an example, and app.txt is what is printed for `blood run tree.blood -- app`.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

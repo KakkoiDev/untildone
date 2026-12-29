@@ -1,0 +1,2 @@
+Write queue.blood in the Blood programming language: `blood run queue.blood -- FILE` keeps queues of messages. `push QUEUE TEXT` puts TEXT at the end of a queue. `pop QUEUE` takes the first message out of the queue and prints it, or prints `empty` when there is none. messages.txt is an example, and messages.out is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

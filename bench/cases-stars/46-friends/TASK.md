@@ -1,0 +1,2 @@
+Write friends.blood in the Blood programming language: `blood run friends.blood -- FILE` finds friends. A line of FILE is `A follows B`. Two people are friends when each follows the other. It prints each pair of friends once as `A B`, the first by name before the other, and the pairs sorted. follows.txt is an example, and friends.txt is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

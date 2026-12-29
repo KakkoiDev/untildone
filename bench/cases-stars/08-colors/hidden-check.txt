@@ -1,0 +1,3 @@
+blood run colors.blood -- colors.txt | sed 's/ *$//' | diff -B - "$CASE/start/colors.out"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/colors.out && cd .second && blood run ../colors.blood -- colors.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/colors.out"

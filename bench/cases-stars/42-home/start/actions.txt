@@ -1,0 +1,3 @@
+light on
+heating off
+light off

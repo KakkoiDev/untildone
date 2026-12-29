@@ -1,0 +1,3 @@
+blood run ask.blood -- docs red fox | sed 's/ *$//' | diff -B - "$CASE/start/docs.txt"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/docs.txt && cd .second && blood run ../ask.blood -- docs red fox | sed 's/ *$//' | diff -B - "$CASE/hidden/docs.txt"

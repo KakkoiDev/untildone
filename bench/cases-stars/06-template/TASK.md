@@ -1,0 +1,2 @@
+Write template.blood in the Blood programming language: `blood run template.blood -- PAGE VALUES` prints PAGE with each `{{name}}` replaced by the value of that name. VALUES has one `name=value` on each line. page.html and values.txt are an example, and filled.html is what is printed for them.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

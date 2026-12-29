@@ -1,0 +1,3 @@
+blood run calc.blood -- sums.txt | sed 's/ *$//' | diff -B - "$CASE/start/sums.out"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/sums.out && cd .second && blood run ../calc.blood -- sums.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/sums.out"

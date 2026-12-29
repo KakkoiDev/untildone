@@ -1,0 +1,3 @@
+X: x.html
+Y y: y.html
+Z: all: /z?q=1

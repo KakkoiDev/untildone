@@ -1,0 +1,3 @@
+blood run subtitles.blood -- film.srt 2500 | sed 's/ *$//' | diff -B - "$CASE/start/later.srt"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/later.srt && cd .second && blood run ../subtitles.blood -- film.srt 2500 | sed 's/ *$//' | diff -B - "$CASE/hidden/later.srt"

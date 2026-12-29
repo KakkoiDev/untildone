@@ -1,0 +1,3 @@
+blood run index.blood -- texts | sed 's/ *$//' | diff -B - "$CASE/start/texts.txt"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/texts.txt && cd .second && blood run ../index.blood -- texts | sed 's/ *$//' | diff -B - "$CASE/hidden/texts.txt"

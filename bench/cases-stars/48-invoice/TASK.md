@@ -1,0 +1,2 @@
+Write invoice.blood in the Blood programming language: `blood run invoice.blood -- FILE` prints an invoice. A line of FILE is `NAME COUNT PRICE`; the price has two digits after the point, like `2.50`. For each line it prints `NAME AMOUNT`, the count times the price, and at the end `total AMOUNT`. Amounts have two digits after the point too. order.txt is an example, and order.out is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

@@ -1,0 +1,3 @@
+blood run draw.blood -- scene.txt | sed 's/ *$//' | diff -B - "$CASE/start/scene.out"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/scene.out && cd .second && blood run ../draw.blood -- scene.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/scene.out"

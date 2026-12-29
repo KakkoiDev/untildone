@@ -1,0 +1,2 @@
+Write format.blood in the Blood programming language: `blood run format.blood -- FILE` indents code. Spaces at the beginning of a line of FILE do not count. A line that ends with `{` puts the lines after it two spaces further in, and a line that begins with `}` is two spaces less far in, and so are those after it. No line does both, and none is empty. messy.txt is an example, and messy.out is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

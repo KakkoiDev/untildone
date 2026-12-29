@@ -1,0 +1,3 @@
+blood run tree.blood -- app | sed 's/ *$//' | diff -B - "$CASE/start/app.txt"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/app.txt && cd .second && blood run ../tree.blood -- app | sed 's/ *$//' | diff -B - "$CASE/hidden/app.txt"

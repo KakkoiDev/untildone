@@ -1,0 +1,3 @@
+blood run bench.blood -- times.txt | sed 's/ *$//' | diff -B - "$CASE/start/times.out"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/times.out && cd .second && blood run ../bench.blood -- times.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/times.out"

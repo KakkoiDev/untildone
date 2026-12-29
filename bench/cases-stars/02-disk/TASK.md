@@ -1,0 +1,2 @@
+Write disk.blood in the Blood programming language: `blood run disk.blood -- FOLDER` prints the size in bytes and the path of every file in FOLDER and in the folders below it, the largest first, files of the same size by path. box is an example, and box.txt is what is printed for `blood run disk.blood -- box`.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

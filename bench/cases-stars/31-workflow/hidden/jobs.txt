@@ -1,0 +1,6 @@
+a 30
+b 1
+c 4 b
+d 2 c b
+e 1 a d
+f 3 c

@@ -1,0 +1,5 @@
+lib/
+  a.txt
+  b.txt
+main.txt
+readme.txt

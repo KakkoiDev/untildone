@@ -1,0 +1,4 @@
+web: api cache
+api: db
+cache:
+db:

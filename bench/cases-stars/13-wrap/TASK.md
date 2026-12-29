@@ -1,0 +1,2 @@
+Write wrap.blood in the Blood programming language: `blood run wrap.blood -- FILE WIDTH` prints the words of FILE in lines of at most WIDTH characters, with one space between words and as many words in each line as fit. No word is longer than WIDTH. text.txt is an example, and text.out is what is printed for `blood run wrap.blood -- text.txt 20`.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

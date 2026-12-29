@@ -1,0 +1,2 @@
+Write proxy.blood in the Blood programming language: `blood run proxy.blood -- RULES HOSTS` says where each host is sent. A line of RULES is `DOMAIN TARGET` and is for DOMAIN and every host that ends with `.DOMAIN`. When several rules fit, the one with the longest DOMAIN counts. For each line of HOSTS it prints `HOST TARGET`, with the target `direct` when no rule fits. rules.txt and hosts.txt are an example, and sent.txt is what is printed for them.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

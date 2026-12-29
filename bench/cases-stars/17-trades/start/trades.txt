@@ -1,0 +1,4 @@
+buy XYZ 10 5
+buy ABC 2 100
+sell XYZ 4 8
+sell ABC 2 120

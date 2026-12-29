@@ -1,0 +1,2 @@
+Write playlist.blood in the Blood programming language: `blood run playlist.blood -- FILE` prints how long the songs of each artist are together. A line of FILE is `TITLE,ARTIST,M:SS`. It prints `ARTIST M:SS` for each artist, sorted by name; the seconds always have two digits. songs.csv is an example, and songs.txt is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

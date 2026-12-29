@@ -1,0 +1,3 @@
+blood run trades.blood -- trades.txt | sed 's/ *$//' | diff -B - "$CASE/start/trades.out"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/trades.out && cd .second && blood run ../trades.blood -- trades.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/trades.out"

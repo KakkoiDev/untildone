@@ -1,0 +1,3 @@
+abc|ab
+ca|b|ca
+b|b|a|c

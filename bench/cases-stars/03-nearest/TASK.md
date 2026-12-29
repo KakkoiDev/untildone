@@ -1,0 +1,2 @@
+Write nearest.blood in the Blood programming language: `blood run nearest.blood -- FILE` guesses labels. Each line of FILE is `x,y,label` with whole numbers x and y. Where the label is `?`, it prints the label of the nearest point that has a label, one on each line, in the order of the file. points.csv is an example, and points.txt is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

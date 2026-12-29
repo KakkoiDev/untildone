@@ -1,0 +1,2 @@
+Write downloads.blood in the Blood programming language: `blood run downloads.blood -- FILE` gives each download a file name. Each line of FILE is a URL. The name is what comes after the last `/`, without a `?` and what follows it. When a name was used before, `-2` comes before its last `.`, then `-3` and so on. It prints one name for each URL. urls.txt is an example, and urls.out is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

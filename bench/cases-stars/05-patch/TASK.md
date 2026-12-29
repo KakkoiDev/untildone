@@ -1,0 +1,2 @@
+Write patch.blood in the Blood programming language: `blood run patch.blood -- TEXT EDITS` prints TEXT with the edits made. EDITS has pairs of lines: `- OLD` and after it `+ NEW`. Each line of TEXT that is exactly OLD becomes NEW. code.txt and edits.txt are an example, and patched.txt is what is printed for them.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

@@ -1,0 +1,2 @@
+Write changelog.blood in the Blood programming language: `blood run changelog.blood -- FILE` prints what is new. A line of FILE is the message of a commit. First comes the line `Features` and after it `- TEXT` for each message `feat: TEXT`, then the line `Fixes` and `- TEXT` for each message `fix: TEXT`, in the order of the file. Other messages are left out. commits.txt is an example, and commits.out is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

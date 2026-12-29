@@ -1,0 +1,3 @@
+blood run flatten.blood -- data.json | sed 's/ *$//' | diff -B - "$CASE/start/data.txt"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/data.txt && cd .second && blood run ../flatten.blood -- data.json | sed 's/ *$//' | diff -B - "$CASE/hidden/data.txt"

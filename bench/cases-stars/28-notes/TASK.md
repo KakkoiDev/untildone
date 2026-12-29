@@ -1,0 +1,2 @@
+Write notes.blood in the Blood programming language: `blood run notes.blood -- FOLDER` finds broken links between notes. The notes are the files in FOLDER that end with `.md`. A link is `[[NAME]]` and means the file NAME.md in FOLDER. For each link to a note that is not there it prints `FILE NAME`, where FILE is the name of the file with the link, sorted. notes is an example, and broken.txt is what is printed for `blood run notes.blood -- notes`.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

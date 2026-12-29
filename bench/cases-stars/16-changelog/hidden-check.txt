@@ -1,0 +1,3 @@
+blood run changelog.blood -- commits.txt | sed 's/ *$//' | diff -B - "$CASE/start/commits.out"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/commits.out && cd .second && blood run ../changelog.blood -- commits.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/commits.out"

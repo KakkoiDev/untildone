@@ -1,0 +1,2 @@
+Write hosts.blood in the Blood programming language: `blood run hosts.blood -- FILE FILE` puts two block lists together. A line is a domain, or `0.0.0.0 DOMAIN`, or a comment that begins with `#`, or empty. It prints every domain once, sorted, without comments. one.txt and two.txt are an example, and blocked.txt is what is printed for them.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

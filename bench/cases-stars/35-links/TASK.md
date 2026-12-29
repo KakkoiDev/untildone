@@ -1,0 +1,2 @@
+Write links.blood in the Blood programming language: `blood run links.blood -- FILE` prints the links of a web page. A link is `<a href="ADDRESS">TEXT</a>`; there can be several in one line, and none goes over the end of a line. For each it prints `TEXT: ADDRESS`, in the order of the page. page.html is an example, and page.txt is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

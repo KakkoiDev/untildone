@@ -1,0 +1,2 @@
+Write trades.blood in the Blood programming language: `blood run trades.blood -- FILE` sums up trades. A line of FILE is `buy NAME COUNT PRICE` or `sell NAME COUNT PRICE` with whole numbers. For each name, sorted, it prints `NAME HELD CASH`: how many are still held, and the money that came in from selling minus the money that went out for buying. trades.txt is an example, and trades.out is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

@@ -1,0 +1,3 @@
+GET /users list
+GET /users/:id show
+POST /users create

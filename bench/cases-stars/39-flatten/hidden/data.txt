@@ -1,0 +1,5 @@
+a.b.c = deep down
+a.b.d = 2
+a.e = x
+m.n = 0
+z = 1

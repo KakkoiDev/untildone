@@ -1,0 +1,3 @@
+blood run friends.blood -- follows.txt | sed 's/ *$//' | diff -B - "$CASE/start/friends.txt"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/friends.txt && cd .second && blood run ../friends.blood -- follows.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/friends.txt"

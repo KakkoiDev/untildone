@@ -1,0 +1,9 @@
+make
+make test
+z x
+z y
+b
+b 1
+q
+make clean
+a

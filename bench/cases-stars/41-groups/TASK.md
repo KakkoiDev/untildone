@@ -1,0 +1,2 @@
+Write groups.blood in the Blood programming language: `blood run groups.blood -- FILE` sums up a table. The first line of FILE is `region,amount`; each other line is a region and a whole number. For each region, sorted by name, it prints `REGION SUM AVERAGE`, the average with exactly one digit after the point. No average needs more than one digit. sales.csv is an example, and sales.txt is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

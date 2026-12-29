@@ -1,0 +1,3 @@
+blood run invoice.blood -- order.txt | sed 's/ *$//' | diff -B - "$CASE/start/order.out"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/order.out && cd .second && blood run ../invoice.blood -- order.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/order.out"

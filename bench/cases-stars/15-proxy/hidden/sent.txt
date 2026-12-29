@@ -1,0 +1,5 @@
+a.net two
+ba.net three
+b.a.net one
+c.b.a.net one
+net.com direct

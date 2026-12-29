@@ -1,0 +1,2 @@
+Write logins.blood in the Blood programming language: `blood run logins.blood -- FILE` finds attackers. A line of FILE is `ADDRESS ok` or `ADDRESS failed`. It prints each address that failed three times or more, as `ADDRESS COUNT` with how often it failed, the highest count first, equal ones by address. logins.txt is an example, and logins.out is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

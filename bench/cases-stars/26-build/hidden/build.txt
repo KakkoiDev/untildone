@@ -1,0 +1,8 @@
+file x 1
+file y 2
+file z 9
+file w 9
+rule y x
+rule z y
+rule n x
+rule w n z

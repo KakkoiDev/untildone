@@ -1,0 +1,3 @@
+blood run skills.blood -- skills.txt questions.txt | sed 's/ *$//' | diff -B - "$CASE/start/chosen.txt"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/chosen.txt && cd .second && blood run ../skills.blood -- skills.txt questions.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/chosen.txt"

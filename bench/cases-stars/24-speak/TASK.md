@@ -1,0 +1,2 @@
+Write speak.blood in the Blood programming language: `blood run speak.blood -- FILE` writes numbers as words, so that they can be read aloud. Each line of FILE is a whole number from 0 to 999. It prints for each its English words, like `forty-two` and `three hundred five`, without `and`. numbers.txt is an example, and numbers.out is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

@@ -1,0 +1,3 @@
+blood run links.blood -- page.html | sed 's/ *$//' | diff -B - "$CASE/start/page.txt"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/page.txt && cd .second && blood run ../links.blood -- page.html | sed 's/ *$//' | diff -B - "$CASE/hidden/page.txt"

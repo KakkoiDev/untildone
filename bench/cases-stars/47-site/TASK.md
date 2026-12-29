@@ -1,0 +1,2 @@
+Write site.blood in the Blood programming language: `blood run site.blood -- FOLDER` prints the start page of a blog. FOLDER has one file for each post, NAME.txt; its first line is the title. It prints the line `<ul>`, then for each post, sorted by NAME, `<li><a href="NAME.html">TITLE</a></li>`, then `</ul>`. posts is an example, and posts.html is what is printed for `blood run site.blood -- posts`.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

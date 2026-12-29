@@ -1,0 +1,3 @@
+blood run chatlog.blood -- chat.json | sed 's/ *$//' | diff -B - "$CASE/start/chat.md"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/chat.md && cd .second && blood run ../chatlog.blood -- chat.json | sed 's/ *$//' | diff -B - "$CASE/hidden/chat.md"

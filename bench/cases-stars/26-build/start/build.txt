@@ -1,0 +1,8 @@
+file a.c 5
+file a.o 3
+file b.c 1
+file b.o 2
+file app 4
+rule a.o a.c
+rule b.o b.c
+rule app a.o b.o

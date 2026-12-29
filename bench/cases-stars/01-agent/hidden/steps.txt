@@ -1,0 +1,8 @@
+say start
+set x 10
+set y 5
+add x 5
+add y 20
+say {x} {y} {x}
+set x 1
+say now {x}

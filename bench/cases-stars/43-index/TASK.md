@@ -1,0 +1,2 @@
+Write index.blood in the Blood programming language: `blood run index.blood -- FOLDER` makes the index of a search engine. For every word in the files of FOLDER it prints `WORD: FILES`: the names of the files that have it, each once, sorted, with a space between them. The words are sorted too, and each is printed once. The files have only small letters, spaces and line ends. texts is an example, and texts.txt is what is printed for `blood run index.blood -- texts`.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

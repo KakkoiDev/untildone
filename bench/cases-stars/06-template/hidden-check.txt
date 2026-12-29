@@ -1,0 +1,3 @@
+blood run template.blood -- page.html values.txt | sed 's/ *$//' | diff -B - "$CASE/start/filled.html"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/filled.html && cd .second && blood run ../template.blood -- page.html values.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/filled.html"

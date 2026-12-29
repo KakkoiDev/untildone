@@ -1,0 +1,2 @@
+Write mentions.blood in the Blood programming language: `blood run mentions.blood -- FILE` counts who is spoken to in a chat. A line of FILE is `NAME: TEXT`. A mention is a word of TEXT that begins with `@`, with a name of letters after it; nothing else stands in that word. It prints `NAME COUNT` for each name that was mentioned, the highest count first, equal ones by name. talk.txt is an example, and talk.out is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

@@ -1,0 +1,2 @@
+Write flatten.blood in the Blood programming language: `blood run flatten.blood -- FILE` prints JSON as simple lines. FILE is one JSON object whose values are strings, whole numbers or objects of the same kind, inside each other as deep as you like. For each string or number it prints `PATH = VALUE`, sorted by PATH: the keys on the way to it, with `.` between them. Strings are printed without quotes. data.json is an example, and data.txt is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

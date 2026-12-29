@@ -1,0 +1,5 @@
+a.net
+ba.net
+b.a.net
+c.b.a.net
+net.com

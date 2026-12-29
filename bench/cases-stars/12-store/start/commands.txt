@@ -1,0 +1,7 @@
+SET a 1
+SET b two
+GET a
+COUNT
+DEL a
+GET a
+COUNT

@@ -64,6 +64,8 @@ Today: `untildone plan`, `untildone run`, `untildone queue ...`, `untildone benc
 | `bench/cases` | bench cases that ship with the repository |
 | `bench/cases-apps` | six small apps with hidden checks, for whole runs with a real model (the numbers in `docs/EXPERIMENTS.md`) |
 | `bench/cases-blood` | the same six, to be written in Blood (branch `blood`) |
+| `bench/cases-new` | a landing page and a weather app in Blood |
+| `bench/cases-stars` | 50 small apps, one for each of the most starred kinds of project on GitHub; made by its `make.py`. Never train on any case, and never write a rule or a card for one |
 | `docs/BLOOD-LANGUAGE.md`, `docs/blood-trials/` | a reference of the Blood language and repository, and the small programs that proved its claims (branch `blood`) |
 | `train/` | training data and scripts that teach a model Blood on a Mac (branch `blood`; `train/README.md`) |
 | `docs/` | BENCH, GUARDRAILS, CLIG, SEARCH, RESULTS, STATUS, ROADMAP, EXPERIMENTS, LEDGER (index of the experiments), SPEED (the model speed-up, with its failures) |

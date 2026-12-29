@@ -1,0 +1,3 @@
+https://a.com/cat.png
+https://b.com/pics/cat.png
+https://b.com/dog.jpg?size=big

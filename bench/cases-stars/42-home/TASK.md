@@ -1,0 +1,2 @@
+Write home.blood in the Blood programming language: `blood run home.blood -- RULES EVENTS` runs a smart home. A line of RULES is `DEVICE STATE then DEVICE STATE`, like `door open then light on`. For each line of EVENTS, which is `DEVICE STATE`, it prints the second half of every rule whose first half is that event, in the order of the rules. What is printed is no new event. rules.txt and events.txt are an example, and actions.txt is what is printed for them.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

@@ -1,0 +1,2 @@
+Write agent.blood in the Blood programming language: `blood run agent.blood -- FILE` carries out the steps in FILE, one on each line. `set NAME NUMBER` gives NAME a value, `add NAME NUMBER` adds to it, and `say TEXT` prints TEXT, where each `{NAME}` is replaced by the value of NAME. steps.txt is an example, and steps.out is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

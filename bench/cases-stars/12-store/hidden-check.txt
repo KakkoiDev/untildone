@@ -1,0 +1,3 @@
+blood run store.blood -- commands.txt | sed 's/ *$//' | diff -B - "$CASE/start/commands.out"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/commands.out && cd .second && blood run ../store.blood -- commands.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/commands.out"

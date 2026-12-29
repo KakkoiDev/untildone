@@ -1,0 +1,3 @@
+blood run speak.blood -- numbers.txt | sed 's/ *$//' | diff -B - "$CASE/start/numbers.out"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/numbers.out && cd .second && blood run ../speak.blood -- numbers.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/numbers.out"

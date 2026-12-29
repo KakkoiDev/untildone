@@ -1,0 +1,3 @@
+blood run workflow.blood -- jobs.txt | sed 's/ *$//' | diff -B - "$CASE/start/jobs.out"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/jobs.out && cd .second && blood run ../workflow.blood -- jobs.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/jobs.out"

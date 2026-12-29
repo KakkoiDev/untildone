@@ -1,0 +1,4 @@
+www.example.com tokyo
+ads.example.com block
+x.ads.example.com block
+example.org direct

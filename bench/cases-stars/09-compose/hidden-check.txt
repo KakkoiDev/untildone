@@ -1,0 +1,3 @@
+blood run compose.blood -- services.txt | sed 's/ *$//' | diff -B - "$CASE/start/services.out"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/services.out && cd .second && blood run ../compose.blood -- services.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/services.out"

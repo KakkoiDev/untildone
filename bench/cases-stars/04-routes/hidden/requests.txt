@@ -1,0 +1,4 @@
+GET /a/1/b/2
+PUT /a/9
+GET /a/new/b/1
+PUT /a/9/b

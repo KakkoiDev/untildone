@@ -1,0 +1,3 @@
+blood run disk.blood -- box | sed 's/ *$//' | diff -B - "$CASE/start/box.txt"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/box.txt && cd .second && blood run ../disk.blood -- box | sed 's/ *$//' | diff -B - "$CASE/hidden/box.txt"

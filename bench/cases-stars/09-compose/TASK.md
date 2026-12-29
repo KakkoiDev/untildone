@@ -1,0 +1,2 @@
+Write compose.blood in the Blood programming language: `blood run compose.blood -- FILE` prints the order in which services start, one on each line. A line of FILE is `NAME:` and after it the services that NAME needs, with spaces between them. A service starts after all that it needs. When several can start, the first by name does. services.txt is an example, and services.out is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

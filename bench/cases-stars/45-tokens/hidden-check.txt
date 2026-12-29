@@ -1,0 +1,3 @@
+blood run tokens.blood -- vocabulary.txt text.txt | sed 's/ *$//' | diff -B - "$CASE/start/tokens.txt"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/tokens.txt && cd .second && blood run ../tokens.blood -- vocabulary.txt text.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/tokens.txt"

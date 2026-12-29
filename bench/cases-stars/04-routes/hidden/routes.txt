@@ -1,0 +1,3 @@
+GET /a/:x/b/:y both
+GET /a/new/b/1 never
+PUT /a/:x put

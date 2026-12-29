@@ -1,0 +1,2 @@
+Write subtitles.blood in the Blood programming language: `blood run subtitles.blood -- FILE MS` prints subtitles that come MS milliseconds later. FILE has blocks with a number, a line `HH:MM:SS,mmm --> HH:MM:SS,mmm` and a line of text, and an empty line between blocks. Only the times change. film.srt is an example, and later.srt is what is printed for `blood run subtitles.blood -- film.srt 2500`.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

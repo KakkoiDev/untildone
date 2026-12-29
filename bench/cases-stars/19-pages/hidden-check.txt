@@ -1,0 +1,3 @@
+blood run pages.blood -- scan.txt | sed 's/ *$//' | diff -B - "$CASE/start/scan.out"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/scan.out && cd .second && blood run ../pages.blood -- scan.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/scan.out"

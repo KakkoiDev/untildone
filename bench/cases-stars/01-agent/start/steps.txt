@@ -1,0 +1,5 @@
+set apples 3
+add apples 4
+say I have {apples} apples
+set pears 1
+say {pears} pear and {apples} apples

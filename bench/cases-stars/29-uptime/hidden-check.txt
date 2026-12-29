@@ -1,0 +1,3 @@
+blood run uptime.blood -- checks.log | sed 's/ *$//' | diff -B - "$CASE/start/checks.txt"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/checks.txt && cd .second && blood run ../uptime.blood -- checks.log | sed 's/ *$//' | diff -B - "$CASE/hidden/checks.txt"

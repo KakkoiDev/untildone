@@ -1,0 +1,4 @@
+sort 12
+sort 9
+find 100
+sort 30

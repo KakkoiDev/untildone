@@ -1,0 +1,3 @@
+blood run patch.blood -- code.txt edits.txt | sed 's/ *$//' | diff -B - "$CASE/start/patched.txt"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/patched.txt && cd .second && blood run ../patch.blood -- code.txt edits.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/patched.txt"

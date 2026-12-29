@@ -1,0 +1,3 @@
+blood run sync.blood -- before after | sed 's/ *$//' | diff -B - "$CASE/start/changes.txt"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/changes.txt && cd .second && blood run ../sync.blood -- before after | sed 's/ *$//' | diff -B - "$CASE/hidden/changes.txt"

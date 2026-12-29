@@ -1,0 +1,2 @@
+Write history.blood in the Blood programming language: `blood run history.blood -- FILE` prints the three commands that were used most, as `COUNT COMMAND`, the highest count first, equal ones by name. A line of FILE is a command line; its first word is the command. history.txt is an example, and history.out is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

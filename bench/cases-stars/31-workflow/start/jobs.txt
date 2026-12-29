@@ -1,0 +1,4 @@
+fetch 5
+clean 3 fetch
+map 10 fetch
+report 2 clean map

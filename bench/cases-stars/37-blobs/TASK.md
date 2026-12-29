@@ -1,0 +1,2 @@
+Write blobs.blood in the Blood programming language: `blood run blobs.blood -- FILE` finds the objects in an image. FILE has lines of `#` and `.`. An object is a group of `#` that touch each other above, below, left or right. It prints `objects N` and `largest N`, the number of `#` in the largest object. image.txt is an example, and image.out is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

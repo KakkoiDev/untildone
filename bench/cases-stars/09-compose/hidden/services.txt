@@ -1,0 +1,5 @@
+a: z
+b:
+z: b c
+c: b
+d: a

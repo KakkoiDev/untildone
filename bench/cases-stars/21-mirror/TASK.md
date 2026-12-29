@@ -1,0 +1,2 @@
+Write mirror.blood in the Blood programming language: `blood run mirror.blood -- FILE` prints an image turned from left to right. FILE is a text image: the first line is `P2`, the second `WIDTH HEIGHT`, the third the largest brightness, and then comes one line of WIDTH numbers for each row. The first three lines stay as they are. photo.pgm is an example, and mirrored.pgm is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

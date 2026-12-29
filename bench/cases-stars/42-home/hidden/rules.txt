@@ -1,0 +1,3 @@
+a on then b on
+b on then c on
+a off then b off

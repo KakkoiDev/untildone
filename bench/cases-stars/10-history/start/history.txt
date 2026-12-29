@@ -1,0 +1,7 @@
+git status
+ls
+git add .
+cd src
+ls -la
+git commit
+vim a.txt

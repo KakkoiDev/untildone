@@ -1,0 +1,6 @@
+buy B 1 1
+sell B 1 3
+buy A 5 10
+buy A 5 20
+sell A 3 7
+buy C 2 2

@@ -1,0 +1,2 @@
+Write chatlog.blood in the Blood programming language: `blood run chatlog.blood -- FILE` prints a chat as Markdown. FILE is JSON: a list of messages, each with `role` and `content`. For each message it prints one line, `**ROLE:** CONTENT`; messages with the role `system` are left out. chat.json is an example, and chat.md is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

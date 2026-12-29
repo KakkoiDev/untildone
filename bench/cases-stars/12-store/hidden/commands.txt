@@ -1,0 +1,9 @@
+COUNT
+GET x
+SET x 5
+SET x 6
+GET x
+COUNT
+DEL y
+SET y z
+COUNT

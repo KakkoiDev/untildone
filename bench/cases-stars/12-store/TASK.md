@@ -1,0 +1,2 @@
+Write store.blood in the Blood programming language: `blood run store.blood -- FILE` carries out the commands in FILE. `SET KEY VALUE` keeps a value, `DEL KEY` removes it, `GET KEY` prints the value or `(nil)` when there is none, and `COUNT` prints how many keys there are. commands.txt is an example, and commands.out is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

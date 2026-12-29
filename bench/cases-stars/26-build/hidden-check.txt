@@ -1,0 +1,3 @@
+blood run build.blood -- build.txt | sed 's/ *$//' | diff -B - "$CASE/start/build.out"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/build.out && cd .second && blood run ../build.blood -- build.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/build.out"

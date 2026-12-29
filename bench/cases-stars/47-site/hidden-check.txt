@@ -1,0 +1,3 @@
+blood run site.blood -- posts | sed 's/ *$//' | diff -B - "$CASE/start/posts.html"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/posts.html && cd .second && blood run ../site.blood -- posts | sed 's/ *$//' | diff -B - "$CASE/hidden/posts.html"

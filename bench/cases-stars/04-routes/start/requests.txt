@@ -1,0 +1,4 @@
+GET /users
+GET /users/7
+POST /users
+DELETE /users

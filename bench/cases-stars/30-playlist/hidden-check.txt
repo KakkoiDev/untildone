@@ -1,0 +1,3 @@
+blood run playlist.blood -- songs.csv | sed 's/ *$//' | diff -B - "$CASE/start/songs.txt"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/songs.txt && cd .second && blood run ../playlist.blood -- songs.csv | sed 's/ *$//' | diff -B - "$CASE/hidden/songs.txt"

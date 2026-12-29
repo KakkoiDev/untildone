@@ -1,0 +1,2 @@
+Write config.blood in the Blood programming language: `blood run config.blood -- BASE EXTRA` puts two settings files together. Both have one `key=value` on each line. It prints every key once as `key=value`, sorted by key; when both files have a key, the value of EXTRA counts. base.conf and android.conf are an example, and merged.conf is what is printed for them.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

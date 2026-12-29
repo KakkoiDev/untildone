@@ -1,0 +1,3 @@
+blood run config.blood -- base.conf android.conf | sed 's/ *$//' | diff -B - "$CASE/start/merged.conf"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/merged.conf && cd .second && blood run ../config.blood -- base.conf android.conf | sed 's/ *$//' | diff -B - "$CASE/hidden/merged.conf"

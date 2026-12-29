@@ -1,0 +1,2 @@
+Write uptime.blood in the Blood programming language: `blood run uptime.blood -- FILE` prints when a site was down. A line of FILE is `HH:MM up` or `HH:MM down`, in the order of time on one day; the last one is `up`. For each time that the site was down it prints `HH:MM to HH:MM, N min`: from the first `down` to the next `up`, and how many minutes that is. checks.log is an example, and checks.txt is what is printed for it.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

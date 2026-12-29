@@ -1,0 +1,6 @@
+z follows a
+q follows z
+a follows z
+m follows b
+b follows m
+b follows a

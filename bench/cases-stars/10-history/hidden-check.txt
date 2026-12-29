@@ -1,0 +1,3 @@
+blood run history.blood -- history.txt | sed 's/ *$//' | diff -B - "$CASE/start/history.out"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/history.out && cd .second && blood run ../history.blood -- history.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/history.out"

@@ -1,0 +1,4 @@
+both x=1 y=2
+put x=9
+both x=new y=1
+404

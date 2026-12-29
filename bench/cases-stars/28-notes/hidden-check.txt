@@ -1,0 +1,3 @@
+blood run notes.blood -- notes | sed 's/ *$//' | diff -B - "$CASE/start/broken.txt"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/broken.txt && cd .second && blood run ../notes.blood -- notes | sed 's/ *$//' | diff -B - "$CASE/hidden/broken.txt"

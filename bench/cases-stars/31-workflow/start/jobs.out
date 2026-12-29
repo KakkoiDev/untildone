@@ -1,0 +1,5 @@
+fetch 0 5
+clean 5 8
+map 5 15
+report 15 17
+total 17

@@ -1,0 +1,3 @@
+door open then light on
+sun up then light off
+door open then heating off

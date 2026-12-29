@@ -1,0 +1,3 @@
+blood run mirror.blood -- photo.pgm | sed 's/ *$//' | diff -B - "$CASE/start/mirrored.pgm"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/mirrored.pgm && cd .second && blood run ../mirror.blood -- photo.pgm | sed 's/ *$//' | diff -B - "$CASE/hidden/mirrored.pgm"

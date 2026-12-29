@@ -1,0 +1,3 @@
+blood run logins.blood -- logins.txt | sed 's/ *$//' | diff -B - "$CASE/start/logins.out"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/logins.out && cd .second && blood run ../logins.blood -- logins.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/logins.out"

@@ -1,0 +1,2 @@
+today: /today
+the old ones: https://a.com/old

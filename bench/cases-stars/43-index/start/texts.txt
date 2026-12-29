@@ -1,0 +1,4 @@
+cat: a.txt b.txt
+dog: b.txt
+sat: a.txt
+the: a.txt b.txt

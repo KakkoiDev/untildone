@@ -1,0 +1,3 @@
+blood run agent.blood -- steps.txt | sed 's/ *$//' | diff -B - "$CASE/start/steps.out"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/steps.out && cd .second && blood run ../agent.blood -- steps.txt | sed 's/ *$//' | diff -B - "$CASE/hidden/steps.out"

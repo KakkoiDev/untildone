@@ -1,0 +1,3 @@
+sky #87ceeb
+night #101030
+sun #ffd700

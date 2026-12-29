@@ -1,0 +1,3 @@
+blood run nearest.blood -- points.csv | sed 's/ *$//' | diff -B - "$CASE/start/points.txt"
+# Another input, by the same rules.
+rm -rf .second && cp -R "$CASE/hidden" .second && rm .second/points.txt && cd .second && blood run ../nearest.blood -- points.csv | sed 's/ *$//' | diff -B - "$CASE/hidden/points.txt"

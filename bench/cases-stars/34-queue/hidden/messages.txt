@@ -1,0 +1,10 @@
+pop a
+push a 1
+push b x y z
+push a 2
+pop a
+push a 3
+pop a
+pop a
+pop a
+pop b
