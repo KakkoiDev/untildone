@@ -1,0 +1,90 @@
+package worker
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
+)
+
+// The rule uses-input: one example can always be passed by a program that has the answer of the example typed into it. A 40B model that
+// could not make its program work in 11 turns wrote the four lines of answers.txt into it, and the run ended with SUCCESS.
+//
+// The program is run once more with nothing in the files that go in. When it still prints the whole answer, with words in it that only
+// those files hold, it did not get them from there.
+
+// wordsOf a text: of one letter or digit there is one in most answers.
+var wordsOf = regexp.MustCompile(`[\pL\pN]{2,}`)
+
+// inputs are the texts of the person that a command gets.
+func (w *Worker) inputs(command string) (names []string) {
+	words, err := py.ShlexSplit(command)
+	if err != nil {
+		return nil
+	}
+	for _, name := range words {
+		name = strings.TrimPrefix(name, "file://$PWD/")
+		if w.isOfPerson(name) && !filepath.IsAbs(name) && filepath.IsLocal(name) && w.isText(name) && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// typedIn is what to tell the model when the program of a check that passes does not use what goes in, else "".
+func (w *Worker) typedIn(step *task.Step) string {
+	found := comparisons(step.Check)
+	if len(found) == 0 || ruleOff("uses-input") {
+		return ""
+	}
+	key := step.Check + "\x00" + w.space.Fingerprint()
+	if said, known := w.typed[key]; known {
+		return said
+	}
+	said := ""
+	for _, c := range found {
+		if names := w.inputs(c.command); len(names) > 0 && w.printsWithout(c.command, names) {
+			said = "The program does not use what goes in: with nothing in " + strings.Join(names, " and ") + " it still prints the same answer. " +
+				"The answer of the example is typed into the program, and it will be wrong for every other input. " +
+				"Take the typed answer out. Work the answer out from what is in " + strings.Join(names, " and ") + "."
+			w.log("typed_in", "step", step.ID, "files", names)
+			break
+		}
+	}
+	w.typed = map[string]string{key: said}
+	return said
+}
+
+// printsWithout: the command prints the same with these files empty, and words that stand in them are in what it prints.
+func (w *Worker) printsWithout(command string, names []string) bool {
+	folder := filepath.Join(w.store.Dir, "without-input")
+	defer os.RemoveAll(folder)
+	twin, err := w.space.Twin(folder)
+	if err != nil {
+		return false
+	}
+	var held []string
+	for _, name := range names {
+		path := under(twin.Root, name)
+		text, err := os.ReadFile(path)
+		if err != nil || !twin.Holds(path) {
+			return false
+		}
+		held = append(held, wordsOf.FindAllString(string(text), -1)...)
+	}
+	code, printed := twin.Run(command, lookSeconds, false)
+	if printed = py.Strip(printed); code != 0 || !slices.ContainsFunc(wordsOf.FindAllString(printed, -1), func(word string) bool { return slices.Contains(held, word) }) {
+		return false // nothing in the answer is from the files: "ok" and "404" may be the words of the program
+	}
+	for _, name := range names {
+		if os.WriteFile(under(twin.Root, name), nil, 0o666) != nil {
+			return false
+		}
+	}
+	code, without := twin.Run(command, lookSeconds, false)
+	return code == 0 && py.Strip(without) == printed
+}

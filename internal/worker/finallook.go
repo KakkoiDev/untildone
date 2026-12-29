@@ -61,7 +61,7 @@ func (w *Worker) finalLook() (unsteady *task.Step) {
 	if ruleOff("final-look") || w.cfg.Left() < allLooks {
 		return nil
 	}
-	w.state.Looked = nil
+	w.state.Looked, w.state.SameAlways = nil, nil
 	until := time.Now().Add(time.Duration(allLooks * float64(time.Second)))
 	for _, step := range w.state.Steps {
 		found := comparisons(step.Check)
@@ -102,20 +102,13 @@ func (w *Worker) finalLook() (unsteady *task.Step) {
 func (w *Worker) vary(id int, c compared, until time.Time) (saw []string) {
 	folder := filepath.Join(w.store.Dir, "final-look")
 	defer os.RemoveAll(folder)
-	words, err := py.ShlexSplit(c.command)
-	if err != nil {
-		return nil
-	}
 	twin, err := w.space.Twin(folder)
 	if err != nil {
 		return nil
 	}
-	tried := 0
-	for _, name := range words {
-		name = strings.TrimPrefix(name, "file://$PWD/")
-		if !w.isOfPerson(name) || filepath.IsAbs(name) || !filepath.IsLocal(name) || !w.isText(name) {
-			continue
-		}
+	tried, same, names := 0, 0, w.inputs(c.command)
+	_, usual := twin.Run(c.command, lookSeconds, false)
+	for _, name := range names {
 		was, err := os.ReadFile(under(twin.Root, name))
 		if err != nil || len(was) > largestInput || !twin.Holds(under(twin.Root, name)) {
 			continue
@@ -129,6 +122,9 @@ func (w *Worker) vary(id int, c compared, until time.Time) (saw []string) {
 			}
 			code, said := twin.Run(c.command, lookSeconds, false)
 			tried++
+			if said == usual && py.Strip(said) != "" {
+				same++
+			}
 			if m := crashes.FindString(said); code != 0 && m != "" {
 				saw = append(saw, fmt.Sprintf("Step %d: %s %s: it crashes: %s", id, name, v.name, py.Head(m, 200)))
 			} else if code == workspace.TimedOut {
@@ -136,6 +132,10 @@ func (w *Worker) vary(id int, c compared, until time.Time) (saw []string) {
 			}
 		}
 		_ = os.WriteFile(under(twin.Root, name), was, 0o666)
+	}
+	if tried > 1 && same == tried && !ruleOff("uses-input") { // "ok" for all of them may be right; that it is, the example does not show
+		w.state.SameAlways = names
+		saw = append(saw, fmt.Sprintf("Step %d: whatever is in %s, the program prints the same", id, strings.Join(names, " and ")))
 	}
 	if tried > 0 && len(saw) == 0 {
 		saw = append(saw, fmt.Sprintf("Step %d: %d variations of what goes in (empty, one line only, a line twice and the like): no crash", id, tried))

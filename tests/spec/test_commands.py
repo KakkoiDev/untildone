@@ -170,7 +170,7 @@ class Tasks(Case):
             if "Which of these two files" in head(body):
                 asked.append(body)
                 return {"file": agrees}
-            return {**WRITE, "path": "conv.py", "content": "import sys\nprint('[{\"id\": \"1\"}]')\nsys.exit(len(sys.argv) - 2)\n"} if kind(body) == "action" else {"file": "conv.py", "check": "python3 conv.py | grep -q id"}
+            return {**WRITE, "path": "conv.py", "content": "import csv, json, sys\nprint(json.dumps(list(csv.DictReader(open(sys.argv[1])))))\n"} if kind(body) == "action" else {"file": "conv.py", "check": "python3 conv.py | grep -q id"}
         self.assertEqual(self.run_task(script, task="Write conv.py: `python3 conv.py FILE` prints a CSV file as JSON. data/orders.csv and data/orders.json show what goes in and what comes out.", check=""), 0, self.out)
         step, example = self.state()["steps"]
         self.assertEqual(step["check"], SAME % ("python3 conv.py data/orders.csv", "data/orders.json"))
@@ -370,6 +370,39 @@ class Tasks(Case):
                 self.again()
                 for name in ("top.py", "count.log"):
                     (self.root / name).unlink(missing_ok=True)
+
+    @proves("P191")
+    def test_an_answer_that_is_typed_in_is_no_program(self):
+        """Real: Flint wrote the four lines of answers.txt into the program, and the run ended with SUCCESS."""
+        real = "import sys\nprint(max([l.strip() for l in open(sys.argv[1]) if l.strip()], default=''))\n"
+        typed = "import sys\nopen(sys.argv[1]).read()\nprint(%r)\n"
+        length = "import sys\nprint(sum(1 for l in open(sys.argv[1]) if l.strip()))\n"
+        goal = "Write last.py: `python3 last.py FILE` prints the answer for FILE. n.txt is an example, and n.out is what is printed for it."
+        for answer, first, then, without, code, times in (("pear", typed % "pear", real, "", 0, 1), ("pear", typed % "pear", real, "uses-input", 0, 0),
+                                                          ("3", typed % "3", None, "", 4, 0), ("3", length, None, "", 0, 0), ("pear", real, None, "", 0, 0)):
+            with self.subTest(answer=answer, first=first, without=without):
+                told = []
+
+                def script(n, body):
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "program", "file": "last.py", "do": "Print the answer", "contains": ["print"]}]}
+                    if "belong together" in head(body):
+                        return {"command": "python3 last.py n.txt"}
+                    if "Which of these two files" in head(body):
+                        return {"file": "n.txt"}
+                    if "is typed into the program" in json.dumps(body):
+                        told.append(n)
+                    return {**WRITE, "path": "last.py", "content": then if told and then else first}
+                self.put("n.txt", "apple\npear\nfig\n")
+                self.put("n.out", answer + "\n")
+                self.env["UNTILDONE_WITHOUT"] = without
+                self.assertEqual(self.run_task(script, "--rework", "0", task=goal, check=""), code, self.out)
+                self.assertEqual(len(self.journal("typed_in")) > 0, times > 0, self.out)
+                self.assertEqual("prints the same whatever is in n.txt" in self.out, code == 4, self.out)
+                self.assertEqual(self.text("last.py"), then if times else first)
+                self.assertEqual(self.text("n.txt"), "apple\npear\nfig\n")
+                self.again()
+                (self.root / "last.py").unlink()
 
     @proves("P189")
     def test_an_example_needs_no_common_name(self):

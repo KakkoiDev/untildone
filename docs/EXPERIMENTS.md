@@ -2441,6 +2441,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The report says it, with the words of the crash. The verdict stays, because nobody said what must come out.
 - **Lesson:** Blood's own tests with random input show codes to repeat them and not the text that went in; variations of the person's own example can be read.
 
+### A false SUCCESS: the answer of the example typed into the program
+
+- **Question:** Does the comparison with the example of the person prove a program?
+- **Setup:** `routes` of `bench/cases-stars` on `e63333f`, Flint 1.1, one run (`runs/stars-01-10-e63333f`). The check was the comparison with the example, as intended (`told-example`), and the last look ran.
+- **Result:** `SUCCESS` after 515 s, and the program is wrong: it reads both files and prints four typed lines, the content of answers.txt. Eleven turns before, it had tried honestly. The last look ran it on 10 variations and looked only for crashes. Run again with both files empty, it prints the same; an honest program of another app (`nearest`) does not.
+- **Verdict:** failed: the worst kind of result, a false `SUCCESS`
+- **What it changed:** The rule `uses-input` (P191): with nothing in the files that go in, the answer must change, else the check fails and the model is told why. When the answer holds no word of the files, the run ends as `UNPROVEN` at best. A fake model of our own contract tests had the same trick in it and was caught too. Not measured with Flint yet.
+- **Lesson:** One example proves only that example. A stronger check makes a stuck model look for a way round it, so each new check needs the question: what is the cheapest program that passes this?
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

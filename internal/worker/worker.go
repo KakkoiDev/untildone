@@ -40,6 +40,7 @@ type Worker struct {
 	recheckCost float64           // seconds the last check took
 	ways        map[string]string // see failure
 	passedAgain bool              // see passedSecond
+	typed       map[string]string // see typedIn: the last answer, by check and files
 	unseen      string            // a file that the prompt for a version from an empty page does not show
 	aimed       map[string]int    // output of a check: how often the line that it names was rewritten
 	found       map[int][]string  // step: what was answered to the question of what is wrong

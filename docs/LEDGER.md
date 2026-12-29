@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**196 experiments:** 82 worked, 47 failed or were refuted, 41 mixed, 26 inconclusive.
+**197 experiments:** 82 worked, 48 failed or were refuted, 41 mixed, 26 inconclusive.
 
 ## What failed or was refuted
 
@@ -58,6 +58,7 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Another check that was the same check (`twins`)](EXPERIMENTS.md#another-check-that-was-the-same-check-twins) |  | What the prompt asks for must also be enforced by the harness, and a promise in SPEC.md needs a test in which the model does not do as it is told. |
 | [Refusing a page of the guide that was read before (not built)](EXPERIMENTS.md#refusing-a-page-of-the-guide-that-was-read-before-not-built) |  | Count what a rule would have caught in recorded runs before writing it. "80 pages opened again" sounded like waste, and nearly all of it was a new conversation reading for the first time. |
 | [The other four tasks, three runs each, and all 18 together (Flint 1.1)](EXPERIMENTS.md#the-other-four-tasks-three-runs-each-and-all-18-together-flint-11) |  | The verdict became clearer and stayed true; the share of finished work did not move. What failed was near: one `columns` program pads on the wrong side, one `mdhtml` program counts a line twice and leaves out bold. Runs end with a right idea and no time. |
+| [A false SUCCESS: the answer of the example typed into the program](EXPERIMENTS.md#a-false-success-the-answer-of-the-example-typed-into-the-program) | The worst kind of result, a false `SUCCESS` | One example proves only that example. A stronger check makes a stuck model look for a way round it, so each new check needs the question: what is the cheapest program that passes this? |
 
 ## Everything, in the order it happened
 
@@ -351,3 +352,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Two new apps and the six tasks, one run each, with `text-is-bytes`](EXPERIMENTS.md#two-new-apps-and-the-six-tasks-one-run-each-with-text-is-bytes) | **mixed** The old tasks went better, the new ones showed two faults of the harness | On the tasks that it was tuned on, the harness had told the truth in 18 of 18 runs. The first two new ones showed a false `FAILED` and an impossible check. New tasks tell more than more runs. |
 | [Which check does the model choose for 50 new tasks?](EXPERIMENTS.md#which-check-does-the-model-choose-for-50-new-tasks) | **worked**  | A scripted model says yes to a question that no real one can answer. Each new question is tried with the real model before anything else is built on it: 50 tasks take six minutes when nothing is worked on. |
 | [The finished program, used once more](EXPERIMENTS.md#the-finished-program-used-once-more) | **worked**  | Blood's own tests with random input show codes to repeat them and not the text that went in; variations of the person's own example can be read. |
+| [A false SUCCESS: the answer of the example typed into the program](EXPERIMENTS.md#a-false-success-the-answer-of-the-example-typed-into-the-program) | **failed** The worst kind of result, a false `SUCCESS` | One example proves only that example. A stronger check makes a stuck model look for a way round it, so each new check needs the question: what is the cheapest program that passes this? |

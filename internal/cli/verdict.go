@@ -39,6 +39,9 @@ func verdict(state *task.State) (word, why string) {
 		if len(state.NotCompared) > 0 {
 			return "UNPROVEN", "every check passes, but none compares the result with your example " + strings.Join(state.NotCompared, " and ") + ". Look at it yourself"
 		}
+		if len(state.SameAlways) > 0 {
+			return "UNPROVEN", "your example comes out right, but the program prints the same whatever is in " + strings.Join(state.SameAlways, " and ") + ". Try it with another input"
+		}
 		if len(read) > 0 {
 			return "SUCCESS", "every check passes. Not tested: " + strings.Join(read, " and ") + ", please read it yourself"
 		}
@@ -150,7 +153,7 @@ func saidLast(text string) []string {
 
 // whatNow is how a person gets it repaired.
 func whatNow(word string, state *task.State) []string {
-	if word == "UNPROVEN" && len(state.NotCompared) > 0 && len(first(worker.Untested(state))) == 0 {
+	if word == "UNPROVEN" && len(state.NotCompared)+len(state.SameAlways) > 0 && len(first(worker.Untested(state))) == 0 {
 		return []string{"  If something in it is wrong:    untildone rework \"what should be different\"",
 			"  Or say what proves it:          untildone rework --step N --check \"COMMAND\""}
 	}

@@ -104,7 +104,19 @@ func (w *Worker) check(step *task.Step) bool {
 	return false
 }
 
+// measure runs the check, and when it passes, sees whether the program used what goes in.
 func (w *Worker) measure(step *task.Step) bool {
+	if !w.runCheck(step) {
+		return false
+	}
+	said := w.typedIn(step)
+	if said != "" { // a program that prints nothing yet is nearer to the goal than this one
+		step.LastCheck, step.Score = "exit 1\n"+said, nil
+	}
+	return said == ""
+}
+
+func (w *Worker) runCheck(step *task.Step) bool {
 	restored, err := w.space.RestoreProtected()
 	must(err)
 	if len(restored) > 0 {
