@@ -2396,6 +2396,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The case `csvjson` asks only for what its task says. The scoring changed after the results were seen, so both numbers stand here. Sets on other builds are not compared as proof: a difference of two runs in 18 is within luck.
 - **Lesson:** A hidden check may only ask for what the task says or shows; otherwise it measures the check. A kept "best version" that does not compile is a poor start for `rework`.
 
+### A text given as bytes: `write_out(out.as_bytes())` (Flint 1.1, from the records)
+
+- **Question:** What stops Flint most at the language, and can the harness repair it without a question?
+- **Setup:** All compiler refusals in the prompts of the 18 runs on `a449f3b`, by kind. Then 92 different programs from three sets of 18 runs that hold `.as_bytes())`, run through the repairs that need no model (`as-told` and what belongs to it), with the rule `text-is-bytes` and without.
+- **Result:** 244 different refusals: names or methods that do not exist 34%, who owns or may change a value 26%, a wrong type 20%, broken syntax 9%. `.as_bytes()` on a text was refused in 17 of 18 runs, in all six tasks; 114 of its 115 places are the argument of `write_out`. With the rule 19 of the 92 programs start, without it none; 38 had stopped at this refusal. The programs were chosen because they hold the mistake, so none could start without the repair.
+- **Verdict:** worked
+- **What it changed:** The rule `text-is-bytes` (P185). Runs with the model are still to be measured.
+- **Lesson:** Alone, before the other repairs, the same change let 1 of 11 programs start: a repair is measured inside the chain it belongs to. Forcing the syntax with a grammar would reach 9% of the refusals.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

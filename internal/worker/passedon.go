@@ -42,6 +42,11 @@ var (
 	// The rule exit-code. `return 1` in a main without a type: the compiler says "add `-> u64` to the signature", and refuses to start a
 	// main that returns a u64: "a program's entry returns () or u8". It came in 5 of 6 tasks, and each time the line with the
 	// number was asked for, where nothing is wrong.
+	// The rule text-is-bytes. `write_out(out.as_bytes())` is how Rust prints a text; in Blood the text itself is given. Flint wrote it in
+	// 17 of 18 runs, in all six tasks (114 of its 115 `.as_bytes()` stand there). The hint of the compiler names two other ways,
+	// for programs that want the bytes, and so each one was a question to the model.
+	toldBytes = py.Compile("rejected dot_call: no method `\\.as_bytes` on `str`")
+	takesText = py.Compile(`\bwrite_(?:out|text)\(`)
 	toldExit  = py.Compile("rejected type_mismatch: expected `\\(\\)`, found `[ui]\\d+`;.*\\([\\w.]*\\bmain\\) at ")
 	mainHead  = py.Compile(`^\s*(?:pub\s+)?(fn\s+main\s*\(\s*\))(?!\s*->)`)
 	fnStart   = py.Compile(`^\s*(?:pub\s+)?fn\s+(\w+)`)
@@ -109,6 +114,30 @@ func argumentEnd(line []rune, from int) int {
 	return -1
 }
 
+// withoutBytes leaves out the `.as_bytes()` that ends what `write_out` or `write_text` is given, and says how many there were. Anywhere
+// else the bytes may be wanted, and that is the model's to write.
+func withoutBytes(line string) (string, int) {
+	const call = ".as_bytes()"
+	count := 0
+	for from := 0; ; {
+		found := takesText.Search(line[from:])
+		if found == nil {
+			return line, count
+		}
+		open := from + found.End(0) - 1
+		from = open + 1
+		length := closes([]rune(line[open:]), 0)
+		if length < 0 {
+			continue
+		}
+		end := open + len(string([]rune(line[open:])[:length])) - 1 // the bracket that closes the call
+		if strings.HasSuffix(line[open:end], call) {
+			line = line[:end-len(call)] + line[end:]
+			count++
+		}
+	}
+}
+
 // toldMore is asTold for what this file adds; "" when it is none of them.
 func toldMore(text string, at *refusal) (string, string) {
 	lines := py.SplitlinesKeep(text)
@@ -129,6 +158,10 @@ func toldMore(text string, at *refusal) (string, string) {
 				lines[n] = head[:m.End(1)] + " -> u8" + head[m.End(1):]
 				return strings.Join(lines, ""), "`-> u8` at `fn main`, which returns an exit code (1)"
 			}
+		}
+	case toldBytes.Search(at.says) != nil && !ruleOff("text-is-bytes"):
+		if now, count := withoutBytes(string(line)); count > 0 {
+			return put(now, fmt.Sprintf("a text is written as it is, without `.as_bytes()` (%d)", count))
 		}
 	case toldQuotes.Search(at.says) != nil && here && line[place] == '\'':
 		end := place + 1

@@ -812,6 +812,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P184** When a written file fails its check and other whole versions of it are drawn, a version that its language refuses is repaired before it is judged, as a written file is (the rule `mended-drafts`): first what the compiler says word for word (P144), then the line that it names is asked for alone (P142), up to 6 lines for one version, until the check passes, the language reads the file, no repair comes, or the same line is refused in the same words. The version that is judged, kept and shown is the repaired one. No turn is counted; each line is in the journal as `mend_draft` and counts as a quarter of a version.
 
+**P185** (branch `blood`) A text is written as it is (the rule `text-is-bytes`). When the compiler says ``rejected dot_call: no method `.as_bytes` on `str` ``, the `.as_bytes()` that ends the argument list of a `write_out(…)` or `write_text(…)` on the line that is named is left out, every one of that line, as P144 does it: no turn is counted, the journal has `as_told`, and the model is told. Anywhere else the bytes may be wanted, and the line is left to the model.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
