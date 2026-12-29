@@ -66,7 +66,7 @@ func whatIsIn(w *Worker, name string) string {
 // checked with. Its check was a guess at words in it, and it passed when the user's file ended in "must be created".
 func TestAnExampleIsNoWork(t *testing.T) {
 	files := map[string]string{"data/orders.csv": "id\n1\n", "data/orders.json": "[{\"id\": \"1\"}]\n"}
-	program := "import sys\nopen(sys.argv[1])\nprint('[{\"id\": \"1\"}]')\n"
+	program := "import csv, json, sys\nprint(json.dumps(list(csv.DictReader(open(sys.argv[1])))))\n"
 	for name, plan := range map[string][]string{
 		"behind the program":     {"csvjson.py", "data/orders.csv", "data/orders.json"},
 		"before the program":     {"data/orders.csv", "data/orders.json", "csvjson.py"},

@@ -496,7 +496,7 @@ class Tasks(Case):
                 return {"command": "python3 conv.py data/orders.csv"}
             if "Which of these two files" in head(body):
                 return {"file": "data/orders.csv"}
-            return {**WRITE, "path": "conv.py", "content": "print('[{\"id\": \"1\"}]')\n"} if kind(body) == "action" or wants_file(body) else {"file": "a", "check": "false"}
+            return {**WRITE, "path": "conv.py", "content": "import csv, json, sys\nprint(json.dumps(list(csv.DictReader(open(sys.argv[1])))))\n"} if kind(body) == "action" or wants_file(body) else {"file": "a", "check": "false"}
         code, out = self.model(script) and self.cli("draft", goal, "--out", "-", "--url", self.models[-1].url)
         self.assertEqual((code, out.count("- [ ] "), out.count("left out: Write data/orders.")), (0, 1, 2), out)
         self.assertIn("nothing to do: data/orders.csv is what step 1 is checked against", out)
