@@ -181,6 +181,11 @@ func (w *Worker) lastLook() string {
 	if len(broken) == 0 && w.rework() {
 		return ""
 	}
+	if len(broken) == 0 && !slices.ContainsFunc(state.Steps, func(s *task.Step) bool { return s.Status == "settled" }) {
+		if step := w.finalLook(); step != nil {
+			broken = append(broken, step)
+		}
+	}
 	if len(broken) == 0 {
 		state.Why = ""
 		if slices.ContainsFunc(state.Steps, func(s *task.Step) bool { return s.Status == "settled" }) {

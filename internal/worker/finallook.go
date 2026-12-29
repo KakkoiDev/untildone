@@ -1,0 +1,140 @@
+package worker
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
+	"github.com/KakkoiDev/untildone/internal/workspace"
+)
+
+// The rule final-look is the end of a run that is done: the finished program itself, as a person would use it. It is not built again. It
+// runs several times on the example of the person, because a program that is right once in three times is not right; and it runs on
+// variations of the example, because the first thing a person does is give it another file.
+//
+// Only the example decides: nobody said what must come out for a variation, so a crash there is told and does not make the work fail.
+
+const (
+	timesAgain   = 5
+	lookSeconds  = 10   // for one run of the program
+	allLooks     = 90.0 // for all of them together
+	largestInput = 200_000
+)
+
+// crashes are the words with which a program dies, and not the message of a program that says what is wrong with its input.
+var crashes = regexp.MustCompile(`(?m)^(?:blood trap: (.*)|(?:[\w.]*(?:Error|Exception)): .*|Segmentation fault.*|panic: .*)$`)
+
+type variation struct{ name, text string }
+
+// variations of a text: what a person will sooner or later put into the file.
+func variations(text string) (out []variation) {
+	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
+	last := lines[len(lines)-1]
+	add := func(name string, lines ...string) {
+		changed := strings.Join(lines, "\n")
+		if len(lines) > 0 {
+			changed += "\n"
+		}
+		if changed != text && !slices.ContainsFunc(out, func(v variation) bool { return v.text == changed }) {
+			out = append(out, variation{name, changed})
+		}
+	}
+	add("empty")
+	add("with only its first line", lines[0])
+	add("with an empty line at the end", append(slices.Clone(lines), "")...)
+	add("with its last line twice", append(slices.Clone(lines), last)...)
+	if words := strings.Fields(last); len(words) > 1 {
+		add("with a last line that ends too early", append(slices.Clone(lines[:len(lines)-1]), words[0])...)
+	}
+	return out
+}
+
+// finalLook tries the finished program and writes down what it saw. It returns the step whose program does not always give the answer of
+// the example.
+func (w *Worker) finalLook() (unsteady *task.Step) {
+	if ruleOff("final-look") || w.cfg.Left() < allLooks {
+		return nil
+	}
+	w.state.Looked = nil
+	until := time.Now().Add(time.Duration(allLooks * float64(time.Second)))
+	for _, step := range w.state.Steps {
+		found := comparisons(step.Check)
+		if step.Status != "done" || len(found) == 0 {
+			continue
+		}
+		again, started := 0, time.Now()
+		for again < timesAgain && time.Now().Before(until) {
+			if !w.measure(step) {
+				w.state.Looked = append(w.state.Looked, fmt.Sprintf("Step %d: the program does not always give the same answer: it was right %d times and then wrong", step.ID, again+1))
+				unsteady = step
+				break
+			}
+			again++
+		}
+		if again == timesAgain {
+			w.state.Looked = append(w.state.Looked, fmt.Sprintf("Step %d: the example %d times more: right each time, %.1f s for each", step.ID, again, time.Since(started).Seconds()/timesAgain))
+		}
+		if unsteady == nil {
+			for _, c := range found {
+				w.state.Looked = append(w.state.Looked, w.vary(step.ID, c, until)...)
+			}
+		}
+	}
+	if len(w.state.Looked) > 0 {
+		w.log("final_look", "steady", unsteady == nil, "saw", w.state.Looked)
+		w.save()
+	}
+	return unsteady
+}
+
+// vary runs a command of an example on variations of each text that goes in, in a copy of the project: what the program writes there
+// spoils nothing.
+func (w *Worker) vary(id int, c compared, until time.Time) (saw []string) {
+	folder := filepath.Join(w.store.Dir, "final-look")
+	defer os.RemoveAll(folder)
+	words, err := py.ShlexSplit(c.command)
+	if err != nil {
+		return nil
+	}
+	twin, err := w.space.Twin(folder)
+	if err != nil {
+		return nil
+	}
+	tried := 0
+	for _, name := range words {
+		name = strings.TrimPrefix(name, "file://$PWD/")
+		if !w.isOfPerson(name) || filepath.IsAbs(name) || !filepath.IsLocal(name) || !w.isText(name) {
+			continue
+		}
+		was, err := os.ReadFile(under(twin.Root, name))
+		if err != nil || len(was) > largestInput || !twin.Holds(under(twin.Root, name)) {
+			continue
+		}
+		for _, v := range variations(string(was)) {
+			if time.Now().After(until) {
+				break
+			}
+			if os.WriteFile(under(twin.Root, name), []byte(v.text), 0o666) != nil {
+				break
+			}
+			code, said := twin.Run(c.command, lookSeconds, false)
+			tried++
+			if m := crashes.FindString(said); code != 0 && m != "" {
+				saw = append(saw, fmt.Sprintf("Step %d: %s %s: it crashes: %s", id, name, v.name, py.Head(m, 200)))
+			} else if code == workspace.TimedOut {
+				saw = append(saw, fmt.Sprintf("Step %d: %s %s: it did not end in %d s", id, name, v.name, lookSeconds))
+			}
+		}
+		_ = os.WriteFile(under(twin.Root, name), was, 0o666)
+	}
+	if tried > 0 && len(saw) == 0 {
+		saw = append(saw, fmt.Sprintf("Step %d: %d variations of what goes in (empty, one line only, a line twice and the like): no crash", id, tried))
+	}
+	return saw
+}

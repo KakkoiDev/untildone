@@ -275,6 +275,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `step_done` | `step` `how` `attempts` `turns` | |
 | `settled` | `step` `why` `empty` | given up |
 | `weak_check` | `step` `why` | the ways in which a wrong result would pass this check (P113) |
+| `final_look` | `steady` `saw` | the finished program was tried again on the example and on variations of it (P190) |
 | `regressed` | `step` | a finished step is open again |
 | `contradiction` | `why` | |
 | `harness_error` | `step` `error` | a mistake in the harness; costs one attempt |
@@ -820,7 +821,9 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P188** When the task shows the program in backticks with the word `URL` where its input goes, a check that is made from an example gives the program the URL of the example file, `"file://$PWD/FILE"`, and not its name (the rule `url-example`).
 
-**P189** The files of an example need no common name (the rule `told-example`). When the task shows in backticks how the program is started with more than one thing going in, or with a file or folder of the person to the letter, or when no two files belong together by their names (P127), the commands that the task can mean are put together from what it shows and from the files and folders of the person that it names: `prog ROUTES REQUESTS` with routes.txt and requests.txt. The model says which of these commands prints what is in which file, or none, and then, asked in other words, which file has what the command prints. When both answers agree, the check of the program is that comparison. At most 12 are offered; when there would be more, none is.
+**P189** The files of an example need no common name (the rule `told-example`). When the task shows in backticks how the program is started with more than one thing going in, or with a file or folder of the person to the letter, or when no two files belong together by their names (P127), the commands that the task can mean are put together from what it shows and from the files and folders of the person that it names: `prog ROUTES REQUESTS` with routes.txt and requests.txt. The model says which of these commands prints what is in which file, or none, and then, when more than one was offered, asked in other words, which file has what the command prints. When both answers agree, the check of the program is that comparison. At most 12 are offered; when there would be more, none is.
+
+**P190** At the end of a run in which every step is done, the finished program is used as a person would use it (the rule `final-look`), when a check compares what it prints with an example (P127, P189) and at least 90 seconds are left. The program is not made again. It runs on the example five times more; when it is wrong once, its step is open again, and the work goes on as after any check that fails at the end. Then it runs, in a copy of the project, on variations of each text of the example that goes in: empty, only the first line, an empty line at the end, the last line twice, a last line that ends too early. What was seen stands in the report under `WHAT WAS TESTED` and in the state (`looked`): a crash with its words, or a run that did not end in 10 seconds, with the variation, else that there was no crash. Nobody said what comes out for a variation, so that does not change the verdict; a message of the program itself and an exit code are no crash.
 
 ## Appendix: the texts of the prompts
 

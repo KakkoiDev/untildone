@@ -30,6 +30,7 @@ type State struct {
 	Trouble     string   `json:"trouble,omitempty"` // what the worker waits for: a server that is gone, says nothing or fails every request
 	Ended       float64  `json:"ended,omitempty"`
 	NotCompared []string `json:"not_compared,omitempty"` // an example of the person that no check looked at
+	Looked      []string `json:"looked,omitempty"`       // what the last look at the finished program saw
 	Reworks     int      `json:"reworks,omitempty"`      // rounds of --rework so far
 	Spoiled     int      `json:"spoiled,omitempty"`      // how often the search for weak checks was begun and not ended
 

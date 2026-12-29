@@ -373,6 +373,11 @@ func sentence(r row) (string, bool) {
 		return path + " is still as it was before this step, so the model was asked for the new part alone first.", false
 	case "once_more":
 		return "Every step has ended, so what did not end well is taken up again (step " + r.names("steps", 6) + ").", false
+	case "final_look":
+		if !r.yes("steady") {
+			return "The finished program was tried again, and it does not always give the same answer.", true
+		}
+		return "The finished program was tried again on the example, and on variations of it.", false
 	case "finished_work_restored":
 		return fmt.Sprintf("Step %d had damaged finished work, so that was put back%s.", r.count("step"), because(files)), false
 	case "protected_restored":

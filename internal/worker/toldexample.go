@@ -136,7 +136,7 @@ func (w *Worker) saysMore(program string) bool {
 	return len(whole) > 0 || slices.ContainsFunc(patterns, func(args []string) bool { return len(args) > 1 })
 }
 
-// toldCheck compares what the program prints with the file that the task means. Two questions, in other words, have to agree.
+// toldCheck compares what the program prints with the file that the task means. When there is a choice, two questions in other words have to agree.
 func (w *Worker) toldCheck(program string) string {
 	options := w.tellable(program)
 	if len(options) == 0 || len(options) > mostOptions {
@@ -151,17 +151,19 @@ func (w *Worker) toldCheck(program string) string {
 	}
 	goal := clipHead(w.state.Goal, 3000)
 	at := -1
-	for value := range w.decide(fmt.Sprintf("TASK\n%s\n\nWhich of these is right when %s is finished? Answer none when the task does not say it.", goal, program),
+	for value := range w.decide(fmt.Sprintf("TASK\n%s\n\nWhich of these is right when %s is finished?\n%s\nAnswer with that line, or none when the task does not say it.", goal, program, bullets(texts)),
 		object(py.NewObject("right", oneOf(append(slices.Clone(texts), "none")...)))) {
 		at = slices.Index(texts, value.String("right"))
 	}
 	if at < 0 {
 		return ""
 	}
-	chosen, agreed := options[at], false
-	for value := range w.decide(fmt.Sprintf("TASK\n%s\n\nWhich file has, to the letter, what `%s` must print? Answer none when it is not one of them.", goal, chosen.command),
-		object(py.NewObject("file", oneOf(append(answers, "none")...)))) {
-		agreed = value.String("file") == chosen.answer
+	chosen, agreed := options[at], len(options) == 1 // asked again only when there was something to choose
+	if !agreed {
+		for value := range w.decide(fmt.Sprintf("TASK\n%s\n\nWhich file has, to the letter, what `%s` must print: %s? Answer none when it is not so.", goal, chosen.command, strings.Join(answers, " or ")),
+			object(py.NewObject("file", oneOf(append(answers, "none")...)))) {
+			agreed = value.String("file") == chosen.answer
+		}
 	}
 	if !agreed {
 		return ""

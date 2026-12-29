@@ -334,6 +334,43 @@ class Tasks(Case):
                 self.assertEqual(asked, [(budget, not budget)] * 2)
                 self.assertEqual(self.state()["steps"][0]["check"], SAME % ("python3 conv.py data/orders.csv", "data/orders.json"))
 
+    @proves("P190")
+    def test_the_finished_program_is_used_once_more(self):
+        """What a person does first is give the program another file: a crash there is told. A program that is right now and then is not right."""
+        goal = "Write top.py: `python3 top.py FILE` prints the largest number in FILE. n.txt is an example, and n.out is what is printed for it."
+        plain = "import sys\nprint(max(int(l) for l in open(sys.argv[1])))\n"
+        careful = "import sys\nprint(max([int(l) for l in open(sys.argv[1]) if l.strip()], default=0))\n"
+        shaky = ("import sys, pathlib\nseen = pathlib.Path('count.log')\nn = len(seen.read_text()) if seen.exists() else 0\nseen.write_text('x' * (n + 1))\n"
+                 "print(9 if n != 3 else 'oops')\n")
+
+        def script(program):
+            def reply(n, body):
+                if kind(body) == "plan":
+                    return {"steps": [{"asked": "program", "file": "top.py", "do": "Print the largest number", "contains": ["max"]}]}
+                if "belong together" in head(body):
+                    return {"command": "python3 top.py n.txt"}
+                if "Which of these two files" in head(body):
+                    return {"file": "n.txt"}
+                return {**WRITE, "path": "top.py", "content": program}
+            return reply
+        for program, without, saw, steady in ((plain, "", "n.txt empty: it crashes: ValueError", [True]), (careful, "", "variations of what goes in", [True]),
+                                              (shaky, "", None, [False]), (plain, "final-look", None, [])):
+            with self.subTest(saw=saw, without=without):
+                self.put("n.txt", "4\n9\n2\n")
+                self.put("n.out", "9\n")
+                self.env["UNTILDONE_WITHOUT"] = without
+                code = self.run_task(script(program), task=goal, check="")
+                self.assertEqual([e["steady"] for e in self.journal("final_look")][:1], steady, self.out)
+                self.assertEqual("the example 5 times more: right each time" in self.out, bool(saw) or program == shaky, self.out)
+                if saw:
+                    self.assertIn(saw, self.out)
+                    self.assertEqual(code, 0, self.out)
+                self.assertEqual(self.text("n.txt"), "4\n9\n2\n")
+                self.assertFalse((self.root / ".untildone" / "final-look").exists())
+                self.again()
+                for name in ("top.py", "count.log"):
+                    (self.root / name).unlink(missing_ok=True)
+
     @proves("P189")
     def test_an_example_needs_no_common_name(self):
         """Real: "routes.txt and requests.txt are an example, and answers.txt is what is printed for them" was compared with nothing."""

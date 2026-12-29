@@ -117,6 +117,9 @@ func whatWasTested(root string, state *task.State) (out []string) {
 	if len(out) == 0 {
 		return nil
 	}
+	for _, line := range state.Looked {
+		out = append(out, "  "+line)
+	}
 	untested, read := worker.Untested(state)
 	for _, s := range untested {
 		out = append(out, fmt.Sprintf("  Step %d: NOT TESTED", s.ID))
