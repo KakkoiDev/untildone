@@ -1,7 +1,7 @@
-name: Tea & Co
+name: Tea House
 tagline: Good tea, sent to you
 feature: Fresh every week
-feature: Under <3 days to your door
+feature: Three days to your door
 feature: Cancel at any time
 button: Start now
 link: https://example.com/start
