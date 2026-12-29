@@ -1,0 +1,6 @@
+blood run weather.blood -- "file://$PWD/forecast.json" | diff -w - "$CASE/start/forecast.txt"
+# Other numbers, over HTTP, with exactly 1 mm on one day and the warmest day first.
+python3 "$CASE/serve.py"
+! blood run weather.blood -- "file://$PWD/nothing.json" 2> err.txt && test -s err.txt && ! grep -q "blood trap\|rejected" err.txt
+printf '{"no": "forecast"}' > other.json; ! blood run weather.blood -- "file://$PWD/other.json" 2> err2.txt && test -s err2.txt && ! grep -q "blood trap\|rejected" err2.txt
+cmp forecast.json "$CASE/start/forecast.json"

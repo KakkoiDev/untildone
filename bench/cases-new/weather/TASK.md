@@ -1,0 +1,4 @@
+Write weather.blood in the Blood programming language: `blood run weather.blood -- URL` gets a weather forecast as JSON from URL with the program `curl` and prints one line for each day, with the lowest and the highest temperature, like `2026-05-01: 12.1 to 21.4`. When 1 mm of rain or more is expected on that day, the line ends with `, take an umbrella`. The last line names the day with the highest temperature, like `Warmest: 2026-05-03`.
+When nothing can be got from URL, or it is no such forecast, it gives a message on stderr and exit code 1.
+forecast.json is an example of what comes from such a URL, and forecast.txt is what is printed for it. curl also takes the URL of a file, `file:///FOLDER/forecast.json`.
+Blood is a new programming language; the commands `blood guide` and `blood guide std` print how to write it.

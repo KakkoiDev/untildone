@@ -1,0 +1,36 @@
+@derive(std.Json)
+struct Daily {
+    time: Vec<str>
+    temperature_2m_max: Vec<f64>
+    temperature_2m_min: Vec<f64>
+    precipitation_sum: Vec<f64>
+}
+
+@derive(std.Json)
+struct Forecast { daily: Daily }
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let a = std.os.args()
+        if a.len() != 1 { std.sys.Stdio.eprintln("usage: weather URL"); return 1 }
+        let cmd = std.sys.command("curl")
+        cmd.args.push("-sf")
+        cmd.args.push(a[0].clone())
+        let text = try { std.sys.Process.run(cmd)?.stdout } catch {
+            _ => { std.sys.Stdio.eprintln("weather: cannot get ${a[0]}"); return 1 }
+        }
+        let f = try { std.json.decode<Forecast>(text)? } catch {
+            std.json.Bad { .. } => { std.sys.Stdio.eprintln("weather: this is no forecast"); return 1 }
+        }
+        let best: u64 = 0
+        let out = ""
+        for i in 0..f.daily.time.len() {
+            let rain = if f.daily.precipitation_sum[i] >= 1.0 { ", take an umbrella" } else { "" }
+            out.push("${f.daily.time[i]}: ${f.daily.temperature_2m_min[i]} to ${f.daily.temperature_2m_max[i]}${rain}\n")
+            if f.daily.temperature_2m_max[i] > f.daily.temperature_2m_max[best] { best = i }
+        }
+        out.push("Warmest: ${f.daily.time[best]}\n")
+        std.sys.Stdio.write_out(out)?
+        0
+    }
+}

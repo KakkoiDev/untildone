@@ -1,0 +1,28 @@
+fn safe(text: str) -> str {
+    text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let a = std.os.args()
+        if a.len() != 1 { std.sys.Stdio.eprintln("usage: landing FILE"); return 1 }
+        let name = ""
+        let tagline = ""
+        let button = ""
+        let link = ""
+        let features = ""
+        for line in std.sys.Fs.read_text(a[0])?.lines() {
+            if line.starts_with("name: ") { name = safe(line[6..line.len()].clone()) }
+            if line.starts_with("tagline: ") { tagline = safe(line[9..line.len()].clone()) }
+            if line.starts_with("button: ") { button = safe(line[8..line.len()].clone()) }
+            if line.starts_with("link: ") { link = safe(line[6..line.len()].clone()) }
+            if line.starts_with("feature: ") { features.push("<li>${safe(line[9..line.len()].clone())}</li>\n") }
+        }
+        let out = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
+        out.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>${name}</title>\n")
+        out.push("<style>body { font-family: sans-serif; margin: 0 auto; max-width: 40rem; padding: 2rem }</style>\n</head>\n<body>\n")
+        out.push("<h1>${name}</h1>\n<p>${tagline}</p>\n<ul>\n${features}</ul>\n<a href=\"${link}\">${button}</a>\n</body>\n</html>\n")
+        std.sys.Stdio.write_out(out)?
+        0
+    }
+}
