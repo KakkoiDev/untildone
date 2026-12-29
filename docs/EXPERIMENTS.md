@@ -2252,6 +2252,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** Nothing.
 - **Lesson:** With one run per case, the rounds differ by which cases pass more than by what was changed: 3, 2 and 2 of 6 in rounds 4 to 6. The next question is whether ten minutes are enough at all.
 
+### One hour instead of ten minutes for columns, mdhtml and twins
+
+- **Question:** Did these tasks fail in round 6 because ten minutes are too short?
+- **Setup:** Flint 1.1 as in round 6 (build `3ce773b`, thoughts closed at 2,000 tokens), `--hours 1`, one run each. `runs/flint-blood-hour-1-think2000.jsonl`.
+- **Result:** columns passed the hidden check after 149 s and mdhtml after 72 s, so neither needed the time. twins was given up after 165 s: its check, thought up by the model, wants a line that no right program prints, it was dropped, and `--rework` left such a step alone. Its program was wrong as well: it does not look into folders below. Over rounds 1 to 6 and these three runs, the first step passed its check in 24 of 39 runs: 15 of them within 4 minutes, 17 in the first attempt.
+- **Verdict:** mixed
+- **What it changed:** another-check (P179): such a step is taken up once more, with another check, which may not pass before new work is done.
+- **Lesson:** The same task passes in a minute or not in ten. One run per case measures luck as much as the harness.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

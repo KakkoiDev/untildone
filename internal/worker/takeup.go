@@ -27,6 +27,7 @@ func TakeUp(step *task.Step, said, check string) {
 			step.RejectedChecks = append(step.RejectedChecks, step.Check)
 		}
 		step.Check, step.CheckFrom, step.LastCheck, step.Asked = "", "", "", 0
+		step.Another = true
 	default:
 		step.RejectedChecks = slices.DeleteFunc(step.RejectedChecks, func(c string) bool { return c == step.Check })
 		step.CheckTurn = tries(step)
@@ -48,6 +49,13 @@ func ProveIt(step *task.Step) {
 // ThoughtUp: the check is an idea of the model, so it may be the thing that is wrong.
 func ThoughtUp(step *task.Step) bool {
 	return step.CheckFrom == "model" && len(comparisons(step.Check)) == 0 && runsPython.Search(step.Check) == nil
+}
+
+// givenUpForItsCheck is the rule another-check: the step ended because a check that the model thought up never passed. In a run of an hour,
+// a 40B model wanted a line that no right program prints, and the step was left after 165 seconds. It gets one more round, with another check.
+func givenUpForItsCheck(step *task.Step) bool {
+	return !ruleOff("another-check") && step.Status == "settled" && step.Final && step.Rounds == 0 && step.Regressed < 3 &&
+		step.Dropped != "" && step.Check == step.Dropped && ThoughtUp(step)
 }
 
 // personSays is what the person told about the result, for the model.

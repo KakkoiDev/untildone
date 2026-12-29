@@ -530,6 +530,27 @@ class Tasks(Case):
         self.assertIn("DROPPED CHECK: ", self.out)
         self.assertIn("thought up this check", self.out)
 
+    @proves("P179")
+    def test_a_step_given_up_for_its_check_gets_another_one(self):
+        """Real: a line that no right program prints was wanted, and the step was left after 165 seconds of an hour."""
+        # The last: a check that passes before any work is refused in this round, else the easiest check would make it a success.
+        for off, options, first, rounds, end in (("", (), "no", 1, 0), ("another-check", (), "no", 0, 5), ("", ("--rework", "0"), "no", 0, 5), ("", (), "ok", 1, 5)):
+            with self.subTest(off=off, options=options, first=first):
+                self.again()
+                (self.root / "out.py").unlink(missing_ok=True)
+                self.env["UNTILDONE_WITHOUT"] = off
+
+                def script(n, body):
+                    if kind(body) == "command":
+                        return {"file": "out.py", "check": "python3 out.py | grep -q " + ("ok" if self.journal("once_more") else "never")}
+                    program = f"print('{'ok' if self.journal('once_more') else first}')\n"
+                    return {**WRITE, "path": "out.py", "content": program} if kind(body) == "action" else "```\n" + program + "```"
+                code = self.run_task(script, "--hours", "0", *options, task="Write out.py that says ok", check="", limit=200)
+                self.assertEqual(code, end, "\n".join(json.dumps({k: v for k, v in r.items() if k != "t"})[:260] for r in self.journal()))
+                self.assertEqual([r["steps"] for r in self.journal("once_more")], [[1]] * rounds)
+                self.assertIn("DROPPED CHECK: ", self.out)
+                self.assertIn("never" if end else "ok", self.state()["steps"][0]["check"])
+
 
 class Prepare(Case):
     @proves("P55")

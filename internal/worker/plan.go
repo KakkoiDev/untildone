@@ -395,7 +395,9 @@ func (w *Worker) MakeCheck(step *task.Step) {
 		step.RejectedChecks = append(step.RejectedChecks, check)
 	}
 	made, needs := w.makes(step)
-	if needs != "" && (len(step.RejectedChecks) > 0 || made == "") { // its own words failed for a whole round, or there are no words to look for
+	another := step.Another && !ruleOff("another-check")
+	defer func() { step.Another = false; w.save() }()
+	if needs != "" && (len(step.RejectedChecks) > 0 && !another || made == "") { // its own words failed for a whole round, or there are no words to look for
 		w.settleCheck(step, needs, "file")
 		return
 	}
@@ -490,6 +492,11 @@ func (w *Worker) propose(step *task.Step, made, needs, prompt string, shape *py.
 func (w *Worker) take(step *task.Step, made, needs, check, from string) bool {
 	check = ownStatus(check)
 	reason := w.useless(step, check)
+	if reason == "" && step.Another && !ruleOff("another-check") { // else a new round is a success as soon as the model thinks of an easier check
+		if code, _ := w.space.Prove(check, w.cfg.CheckTimeout, false); code == 0 {
+			reason = alreadyPasses
+		}
+	}
 	w.log("check_proposed", "step", step.ID, "check", check, "rejected", reason)
 	if reason != "" {
 		step.RejectedChecks = append(step.RejectedChecks, check)

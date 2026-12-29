@@ -50,6 +50,7 @@ type Step struct {
 	Asked          int      `json:"asked,omitempty"`
 	Folder         string   `json:"folder,omitempty"`
 	RejectedChecks []string `json:"rejected_checks,omitempty"`
+	Another        bool     `json:"another,omitempty"` // a new round may ask the model for a check once more, although one was rejected
 	CheckTurn      float64  `json:"check_turn,omitempty"`
 	Dropped        string   `json:"dropped,omitempty"`      // the first check of the model that failed for so long that it was given up
 	DroppedSaid    string   `json:"dropped_said,omitempty"` // what it said last

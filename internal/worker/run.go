@@ -108,7 +108,8 @@ func (w *Worker) finishPassing(open []*task.Step) bool {
 // step that nobody tested gets a test. At most --rework rounds. A step is given up so that the work goes on, not because there was
 // nothing left to try: an 8B model had used a quarter of its four hours when the one step that the others needed was left for good.
 //
-// It never takes away or changes a check. A step whose last round got no farther than it was before is left as it is: more of the
+// A check is never made easier. Only one that the model thought up, and that was dropped because it never passed, is replaced by another
+// one of the model (the rule another-check); the report still shows it. A step whose last round got no farther than it was before is left as it is: more of the
 // same is only time.
 func (w *Worker) rework() bool {
 	if w.state.Reworks >= w.cfg.Rework || w.cfg.Left() < 120 {
@@ -124,6 +125,11 @@ func (w *Worker) rework() bool {
 			s.Status, s.Before, s.Empty = "todo", tries(s), false
 			s.Reached = slices.Clone(s.Best)
 			s.Rounds++
+			again = append(again, s.ID)
+		case givenUpForItsCheck(s) && (w.cfg.MaxAttempts <= 0 || s.Attempts < w.cfg.MaxAttempts):
+			dropped, said, best := s.Dropped, s.DroppedSaid, slices.Clone(s.Best)
+			TakeUp(s, "", "")
+			s.Dropped, s.DroppedSaid, s.Reached, s.Rounds = dropped, said, best, 1
 			again = append(again, s.ID)
 		case Unproven(s) && s.Rounds == 0 && !s.Ticked:
 			ProveIt(s)
