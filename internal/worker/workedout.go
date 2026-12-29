@@ -20,7 +20,8 @@ import (
 
 const (
 	shownOfAFile = 300 // characters of each example that the question shows
-	mostWorked   = 4   // lines that are looked for
+	shownInAll   = 1200
+	mostWorked   = 4 // lines that are looked for
 )
 
 const askWorkedOut = "Give the shell `command` that runs the program on a file or a folder that FILES NOW names, by that name and not as `.`, and in `prints` " +
@@ -54,8 +55,8 @@ func (w *Worker) workedOut(step *task.Step, made, needs, about, program string) 
 		return false
 	}
 	// A line that stands in the input is also printed by a program that only copies it.
-	shown := w.examples()
-	own := func(line string) bool { return !strings.Contains(shown, line) }
+	shown := stripped(py.Splitlines(w.examples()))
+	own := func(line string) bool { return !slices.Contains(shown, line) }
 	if !slices.ContainsFunc(agreed, own) {
 		return false
 	}
@@ -91,7 +92,7 @@ func (w *Worker) shownWhole(command, program string) bool {
 				continue
 			}
 			content, good := readStrict(path)
-			if !good || py.Len(py.Strip(content)) > shownOfAFile || !strings.Contains(shown, "--- "+name+"\n") {
+			if !good || !strings.Contains(shown, "--- "+name+"\n"+py.Strip(content)+"\n") {
 				return false
 			}
 			found = true

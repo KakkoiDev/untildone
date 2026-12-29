@@ -621,14 +621,16 @@ class Tasks(Case):
     @proves("P183")
     def test_a_check_is_made_of_what_the_model_works_out(self):
         """Real: nine checks of nine wanted three files as equal of which one was not, and no right program could pass."""
-        program = "import sys\nn = [int(x) for x in open(sys.argv[1])]\nprint('sum', sum(n))\nprint(max(n))\n"
+        program = "import sys\nn = [int(x) for x in open(sys.argv[1])]\nprint('sum', sum(n))\nprint(max(n))\nprint(len(n))\n"
         run = "python3 add.py in.txt"
         for name, given, answers, made in (("both answers", "1\n5\n", [(run, "sum 6\n5"), (run, "sum 6\n5")], ["'sum 6'", "5"]),
                                            ("one line in both", "1\n5\n", [(run, "sum 6\n9"), (run, "sum 6\n8")], ["'sum 6'"]),
                                            ("no agreement", "1\n5\n", [(run, "sum 7"), (run, "sum 6")], None),
                                            ("only what is in the input", "1\n5\n", [(run, "5"), (run, "5")], None),
                                            ("more than a command", "1\n5\n", [(run + " | sort", "sum 6"), (run + " | sort", "sum 6")], None),
-                                           ("a file that is not shown whole", "1\n" * 200, [(run, "sum 200"), (run, "sum 200")], None)):
+                                           ("a file longer than 300 characters", "1\n" * 200, [(run, "sum 200"), (run, "sum 200")], ["'sum 200'"]),
+                                           ("a line that is part of one in the input", "20\n1\n", [(run, "2"), (run, "2")], ["2"]),
+                                           ("a file that is not shown whole", "1\n" * 700, [(run, "sum 700"), (run, "sum 700")], None)):
             with self.subTest(name):
                 self.again()
                 (self.root / "add.py").unlink(missing_ok=True)

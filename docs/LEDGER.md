@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**189 experiments:** 78 worked, 47 failed or were refuted, 39 mixed, 25 inconclusive.
+**190 experiments:** 79 worked, 47 failed or were refuted, 39 mixed, 25 inconclusive.
 
 ## What failed or was refuted
 
@@ -344,3 +344,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [A check that wants the file of the next step (Flint 1.1)](EXPERIMENTS.md#a-check-that-wants-the-file-of-the-next-step-flint-11) | **inconclusive**  | `later-tests` was written for tests because that was the case at hand. The cause was wider: a check must not need the work of a later step. |
 | [Why the other versions of a file are lost (Flint 1.1, from the records)](EXPERIMENTS.md#why-the-other-versions-of-a-file-are-lost-flint-11-from-the-records) | **inconclusive**  | Look at what a loop throws away. The versions were counted in each report ("30 other versions of a file tried") and nobody asked how many had been able to start. |
 | [`logstats` with a check that does not want the next step's file (Flint 1.1)](EXPERIMENTS.md#logstats-with-a-check-that-does-not-want-the-next-steps-file-flint-11) | **mixed**  | A check that a right program can pass is not yet one that a wrong program fails. |
+| [Other versions repaired before they are judged: `columns` and `mdhtml` (Flint 1.1)](EXPERIMENTS.md#other-versions-repaired-before-they-are-judged-columns-and-mdhtml-flint-11) | **worked**  | Six runs are few, and half of them would have passed anyway. What counts more is that each of the three that needed other versions went on from one that would have been thrown away before. |

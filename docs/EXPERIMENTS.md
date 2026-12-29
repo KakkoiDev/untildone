@@ -2378,6 +2378,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The wider P181 stays. Shown the whole log, the model worked out the right three lines in 14 of 15 answers (`replaywhole.py`, 8 of 8 without a thought, 6 of 7 with a brief one), so the limit of 300 characters is looked at next.
 - **Lesson:** A check that a right program can pass is not yet one that a wrong program fails.
 
+### Other versions repaired before they are judged: `columns` and `mdhtml` (Flint 1.1)
+
+- **Question:** Does `mended-drafts` (P184) make more runs pass?
+- **Setup:** `columns` and `mdhtml`, three runs each, build `cb27c35`, thinking closed at 2,000 tokens, 0.17 h a run (`runs/flint-drafts-cb27c35.jsonl`). Before, build `1c76d08`: 3 of 6.
+- **Result:** 6 of 6 pass, all `SUCCESS`, 192 to 358 s. Three of the six drew no other version, so the rule had no part in them. In the other three it had: `mdhtml` 1 passed with a version in which the harness had put the `-> u8` right; in `columns` 2 and 3 a version whose `.as_bytes()` was mended was the first that the compiler read to its end, and the model's next whole file passed. 21 lines were asked for alone, 19 came, 40 s in all.
+- **Verdict:** worked
+- **What it changed:** The rule stays.
+- **Lesson:** Six runs are few, and half of them would have passed anyway. What counts more is that each of the three that needed other versions went on from one that would have been thrown away before.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

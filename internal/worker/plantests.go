@@ -69,19 +69,37 @@ func itReads(name string) string {
 }
 
 // examples are the short texts among the files: what is in them is what a program must often read, or print.
+//
+// Each has room for 300 characters, and one that is longer gets what the others leave free of 1200 when it fits in whole (the rule
+// whole-examples). Of a log of 605 characters, the only example there was, the middle was left out. So nobody could tell what a right
+// program prints for it, the check asked for a line that begins with 200, and a program that printed three wrong numbers passed.
 func (w *Worker) examples() string {
-	out := ""
+	type example struct{ name, text string }
+	var all []example
+	used := 0
 	for _, path := range w.space.FilesN(100) {
 		info, err := os.Stat(path)
 		if err != nil || info.Size() == 0 || info.Size() > 2000 || isProgramName(path) || w.space.IsProtected(w.space.Rel(path)) {
 			continue
 		}
 		if text, good := readStrict(path); good {
-			out += fmt.Sprintf("--- %s\n%s\n", w.space.Rel(path), clipHead(py.Strip(text), shownOfAFile))
+			one := example{w.space.Rel(path), py.Strip(text)}
+			all = append(all, one)
+			used += len(one.name) + 6 + min(len(one.text), shownOfAFile)
 		}
-		if len(out) > 900 {
+		if used > 900 {
 			break
 		}
+	}
+	out, free := "", shownInAll-used
+	for _, one := range all {
+		more := len(one.text) - shownOfAFile
+		if more > 0 && more <= free && !ruleOff("whole-examples") {
+			free -= more
+		} else {
+			one.text = clipHead(one.text, shownOfAFile)
+		}
+		out += fmt.Sprintf("--- %s\n%s\n", one.name, one.text)
 	}
 	if out == "" {
 		return ""

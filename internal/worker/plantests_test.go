@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -158,6 +159,33 @@ func TestTheCheckOfAProgramRunsIt(t *testing.T) {
 	}
 	if got := w.programOf(one, "") + w.programOf(two, "test_ocr.py"); got != "ocr.py" {
 		t.Errorf("program: %q", got)
+	}
+}
+
+func TestALongerExampleIsShownWholeWhenThereIsRoom(t *testing.T) {
+	for _, c := range []struct {
+		sizes []int
+		whole []bool
+	}{
+		{[]int{605}, []bool{true}},
+		{[]int{1500}, []bool{false}},
+		{[]int{605, 40, 40}, []bool{true, true, true}},
+		{[]int{700, 700}, []bool{true, false}},
+		{[]int{290, 290, 290, 800}, []bool{true, true, true, false}},
+	} {
+		w := planner(t, "a program")
+		for n, size := range c.sizes {
+			write(under(w.space.Root, fmt.Sprintf("in%d.txt", n)), strings.Repeat(fmt.Sprint(n), size))
+		}
+		shown := w.examples()
+		for n, size := range c.sizes {
+			if got := strings.Contains(shown, strings.Repeat(fmt.Sprint(n), size)); got != c.whole[n] {
+				t.Errorf("%v: file %d shown whole: %v", c.sizes, n, got)
+			}
+		}
+		if len(shown) > shownInAll+200 {
+			t.Errorf("%v: %d characters", c.sizes, len(shown))
+		}
 	}
 }
 
