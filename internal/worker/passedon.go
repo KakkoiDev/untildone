@@ -151,6 +151,11 @@ func toldMore(text string, at *refusal) (string, string) {
 		return strings.Join(lines, ""), what
 	}
 	passes := !ruleOff("passed-on")
+	if !ruleOff("familiar-calls") {
+		if now, what := inBloodWords(text, string(line), at.says); what != "" {
+			return put(now, what)
+		}
+	}
 	switch {
 	case toldExit.Search(at.says) != nil && here && line[place] >= '0' && line[place] <= '9' && !ruleOff("exit-code"):
 		for n, head := range lines {

@@ -166,8 +166,10 @@ func (w *Worker) lookedUp(at *refusal, line string) string {
 		return ""
 	}
 	names := namesIn(at.says, line)
-	way := ""
-	if byteFound.Search(at.says) != nil && !ruleOff("byte-is-text") {
+	way := waysOf(at.says, line)
+	if way != "" {
+		// said already
+	} else if byteFound.Search(at.says) != nil && !ruleOff("byte-is-text") {
 		way = byteToText
 	} else if textWanted.Search(at.says) != nil {
 		way = numberToText
@@ -177,11 +179,16 @@ func (w *Worker) lookedUp(at *refusal, line string) string {
 			names = append(names, "std.num.parse_u64")
 		}
 	}
-	key := way + strings.Join(names, " ") + strings.Join(libraryType.FindAll(at.says), " ")
+	key := way + strings.Join(calls.FindAll(line), " ") + strings.Join(names, " ") + strings.Join(libraryType.FindAll(at.says), " ")
 	if text, known := w.looked[key]; known {
 		return text
 	}
 	found, near := shows(names)
+	for _, one := range signatures(at.says, line) {
+		if !slices.Contains(found, one) {
+			found = append(found, one)
+		}
+	}
 	var out, others, there []string
 	for _, name := range names {
 		like, missing := near[name]

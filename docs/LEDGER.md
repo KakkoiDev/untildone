@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**197 experiments:** 82 worked, 48 failed or were refuted, 41 mixed, 26 inconclusive.
+**198 experiments:** 83 worked, 48 failed or were refuted, 41 mixed, 26 inconclusive.
 
 ## What failed or was refuted
 
@@ -353,3 +353,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Which check does the model choose for 50 new tasks?](EXPERIMENTS.md#which-check-does-the-model-choose-for-50-new-tasks) | **worked**  | A scripted model says yes to a question that no real one can answer. Each new question is tried with the real model before anything else is built on it: 50 tasks take six minutes when nothing is worked on. |
 | [The finished program, used once more](EXPERIMENTS.md#the-finished-program-used-once-more) | **worked**  | Blood's own tests with random input show codes to repeat them and not the text that went in; variations of the person's own example can be read. |
 | [A false SUCCESS: the answer of the example typed into the program](EXPERIMENTS.md#a-false-success-the-answer-of-the-example-typed-into-the-program) | **failed** The worst kind of result, a false `SUCCESS` | One example proves only that example. A stronger check makes a stuck model look for a way round it, so each new check needs the question: what is the cheapest program that passes this? |
+| [Calls of other languages, written as Blood does](EXPERIMENTS.md#calls-of-other-languages-written-as-blood-does) | **worked**  | Two replays said "all pass" before this one: nothing had been compiled, because the Go tests hide the compiler. A result of 100% on both sides is a broken measurement until shown otherwise. |

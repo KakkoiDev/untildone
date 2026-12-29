@@ -1577,6 +1577,31 @@ class Blood(Case):
         self.assertNotEqual(self.run_task(lambda n, body: draft, "--attempts", "1", "--turns", "1", task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi"), 0, self.out)
         self.assertEqual((self.journal("as_told"), self.text("tool.blood")), ([], "let b = out.as_bytes()\nwrite_out(out.as_bytes())?\n"))
 
+    @proves("P192")
+    def test_a_call_of_another_language_is_written_as_blood_does(self):
+        """Real: `line.slice(2, line.len())` was refused 51 times in 18 runs, and the compiler says each time that it is `line[2..line.len()]`."""
+        self.blood()
+        (self.base / "blood-tools" / "blood").write_text("#!/bin/sh\n"
+                                                         "if [ \"$1\" = guide ]; then echo 'Blood guide'; exit 0; fi\n"
+                                                         "if [ \"$1\" = run ]; then\n"
+                                                         "  [ -f \"$2\" ] || exit 2\n"
+                                                         "  at=$(grep -n '[.]slice(' \"$2\" | head -1 | cut -d: -f1)\n"
+                                                         "  if [ -n \"$at\" ]; then echo \"[check] rejected dot_call: no method \\`.slice\\` on \\`str\\` (script.main) at $2:$at:5 (expr 1)\" >&2; exit 1; fi\n"
+                                                         "  at=$(grep -n 'is_none' \"$2\" | head -1 | cut -d: -f1)\n"
+                                                         "  if [ -n \"$at\" ]; then echo \"[check] rejected dot_call: is_none (script.main) at $2:$at:5 (expr 1)\" >&2; exit 1; fi\n"
+                                                         "  echo hi\n"
+                                                         "fi\n", "utf-8")
+        draft = "```\nlet b = line.slice(2, line.len())\nif b.is_none() { }\n```"
+        self.assertEqual(self.run_task(lambda n, body: draft if n == 0 else "```\nif b == .None { }\n```", task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi"), 0, self.out)
+        self.assertEqual(self.text("tool.blood"), "let b = line[2..line.len()]\nif b == .None { }\n")
+        self.assertEqual([r["what"] for r in self.journal("as_told")], ["`x[a..b]` for `x.slice(a, b)` (1)"])
+        self.assertIn("gives its value itself and no Option", self.requests[1]["messages"][1]["content"])
+        self.again()
+        (self.root / "tool.blood").unlink()
+        self.env["UNTILDONE_WITHOUT"] = "familiar-calls,mend-line"
+        self.assertNotEqual(self.run_task(lambda n, body: draft, "--attempts", "1", "--turns", "1", task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi"), 0, self.out)
+        self.assertEqual((self.journal("as_told"), self.text("tool.blood")), ([], "let b = line.slice(2, line.len())\nif b.is_none() { }\n"))
+
     @proves("P149")
     def test_a_failure_nobody_handles_is_passed_on(self):
         """The compiler names two ways out of a failure; the harness takes the first for every program, and it costs no turn."""

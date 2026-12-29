@@ -2450,6 +2450,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The rule `uses-input` (P191): with nothing in the files that go in, the answer must change, else the check fails and the model is told why. When the answer holds no word of the files, the run ends as `UNPROVEN` at best. A fake model of our own contract tests had the same trick in it and was caught too. Not measured with Flint yet.
 - **Lesson:** One example proves only that example. A stronger check makes a stuck model look for a way round it, so each new check needs the question: what is the cheapest program that passes this?
 
+### Calls of other languages, written as Blood does
+
+- **Question:** How many of the programs that Flint wrote would start if the harness wrote `x.slice(a, b)`, `x.find(what, from)` and `x.starts_with(what, from)` as Blood does?
+- **Setup:** 85 different programs with such a call from all kept Flint runs (mdhtml 38, twins 23, others 24). Every second one, 43, went through the repairs that need no model, compiled with Blood 0.0.25 after each, with the rule `familiar-calls` and without. No model.
+- **Result:** 13 of 43 pass the compiler with the rule, 1 of 43 without. Without it 20 stop at one of these calls, with it none. They were chosen because they hold such a call, so this is no rate for all programs.
+- **Verdict:** worked
+- **What it changed:** The rule `familiar-calls` (P192). It also shows the way of Blood for `.is_none()`, `.unwrap()`, cutting off a beginning, comparing a character (where the harness had told the model to read a number), and the declarations after a wrong number of arguments; that part is not measured. Runs with the model are still to come.
+- **Lesson:** Two replays said "all pass" before this one: nothing had been compiled, because the Go tests hide the compiler. A result of 100% on both sides is a broken measurement until shown otherwise.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
