@@ -186,7 +186,9 @@ func TestSIGTERMStopsTheBench(t *testing.T) {
 			t.Fatal(err)
 		}
 		if signals == 1 {
-			b.until(func() bool { return len(b.left()) > 0 })
+			// Not before the model is asked: a check runs first, and a signal that comes with a command, or right after one, is taken
+			// for the command's. Sent then, on a busy machine, it was the one that does not count, and the test waited for ever.
+			b.until(func() bool { return len(b.left()) > 0 && b.waiting.Load() > 0 && !b.busy() })
 		} else {
 			b.until(func() bool { return len(b.inWork("*/*/project/began")) > 0 })
 			cmd.Process.Signal(syscall.SIGTERM)

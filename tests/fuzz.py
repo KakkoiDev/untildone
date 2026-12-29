@@ -207,6 +207,8 @@ class Run:
         self.strict = (self.attempts or self.limited) and r.random() < .4
         self.options += ["--hours", "0.004"] * self.limited + ["--attempts", "2"] * bool(self.attempts) + ["--strict"] * bool(self.strict)
         self.options += ["--no-constrain"] * (r.random() < .1) + ["--think", "500"] * (r.random() < .1)
+        self.rework = self.seed % 3                        # not drawn: each seed stays the run it was
+        self.options += ["--rework", str(self.rework)]
         self.steps, self.task = [], "make a.txt and main.py with ok"
         if r.random() > .15:
             kinds = [(kind, check) for kind, checks in CHECKS.items() for check in checks]
@@ -302,8 +304,8 @@ class Run:
         if self.steps and [s["text"] for s in steps] != [text for text, _ in self.steps]:
             wrong("other steps than in the task")
         for s in steps:
-            if not self.strict and (s["turns"] > 3 * self.effort + 12 or s["attempts"] > 3 * self.effort + 6) or self.attempts and s["attempts"] > self.attempts:
-                wrong(f"step {s['id']}: {s['attempts']} attempts, {s['turns']} turns, with {self.options[:2]} --attempts {self.attempts}")
+            if not self.strict and (s["turns"] > (3 * self.effort + 12) * (1 + self.rework) or s["attempts"] > (3 * self.effort + 6) * (1 + self.rework)) or self.attempts and s["attempts"] > self.attempts:
+                wrong(f"step {s['id']}: {s['attempts']} attempts, {s['turns']} turns, with {self.options[:2]} --rework {self.rework} --attempts {self.attempts}")
         done = [s["status"] == "done" for s in steps]
         if self.code in (0, 4) and not all(done) or self.code == 5 and (all(done) or not all(s["status"] in ("done", "settled") for s in steps)):
             wrong(f"exit {self.code} with {[s['status'] for s in steps]}")

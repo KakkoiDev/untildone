@@ -11,8 +11,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -46,14 +48,15 @@ type bed struct {
 	base, home, dir, url string
 	env                  []string
 
-	mu     sync.Mutex
-	act    func(model, step string) string // the shell command for this step; "" is nonsense, "done" the word done
-	delay  time.Duration
-	asked  int
-	models []string
-	away   bool
-	key    string // the server wants it
-	serve  func()
+	mu      sync.Mutex
+	act     func(model, step string) string // the shell command for this step; "" is nonsense, "done" the word done
+	delay   time.Duration
+	asked   int
+	waiting atomic.Int32 // requests that came, answered or not
+	models  []string
+	away    bool
+	key     string // the server wants it
+	serve   func()
 }
 
 func newBed(t *testing.T) *bed {
@@ -112,7 +115,13 @@ func (b *bed) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		time.Sleep(delay)
+		b.waiting.Add(1)
+		io.Copy(io.Discard, r.Body) // to its end, else it is not seen when the client goes
+		select {
+		case <-time.After(delay):
+		case <-r.Context().Done():
+			return
+		}
 		b.mu.Lock()
 		b.asked++
 		said, command, found := "?", "", stepLine.FindStringSubmatch(body.Messages[min(1, len(body.Messages)-1)].Content)
@@ -241,6 +250,11 @@ func (b *bed) left() (pids []int) {
 		}
 	}
 	return pids
+}
+
+// busy: a command runs in one of the projects, or has just ended.
+func (b *bed) busy() bool {
+	return slices.ContainsFunc(b.inWork("*/*/project"), func(project string) bool { return commandOf(project) != "" })
 }
 
 func (b *bed) endAll() {
