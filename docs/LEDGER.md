@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**190 experiments:** 79 worked, 47 failed or were refuted, 39 mixed, 25 inconclusive.
+**191 experiments:** 79 worked, 47 failed or were refuted, 40 mixed, 25 inconclusive.
 
 ## What failed or was refuted
 
@@ -345,3 +345,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Why the other versions of a file are lost (Flint 1.1, from the records)](EXPERIMENTS.md#why-the-other-versions-of-a-file-are-lost-flint-11-from-the-records) | **inconclusive**  | Look at what a loop throws away. The versions were counted in each report ("30 other versions of a file tried") and nobody asked how many had been able to start. |
 | [`logstats` with a check that does not want the next step's file (Flint 1.1)](EXPERIMENTS.md#logstats-with-a-check-that-does-not-want-the-next-steps-file-flint-11) | **mixed**  | A check that a right program can pass is not yet one that a wrong program fails. |
 | [Other versions repaired before they are judged: `columns` and `mdhtml` (Flint 1.1)](EXPERIMENTS.md#other-versions-repaired-before-they-are-judged-columns-and-mdhtml-flint-11) | **worked**  | Six runs are few, and half of them would have passed anyway. What counts more is that each of the three that needed other versions went on from one that would have been thrown away before. |
+| [The six Blood tasks, three runs each, on one version (Flint 1.1, `a449f3b`)](EXPERIMENTS.md#the-six-blood-tasks-three-runs-each-on-one-version-flint-11-a449f3b) | **mixed**  | A hidden check may only ask for what the task says or shows; otherwise it measures the check. A kept "best version" that does not compile is a poor start for `rework`. |

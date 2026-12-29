@@ -2387,6 +2387,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The rule stays.
 - **Lesson:** Six runs are few, and half of them would have passed anyway. What counts more is that each of the three that needed other versions went on from one that would have been thrown away before.
 
+### The six Blood tasks, three runs each, on one version (Flint 1.1, `a449f3b`)
+
+- **Question:** How many of the six tasks does Flint finish on one version, and is every verdict true?
+- **Setup:** `columns`, `csvjson`, `logstats`, `mdhtml`, `roman`, `twins`, three runs each, build `a449f3b`, thinking closed at 2,000 tokens, 0.17 h a run (`runs/flint-blood-three-2-a449f3b.jsonl`).
+- **Result:** 18 of 18 ended by themselves. By the hidden checks as they were: 10 of 18 (columns 3, csvjson 0, logstats 2, mdhtml 2, roman 3, twins 0), and 2 of 12 `SUCCESS` false. Both were `csvjson` with a quoted comma, which its task never mentions. The owner asked who cares, and was right: the line was taken out after the round (`852f6e6`). Without it: 12 of 18, 12 of 12 `SUCCESS` true, 6 of 6 `FAILED` true. The sets before this one (`f9fac96`, `1c76d08`) go from 9 to 10 and from 8 to 10 of 18 by the same count. The six failures are programs that do not work: `twins` 3, and one each of `csvjson`, `mdhtml` (both do not compile) and `logstats` (prints nothing).
+- **Verdict:** mixed
+- **What it changed:** The case `csvjson` asks only for what its task says. The scoring changed after the results were seen, so both numbers stand here. Sets on other builds are not compared as proof: a difference of two runs in 18 is within luck.
+- **Lesson:** A hidden check may only ask for what the task says or shows; otherwise it measures the check. A kept "best version" that does not compile is a poor start for `rework`.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
