@@ -2414,6 +2414,33 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** Work goes on with untildone. Two techniques are worth a try: short knowledge cards that are chosen by the words of the task or by the last failure, and prompts whose beginning stays the same, so that the server reads less again. Over the life of the server log, reading prompts took 24% of the model's time; of the characters in untildone's prompts 54% are the same as at the start of the prompt before.
 - **Lesson:** Before another harness is measured, look for what it can read on the disk. A model that searches the whole disk finds the answers.
 
+### Two new apps and the six tasks, one run each, with `text-is-bytes`
+
+- **Question:** What does untildone do with apps that it was never tuned on, and do more of the six tasks pass with the new repair?
+- **Setup:** `84f57a1`, Flint 1.1 with thinking closed at 2,000 tokens, 0.17 h, one run each: landing and weather (`runs/flint-new-one-84f57a1`), then the six tasks (`runs/flint-blood-one-84f57a1`).
+- **Result:** Six tasks: 5 of 6 (columns, csvjson, logstats, mdhtml, roman; twins out of time), all six verdicts true. New apps: 1 of 2. The landing page was right, and the run said `FAILED`: the example site.txt had become a step in which there was nothing to do, for 32 turns. The weather program does not compile; its check gave the program the name of a file where the task says URL, so a right program would have failed too.
+- **Verdict:** mixed: the old tasks went better, the new ones showed two faults of the harness
+- **What it changed:** The rules `given-example` (P187) and `url-example` (P188). Not measured with the model alone yet.
+- **Lesson:** On the tasks that it was tuned on, the harness had told the truth in 18 of 18 runs. The first two new ones showed a false `FAILED` and an impossible check. New tasks tell more than more runs.
+
+### Which check does the model choose for 50 new tasks?
+
+- **Question:** Does the harness find the example that the task gives, when the files have no common name, go in by two or are a folder?
+- **Setup:** `bench/cases-stars`, one app for each of the 50 most starred kinds of project. First 5 whole runs on `5e5af32`; then `untildone draft` for all 50 with Flint, which plans and chooses checks and builds nothing. Right means: the check is the comparison with the example, with the right command.
+- **Result:** Whole runs: 2 of 5 passed, all five verdicts true; in `routes` and `patch` nothing was compared with the example. With the rule `told-example`: at first 0 of 3 where it matters, because the question said "which of these" and did not list them. With the list, 43 of 50 at the first try; the misses that were looked into were "none" given to a question that got the right answer the next time. With two equal answers out of three: 8 of 8, the misses that were left and three others. All 50 were not tried again with the last version.
+- **Verdict:** worked
+- **What it changed:** The rule `told-example` (P189); names of files no longer count as wishes for a change (`edits.txt`).
+- **Lesson:** A scripted model says yes to a question that no real one can answer. Each new question is tried with the real model before anything else is built on it: 50 tasks take six minutes when nothing is worked on.
+
+### The finished program, used once more
+
+- **Question:** Do programs that ended with `SUCCESS` stay right when they are run again, and what do they do with a file that is a little different?
+- **Setup:** The rule `final-look` (P190) on six finished Blood programs of older runs, without a model: the example five times, then up to five variations of each file that goes in.
+- **Result:** All six gave the same answer each time. One of the six, a `csvjson` program, crashes when the file ends with an empty line. About one second for each program.
+- **Verdict:** worked
+- **What it changed:** The report says it, with the words of the crash. The verdict stays, because nobody said what must come out.
+- **Lesson:** Blood's own tests with random input show codes to repeat them and not the text that went in; variations of the person's own example can be read.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

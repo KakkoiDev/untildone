@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**193 experiments:** 80 worked, 47 failed or were refuted, 40 mixed, 26 inconclusive.
+**196 experiments:** 82 worked, 47 failed or were refuted, 41 mixed, 26 inconclusive.
 
 ## What failed or was refuted
 
@@ -348,3 +348,6 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [The six Blood tasks, three runs each, on one version (Flint 1.1, `a449f3b`)](EXPERIMENTS.md#the-six-blood-tasks-three-runs-each-on-one-version-flint-11-a449f3b) | **mixed**  | A hidden check may only ask for what the task says or shows; otherwise it measures the check. A kept "best version" that does not compile is a poor start for `rework`. |
 | [A text given as bytes: `write_out(out.as_bytes())` (Flint 1.1, from the records)](EXPERIMENTS.md#a-text-given-as-bytes-write_outoutas_bytes-flint-11-from-the-records) | **worked**  | Alone, before the other repairs, the same change let 1 of 11 programs start: a repair is measured inside the chain it belongs to. Forcing the syntax with a grammar would reach 9% of the refusals. |
 | [little-coder with the same model on the same tasks (stopped)](EXPERIMENTS.md#little-coder-with-the-same-model-on-the-same-tasks-stopped) | **inconclusive**  | Before another harness is measured, look for what it can read on the disk. A model that searches the whole disk finds the answers. |
+| [Two new apps and the six tasks, one run each, with `text-is-bytes`](EXPERIMENTS.md#two-new-apps-and-the-six-tasks-one-run-each-with-text-is-bytes) | **mixed** The old tasks went better, the new ones showed two faults of the harness | On the tasks that it was tuned on, the harness had told the truth in 18 of 18 runs. The first two new ones showed a false `FAILED` and an impossible check. New tasks tell more than more runs. |
+| [Which check does the model choose for 50 new tasks?](EXPERIMENTS.md#which-check-does-the-model-choose-for-50-new-tasks) | **worked**  | A scripted model says yes to a question that no real one can answer. Each new question is tried with the real model before anything else is built on it: 50 tasks take six minutes when nothing is worked on. |
+| [The finished program, used once more](EXPERIMENTS.md#the-finished-program-used-once-more) | **worked**  | Blood's own tests with random input show codes to repeat them and not the text that went in; variations of the person's own example can be read. |
