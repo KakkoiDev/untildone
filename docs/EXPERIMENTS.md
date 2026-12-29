@@ -2342,6 +2342,24 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The rule was not written. It would have saved half a percent.
 - **Lesson:** Count what a rule would have caught in recorded runs before writing it. "80 pages opened again" sounded like waste, and nearly all of it was a new conversation reading for the first time.
 
+### The other four tasks, three runs each, and all 18 together (Flint 1.1)
+
+- **Question:** Do the fixes since the first 18 runs (P180 to P183) make more runs pass?
+- **Setup:** `columns`, `csvjson`, `logstats`, `mdhtml`, three runs each, build `1c76d08`, thinking closed at 2,000 tokens, 0.17 h a run (`runs/flint-other-four-1c76d08.jsonl`). Put together with `roman` (build `b092631`) and `twins` (build `1c76d08`), so the 18 are not from one build. Compared with the 18 runs of build `f9fac96`.
+- **Result:** `columns` 1 of 3 (was 3), `csvjson` 0 of 3 (was 0), `logstats` 2 of 3 (was 2), `mdhtml` 2 of 3 (was 1); with `roman` 3 (was 3) and `twins` 0 (was 0): 8 of 18, before 9 of 18. All 12 runs ended by themselves. `SUCCESS` was said 7 times and was wrong twice, both times `csvjson` with a comma inside quotes, which its task does not mention. `FAILED` was said 5 times and was true each time. No `UNPROVEN`.
+- **Verdict:** failed
+- **What it changed:** Nothing is taken back: three runs a task cannot tell 1 of 3 from 3 of 3. The check of `logstats` was found to ask for the file of the next step, see the next entry.
+- **Lesson:** The verdict became clearer and stayed true; the share of finished work did not move. What failed was near: one `columns` program pads on the wrong side, one `mdhtml` program counts a line twice and leaves out bold. Runs end with a right idea and no time.
+
+### A check that wants the file of the next step (Flint 1.1)
+
+- **Question:** Why was a program for `logstats` repaired for ten minutes?
+- **Setup:** The proposed checks of the recorded runs in `runs/`, compared with the files that only a later step makes.
+- **Result:** Each recorded `logstats` run, on every build, had the check `... | grep -q '^200 ' && test -s stats.txt && grep -q '^200 ' stats.txt` for the step that writes the program, while `stats.txt` is the work of the step after it. It passes only when the model does the next step out of turn. It is the fault of `later-tests` again, with a file that is no test.
+- **Verdict:** inconclusive
+- **What it changed:** P181 now holds for any file that only a later step makes. No new rule. Go test and contract test; not yet measured with a model.
+- **Lesson:** `later-tests` was written for tests because that was the case at hand. The cause was wider: a check must not need the work of a later step.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

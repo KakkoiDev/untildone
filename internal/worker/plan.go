@@ -494,6 +494,9 @@ func (w *Worker) propose(step *task.Step, made, needs, prompt string, shape *py.
 // take settles a proposed check if it is usable.
 func (w *Worker) take(step *task.Step, made, needs, check, from string) bool {
 	check, tooEarly := w.beforeTheTests(step, ownStatus(check))
+	if tooEarly == "" {
+		check, tooEarly = w.beforeTheFile(step, check)
+	}
 	reason := w.useless(step, check)
 	if tooEarly != "" {
 		reason = tooEarly

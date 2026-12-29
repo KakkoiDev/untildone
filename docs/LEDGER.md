@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**185 experiments:** 78 worked, 46 failed or were refuted, 38 mixed, 23 inconclusive.
+**187 experiments:** 78 worked, 47 failed or were refuted, 38 mixed, 24 inconclusive.
 
 ## What failed or was refuted
 
@@ -57,6 +57,7 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Six Blood tasks with Flint, round 2: with the first batch of fixes](EXPERIMENTS.md#six-blood-tasks-with-flint-round-2-with-the-first-batch-of-fixes) |  | One run per case moves by two either way. The journals say more than the count. |
 | [Another check that was the same check (`twins`)](EXPERIMENTS.md#another-check-that-was-the-same-check-twins) |  | What the prompt asks for must also be enforced by the harness, and a promise in SPEC.md needs a test in which the model does not do as it is told. |
 | [Refusing a page of the guide that was read before (not built)](EXPERIMENTS.md#refusing-a-page-of-the-guide-that-was-read-before-not-built) |  | Count what a rule would have caught in recorded runs before writing it. "80 pages opened again" sounded like waste, and nearly all of it was a new conversation reading for the first time. |
+| [The other four tasks, three runs each, and all 18 together (Flint 1.1)](EXPERIMENTS.md#the-other-four-tasks-three-runs-each-and-all-18-together-flint-11) |  | The verdict became clearer and stayed true; the share of finished work did not move. What failed was near: one `columns` program pads on the wrong side, one `mdhtml` program counts a line twice and leaves out bold. Runs end with a right idea and no time. |
 
 ## Everything, in the order it happened
 
@@ -339,3 +340,5 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Who writes the check: the model or the harness (Flint 1.1)](EXPERIMENTS.md#who-writes-the-check-the-model-or-the-harness-flint-11) | **worked**  | Ask the model for what it knows (what must come out), and let a program write the command. |
 | [`twins` with a check that can be passed (Flint 1.1)](EXPERIMENTS.md#twins-with-a-check-that-can-be-passed-flint-11) | **mixed**  | A right check does not write the program, but now the failure is the model's, and the report says what is really wrong. |
 | [Refusing a page of the guide that was read before (not built)](EXPERIMENTS.md#refusing-a-page-of-the-guide-that-was-read-before-not-built) | **failed**  | Count what a rule would have caught in recorded runs before writing it. "80 pages opened again" sounded like waste, and nearly all of it was a new conversation reading for the first time. |
+| [The other four tasks, three runs each, and all 18 together (Flint 1.1)](EXPERIMENTS.md#the-other-four-tasks-three-runs-each-and-all-18-together-flint-11) | **failed**  | The verdict became clearer and stayed true; the share of finished work did not move. What failed was near: one `columns` program pads on the wrong side, one `mdhtml` program counts a line twice and leaves out bold. Runs end with a right idea and no time. |
+| [A check that wants the file of the next step (Flint 1.1)](EXPERIMENTS.md#a-check-that-wants-the-file-of-the-next-step-flint-11) | **inconclusive**  | `later-tests` was written for tests because that was the case at hand. The cause was wider: a check must not need the work of a later step. |

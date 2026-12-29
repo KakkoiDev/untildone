@@ -3,6 +3,7 @@ package worker
 import (
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/task"
 )
@@ -43,4 +44,67 @@ func (w *Worker) beforeTheTests(step *task.Step, check string) (left, why string
 		return check, "it runs the tests, and a later step writes them (" + name + ")"
 	}
 	return left, ""
+}
+
+// beforeTheFile does the same for any other file that only a later step makes: a part of the check that looks into it is left out.
+// "Write logstats.blood ... Then save what it prints in stats.txt" became two steps, and in each recorded run of that task the check
+// of the first one was `blood run logstats.blood -- access.log | grep -q '^200 ' && test -s stats.txt && grep -q '^200 ' stats.txt`.
+func (w *Worker) beforeTheFile(step *task.Step, check string) (left, why string) {
+	if ruleOff("later-tests") {
+		return check, ""
+	}
+	for _, later := range w.state.Steps {
+		if later.ID <= step.ID || later.Status == "done" {
+			continue
+		}
+		for _, made := range asksFor(later.Text) {
+			named := regexp.MustCompile(`(?:^|[\s"'=<>(/])` + regexp.QuoteMeta(made) + `(?:$|[\s"';,|&)]|\.(?:\s|$))`)
+			if isTest(made) || w.exists(made) || named.MatchString(step.Text) || !named.MatchString(check) {
+				continue
+			}
+			if regexp.MustCompile(`>\s*["']?(?:\./)?` + regexp.QuoteMeta(made)).MatchString(check) {
+				continue // the check makes it by itself
+			}
+			parts, plain := joined(check)
+			parts = slices.DeleteFunc(parts, named.MatchString)
+			if !plain || len(parts) == 0 {
+				return check, "it needs " + made + ", and a later step makes that file"
+			}
+			check = strings.Join(parts, " && ")
+		}
+	}
+	return check, ""
+}
+
+// joined are the commands of a check that are joined with && and nothing else. plain is false when there is more to it, outside of
+// quotes and brackets.
+func joined(check string) (parts []string, plain bool) {
+	quote, depth, start := byte(0), 0, 0
+	for i := 0; i < len(check); i++ {
+		c := check[i]
+		switch {
+		case quote != 0:
+			if c == '\\' && quote == '"' {
+				i++
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '\\':
+			i++
+		case c == '\'' || c == '"':
+			quote = c
+		case c == '(' || c == '{':
+			depth++
+		case c == ')' || c == '}':
+			depth--
+		case depth > 0:
+		case strings.HasPrefix(check[i:], "&&"):
+			parts = append(parts, strings.TrimSpace(check[start:i]))
+			i++
+			start = i + 1
+		case strings.HasPrefix(check[i:], "||"), c == ';', c == '\n':
+			return nil, false
+		}
+	}
+	return append(parts, strings.TrimSpace(check[start:])), quote == 0 && depth == 0
 }

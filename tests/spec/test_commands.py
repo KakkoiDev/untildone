@@ -233,7 +233,7 @@ class Tasks(Case):
                 self.again()
                 for file in ("logstats.py", "stats.txt"):
                     (self.root / file).unlink(missing_ok=True)
-                self.env["UNTILDONE_WITHOUT"] = off
+                self.env["UNTILDONE_WITHOUT"] = "later-tests," + off  # its check makes the first step make the file of the second one (P181)
                 turns = []
 
                 def script(n, body):
@@ -600,6 +600,23 @@ class Tasks(Case):
                 else:
                     self.assertIn("a later step writes them", " ".join(r["rejected"] for r in self.journal("check_proposed")))
 
+
+    @proves("P181")
+    def test_a_file_of_a_later_step_is_no_check_of_this_one(self):
+        """Real: in every run of one task the check of the program wanted the file that the next step was to save."""
+        proposed = "python3 out.py | grep -q ok && test -s said.txt && grep -q ok said.txt"
+
+        def script(n, body):
+            if kind(body) == "command":
+                return {"file": "out.py", "check": proposed}
+            path, text = ("said.txt", "ok\n") if self.there("out.py")[0] else ("out.py", "print('ok')\n")
+            return {**WRITE, "path": path, "content": text} if kind(body) == "action" else "```\n" + text + "```"
+        self.put("TASK.md", "# Two files\n\n## Steps\n- [ ] Write out.py that says ok\n- [ ] Save what it prints in said.txt\n")
+        code = self.run_task(script, task="TASK.md", check="", limit=100)
+        self.assertIn(code, (0, 4), self.out)
+        check = self.state()["steps"][0]["check"]
+        self.assertIn("python3 out.py | grep -q ok", check)
+        self.assertNotIn("said.txt", check)
 
     @proves("P183")
     def test_a_check_is_made_of_what_the_model_works_out(self):
