@@ -69,6 +69,7 @@ Today: `untildone plan`, `untildone run`, `untildone queue ...`, `untildone benc
 | `bench/cases-stars` | 50 small apps, one for each of the most starred kinds of project on GitHub; made by its `make.py`. Never train on any case, and never write a rule or a card for one |
 | `docs/BLOOD-LANGUAGE.md`, `docs/blood-trials/` | a reference of the Blood language and repository, and the small programs that proved its claims (branch `blood`) |
 | `train/` | training data and scripts that teach a model Blood on a Mac (branch `blood`; `train/README.md`) |
+| `docs/AGENT-GUIDE.md` | for agents: write a task that can be proven, run it, read the verdict, have it repaired, bench it |
 | `docs/` | BENCH, GUARDRAILS, CLIG, SEARCH, RESULTS, STATUS, ROADMAP, EXPERIMENTS, LEDGER (index of the experiments), SPEED (the model speed-up, with its failures) |
 
 Branches: `main` still holds the first version, written in Python (it stays until the Go version is released). **`next` is the Go
