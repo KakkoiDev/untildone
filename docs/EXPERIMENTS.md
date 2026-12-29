@@ -2306,6 +2306,24 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The rule `where-it-stopped` (P182). It says nothing when the copy does not compile. Whether more runs pass is measured in the next round.
 - **Lesson:** Four Go tests that need the real Blood had been skipped everywhere, because the tests take Blood out of the PATH. One of them had been reported as proof. They run now, and pass. A skipped test must be looked at like a failed one.
 
+### Three runs each of `roman` and `twins` with `later-tests` and `where-it-stopped` (Flint 1.1)
+
+- **Question:** Do the two rules help the tasks they came from?
+- **Setup:** Build `b092631`, 2,000 tokens of thought, 0.17 hours, 3 runs each. Results in `runs/flint-roman-twins-b092631.jsonl`.
+- **Result:** `roman` 3 of 3 `SUCCESS`, all right, in 47, 168 and 235 seconds (before: 3 of 3 right, all `UNPROVEN`, 270, 603 and 277). `twins` 0 of 3, all `FAILED`, all true. The place of a failure was shown in one of the three `twins` runs, which failed all the same.
+- **Verdict:** mixed
+- **What it changed:** `later-tests` stays. `where-it-stopped` stays, without proof that it makes more runs pass. That `roman` ends as `SUCCESS` comes from P180.
+- **Lesson:** `twins` had a check that no right program passes; nothing that is said about the program can help then.
+
+### Who writes the check: the model or the harness (Flint 1.1)
+
+- **Question:** Flint proposed the same impossible check for `twins` in each run. Is there a way of asking that gives a good one?
+- **Setup:** The recorded question, asked again 4 times for each of five tasks: `twins`, `logstats` and three new ones (longest line, totals of a table, lines with TODO). A check is good when the solution passes it and a program that prints nothing does not.
+- **Result:** As before: 7 of 20 good. With a form that asks for the output first and then for the check: the output was right, the check often a bare `grep` that waits for input (failed). With thinking without a limit: over 40 seconds for each answer (dropped). When the model gives the command and the output, and the harness makes the check: 20 of 20. The whole output was right 18 times of 18 on three tasks; on `longest` 1 of 6 without a thought and 3 of 4 with a short one; on `logstats` never, because only the first 300 characters of the log are shown.
+- **Verdict:** worked
+- **What it changed:** The rule `worked-out` (P183), stricter than what was measured: the input must be shown whole, two answers must agree, and one line at least must not stand in the input. The stricter form is measured in the next runs.
+- **Lesson:** Ask the model for what it knows (what must come out), and let a program write the command.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

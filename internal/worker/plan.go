@@ -438,6 +438,9 @@ func (w *Worker) MakeCheck(step *task.Step) {
 				"produces or changes. The command must only look at or run the result, never create it. Run a program with what is in FILES NOW, and look for "+
 				"a word that must come out. Examples: "+w.checkExamples(step), hard, 4)
 		}
+		if aProgram != "" && w.workedOut(step, made, needs, about, aProgram) {
+			return
+		}
 		first, then := byWords, byCommand
 		if aProgram != "" { // words prove little there: an 8B model damaged a good program again and again to get "tesseract integration" into it
 			first, then = byCommand, byWords

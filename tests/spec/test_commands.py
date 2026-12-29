@@ -601,6 +601,38 @@ class Tasks(Case):
                     self.assertIn("a later step writes them", " ".join(r["rejected"] for r in self.journal("check_proposed")))
 
 
+    @proves("P183")
+    def test_a_check_is_made_of_what_the_model_works_out(self):
+        """Real: nine checks of nine wanted three files as equal of which one was not, and no right program could pass."""
+        program = "import sys\nn = [int(x) for x in open(sys.argv[1])]\nprint('sum', sum(n))\nprint(max(n))\n"
+        run = "python3 add.py in.txt"
+        for name, given, answers, made in (("both answers", "1\n5\n", [(run, "sum 6\n5"), (run, "sum 6\n5")], ["'sum 6'", "5"]),
+                                           ("one line in both", "1\n5\n", [(run, "sum 6\n9"), (run, "sum 6\n8")], ["'sum 6'"]),
+                                           ("no agreement", "1\n5\n", [(run, "sum 7"), (run, "sum 6")], None),
+                                           ("only what is in the input", "1\n5\n", [(run, "5"), (run, "5")], None),
+                                           ("more than a command", "1\n5\n", [(run + " | sort", "sum 6"), (run + " | sort", "sum 6")], None),
+                                           ("a file that is not shown whole", "1\n" * 200, [(run, "sum 200"), (run, "sum 200")], None)):
+            with self.subTest(name):
+                self.again()
+                (self.root / "add.py").unlink(missing_ok=True)
+                self.put("in.txt", given)
+                left = iter(answers)
+
+                def script(n, body):
+                    if kind(body) == "prints":
+                        command, prints = next(left)
+                        return {"file": "add.py", "command": command, "prints": prints}
+                    if kind(body) == "command":
+                        return {"file": "add.py", "check": run + " | grep -q sum"}
+                    return {**WRITE, "path": "add.py", "content": program} if kind(body) == "action" else "```\n" + program + "```"
+                self.assertEqual(self.run_task(script, task="Write add.py that prints the sum and the largest number of a file", check="", limit=100), 0, self.out)
+                check = self.state()["steps"][0]["check"]
+                lines = re.findall(r"grep -qxF -- ('[^']*'|\S+)", check)
+                self.assertEqual(lines, made or [], check)
+                if not made:
+                    self.assertIn(run + " | grep -q sum", check)
+
+
 class Prepare(Case):
     @proves("P55")
     def test_a_draft_has_steps_and_only_usable_checks(self):

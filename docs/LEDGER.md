@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**181 experiments:** 77 worked, 45 failed or were refuted, 36 mixed, 23 inconclusive.
+**183 experiments:** 78 worked, 45 failed or were refuted, 37 mixed, 23 inconclusive.
 
 ## What failed or was refuted
 
@@ -334,3 +334,5 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Thinking closed at 4,000 tokens instead of 2,000 (Flint 1.1)](EXPERIMENTS.md#thinking-closed-at-4000-tokens-instead-of-2000-flint-11) | **inconclusive**  | A longer thought does not repair what the harness asks wrongly. |
 | [A right program that could not pass (`roman`)](EXPERIMENTS.md#a-right-program-that-could-not-pass-roman) | **worked**  | The earlier reading of these runs was wrong. `blood failure: std.Malformed` stood in the output and was counted as the cause, 21 times; it was the program refusing `abc`, as it should. Read the last command that failed, not the most striking line. |
 | [Where a Blood program stopped (`twins`)](EXPERIMENTS.md#where-a-blood-program-stopped-twins) | **worked**  | Four Go tests that need the real Blood had been skipped everywhere, because the tests take Blood out of the PATH. One of them had been reported as proof. They run now, and pass. A skipped test must be looked at like a failed one. |
+| [Three runs each of `roman` and `twins` with `later-tests` and `where-it-stopped` (Flint 1.1)](EXPERIMENTS.md#three-runs-each-of-roman-and-twins-with-later-tests-and-where-it-stopped-flint-11) | **mixed**  | `twins` had a check that no right program passes; nothing that is said about the program can help then. |
+| [Who writes the check: the model or the harness (Flint 1.1)](EXPERIMENTS.md#who-writes-the-check-the-model-or-the-harness-flint-11) | **worked**  | Ask the model for what it knows (what must come out), and let a program write the command. |

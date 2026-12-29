@@ -807,6 +807,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P182** When a check of a Blood program ends with a failure that names no place (`blood failure: std.sys.IoError`, or a test that "returned error"), the check runs once more on a copy of the project in which each statement that can fail first prints its place, and what the model and the report are told names the file, the line and its text (the rule `where-it-stopped`). The files of the project are not changed. When the copy does not compile or prints no place, nothing is added.
 
+**P183** For a step that makes a program, when the example files are shown to the model whole, it is asked which command runs the program on one of them and what a right program prints then, twice, with a short thought at most. The harness makes the check: the command, and a search for each line that is in both answers (4 at most, those that are not in the input first). There is no such check when the answers do not agree, when each line stands in the input too, when the command is more than one plain command, or when it is given the project folder itself; then the model is asked for a check as before (the rule `worked-out`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
@@ -960,6 +962,8 @@ The file <name> exists already. Does the task ask to change what is in <name>, o
 The file <name> exists already. When the task is done, must <name> be different from now (change), or exactly the same as now (read)?          (only with the rule truth-stays switched off)
 
 Which file does this step write or change, and which one or two short words will surely be in it when the step is done, and are not in it now?          (only with the rule honest-words switched off)
+
+Give the shell `command` that runs the program on a file or a folder that FILES NOW names, by that name and not as `.`, and in `prints` exactly what a right program prints for it, worked out from WHAT IS IN THEM. Nothing else in the command: no pipe, no grep, no `test`.          (P183)
 
 Write one shell command that exits 0 only when this step is done, and fails now. Name the main file the step produces or changes. The command must only look at or run the result, never create it. Examples: `grep -q 'def add' calc.py`, `python3 hello.py | grep -qi hello`, `test ! -e old.txt`.
 

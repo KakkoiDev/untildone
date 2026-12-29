@@ -77,7 +77,7 @@ func (w *Worker) examples() string {
 			continue
 		}
 		if text, good := readStrict(path); good {
-			out += fmt.Sprintf("--- %s\n%s\n", w.space.Rel(path), clipHead(py.Strip(text), 300))
+			out += fmt.Sprintf("--- %s\n%s\n", w.space.Rel(path), clipHead(py.Strip(text), shownOfAFile))
 		}
 		if len(out) > 900 {
 			break
