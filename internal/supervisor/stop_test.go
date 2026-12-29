@@ -77,7 +77,9 @@ func TestOnlyACommandThatDoesItEachTimeIsACrash(t *testing.T) {
 				case <-stop:
 					return
 				case <-time.After(10 * time.Millisecond):
-					if r.child() != 0 && len(r.events("worker_restart")) == want {
+					// The restart first: a child that was read before it may be the last command, and a signal that soon after its end is
+					// taken for one of its own and is not heard. It was sent once only, so on a busy machine the test did not end.
+					if len(r.events("worker_restart")) == want && r.child() != 0 {
 						r.stop <- syscall.SIGTERM
 						want++
 					}
