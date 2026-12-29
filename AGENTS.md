@@ -2,6 +2,7 @@
 
 Read this first. It says what the project is for, how the repository is laid out, how a change is made, and what not to do.
 Then read [docs/STATUS.md](docs/STATUS.md) (where we are), [docs/ROADMAP.md](docs/ROADMAP.md) (what comes next) and
+[docs/AGENT-GUIDE.md](docs/AGENT-GUIDE.md) (how to use untildone and read its results) and
 [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md) (everything that was tried, with the failures; [docs/LEDGER.md](docs/LEDGER.md) is its index, one line per experiment, made by `python3 docs/ledger.py`).
 
 ## What untildone is
