@@ -1,0 +1,11 @@
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.NotFound, std.Overflow } {
+    provide { std.sys.Host } {
+        for line in "size: 12\n\nwidth: 7\n".lines() {
+            if line.trim().is_empty() { continue }
+            let pair = line.split_once(":")?
+            let number = std.num.parse_u64(pair.after.trim())?
+            std.sys.Stdio.write_out("${pair.before.trim()} is ${number * 2}\n")?
+        }
+        0
+    }
+}

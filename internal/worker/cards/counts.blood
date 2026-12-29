@@ -1,0 +1,20 @@
+struct Entry { name: str, count: u64 }
+fn counted(text: str) -> Vec<Entry> {
+    let counts: Map<str, u64> = Map.new()
+    for word in text.split(" ") {
+        let before = counts.lookup(word) ?? 0
+        counts.insert(word.clone(), before + 1)
+    }
+    let all: Vec<Entry> = []
+    counts.for_each { name, count => all.push(Entry { name: name.clone(), count }) }
+    all.sort_by { a, b =>
+        match b.count.cmp(a.count) { .Equal => a.name.cmp(b.name), other => other }
+    }
+    all
+}
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        for e in counted("b a b c a b") { std.sys.Stdio.write_out("${e.name} ${e.count}\n")? }
+        0
+    }
+}

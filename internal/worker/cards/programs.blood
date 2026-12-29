@@ -1,0 +1,9 @@
+pub fn main() -> u8 fails { std.sys.IoError, std.sys.Nonzero, std.Malformed } {
+    provide { std.sys.Host } {
+        let cmd = std.sys.command("echo")
+        cmd.args.push("two words")
+        let out = std.sys.Process.run(cmd)?
+        std.sys.Stdio.write_out(out.stdout)?
+        0
+    }
+}

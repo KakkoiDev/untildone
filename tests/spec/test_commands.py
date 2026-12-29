@@ -1481,6 +1481,27 @@ class Blood(Case):
         self.assertNotIn("A COMPLETE PROGRAM", again)
         self.assertIn("package.blood:", again)
 
+    @proves("P186")
+    def test_the_words_of_the_task_choose_small_programs(self):
+        """A task about a folder shows how one is walked through; a task about nothing of the kind shows no such program."""
+        self.blood()
+        (self.base / "blood-tools" / "blood").write_text("#!/bin/sh\n"
+                                                         "if [ \"$1\" = guide ]; then printf 'Blood guide\\n5 core laws:\\n  1. Ownership.\\n'; exit 0; fi\n"
+                                                         "if [ \"$1 $2\" = \"run wordfreq.blood\" ]; then cat > /dev/null; printf 'a 2\\nb 1\\n'; exit 0; fi\n"
+                                                         "exit 1\n", "utf-8")
+        write = {**WRITE, "path": "tool.blood", "content": "hi\n"}
+        folders = "Write tool.blood with hi in it: it lists every file in a folder and its subfolders"
+        for task, without, shown in ((folders, "", True), ("Write tool.blood with hi in it", "", False), (folders, "job-cards", False)):
+            with self.subTest(task=task, without=without):
+                self.env["UNTILDONE_WITHOUT"] = without
+                self.assertEqual(self.run_task(lambda n, body: write, "--ctx", "16384", task=task, check="grep -qs hi tool.blood"), 0, self.out)
+                first = self.requests[0]["messages"][1]["content"]
+                self.assertIn("A COMPLETE PROGRAM IN BLOOD", first)
+                self.assertEqual("HOW IT IS DONE IN BLOOD: every file in a folder" in first and "std.sys.Fs.list(here)?" in first, shown)
+                self.assertLessEqual(first.count("HOW IT IS DONE IN BLOOD:"), 2)
+                self.again()
+                (self.root / "tool.blood").unlink()
+
     @proves("P146")
     def test_what_the_library_declares_is_shown_with_the_refusal(self):
         """The model has never seen the library: the tools of the language say how a function is declared."""

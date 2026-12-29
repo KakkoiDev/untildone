@@ -92,6 +92,9 @@ func (w *Worker) brief(step *task.Step, way string) briefing {
 		out := []string{"TASK\n" + clipHead(w.state.Goal, part(0.18))}
 		if guide != "" {
 			out = append(out, guide)
+			if shown := w.jobCards(share(budget, guideShare) - len(guide)); shown != "" {
+				out = append(out, shown)
+			}
 		}
 		// Steps that come later are not shown: a small model starts on them and forgets the one it is in.
 		var rows []string
@@ -160,6 +163,9 @@ func (w *Worker) job(step *task.Step, last, path string) string {
 	if speaksBlood(step.Text, step.Check, path) {
 		if guide := w.bloodGuide(share(room, guideShare)); guide != "" {
 			out = append(out, guide)
+			if shown := w.jobCards(share(room, guideShare) - len(guide)); shown != "" {
+				out = append(out, shown)
+			}
 		}
 	}
 	if len(w.state.Notes) > 0 {

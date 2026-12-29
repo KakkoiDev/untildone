@@ -1,0 +1,11 @@
+@derive(std.Json)
+struct Page { name: str, size: u64 }
+@derive(std.Json)
+struct Book { title: str, pages: Vec<Page> }
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    provide { std.sys.Host } {
+        let book = std.json.decode<Book>(std.sys.Fs.read_text("d.json")?)?
+        for page in book.pages { std.sys.Stdio.write_out("${book.title} ${page.name} ${page.size}\n")? }
+        0
+    }
+}

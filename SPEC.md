@@ -814,6 +814,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P185** (branch `blood`) A text is written as it is (the rule `text-is-bytes`). When the compiler says ``rejected dot_call: no method `.as_bytes` on `str` ``, the `.as_bytes()` that ends the argument list of a `write_out(…)` or `write_text(…)` on the line that is named is left out, every one of that line, as P144 does it: no turn is counted, the journal has `as_told`, and the model is told. Anywhere else the bytes may be wanted, and the line is left to the model.
 
+**P186** (branch `blood`) Behind the guide of P141 stand at most two small whole programs in Blood for the kind of job that the words of the task name (the rule `job-cards`): files in a folder and below it, JSON read, another program started, counts sorted, a text gone through by character, lines of names and values, a message with exit code 1. Each stands under a line that begins with `HOW IT IS DONE IN BLOOD:`. They take only the room that the guide leaves of its share, so with a small context there may be none, and they are shown only when the first example of the guide runs with the compiler that is installed. The choice depends on the task alone and stays the same for the whole run.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

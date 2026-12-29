@@ -1,0 +1,17 @@
+fn without_brackets(text: str) -> str fails { std.Malformed } {
+    let out = std.bytes.Bytes.new()
+    let inside = false
+    let i: u64 = 0
+    while i < text.len() {
+        let c = text.byte(i)
+        if c == '[' { inside = true } else if c == ']' { inside = false } else if !inside { out.push_byte(c) }
+        i = i + 1
+    }
+    out.to_str()?
+}
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        std.sys.Stdio.write_out("${without_brackets("té[x]a")?}\n")?
+        0
+    }
+}

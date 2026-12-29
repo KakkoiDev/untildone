@@ -1,0 +1,16 @@
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() == 0 {
+            std.sys.Stdio.eprintln("usage: NAME FILE")
+            return 1
+        }
+        if !std.sys.Fs.exists(args[0])? {
+            std.sys.Stdio.eprintln("no such file: ${args[0]}")
+            return 1
+        }
+        let text = std.sys.Fs.read_text(args[0])?
+        std.sys.write_text("copy.txt", text)?
+        0
+    }
+}

@@ -1,0 +1,21 @@
+fn files_in(folder: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let found: Vec<str> = []
+    let open: Vec<str> = [folder.clone()]
+    let i: u64 = 0
+    while i < open.len() {
+        let here = open[i].clone()
+        i = i + 1
+        for entry in std.sys.Fs.list(here)? {
+            let path = "${here}/${entry.name}"
+            if entry.kind == std.sys.FileKind.Dir { open.push(path) } else { found.push(path) }
+        }
+    }
+    found.sort()
+    found
+}
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        for f in files_in("box")? { std.sys.Stdio.write_out("${f}\n")? }
+        0
+    }
+}
