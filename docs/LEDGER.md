@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**187 experiments:** 78 worked, 47 failed or were refuted, 38 mixed, 24 inconclusive.
+**189 experiments:** 78 worked, 47 failed or were refuted, 39 mixed, 25 inconclusive.
 
 ## What failed or was refuted
 
@@ -342,3 +342,5 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Refusing a page of the guide that was read before (not built)](EXPERIMENTS.md#refusing-a-page-of-the-guide-that-was-read-before-not-built) | **failed**  | Count what a rule would have caught in recorded runs before writing it. "80 pages opened again" sounded like waste, and nearly all of it was a new conversation reading for the first time. |
 | [The other four tasks, three runs each, and all 18 together (Flint 1.1)](EXPERIMENTS.md#the-other-four-tasks-three-runs-each-and-all-18-together-flint-11) | **failed**  | The verdict became clearer and stayed true; the share of finished work did not move. What failed was near: one `columns` program pads on the wrong side, one `mdhtml` program counts a line twice and leaves out bold. Runs end with a right idea and no time. |
 | [A check that wants the file of the next step (Flint 1.1)](EXPERIMENTS.md#a-check-that-wants-the-file-of-the-next-step-flint-11) | **inconclusive**  | `later-tests` was written for tests because that was the case at hand. The cause was wider: a check must not need the work of a later step. |
+| [Why the other versions of a file are lost (Flint 1.1, from the records)](EXPERIMENTS.md#why-the-other-versions-of-a-file-are-lost-flint-11-from-the-records) | **inconclusive**  | Look at what a loop throws away. The versions were counted in each report ("30 other versions of a file tried") and nobody asked how many had been able to start. |
+| [`logstats` with a check that does not want the next step's file (Flint 1.1)](EXPERIMENTS.md#logstats-with-a-check-that-does-not-want-the-next-steps-file-flint-11) | **mixed**  | A check that a right program can pass is not yet one that a wrong program fails. |

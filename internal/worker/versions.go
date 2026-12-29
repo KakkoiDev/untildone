@@ -18,7 +18,8 @@ import (
 //
 // In a conversation a small model copies its own last file. Asked afresh, knowing only the files and the failure, it gives real
 // alternatives: say what is wrong, then write the file, at different temperatures.
-func (w *Worker) otherVersions(step *task.Step, system, start string, action *actions.Action, seenChecks map[string]bool) (string, bool) {
+func (a *attempt) otherVersions(step *task.Step, system, start string, action *actions.Action, seenChecks map[string]bool) (string, bool) {
+	w := a.Worker
 	name, base := action.Get("path"), action.Get("content") // base: the version the next ones are drawn from
 	focus := w.named(step)
 	if len(step.Creates) > 0 && len(focus) > 0 && !slices.Contains(focus, name) && name != step.Aim.File {
@@ -73,6 +74,13 @@ func (w *Worker) otherVersions(step *task.Step, system, start string, action *ac
 		}
 		write(path, text)
 		passed := w.check(step)
+		if n >= 0 && !passed {
+			passed = a.readable(step, name, path)
+			if now, err := py.ReadText(path); err == nil && now != text {
+				text = now
+				tried[text] = true
+			}
+		}
 		if n >= 0 && !passed {
 			text, passed = w.withoutCopy(step, path, text, tried)
 		}

@@ -306,6 +306,8 @@ func sentence(r row) (string, bool) {
 			return fmt.Sprintf("The language refused line %d of %s. The model was asked for that line alone, and no repair came.", r.count("line"), path), false
 		}
 		return fmt.Sprintf("The language refused line %d of %s, so the model was asked for that line alone.", r.count("line"), path), false
+	case "mend_draft":
+		return fmt.Sprintf("The language refused line %d of another version of %s, so the model was asked for that line alone.", r.count("line"), path), false
 	case "as_told":
 		return fmt.Sprintf("The compiler said exactly how line %d of %s is written. That was done without asking the model: %s.", r.count("line"), path, clip(r.str("what"), 80)), false
 	case "spared":

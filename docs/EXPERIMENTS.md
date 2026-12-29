@@ -2360,6 +2360,24 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** P181 now holds for any file that only a later step makes. No new rule. Go test and contract test; not yet measured with a model.
 - **Lesson:** `later-tests` was written for tests because that was the case at hand. The cause was wider: a check must not need the work of a later step.
 
+### Why the other versions of a file are lost (Flint 1.1, from the records)
+
+- **Question:** Programs were one small mistake from right, and up to 30 other versions of them were drawn. Why did none pass?
+- **Setup:** Every different whole version of a program that Flint wrote when it was asked for file content, in the 15 runs of `columns`, `csvjson`, `logstats`, `mdhtml` (build `1c76d08`) and `twins`: 130 of them, first drafts included. Each was run with the command of its task on the files of its task.
+- **Result:** 97 of 130 (75%) were refused by the compiler, 11 stopped while running, 22 ran to their end. The most frequent refusals are ones that the harness repairs without the model in a turn: `let mut` (14) and an argument that has to be cloned (14, most of them in `columns`); `.as_bytes()` on a text (6) is a repair of one line. A turn got these repairs, another version did not: it was judged as it came and thrown away. In `columns` 3 a version drawn after 136 s had the spaces on the right side of the cell and failed for `.as_bytes()`; the run went on to 564 s and failed.
+- **Verdict:** inconclusive
+- **What it changed:** The rule `mended-drafts` (P184): another version gets the repairs of a turn before it is judged. Go build, contract test with the rule on and off; the measurement with a model comes next.
+- **Lesson:** Look at what a loop throws away. The versions were counted in each report ("30 other versions of a file tried") and nobody asked how many had been able to start.
+
+### `logstats` with a check that does not want the next step's file (Flint 1.1)
+
+- **Question:** Does the wider P181 give `logstats` a check that a right program passes, and do more runs pass?
+- **Setup:** `logstats`, three runs, build `94e8ded`, thinking closed at 2,000 tokens, 0.17 h a run (`runs/flint-logstats-94e8ded.jsonl`).
+- **Result:** The check of step 1 was right in 3 of 3 (`... | grep -q '^200 '`), and step 2 was checked against the output of the program. 2 of 3 pass, 145 and 212 s; before 2 of 3. The third said `SUCCESS` after 75 s and was wrong: it counts a `200` anywhere in the line and prints 6, 4, 2 where 5, 3, 1 is right. The check asks only for a line that begins with 200; the check before this change asked no more than that. `worked-out`, which would have asked for the numbers, did not apply: `access.log` has 605 characters and 300 are shown.
+- **Verdict:** mixed
+- **What it changed:** The wider P181 stays. Shown the whole log, the model worked out the right three lines in 14 of 15 answers (`replaywhole.py`, 8 of 8 without a thought, 6 of 7 with a brief one), so the limit of 300 characters is looked at next.
+- **Lesson:** A check that a right program can pass is not yet one that a wrong program fails.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

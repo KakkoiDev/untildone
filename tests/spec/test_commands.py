@@ -1204,6 +1204,39 @@ class Blood(Case):
         self.run_task(script, "--attempts", "1", "--turns", "3", task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi")
         self.assertEqual((len(lines), self.journal("mend_line")), (1, []))
 
+    @proves("P184")
+    def test_another_version_is_repaired_before_it_is_judged(self):
+        """Real: 97 of 130 other versions were refused by the compiler and thrown away, one of them with the right idea."""
+        self.blood()
+        (self.base / "blood-tools" / "blood").write_text("#!/bin/sh\n"
+                                                         "if [ \"$1\" = guide ]; then echo 'Blood guide'; exit 0; fi\n"
+                                                         "[ -s \"$2\" ] || exit 1\n"
+                                                         "at=$(grep -n nope \"$2\" | head -1 | cut -d: -f1)\n"
+                                                         "if [ -n \"$at\" ]; then echo \"[load] rejected unbound_name: nope is not bound ($2) at $2:$at:1\" >&2; exit 1; fi\n"
+                                                         "exec sh \"$2\"\n", "utf-8")
+        for off in ("", "mended-drafts"):
+            with self.subTest(off=off):
+                self.again()
+                (self.root / "tool.blood").unlink(missing_ok=True)
+                self.env["UNTILDONE_WITHOUT"] = off
+                files = []
+
+                def script(n, body):
+                    if "You repair one line" in body["messages"][0]["content"]:
+                        return "```\n# mended\n```"
+                    if kind(body) == "action":
+                        return {"thought": "", "tool": "write_file", "path": "tool.blood"}
+                    if kind(body) == "line":
+                        return {"line": 1}
+                    files.append(n)
+                    return "```\n" + "# more\n" * len(files) + "echo bad\n```" if len(files) < 3 else "```\n# a tool\nnope\nnope\necho hi\n```"
+                code = self.run_task(script, "--attempts", "1", "--turns", "2", "--rework", "0", task="Write tool.blood that prints hi", check="blood run tool.blood | grep -q hi")
+                self.assertEqual(code == 0, not off, self.out)
+                self.assertEqual([(r["line"], r["came"]) for r in self.journal("mend_draft")], [] if off else [(2, True), (3, True)])
+                if not off:
+                    self.assertEqual(self.text("tool.blood"), "# a tool\n# mended\n# mended\necho hi\n")
+                    self.assertEqual(self.state()["steps"][0]["turns"], 2)
+
     @proves("P155")
     def test_what_is_missing_at_the_end_of_a_line_is_asked_for_there(self):
         """The compiler stops at the first word of line 3; the brace is missing in line 2. Asked for line 3, a 40B model gave it back three times."""
