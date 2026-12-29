@@ -43,6 +43,17 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+var installedBlood string
+
+// realBlood gives a test the Blood that is installed, and skips it where there is none. Two tests looked for it in the PATH, where
+// withoutBlood had taken it out, and were skipped everywhere.
+func realBlood(t *testing.T) {
+	if installedBlood == "" {
+		t.Skip("no blood here")
+	}
+	t.Setenv("PATH", installedBlood+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
 // withoutBlood takes the tools of Blood from the PATH of the tests: what a test sees must not depend on what is installed here.
 // A test that needs them puts its own in front (fakeBlood).
 func withoutBlood() {
@@ -50,6 +61,8 @@ func withoutBlood() {
 	for _, folder := range filepath.SplitList(os.Getenv("PATH")) {
 		if _, err := os.Stat(filepath.Join(folder, "blood")); err != nil {
 			kept = append(kept, folder)
+		} else if installedBlood == "" {
+			installedBlood = folder
 		}
 	}
 	must(os.Setenv("PATH", strings.Join(kept, string(os.PathListSeparator))))

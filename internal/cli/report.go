@@ -153,6 +153,9 @@ func report(store *task.Store, active bool) string {
 	if len(saves) > 0 {
 		out = append(out, "  the harness stepped in: "+strings.Join(saves, "; "))
 	}
+	if tested := whatWasTested(filepath.Dir(store.Dir), state); word != "" && len(tested) > 0 {
+		out = append(append(out, "", "WHAT WAS TESTED"), tested...)
+	}
 	if word == "FAILED" {
 		out = append(append(out, "", "WHAT WENT WRONG"), wentWrong(state)...)
 	}

@@ -42,8 +42,9 @@ func rework(store *task.Store, a *Args) (problem string) {
 	}
 	// Finished, and nothing tested it: a test is written for it, and passed. Also when the person has something to say about the rest.
 	var unproven []*task.Step
-	for _, s := range state.Steps {
-		if worker.Unproven(s) && a.Check == "" && (about == nil || about == s && said == "") {
+	untested, _ := worker.Untested(state)
+	for _, s := range untested {
+		if a.Check == "" && (about == nil || about == s && said == "") {
 			unproven = append(unproven, s)
 		}
 	}

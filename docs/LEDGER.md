@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**178 experiments:** 75 worked, 45 failed or were refuted, 36 mixed, 22 inconclusive.
+**181 experiments:** 77 worked, 45 failed or were refuted, 36 mixed, 23 inconclusive.
 
 ## What failed or was refuted
 
@@ -331,3 +331,6 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [One hour instead of ten minutes for columns, mdhtml and twins](EXPERIMENTS.md#one-hour-instead-of-ten-minutes-for-columns-mdhtml-and-twins) | **mixed**  | The same task passes in a minute or not in ten. One run per case measures luck as much as the harness. |
 | [Three runs of each Blood task with one version (Flint 1.1)](EXPERIMENTS.md#three-runs-of-each-blood-task-with-one-version-flint-11) | **mixed**  | The verdict can be relied on more than the work. `twins` fails at the language: all three last programs were refused by the Blood compiler, so its check never judged a program there. |
 | [Another check that was the same check (`twins`)](EXPERIMENTS.md#another-check-that-was-the-same-check-twins) | **failed**  | What the prompt asks for must also be enforced by the harness, and a promise in SPEC.md needs a test in which the model does not do as it is told. |
+| [Thinking closed at 4,000 tokens instead of 2,000 (Flint 1.1)](EXPERIMENTS.md#thinking-closed-at-4000-tokens-instead-of-2000-flint-11) | **inconclusive**  | A longer thought does not repair what the harness asks wrongly. |
+| [A right program that could not pass (`roman`)](EXPERIMENTS.md#a-right-program-that-could-not-pass-roman) | **worked**  | The earlier reading of these runs was wrong. `blood failure: std.Malformed` stood in the output and was counted as the cause, 21 times; it was the program refusing `abc`, as it should. Read the last command that failed, not the most striking line. |
+| [Where a Blood program stopped (`twins`)](EXPERIMENTS.md#where-a-blood-program-stopped-twins) | **worked**  | Four Go tests that need the real Blood had been skipped everywhere, because the tests take Blood out of the PATH. One of them had been reported as proof. They run now, and pass. A skipped test must be looked at like a failed one. |

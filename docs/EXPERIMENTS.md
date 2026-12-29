@@ -2279,6 +2279,33 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** A check that was dropped is refused when it is proposed again, with a contract test. Not measured with a real model yet. It will probably not make `twins` pass, because its programs do not compile.
 - **Lesson:** What the prompt asks for must also be enforced by the harness, and a promise in SPEC.md needs a test in which the model does not do as it is told.
 
+### Thinking closed at 4,000 tokens instead of 2,000 (Flint 1.1)
+
+- **Question:** Do more runs pass when a thought may be twice as long?
+- **Setup:** The same build (`f9fac96`), the same six Blood tasks and limits as the measurement of 18 runs with 2,000 tokens; only the limit of thought differs. Results in `runs/flint-blood-three-1-think4000.jsonl`.
+- **Result:** Stopped by hand after 13 of 18 runs. 7 of 13 passed. The first 13 runs with 2,000 tokens passed 7 as well. Both `SUCCESS` that were wrong are `csvjson`.
+- **Verdict:** inconclusive
+- **What it changed:** Nothing; 2,000 stays. It was stopped because it showed no gain and because a fault of the harness (next report) spoiled its `roman` runs.
+- **Lesson:** A longer thought does not repair what the harness asks wrongly.
+
+### A right program that could not pass (`roman`)
+
+- **Question:** Why did `roman` take 270 to 612 seconds, when its program is short?
+- **Setup:** The five `roman` runs of the two measurements above, read in their transcripts; the program of the one that failed was run by hand.
+- **Result:** In five runs of five the check of step 1, proposed by the model, ended with `&& blood test`, and the tests are what step 2 writes. `blood test` said "no matching tests" for the first time after 30 to 297 seconds. The program of the failed run gave I, IV, MCMXCIV and MMMCMXCIX, and exit code 1 for 0, abc and 4000. The model went on repairing it until the time was over, or until it had written the tests out of turn.
+- **Verdict:** worked
+- **What it changed:** The rule `later-tests` (P181): such a check is taken without the tests, or refused. Go test and contract test; with a real model it is measured in the next round.
+- **Lesson:** The earlier reading of these runs was wrong. `blood failure: std.Malformed` stood in the output and was counted as the cause, 21 times; it was the program refusing `abc`, as it should. Read the last command that failed, not the most striking line.
+
+### Where a Blood program stopped (`twins`)
+
+- **Question:** Can the harness say where a program failed, when Blood says only `blood failure: std.sys.IoError`?
+- **Setup:** Two programs of Flint from the `twins` runs. Options of Blood tried first: `blood run --dev --symbols` adds nothing; `blood test --trace` refuses programs that use files.
+- **Result:** A copy with a `dbg` before each statement that can fail names the place: line 18 and line 14, both a `read_text` of something that is a folder. It costs under a second. The model, asked for the wrong line in the same situation, had said line 1.
+- **Verdict:** worked
+- **What it changed:** The rule `where-it-stopped` (P182). It says nothing when the copy does not compile. Whether more runs pass is measured in the next round.
+- **Lesson:** Four Go tests that need the real Blood had been skipped everywhere, because the tests take Blood out of the PATH. One of them had been reported as proof. They run now, and pass. A skipped test must be looked at like a failed one.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

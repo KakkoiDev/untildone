@@ -100,7 +100,7 @@ class Tasks(Case):
             if kind(body) == "words":
                 return {"file": "README.md" if step_of(body) == 3 or "STEP\nWrite a README" in head(body) else "add.py", "contains": ["sample.txt"] if "STEP\nWrite add" in head(body) else ["add.py"]}
             return {"file": "add.py", "check": "python3 add.py 2 3 | grep -qx 5"}
-        self.assertEqual(self.run_task(script, task="Write add.py that adds two numbers.\nWrite tests for it in test_add.py.\nWrite a README.md that explains it.", check=""), 4, self.out)     # nobody checked what README.md says
+        self.assertEqual(self.run_task(script, task="Write add.py that adds two numbers.\nWrite tests for it in test_add.py.\nWrite a README.md that explains it.", check=""), 0, self.out)     # what README.md says is left to the person (P180)
         one, two, three = self.state()["steps"]
         self.assertEqual((one["text"], one["check"]), ("Write add.py that adds two numbers.", "python3 add.py 2 3 | grep -qx 5"))
         self.assertRegex(two["check"], r"python3 -m (pytest|unittest).* test_add\.py")
@@ -571,6 +571,34 @@ class Tasks(Case):
                 self.assertEqual(code, end, self.out)
                 self.assertIn("it was dropped before", [r["rejected"] for r in self.journal("check_proposed")])
                 self.assertEqual(sum("never" in r["check"] and not r["rejected"] for r in self.journal("check_proposed")), 1)
+
+
+    @proves("P181")
+    def test_the_tests_of_a_later_step_are_no_check_of_this_one(self):
+        """Real: a right program was repaired for ten minutes, because its check ran the tests that the next step was to write."""
+        for proposed, taken in (("python3 out.py | grep -q ok && python3 -m unittest", "python3 out.py | grep -q ok"),
+                                ("{ python3 out.py && python3 -m unittest; } | grep -q ok", None)):
+            with self.subTest(proposed=proposed):
+                self.again()
+                for name in ("out.py", "test_out.py"):
+                    (self.root / name).unlink(missing_ok=True)
+
+                def script(n, body):
+                    if kind(body) == "command":
+                        return {"file": "out.py", "check": proposed}
+                    tests = "STEP\nWrite tests" in head(body) or self.there("out.py")[0]
+                    path, text = ("test_out.py", "import unittest\nclass T(unittest.TestCase):\n    def test_a(self): self.assertTrue(True)\n") if tests else ("out.py", "print('ok')\n")
+                    return {**WRITE, "path": path, "content": text} if kind(body) == "action" else "```\n" + text + "```"
+                self.put("TASK.md", "# Two files\n\n## Steps\n- [ ] Write out.py that says ok\n- [ ] Write tests in test_out.py\n")
+                code = self.run_task(script, task="TASK.md", check="", limit=100)
+                self.assertIn(code, (0, 4), self.out)
+                check = self.state()["steps"][0]["check"]
+                self.assertNotIn("unittest", check)
+                self.assertIn("test_out.py", self.state()["steps"][1]["check"])
+                if taken:
+                    self.assertIn(taken, check)
+                else:
+                    self.assertIn("a later step writes them", " ".join(r["rejected"] for r in self.journal("check_proposed")))
 
 
 class Prepare(Case):
@@ -1154,6 +1182,34 @@ class Blood(Case):
                 self.assertEqual(self.journal("mend_line")[0]["line"], asked)
                 if not off:
                     self.assertEqual(self.text("tool.blood"), "# a tool\nif true {\n  echo hi\n}\n")
+
+    @proves("P182")
+    def test_a_failure_without_a_place_gets_one(self):
+        """Real: `blood failure: std.sys.IoError` was all that was said, and two runs of three were spent on changes elsewhere."""
+        self.blood()
+        (self.base / "blood-tools" / "blood").write_text("#!/bin/sh\n"
+                                                         "if [ \"$1\" = guide ]; then echo 'Blood guide'; exit 0; fi\n"
+                                                         "if [ \"$1\" = run ]; then\n"
+                                                         "  if grep -q good \"$2\"; then echo ok; exit 0; fi\n"
+                                                         "  grep -o '@at [a-z.]*:[0-9]*' \"$2\" >&2; echo 'blood failure: std.sys.IoError' >&2; exit 1\n"
+                                                         "fi\n"
+                                                         "exit 1\n", "utf-8")
+        bad = "pub fn main() {\n    let a = list()?\n    read_text(a)?\n    0\n}\n"
+        for off in ("", "where-it-stopped"):
+            with self.subTest(off=off):
+                self.again()
+                self.env["UNTILDONE_WITHOUT"] = off
+                (self.root / "it.blood").unlink(missing_ok=True)
+
+                def script(n, body):
+                    text = "// good\n" if self.there("it.blood")[0] and self.text("it.blood") == bad else bad
+                    return {**WRITE, "path": "it.blood", "content": text} if kind(body) == "action" else "```\n" + text + "```"
+                code = self.run_task(script, task="Write it.blood that says ok", check="blood run it.blood | grep -q ok", limit=100)
+                self.assertEqual(code, 0, self.out)
+                told = "ended with this failure at line 3 of it.blood: `read_text(a)?`" in json.dumps(self.requests)
+                self.assertEqual(told, not off)
+                self.assertNotIn("@at ", json.dumps(self.requests))
+                self.assertEqual(self.there(".untildone/where"), [False])
 
     @proves("P143")
     def test_a_blood_file_alone_must_be_read_by_its_language(self):

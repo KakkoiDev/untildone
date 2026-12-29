@@ -162,7 +162,7 @@ func (w *Worker) measure(step *task.Step) bool {
 	}
 	step.LastCheck = fmt.Sprintf("exit %d\n%s", code, clip(output, 1800))
 	if code != 0 && output != "" && !strings.HasPrefix(output, "the check printed nothing") {
-		step.LastCheck += failedCommand(trace)
+		step.LastCheck += w.whereItStopped(step.Check, output) + failedCommand(trace)
 	}
 	if code != 0 {
 		step.LastCheck += w.cameFurther(step, trace)

@@ -128,6 +128,25 @@ class Ends(Case):
                 self.assertIn("UNPROVEN" if end else "SUCCESS", out)
                 self.assertEqual((self.root / "test_rework_1.py").exists(), not end)
 
+    @proves("P180", "P160")
+    def test_the_report_lists_what_was_tested_and_a_document_is_left_to_the_person(self):
+        """Real: three right programs of a 40B model were UNPROVEN for their README, and a wrong one was SUCCESS with nothing said of what was tried."""
+        for name, steps, end in (("README.md", "Write out.txt | grep -q ok out.txt\nExplain it in README.md", 0), ("README.md", "Explain it in README.md", 4),
+                                 ("list.txt", "Write out.txt | grep -q ok out.txt\nPut the names in list.txt", 4)):
+            with self.subTest(steps):
+                self.again()
+                for file in ("out.txt", "README.md", "list.txt"):
+                    (self.root / file).unlink(missing_ok=True)
+                self.steps(steps)
+                last = steps.count("\n") + 1
+                code = self.run_task(lambda n, body: {**WRITE, "path": name if step_of(body) == last else "out.txt", "content": "ok, a text\n"} if kind(body) == "action"
+                                     else {"file": name, "contains": ["text"], "check": "test -s " + name} if kind(body) in ("words", "command") else "```\nok, a text\n```",
+                                     "--rework", "0", task="TASK.md")
+                self.assertEqual(code, end, self.out)
+                self.assertEqual("SUCCESS: every check passes. Not tested: README.md, please read it yourself." in self.out, not end, self.out)
+                self.assertEqual("WHAT WAS TESTED\n  Step 1: this passes: grep -q ok out.txt\n" in self.out, last == 2, self.out)
+                self.assertEqual(json.loads(self.cli("status", "--json")[1])["read"], [] if end else ["README.md"])
+
     @proves("P161")
     def test_a_new_step_begins_with_the_file_that_the_person_names(self):
         """Real: everything had passed, main.blood was named, and 163 seconds went into reading before anything was written."""

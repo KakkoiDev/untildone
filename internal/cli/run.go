@@ -441,12 +441,7 @@ func run(a *Args, root string) int {
 	if store.State == nil {
 		store.State = last
 	}
-	for _, s := range store.State.Steps {
-		if code == 0 && (s.CheckFrom == "none" || s.CheckFrom == "file") {
-			code = 4
-		}
-	}
-	if code == 0 && len(store.State.NotCompared) > 0 {
+	if untested, _ := worker.Untested(store.State); code == 0 && (len(untested) > 0 || len(store.State.NotCompared) > 0) {
 		code = 4
 	}
 	if end = func() {}; !a.Quiet {

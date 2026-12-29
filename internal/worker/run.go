@@ -116,6 +116,7 @@ func (w *Worker) rework() bool {
 		return false
 	}
 	var again, untested []int
+	unproven, _ := Untested(w.state)
 	for _, s := range w.state.Steps {
 		switch {
 		case s.Status == "settled" && !s.Final && s.Check != "" && (w.cfg.MaxAttempts <= 0 || s.Attempts < w.cfg.MaxAttempts):
@@ -131,7 +132,7 @@ func (w *Worker) rework() bool {
 			TakeUp(s, "", "")
 			s.Dropped, s.DroppedSaid, s.Reached, s.Rounds = dropped, said, best, 1
 			again = append(again, s.ID)
-		case Unproven(s) && s.Rounds == 0 && !s.Ticked:
+		case slices.Contains(unproven, s) && s.Rounds == 0 && !s.Ticked:
 			ProveIt(s)
 			s.Rounds = 1
 			untested = append(untested, s.ID)

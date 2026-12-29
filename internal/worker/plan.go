@@ -490,8 +490,11 @@ func (w *Worker) propose(step *task.Step, made, needs, prompt string, shape *py.
 
 // take settles a proposed check if it is usable.
 func (w *Worker) take(step *task.Step, made, needs, check, from string) bool {
-	check = ownStatus(check)
+	check, tooEarly := w.beforeTheTests(step, ownStatus(check))
 	reason := w.useless(step, check)
+	if tooEarly != "" {
+		reason = tooEarly
+	}
 	if reason == "" && step.Another && !ruleOff("another-check") && slices.Contains(step.RejectedChecks, check) {
 		reason = "it was dropped before" // told not to propose it again, a 40B model did so in two runs of two, and it was taken
 	}

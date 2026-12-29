@@ -9,9 +9,7 @@ import (
 
 // What the hint for a byte says has to be true: it was wrong once, and compiled.
 func TestTheHintForAByteIsTrue(t *testing.T) {
-	if _, err := exec.LookPath("blood"); err != nil {
-		t.Skip("no blood here")
-	}
+	realBlood(t)
 	folder := t.TempDir()
 	must(os.WriteFile(filepath.Join(folder, "a.blood"), []byte(`fn number(t: str) -> str { let s = ""; let i: u64 = 0; while i < t.len() { let c = t.byte(i); s.push("${c}"); i = i + 1 }; s }
 fn pushed(t: str) -> str { let s = ""; let i: u64 = 0; while i < t.len() { let c = t.byte(i); s.push_byte(c); i = i + 1 }; s }

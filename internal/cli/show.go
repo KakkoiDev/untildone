@@ -14,6 +14,7 @@ import (
 	"github.com/KakkoiDev/untildone/internal/proc"
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
+	"github.com/KakkoiDev/untildone/internal/worker"
 	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
@@ -35,6 +36,7 @@ type statusJSON struct {
 	NoCopy  []string         `json:"no_copy"` // changed, and too large to have been copied
 	Lost    []workspace.Loss `json:"lost"`
 	Verdict string           `json:"verdict"` // SUCCESS, UNPROVEN, FAILED; "" while there is none
+	Read    []string         `json:"read"`    // documents that nothing tested: a person has to read them
 }
 
 type stepJSON struct {
@@ -54,9 +56,11 @@ type stepJSON struct {
 
 func statusOf(store *task.Store) statusJSON {
 	s, root := store.State, filepath.Dir(store.Dir)
-	out := statusJSON{s.Status, !free(root), root, s.Goal, s.Model, s.Turns, s.Created, s.Ended, s.Why, s.Trouble, []stepJSON{}, nil, nil, []workspace.Loss{}, ""}
+	out := statusJSON{s.Status, !free(root), root, s.Goal, s.Model, s.Turns, s.Created, s.Ended, s.Why, s.Trouble, []stepJSON{}, nil, nil, []workspace.Loss{}, "", []string{}}
 	if !out.Active {
 		out.Verdict, _ = verdict(s)
+		_, read := worker.Untested(s)
+		out.Read = append(out.Read, read...)
 	}
 	for _, step := range s.Steps {
 		out.Steps = append(out.Steps, stepJSON{step.ID, step.Text, step.Check, step.CheckFrom, step.Status, step.Empty, step.Ticked, step.Attempts, step.Turns, step.LastCheck, append([]string{}, step.Weak...), step.NoWork})
