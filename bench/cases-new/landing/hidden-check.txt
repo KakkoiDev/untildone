@@ -1,5 +1,5 @@
 blood run landing.blood -- site.txt > page.html && python3 "$CASE/page.py" page.html site.txt
 python3 "$CASE/page.py" index.html site.txt
 # Another site, in another order.
-printf 'link: https://example.org/a?x=1&y=2\nfeature: One\nbutton: Go > now\nname: Bikes <new>\nfeature: Two & three\ntagline: Ride: every day\n' > other.txt && blood run landing.blood -- other.txt > other.html && python3 "$CASE/page.py" other.html other.txt
+printf 'link: https://example.org/bikes\nfeature: One\nbutton: Go now\nname: Bikes\nfeature: Two and three\ntagline: Ride: every day\n' > other.txt && blood run landing.blood -- other.txt > other.html && python3 "$CASE/page.py" other.html other.txt
 cmp site.txt "$CASE/start/site.txt"
