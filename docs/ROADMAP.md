@@ -20,6 +20,14 @@ how clever the model is. Each gate has a measurement; a gate is passed when the 
 
 ## The order
 
+### 0. The bar for production (set by the owner, 2026-12-29)
+
+**40 of the 50 apps of `bench/cases-stars` work** with untildone and Flint 1.1: the hidden check passes. Also needed: no false `SUCCESS` in
+that round and with several runs each, `untildone rework` proven on real failures, one project of several parts, a queue that ran
+unattended over a night, and one documented way to install untildone, Blood and Flint, tried on a clean machine. Before that there can be a
+preview, marked as experimental, after one full round of the 50. The apps are gone through one after the other, and a fault is only
+fixed when other tasks would hit it too, so the final count is taken in one round on one version, without a change in between.
+
 ### 1. Release 0.1.0 as a preview (days)
 
 - Merge `next` into `main`. Build `dist/` at the final commit. Write the release notes. The owner publishes the release.
