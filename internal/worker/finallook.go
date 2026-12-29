@@ -82,7 +82,11 @@ func (w *Worker) finalLook() (unsteady *task.Step) {
 		}
 		if unsteady == nil {
 			for _, c := range found {
-				w.state.Looked = append(w.state.Looked, w.vary(step.ID, c, until)...)
+				for _, line := range w.vary(step.ID, c, until) {
+					if !slices.Contains(w.state.Looked, line) {
+						w.state.Looked = append(w.state.Looked, line)
+					}
+				}
 			}
 		}
 	}
