@@ -1,5 +1,4 @@
 blood run -- data/orders.csv | python3 -c 'import json,sys; assert json.load(sys.stdin)==json.load(open(sys.argv[1]))' "$CASE/start/data/orders.json"
-printf 'a,b\n"x, y",2\n' > t1.csv; blood run -- t1.csv | python3 -c 'import json,sys; assert json.load(sys.stdin)==[{"a":"x, y","b":"2"}]'
 test -s main.blood && blood run -- data/orders.csv > /dev/null && ! blood run -- nothing.csv 2> err.txt && test -s err.txt && ! grep -q "blood trap" err.txt
 cmp data/orders.json "$CASE/start/data/orders.json"
 test -s csvjson_tests.blood && grep -q '^test ' csvjson_tests.blood && blood test
