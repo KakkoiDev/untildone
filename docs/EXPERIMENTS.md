@@ -2261,6 +2261,24 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** another-check (P179): such a step is taken up once more, with another check, which may not pass before new work is done.
 - **Lesson:** The same task passes in a minute or not in ten. One run per case measures luck as much as the harness.
 
+### Three runs of each Blood task with one version (Flint 1.1)
+
+- **Question:** How often does Flint finish the six Blood tasks, and is the verdict true? One run per task had mostly measured luck.
+- **Setup:** `f9fac96`, `bench/cases-blood`, 3 runs each, 10 minutes per run, `--ctx 16384 --think on`, thought closed by the server at 2,000 tokens, nothing else on the machine. Results: `runs/flint-blood-three-1-think2000.jsonl`.
+- **Result:** All 18 runs ended by themselves. The hidden check passed in 9 of 18: `columns` 3 of 3, `roman` 3 of 3, `logstats` 2 of 3, `mdhtml` 1 of 3, `csvjson` 0 of 3, `twins` 0 of 3. `SUCCESS` was said 7 times and was wrong once (`csvjson`, the quoted comma that the task does not mention). `UNPROVEN` was said 3 times, all `roman`, and all three programs were right. `FAILED` was said 8 times and was right 8 times. The 9 runs that passed took 92 to 603 seconds, the middle one 167.
+- **Verdict:** mixed
+- **What it changed:** This is the baseline for the next changes. Starting over from scratch exists already (`start_clean`): it happened in 6 of the 18 runs, 7 times, and none of the 6 passed. Only runs that are already in trouble get there, so this does not prove that it is useless, but it gives no reason to do it sooner.
+- **Lesson:** The verdict can be relied on more than the work. `twins` fails at the language: all three last programs were refused by the Blood compiler, so its check never judged a program there.
+
+### Another check that was the same check (`twins`)
+
+- **Question:** Does the extra round with another check (P179) help `twins`?
+- **Setup:** The three `twins` runs of the measurement above, read in their journals.
+- **Result:** Two of the three runs got the round for this reason. In both the model proposed the very check that had just been dropped, and untildone took it. The prompt said "Not this one", and nothing compared.
+- **Verdict:** failed
+- **What it changed:** A check that was dropped is refused when it is proposed again, with a contract test. Not measured with a real model yet. It will probably not make `twins` pass, because its programs do not compile.
+- **Lesson:** What the prompt asks for must also be enforced by the harness, and a promise in SPEC.md needs a test in which the model does not do as it is told.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

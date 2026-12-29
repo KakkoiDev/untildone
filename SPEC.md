@@ -799,7 +799,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P178** With `--hours`, one command or check that the person gave no limit of its own takes at most a twentieth of the run, but not less than 30 seconds, and never more than the default (the rule `time-share`).
 
-**P179** A step that was given up because a check that the model thought up never passed (P54) is taken up again by `--rework` once, with another check of the model; the dropped one is not proposed again and stays in the report, and a check that passes before any new work is refused in this round. A check of the person, one that compares with the person's files and one that runs tests are never replaced (the rule `another-check`).
+**P179** A step that was given up because a check that the model thought up never passed (P54) is taken up again by `--rework` once, with another check of the model; the dropped one is refused when the model proposes it again, and stays in the report, and a check that passes before any new work is refused in this round. A check of the person, one that compares with the person's files and one that runs tests are never replaced (the rule `another-check`).
 
 ## Appendix: the texts of the prompts
 

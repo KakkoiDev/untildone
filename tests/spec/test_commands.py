@@ -551,6 +551,27 @@ class Tasks(Case):
                 self.assertIn("DROPPED CHECK: ", self.out)
                 self.assertIn("never" if end else "ok", self.state()["steps"][0]["check"])
 
+    @proves("P179")
+    def test_the_dropped_check_is_not_taken_a_second_time(self):
+        """Real: asked for another check, a 40B model proposed the one that had just been dropped, in two runs of two, and it was taken."""
+        for same, end in ((1, 0), (99, 5)):
+            with self.subTest(same=same):
+                self.again()
+                (self.root / "out.py").unlink(missing_ok=True)
+                asked = []
+
+                def script(n, body):
+                    if kind(body) == "command":
+                        if self.journal("once_more"):
+                            asked.append(1)
+                        return {"file": "out.py", "check": "python3 out.py | grep -q " + ("ok" if len(asked) > same else "never")}
+                    program = f"print('{'ok' if len(asked) > same else 'no'}')\n"
+                    return {**WRITE, "path": "out.py", "content": program} if kind(body) == "action" else "```\n" + program + "```"
+                code = self.run_task(script, "--hours", "0", task="Write out.py that says ok", check="", limit=200)
+                self.assertEqual(code, end, self.out)
+                self.assertIn("it was dropped before", [r["rejected"] for r in self.journal("check_proposed")])
+                self.assertEqual(sum("never" in r["check"] and not r["rejected"] for r in self.journal("check_proposed")), 1)
+
 
 class Prepare(Case):
     @proves("P55")

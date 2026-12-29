@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**176 experiments:** 75 worked, 44 failed or were refuted, 35 mixed, 22 inconclusive.
+**178 experiments:** 75 worked, 45 failed or were refuted, 36 mixed, 22 inconclusive.
 
 ## What failed or was refuted
 
@@ -55,6 +55,7 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [roman with Flint 1.1, run 3: what is in the way of the model (stopped)](EXPERIMENTS.md#roman-with-flint-11-run-3-what-is-in-the-way-of-the-model-stopped) | And worked as a diagnosis: three of the four causes were faults of the harness. | before a model is called too weak, send its failed requests again in another form. |
 | [csvjson with Flint 1.1, run 6: a mistake that was named, and not repaired](EXPERIMENTS.md#csvjson-with-flint-11-run-6-a-mistake-that-was-named-and-not-repaired) |  | before a new rule is written, look whether an old one was meant to do it and did not see the case. |
 | [Six Blood tasks with Flint, round 2: with the first batch of fixes](EXPERIMENTS.md#six-blood-tasks-with-flint-round-2-with-the-first-batch-of-fixes) |  | One run per case moves by two either way. The journals say more than the count. |
+| [Another check that was the same check (`twins`)](EXPERIMENTS.md#another-check-that-was-the-same-check-twins) |  | What the prompt asks for must also be enforced by the harness, and a promise in SPEC.md needs a test in which the model does not do as it is told. |
 
 ## Everything, in the order it happened
 
@@ -328,3 +329,5 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Six Blood tasks with Flint, round 5: library types shown, saved output compared](EXPERIMENTS.md#six-blood-tasks-with-flint-round-5-library-types-shown-saved-output-compared) | **mixed**  | A fixed limit that is fine for hours is half of a short run. shown-type is not proven in a whole run: twins got past `.is_dir` and failed on other errors. |
 | [Six Blood tasks with Flint, round 6: thinking closed at 2,000 tokens](EXPERIMENTS.md#six-blood-tasks-with-flint-round-6-thinking-closed-at-2000-tokens) | **inconclusive**  | With one run per case, the rounds differ by which cases pass more than by what was changed: 3, 2 and 2 of 6 in rounds 4 to 6. The next question is whether ten minutes are enough at all. |
 | [One hour instead of ten minutes for columns, mdhtml and twins](EXPERIMENTS.md#one-hour-instead-of-ten-minutes-for-columns-mdhtml-and-twins) | **mixed**  | The same task passes in a minute or not in ten. One run per case measures luck as much as the harness. |
+| [Three runs of each Blood task with one version (Flint 1.1)](EXPERIMENTS.md#three-runs-of-each-blood-task-with-one-version-flint-11) | **mixed**  | The verdict can be relied on more than the work. `twins` fails at the language: all three last programs were refused by the Blood compiler, so its check never judged a program there. |
+| [Another check that was the same check (`twins`)](EXPERIMENTS.md#another-check-that-was-the-same-check-twins) | **failed**  | What the prompt asks for must also be enforced by the harness, and a promise in SPEC.md needs a test in which the model does not do as it is told. |

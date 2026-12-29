@@ -492,6 +492,9 @@ func (w *Worker) propose(step *task.Step, made, needs, prompt string, shape *py.
 func (w *Worker) take(step *task.Step, made, needs, check, from string) bool {
 	check = ownStatus(check)
 	reason := w.useless(step, check)
+	if reason == "" && step.Another && !ruleOff("another-check") && slices.Contains(step.RejectedChecks, check) {
+		reason = "it was dropped before" // told not to propose it again, a 40B model did so in two runs of two, and it was taken
+	}
 	if reason == "" && step.Another && !ruleOff("another-check") { // else a new round is a success as soon as the model thinks of an easier check
 		if code, _ := w.space.Prove(check, w.cfg.CheckTimeout, false); code == 0 {
 			reason = alreadyPasses
