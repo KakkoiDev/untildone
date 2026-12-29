@@ -2324,6 +2324,24 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The rule `worked-out` (P183), stricter than what was measured: the input must be shown whole, two answers must agree, and one line at least must not stand in the input. The stricter form is measured in the next runs.
 - **Lesson:** Ask the model for what it knows (what must come out), and let a program write the command.
 
+### `twins` with a check that can be passed (Flint 1.1)
+
+- **Question:** Does `twins` pass when its check is made by the harness (`worked-out`)?
+- **Setup:** Build `1c76d08`, 3 runs, 2,000 tokens of thought, 0.17 hours. Results in `runs/flint-twins-1c76d08.jsonl`.
+- **Result:** The check was right in three runs of three, 17 seconds into the run: both groups, for the folder `box`. No run passed; all three ended `FAILED`, which is true. One program printed one of the two groups and did not look into the folder below. The other two did not compile at the end. Over the three runs the compiler refused `.path`, `.is_dir`, `+` on texts, `&mut` and a `match` as a name: words of other languages.
+- **Verdict:** mixed
+- **What it changed:** Nothing more for this task. The rule does what it promises; what is missing is knowledge of Blood's library, which is what the training for Akaeru is for.
+- **Lesson:** A right check does not write the program, but now the failure is the model's, and the report says what is really wrong.
+
+### Refusing a page of the guide that was read before (not built)
+
+- **Question:** Would it save time to refuse a page of `blood guide` that the model has read already?
+- **Setup:** 40 recorded runs of Flint on Blood tasks, 14,976 seconds.
+- **Result:** 184 commands read the guide and took 2,784 seconds. 82 opened a new page. 89 opened only pages that an earlier attempt had read, which a fresh conversation no longer holds. 13 opened only pages that the same attempt had read: 80 seconds. In a count over 37 of these runs, the change after a look got farther in 6 of 67 cases, a change without a look in 71 of 456; that proves nothing, because the model looks when it is stuck.
+- **Verdict:** failed
+- **What it changed:** The rule was not written. It would have saved half a percent.
+- **Lesson:** Count what a rule would have caught in recorded runs before writing it. "80 pages opened again" sounded like waste, and nearly all of it was a new conversation reading for the first time.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

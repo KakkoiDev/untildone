@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**183 experiments:** 78 worked, 45 failed or were refuted, 37 mixed, 23 inconclusive.
+**185 experiments:** 78 worked, 46 failed or were refuted, 38 mixed, 23 inconclusive.
 
 ## What failed or was refuted
 
@@ -56,6 +56,7 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [csvjson with Flint 1.1, run 6: a mistake that was named, and not repaired](EXPERIMENTS.md#csvjson-with-flint-11-run-6-a-mistake-that-was-named-and-not-repaired) |  | before a new rule is written, look whether an old one was meant to do it and did not see the case. |
 | [Six Blood tasks with Flint, round 2: with the first batch of fixes](EXPERIMENTS.md#six-blood-tasks-with-flint-round-2-with-the-first-batch-of-fixes) |  | One run per case moves by two either way. The journals say more than the count. |
 | [Another check that was the same check (`twins`)](EXPERIMENTS.md#another-check-that-was-the-same-check-twins) |  | What the prompt asks for must also be enforced by the harness, and a promise in SPEC.md needs a test in which the model does not do as it is told. |
+| [Refusing a page of the guide that was read before (not built)](EXPERIMENTS.md#refusing-a-page-of-the-guide-that-was-read-before-not-built) |  | Count what a rule would have caught in recorded runs before writing it. "80 pages opened again" sounded like waste, and nearly all of it was a new conversation reading for the first time. |
 
 ## Everything, in the order it happened
 
@@ -336,3 +337,5 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Where a Blood program stopped (`twins`)](EXPERIMENTS.md#where-a-blood-program-stopped-twins) | **worked**  | Four Go tests that need the real Blood had been skipped everywhere, because the tests take Blood out of the PATH. One of them had been reported as proof. They run now, and pass. A skipped test must be looked at like a failed one. |
 | [Three runs each of `roman` and `twins` with `later-tests` and `where-it-stopped` (Flint 1.1)](EXPERIMENTS.md#three-runs-each-of-roman-and-twins-with-later-tests-and-where-it-stopped-flint-11) | **mixed**  | `twins` had a check that no right program passes; nothing that is said about the program can help then. |
 | [Who writes the check: the model or the harness (Flint 1.1)](EXPERIMENTS.md#who-writes-the-check-the-model-or-the-harness-flint-11) | **worked**  | Ask the model for what it knows (what must come out), and let a program write the command. |
+| [`twins` with a check that can be passed (Flint 1.1)](EXPERIMENTS.md#twins-with-a-check-that-can-be-passed-flint-11) | **mixed**  | A right check does not write the program, but now the failure is the model's, and the report says what is really wrong. |
+| [Refusing a page of the guide that was read before (not built)](EXPERIMENTS.md#refusing-a-page-of-the-guide-that-was-read-before-not-built) | **failed**  | Count what a rule would have caught in recorded runs before writing it. "80 pages opened again" sounded like waste, and nearly all of it was a new conversation reading for the first time. |
