@@ -214,8 +214,14 @@ func (w *Worker) exampleCheck(step *task.Step) string {
 	for value := range w.decide(prompt, object(py.NewObject("command", oneOf(append(slices.Clone(options), "neither")...)))) {
 		chosen = slices.Index(options, value.String("command"))
 	}
+	otherwise := func() string { // the two questions about a pair were not answered alike: what does the task itself say?
+		if ruleOff("told-example") || !first.either {
+			return ""
+		}
+		return w.toldCheck(name)
+	}
 	if chosen < 0 {
-		return ""
+		return otherwise()
 	}
 	if first.either { // this answer decides a check that is never given up: asked once more, in other words, and both must agree
 		reads := []string{first.input, first.answer}[chosen/2]
@@ -226,7 +232,7 @@ func (w *Worker) exampleCheck(step *task.Step) string {
 			agreed = value.String("file") == reads
 		}
 		if !agreed {
-			return ""
+			return otherwise()
 		}
 	}
 	between, turned := []string{" ", " < "}[chosen%2], chosen >= 2

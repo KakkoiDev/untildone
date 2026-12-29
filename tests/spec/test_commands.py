@@ -382,18 +382,19 @@ class Tasks(Case):
                 return {"steps": [{"asked": "program", "file": "add.py", "do": "Print the sum", "contains": ["sum"]}]}
             if "Which of these is right" in head(body):
                 self.assertIn(right, json.dumps(body))
-                return {"right": right}
-            if "Which file has, to the letter" in head(body):
-                return {"file": second}
+                asked.append(n)
+                return {"right": (right if says[len(asked) - 1] == "y" else "none")}
             if kind(body) == "action" or wants_file(body):
                 return {**WRITE, "path": "add.py", "content": "import sys\nprint(sum(int(open(f).read()) for f in sys.argv[1:]))\n"}
             return {"command": "python3 add.py left.txt right.txt | grep -q 5", "file": "none"}
-        for without, second, compared in (("", "sum.out", True), ("", "none", False), ("told-example", "sum.out", False)):
-            with self.subTest(without=without, second=second):
+        for without, says, compared in (("", "yy", True), ("", "nyy", True), ("", "nn", False), ("", "yny", True), ("told-example", "", False)):
+            with self.subTest(without=without, says=says):
+                asked = []
                 for name, text in (("left.txt", "2\n"), ("right.txt", "3\n"), ("sum.out", "5\n")):
                     self.put(name, text)
                 self.env["UNTILDONE_WITHOUT"] = without
                 code = self.run_task(script, "--rework", "0", task=goal, check="")
+                self.assertEqual(len(asked), len(says))
                 self.assertEqual("diff - <({ cat sum.out" in self.state()["steps"][0]["check"], compared, self.out)
                 if compared:
                     self.assertEqual(code, 0, self.out)

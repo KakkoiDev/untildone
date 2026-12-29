@@ -136,38 +136,35 @@ func (w *Worker) saysMore(program string) bool {
 	return len(whole) > 0 || slices.ContainsFunc(patterns, func(args []string) bool { return len(args) > 1 })
 }
 
-// toldCheck compares what the program prints with the file that the task means. When there is a choice, two questions in other words have to agree.
+// toldCheck compares what the program prints with the file that the task means. The model is asked up to three times, with the lines in
+// another order each time, and what it says twice counts: a 40B model gave the right line once and "none" the next time, to
+// the same question.
 func (w *Worker) toldCheck(program string) string {
 	options := w.tellable(program)
 	if len(options) == 0 || len(options) > mostOptions {
 		return ""
 	}
-	var texts, answers []string
+	var texts []string
 	for _, o := range options {
 		texts = append(texts, o.command+" prints what is in "+o.answer)
-		if !slices.Contains(answers, o.answer) {
-			answers = append(answers, o.answer)
+	}
+	votes, chosen := map[string]int{}, ""
+	for range 3 {
+		said := ""
+		for value := range w.decide(fmt.Sprintf("TASK\n%s\n\nWhich of these is right when %s is finished?\n%s\nAnswer with that line, or none when the task does not say it.",
+			clipHead(w.state.Goal, 3000), program, bullets(texts)), object(py.NewObject("right", oneOf(append(slices.Clone(texts), "none")...)))) {
+			said = value.String("right")
 		}
+		if votes[said]++; said != "" && votes[said] == 2 {
+			chosen = said
+			break
+		}
+		slices.Reverse(texts)
 	}
-	goal := clipHead(w.state.Goal, 3000)
-	at := -1
-	for value := range w.decide(fmt.Sprintf("TASK\n%s\n\nWhich of these is right when %s is finished?\n%s\nAnswer with that line, or none when the task does not say it.", goal, program, bullets(texts)),
-		object(py.NewObject("right", oneOf(append(slices.Clone(texts), "none")...)))) {
-		at = slices.Index(texts, value.String("right"))
-	}
+	at := slices.IndexFunc(options, func(o toldPair) bool { return o.command+" prints what is in "+o.answer == chosen })
 	if at < 0 {
 		return ""
 	}
-	chosen, agreed := options[at], len(options) == 1 // asked again only when there was something to choose
-	if !agreed {
-		for value := range w.decide(fmt.Sprintf("TASK\n%s\n\nWhich file has, to the letter, what `%s` must print: %s? Answer none when it is not so.", goal, chosen.command, strings.Join(answers, " or ")),
-			object(py.NewObject("file", oneOf(append(answers, "none")...)))) {
-			agreed = value.String("file") == chosen.answer
-		}
-	}
-	if !agreed {
-		return ""
-	}
-	w.keep(append(keepIf(chosen.inputs, w.isText), chosen.answer))
-	return sameAs(chosen.command, py.Quote(chosen.answer))
+	w.keep(append(keepIf(options[at].inputs, w.isText), options[at].answer))
+	return sameAs(options[at].command, py.Quote(options[at].answer))
 }
