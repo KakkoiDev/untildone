@@ -58,6 +58,20 @@ This is the main weakness. Do these one at a time, each with a switch, each meas
 - The TUI is the main screen: projects, their progress, their scores. Test it on a slow terminal.
 - Watch one person who is not an engineer use plan mode. Fix what they did not understand.
 
+### 5a. Big projects with a small model (asked for by the owner, 2026-12-29)
+
+One at a time, in this order:
+
+1. **The last step runs the whole program.** Today each step's check is run again at the end, and nothing says that the parts work
+   together. A task with more than one part ends with a step that runs the finished program from start to end on an example;
+   `SUCCESS` depends on it.
+2. **Two levels of a plan.** A plan has at most 6 steps. A project is cut into small deliverables first, each a task of the queue with
+   its own check, then each deliverable into steps.
+3. **untildone gets what is missing, into the project.** Plan mode already asks which programs a solution needs, and then tells the
+   person to install them. Instead it downloads them into a folder of the project; nothing is installed on the machine. conda-forge
+   has tesseract, poppler and lld for macOS (arm64) and Linux, and pixi (one file) puts them into `.pixi/` of a folder. Not tried yet.
+   The harness downloads, never the model; only names that the person has confirmed; the report lists each with its version.
+
 ### 6. After that
 
 - The web front end: htmx 4 and Basecoat CSS, served by the same binary. Not before the CLI and TUI are released and steady.
