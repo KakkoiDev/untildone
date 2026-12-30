@@ -88,6 +88,12 @@ seven cards of the rule `job-cards` are measured on and off. Only when they help
 whole program under 1,000 characters, is run with the real compiler by the tests, and belongs to no measured task. At most two are
 shown, so what grows is the choice, not the prompt: the choice by words has to be measured too.
 
+### 5c. A finished program in one file (asked for by the owner, 2026-12-30; after the bigger projects work)
+
+A last step that packs a Python program that ended with `SUCCESS`, so that it is started like any other command. `zipapp` is part of
+Python and makes one small file that needs Python on the other machine (tried: 3 KB, ran). PyInstaller makes a program that needs no
+Python, one for each system, and must be installed first. What was packed is run against the example again before the report names it.
+
 ### 6. After that
 
 - The web front end: htmx 4 and Basecoat CSS, served by the same binary. Not before the CLI and TUI are released and steady.
