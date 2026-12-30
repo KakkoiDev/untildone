@@ -830,6 +830,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P192** (branch `blood`) A call that Blood writes in another form is written in that form (the rule `familiar-calls`), as P144 does it: no turn is counted, the journal has `as_told`, and the model is told. When the compiler says ``no method `.slice` on `str` `` (or `.substring`), `x.slice(a, b)` on that line becomes `x[a..b]`; when it says `expected 2 arguments, got 3`, `x.find(what, from)` becomes `x.find_from(what, from)` and `x.starts_with(what, from)` becomes `x[from..x.len()].starts_with(what)`. A number that counts from the end, a call that does not end on its line and a function of that name in the program itself are left to the model. Where the way is a choice it is shown with the refusal (P146): for `.is_none()`, `.unwrap()` and the like, for cutting off a beginning or an end, and for comparing or appending a character. For a wrong number of arguments the declarations of the methods in the line are shown.
 
+**P193** One "neither" does not throw the example of the person away (the rule `neither-again`). When the model answers "neither" to the question which command prints what is in the answer of an example (P127), and the task shows in backticks how the program is started, the commands that the task can mean are asked about by their names, as in P189: what is said twice counts, up to three times. Only then is there no check from the example.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

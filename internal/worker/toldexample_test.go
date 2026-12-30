@@ -50,3 +50,39 @@ func TestANameIsNoWish(t *testing.T) {
 		t.Error("edits.txt is the name of the file")
 	}
 }
+
+func TestOneNeitherDoesNotThrowTheExampleAway(t *testing.T) {
+	const right = "python3 p.py a.in prints what is in a.out"
+	good := sameAs("python3 p.py a.in", "a.out")
+	const shows = "Write p.py: `python3 p.py FILE` shouts. a.in is an example, and a.out is what is printed for it."
+	for _, c := range []struct {
+		name, goal, without string
+		says                []string // to the questions with the names of the commands
+		want                string
+		asked               int
+	}{
+		{"said twice", shows, "", []string{right, right}, good, 3},
+		{"said twice of three", shows, "", []string{right, "none", right}, good, 4},
+		{"the task does not say it", shows, "", []string{"none", "none"}, "", 3},
+		{"no command is shown", "Write p.py that shouts. a.in is an example, and a.out is what is printed for it.", "", nil, "", 1},
+		{"without the rule", shows, "neither-again", nil, "", 1},
+	} {
+		t.Setenv("UNTILDONE_WITHOUT", c.without)
+		n := 0
+		w, model := idle(t, []task.Item{{Text: "Write p.py"}}, func(_ int, q *asked) answer {
+			if !strings.Contains(q.last, "Which of these is right when p.py is finished?") {
+				return answer{text: `{"command":"neither"}`}
+			}
+			n++
+			return answer{text: `{"right":"` + c.says[n-1] + `"}`}
+		})
+		w.state.Goal = c.goal
+		fill(t, w, map[string]string{"a.in": "a\n", "a.out": "A\n"})
+		if got := w.exampleCheck(w.state.Steps[0]); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+		if len(model.requests) != c.asked {
+			t.Errorf("%s: %d questions, want %d", c.name, len(model.requests), c.asked)
+		}
+	}
+}

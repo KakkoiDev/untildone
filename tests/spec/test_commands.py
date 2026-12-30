@@ -435,6 +435,37 @@ class Tasks(Case):
                 self.again()
                 (self.root / "add.py").unlink(missing_ok=True)
 
+    @proves("P193")
+    def test_one_neither_does_not_throw_the_example_away(self):
+        """Real: a right program was worked on, because the check that took the place of the example looked for 'Hello, world!'."""
+        goal = "Write shout.py: `python3 shout.py FILE` prints FILE in capitals. loud.in is an example, and loud.out is what is printed for it."
+        right = "python3 shout.py loud.in prints what is in loud.out"
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "program", "file": "shout.py", "do": "Print it in capitals", "contains": ["upper"]}]}
+            if "Which of these is right" in head(body):
+                asked.append(n)
+                return {"right": right}
+            if "belong together" in head(body):
+                return {"command": "neither"}
+            if kind(body) == "action" or wants_file(body):
+                return {**WRITE, "path": "shout.py", "content": "import sys\nprint(open(sys.argv[1]).read().upper(), end='')\n"}
+            return {"command": "python3 shout.py loud.in | grep -q HELLO", "file": "none"}
+        for without, questions in (("", 2), ("neither-again", 0)):
+            with self.subTest(without=without):
+                asked = []
+                self.put("loud.in", "pear\n")
+                self.put("loud.out", "PEAR\n")
+                self.env["UNTILDONE_WITHOUT"] = without
+                code = self.run_task(script, "--rework", "0", task=goal, check="")
+                self.assertEqual(len(asked), questions)
+                self.assertEqual("cat loud.out" in self.state()["steps"][0]["check"], not without, self.out)
+                if not without:
+                    self.assertEqual(code, 0, self.out)
+                self.again()
+                (self.root / "shout.py").unlink(missing_ok=True)
+
     @proves("P187")
     def test_an_example_alone_is_no_work(self):
         """Real: a 40B model planned "Write site.txt" for the example of the user, worked on it for 32 turns, and a right program was FAILED."""

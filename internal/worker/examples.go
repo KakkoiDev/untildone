@@ -214,8 +214,11 @@ func (w *Worker) exampleCheck(step *task.Step) string {
 	for value := range w.decide(prompt, object(py.NewObject("command", oneOf(append(slices.Clone(options), "neither")...)))) {
 		chosen = slices.Index(options, value.String("command"))
 	}
-	otherwise := func() string { // the two questions about a pair were not answered alike: what does the task itself say?
-		if ruleOff("told-example") || !first.either {
+	// The rule neither-again: one "neither" to this question threw the example away. A 40B model said it of "`python3 agent.py FILE` ...
+	// steps.txt is an example, and steps.out is what is printed for it", and made up a check that looked for 'Hello, world!'. Its program
+	// was right, and was changed for it. The commands that the task shows are asked about with their names, and two answers of three count.
+	otherwise := func() string { // or the two questions about a pair were not answered alike: what does the task itself say?
+		if ruleOff("told-example") || !first.either && ruleOff("neither-again") {
 			return ""
 		}
 		return w.toldCheck(name)
