@@ -310,7 +310,7 @@ A chat request:
 
 ```
 {"model", "messages": [{"role", "content"}...], "stream": true, "stream_options": {"include_usage": true},
- "max_tokens": 2048 or a quarter of the window if that is less (with room to think at most half of it), "temperature", "seed",
+ "max_tokens": a quarter of the window, at most 8192 (with room to think at most half of it), "temperature", "seed",
  "reasoning_budget_tokens": THINK / 5,                                                                   not with --think on
  "chat_template_kwargs": {"enable_thinking": false}, "reasoning_effort": "none",                          only without --think
  "response_format": {"type": "json_schema", "json_schema": {"name": "action", "strict": true, "schema"}}}  only where a form is wanted, never with --no-constrain
@@ -833,6 +833,10 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P193** One "neither" does not throw the example of the person away (the rule `neither-again`). When the model answers "neither" to the question which command prints what is in the answer of an example (P127), and the task shows in backticks how the program is started, the commands that the task can mean are asked about by their names, as in P189: what is said twice counts, up to three times. Only then is there no check from the example.
 
 **P194** (branch `blood`) Programs are written in Python unless the person asks for something else (the rule `python-first`). Blood is asked for when the task, a step or its check names a `.blood` file, a command `blood run`, `blood test`, `blood check` or `blood build` (in backticks, or in a check), the "Blood language" or "in Blood", or when the project has a `.blood` file; only then P141 holds. The word blood alone does not count. When the task names no language and no file of a program or a page, and the project has no program, the questions for a plan say that a program is written in Python with only its standard library.
+
+**P195** The parts of a program are made before the program (the rule `parts-first`). When a plan has one program that the task starts with a command in backticks, and other programs of the same language that are no tests, that program comes behind the others. The step of a part says so (`part_of` in the state); its check is that the file is there and that its language can read it. The step of the program has the check it would have without parts, and in it a part may be changed. The prompts of all these steps have a list `THE PARTS OF THE PROGRAM` with each part, and whether it `is there`, is made `NOW` or `comes later`. A part whose program passed a check that looks at the result counts as proven (P160).
+
+**P196** One reply may have a quarter of the context window, at most 8192 tokens (the rule `room-to-write`; without it at most 2048).
 
 ## Appendix: the texts of the prompts
 

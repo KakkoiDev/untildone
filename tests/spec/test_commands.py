@@ -435,6 +435,41 @@ class Tasks(Case):
                 self.again()
                 (self.root / "add.py").unlink(missing_ok=True)
 
+    @proves("P195")
+    def test_the_parts_of_a_program_come_first(self):
+        """Real: mini.py was planned before its lexer, and nothing could pass its check. Here the lexer has a mistake that only the program shows."""
+        goal = "Build a counter. `python3 count.py FILE` prints how many words FILE has. Give reading a file of its own. loud.in is an example, and loud.out is what is printed for it."
+        files = {"words.py": "# words(text): the list of its words\ndef words(text):\n    return text.split(',')\n",
+                 "count.py": "import sys\nfrom words import words\nprint(len(words(open(sys.argv[1]).read())))\n"}
+        written = []
+
+        def script(n, body):
+            text = json.dumps(body)
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "counter", "file": "count.py", "do": "Print how many words there are", "contains": ["print"]},
+                                  {"asked": "reading", "file": "words.py", "do": "Cut the text into its words", "contains": ["def"]}]}
+            if "belong together" in head(body):
+                return {"command": "python3 count.py loud.in"}
+            name = "count.py" if "(NOW) Write count.py" in text else "words.py"
+            if name == "count.py" and "count.py" in written:  # the check has shown the mistake: it is in the part
+                name, files["words.py"] = "words.py", files["words.py"].replace("','", "")
+            if kind(body) == "action" or wants_file(body):
+                written.append(name)
+                seen.append(text)
+                return {**WRITE, "path": name, "content": files[name]}
+            return {"command": "none", "file": "none", "line": 1}
+        seen = []
+        self.put("loud.in", "red fox runs\n")
+        self.put("loud.out", "3\n")
+        code = self.run_task(script, "--rework", "0", task=goal, check="")
+        first, second = self.state()["steps"][:2]
+        self.assertEqual((written[0], first.get("part_of"), second.get("part_of")), ("words.py", "count.py", None))
+        self.assertIn("py_compile words.py", first["check"])
+        self.assertIn("cat loud.out", second["check"])
+        self.assertIn("(comes later) Write count.py", seen[0])
+        self.assertEqual(code, 0, self.out)
+        self.assertIn("SUCCESS", self.out)
+
     @proves("P193")
     def test_one_neither_does_not_throw_the_example_away(self):
         """Real: a right program was worked on, because the check that took the place of the example looked for 'Hello, world!'."""

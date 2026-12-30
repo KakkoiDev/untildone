@@ -158,7 +158,7 @@ class Requests(Case):
                 self.again()
                 self.assertEqual(self.run_task(lambda n, body: WRITE, *extra, server={"models": ("one", "two"), **server}), 0, self.out)
                 started = self.journal("worker_start")[0]
-                self.assertEqual((started["ctx"], started["model"], self.requests[0]["model"], self.requests[0]["max_tokens"]), (ctx, "one", "one", min(2048, ctx // 4)))
+                self.assertEqual((started["ctx"], started["model"], self.requests[0]["model"], self.requests[0]["max_tokens"]), (ctx, "one", "one", min(8192, ctx // 4)))
                 self.assertEqual(self.models[-1].headers[0].get("Authorization"), "Bearer secret")
 
     @proves("P114")

@@ -70,6 +70,7 @@ type part struct {
 	key, do, check string
 	thereOnly      bool   // the check says only that the file is there
 	asked          string // the thing in the words of the task, as the model gives them
+	partOf         string // the program that this one is a part of
 	given          string // the files of the user that the step names, one per line, when it names nothing else
 }
 
@@ -140,10 +141,13 @@ func (w *Worker) Plan(ask bool) {
 	if len(steps) > 0 {
 		steps = w.inUsersWords(append(steps, w.forgotten(steps)...))
 	}
+	steps, program := w.partsFirst(steps)
 	steps = w.examplesLast(testsLast(steps))
 	for n := range steps {
 		if check := runsTests(steps[n].key); check != "" {
 			steps[n].check = check
+		} else if program != "" && steps[n].given == "" && isProgramName(steps[n].key) && steps[n].key != program {
+			steps[n].check, steps[n].thereOnly, steps[n].partOf = itReads(steps[n].key), true, program
 		} else if isProgramName(steps[n].key) {
 			steps[n].check = "" // MakeCheck asks for a command that runs it
 		} else if !ruleOff("honest-words") {
@@ -167,6 +171,7 @@ func (w *Worker) Plan(ask bool) {
 			check, source = "", ""
 		}
 		w.store.AddStep(n+1, step.do, check, source)
+		w.state.Steps[n].PartOf = step.partOf
 		if step.given != "" && !ruleOff("truth-stays") {
 			w.state.Steps[n].Given = strings.Split(step.given, "\n")
 		}

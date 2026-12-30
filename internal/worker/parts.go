@@ -1,0 +1,115 @@
+package worker
+
+import (
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
+)
+
+// The rule parts-first. A task that wants "each part in a file of its own" was planned as mini.py, lexer.py, parser.py, evaluator.py, in
+// this order. The first step had the examples of the person as its check, which nothing can pass before the parts are there, so a 40B
+// model wrote the whole program into mini.py, again and again, for as long as it was let. Now the program that the task starts comes
+// behind its parts. A part is done when its language can read it. The step of the program proves them all: it is compared with the
+// examples, and a part may be changed in it. In each of these steps the model sees what the parts are, and which of them are there.
+
+// startedBy: the task shows a command that starts this program.
+func (w *Worker) startedBy(name string) bool {
+	runner := runnerOf(name)
+	if runner == "" {
+		return false
+	}
+	for _, m := range inBackticks.FindAllStringSubmatch(w.state.Goal, -1) {
+		if words := strings.Fields(m[1]); slices.Contains(words, name) && strings.HasPrefix(m[1], runner+" ") {
+			return true
+		}
+	}
+	return false
+}
+
+// partsFirst puts the program that the task starts behind the other programs of the plan. program: "" when nothing was moved or need be.
+func (w *Worker) partsFirst(steps []part) (ordered []part, program string) {
+	if ruleOff("parts-first") {
+		return steps, ""
+	}
+	var parts, others []part
+	var main *part
+	for n, s := range steps {
+		switch {
+		case w.startedBy(s.key):
+			if main != nil {
+				return steps, "" // two programs: neither is a part of the other
+			}
+			main = &steps[n]
+		case s.given == "" && isProgramName(s.key) && !isTest(s.key):
+			parts = append(parts, s)
+		default:
+			others = append(others, s)
+		}
+	}
+	if main == nil || len(parts) == 0 || slices.ContainsFunc(parts, func(s part) bool { return filepath.Ext(s.key) != filepath.Ext(main.key) }) {
+		return steps, ""
+	}
+	return slices.Concat(parts, []part{*main}, others), main.key
+}
+
+// partsOf are the steps for the parts of the program that this step makes or is a part of, and the step of the program itself.
+func (w *Worker) partsOf(step *task.Step) (parts []*task.Step, program *task.Step) {
+	for _, s := range w.state.Steps {
+		if s.PartOf != "" {
+			parts = append(parts, s)
+		} else if len(parts) > 0 && program == nil {
+			program = s // it stands right behind them
+		}
+	}
+	if program == nil || step != program && step.PartOf == "" {
+		return nil, nil
+	}
+	return parts, program
+}
+
+// partsSaid tells the model of a step which parts the program has.
+func (w *Worker) partsSaid(step *task.Step) string {
+	parts, program := w.partsOf(step)
+	if program == nil {
+		return ""
+	}
+	name := parts[0].PartOf
+	var rows []string
+	for _, s := range append(slices.Clone(parts), program) {
+		state := "comes later"
+		if s == step {
+			state = "NOW"
+		} else if ended(s) {
+			state = "is there"
+		}
+		rows = append(rows, fmt.Sprintf("- (%s) %s", state, py.Head(firstLine(s.Text), 200)))
+	}
+	how := fmt.Sprintf("%s puts the parts together: import them and use what they have, by the names that it has there. Do not write them again. "+
+		"When a part has a mistake, change it in the file of that part.", name)
+	if step != program {
+		how = "Write only the part of this step now, all of it, and nothing of the others. Use the parts that are there by the names that they have. " +
+			"The parts that come later will call this one: begin the file with a comment that names what they call, what goes in and what comes out."
+	}
+	return "THE PARTS OF THE PROGRAM " + name + "\n" + strings.Join(rows, "\n") + "\n" + how
+}
+
+// provenByProgram: a part whose program was compared with something and passed.
+func provenByProgram(state *task.State, part *task.Step) bool {
+	return part.PartOf != "" && slices.ContainsFunc(state.Steps, func(s *task.Step) bool {
+		return s.PartOf == "" && s.Status == "done" && slices.Contains(s.Creates, part.PartOf) && !Unproven(s)
+	})
+}
+
+// ReplyRoom is how many tokens a reply may have. It was never more than 2048, which is a quarter of the window of a small model. With a
+// window of 16384 a 40B model was cut in the middle of each version of a program of 300 lines (the rule room-to-write).
+func ReplyRoom(ctx int) int {
+	most := 8192
+	if ruleOff("room-to-write") {
+		most = 2048
+	}
+	return min(most, ctx/4)
+}

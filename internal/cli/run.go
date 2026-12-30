@@ -88,7 +88,7 @@ func window(client *llm.Client) (ctx, reply int) {
 		ctx = 8192
 	}
 	ctx = min(ctx, 16384)
-	return ctx, min(2048, ctx/4)
+	return ctx, worker.ReplyRoom(ctx)
 }
 
 // goalOf tells whether what the user gave is a file, or the goal itself.

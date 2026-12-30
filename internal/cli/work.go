@@ -49,7 +49,7 @@ func work(folder string, supervisorPid int) int {
 	if cfg.Ctx <= unlikely {
 		cfg.Ctx = 8192
 	}
-	cfg.ReplyTokens, client.Window = min(2048, cfg.Ctx/4), cfg.Ctx
+	cfg.ReplyTokens, client.Window = worker.ReplyRoom(cfg.Ctx), cfg.Ctx
 	store.State.Config, store.State.Model = cfg, client.Model
 	start := []any{"model", client.Model, "url", cfg.URL, "ctx", cfg.Ctx, "think", cfg.Think, "version", Version}
 	if off, _ := worker.Without(); len(off) > 0 {

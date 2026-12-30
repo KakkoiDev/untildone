@@ -105,6 +105,9 @@ func (w *Worker) brief(step *task.Step, way string) briefing {
 			}
 		}
 		finished, known := "ALREADY FINISHED (leave it as it is)", w.forTests(step)
+		if _, program := w.partsOf(step); program == step && program != nil {
+			finished = "ALREADY FINISHED (change it only where the check shows a mistake in it)"
+		}
 		if runsPython.Search(step.Check) != nil { // the tests are there to find its mistakes
 			finished = "ALREADY FINISHED (change it only where a test shows a mistake in it)"
 		}
@@ -118,6 +121,9 @@ func (w *Worker) brief(step *task.Step, way string) briefing {
 		out = append(out, fmt.Sprintf("YOUR STEP NOW (%d)\n%s\nCHECK: %s", step.ID, clipHead(step.Text, part(0.12)), check))
 		if told := personSays(step); told != "" {
 			out = append(out, told)
+		}
+		if parts := w.partsSaid(step); parts != "" {
+			out = append(out, parts)
 		}
 		if known != "" {
 			out = append(out, known)
@@ -182,6 +188,9 @@ func (w *Worker) job(step *task.Step, last, path string) string {
 	out = append(out, "WHAT TO DO\n"+clipHead(step.Text, share(room, 0.12)))
 	if told := personSays(step); told != "" {
 		out = append(out, told)
+	}
+	if parts := w.partsSaid(step); parts != "" {
+		out = append(out, parts)
 	}
 	if also := w.also(step, path); also != "" {
 		out = append(out, also)

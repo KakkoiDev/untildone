@@ -1,0 +1,91 @@
+package worker
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/KakkoiDev/untildone/internal/task"
+)
+
+func TestThePartsComeBeforeTheirProgram(t *testing.T) {
+	const goal = "Build an interpreter. `python3 mini.py FILE` runs FILE. Give each part a file of its own."
+	for _, c := range []struct {
+		name, goal, without string
+		keys, want          []string
+		program             string
+	}{
+		{"parts", goal, "", []string{"mini.py", "lexer.py", "parser.py", "README.md"}, []string{"lexer.py", "parser.py", "mini.py", "README.md"}, "mini.py"},
+		{"tests are no part", goal, "", []string{"mini.py", "lexer.py", "test_mini.py"}, []string{"lexer.py", "mini.py", "test_mini.py"}, "mini.py"},
+		{"one program", goal, "", []string{"mini.py", "README.md"}, []string{"mini.py", "README.md"}, ""},
+		{"two that are started", goal + " `python3 show.py` shows.", "", []string{"mini.py", "show.py", "lexer.py"}, []string{"mini.py", "show.py", "lexer.py"}, ""},
+		{"none is started", "Build mini.py from lexer.py", "", []string{"mini.py", "lexer.py"}, []string{"mini.py", "lexer.py"}, ""},
+		{"another language", goal, "", []string{"mini.py", "install.sh"}, []string{"mini.py", "install.sh"}, ""},
+		{"without the rule", goal, "parts-first", []string{"mini.py", "lexer.py"}, []string{"mini.py", "lexer.py"}, ""},
+	} {
+		t.Setenv("UNTILDONE_WITHOUT", c.without)
+		w, _ := idle(t, nil, func(int, *asked) answer { return answer{} })
+		w.state.Goal = c.goal
+		var steps []part
+		for _, key := range c.keys {
+			steps = append(steps, part{key: key, do: "Write " + key})
+		}
+		ordered, program := w.partsFirst(steps)
+		var got []string
+		for _, s := range ordered {
+			got = append(got, s.key)
+		}
+		if strings.Join(got, " ") != strings.Join(c.want, " ") || program != c.program {
+			t.Errorf("%s: %q for %q", c.name, got, program)
+		}
+	}
+}
+
+func TestEachStepKnowsTheParts(t *testing.T) {
+	w, _ := idle(t, []task.Item{{Text: "Write lexer.py: cut the text"}, {Text: "Write parser.py: make the tree"}, {Text: "Write mini.py: run a file"}, {Text: "Write README.md"}},
+		func(int, *asked) answer { return answer{} })
+	s := w.state.Steps
+	if w.partsSaid(s[2]) != "" {
+		t.Error("a plan without parts speaks of them")
+	}
+	s[0].PartOf, s[1].PartOf, s[0].Status = "mini.py", "mini.py", "done"
+	for n, want := range [][]string{
+		1: {"(is there) Write lexer.py", "(NOW) Write parser.py", "(comes later) Write mini.py", "Write only the part of this step"},
+		2: {"(is there) Write lexer.py", "(comes later) Write parser.py", "(NOW) Write mini.py", "mini.py puts the parts together"},
+	} {
+		for _, text := range want {
+			if said := w.partsSaid(s[n]); !strings.Contains(said, text) {
+				t.Errorf("step %d: no %q in\n%s", n+1, text, said)
+			}
+		}
+	}
+	if w.partsSaid(s[3]) != "" {
+		t.Error("the README is no part")
+	}
+}
+
+func TestAPartIsProvenByItsProgram(t *testing.T) {
+	for _, c := range []struct {
+		status, from string
+		unproven     int
+	}{{"done", "model", 0}, {"done", "user", 0}, {"done", "file", 2}, {"settled", "model", 1}} {
+		state := &task.State{Steps: []*task.Step{
+			{ID: 1, Status: "done", CheckFrom: "file", Check: "test -s lexer.py", PartOf: "mini.py", Creates: []string{"lexer.py"}},
+			{ID: 2, Status: c.status, CheckFrom: c.from, Check: "python3 mini.py", Creates: []string{"mini.py"}},
+		}}
+		if steps, _ := Untested(state); len(steps) != c.unproven {
+			t.Errorf("%+v: %d steps are unproven", c, len(steps))
+		}
+	}
+}
+
+func TestAReplyHasAQuarterOfTheWindow(t *testing.T) {
+	for ctx, want := range map[int]int{2048: 512, 8192: 2048, 16384: 4096, 131072: 8192} {
+		if got := ReplyRoom(ctx); got != want {
+			t.Errorf("%d: %d", ctx, got)
+		}
+	}
+	t.Setenv("UNTILDONE_WITHOUT", "room-to-write")
+	if got := ReplyRoom(16384); got != 2048 {
+		t.Errorf("without the rule: %d", got)
+	}
+}

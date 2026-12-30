@@ -147,7 +147,7 @@ func (w *Worker) shrink(refused llm.ContextOverflow) {
 		now = refused.Window
 	}
 	w.cfg.Ctx = min(before, max(1024, now))
-	w.cfg.ReplyTokens, w.client.Window = min(2048, w.cfg.Ctx/4), w.cfg.Ctx
+	w.cfg.ReplyTokens, w.client.Window = ReplyRoom(w.cfg.Ctx), w.cfg.Ctx
 	w.log("overflow", "error", py.Head(refused.Reason, 200), "ctx", w.cfg.Ctx, "was", before)
 }
 

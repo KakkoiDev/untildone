@@ -46,7 +46,7 @@ func Untested(state *task.State) (steps []*task.Step, read []string) {
 		return s.Status == "done" && s.Check != "" && (s.CheckFrom == "user" || s.CheckFrom == "model")
 	})
 	for _, s := range state.Steps {
-		if !Unproven(s) {
+		if !Unproven(s) || provenByProgram(state, s) {
 			continue
 		}
 		if names := documents(s); tested && len(names) > 0 {
