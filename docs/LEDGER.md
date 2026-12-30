@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**207 experiments:** 86 worked, 51 failed or were refuted, 44 mixed, 26 inconclusive.
+**210 experiments:** 87 worked, 51 failed or were refuted, 45 mixed, 27 inconclusive.
 
 ## What failed or was refuted
 
@@ -366,3 +366,6 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [One "neither" threw the example away](EXPERIMENTS.md#one-neither-threw-the-example-away) | **worked**  | An answer that throws the best check away needs a second question. |
 | [All 50 star apps in Python, three rounds](EXPERIMENTS.md#all-50-star-apps-in-python-three-rounds) | **worked**  | These are small apps in one file; no project with several parts was tried. |
 | [Two kernel panics from left-over programs](EXPERIMENTS.md#two-kernel-panics-from-left-over-programs) | **failed** A fault of our scripts, not of untildone | Code of a model runs only with a limit on time and memory for everything it starts. |
+| [Bigger projects in several files: Flint alone](EXPERIMENTS.md#bigger-projects-in-several-files-flint-alone) | **inconclusive** Because of the limit: the four that were cut off say little about the model. | A limit of the measurement is not a failure of the model; count the two apart. |
+| [The parts of a program first, and room for a reply](EXPERIMENTS.md#the-parts-of-a-program-first-and-room-for-a-reply) | **mixed** One run each, and the two rules were not measured apart. | Cutting a big task into files is not enough. The files need an agreement that is made before the first of them. |
+| [The example that the task names was not used](EXPERIMENTS.md#the-example-that-the-task-names-was-not-used) | **worked** As a diagnosis; the rule made from it (`said-pair`) finds all three examples and is not measured with a model yet. | Before the model is asked for a check, read what the person has already said. |

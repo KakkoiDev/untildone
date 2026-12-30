@@ -1,0 +1,144 @@
+package worker
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/KakkoiDev/untildone/internal/py"
+)
+
+// The rule said-pair. Some tasks say to the letter what the example is: "example.out is what is printed for `bash example.sh`", "stock.txt for
+// `python3 shop.py data stock`", "the folder expected has the pages that `python3 site.py source out` writes into the folder out". Nobody has to be
+// asked about that. It was not seen in three of four projects, and the check was made up: one was so weak that nearly anything passed, one
+// could never pass, and one looked for words in a part of the program.
+
+const mostSaid = 8
+
+var (
+	saidFor    = regexp.MustCompile("([\\w./-]*\\w\\.\\w{1,8})(?: (?:is|has|holds|shows) (?:what|the)\\b[^`.,;:]{0,50})? for `([^`\n]+)`")
+	saidPrints = regexp.MustCompile("`([^`\n]+)` (?:should |must |has to )?prints? (?:exactly )?(?:what is in |the text in |the content of )([\\w./-]*\\w\\.\\w{1,8})\\b")
+	isPrinted  = regexp.MustCompile(`(?i)\bprint(?:s|ed)?\b|\boutput\b`)
+	// what a program writes into a folder is compared with a folder of the person
+	folderRun = py.Compile(`rm -rf -- ('[^']*'|\S+) && ((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) > /dev/null && diff -r ('[^']*'|\S+) \1(?= |$)`)
+)
+
+// saidCheck is the check that the task itself says for a program, or "".
+func (w *Worker) saidCheck(program string) string {
+	if ruleOff("said-pair") {
+		return ""
+	}
+	var checks, kept []string
+	add := func(name, command string) {
+		answer := name
+		if !w.exists(answer) {
+			answer = w.theOneCalled(name)
+		}
+		inputs, good := w.startsProgram(command, program)
+		if !good || answer == "" || !w.isOfPerson(answer) || !isFile(under(w.space.Root, answer)) || slices.Contains(inputs, answer) || w.ordered(answer) {
+			return
+		}
+		if check := sameAs(command, py.Quote(answer)); !slices.Contains(checks, check) && len(checks) < mostSaid {
+			checks, kept = append(checks, check), append(append(kept, answer), inputs...)
+		}
+	}
+	for _, paragraph := range strings.Split(w.state.Goal, "\n\n") {
+		if isPrinted.MatchString(paragraph) {
+			for _, m := range saidFor.FindAllStringSubmatch(paragraph, -1) {
+				add(m[1], m[2])
+			}
+		}
+		for _, m := range saidPrints.FindAllStringSubmatch(paragraph, -1) {
+			add(m[2], m[1])
+		}
+	}
+	if len(checks) == 0 {
+		if check, folders := w.saidFolder(program); check != "" {
+			checks, kept = []string{check}, folders
+		}
+	}
+	w.keep(kept)
+	return strings.Join(checks, " && ")
+}
+
+// startsProgram: the command can be run as it stands, and it starts the program, itself or through a script of the person. inputs are the files and folders of the person in it.
+func (w *Worker) startsProgram(command, program string) (inputs []string, good bool) {
+	words, err := py.ShlexSplit(command)
+	if err != nil || len(words) < 2 || strings.ContainsAny(command, "|&;{}$<>\\") || !strings.HasPrefix(command, runnerOf(program)+" ") && words[0] != "bash" {
+		return nil, false
+	}
+	for _, word := range words[1:] {
+		switch path := under(w.space.Root, word); {
+		case filepath.Clean(word) == filepath.Clean(program):
+			good = true
+		case filepath.IsAbs(word) || !filepath.IsLocal(word):
+			return nil, false
+		case w.exists(word):
+			inputs = append(inputs, word)
+			if text, err := os.ReadFile(path); err == nil && word == words[1] && isProgramName(word) && strings.Contains(string(text), filepath.Base(program)) {
+				good = true
+			}
+		case placeholder.MatchString(word):
+			return nil, false
+		}
+	}
+	return inputs, good
+}
+
+// saidFolder: one sentence calls a folder an example, and shows the command that writes such a folder.
+func (w *Worker) saidFolder(program string) (check string, kept []string) {
+	for _, sentence := range split(sentenceEnd, w.state.Goal) {
+		shown := inBackticks.FindAllStringSubmatch(sentence, -1)
+		if len(shown) != 1 || !callsExample.MatchString(sentence) {
+			continue
+		}
+		command := shown[0][1]
+		inputs, good := w.startsProgram(command, program)
+		if !good || len(inputs) == 0 {
+			continue
+		}
+		words, _ := py.ShlexSplit(command)
+		around := pathWord.FindAll(strings.Replace(sentence, shown[0][0], " ", 1))
+		for n, word := range around {
+			around[n] = strings.Trim(word, ".") // the end of the sentence
+		}
+		isNew := func(word string) bool {
+			return !w.exists(word) && !strings.HasPrefix(word, "-") && filepath.Ext(word) == "" && filepath.Clean(word) == word && slices.Contains(around, word)
+		}
+		made := keepIf(words[1:], isNew) // the sentence speaks of it too: "stock" in `shop.py data stock` is no folder
+		var answers []string
+		for _, word := range unique(around) {
+			if isFolder(under(w.space.Root, word)) && word != "" && !slices.Contains(inputs, word) && !slices.Contains(answers, word) {
+				answers = append(answers, word)
+			}
+		}
+		if len(made) == 1 && len(answers) == 1 && len(w.filesOf(answers)) > 0 {
+			to, answer := py.Quote(made[0]), py.Quote(answers[0])
+			return "rm -rf -- " + to + " && " + command + " > /dev/null && diff -r " + answer + " " + to, append(answers, inputs...)
+		}
+	}
+	return "", nil
+}
+
+func isFolder(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
+
+// filesOf are the files among the names, and those in the folders among them.
+func (w *Worker) filesOf(names []string) (files []string) {
+	for _, name := range unique(names) {
+		if !isFolder(under(w.space.Root, name)) {
+			files = append(files, name)
+			continue
+		}
+		for _, path := range w.space.FilesN(300) {
+			if rel := w.space.Rel(path); strings.HasPrefix(rel, filepath.Clean(name)+"/") {
+				files = append(files, rel)
+			}
+		}
+	}
+	return unique(files)
+}

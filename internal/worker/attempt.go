@@ -404,6 +404,7 @@ func with(row *py.Object, pairs ...any) []any {
 func (a *attempt) understand(reply llm.Reply, allowed []string) (*call, string) {
 	why := cutBy(reply)
 	action, problem := actions.Parse(reply.Text)
+	unleaked(action)
 	if why == "repetition" { // salvaged text would be the loop itself
 		action, problem = nil, "repetition"
 	}

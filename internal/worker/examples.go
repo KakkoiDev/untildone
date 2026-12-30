@@ -66,6 +66,9 @@ func comparisons(check string) (out []compared) {
 			out = append(out, compared{m.Group(1), m.Group(2)})
 		}
 	}
+	for _, m := range folderRun.FindIter(check) {
+		out = append(out, compared{m.Group(2), m.Group(3)})
+	}
 	return out
 }
 
@@ -178,7 +181,7 @@ func (w *Worker) exampleCheck(step *task.Step) string {
 	}
 	found := w.pairs()
 	more := !ruleOff("told-example") && w.saysMore(name)
-	if len(found) == 0 && ruleOff("told-example") {
+	if len(found) == 0 && ruleOff("told-example") && ruleOff("said-pair") {
 		return ""
 	}
 	w.keepExamples(found)
@@ -186,6 +189,12 @@ func (w *Worker) exampleCheck(step *task.Step) string {
 		if other != step && len(comparisons(other.Check)) > 0 {
 			return ""
 		}
+	}
+	if said := w.saidCheck(name); said != "" {
+		return said
+	}
+	if len(found) == 0 && ruleOff("told-example") {
+		return ""
 	}
 	if more || len(found) == 0 {
 		return w.toldCheck(name)

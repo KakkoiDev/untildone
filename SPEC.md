@@ -234,6 +234,8 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `plan` | `steps` `fallback` | the goal was split into these texts; `fallback`: it was not, the goal is the step |
 | `input_file` | `path` | the plan had a step for a file that is only read: the model said so twice. Only with the rule `truth-stays` switched off |
 | `no_work` | `step` `files` `held_by` | the step is not worked on: all that it names are these files of the user, and the check of the step `held_by` is measured with them (P129), or, with 0, the task calls them examples (P187) |
+| `agreed` | `parts`, `text` | the model was asked how the parts of the program fit together, and this is what it said; an empty text when it did not say it for every part |
+| `renamed` | `from`, `to` | a planned file had the name of a module of Python and got another one |
 | `not_a_file` | `name` | the plan had a step for something that is no file to write: words and no name, or the file that holds the task |
 | `check_proposed` | `step` `check` `rejected` | the model proposed a check; `rejected`: why not, empty when taken |
 | `proposal_undone` | `check` `files` `lost` `kept_in` | trying a proposed check, or one in a plan, had changed files; they are as before again. `lost`: those that could not be put back. What it wrote is in `kept_in` |
@@ -837,6 +839,12 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P195** The parts of a program are made before the program (the rule `parts-first`). When a plan has one program that the task starts with a command in backticks, and other programs of the same language that are no tests, that program comes behind the others. The step of a part says so (`part_of` in the state); its check is that the file is there and that its language can read it. The step of the program has the check it would have without parts, and in it a part may be changed. The prompts of all these steps have a list `THE PARTS OF THE PROGRAM` with each part, and whether it `is there`, is made `NOW` or `comes later`. A part whose program passed a check that looks at the result counts as proven (P160).
 
 **P196** One reply may have a quarter of the context window, at most 8192 tokens (the rule `room-to-write`; without it at most 2048).
+
+**P197** With a context window of at least 16384 tokens, the model is asked once, before the parts of a program are written, how they fit together (the rule `agreed-parts`): what the data looks like, and for each part the line that begins each function that others use, what it takes and what it gives. Every step of the program has this in its prompts, and the check of a Python part also looks whether the names are defined. An answer that leaves out a part is not used. The questions for the plan are asked with a short thought where the model may think (the rule `thought-plan`).
+
+**P198** What the task says to the letter about its example is the check of the program, and nobody is asked (the rule `said-pair`): "FILE is what is printed for `COMMAND`", "FILE for `COMMAND`" in a paragraph about what is printed, "`COMMAND` prints what is in FILE", at most 8 of them; and one sentence that calls a folder an example and shows the command that writes such a folder, which is then compared whole. The command starts the program, itself or through a script of the person, and names nothing outside the project. These files are protected.
+
+**P199** A planned Python part with the name of a module of Python gets another name, unless the task says the name (the rule `own-names`). The rest of a tool call in the form that a model was trained on, `</arg_value>` and what follows, is taken off the values of an action, but never off the content of a file (the rule `own-markup`).
 
 ## Appendix: the texts of the prompts
 

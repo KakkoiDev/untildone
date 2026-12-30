@@ -38,22 +38,34 @@ func (w *Worker) partsFirst(steps []part) (ordered []part, program string) {
 	var parts, others []part
 	var main *part
 	for n, s := range steps {
-		switch {
-		case w.startedBy(s.key):
+		if s.given == "" && w.startedBy(s.key) {
 			if main != nil {
 				return steps, "" // two programs: neither is a part of the other
 			}
 			main = &steps[n]
-		case s.given == "" && isProgramName(s.key) && !isTest(s.key):
+		}
+	}
+	if main == nil {
+		return steps, ""
+	}
+	for _, s := range steps {
+		switch { // a script in another language, or the example.sh of the person, is no part, and does not stand in the way of the others
+		case s.key == main.key:
+		case s.given == "" && isProgramName(s.key) && !isTest(s.key) && filepath.Ext(s.key) == filepath.Ext(main.key):
 			parts = append(parts, s)
 		default:
 			others = append(others, s)
 		}
 	}
-	if main == nil || len(parts) == 0 || slices.ContainsFunc(parts, func(s part) bool { return filepath.Ext(s.key) != filepath.Ext(main.key) }) {
+	if len(parts) == 0 {
 		return steps, ""
 	}
 	return slices.Concat(parts, []part{*main}, others), main.key
+}
+
+// keepParts are the parts among the steps of a plan that partsFirst has put in order: what stands before the program.
+func keepParts(steps []part, program string) []part {
+	return steps[:max(0, slices.IndexFunc(steps, func(s part) bool { return s.key == program }))]
 }
 
 // partsOf are the steps for the parts of the program that this step makes or is a part of, and the step of the program itself.
@@ -94,7 +106,11 @@ func (w *Worker) partsSaid(step *task.Step) string {
 		how = "Write only the part of this step now, all of it, and nothing of the others. Use the parts that are there by the names that they have. " +
 			"The parts that come later will call this one: begin the file with a comment that names what they call, what goes in and what comes out."
 	}
-	return "THE PARTS OF THE PROGRAM " + name + "\n" + strings.Join(rows, "\n") + "\n" + how
+	said := "THE PARTS OF THE PROGRAM " + name + "\n" + strings.Join(rows, "\n") + "\n" + how
+	if w.state.Agreed != "" {
+		said += "\n\n" + agreedHeader + w.state.Agreed
+	}
+	return said
 }
 
 // provenByProgram: a part whose program was compared with something and passed.

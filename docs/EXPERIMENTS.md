@@ -2540,6 +2540,33 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** Our scripts end the whole process group and stop a program above 2 GB. The limit of untildone itself, half of the memory, is still too high beside a model of 18.5 GB.
 - **Lesson:** Code of a model runs only with a limit on time and memory for everything it starts.
 
+### Bigger projects in several files: Flint alone
+
+- **Question:** Can Flint 1.1 write a program of several files in one answer, without untildone?
+- **Setup:** 30 December 2026. `bench/cases-projects`: lang (an interpreter), shop (the books of a shop), site (a website builder). Two tries each, one answer with all files, at most 14,000 tokens. The hidden checks were proven with a right program and with an empty folder.
+- **Result:** 0 of 6. Four answers were cut off at the limit of the measurement (lang twice, shop once, site once), two were complete and wrong (shop, site). The library in SQLite was not tried.
+- **Verdict:** inconclusive, because of the limit: the four that were cut off say little about the model.
+- **What it changed:** nothing in untildone. To be repeated with more room.
+- **Lesson:** A limit of the measurement is not a failure of the model; count the two apart.
+
+### The parts of a program first, and room for a reply
+
+- **Question:** Does Flint finish a bigger project with untildone when the parts are made before the main program (rule `parts-first`) and a reply has a quarter of the window (rule `room-to-write`)?
+- **Setup:** The four cases of `bench/cases-projects`, one run each, at most an hour, context 16,384, thinking on. Before it: version `05bd405`, stopped by hand after 17 minutes at the first case, with the main program as step 1 and every version of its file cut off at 2,048 tokens. Then version `40fd77e`.
+- **Result:** shop works after 49 seconds. lang failed after 35 minutes and library after 16 minutes; both reports said FAILED. site was stopped by hand after 7 minutes. No false SUCCESS. The four parts of lang were there after 26 minutes, 13 of them for one file named `ast.py`, which hides a module of Python; and they did not fit together: the parser took the text, and the main program gave it the tokens. In library the main program still came first, because `example.sh` of the person counted as a program in another language.
+- **Verdict:** mixed. One run each, and the two rules were not measured apart.
+- **What it changed:** The rules `agreed-parts`, `thought-plan`, `own-names`, `own-markup`, and the repair of `parts-first`.
+- **Lesson:** Cutting a big task into files is not enough. The files need an agreement that is made before the first of them.
+
+### The example that the task names was not used
+
+- **Question:** Why were the checks of three of the four bigger projects made up by the model, although each task has an example?
+- **Setup:** The journals of the runs above.
+- **Result:** The tasks say it in words: "example.out is what is printed for `bash example.sh`", "stock.txt for `python3 shop.py data stock`", "the folder expected has the pages that `python3 site.py source out` writes into the folder out". untildone only knew two files with one name, and arguments of the program itself. The made-up check of shop looked for one line (the program was right all the same), that of site could not be passed by any right page (`tag-code.html` had to contain its own name), that of a part of library looked for words. The pages of site differed from the folder `expected` in spaces and in the order of two posts, and nobody told the model.
+- **Verdict:** worked, as a diagnosis; the rule made from it (`said-pair`) finds all three examples and is not measured with a model yet.
+- **What it changed:** The rule `said-pair`: what the task says to the letter is the check, one comparison for each command, and a folder is compared whole.
+- **Lesson:** Before the model is asked for a check, read what the person has already said.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

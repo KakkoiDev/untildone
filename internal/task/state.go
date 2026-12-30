@@ -32,6 +32,7 @@ type State struct {
 	NotCompared []string `json:"not_compared,omitempty"` // an example of the person that no check looked at
 	SameAlways  []string `json:"same_always,omitempty"`  // files whose content changed nothing in what the finished program prints
 	Looked      []string `json:"looked,omitempty"`       // what the last look at the finished program saw
+	Agreed      string   `json:"agreed,omitempty"`       // what the parts of the program have for each other
 	Reworks     int      `json:"reworks,omitempty"`      // rounds of --rework so far
 	Spoiled     int      `json:"spoiled,omitempty"`      // how often the search for weak checks was begun and not ended
 

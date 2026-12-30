@@ -73,6 +73,10 @@ func Tried(root string, step *task.Step) (out []string) {
 			rest = strings.Replace(rest, m.Group(0), "", 1)
 		}
 	}
+	for _, m := range folderRun.FindIter(step.Check) {
+		out = append(out, "`"+strings.TrimSpace(m.Group(2))+"` writes just what is in the folder "+m.Group(3))
+		rest = strings.Replace(rest, m.Group(0), "", 1)
+	}
 	rest = strings.Trim(rest, " &")
 	if rest == "" {
 		return out

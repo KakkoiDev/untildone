@@ -435,6 +435,61 @@ class Tasks(Case):
                 self.again()
                 (self.root / "add.py").unlink(missing_ok=True)
 
+    @proves("P197", "P198")
+    def test_the_parts_agree_and_the_task_says_its_example(self):
+        """Real: a parser took the text and was given the tokens; and example.out for `bash example.sh` was seen by nobody."""
+        goal = "Build a counter. `python3 count.py FILE` prints how many words FILE has. Give reading a file of its own.\n\ntry.out is what is printed for `bash try.sh`."
+        files = {"words.py": "def words(text):\n    return text.split()\n", "count.py": "import sys\nfrom words import words\nprint(len(words(open(sys.argv[1]).read())))\n"}
+        seen = []
+
+        def script(n, body):
+            text = json.dumps(body)
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "counter", "file": "count.py", "do": "Print how many words there are", "contains": ["print"]},
+                                  {"asked": "reading", "file": "words.py", "do": "Cut the text into its words", "contains": ["def"]}]}
+            if "Agree on how the files fit together" in text:
+                return {"data": "The words are a list of texts.", "parts": [{"file": "words.py", "offers": [{"line": "def words(text):", "takes": "the text", "gives": "the list of its words"}]}]}
+            name = "count.py" if "(NOW) Write count.py" in text else "words.py"
+            if kind(body) == "action" or wants_file(body):
+                seen.append(text)
+                return {**WRITE, "path": name, "content": files[name]}
+            return {"command": "none", "file": "none", "line": 1}
+        self.put("try.sh", "python3 count.py story.txt\n")
+        self.put("try.out", "3\n")
+        self.put("story.txt", "red fox runs\n")
+        code = self.run_task(script, "--rework", "0", "--ctx", "16384", task=goal, check="")
+        first, second = self.state()["steps"][:2]
+        self.assertIn("|class) words", first["check"])
+        self.assertIn("bash try.sh", second["check"])
+        self.assertTrue(seen and all("def words(text)" in text and "the list of its words" in text for text in seen), seen)
+        self.assertEqual(code, 0, self.out)
+        self.assertEqual(self.journal("agreed")[0]["parts"], ["words.py"])
+
+    @proves("P198")
+    def test_a_folder_of_the_person_is_compared_whole(self):
+        """Real: the folder expected was seen by nobody, and a check was made up that no right page could pass."""
+        goal = "Write make.py. `python3 make.py SOURCE TARGET` copies the texts.\n\nThe folder source is an example, and the folder expected has the files that `python3 make.py source out` writes into the folder out."
+        self.put("source/a.txt", "one\n")
+        self.put("expected/a.txt", "one\n")
+        wrong = "import sys, os\nos.makedirs(sys.argv[2], exist_ok=True)\nopen(sys.argv[2] + '/a.txt', 'w').write('two\\n')\n"
+        right = "import sys, shutil\nshutil.copytree(sys.argv[1], sys.argv[2], dirs_exist_ok=True)\n"
+        written = []
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "program", "file": "make.py", "do": "Copy the texts to the other folder", "contains": ["import"]},
+                                  {"asked": "example", "file": "source", "do": "Read the source folder to know its form", "contains": ["one"]}]}
+            if kind(body) == "action" or wants_file(body):
+                written.append(1)
+                return {**WRITE, "path": "make.py", "content": wrong if len(written) == 1 else right}
+            return {"command": "none", "file": "none", "line": 1}
+        code = self.run_task(script, "--rework", "0", task=goal, check="")
+        steps = self.state()["steps"]
+        self.assertIn("diff -r expected out", steps[0]["check"])
+        self.assertEqual((code, len(written) > 1), (0, True), self.out)
+        self.assertIn("SUCCESS", self.out)
+        self.assertEqual([s["turns"] for s in steps[1:]], [0] * len(steps[1:]), self.out)
+
     @proves("P195")
     def test_the_parts_of_a_program_come_first(self):
         """Real: mini.py was planned before its lexer, and nothing could pass its check. Here the lexer has a mistake that only the program shows."""

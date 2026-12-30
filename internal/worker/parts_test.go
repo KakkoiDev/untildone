@@ -20,6 +20,7 @@ func TestThePartsComeBeforeTheirProgram(t *testing.T) {
 		{"two that are started", goal + " `python3 show.py` shows.", "", []string{"mini.py", "show.py", "lexer.py"}, []string{"mini.py", "show.py", "lexer.py"}, ""},
 		{"none is started", "Build mini.py from lexer.py", "", []string{"mini.py", "lexer.py"}, []string{"mini.py", "lexer.py"}, ""},
 		{"another language", goal, "", []string{"mini.py", "install.sh"}, []string{"mini.py", "install.sh"}, ""},
+		{"a script does not stand in the way", goal, "", []string{"mini.py", "lexer.py", "install.sh"}, []string{"lexer.py", "mini.py", "install.sh"}, "mini.py"},
 		{"without the rule", goal, "parts-first", []string{"mini.py", "lexer.py"}, []string{"mini.py", "lexer.py"}, ""},
 	} {
 		t.Setenv("UNTILDONE_WITHOUT", c.without)

@@ -103,7 +103,7 @@ func (w *Worker) Plan(ask bool) {
 	} {
 		var found []part
 		if ask {
-			for value := range w.structured(prompt, shape, 2) {
+			for value := range w.forms(request{quiet: shortAnswer() && ruleOff("thought-plan"), brief: shortAnswer() && !ruleOff("thought-plan")}, prompt, shape, 2) {
 				if found = w.notTheTask(w.sound(planned(value.Get("steps")), said), said); len(found) > 0 {
 					break
 				}
@@ -142,12 +142,18 @@ func (w *Worker) Plan(ask bool) {
 		steps = w.inUsersWords(append(steps, w.forgotten(steps)...))
 	}
 	steps, program := w.partsFirst(steps)
+	var agreed agreement
+	if program != "" && ask {
+		w.ownNames(steps, program)
+		agreed = w.agree(keepParts(steps, program), program)
+	}
+	w.state.Agreed = agreed.text
 	steps = w.examplesLast(testsLast(steps))
 	for n := range steps {
 		if check := runsTests(steps[n].key); check != "" {
 			steps[n].check = check
 		} else if program != "" && steps[n].given == "" && isProgramName(steps[n].key) && steps[n].key != program {
-			steps[n].check, steps[n].thereOnly, steps[n].partOf = itReads(steps[n].key), true, program
+			steps[n].check, steps[n].thereOnly, steps[n].partOf = itReads(steps[n].key)+agreed.defines(steps[n].key), true, program
 		} else if isProgramName(steps[n].key) {
 			steps[n].check = "" // MakeCheck asks for a command that runs it
 		} else if !ruleOff("honest-words") {
@@ -260,7 +266,7 @@ func (w *Worker) sound(steps []part, said map[string]bool) (out []part) {
 			if found := w.theOneCalled(name); found != "" && twin[found] {
 				name = found
 			}
-			if isFile(under(w.space.Root, name)) {
+			if isFile(under(w.space.Root, name)) || !ruleOff("said-pair") && w.isOfPerson(name) && w.calledExample(name, name) {
 				there = append(there, name)
 			}
 		}
@@ -543,6 +549,12 @@ func (w *Worker) useless(step *task.Step, check string) string {
 	if check == "" {
 		return "it says nothing"
 	}
+	if name := w.programOf(step, ""); name != "" && check == w.saidCheck(name) { // the words of the person; only whether it can run is seen
+		if why := w.judge(check); !strings.HasPrefix(why, "it changes files") { // a script of theirs may make its database
+			return why
+		}
+		return ""
+	}
 	for _, name := range wantsGone(check, w.space.Root) {
 		if !mayGo(step.Text, name) {
 			return fmt.Sprintf("it wants %s gone, and the step does not ask for that", name)
@@ -583,6 +595,7 @@ func (w *Worker) guard(check string) {
 
 // keep protects files of the person from now on.
 func (w *Worker) keep(names []string) {
+	names = w.filesOf(names)
 	if len(names) > 0 && w.store != nil && exists(filepath.Join(w.store.Dir, "protected", "list.json")) {
 		must(w.space.ProtectAlso(filepath.Join(w.store.Dir, "protected"), names))
 	}

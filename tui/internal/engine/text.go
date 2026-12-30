@@ -282,6 +282,13 @@ func sentence(r row) (string, bool) {
 			return fmt.Sprintf("%s has nothing to do: %s %s an example that you gave.", step, files, is), false
 		}
 		return fmt.Sprintf("%s has nothing to do: %s %s what step %d is checked against.", step, files, is, r.count("held_by")), false
+	case "agreed":
+		if r.str("text") == "" {
+			return "The model did not say how the parts of the program fit together.", false
+		}
+		return "Agreed on how the parts of the program fit together: " + r.names("parts", 8) + ".", false
+	case "renamed":
+		return fmt.Sprintf("%s has the name of a module of Python; it is called %s instead.", r.str("from"), r.str("to")), false
 	case "not_a_file":
 		return fmt.Sprintf("The model planned a step for %q, which is no file to write: left out.", r.str("name")), false
 	case "check_proposed":
