@@ -2459,6 +2459,87 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The rule `familiar-calls` (P192). It also shows the way of Blood for `.is_none()`, `.unwrap()`, cutting off a beginning, comparing a character (where the harness had told the model to read a number), and the declarations after a wrong number of arguments; that part is not measured. Runs with the model are still to come.
 - **Lesson:** Two replays said "all pass" before this one: nothing had been compiled, because the Go tests hide the compiler. A result of 100% on both sides is a broken measurement until shown otherwise.
 
+### All 50 star apps in one round, in Blood
+
+- **Question:** How many of the 50 small apps does Flint 1.1 finish in Blood?
+- **Setup:** `bench/cases-stars` on `864f314`, one run each, 10 minutes, context 16384, thinking on (`runs/stars-all-864f314`), 290 minutes.
+- **Result:** 28 passed the hidden check, 29 with `26-build`, which differed only by the last line end. 17 were rightly `FAILED`. 4 were a false `SUCCESS` (`03-nearest`, `06-template`, `17-trades`, `37-blobs`). Of the 17, 16 had been refused for a wrong type and 14 for an unknown name.
+- **Verdict:** failed: the bar is 40
+- **What it changed:** The search for what is in the way: the entries below.
+- **Lesson:** The reports of failure were true. The successes were not always.
+
+### Second inputs made by the harness, to catch a false SUCCESS
+
+- **Question:** Can Flint work out by hand what a second input must print, and can that input be made without a person?
+- **Setup:** 33 Blood programs with `SUCCESS`, 29 right and 4 wrong. Inputs: written by us; the example with changed values; made up by Flint.
+- **Result:** With our inputs the answers by hand were right in 48 of 50. Changed values caught 1 of 4 wrong programs and blamed 2 of 29 right ones; inputs of Flint caught 1 of 4 and blamed 5 of 29. A crash on varied input as the verdict caught 2 of 4 and blamed 5 of 29.
+- **Verdict:** failed
+- **What it changed:** Nothing was built.
+- **Lesson:** The answers are easy for the model. Good inputs that the description allows are the hard part.
+
+### Rework of the 17 failed Blood apps
+
+- **Question:** Does `untildone rework` repair what a run left as FAILED?
+- **Setup:** Copies of the 17 failed projects, `rework` without words of a person, `864f314` (`runs/rework17-864f314`).
+- **Result:** 3 were repaired, 13 stayed `FAILED`, 1 became a false `SUCCESS` (`04-routes`).
+- **Verdict:** mixed
+- **What it changed:** Nothing yet.
+- **Lesson:** More time does not help a model that does not know the language.
+
+### Is it the task or the language?
+
+- **Question:** Does Flint fail on the logic of the apps or on Blood?
+- **Setup:** One draft in Python for each of the 50, no harness and no repair (`runs/flint-python-1`).
+- **Result:** 48 of 50 right, 36 s on average, and all 48 passed the hidden input too.
+- **Verdict:** worked
+- **What it changed:** It showed that Blood is what stops Flint.
+- **Lesson:** Ask this first. Weeks of rules for refusals treated the symptom.
+
+### Its own Python program as an example for Blood
+
+- **Question:** Can Flint write in Blood what it has before it in Python?
+- **Setup:** 19 apps that had failed in Blood and were right in Python, the Python program among the given files (`runs/stars-frompy2-864f314`, `runs/stars-frompy2b-864f314`).
+- **Result:** 9 of 19 work, no false `SUCCESS`. 7 of the other 10 do not pass the compiler.
+- **Verdict:** mixed
+- **What it changed:** Not built: it needs Python on the machine and does not reach 40.
+- **Lesson:** A right program in another language helps more than any text about the language, and is still not enough.
+
+### A short sheet about the kind of value that the error names
+
+- **Question:** Does a page about text for errors of text, about numbers for errors of numbers and so on repair more lines? (Idea of the project owner.)
+- **Setup:** Six sheets, each line run with Blood 0.0.25. 85 stored questions "repair this line" with and without the sheet; then 40 of them with a short thought, and with thought, whole program and sheet. The compiler judged (`runs/sheets-1`, `runs/sheets-2`).
+- **Result:** Gone after one try: 27 of 85 without, 33 with (7 won, 1 lost). Of 40: 14 as today, 16 sheet, 15 thought, 18 all together at 9 s instead of 1. Flint sent the refused line back unchanged 22 times of 85 without and 23 with the sheet.
+- **Verdict:** mixed: a small gain
+- **What it changed:** Nothing yet; the sheets are cheap and can be built in.
+- **Lesson:** A page beside the question does not beat a habit from other languages. "Gone" counts a line that compiles, also when it does the wrong thing.
+
+### One "neither" threw the example away
+
+- **Question:** Why was a right program worked on for minutes?
+- **Setup:** `01-agent` with Python as the language, `864f314`.
+- **Result:** Flint said "neither" to the question which command prints the answer of the example, so its own check was taken, which looked for 'Hello, world!'. The program had printed the right answer and was changed all the same.
+- **Verdict:** worked
+- **What it changed:** The rule `neither-again` (P193). In the first round after it all 50 checks compared with the example. Not measured alone.
+- **Lesson:** An answer that throws the best check away needs a second question.
+
+### All 50 star apps in Python, three rounds
+
+- **Question:** Does untildone reach the bar of 40 when Flint may write Python?
+- **Setup:** The same words, inputs and answers with `X.py` and `python3` in the place of `X.blood` and `blood run`; `bd17215`, limits as in the round in Blood (`runs/stars-python-bd17215`, `runs/stars-python-again-bd17215`).
+- **Result:** 47, 49 and 49 of 50, in 22, 18 and 20 minutes; every run ended with `SUCCESS`. The hidden input of `27-downloads` could be read in two ways and was corrected; its three programs pass it now, which makes 48, 50 and 50. The two others are false `SUCCESS`, both in the first round: `05-patch` changed the end of a longer line, `40-ask` counted the wrong thing.
+- **Verdict:** worked
+- **What it changed:** The choice of the language is before the project owner. `neither-again` is in this version and not in the round in Blood, where all checks compared with the example anyway.
+- **Lesson:** These are small apps in one file; no project with several parts was tried.
+
+### Two kernel panics from left-over programs
+
+- **Question:** Why did the machine restart twice on 2026-12-30?
+- **Setup:** The panic reports of macOS.
+- **Result:** Scripts of ours used the time limit of Python's `subprocess.run`, which ends the shell and not what it started. A program that never ends and grows was left 6 and 10 times, with 27 to 96 GB each.
+- **Verdict:** failed: a fault of our scripts, not of untildone
+- **What it changed:** Our scripts end the whole process group and stop a program above 2 GB. The limit of untildone itself, half of the memory, is still too high beside a model of 18.5 GB.
+- **Lesson:** Code of a model runs only with a limit on time and memory for everything it starts.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
