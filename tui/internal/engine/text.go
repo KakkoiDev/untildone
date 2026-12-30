@@ -287,6 +287,8 @@ func sentence(r row) (string, bool) {
 			return "The model did not say how the parts of the program fit together.", false
 		}
 		return "Agreed on how the parts of the program fit together: " + r.names("parts", 8) + ".", false
+	case "not_asked":
+		return fmt.Sprintf("The model planned a step for %s, which the task does not ask for: the program makes it itself. Left out.", r.str("name")), false
 	case "renamed":
 		return fmt.Sprintf("%s has the name of a module of Python; it is called %s instead.", r.str("from"), r.str("to")), false
 	case "not_a_file":

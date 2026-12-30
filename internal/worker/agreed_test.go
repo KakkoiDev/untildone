@@ -95,6 +95,9 @@ func TestAnAgreementSaysSomethingOfEveryPart(t *testing.T) {
 	if half := agreementOf(py.NewObject("data", "Lists", "parts", []any{offer("a.py", "def cut(text):"), offer("c.py", "def x()")}), files); half.text != "" {
 		t.Errorf("half an agreement: %q", half.text)
 	}
+	if vague := agreementOf(py.NewObject("data", "Lists", "parts", []any{offer("a.py", "cutter"), offer("b.py", "class Tree")}), files); vague.text != "" {
+		t.Errorf("a name alone is no agreement: %q", vague.text)
+	}
 	w, _ := idle(t, nil, func(int, *asked) answer { return answer{} })
 	for text, passes := range map[string]bool{"def cut(text):\n    pass\n": true, "def cutter():\n    pass\n": false, "    def cut(self): pass\n": false} {
 		putFiles(t, w, map[string]string{"a.py": text})

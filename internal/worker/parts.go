@@ -63,6 +63,30 @@ func (w *Worker) partsFirst(steps []part) (ordered []part, program string) {
 	return slices.Concat(parts, []part{*main}, others), main.key
 }
 
+// starts is the program among the steps that the task starts, "" when there is none.
+func (w *Worker) starts(steps []part) string {
+	if at := slices.IndexFunc(steps, func(s part) bool { return s.given == "" && w.startedBy(s.key) }); at >= 0 {
+		return steps[at].key
+	}
+	return ""
+}
+
+// nobodyAsked leaves out the steps for a database that the task does not name, when the plan has a program (the rule unasked-data). "Keeps everything
+// in the database FILE, which it makes when it is not there" became a step "Write library.db": a file that nobody can test, so that a run
+// whose program passed the example ended as unproven. What a program keeps, it makes itself.
+func (w *Worker) nobodyAsked(steps []part, program string) []part {
+	if ruleOff("unasked-data") || program == "" {
+		return steps
+	}
+	return slices.DeleteFunc(slices.Clone(steps), func(s part) bool {
+		data := s.given == "" && s.key != s.do && slices.Contains([]string{".db", ".db3", ".sqlite", ".sqlite3"}, strings.ToLower(filepath.Ext(s.key))) && !w.exists(s.key) && !strings.Contains(w.state.Goal, filepath.Base(s.key))
+		if data {
+			w.log("not_asked", "name", s.key)
+		}
+		return data
+	})
+}
+
 // keepParts are the parts among the steps of a plan that partsFirst has put in order: what stands before the program.
 func keepParts(steps []part, program string) []part {
 	return steps[:max(0, slices.IndexFunc(steps, func(s part) bool { return s.key == program }))]

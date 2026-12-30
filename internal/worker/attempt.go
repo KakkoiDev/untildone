@@ -330,7 +330,7 @@ func (a *attempt) offered() []string {
 // in one command after the other, with a file in front of it that lacked one line; each answer was new, so it looked like progress.
 // In 211 steps that got stuck, half of all turns only looked around.
 func (a *attempt) mustWrite() bool {
-	return a.onlyLooked >= 3 && a.way != "command" && !a.offLimits && !a.denied["write_file"] && len(a.step.Creates) > 0
+	return a.onlyLooked >= 3+len(a.partFiles(a.step)) && a.way != "command" && !a.offLimits && !a.denied["write_file"] && len(a.step.Creates) > 0
 }
 
 // mayWrite lists the only files a write may name, none for any.
@@ -341,9 +341,9 @@ func (a *attempt) mayWrite() []string {
 	var focus []string
 	if a.way == "named" {
 		focus = a.named(a.step)
-		if files := a.partFiles(a.step); len(files) > 0 {
-			focus = files
-		}
+	}
+	if files := a.partFiles(a.step); len(files) > 0 { // in any way: "dummy.txt" was written to be allowed to read on
+		focus = files
 	}
 	owing := a.owing(a.step)
 	if other := keepIf(focus, func(name string) bool { // these are moved, not written

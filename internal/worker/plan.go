@@ -142,6 +142,7 @@ func (w *Worker) Plan(ask bool) {
 		steps = w.inUsersWords(append(steps, w.forgotten(steps)...))
 	}
 	steps, program := w.partsFirst(steps)
+	steps = w.nobodyAsked(steps, w.starts(steps))
 	var agreed agreement
 	if program != "" && ask {
 		w.ownNames(steps, program)

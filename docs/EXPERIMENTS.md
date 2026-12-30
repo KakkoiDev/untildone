@@ -2567,6 +2567,24 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The rule `said-pair`: what the task says to the letter is the check, one comparison for each command, and a folder is compared whole.
 - **Lesson:** Before the model is asked for a check, read what the person has already said.
 
+### The agreement on the parts, and the last step that could not mend them
+
+- **Question:** Do the four bigger projects finish when the parts agree before they are written (rules `agreed-parts`, `thought-plan`, `said-pair`)?
+- **Setup:** `bench/cases-projects`, version `29de78b`, one run each, context 16,384, thinking on.
+- **Result:** lang failed after 18 minutes, and its report said FAILED. library was stopped by hand after about 20 minutes with the same cause; shop and site were not run. The parts now fitted together, but in the last step the model could write only the main program. It found the mistake in its parser, and in the library it said six times that two parts had to change, and could not change them.
+- **Verdict:** failed.
+- **What it changed:** The rule `mend-parts`: the step of the program may write every part.
+- **Lesson:** A limit that keeps a model on its file is right while the file is made, and wrong when the whole is put together.
+
+### The last step may mend the parts
+
+- **Question:** Does `mend-parts` bring the bigger projects to a right end?
+- **Setup:** The same cases, version `61a97a0`, one run each.
+- **Result:** library: the example is right 5 times out of 5 after 17 minutes, but 2 of its hidden checks fail (the order of the errors of `lend`, and the search). The run ended as UNPROVEN, by luck: the plan had a step for the database, which no check could prove. Without it the end would have been a false SUCCESS. lang was stopped by hand after 12 minutes: 48 turns, nearly all of them reading. Its agreement named only `tokenizer`, `parser` and `interpreter`, without parameters, so mini.py called functions that did not exist. shop and site were not run.
+- **Verdict:** mixed. Better than before in library, no better in lang.
+- **What it changed:** The rule `unasked-data` (no step for a database that the task does not name); the agreement takes only real first lines of functions for Python; in the program of parts there are more turns for reading. Runs now use the 32,768 tokens that the server has.
+- **Lesson:** One example proves only what it shows. The rules of a task that the example does not reach need a check of their own.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

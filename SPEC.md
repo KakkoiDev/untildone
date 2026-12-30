@@ -235,6 +235,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `input_file` | `path` | the plan had a step for a file that is only read: the model said so twice. Only with the rule `truth-stays` switched off |
 | `no_work` | `step` `files` `held_by` | the step is not worked on: all that it names are these files of the user, and the check of the step `held_by` is measured with them (P129), or, with 0, the task calls them examples (P187) |
 | `agreed` | `parts`, `text` | the model was asked how the parts of the program fit together, and this is what it said; an empty text when it did not say it for every part |
+| `not_asked` | `name` | the plan had a step for a database that the task does not name; the program makes it |
 | `renamed` | `from`, `to` | a planned file had the name of a module of Python and got another one |
 | `not_a_file` | `name` | the plan had a step for something that is no file to write: words and no name, or the file that holds the task |
 | `check_proposed` | `step` `check` `rejected` | the model proposed a check; `rejected`: why not, empty when taken |
@@ -845,6 +846,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P198** What the task says to the letter about its example is the check of the program, and nobody is asked (the rule `said-pair`): "FILE is what is printed for `COMMAND`", "FILE for `COMMAND`" in a paragraph about what is printed, "`COMMAND` prints what is in FILE", at most 8 of them; and one sentence that calls a folder an example and shows the command that writes such a folder, which is then compared whole. The command starts the program, itself or through a script of the person, and names nothing outside the project. These files are protected.
 
 **P199** A planned Python part with the name of a module of Python gets another name, unless the task says the name (the rule `own-names`). The rest of a tool call in the form that a model was trained on, `</arg_value>` and what follows, is taken off the values of an action, but never off the content of a file (the rule `own-markup`).
+
+**P200** When a plan has a program that the task starts with a command in backticks, a step for a database (`.db`, `.db3`, `.sqlite`, `.sqlite3`) whose name is not in the task is left out (the rule `unasked-data`).
 
 ## Appendix: the texts of the prompts
 

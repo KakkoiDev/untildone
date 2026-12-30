@@ -50,13 +50,17 @@ func (w *Worker) agree(parts []part, program string) (a agreement) {
 	offer := object(py.NewObject("line", text(5, 120), "takes", text(2, 160), "gives", text(2, 160)))
 	one := object(py.NewObject("file", oneOf(files...), "offers", py.NewObject("type", "array", "items", offer, "minItems", 1, "maxItems", mostOffers)))
 	shape := object(py.NewObject("data", text(20, 1200), "parts", py.NewObject("type", "array", "items", one, "minItems", len(files), "maxItems", len(files))))
+	begins := "`function area(width, height)`"
+	if strings.HasSuffix(program, ".py") {
+		begins = "`def area(width, height):`"
+	}
 	prompt := fmt.Sprintf("TASK\n%s\n\nThe program is made in these files, one after the other, and each is written by somebody who sees only the task and this agreement:\n%s\n"+
 		"- Write %s: it is started by the user, and calls the others.\n\nAgree on how the files fit together. `data` says what the things look like that go from one file to "+
 		"another: the exact name of every field, and every kind there is. In `parts`, give for each file in `offers` every function or class that another file uses: `line` is "+
-		"the line of code that begins it, with its parameters, `takes` is what goes in, `gives` is what comes out or how it says that something is wrong. What one file gives must "+
+		"the line of code that begins it, like "+begins+", `takes` is what goes in, `gives` is what comes out or how it says that something is wrong. What one file gives must "+
 		"be just what the next one takes. A function knows only what goes in: when it needs the database, an open file or anything else, that is one of its "+
 		"parameters. As few functions as will do. Do not write the code.", clipHead(w.state.Goal, 6000), bullets(rows), program)
-	for value := range w.forms(request{brief: true}, prompt, shape, 2) {
+	for value := range w.forms(request{brief: true}, prompt, shape, 3) {
 		if a = agreementOf(value, files); a.text != "" {
 			break
 		}
@@ -78,8 +82,14 @@ func agreementOf(value *py.Object, files []string) agreement {
 			if line == "" || !slices.Contains(files, name) {
 				continue
 			}
-			if m := beginsPython.FindStringSubmatch(line); m != nil && strings.HasSuffix(name, ".py") && !slices.Contains(a.names[name], m[1]) {
-				a.names[name] = append(a.names[name], m[1])
+			if strings.HasSuffix(name, ".py") {
+				m := beginsPython.FindStringSubmatch(line)
+				if m == nil {
+					continue // "tokenizer" says neither how it is called nor what it gets
+				}
+				if !slices.Contains(a.names[name], m[1]) {
+					a.names[name] = append(a.names[name], m[1])
+				}
 			}
 			said[name] = append(said[name], fmt.Sprintf("  %s\n    takes: %s\n    gives: %s", line, oneLine(words(offer.Get("takes"))), oneLine(words(offer.Get("gives")))))
 		}

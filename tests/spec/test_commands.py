@@ -491,6 +491,20 @@ class Tasks(Case):
         self.assertIn("SUCCESS", self.out)
         self.assertEqual([s["turns"] for s in steps[1:]], [0] * len(steps[1:]), self.out)
 
+    @proves("P200")
+    def test_data_that_nobody_asked_for_is_no_step(self):
+        """Real: a step "Write library.db" made a run unproven whose program was right."""
+        self.put("try.sh", "python3 count.py new.db\n")
+        self.put("try.out", "3\n")
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "counter", "file": "count.py", "do": "Count and keep the number", "contains": ["print"]},
+                                  {"asked": "database", "file": "count.db", "do": "Create the database with its table", "contains": ["table"]}]}
+            return {**WRITE, "path": "count.py", "content": "print(3)\n"} if kind(body) == "action" or wants_file(body) else {"command": "none"}
+        code = self.run_task(script, "--rework", "0", task="`python3 count.py FILE` keeps a number in the database FILE.\n\ntry.out is what is printed for `bash try.sh`.", check="")
+        self.assertEqual((code, len(self.state()["steps"]), self.journal("not_asked")[0]["name"]), (0, 1, "count.db"), self.out)
+
     @proves("P195")
     def test_the_parts_of_a_program_come_first(self):
         """Real: mini.py was planned before its lexer, and nothing could pass its check. Here the lexer has a mistake that only the program shows."""

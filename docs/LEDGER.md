@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**210 experiments:** 87 worked, 51 failed or were refuted, 45 mixed, 27 inconclusive.
+**212 experiments:** 87 worked, 52 failed or were refuted, 46 mixed, 27 inconclusive.
 
 ## What failed or was refuted
 
@@ -62,6 +62,7 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [All 50 star apps in one round, in Blood](EXPERIMENTS.md#all-50-star-apps-in-one-round-in-blood) | The bar is 40 | The reports of failure were true. The successes were not always. |
 | [Second inputs made by the harness, to catch a false SUCCESS](EXPERIMENTS.md#second-inputs-made-by-the-harness-to-catch-a-false-success) |  | The answers are easy for the model. Good inputs that the description allows are the hard part. |
 | [Two kernel panics from left-over programs](EXPERIMENTS.md#two-kernel-panics-from-left-over-programs) | A fault of our scripts, not of untildone | Code of a model runs only with a limit on time and memory for everything it starts. |
+| [The agreement on the parts, and the last step that could not mend them](EXPERIMENTS.md#the-agreement-on-the-parts-and-the-last-step-that-could-not-mend-them) |  | A limit that keeps a model on its file is right while the file is made, and wrong when the whole is put together. |
 
 ## Everything, in the order it happened
 
@@ -369,3 +370,5 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Bigger projects in several files: Flint alone](EXPERIMENTS.md#bigger-projects-in-several-files-flint-alone) | **inconclusive** Because of the limit: the four that were cut off say little about the model. | A limit of the measurement is not a failure of the model; count the two apart. |
 | [The parts of a program first, and room for a reply](EXPERIMENTS.md#the-parts-of-a-program-first-and-room-for-a-reply) | **mixed** One run each, and the two rules were not measured apart. | Cutting a big task into files is not enough. The files need an agreement that is made before the first of them. |
 | [The example that the task names was not used](EXPERIMENTS.md#the-example-that-the-task-names-was-not-used) | **worked** As a diagnosis; the rule made from it (`said-pair`) finds all three examples and is not measured with a model yet. | Before the model is asked for a check, read what the person has already said. |
+| [The agreement on the parts, and the last step that could not mend them](EXPERIMENTS.md#the-agreement-on-the-parts-and-the-last-step-that-could-not-mend-them) | **failed**  | A limit that keeps a model on its file is right while the file is made, and wrong when the whole is put together. |
+| [The last step may mend the parts](EXPERIMENTS.md#the-last-step-may-mend-the-parts) | **mixed** Better than before in library, no better in lang. | One example proves only what it shows. The rules of a task that the example does not reach need a check of their own. |

@@ -122,3 +122,19 @@ func TestTheProgramOfPartsMayChangeThem(t *testing.T) {
 		t.Errorf("without the rule: %q", got)
 	}
 }
+
+func TestDataThatNobodyAskedForIsNoStep(t *testing.T) {
+	w, _ := idle(t, nil, func(int, *asked) answer { return answer{} })
+	w.state.Goal = "`python3 shop.py FILE` keeps all in the database FILE. Save the sums in sums.txt."
+	steps := []part{{key: "shop.py", do: "a"}, {key: "shop.db", do: "b"}, {key: "sums.txt", do: "c"}, {key: "hints.txt", do: "e"}, {key: "README.md", do: "d"}, {key: "Write it", do: "Write it"}}
+	var got []string
+	for _, s := range w.nobodyAsked(steps, w.starts(steps)) {
+		got = append(got, s.key)
+	}
+	if strings.Join(got, ",") != "shop.py,sums.txt,hints.txt,README.md,Write it" {
+		t.Errorf("%q", got)
+	}
+	if left := w.nobodyAsked(steps[1:], w.starts(steps[1:])); len(left) != 5 {
+		t.Errorf("without a program: %d", len(left))
+	}
+}
