@@ -1336,7 +1336,7 @@ class Blood(Case):
 
         def script(n, body):
             return {**WRITE, "path": "tool.blood" if "Write tool.blood" in json.dumps(body) else "tool.py", "content": "hi\n"}
-        self.assertEqual(self.run_task(script, task="Make a tool that prints hi", check="grep -qs hi tool.blood"), 0, self.out)
+        self.assertEqual(self.run_task(script, task="Make a tool in Blood that prints hi", check="grep -qs hi tool.blood"), 0, self.out)
         self.assertEqual((self.there("tool.py", "tool.blood"), [r["path"] for r in self.journal("other_language")]), ([False, True], ["tool.py"]))
         first = self.requests[0]["messages"][-1]["content"]
         self.assertIn("PROGRAMS ARE WRITTEN IN THE BLOOD LANGUAGE ONLY", first)
@@ -1344,9 +1344,32 @@ class Blood(Case):
         self.again()
         (self.root / "tool.blood").unlink()
         self.env["UNTILDONE_WITHOUT"] = "only-blood"
-        self.assertEqual(self.run_task(script, task="Make a tool that prints hi", check="grep -qs hi tool.py"), 0, self.out)
+        self.assertEqual(self.run_task(script, task="Make a tool in Blood that prints hi", check="grep -qs hi tool.py"), 0, self.out)
         self.assertEqual((self.there("tool.py"), self.journal("other_language")), ([True], []))
         self.assertNotIn("BLOOD LANGUAGE", json.dumps(self.requests))
+
+    @proves("P194")
+    def test_python_is_written_when_no_language_is_asked_for(self):
+        """The tools of Blood are on the machine; that alone made every program a Blood program."""
+        self.blood()
+        plans = []
+
+        def script(n, body):
+            if kind(body) == "plan":
+                plans.append(head(body))
+                return {"steps": [{"asked": "tool", "file": "tool.py", "do": "Print hi when it is run", "contains": ["hi"]}]}
+            return {**WRITE, "path": "tool.py", "content": "print('hi')\n"} if kind(body) == "action" or wants_file(body) else {"command": "python3 tool.py | grep -q hi", "file": "none"}
+        for goal, without, python, says in (("Make a tool that prints hi", "", True, True), ("Make tool.py that prints hi", "", True, False),
+                                            ("Make a tool that prints hi", "python-first", False, False)):
+            with self.subTest(goal=goal, without=without):
+                plans.clear()
+                self.env["UNTILDONE_WITHOUT"] = without
+                self.run_task(script, "--rework", "0", "--effort", "1", task=goal, check="")
+                self.assertEqual((self.there("tool.py"), self.journal("other_language") == []), ([python], python), self.out)
+                self.assertEqual("written in Python, with only its standard library" in plans[0], says)
+                self.assertNotIn("BLOOD LANGUAGE", json.dumps(self.requests))  # no step speaks of a Blood file
+                self.again()
+                (self.root / "tool.py").unlink(missing_ok=True)
 
     @proves("P142")
     def test_a_line_that_the_language_refused_is_asked_for_alone(self):

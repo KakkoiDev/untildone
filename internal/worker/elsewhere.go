@@ -95,7 +95,7 @@ func (w *Worker) tooWide(command string) string {
 	}
 	told := "REFUSED: this searches all of " + place + ", not the project. It takes minutes, and what is there does not belong to this task. " +
 		"All files of the project are in this folder: `find .` lists them."
-	if onlyBlood() && w.hasBlood() {
+	if w.onlyBlood() {
 		told += " How Blood is written: `blood guide language`, `blood guide std`, `blood guide traps`."
 	}
 	return told

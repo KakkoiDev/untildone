@@ -1,0 +1,4 @@
+11 short Q7
+14 unknown NO
+17 short K2
+19 short Z9

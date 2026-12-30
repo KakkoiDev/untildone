@@ -86,7 +86,7 @@ func (w *Worker) Plan(ask bool) {
 	}
 	item := object(py.NewObject("asked", text(3, 80), "file", text(3, 80), "do", text(20, longest), "contains", someWords()))
 	shape := object(py.NewObject("steps", py.NewObject("type", "array", "items", item, "minItems", 1, "maxItems", 6)))
-	about := fmt.Sprintf("TASK\n%s\n\nFILES NOW\n%s\n\n", clipHead(w.state.Goal, 6000), w.space.Listing(40))
+	about := fmt.Sprintf("TASK\n%s\n\nFILES NOW\n%s\n\n", clipHead(w.state.Goal, 6000), w.space.Listing(40)) + w.inWhatLanguage()
 	rest := "`do` " + do + ", and `contains` is one or two short words that will surely be in the finished file " +
 		"and are not in it now. A file that the task only reads gets no step. No steps for planning."
 	// Neither question finds everything: the first forgets the script whose result is asked for, the second a page's stylesheet. The

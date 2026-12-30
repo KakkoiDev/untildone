@@ -122,14 +122,14 @@ func TestNoProgramInAnotherLanguageIsWritten(t *testing.T) {
 		}
 		return answer{text: `{"thought":"","tool":"write_file","path":"tool.py"}`}
 	}
-	got := play(t, oneStep("Make a tool that prints hi", "grep -qs hi tool.blood", 1, 4, script), 1)
+	got := play(t, oneStep("Make a tool in Blood that prints hi", "grep -qs hi tool.blood", 1, 4, script), 1)
 	all := strings.Join(got.requests, "\n")
 	if got.status != "done" || strings.Contains(got.files, "tool.py") || !strings.Contains(got.files, "tool.blood") ||
 		!strings.Contains(all, "programs are written in the Blood language here") || !strings.Contains(strings.Join(got.journal, "\n"), "other_language") {
 		t.Errorf("%s\n%s\n%s", got.status, got.files, strings.Join(got.journal, "\n"))
 	}
 	t.Setenv("UNTILDONE_WITHOUT", "only-blood")
-	got = play(t, oneStep("Make a tool that prints hi", "grep -qs hi tool.py", 1, 4, script), 1)
+	got = play(t, oneStep("Make a tool in Blood that prints hi", "grep -qs hi tool.py", 1, 4, script), 1)
 	if got.status != "done" || !strings.Contains(got.files, "tool.py") {
 		t.Errorf("without the rule: %s\n%s", got.status, got.files)
 	}

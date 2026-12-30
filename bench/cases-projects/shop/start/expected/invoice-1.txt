@@ -1,0 +1,6 @@
+Invoice 1 for anna
+1 x Tea pot = 12.50
+4 x Cup = 15.96
+Subtotal 28.46
+Discount 2.85
+Total 25.61

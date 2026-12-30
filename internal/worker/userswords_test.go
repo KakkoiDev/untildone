@@ -98,7 +98,7 @@ func TestAPlanIsAskedForSentences(t *testing.T) {
 		t.Setenv("UNTILDONE_WITHOUT", off)
 		var questions []string
 		w, _ := idle(t, nil, func(_ int, q *asked) answer {
-			if _, question, is := strings.Cut(q.last, "FILES NOW\n(empty)\n\n"); is {
+			if _, question, is := strings.Cut(q.last, "FILES NOW\n(empty)\n\nIf a program is needed, it is written in Python, with only its standard library.\n\n"); is {
 				questions = append(questions, question)
 				if !strings.Contains(py.Dumps(q.body.Get("response_format"), false), want[1]) {
 					t.Errorf("without %q: the schema is %s", off, py.Dumps(q.body.Get("response_format"), false))

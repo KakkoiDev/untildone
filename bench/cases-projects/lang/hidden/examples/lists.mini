@@ -1,0 +1,19 @@
+let l = [3, 1, 2];
+fn sort(a) {
+  let i = 0;
+  while i < len(a) {
+    let j = i;
+    while j > 0 and a[j - 1] > a[j] {
+      let t = a[j]; a[j] = a[j - 1]; a[j - 1] = t;
+      j = j - 1;
+    }
+    i = i + 1;
+  }
+}
+sort(l);
+print l;
+fn map(f, a) { let out = []; let i = 0; while i < len(a) { push(out, f(a[i])); i = i + 1; } return out; }
+fn add(n) { fn go(x) { return x + n; } return go; }
+print map(add(10), l);
+print map(str, l) == ["1", "2", "3"];
+print str([1, nil]) + "!";

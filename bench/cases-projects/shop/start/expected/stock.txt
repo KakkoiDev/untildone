@@ -1,0 +1,4 @@
+A1 9 Tea pot
+B2 30 Cup
+C3 0 Green tea
+D4 84 Spoon

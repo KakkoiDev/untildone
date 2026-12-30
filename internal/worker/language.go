@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -13,7 +14,7 @@ import (
 	"github.com/KakkoiDev/untildone/internal/task"
 )
 
-// Blood is the one language that programs are written in here.
+// Blood is a language that no model has seen, and the harness must bring what it needs for it.
 //
 // The harness grew up with Python: it knew how a Python program is started, compared with an example, compiled and tested. A file
 // in a language it did not know was only "a file": the plan gave it the check `test -s name`, and a 4B model that was asked for
@@ -26,14 +27,43 @@ import (
 //   - how it is written. No small model has seen Blood; its own tools print a guide that was made for agents (`blood guide`).
 //
 // Two rules, each with a switch: runs-blood (the first three) and only-blood (the guide in the briefing, and no program in another
-// language is written).
+// language is written, where the person asks for Blood).
 const (
 	bloodEnding = ".blood"
 	bloodStart  = "blood run"
 )
 
 func runsBlood() bool { return !ruleOff("runs-blood") }
-func onlyBlood() bool { return !ruleOff("only-blood") }
+
+// onlyBlood: programs are written in Blood and in nothing else. That is so where the person asks for Blood; the tools of the language on
+// the machine are not enough. Of 50 small apps a 40B model finished 28 in Blood and 47 to 49 in Python, in the same harness, so Python is
+// written when the task names no language (the rule python-first).
+func (w *Worker) onlyBlood() bool {
+	return !ruleOff("only-blood") && w.hasBlood() && (ruleOff("python-first") || w.wantsBlood())
+}
+
+var (
+	namesBlood    = regexp.MustCompile("\\.blood\\b|`blood (?:run|test|check|build)\\b|(?i:\\bblood (?:programming )?language\\b)|\\b(?:[Ii]n|[Ww]ith|[Uu]sing) Blood\\b")
+	runsBloodTool = regexp.MustCompile(`\bblood (?:run|test|check|build)\b`) // in a check; in a text a blood test is one of a doctor
+	namesLanguage = regexp.MustCompile(`(?i)\.(?:py|sh|bash|js|mjs|ts|tsx|jsx|rb|go|pl|php|lua|rs|c|cc|cpp|h|java|kt|swift|cs|sql|html?|css|blood)\b|` +
+		`\b(?:python3?|bash|shell|javascript|typescript|node(?:js|\.js)?|ruby|golang|perl|php|lua|rust|java|kotlin|swift|sql|html|css|c\+\+|c#|blood (?:programming )?language|in blood)\b`)
+)
+
+// wantsBlood: the task or a step speaks of the Blood language, or the project has a program in it. "blood pressure" is no language.
+func (w *Worker) wantsBlood() bool {
+	if namesBlood.MatchString(w.state.Goal) || slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool { return namesBlood.MatchString(s.Text) || runsBloodTool.MatchString(s.Check) }) {
+		return true
+	}
+	return slices.ContainsFunc(w.space.FilesN(300), isBlood)
+}
+
+// inWhatLanguage is said when a plan is made for a task that names no language, in a project without a program.
+func (w *Worker) inWhatLanguage() string {
+	if ruleOff("python-first") || namesLanguage.MatchString(w.state.Goal) || slices.ContainsFunc(w.space.FilesN(300), isProgramName) {
+		return ""
+	}
+	return "If a program is needed, it is written in Python, with only its standard library.\n\n"
+}
 
 func isBlood(name string) bool { return strings.HasSuffix(name, bloodEnding) }
 
@@ -82,7 +112,7 @@ var otherLanguages = []string{".py", ".js", ".mjs", ".ts", ".rb", ".pl", ".php",
 // notBlood: a program in another language, that does not exist yet, where only Blood is written. A file that is there already
 // belongs to the person, and may be worked on.
 func (w *Worker) notBlood(name string) bool {
-	return onlyBlood() && w.hasBlood() && slices.Contains(otherLanguages, strings.ToLower(filepath.Ext(name))) && !w.exists(name)
+	return w.onlyBlood() && slices.Contains(otherLanguages, strings.ToLower(filepath.Ext(name))) && !w.exists(name)
 }
 
 func refusedLanguage(rel string) string {
@@ -105,7 +135,7 @@ func (w *Worker) hasBlood() bool {
 // standard library that small programs seldom need are left out, so that it fits a context of 8,000 tokens; the model can ask for
 // them with a command.
 func (w *Worker) bloodGuide(room int) string {
-	if !onlyBlood() || !w.hasBlood() {
+	if !w.onlyBlood() {
 		return ""
 	}
 	if w.guide == "" {
@@ -254,7 +284,7 @@ func speaksBlood(texts ...string) bool {
 
 // inBlood names a Blood file in the example of the instructions: a small model copies the example, hello.py and all.
 func (w *Worker) inBlood(instructions string) string {
-	if !onlyBlood() || !w.hasBlood() {
+	if !w.onlyBlood() {
 		return instructions
 	}
 	return strings.Replace(instructions, `"The script is missing.","tool":"write_file","path":"hello.py"`,

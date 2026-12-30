@@ -1,0 +1,11 @@
+# numbers and texts
+let a = 7;
+print a * 2 + 1;
+print -7 / 2;
+print -7 % 2;
+print "one" + " " + "two";
+print (1 + 2) * 3 == 9 and not false;
+let l = [1, "a", [2]];
+push(l, true);
+print l;
+print len(l);
