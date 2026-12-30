@@ -138,7 +138,11 @@ func (w *Worker) brief(step *task.Step, way string) briefing {
 			out = append(out, "NOTES\n"+clip(bullets(lastOf(w.state.Notes, 15)), part(0.08)))
 		}
 		out = append(out, "FILES\n"+clipMostHead(w.space.Listing(30), part(0.07)))
-		if sources := w.sources(step, part(0.26)); len(sources) > 0 {
+		shown := 0.26
+		if len(w.partFiles(step)) > 0 {
+			shown = 0.42
+		}
+		if sources := w.sources(step, part(shown)); len(sources) > 0 {
 			out = append(out, "CURRENT CONTENT OF THE FILES\n"+strings.Join(sources, "\n"))
 		}
 		if len(step.Tried) > 0 {
@@ -217,7 +221,7 @@ func (w *Worker) sources(step *task.Step, room int) []string {
 		rank, order int
 		rel, path   string
 	}
-	words := map[string]bool{}
+	words, inParts := map[string]bool{}, len(w.partFiles(step)) > 0
 	for _, word := range pathWord.FindAll(step.Text + " " + step.Check) {
 		words[word] = true
 	}
@@ -231,7 +235,9 @@ func (w *Worker) sources(step *task.Step, room int) []string {
 			continue
 		}
 		row := source{2, size, rel, path}
-		if at := slices.Index(step.Touched, rel); at >= 0 {
+		if inParts && strings.Contains(step.LastCheck, `"`+rel+`"`) { // the part that a traceback names
+			row.rank, row.order = -1, 0
+		} else if at := slices.Index(step.Touched, rel); at >= 0 {
 			row.rank, row.order = 0, -at
 		} else if words[rel] || words[filepath.Base(path)] {
 			row.rank, row.order = 1, 0

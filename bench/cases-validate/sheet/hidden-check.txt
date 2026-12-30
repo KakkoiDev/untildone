@@ -1,0 +1,6 @@
+# The two examples.
+for name in shop errors; do python3 sheet.py examples/$name.csv | diff - "$CASE/start/examples/$name.out" || exit 1; done
+# A table with sums that build on each other.
+python3 sheet.py "$CASE/hidden/year.csv" | diff - "$CASE/hidden/year.out"
+# Circles, errors that pass on, and the order of the operators.
+python3 sheet.py "$CASE/hidden/hard.csv" | diff - "$CASE/hidden/hard.out"

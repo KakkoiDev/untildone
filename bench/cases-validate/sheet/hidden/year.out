@@ -1,0 +1,6 @@
+month,in,out,left,note
+Jan,1200,950.5,249.5,
+Feb,1100,970.5,379,"cold, dark"
+Mar,,900,-521,"cold, dark"
+all,2300,2821,-521,
+mean,1150,#BAD,8,-1043

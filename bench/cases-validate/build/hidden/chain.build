@@ -1,0 +1,20 @@
+A = $(B)-x
+B=two
+
+last.txt: mid.txt  first.txt
+	cat $^ > $@
+	echo $(A) $(NONE)end
+mid.txt: first.txt
+	tr a-z A-Z < $< > $@
+bad: last.txt
+ echo before
+ exit 3
+ echo after
+after: bad
+ echo never
+one: two
+two: three
+ echo no
+three: two
+hole: last.txt nowhere.txt
+ echo no

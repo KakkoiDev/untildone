@@ -341,6 +341,9 @@ func (a *attempt) mayWrite() []string {
 	var focus []string
 	if a.way == "named" {
 		focus = a.named(a.step)
+		if files := a.partFiles(a.step); len(files) > 0 {
+			focus = files
+		}
 	}
 	owing := a.owing(a.step)
 	if other := keepIf(focus, func(name string) bool { // these are moved, not written

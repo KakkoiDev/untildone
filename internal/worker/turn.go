@@ -102,7 +102,7 @@ func (a *attempt) act(c *call) string {
 	if a.strikes >= 4 {
 		return "it kept repeating the same actions"
 	}
-	if a.idle >= a.cfg.StallTurns {
+	if a.idle >= a.cfg.StallTurns+len(a.partFiles(a.step)) { // it has more to read than one file
 		return fmt.Sprintf("%d turns without any new result", a.idle)
 	}
 	return ""

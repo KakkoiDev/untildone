@@ -459,7 +459,8 @@ class Tasks(Case):
         self.put("story.txt", "red fox runs\n")
         code = self.run_task(script, "--rework", "0", "--ctx", "16384", task=goal, check="")
         first, second = self.state()["steps"][:2]
-        self.assertIn("|class) words", first["check"])
+        self.assertIn("|class) words", seen[0])  # the check of the part, while it is made
+        self.assertNotIn("|class) words", first["check"])  # and not once the program is
         self.assertIn("bash try.sh", second["check"])
         self.assertTrue(seen and all("def words(text)" in text and "the list of its words" in text for text in seen), seen)
         self.assertEqual(code, 0, self.out)

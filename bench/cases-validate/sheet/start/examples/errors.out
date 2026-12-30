@@ -1,0 +1,4 @@
+1,hello,#TEXT
+#ZERO,#REF,#CIRCLE
+#CIRCLE,#CIRCLE,#BAD
+hello,-6,#EMPTY

@@ -1,0 +1,17 @@
+nothing saved
+snapshot 1: 3 files, 2 new contents
+snapshot 2: 3 files, 2 new contents
+1: 3 files, 12 bytes
+2: 3 files, 10 bytes
+- a.txt
+~ b.txt
++ empty
+no difference
+restored 3 files
+one
+two
+one
+dropped 1, 1 contents removed
+3
+no snapshot 1
+all good

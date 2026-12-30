@@ -1,0 +1,3 @@
+bash example.sh | diff - "$CASE/start/example.out"
+# Variables that are set later, a chain, a command that fails, circles and holes.
+bash "$CASE/hidden/more.sh" "$CASE/hidden" | diff - "$CASE/hidden/more.out"

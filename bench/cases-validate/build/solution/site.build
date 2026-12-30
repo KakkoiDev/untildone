@@ -1,0 +1,16 @@
+# a small site
+all: out/index.html out/about.html
+ echo built $^
+
+out/index.html: index.txt head.txt
+ mkdir -p $(DIR)
+ cat head.txt $< > $@
+
+out/about.html: about.txt head.txt
+ mkdir -p $(DIR)
+ cat head.txt $< > $@
+
+clean:
+ rm -rf $(DIR)
+
+DIR = out

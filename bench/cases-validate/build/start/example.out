@@ -1,0 +1,15 @@
+$ mkdir -p out
+$ cat head.txt index.txt > out/index.html
+$ mkdir -p out
+$ cat head.txt about.txt > out/about.html
+$ echo built out/index.html out/about.html
+built out/index.html out/about.html
+H
+index
+out/about.html is up to date
+$ mkdir -p out
+$ cat head.txt about.txt > out/about.html
+H
+new
+$ rm -rf out
+nothing makes missing

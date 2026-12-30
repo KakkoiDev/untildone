@@ -1,0 +1,6 @@
+month,in,out,left,note
+Jan,1200,950.5,=B2-C2,
+Feb,1100,=C2+20,=B3-C3+D2,"cold, dark"
+Mar,,900,=b4-c4+d3,=E3
+all,=SUM(B2:B4),=SUM(C2:C4),=D4
+mean,=AVG(B2:B4),=ROUND(3),=COUNT(A1:E4),=MIN(D2:D4)*2-1

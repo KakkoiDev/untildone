@@ -27,6 +27,9 @@ const (
 	agreedHeader = "WHAT THE PARTS AGREED ON (keep to these names, to what goes in and to what comes out)\n"
 )
 
+// numberInFront: asked for "the line that begins it", a 40B model gave "1 def tokenize(source)", with the number of the line.
+var numberInFront = regexp.MustCompile(`^\d+[:.)]?\s+`)
+
 var beginsPython = regexp.MustCompile(`^(?:async )?(?:def|class) (\w+)`)
 
 type agreement struct {
@@ -51,7 +54,8 @@ func (w *Worker) agree(parts []part, program string) (a agreement) {
 		"- Write %s: it is started by the user, and calls the others.\n\nAgree on how the files fit together. `data` says what the things look like that go from one file to "+
 		"another: the exact name of every field, and every kind there is. In `parts`, give for each file in `offers` every function or class that another file uses: `line` is "+
 		"the line of code that begins it, with its parameters, `takes` is what goes in, `gives` is what comes out or how it says that something is wrong. What one file gives must "+
-		"be just what the next one takes. Do not write the code.", clipHead(w.state.Goal, 6000), bullets(rows), program)
+		"be just what the next one takes. A function knows only what goes in: when it needs the database, an open file or anything else, that is one of its "+
+		"parameters. As few functions as will do. Do not write the code.", clipHead(w.state.Goal, 6000), bullets(rows), program)
 	for value := range w.forms(request{brief: true}, prompt, shape, 2) {
 		if a = agreementOf(value, files); a.text != "" {
 			break
@@ -70,7 +74,7 @@ func agreementOf(value *py.Object, files []string) agreement {
 		offers, _ := row.Get("offers").([]any)
 		for _, o := range offers {
 			offer, _ := o.(*py.Object)
-			line := strings.TrimRight(oneLine(words(offer.Get("line"))), " :")
+			line := numberInFront.ReplaceAllString(strings.TrimRight(oneLine(words(offer.Get("line"))), " :"), "")
 			if line == "" || !slices.Contains(files, name) {
 				continue
 			}

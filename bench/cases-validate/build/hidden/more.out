@@ -1,0 +1,30 @@
+nothing makes nowhere.txt
+= 1
+circle: two -> three -> two
+= 1
+$ tr a-z A-Z < first.txt > mid.txt
+$ cat mid.txt first.txt > last.txt
+$ echo two-x end
+two-x end
+= 0
+last.txt is up to date
+= 0
+ABC
+abc
+$ tr a-z A-Z < first.txt > mid.txt
+$ cat mid.txt first.txt > last.txt
+$ echo two-x end
+two-x end
+$ echo before
+before
+$ exit 3
+bad failed with 3
+= 1
+first.txt is up to date
+= 0
+line 1 cannot be read
+= 1
+line 4 cannot be read
+= 1
+no file gone.build
+= 1

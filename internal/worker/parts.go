@@ -113,6 +113,35 @@ func (w *Worker) partsSaid(step *task.Step) string {
 	return said
 }
 
+// partFiles are the files that may have to change while the program of parts is made to work: the program, and every part that is there.
+// None before the program is written, and in every other step. (The rule mend-parts.)
+//
+// The step names one file, the program, so only that one could be written. A 40B model read the parser, said "I'll fix parse_primary", and
+// had to name mini.py for it, 58 turns long; in a second project it said six times that rules.py and reports.py must be written anew.
+func (w *Worker) partFiles(step *task.Step) (files []string) {
+	parts, program := w.partsOf(step)
+	if ruleOff("mend-parts") || program == nil || step != program || !w.exists(parts[0].PartOf) {
+		return nil
+	}
+	for _, s := range parts {
+		files = append(files, keepIf(append(slices.Clone(s.Creates), w.named(s)...), w.exists)...)
+	}
+	return unique(append(files, parts[0].PartOf))
+}
+
+// partsOpen: from now on a part is right when the program is. A function that turns out to need something else may get another name.
+func (w *Worker) partsOpen(step *task.Step) {
+	parts, program := w.partsOf(step)
+	if ruleOff("mend-parts") || program != step || program == nil {
+		return
+	}
+	for _, s := range parts {
+		if name := strings.Join(firstOf(w.named(s), 1), ""); s.CheckFrom == "file" && isProgramName(name) {
+			s.Check = itReads(name)
+		}
+	}
+}
+
 // provenByProgram: a part whose program was compared with something and passed.
 func provenByProgram(state *task.State, part *task.Step) bool {
 	return part.PartOf != "" && slices.ContainsFunc(state.Steps, func(s *task.Step) bool {

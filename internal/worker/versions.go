@@ -21,6 +21,9 @@ import (
 func (a *attempt) otherVersions(step *task.Step, system, start string, action *actions.Action, seenChecks map[string]bool) (string, bool) {
 	w := a.Worker
 	name, base := action.Get("path"), action.Get("content") // base: the version the next ones are drawn from
+	if len(w.partFiles(step)) > 0 {
+		return base, false // the mistake may be in any of the parts, and the check does not say in which: the model looks for it
+	}
 	focus := w.named(step)
 	if len(step.Creates) > 0 && len(focus) > 0 && !slices.Contains(focus, name) && name != step.Aim.File {
 		return base, false // finished work, or an input: other versions of it do not help this step

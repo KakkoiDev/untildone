@@ -1,0 +1,46 @@
+snapshot 1: 4 files, 2 new contents
+= 0
+snapshot 2: 4 files, 0 new contents
+= 0
+no difference
+= 0
+snapshot 3: 4 files, 1 new contents
+= 0
+~ B
+- a
++ x/a
+= 0
+~ B
++ a
+- x/a
+= 0
+dropped 2, 0 contents removed
+= 0
+dropped 3, 1 contents removed
+= 0
+snapshot 4: 4 files, 1 new contents
+= 0
+1: 4 files, 16 bytes
+4: 4 files, 17 bytes
+= 0
+no snapshot 2
+= 1
+no folder nowhere
+= 1
+1: 4 files, 16 bytes
+4: 4 files, 17 bytes
+= 0
+restored 4 files
+= 0
+mine
+same
+same
+0967115f2813a3541eaef77de9d9d5773f1c0c04314b0bbfe4ff3b3b1c55b5d5
+a37cc3026aae4d519e0b19c298fa913b4dccfdf0658cbccbb7deaa0226d5acdb
+d9298a10d1b0735837dc4bd85dac641b0f3cef27a47e5d53a54f2f3f5b2fcffa
+damaged 1 B
+damaged 1 a
+damaged 1 x/two words.txt
+damaged 4 x/a
+damaged 4 x/two words.txt
+= 1

@@ -132,7 +132,7 @@ func (w *Worker) rework() bool {
 			TakeUp(s, "", "")
 			s.Dropped, s.DroppedSaid, s.Reached, s.Rounds = dropped, said, best, 1
 			again = append(again, s.ID)
-		case slices.Contains(unproven, s) && s.Rounds == 0 && !s.Ticked:
+		case slices.Contains(unproven, s) && s.Rounds == 0 && !s.Ticked && (s.PartOf == "" || ruleOff("mend-parts")): // the program proves its parts
 			ProveIt(s)
 			s.Rounds = 1
 			untested = append(untested, s.ID)
@@ -296,6 +296,7 @@ func (w *Worker) workOn(step *task.Step) {
 // prepare puts down what the attempt starts from.
 func (w *Worker) prepare(step *task.Step) {
 	task.ClearWay(w.store.Dir)
+	w.partsOpen(step)
 	if step.Status == "active" && step.Turns > step.Since {
 		// The last attempt was cut off after it had done something, which was not enough: go another way, or the same thing happens again.
 		step.Fails++

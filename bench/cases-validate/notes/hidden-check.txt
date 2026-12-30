@@ -1,0 +1,3 @@
+bash example.sh | diff - "$CASE/start/example.out"
+# Searching, bad notes, wrong addresses, and the notes after the server was killed.
+bash "$CASE/hidden/more.sh" 2> /dev/null | diff - "$CASE/hidden/more.out"

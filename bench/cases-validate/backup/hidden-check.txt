@@ -1,0 +1,3 @@
+bash example.sh | diff - "$CASE/start/example.out"
+# Bytes that are no text, equal files, numbers that are not used again, other files in the target, a damaged content.
+bash "$CASE/hidden/more.sh" | diff - "$CASE/hidden/more.out"

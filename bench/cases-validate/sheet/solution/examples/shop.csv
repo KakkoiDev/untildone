@@ -1,0 +1,6 @@
+item,price,pieces,sum
+Tea,2.50,4,=B2*C2
+"Cups, blue",3,2,=b3 * c3
+Spoon,0.99,,=B4*C4
+all,,=SUM(C2:C4),=SUM(D2:D4)
+middle,=AVG(B2:B4),,=D5/3

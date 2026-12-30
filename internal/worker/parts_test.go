@@ -90,3 +90,35 @@ func TestAReplyHasAQuarterOfTheWindow(t *testing.T) {
 		t.Errorf("without the rule: %d", got)
 	}
 }
+
+func TestTheProgramOfPartsMayChangeThem(t *testing.T) {
+	w, _ := idle(t, []task.Item{{Text: "Write lexer.py: cut the text"}, {Text: "Write parser.py: make the tree"}, {Text: "Write mini.py: run a file"}}, func(int, *asked) answer { return answer{} })
+	s := w.state.Steps
+	s[0].PartOf, s[1].PartOf = "mini.py", "mini.py"
+	s[0].Check, s[0].CheckFrom = "test -s lexer.py && grep -q cut lexer.py", "file"
+	putFiles(t, w, map[string]string{"lexer.py": "a = 1\n", "parser.py": "b = 1\n", "notes.py": "c = 1\n"})
+	may := func(step *task.Step) string {
+		return strings.Join((&attempt{Worker: w, step: step, way: "named"}).mayWrite(), " ")
+	}
+	if got := may(s[2]); got != "mini.py" {
+		t.Errorf("before there is a program: %q", got)
+	}
+	putFiles(t, w, map[string]string{"mini.py": "import lexer\n"})
+	if got := may(s[2]); got != "lexer.py parser.py mini.py" {
+		t.Errorf("the program: %q", got)
+	}
+	if got := may(s[1]); got != "parser.py" {
+		t.Errorf("a part: %q", got)
+	}
+	if w.partsOpen(s[2]); strings.Contains(s[0].Check, "grep") || !strings.Contains(s[0].Check, "lexer.py") {
+		t.Errorf("the check of a part: %q", s[0].Check)
+	}
+	s[2].LastCheck = `File "parser.py", line 1`
+	if shown := w.sources(s[2], 4000); len(shown) == 0 || !strings.HasPrefix(shown[0], "--- parser.py") {
+		t.Errorf("the part that the traceback names is not first: %q", shown)
+	}
+	t.Setenv("UNTILDONE_WITHOUT", "mend-parts")
+	if got := may(s[2]); got != "mini.py" {
+		t.Errorf("without the rule: %q", got)
+	}
+}

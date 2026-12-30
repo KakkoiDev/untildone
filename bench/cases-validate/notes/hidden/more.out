@@ -1,0 +1,42 @@
+{"id": 1, "text": "Water the PLANTS now", "tags": ["home", "big garden"], "done": false}
+201
+{"id": 2, "text": "plan trip", "tags": [], "done": false}
+201
+{"id": 3, "text": "x", "tags": ["home"], "done": false}
+201
+[{"id": 1, "text": "Water the PLANTS now", "tags": ["home", "big garden"], "done": false}, {"id": 2, "text": "plan trip", "tags": [], "done": false}]
+200
+[{"id": 1, "text": "Water the PLANTS now", "tags": ["home", "big garden"], "done": false}]
+200
+[]
+200
+{"error": "bad note"}
+400
+{"error": "bad note"}
+400
+{"id": 2, "text": "plan trip", "tags": [], "done": true}
+200
+{"error": "bad note"}
+400
+{"error": "bad note"}
+400
+{"error": "bad note"}
+400
+{"error": "bad note"}
+400
+{"error": "not found"}
+404
+{"error": "not found"}
+404
+{"error": "not allowed"}
+405
+{"error": "not allowed"}
+405
+204
+{"id": 4, "text": "after", "tags": [], "done": false}
+201
+[{"id": 1, "text": "Water the PLANTS now", "tags": ["home", "big garden"], "done": false}, {"id": 2, "text": "plan trip", "tags": [], "done": true}, {"id": 4, "text": "after", "tags": [], "done": false}]
+200
+{"big garden": 1, "home": 1}
+200
+application/json

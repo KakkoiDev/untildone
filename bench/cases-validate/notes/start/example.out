@@ -1,0 +1,19 @@
+[]
+200
+{"id": 1, "text": "Buy tea", "tags": ["shop", "home"], "done": false}
+201
+{"id": 2, "text": "Call Ben", "tags": [], "done": false}
+201
+{"id": 2, "text": "Call Ben", "tags": ["home"], "done": true}
+200
+[{"id": 1, "text": "Buy tea", "tags": ["shop", "home"], "done": false}]
+200
+{"home": 2, "shop": 1}
+200
+{"error": "bad note"}
+400
+204
+{"error": "not found"}
+404
+[{"id": 2, "text": "Call Ben", "tags": ["home"], "done": true}]
+200

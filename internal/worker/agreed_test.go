@@ -86,7 +86,7 @@ func TestAnAgreementSaysSomethingOfEveryPart(t *testing.T) {
 	offer := func(file, line string) any {
 		return py.NewObject("file", file, "offers", []any{py.NewObject("line", line, "takes", "a text", "gives", "a list")})
 	}
-	whole := agreementOf(py.NewObject("data", "Lists of words", "parts", []any{offer("a.py", "def cut(text):"), offer("b.py", "class Tree")}), files)
+	whole := agreementOf(py.NewObject("data", "Lists of words", "parts", []any{offer("a.py", "1 def cut(text):"), offer("b.py", "class Tree")}), files)
 	for _, want := range []string{"The data: Lists of words", "a.py\n  def cut(text)\n    takes: a text\n    gives: a list", "b.py\n  class Tree"} {
 		if !strings.Contains(whole.text, want) {
 			t.Errorf("no %q in %q", want, whole.text)
