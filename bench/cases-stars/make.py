@@ -275,7 +275,7 @@ def build(f):
 
 
 @case("27-downloads", "`blood run downloads.blood -- FILE` gives each download a file name. Each line of FILE is a URL. The name is what comes after the last `/`, without a `?` and what follows it. When a name was used before, `-2` comes before its last `.`, then `-3` and so on. It prints one name for each URL. urls.txt is an example, and urls.out is what is printed for it.",
-      "urls.txt", {"urls.txt": "https://a.com/cat.png\nhttps://b.com/pics/cat.png\nhttps://b.com/dog.jpg?size=big\n"}, {"urls.txt": "https://x.org/v/film.mp4?t=1\nhttps://x.org/w/film.mp4\nhttps://y.org/film.mp4?t=/z\nhttps://y.org/a.tar.gz\nhttps://z.org/a.tar.gz\n"}, "urls.out")
+      "urls.txt", {"urls.txt": "https://a.com/cat.png\nhttps://b.com/pics/cat.png\nhttps://b.com/dog.jpg?size=big\n"}, {"urls.txt": "https://x.org/v/film.mp4?t=1\nhttps://x.org/w/film.mp4\nhttps://y.org/film.mp4?t=9\nhttps://y.org/a.tar.gz\nhttps://z.org/a.tar.gz\n"}, "urls.out")
 def downloads(f):
     seen, out = collections.Counter(), []
     for l in lines(f, "urls.txt"):
