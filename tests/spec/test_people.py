@@ -280,6 +280,14 @@ class People(Case):
         for line in lines:
             self.assertLess(sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in line.rstrip("\r")), 80, line)
 
+    @proves("P514")
+    def test_the_report_names_the_command_of_a_check_that_said_nothing(self):
+        self.model(lambda n, body: WRITE if n == 0 else ("hang",))
+        long = "true " + "x" * 150
+        seen = self.terminal("run", "make out.txt", "--check", f"{long}; grep -q no out.txt", *self.options("--first-token-seconds", "30"),
+                             answer="\x03", keys_after=3, code=130)
+        self.assertIn("nothing printed; the command that failed: grep -q no out.txt", seen)
+
     @proves("P105")
     def test_something_is_shown_at_once(self):
         url = self.deaf()

@@ -969,6 +969,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P512** The moving line is cut by the columns that it takes, also with letters that take two, so that it never wraps.
 
+**P514** Of a check that printed nothing, the line of the report names the command that failed.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

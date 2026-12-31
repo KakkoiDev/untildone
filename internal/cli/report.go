@@ -103,7 +103,7 @@ func report(store *task.Store, active bool) string {
 		}
 		out = append(out, fmt.Sprintf("  [%s] %d. %s  attempts %d, turns %d%s", mark, s.ID, py.Head(titleOf(s), 90), s.Attempts, s.Turns, known))
 		if s.Status != "done" && s.LastCheck != "" && word == "" { // else it is told below, whole
-			out = append(out, "        last check: "+py.Head(oneLine(s.LastCheck), 160))
+			out = append(out, "        last check: "+py.Head(oneLine(briefly(s.LastCheck)), 160))
 		}
 		if s.Dropped != "" && (s.Status == "settled" || s.Status == "done" && s.Check != s.Dropped) {
 			out = append(out, "        DROPPED CHECK: it never passed, so perhaps nothing can pass it, or the result is wrong. Look at both: "+py.Head(oneLine(s.Dropped), 300))
@@ -220,6 +220,23 @@ func readOnly(root string, state *task.State) (names []string) {
 		}
 	}
 	return names
+}
+
+// briefly is a check that failed without a word in one line: the command that failed. All that ran before it pushed it past the end of
+// the line, which then said "the last command below" with no command in it.
+func briefly(last string) string {
+	exit, rest, silent := strings.Cut(last, "\nthe check printed nothing; the last command below is the one that failed:\n")
+	failed := ""
+	for _, line := range strings.Split(rest, "\n") {
+		if !strings.HasPrefix(line, "+") {
+			break
+		}
+		failed = strings.TrimLeft(line, "+ ")
+	}
+	if !silent || failed == "" {
+		return last
+	}
+	return exit + ", nothing printed; the command that failed: " + failed
 }
 
 func comparing() string { return "comparing the files with those of before" }
