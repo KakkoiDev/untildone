@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"os/exec"
 	"regexp"
 	"slices"
 	"strings"
@@ -130,8 +131,23 @@ func wentWrong(state *task.State) (out []string) {
 		if s.Check != "" && (s.Suspected || worker.ThoughtUp(s)) {
 			out = append(out, "    The model thought up this check, so the check itself may be wrong.")
 		}
+		if name := notInstalled(s); name != "" { // a repair cannot help with that
+			out = append(out, fmt.Sprintf("    %s is not installed on this computer, or not in PATH. Install it first: without it this check cannot pass.", name))
+		}
 	}
 	return out
+}
+
+var notFound = regexp.MustCompile(`(?m)^\s*bash: (?:line \d+: )?([^/\s:]+): command not found`)
+
+// notInstalled is a program that the check asks for by name, that bash did not find and that is still not there.
+func notInstalled(s *task.Step) string {
+	for _, found := range notFound.FindAllStringSubmatch(s.LastCheck, -1) {
+		if _, err := exec.LookPath(found[1]); err != nil && slices.Contains(strings.Fields(s.Check), found[1]) {
+			return found[1]
+		}
+	}
+	return ""
 }
 
 // titleOf is what a step is about. The steps that the harness added say to the model what is wrong now; a report is read when that is over.

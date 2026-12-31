@@ -260,6 +260,18 @@ func TestTheReportNamesAReadOnlyFile(t *testing.T) {
 	}
 }
 
+func TestTheReportSaysThatAProgramIsNotInstalled(t *testing.T) {
+	step := &task.Step{ID: 1, Text: "a", Status: "settled", Turns: 30, Check: "nosuchpython9 a.py | grep -q hi", LastCheck: "bash: nosuchpython9: command not found"}
+	said := func() string { return strings.Join(wentWrong(&task.State{Steps: []*task.Step{step}}), "\n") }
+	if !strings.Contains(said(), "nosuchpython9 is not installed on this computer") {
+		t.Error(said())
+	}
+	step.Check, step.LastCheck = "bash run.sh", "bash: line 3: ech: command not found" // a mistake in the script of the model
+	if strings.Contains(said(), "is not installed") {
+		t.Error(said())
+	}
+}
+
 // Python changed the records first and looked for another run afterwards.
 func TestASecondRunLeavesTheFirstAlone(t *testing.T) {
 	p := newProject(t)
