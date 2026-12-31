@@ -89,6 +89,35 @@ func both(first, second string) string {
 	return alone(first) + " && " + alone(second)
 }
 
+var (
+	goesOn = py.Compile(`(?:\\|[|&({])\s*$|<<|\$[?!]|PIPESTATUS|^\s*(?:[|&)}]|(?:if|then|elif|else|fi|for|while|until|do|done|case|esac|select|function)\b)`)
+	remark = py.Compile(`^\s*#`)
+)
+
+// script is the command in a code block. Where every line is a command of its own, all of them must pass: bash would only tell how the last
+// one ended. What belongs together over several lines (a loop, a long text, a line that asks how the one before ended) stays as it is.
+func script(code []string) string {
+	whole, lines := py.Strip(strings.Join(code, "\n")), []string{}
+	for _, line := range code {
+		if line = py.Strip(line); line == "" || remark.Match(line) != nil {
+			continue
+		}
+		odd := func(mark string) bool { return strings.Count(line, mark)%2 == 1 }
+		if goesOn.Search(line) != nil || odd("'") || odd(`"`) || odd("`") ||
+			strings.Count(line, "(") != strings.Count(line, ")") || strings.Count(line, "{") != strings.Count(line, "}") {
+			return whole
+		}
+		if needsRoom.Search(line) != nil {
+			line = "{ " + line + "\n}" // no brackets: a `cd` or a variable is for the lines below, too
+		}
+		lines = append(lines, line)
+	}
+	if len(lines) < 2 {
+		return whole
+	}
+	return strings.Join(lines, " &&\n")
+}
+
 // indent is how far a line is moved in, with a tab at every fourth place.
 func indent(space string) int {
 	width := 0
@@ -137,7 +166,7 @@ func ParseMarkdown(text string) (string, []Item) {
 			n = end
 			switch {
 			case awaited:
-				prove(py.Strip(strings.Join(code, "\n")))
+				prove(script(code))
 			case len(steps) > 0 && !over:
 				steps[len(steps)-1].Text += "\n" + strings.Join(append(append([]string{py.Strip(line)}, code...), mark), "\n")
 			default:
