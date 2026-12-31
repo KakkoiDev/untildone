@@ -220,14 +220,34 @@ func (w *Worker) cannotPrint(check string) string {
 		if err != nil {
 			continue
 		}
-		if text, isText := readStrict(path); isText && py.Strip(text) != "" && !printer.MatchString(text) {
+		if text, isText := readStrict(path); isText && py.Strip(text) != "" && !w.canPrint(w.space.Rel(path), map[string]bool{}) {
 			out += fmt.Sprintf("\n%s has no print(...) in it: nothing in it can print. It must print its result.", found[1])
 		}
 	}
 	return out
 }
 
+// canPrint: the program prints, or a file of the project that it imports does.
+func (w *Worker) canPrint(name string, seen map[string]bool) bool {
+	text, isText := readStrict(under(w.space.Root, name))
+	if seen[name] = true; !isText || printer.MatchString(text) {
+		return isText
+	}
+	for _, m := range importLine.FindAllStringSubmatch(text, -1) {
+		for _, word := range moduleName.FindAllString(m[1], -1) {
+			for _, part := range []string{strings.ReplaceAll(word, ".", "/") + ".py", filepath.Join(filepath.Dir(name), strings.ReplaceAll(word, ".", "/")+".py")} {
+				if !seen[part] && isFile(under(w.space.Root, part)) && w.canPrint(part, seen) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 var (
+	importLine = regexp.MustCompile(`(?m)^[ \t]*(?:from|import)[ \t]+(.+)$`)
+	moduleName = regexp.MustCompile(`\w+(?:\.\w+)*`)
 	ranProgram = regexp.MustCompile(`\bpython3?\s+([\w./-]+\.py)\b`)
 	printer    = regexp.MustCompile(`\bprint\s*\(|stdout|\bpprint\b|\blogging\b|\becho\b`)
 )

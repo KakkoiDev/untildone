@@ -395,6 +395,20 @@ func TestAProgramThatCannotPrint(t *testing.T) {
 	}
 }
 
+// TestAProgramWhosePartPrints is not told that nothing in it can print: a main program often only calls the part that does.
+func TestAProgramWhosePartPrints(t *testing.T) {
+	for part, want := range map[string]bool{"def show(x):\n    if x:\n        print(x)\n": false, "def show(x):\n    return x\n": true} {
+		s := scene{goal: "x", files: map[string]string{"want.txt": "a\n", "report.py": part, "command.py": "from report import show\n\ndef main():\n    show('')\n"}, cfg: settings(), window: 8192,
+			steps: []task.Item{{Text: "Write say.py: it calls command.py", Check: "python3 say.py a | diff - want.txt"}}}
+		s.cfg.AttemptTurns, s.cfg.MaxAttempts, s.cfg.Versions = 1, 1, 0
+		s.script = turnsAndTexts(func(int) string { return "say.py" }, func(int) string { return "import command\ncommand.main()\n" })
+		got := play(t, s, 1)
+		if has := strings.Contains(got.state, "nothing in it can print."); has != want {
+			t.Errorf("%q: told %v\n%s", part, has, got.state)
+		}
+	}
+}
+
 // TestTheCommandOfTheCheckThatFailed is shown when the check has several and printed something.
 func TestTheCommandOfTheCheckThatFailed(t *testing.T) {
 	s := scene{goal: "x", files: map[string]string{"want.txt": "a\n"}, cfg: settings(), window: 8192,
