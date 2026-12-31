@@ -111,6 +111,7 @@ class File:
 
 
 files = {name: File(name) for name in trees}
+given = set(dir(builtins)) | {"exit", "quit", "help", "copyright", "credits", "license"}  # Python adds the last ones when it starts, but not with -S, as here
 
 
 def has(f):
@@ -172,7 +173,7 @@ for f in files.values():
         # is_global alone is true for everything in a function that is named "top"
         here = {s.get_name() for s in t.get_symbols() if s.is_referenced() and s.is_global() | (t.get_type() == "module") and s.get_name() not in f.has
                 and (s.is_declared_global() or not (s.is_assigned() or s.is_parameter() or s.is_imported() or s.is_namespace()))
-                and not hasattr(builtins, s.get_name()) and not s.get_name().startswith("__")}
+                and s.get_name() not in given and not s.get_name().startswith("__")}
         key = ("top", 0) if t.get_type() == "module" else (t.get_name(), t.get_lineno())
         lost[key] = lost[key] & here if key in lost else here
     scope = owners(f.tree, lost)

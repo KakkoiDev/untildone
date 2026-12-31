@@ -35,3 +35,16 @@ func TestWhatIsNotThereIsSaidAtOnce(t *testing.T) {
 		}
 	}
 }
+
+// Each of these programs runs to its end, and was said to stop.
+func TestWhatIsThereIsNotSaidToBeMissing(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"exit": {"main.py": "import sys\nif len(sys.argv) > 1:\n    print('usage')\n    exit(1)\nquit()\n"},
+	} {
+		w, _ := idle(t, nil, func(int, *asked) answer { return answer{} })
+		putFiles(t, w, files)
+		if said := w.missingNames(); said != "" {
+			t.Errorf("%s: %s", name, said)
+		}
+	}
+}
