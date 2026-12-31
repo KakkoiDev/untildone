@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -185,6 +186,23 @@ func TestTheProgramIsShownBeforeTheExamples(t *testing.T) {
 	w.state.Steps[2].LastCheck = "File \"b.py\", line 1"
 	if got := strings.Join(names(), " "); got != "b.py a.py main.py one.txt" {
 		t.Errorf("after a traceback: %q", got)
+	}
+}
+
+// The same for the steps of a person: the last one tries the whole program with ten small examples, and they left no room for the program.
+func TestARepairIsShownThePrograms(t *testing.T) {
+	w, _ := idle(t, []task.Item{{Text: "Write money.py and trip.py", Check: "true"}, {Text: "Try the whole program trip.py, and repair what is not right", Check: "python3 trip.py"}},
+		func(int, *asked) answer { return answer{} })
+	s := w.state.Steps
+	s[0].Status, s[0].Creates = "done", []string{"money.py", "trip.py"}
+	files := map[string]string{"money.py": strings.Repeat("m", 900), "trip.py": strings.Repeat("t", 900)}
+	for n := range 8 {
+		files[fmt.Sprintf("right/%d.txt", n)] = strings.Repeat("r", 300)
+	}
+	putFiles(t, w, files)
+	s[1].LastCheck = "File \"money.py\", line 1"
+	if shown := w.sources(s[1], 3000); !strings.HasPrefix(shown[0], "--- money.py") || !strings.HasPrefix(shown[1], "--- trip.py") {
+		t.Errorf("%.40q", shown)
 	}
 }
 

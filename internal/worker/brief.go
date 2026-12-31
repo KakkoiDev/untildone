@@ -248,6 +248,13 @@ func (w *Worker) sources(step *task.Step, room int) []string {
 	// The examples were shown first and left no room: a 40B model opened seven of ten conversations without one line of the program that
 	// it was to repair, read it in pages, and had no turn left when it had found the mistake (the rule parts-in-sight).
 	words, parts, later := map[string]bool{}, w.partFiles(step), w.laterExamples(step)
+	if len(parts) == 0 { // a repair needs to see what it may repair: ten small examples stood before the program, and it was left out
+		if focus := w.named(step); len(focus) > 0 {
+			if earlier := w.madeEarlier(step, focus); len(earlier) > 0 {
+				parts = append(slices.Clone(focus), earlier...)
+			}
+		}
+	}
 	inParts := len(parts) > 0
 	for _, word := range pathWord.FindAll(step.Text + " " + step.Check) {
 		words[word] = true
