@@ -119,3 +119,19 @@ func TestAnotherCheckHasABestOfItsOwn(t *testing.T) {
 		t.Errorf("a.txt is %q: the version for the old check came back", text)
 	}
 }
+
+// TestOnlyAFileIsMissing: the check passes, and one of the files that the step asks for is not there yet. That is farther than any
+// version whose check fails, and not the worst of all.
+func TestOnlyAFileIsMissing(t *testing.T) {
+	w := loop(t, task.Item{Text: "Write a.txt and b.txt", Check: "grep -q 1 a.txt && grep -q 2 a.txt"})
+	step := w.state.Steps[0]
+	a := began(w, step)
+	a.writes("a.txt", "1\n")
+	if _, told := a.writes("a.txt", "1 2\n"); strings.Contains(told, "WORSE") || !strings.Contains(told, "Required file missing: b.txt") {
+		t.Errorf("%s", told)
+	}
+	w.repair(step)
+	if text := whatIsIn(w, "a.txt"); text != "1 2\n" {
+		t.Errorf("the right a.txt was taken away for %q", text)
+	}
+}

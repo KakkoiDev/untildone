@@ -3,6 +3,7 @@ package worker
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -93,7 +94,7 @@ func (w *Worker) check(step *task.Step) bool {
 	if w.misplaced = text; text == "" {
 		if missing := w.notMade(step); passed && len(missing) > 0 {
 			step.LastCheck = "exit 1\nRequired file missing: " + strings.Join(missing, ", ")
-			step.Score = nil
+			step.Score = []int{math.MaxInt32, -len(missing)} // farther than any version whose check fails
 			return false
 		}
 		return passed
