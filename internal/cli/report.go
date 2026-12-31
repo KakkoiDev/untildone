@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -32,7 +33,7 @@ func report(store *task.Store, active bool) string {
 	if status == "running" && !active {
 		status = "stopped"
 	}
-	count, cuts, cut, servers, settings, undone := map[string]int{}, []string{}, 0, 0, false, []string{}
+	count, cuts, cut, servers, settings, undone, kept := map[string]int{}, []string{}, 0, 0, false, []string{}, map[string]string{}
 	ended := map[string]string{} // why the work on a step was given up
 	for _, row := range store.Journal() {
 		event := row.String("event")
@@ -46,6 +47,12 @@ func report(store *task.Store, active bool) string {
 					settings = true
 				} else if !slices.Contains(undone, name) && !ownCase.MatchString(name) {
 					undone = append(undone, name)
+				}
+			}
+			places, _ := row.Get("kept_in").([]any)
+			for _, place := range places { // .untildone/set-aside/FOLDER/NAME; the last one of each name counts
+				if parts := strings.SplitN(py.Str(place), "/", 4); len(parts) == 4 {
+					kept[parts[3]] = py.Str(place)
 				}
 			}
 		}
@@ -161,11 +168,17 @@ func report(store *task.Store, active bool) string {
 	if len(lost) > 0 {
 		out = append(out, "  WARNING: changed or gone, and there is NO copy (too large, or not readable): "+some(lost))
 	}
+	var copies []string
+	for _, name := range undone {
+		if kept[name] != "" {
+			copies = append(copies, kept[name])
+		}
+	}
 	if settings {
-		out = append(out, fmt.Sprintf("  %s was changed or made during the run. It is for your settings, so that was undone (kept in .untildone/set-aside)", workspace.Settings))
+		out = append(out, fmt.Sprintf("  %s was changed or made during the run. It is for your settings, so that was undone (kept as %s)", workspace.Settings, cmp.Or(kept[workspace.Settings], ".untildone/set-aside")))
 	}
 	if len(undone) > 0 { // nobody can tell whether a command of the model or a person did it
-		out = append(out, fmt.Sprintf("  changed during the run and put back: %s (the changed ones are in .untildone/set-aside). If that was you, this run did not see it: change it again now, and run it again", some(undone)))
+		out = append(out, fmt.Sprintf("  changed during the run and put back: %s%s. If that was you, this run did not see it: change it again now, and run it again", some(undone), keptAs(copies)))
 	}
 	var saves []string
 	for _, row := range []struct {
@@ -256,6 +269,17 @@ func briefly(last string) string {
 func comparing() string { return "comparing the files with those of before" }
 
 // some names, at most twelve. A name can hold any bytes.
+// keptAs says in brackets where the changed versions are, by their whole names: a person has to find what they wrote.
+func keptAs(copies []string) string {
+	switch len(copies) {
+	case 0:
+		return ""
+	case 1:
+		return " (the changed one is kept: " + some(copies) + ")"
+	}
+	return " (the changed ones are kept: " + some(copies) + ")"
+}
+
 func some(names []string) string {
 	text := py.Decode([]byte(strings.Join(names[:min(12, len(names))], ", ")))
 	if len(names) > 12 {

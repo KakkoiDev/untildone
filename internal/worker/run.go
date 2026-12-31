@@ -455,8 +455,9 @@ func (w *Worker) learnFrom(step *task.Step, outcome string) {
 func (w *Worker) repair(step *task.Step) {
 	task.ClearWay(w.store.Dir)
 	if len(w.brokenBy(step)) > 0 { // what was finished comes back; new files of this step stay
-		files := w.backTo(w.snapshot(step, ""), w.setAside(step, "-broke"), false)
-		w.log("finished_work_restored", "step", step.ID, "files", firstOf(files, 20))
+		aside := w.setAside(step, "-broke")
+		files := w.backTo(w.snapshot(step, ""), aside, false)
+		w.log("finished_work_restored", "step", step.ID, "files", firstOf(files, 20), "kept_in", aside)
 	}
 	best := w.snapshot(step, "-best")
 	if step.Check == "" || !exists(best) {
@@ -464,8 +465,9 @@ func (w *Worker) repair(step *task.Step) {
 	}
 	w.check(step)
 	if farther(step.Best, step.Score) { // the next attempt starts from the best there was, not from the last
-		files := w.backTo(best, w.setAside(step, "-worse"), true)
-		w.log("back_to_best", "step", step.ID, "files", firstOf(files, 20), "score", step.Best, "was", step.Score)
+		aside := w.setAside(step, "-worse")
+		files := w.backTo(best, aside, true)
+		w.log("back_to_best", "step", step.ID, "files", firstOf(files, 20), "score", step.Best, "was", step.Score, "kept_in", aside)
 		w.check(step)
 	}
 }

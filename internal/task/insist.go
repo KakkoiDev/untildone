@@ -2,7 +2,6 @@ package task
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -39,7 +38,10 @@ func insist(action func() error, paths ...string) error {
 	return action()
 }
 
-func inTheWay() string { return fmt.Sprintf("in-the-way-%d", time.Now().UnixNano()) }
+func inTheWay() string { return Dated("in-the-way") }
+
+// Dated is a name with the time on the clock of the person, who may look for what was there at a quarter past eight: changed-2027-01-01-08.15.02.417
+func Dated(why string) string { return why + "-" + time.Now().Format("2006-01-02-15.04.05.000") }
 
 // OpenAll gives the owner back the rights in .untildone that `chmod -R a-w .` took: all rights on its folders, or `rm -r .untildone` would
 // fail, and writing on our own files, which are directly in it. Deeper files are copies, and keep the rights of the user's file.

@@ -185,8 +185,9 @@ func (s *Space) RestoreProtected() ([]string, error) {
 			info.Size() == int64(len(want.body)) && sameAs(file, bytes.NewReader(want.body)) {
 			continue
 		}
+		delete(s.setAside, rel)
 		// Writing through a link would change another file.
-		err := s.makeWay(rel, s.at(fmt.Sprintf(".untildone/set-aside/in-the-way-%d", time.Now().UnixNano())))
+		err := s.makeWay(rel, s.at(aside("in-the-way")))
 		if err == nil {
 			err = s.keepChanged(rel, want.body)
 		}
@@ -219,10 +220,43 @@ func (s *Space) keepChanged(rel string, want []byte) error {
 		return nil
 	}
 	found, _ := filepath.Glob(globSafe(s.at(".untildone/set-aside/changed-")) + "*/" + globSafe(rel))
-	if len(found) >= mostChanged || slices.ContainsFunc(found, func(old string) bool { return same(file, old) }) {
+	if n := slices.IndexFunc(found, func(old string) bool { return same(file, old) }); n >= 0 {
+		s.isKept(rel, s.Rel(found[n]))
 		return nil
 	}
-	return copy2(file, s.at(fmt.Sprintf(".untildone/set-aside/changed-%d/%s", time.Now().UnixNano(), rel)))
+	if len(found) >= mostChanged {
+		return nil
+	}
+	folder := aside("changed")
+	for n := 2; exists(s.at(filepath.Join(folder, rel))); n++ { // twice at the same moment
+		folder = fmt.Sprintf("%s-%d", aside("changed"), n)
+	}
+	err := copy2(file, s.at(filepath.Join(folder, rel)))
+	if err == nil {
+		s.isKept(rel, filepath.Join(folder, rel))
+	}
+	return err
+}
+
+func (s *Space) isKept(rel, where string) {
+	if s.setAside == nil {
+		s.setAside = map[string]string{}
+	}
+	s.setAside[rel] = where
+}
+
+// aside is a new folder in set-aside.
+func aside(why string) string { return ".untildone/set-aside/" + task.Dated(why) }
+
+// SetAside is where the contents are that RestoreProtected took these files from, each as a name in the project; none for a file that was gone.
+func (s *Space) SetAside(names []string) []string {
+	kept := []string{}
+	for _, rel := range names {
+		if where := s.setAside[rel]; where != "" {
+			kept = append(kept, where)
+		}
+	}
+	return kept
 }
 
 func globSafe(path string) string {
@@ -230,7 +264,9 @@ func globSafe(path string) string {
 }
 
 func (s *Space) newSettingsAside() error {
-	return setAside(s.at(Settings), s.at(fmt.Sprintf(".untildone/set-aside/settings-%d", time.Now().UnixNano())), Settings)
+	folder := aside("settings")
+	s.isKept(Settings, filepath.Join(folder, Settings))
+	return setAside(s.at(Settings), s.at(folder), Settings)
 }
 
 // fnmatch is Python's: * and ? also match a slash.

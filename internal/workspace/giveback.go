@@ -2,7 +2,6 @@ package workspace
 
 import (
 	"bytes"
-	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -14,14 +13,15 @@ import (
 // they are then, because the user may change them in between. The changed version goes to .untildone/set-aside.
 //
 // When everything was killed at once, this happens at the start of the next run: with later, a file that was changed after the last sign
-// of life is the user's and stays. Both are named.
-func GiveBack(root string, later bool) (undone, users []string) {
+// of life is the user's and stays. Both are named, and kept
+// is where the changed versions are.
+func GiveBack(root string, later bool) (undone, users, kept []string) {
 	s := New(root, nil, 0)
-	kept := s.at(".untildone/protected")
-	names, ok := readNames(filepath.Join(kept, "list.json"))
+	frozen := s.at(".untildone/protected")
+	names, ok := readNames(filepath.Join(frozen, "list.json"))
 	if !ok {
-		removeAll(kept)
-		return nil, nil
+		removeAll(frozen)
+		return nil, nil, nil
 	}
 	alive := int64(0) // without a sign of life nobody can say whose a change is. Then it is undone: nothing is lost
 	if later {
@@ -29,9 +29,10 @@ func GiveBack(root string, later bool) (undone, users []string) {
 			alive = last + int64(2*time.Second)
 		}
 	}
-	aside, whole := s.at(fmt.Sprintf(".untildone/set-aside/protected-%d", time.Now().UnixNano())), true
+	folder := aside("protected")
+	aside, whole := s.at(folder), true
 	for _, rel := range names {
-		one, err := freeze(filepath.Join(kept, "files", rel))
+		one, err := freeze(filepath.Join(frozen, "files", rel))
 		if err != nil {
 			whole = false
 			continue
@@ -60,7 +61,7 @@ func GiveBack(root string, later bool) (undone, users []string) {
 		undone = append(undone, rel)
 	}
 	made := s.at(Settings)
-	if _, err := os.Lstat(made); err == nil && exists(filepath.Join(kept, noSettings)) {
+	if _, err := os.Lstat(made); err == nil && exists(filepath.Join(frozen, noSettings)) {
 		if alive > 0 && changed(made) > alive {
 			users = append(users, Settings)
 		} else if s.newSettingsAside() == nil {
@@ -70,9 +71,20 @@ func GiveBack(root string, later bool) (undone, users []string) {
 		}
 	}
 	if whole { // else there is a next time
-		removeAll(kept)
+		removeAll(frozen)
 	}
-	return undone, users
+	return undone, users, s.in(folder, append(undone, Settings))
+}
+
+// In are those of the names that are in this folder of the project, each with it.
+func (s *Space) in(folder string, names []string) []string {
+	found := []string{}
+	for _, name := range names {
+		if path := filepath.Join(folder, name); exists(s.at(path)) {
+			found = append(found, path)
+		}
+	}
+	return found
 }
 
 // changed is when the file last changed, 0 if it is not there. Not the time that `touch` and `cp -p` can set.

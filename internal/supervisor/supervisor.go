@@ -449,8 +449,8 @@ func (s *Supervisor) Run(stop <-chan os.Signal) (code int) {
 			s.stopWorker()
 		}
 		s.putBack()
-		if undone, _ := workspace.GiveBack(filepath.Dir(s.Store.Dir), false); len(undone) > 0 {
-			s.Store.Log("protected_restored", "files", undone)
+		if undone, _, kept := workspace.GiveBack(filepath.Dir(s.Store.Dir), false); len(undone) > 0 {
+			s.Store.Log("protected_restored", "files", undone, "kept_in", kept)
 		}
 		s.safe.Close()
 		if s.server != nil {

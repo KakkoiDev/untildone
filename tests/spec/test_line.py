@@ -1,5 +1,6 @@
 """TASK.md files as people write them, and the line over a night: what it says in the morning is true."""
 import json
+import re
 import shutil
 import unittest
 
@@ -65,6 +66,10 @@ class Morning(Case):
         self.assertEqual(self.cli("run", "TASK.md", *self.options())[0], 0, self.out)
         self.assertEqual(self.text("TASK.md"), task)
         self.assertRegex(self.out, r"changed during the run and put back: TASK\.md .*\.untildone/set-aside")
+        copy = re.search(r"kept: (\.untildone/set-aside/\S+)\)", self.out).group(1)                                    # named so that a person finds it
+        self.assertRegex(copy, r"/(changed|protected)-\d{4}-\d\d-\d\d-\d\d\.\d\d\.\d\d\.\d{3}(-\d+)?/TASK\.md$")
+        self.assertIn("b.txt", self.text(copy))
+        self.assertIn([copy], [row["kept_in"] for row in self.journal("protected_restored")])
         self.assertIn("b.txt", "".join(p.read_text() for p in (self.root / ".untildone/set-aside").rglob("TASK.md")))
 
     @proves("P500")

@@ -3,7 +3,6 @@ package workspace
 import (
 	"cmp"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -90,7 +89,7 @@ func (s *Space) keepSince(original string) error {
 	}
 	slices.SortStableFunc(files, func(a, b found) int { return cmp.Compare(a.size, b.size) })
 	var problems []error
-	room, folder := min(copyAll, mostBefore-total), fmt.Sprintf("%s/before-%d", aside, time.Now().UnixNano())
+	room, folder := min(copyAll, mostBefore-total), filepath.Join(aside, task.Dated("before"))
 	for _, one := range files {
 		if room -= one.size; room < 0 {
 			break
@@ -143,7 +142,7 @@ func (safe *Safe) PutBack() ([]string, error) {
 	if safe == nil || safe.file == nil {
 		return repaired, nil
 	}
-	aside := safe.space.at(fmt.Sprintf(".untildone/set-aside/in-the-way-%d", time.Now().UnixNano()))
+	aside := safe.space.at(aside("in-the-way"))
 	for _, row := range safe.rows {
 		path := safe.space.at(row.rel)
 		if row.rel == ".untildone/protected/list.json" && safe.longer(path, row) {

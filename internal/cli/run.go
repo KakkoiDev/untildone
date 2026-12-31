@@ -359,9 +359,9 @@ func run(a *Args, root string) int {
 	if store.State != nil {
 		store.State.Yours = union(store.State.Yours, inFolder(root, store.State).Between(!left))
 	}
-	undone, users := workspace.GiveBack(root, !left) // before TASK.md is read. A command that was left could change files until now
+	undone, users, kept := workspace.GiveBack(root, !left) // before TASK.md is read. A command that was left could change files until now
 	if len(undone) > 0 {
-		problem("changed while the last run was killed, now as before: %s (the changed ones are in .untildone/set-aside)", strings.Join(undone, ", "))
+		problem("changed while the last run was killed, now as before: %s%s", strings.Join(undone, ", "), keptAs(kept))
 	}
 	if len(users) > 0 {
 		problem("changed after the last run was killed, taken as yours: %s", strings.Join(users, ", "))

@@ -44,7 +44,7 @@ func TestWhatIsGivenBack(t *testing.T) {
 			put(root, "test_a.py", "changed")
 			future := time.Now().Add(time.Hour)
 			os.Chtimes(filepath.Join(root, "test_a.py"), future, future) // `touch -d` makes nobody the user
-			undone, users := GiveBack(root, one.later)
+			undone, users, _ := GiveBack(root, one.later)
 			text, _ := os.ReadFile(filepath.Join(root, "test_a.py"))
 			if fmt.Sprint(undone) != one.undone || fmt.Sprint(users) != one.users || string(text) != one.text {
 				t.Errorf("undone %v, the user's %v, %q", undone, users, text)

@@ -79,7 +79,7 @@ func TestWhoseSettingsAreThese(t *testing.T) {
 				time.Sleep(2200 * time.Millisecond)
 			}
 			bash(t, s.Root, "echo effort = 1 > untildone.conf")
-			undone, users := GiveBack(s.Root, one.killed)
+			undone, users, _ := GiveBack(s.Root, one.killed)
 			if fmt.Sprint(undone) != one.undone || fmt.Sprint(users) != one.users || exists(s.at(Settings)) != one.late {
 				t.Error(undone, users)
 			}
@@ -90,7 +90,7 @@ func TestWhoseSettingsAreThese(t *testing.T) {
 	begun(t, s)
 	GiveBack(s.Root, false)
 	bash(t, s.Root, "echo effort = 1 > untildone.conf")
-	if undone, users := GiveBack(s.Root, true); len(undone)+len(users) != 0 {
+	if undone, users, _ := GiveBack(s.Root, true); len(undone)+len(users) != 0 {
 		t.Error(undone, users)
 	}
 	next := New(s.Root, nil, 0)

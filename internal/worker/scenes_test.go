@@ -217,7 +217,7 @@ func play(t *testing.T, s scene, seed int) played {
 }
 
 var (
-	deleted = regexp.MustCompile(`deleted-\d+`)
+	deleted = regexp.MustCompile(`deleted-[\d.-]+`)
 	// To say what it waits for, the worker saves in the middle of a turn. The journal and the state at the end have the count too.
 	turnCount = regexp.MustCompile(`"turns": \d+`)
 	anyDraws  = map[string]bool{"t": true, "s": true, "first_s": true, "ms": true, "error": true, "cost": true, "created": true, "ended": true, "config": true,

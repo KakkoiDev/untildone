@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
@@ -192,7 +191,7 @@ func (w *Worker) setRight(step *task.Step, passed bool) (text string, changed bo
 	}
 	var rows, all []string
 	if len(wrong) > 0 {
-		aside := filepath.Join(w.store.Dir, "set-aside", fmt.Sprintf("step%d-not-moved-%d", step.ID, time.Now().UnixNano()))
+		aside := filepath.Join(w.store.Dir, "set-aside", task.Dated(fmt.Sprintf("step%d-not-moved", step.ID)))
 		for _, one := range wrong {
 			what := fmt.Sprintf("%s was deleted, but this step has to move it.", one.from)
 			if one.to != "" {

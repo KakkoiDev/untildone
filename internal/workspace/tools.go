@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/KakkoiDev/untildone/internal/actions"
 	"github.com/KakkoiDev/untildone/internal/proc"
@@ -142,7 +141,7 @@ func (s *Space) remove(path, rel string) (bool, string, error) {
 	if s.holdsProtected(path) {
 		return false, fmt.Sprintf("error: %s is part of the check and cannot be removed", rel), nil
 	}
-	if err := setAside(path, s.at(fmt.Sprintf(".untildone/set-aside/deleted-%d", time.Now().UnixNano())), s.Rel(path)); err != nil {
+	if err := setAside(path, s.at(aside("deleted")), s.Rel(path)); err != nil {
 		return false, "", err
 	}
 	return true, "removed " + rel, nil

@@ -126,7 +126,7 @@ func (w *Worker) runCheck(step *task.Step) bool {
 	restored, err := w.space.RestoreProtected()
 	must(err)
 	if len(restored) > 0 {
-		w.log("protected_restored", "files", restored)
+		w.log("protected_restored", "files", restored, "kept_in", w.space.SetAside(restored))
 	}
 	reached, said := filepath.Join(w.store.Dir, "reached"), filepath.Join(w.store.Dir, "said")
 	os.Remove(reached)
@@ -139,7 +139,7 @@ func (w *Worker) runCheck(step *task.Step) bool {
 		changed, err := w.space.RestoreProtected()
 		must(err)
 		if changed = keepIf(changed, func(name string) bool { return slices.Contains(truth, name) }); len(changed) > 0 {
-			w.log("protected_restored", "files", changed)
+			w.log("protected_restored", "files", changed, "kept_in", w.space.SetAside(changed))
 			code, output = max(code, 1), strings.TrimLeft(output+"\nThe program wrote over "+strings.Join(changed, ", ")+
 				", the right answer it is compared with (undone). With this input it must only print.", "\n")
 		}

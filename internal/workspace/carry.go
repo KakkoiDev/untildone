@@ -144,7 +144,7 @@ func (s *Space) place(tool, path, target string, keep bool) error {
 		path = half
 	}
 	if keep {
-		if err := setAside(target, s.at(fmt.Sprintf(".untildone/set-aside/replaced-%d", time.Now().UnixNano())), s.Rel(target)); err != nil {
+		if err := setAside(target, s.at(aside("replaced")), s.Rel(target)); err != nil {
 			return err
 		}
 	}

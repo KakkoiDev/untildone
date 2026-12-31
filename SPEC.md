@@ -182,7 +182,7 @@ do not know.
 | `report.txt` | everybody | the report at the end of the last run |
 | `original/files/` | everybody | the files as they were before the task, up to 200 MB and 20,000 files in all, without links and folders that are skipped (8.5) |
 | `original/list.json` | everybody | `{"files": {name: true if kept}, "folders": [name], "without": {name: [bytes, time in ns]}}`; `without`: the files that were not copied. Written last |
-| `set-aside/` | everybody | what was replaced, undone or deleted, in one folder per time; and in `before-TIME/` what was new or changed since `original/` when a later run began |
+| `set-aside/` | everybody | what was replaced, undone or deleted, in one folder per time, named by the clock of the person (`changed-2027-01-01-08.15.02.417/`) or by the step and the turn; and in `before-TIME/` what was new or changed since `original/` when a later run began |
 | `plan.json` | everybody | the plan as far as it is: `stage`, `ask` (the open question), what was said and proposed, every search. `plan-<unix time>.json`: an earlier one |
 | `plan.jsonl` | everybody | one line each, with `time` (ISO 8601), `event` and `stage`: `question` (`name` `notes` `show` `ask`), `answer` and `proposal` (`to` `text`), `search` (`with` `query` `results` `error`), `page` (`url` `text` `error`), `test` (`step` `check` `by`), `written` (`files`) |
 | `plan-dropped/` | everybody | examples that were typed for a test that does not count any more |
@@ -268,7 +268,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `rework` | `steps` `said` | a person gave the result back (P161): the steps that are worked on again or that came with it, and their words |
 | `search_refused` | `step` `command` | a search of the whole disk or home folder was not run (P154) |
 | `repeat_refused` | `step` `call` `strikes` | the same action again |
-| `protected_restored` | `files` | files of the check had been changed |
+| `protected_restored` | `files` `kept_in` | files of the check had been changed; `kept_in`: the changed versions, each with its whole name in the project |
 | `typed_in` | `step` `files` | the program prints the answer of the example without using what goes in (P191) |
 | `copies_restored` | `files` | a command had changed the records, and they were repaired from the second copy (8.5); `files`: how many |
 | `copies_not_restored`, `no_second_copy` | `error` | that failed; the work goes on |
@@ -283,9 +283,9 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `overflow` | `error` `ctx` `was` | the server refused the prompt as too long; the window is now taken for `ctx` instead of `was` |
 | `attempt_over` | `step` `n` `why` | |
 | `interrupted_attempt` | `step` `n` | the attempt before had been cut off by a crash or a stop |
-| `finished_work_restored` | `step` `files` | |
+| `finished_work_restored` | `step` `files` `kept_in` | what was there is in the folder `kept_in` |
 | `once_more` | `round` `steps` `untested` | steps that were given up, or that nothing tested, are taken up again (P128) |
-| `back_to_best` | `step` `files` `score` `was` | |
+| `back_to_best` | `step` `files` `score` `was` `kept_in` | as above |
 | `start_clean` | `step` `files` `kept_in` | the step starts again from the files as they were |
 | `step_done` | `step` `how` `attempts` `turns` | |
 | `settled` | `step` `why` `empty` | given up |
@@ -938,7 +938,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P252** The full path of a `.md`, `.markdown` or `.txt` file that is not there is a mistake (3), not a goal, also when there are spaces in it; so is such a name in a folder that is there. A task in the line whose file is gone is left as in P60, and the model is not asked.
 
-**P253** What stands in the place of a protected file when it is put back during a run is kept in `set-aside/` (the same content once), and the report names the files that were changed and put back: it may have been the person, who added a step to TASK.md.
+**P253** What stands in the place of a protected file when it is put back during a run is kept in `set-aside/` (the same content once), and the report and the journal name the files that were changed and put back, each with its copy: it may have been the person, who added a step to TASK.md.
 
 **P300** A step with a check that makes no new file may also write the programs in the language of the files it names that finished steps of this run made or changed ("Try the whole program site.py, and repair what is not right"), besides the files that it names (the rule `mend-earlier`). They come behind the files of the step, tests and files that the person had before are not among them, and what a finished step needs is watched as ever (P216).
 
