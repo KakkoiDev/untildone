@@ -51,3 +51,18 @@ func TestTheScratchFileIsNotTheNextFile(t *testing.T) {
 		}
 	}
 }
+
+// TestAPassThatWasNotTakenIsForgotten: the check of the step passed, and the turn was not taken because it broke another step. That pass
+// was kept for later, and the next turn, whose check failed, was called done with it.
+func TestAPassThatWasNotTakenIsForgotten(t *testing.T) {
+	w := loop(t, task.Item{Text: "one", Check: "grep -q one x.txt"}, task.Item{Text: "two", Check: "grep two x.txt"})
+	putFiles(t, w, map[string]string{"x.txt": "one\n"})
+	w.state.Steps[0].Status = "done"
+	a := began(w, w.state.Steps[1])
+	if over, _ := a.writes("x.txt", "two\n"); over != "" {
+		t.Fatalf("it broke step 1, and the step is over as %q", over)
+	}
+	if over, _ := a.writes("x.txt", "one three\n"); over != "" {
+		t.Errorf("the check fails, and the step is over as %q", over)
+	}
+}

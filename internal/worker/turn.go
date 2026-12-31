@@ -253,6 +253,7 @@ func (a *attempt) noteProgress(c *call, passed verdict) {
 	a.seenStates[a.now] = true
 	if fails(passed) {
 		check := a.failure(a.step)
+		a.passedSecond() // act has decided already: a pass that was not taken because it broke another step is none for the next turn
 		a.progress = a.progress || !a.seenChecks[check]
 		a.seenChecks[check] = true
 	}
