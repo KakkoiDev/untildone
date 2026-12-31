@@ -208,3 +208,19 @@ func TestAnUnsteadyStepIsLookedAtAgainWhenSomethingChanged(t *testing.T) {
 		t.Error("the check is another one")
 	}
 }
+
+// TestALookIsNoWorkOnAnUnsteadyProgram: the last look found the program wrong in one run of several. The model looks at what it prints, the
+// check passes by chance after that turn, and the step was done with the program as it was. After three such looks it was given up.
+func TestALookIsNoWorkOnAnUnsteadyProgram(t *testing.T) {
+	w := loop(t, task.Item{Text: "Write a.txt", Check: "grep -q 1 a.txt"})
+	putFiles(t, w, map[string]string{"a.txt": "1\n"})
+	step := w.state.Steps[0]
+	step.Status, step.Unsteady = "todo", true
+	a := began(w, step)
+	if over := a.act(&call{Action: actions.New("run", "", "command", "cat a.txt"), said: []string{"{}"}, row: py.NewObject()}); over != "" {
+		t.Errorf("nothing was changed, and the step is over as %q", over)
+	}
+	if over, _ := a.writes("a.txt", "1 2\n"); over != "done" {
+		t.Errorf("it was changed and passes, and the step is over as %q", over)
+	}
+}

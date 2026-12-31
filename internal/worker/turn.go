@@ -50,8 +50,12 @@ func (a *attempt) act(c *call) string {
 			c.result = strings.TrimSuffix(c.result, "it FAILS the check: a different content is needed") + "it breaks finished work: a different content is needed"
 		}
 	}
+	if c.changed {
+		step.Unsteady = false
+	}
 	var passed verdict
-	if step.Check != "" && (c.changed || c.again || c.Tool == "done" || c.Tool == "run" && c.ok) {
+	// Of a program that is right only now and then, a check that passes after a look says nothing: something has to be changed first.
+	if step.Check != "" && (c.changed || !step.Unsteady && (c.again || c.Tool == "done" || c.Tool == "run" && c.ok)) {
 		good := a.tryCheck(c)
 		if !good {
 			a.failure(step)
