@@ -136,13 +136,17 @@ func TestKilledAtRandomMoments(t *testing.T) {
 		}
 		before = now
 	}
-	seen := map[string]bool{}
+	seen, counted, passed := map[string]bool{}, 0.0, time.Since(begin).Seconds()
 	for _, r := range b.rows() {
+		counted += r.Seconds
 		key := r.Model + r.Case + strconv.Itoa(r.Try)
-		if seen[key] || !r.Passed || !r.Finished || r.Exit != 0 || r.Seconds < 0.9 || r.Seconds > 60 {
+		if seen[key] || !r.Passed || !r.Finished || r.Exit != 0 || r.Seconds < 0.9 {
 			t.Errorf("%+v", r)
 		}
 		seen[key] = true
+	}
+	if counted > passed { // one run after the other: a limit of 60 seconds for each failed on a busy machine, and let a time counted twice pass
+		t.Errorf("%.1f seconds counted, and only %.1f passed", counted, passed)
 	}
 	if len(seen) != 12 {
 		t.Errorf("%d rows", len(seen))
@@ -155,7 +159,7 @@ func TestKilledAtRandomMoments(t *testing.T) {
 	if kills < 5 {
 		t.Errorf("only %d kills", kills)
 	}
-	t.Logf("slowness %d, %d kills, in %d of them the run went on without its bench", slow, kills, orphans)
+	t.Logf("slowness %d, %d kills, in %d of them the run went on without its bench; %.1f of %.1f seconds counted", slow, kills, orphans, counted, passed)
 }
 
 // Here the bench lives, and what it started is killed again and again.
