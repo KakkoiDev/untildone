@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -51,19 +52,50 @@ func NewSafe(root string, state *task.State) (*Safe, error) {
 	return safe, errors.Join(append(problems, safe.fill(original, kept))...)
 }
 
+const mostBefore = 5 * copyAll // of all the copies that keepSince made, in all runs
+
 // keepSince copies what is new or changed since the originals to set-aside, when a run begins that is not the first: the person may have
-// repaired the program by hand, and the copy of a step is gone when the step is done.
+// repaired the program by hand, and the copy of a step is gone when the step is done. One start makes one folder, and small files go first:
+// what a person writes is small, and the room must not be gone for what a program made.
 func (s *Space) keepSince(original string) error {
 	changed, _ := s.ChangedSince(original)
-	var problems []error
-	room := int64(copyAll)
+	aside, total := s.at(".untildone/set-aside"), int64(0)
+	kept := map[string][]string{} // the copies of a file from before
+	earlier, _ := filepath.Glob(globSafe(aside) + "/before-*")
+	for _, folder := range earlier {
+		filepath.WalkDir(folder, func(path string, e fs.DirEntry, err error) error {
+			if err != nil || !e.Type().IsRegular() {
+				return nil
+			}
+			if info, err := e.Info(); err == nil {
+				total += info.Size()
+			}
+			rel, _ := filepath.Rel(folder, path)
+			kept[rel] = append(kept[rel], path)
+			return nil
+		})
+	}
+	type found struct {
+		rel  string
+		size int64
+	}
+	var files []found
 	for _, rel := range append(changed, s.NewSince(original)...) {
 		info, err := os.Lstat(s.at(rel))
-		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o400 == 0 || info.Size() > room {
+		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o400 == 0 ||
+			slices.ContainsFunc(kept[rel], func(old string) bool { return same(s.at(rel), old) }) {
 			continue
 		}
-		room -= info.Size()
-		problems = append(problems, s.keepOnce("before", rel, mostFiles))
+		files = append(files, found{rel, info.Size()})
+	}
+	slices.SortStableFunc(files, func(a, b found) int { return cmp.Compare(a.size, b.size) })
+	var problems []error
+	room, folder := min(copyAll, mostBefore-total), fmt.Sprintf("%s/before-%d", aside, time.Now().UnixNano())
+	for _, one := range files {
+		if room -= one.size; room < 0 {
+			break
+		}
+		problems = append(problems, copy2(s.at(one.rel), filepath.Join(folder, one.rel)))
 	}
 	return errors.Join(problems...)
 }

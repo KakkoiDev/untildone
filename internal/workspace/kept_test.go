@@ -1,9 +1,11 @@
 package workspace
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/KakkoiDev/untildone/internal/task"
 )
@@ -49,5 +51,30 @@ func TestWhatThePersonChangedBetweenTwoRunsIsKept(t *testing.T) {
 	run()
 	if got := kept(); got != "a.txt=mine c.txt=new c.txt=better " {
 		t.Error(got)
+	}
+}
+
+// A program can have made thousands of files. The next run begins at once, with one more folder and not one for each file, and what the
+// person wrote is kept also when there is no room for all.
+func TestARunBeginsAtOnceAfterThousandsOfNewFiles(t *testing.T) {
+	s := newSpace(t, "echo 1 > a.txt")
+	run := func() { must(NewSafe(s.Root, doing(nil, task.Step{Text: "x"}))).Close() }
+	run()
+	bash(t, s.Root, "mkdir out; for i in {1..1500}; do echo $i > out/$i.txt; done; echo mine > z.txt")
+	if err := os.WriteFile(s.at("big"), nil, 0o666); err != nil || os.Truncate(s.at("big"), copyAll) != nil {
+		t.Fatal(err)
+	}
+	began := time.Now()
+	run()
+	run()
+	if took := time.Since(began); took > 20*time.Second {
+		t.Error("two starts took", took)
+	}
+	folders, _ := filepath.Glob(s.at(".untildone/set-aside/before-*"))
+	if len(folders) != 2 { // the big file fits only into the room of the second start
+		t.Fatal(len(folders), "folders")
+	}
+	if read(t, folders[0]+"/z.txt") != "mine\n" || read(t, folders[0]+"/out/1500.txt") != "1500\n" {
+		t.Error("not kept")
 	}
 }

@@ -927,7 +927,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P234** When the program prints for a case of the model just what the model says it must print, or when a file that the case names is not there, the model is told so and writes one other case for the same rule (the rule `second-case`). The case that shows nothing is still judged by who has not seen the program, after one case of every rule and while there is time; when that finds a mistake, it is repaired like any other.
 
-**P260** What the person made or changed between two runs of a task is not lost when the model writes over it: a run that is not the first copies the files that are new or changed since `original/` to `set-aside/before-TIME/` (up to 200 MB, each content once). And what stands in a protected file when it is put back is kept in `set-aside/changed-TIME/`.
+**P260** What the person made or changed between two runs of a task is not lost when the model writes over it: a run that is not the first copies the files that are new or changed since `original/` to `set-aside/before-TIME/` (one folder for each start, up to 200 MB of it and 1 GB in all, small files first, each content once). And what stands in a protected file when it is put back is kept in `set-aside/changed-TIME/`.
 
 **P250** When the check of a step is a code block and every line of it is a command of its own, all of them must pass, not only the last one; lines that begin with `#` do not count. A block with a command over several lines (a loop, a condition, a text, a line that ends in `\` or `|`) or with `$?` stays one script, and its own exit code counts.
 

@@ -218,16 +218,11 @@ func (s *Space) keepChanged(rel string, want []byte) error {
 	if info, err := os.Lstat(file); err != nil || info.Size() > copyAll || info.Mode().Perm()&0o400 == 0 {
 		return nil
 	}
-	return s.keepOnce("changed", rel, mostChanged)
-}
-
-// keepOnce copies a file to set-aside/WHY-TIME, unless a copy with the same content is there from before, or most of them.
-func (s *Space) keepOnce(why, rel string, most int) error {
-	found, _ := filepath.Glob(globSafe(s.at(".untildone/set-aside/"+why+"-")) + "*/" + globSafe(rel))
-	if len(found) >= most || slices.ContainsFunc(found, func(old string) bool { return same(s.at(rel), old) }) {
+	found, _ := filepath.Glob(globSafe(s.at(".untildone/set-aside/changed-")) + "*/" + globSafe(rel))
+	if len(found) >= mostChanged || slices.ContainsFunc(found, func(old string) bool { return same(file, old) }) {
 		return nil
 	}
-	return copy2(s.at(rel), s.at(fmt.Sprintf(".untildone/set-aside/%s-%d/%s", why, time.Now().UnixNano(), rel)))
+	return copy2(file, s.at(fmt.Sprintf(".untildone/set-aside/changed-%d/%s", time.Now().UnixNano(), rel)))
 }
 
 func globSafe(path string) string {
