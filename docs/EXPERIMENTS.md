@@ -2964,6 +2964,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The rules `mend-not-add` (P232) and `case-again` (P233).
 - **Lesson:** Two answers that agree can share a mistake about what nobody asked. A question that names the difference is answered better than one that lets the model look for it.
 
+### The model knows the mistake and writes down a case that does not show it
+
+- **Question:** Why did `05-patch` end as a false `SUCCESS` again, with the look at the end that had repaired it twice?
+- **Setup:** The round on `2c3cceb`, stopped after 17 apps (16 right, this one wrong). Then the same program and two of its rules asked again of Flint 1.1, 4 times each: with the case that showed nothing given back to the model, and without.
+- **Result:** In its thoughts the model had the counterexample (`ba` becomes `bX`), then its time to think was over, and it wrote down a case that the program gets right. The program printed what the model expected, and the rule was taken to hold; 28 of the 61 cases that held in two rounds were of this kind. Told so, the next case showed the mistake 5 times of 8, each time with the right answer; asked anew without that, 3 times of 8, once with the right answer.
+- **Verdict:** better, on one program and few tries. The next round has to show what it brings and what it costs in time.
+- **What it changed:** The rule `second-case` (P234), also for a case that names a file which is not there (`FOLDER`, 4 cases of 135).
+- **Lesson:** That a case agrees with the program proves something only when it was made to differ.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

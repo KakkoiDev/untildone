@@ -294,6 +294,8 @@ func sentence(r row) (string, bool) {
 		return fmt.Sprintf("A rule of the task was tried: %s", r.str("rule")), false
 	case "case_refused":
 		return fmt.Sprintf("The program refused `%s` without a word, so the model writes that case again.", r.str("command")), false
+	case "case_again_written":
+		return "A case that the model thought up showed nothing, so it writes another.", false
 	case "case_again":
 		if r["right"] == true {
 			return fmt.Sprintf("The case %s was wrong, not the program: it is corrected.", r.str("script")), false

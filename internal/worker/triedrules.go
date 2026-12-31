@@ -228,6 +228,17 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		limit := min(caseSeconds, w.cfg.CheckTimeout)
 		code, _ := w.space.Prove(check, limit, false)
 		ended, printed := w.space.Prove("bash "+script, limit, false)
+		// The rule second-case. The model is told once what its case did, and writes another.
+		again := func(said string) (string, string) {
+			os.Remove(under(w.space.Root, script))
+			os.Remove(under(w.space.Root, answer))
+			w.log("case_again_written", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "why", said)
+			return w.tryCase(about, blind, rule, fmt.Sprintf("\n\nYou wrote this case before: %s\nIts commands were:\n%s\n\n%s", found.Get("case"), strings.Join(steps, "\n"), said), nil, later, number)
+		}
+		mayAgain := refused == "" && given == nil && !ruleOff("second-case") && !w.cfg.Over(0)
+		if mayAgain && missesFile.MatchString(printed) && !missesFile.MatchString(must) {
+			return again("But a file or folder that they name is not there. The words in capitals in the TASK stand for real names: give every file of the case with its content, and use its name in the commands.")
+		}
 		// Who has not seen the program says what it must print (the rule unseen-program); the old way is for a case whose parts differ from run to run.
 		var each []string
 		alone := false
@@ -266,6 +277,12 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 					found.Get("case"), strings.Join(steps, "\n"), steps[i]), nil, later, number)
 			}
 			if at, _ := hinted(steps, each, stringsOf(found.Get("must_print"))); at == 0 && later != nil {
+				// Of a program that replaced the end of a line as well, a 40B model had worked out in its thoughts that `ba` becomes `bX`; its time to
+				// think was over, and it wrote down a case that the program gets right. 28 of 61 cases that held said nothing in this way.
+				if mayAgain {
+					return again("The program printed exactly what you say it must print, so this case shows no mistake. When you know of a mistake, write the case in which it shows: " +
+						"what the program prints there must differ from what the TASK says. Else take another case, one that nobody would think of.")
+				}
 				*later = append(*later, caseLater{rule, found})
 				return "", ""
 			}

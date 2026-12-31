@@ -715,11 +715,48 @@ class Tasks(Case):
                     return {"command": "none"}
                 self.assertEqual(self.run_task(script, "--ctx", "16384", "--rework", "0", "--effort", "3", "--hours", "0.1", task=task, check=""), code, self.out)
                 self.assertIn(word + ":", self.out)
-                self.assertEqual(len(asked), 3)
+                self.assertEqual(len(asked), 4)        # the file that is not there is told to the model once
                 self.assertEqual([r["stands"] for r in self.journal("rule_tried")], [False, votes == "AB", False])
                 self.assertEqual(self.journal("rule_tried")[1]["must"], "1")        # cut after the first command that prints something else
                 self.assertEqual(self.there("rule-1.sh"), [votes == "AB"])
                 self.assertEqual("rule-1.sh" in self.out.split("\n")[0] + self.out[self.out.index(word):].split("\n")[0], code == 4, self.out)
+
+    @proves("P234")
+    def test_a_case_that_shows_nothing_is_written_once_more(self):
+        """Real: the model knew the mistake, wrote down a case that the program gets right, and the run ended with a SUCCESS that was false."""
+        task = "`python3 show.py WORDS` shows words. example.out is what is printed for `bash example.sh`.\n\n- It prints each word once.\n- The words are sorted.\n- Each word is on a line of its own."
+        first, right = "import sys\nprint(*sorted(sys.argv[1:]), sep='\\n')\n", "import sys\nprint(*sorted(set(sys.argv[1:])), sep='\\n')\n"
+        for off, left in (("", right), ("second-case", first)):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.put("example.sh", "python3 show.py a b\n")
+                self.put("example.out", "a\nb\n")
+                asked = []
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if "It may still break this rule of the task:\n" in text:
+                        asked.append(text)
+                        case = lambda words, must: {"case": "some words", "files": [], "commands": [["python3", "show.py", *words]], "must_print": must}
+                        if "so this case shows no mistake" in text:
+                            return case(["a", "a"], ["a"]) if "each word once.\n" in text.split("rule of the task:\n")[1] else case(["c"], ["c"])
+                        if "is not there" in text:
+                            return case(["d"], ["d"])
+                        return case(["a"], ["a"])
+                    if "What must command" in text or "What does each command print" in text:
+                        once = sorted(set(re.findall(r"python3 show\.py ([a-z ]+)", text)[-1].split()))
+                        return {"because": "each word once", "prints": once} if "What must command" in text else {"1": {"command": "x", "because": "it is so", "prints": once}}
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "shows words", "file": "show.py", "do": "Show the words", "contains": ["print"]}]}
+                    if kind(body) == "action" or wants_file(body):
+                        return {**WRITE, "path": "show.py", "content": right if "do not hold yet" in str(body["messages"]) else first}
+                    return {"command": "none"}
+                self.assertEqual(self.run_task(script, "--ctx", "16384", "--rework", "0", "--hours", "0.1", task=task, check=""), 0, self.out)
+                self.assertEqual(self.text("show.py"), left, self.journal("rule_tried"))
+                self.assertEqual(len(asked), 3 if off else 6)      # once more for each rule, never twice
+                self.assertEqual(len(self.journal("case_again_written")), 0 if off else 3)
 
     @proves("P232", "P233")
     def test_a_case_that_is_wrong_in_something_else_is_judged_again(self):
@@ -1042,7 +1079,7 @@ class Tasks(Case):
             with self.subTest(off=off):
                 self.tearDown()
                 self.setUp()
-                self.env["UNTILDONE_WITHOUT"] = off
+                self.env["UNTILDONE_WITHOUT"] = off and off + ",second-case"        # that one lets the model write again as well
                 self.put("example.sh", "python3 show.py a b\n")
                 self.put("example.out", "a b\n")
                 asked = []
@@ -1071,7 +1108,7 @@ class Tasks(Case):
     @proves("P224")
     def test_every_rule_has_its_case_before_one_that_looks_right_is_judged(self):
         """Real: the time was over after 9 of 12 rules, and the program broke the tenth."""
-        for off, order in (("", ["case"] * 3 + ["judge"] * 9), ("suspects-first", (["case"] + ["judge"] * 3) * 3)):
+        for off, order in (("", ["case"] * 6 + ["judge"] * 9), ("second-case", ["case"] * 3 + ["judge"] * 9), ("suspects-first,second-case", (["case"] + ["judge"] * 3) * 3)):
             with self.subTest(off=off):
                 self.tearDown()
                 self.setUp()
