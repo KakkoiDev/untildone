@@ -262,7 +262,7 @@ func TestTheReportNamesAReadOnlyFile(t *testing.T) {
 
 func TestTheReportSaysThatAProgramIsNotInstalled(t *testing.T) {
 	step := &task.Step{ID: 1, Text: "a", Status: "settled", Turns: 30, Check: "nosuchpython9 a.py | grep -q hi", LastCheck: "bash: nosuchpython9: command not found"}
-	said := func() string { return strings.Join(wentWrong(&task.State{Steps: []*task.Step{step}}), "\n") }
+	said := func() string { return strings.Join(wentWrong(&task.State{Steps: []*task.Step{step}}, nil), "\n") }
 	if !strings.Contains(said(), "nosuchpython9 is not installed on this computer") {
 		t.Error(said())
 	}
