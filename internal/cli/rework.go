@@ -102,7 +102,12 @@ func rework(store *task.Store, a *Args) (problem string) {
 	}
 	if len(again) == 0 {
 		if said == "" {
-			if len(untested) > 0 && !slices.ContainsFunc(untested, worker.Provable) {
+			switch {
+			case about != nil:
+				return fmt.Sprintf("step %d passed its check, so say what is wrong with it: untildone rework --step %d \"what should be different\"", about.ID, about.ID)
+			case a.Check != "":
+				return "nothing failed here, so say which step your check is for: untildone rework --step N --check \"COMMAND\". The steps: untildone status"
+			case len(untested) > 0 && !slices.ContainsFunc(untested, worker.Provable):
 				return fmt.Sprintf("nothing failed here, but your own check of step %d only looks whether the program is there. Say what proves it: untildone rework --step %d --check \"COMMAND\", "+
 					"or what is wrong: untildone rework \"what should be different\"", untested[0].ID, untested[0].ID)
 			}

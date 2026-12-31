@@ -48,6 +48,9 @@ func (c *command) unknown(rest []string, more []option) error {
 	word := rest[0]
 	if len(word) < 2 || word[0] != '-' {
 		text := fmt.Sprintf("%s is one word too many", py.Repr(word))
+		if c.file == "rework" {
+			text += `. What is wrong needs quotes: untildone rework "the seconds are missing"`
+		}
 		if c.file == "run" || c.file == "draft" || c.file == "queue-add" {
 			text += ". A goal of more than one word needs quotes: " + c.prog + ` "make hello.txt"`
 		}

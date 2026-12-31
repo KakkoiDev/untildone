@@ -631,6 +631,13 @@ class Ends(Case):
         code, out = self.cli("rework", *self.options())
         self.assertIn("NOTE: TASK.md was changed, and this is not about the new one", out)
 
+    @proves("P161")
+    def test_rework_says_what_to_type(self):
+        self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
+        self.assertIn("say what is wrong with it: untildone rework --step 1 ", self.cli("rework", "--step", "1")[1])
+        self.assertIn("say which step your check is for", self.cli("rework", "--check", "false")[1])
+        self.assertIn('What is wrong needs quotes: untildone rework "', self.cli("rework", "it", "is", "wrong")[1])
+
 
 class CannotRun(Case):
     @proves("P9")
