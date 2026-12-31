@@ -78,6 +78,28 @@ func stillHas(path, text string) bool {
 	return err == nil && string(now) == text
 }
 
+const mostFed = 20 // texts of a folder that goes in
+
+// goesInto are the files and folders of the person that a command gets, and all texts in them.
+func (w *Worker) goesInto(command string) (names, texts []string) {
+	names = w.inputs(command)
+	texts = slices.Clone(names)
+	words, err := py.ShlexSplit(command)
+	if err != nil {
+		return names, texts
+	}
+	for _, name := range words {
+		if !w.isOfPerson(name) || filepath.IsAbs(name) || !filepath.IsLocal(name) || !isFolder(under(w.space.Root, name)) || slices.Contains(names, name) {
+			continue
+		}
+		held := keepIf(w.filesOf([]string{name}), func(file string) bool { return w.isText(file) && !isProgramName(file) })
+		if len(held) > 0 && len(held) <= mostFed {
+			names, texts = append(names, name), append(texts, held...)
+		}
+	}
+	return names, unique(texts)
+}
+
 // typedIn is what to tell the model when the program of a check that passes does not use what goes in, else "".
 func (w *Worker) typedIn(step *task.Step) string {
 	found := comparedIn(step)
@@ -90,7 +112,7 @@ func (w *Worker) typedIn(step *task.Step) string {
 	}
 	said := ""
 	for _, c := range found {
-		if names := w.inputs(c.command); len(names) > 0 && w.printsWithout(c.command, names) {
+		if names, texts := w.goesInto(c.command); len(names) > 0 && w.printsWithout(c.shows(step.Check), texts) {
 			said = "The program does not use what goes in: with nothing in " + strings.Join(names, " and ") + " it still prints the same answer. " +
 				"The answer of the example is typed into the program, and it will be wrong for every other input. " +
 				"Take the typed answer out. Work the answer out from what is in " + strings.Join(names, " and ") + "."

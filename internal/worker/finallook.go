@@ -30,6 +30,8 @@ const (
 // crashes are the words with which a program dies, and not the message of a program that says what is wrong with its input.
 var crashes = regexp.MustCompile(`(?m)^(?:blood trap: (.*)|(?:[\w.]*(?:Error|Exception)): .*|Segmentation fault.*|panic: .*)$`)
 
+const onlyFirst = "with only its first line"
+
 type variation struct{ name, text string }
 
 // variations of a text: what a person will sooner or later put into the file.
@@ -46,7 +48,7 @@ func variations(text string) (out []variation) {
 		}
 	}
 	add("empty")
-	add("with only its first line", lines[0])
+	add(onlyFirst, lines[0])
 	add("with an empty line at the end", append(slices.Clone(lines), "")...)
 	add("with its last line twice", append(slices.Clone(lines), last)...)
 	if words := strings.Fields(last); len(words) > 1 {
@@ -88,7 +90,7 @@ func (w *Worker) finalLook() (unsteady *task.Step) {
 		}
 		if unsteady == nil {
 			for _, c := range found {
-				for _, line := range w.vary(step.ID, c, until) {
+				for _, line := range w.vary(step.ID, step.Check, c, until) {
 					if !slices.Contains(w.state.Looked, line) {
 						w.state.Looked = append(w.state.Looked, line)
 					}
@@ -105,34 +107,42 @@ func (w *Worker) finalLook() (unsteady *task.Step) {
 
 // vary runs a command of an example on variations of each text that goes in, in a copy of the project: what the program writes there
 // spoils nothing.
-func (w *Worker) vary(id int, c compared, until time.Time) (saw []string) {
+func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []string) {
 	folder := filepath.Join(w.store.Dir, "final-look")
 	defer os.RemoveAll(folder)
 	twin, err := w.space.Twin(folder)
 	if err != nil {
 		return nil
 	}
-	tried, same, names := 0, 0, w.inputs(c.command)
-	ended, usual := twin.Run(c.command, lookSeconds, false)
+	names, texts := w.goesInto(c.command)
+	tried, same, whole, guarded, firstOnly := 0, 0, true, false, false
+	ended, usual := twin.Run(c.shows(check), lookSeconds, false)
 	if ended != 0 && len(names) > 0 { // what it needs is not in the copy, or it is slow: nothing that it does there says anything
 		return []string{fmt.Sprintf("Step %d: it could not be tried on other input: with the example itself it does not come to its end in a copy of the project in %d s", id, lookSeconds)}
 	}
-	for _, name := range names {
+	for _, name := range texts {
 		was, err := os.ReadFile(under(twin.Root, name))
 		if err != nil || len(was) > largestInput || !twin.Holds(under(twin.Root, name)) {
+			whole = false
 			continue
 		}
 		for _, v := range variations(string(was)) {
 			if time.Now().After(until) {
+				whole = false
 				break
 			}
 			if os.WriteFile(under(twin.Root, name), []byte(v.text), 0o666) != nil {
 				break
 			}
-			code, said := twin.Run(c.command, lookSeconds, false)
+			code, said := twin.Run(c.shows(check), lookSeconds, false)
 			if w.scriptOf(c.command) == "" || stillHas(under(twin.Root, name), v.text) {
-				if tried++; said == usual && py.Strip(said) != "" {
+				tried++
+				switch alike := said == usual && py.Strip(said) != ""; {
+				case alike:
 					same++
+					firstOnly = firstOnly || v.name == onlyFirst
+				case v.text == "":
+					guarded = true
 				}
 			}
 			if m := crashes.FindString(said); code != 0 && m != "" {
@@ -143,7 +153,12 @@ func (w *Worker) vary(id int, c compared, until time.Time) (saw []string) {
 		}
 		_ = os.WriteFile(under(twin.Root, name), was, 0o666)
 	}
-	if tried > 1 && same == tried && !ruleOff("uses-input") { // "ok" for all of them may be right; that it is, the example does not show
+	// A program that prints a typed answer when there is anything at all in the file is no better than one that never looks: when it prints the
+	// same for the first line alone, the empty file does not count.
+	if guarded && firstOnly {
+		same++
+	}
+	if tried > 1 && same >= tried && (whole || len(texts) == len(names)) && !ruleOff("uses-input") { // "ok" for all of them may be right; that it is, the example does not show
 		w.state.SameAlways = names
 		saw = append(saw, fmt.Sprintf("Step %d: whatever is in %s, the program prints the same", id, strings.Join(names, " and ")))
 	}

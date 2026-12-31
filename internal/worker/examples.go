@@ -29,7 +29,22 @@ var (
 	exampleRun = py.Compile(`((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) \| diff (?:-wB|-w -I '\^\[\[:space:\]\]\*\$') - ('[^']*'|\S+)`)
 	// The rule plain-diff: the way a person writes it. A project in nine steps, each with an example of the person, was called done without one
 	// of the last looks, because only the forms above were known: the program broke two rules of the task, and nobody had tried them.
-	plainRun = py.Compile(`((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) \| diff (?:-[abu]+ )?- ('[^']*'|[^\s<'][^\s;&|]*)`)
+	plainRuns = []*py.Regexp{
+		py.Compile(aRun + `\s*\|\s*(?:diff|cmp)\s+` + flags + `-\s+` + aFile),
+		py.Compile(aRun + `\s*\|\s*(?:diff|cmp)\s+` + flags + aFile + `\s+-(?![^\s;&|)])`),
+		py.Compile(`\b(?:diff|cmp)\s+` + flags + `<\(\s*` + aRun + `\s*\)\s+` + aFile),
+	}
+	turnedRuns = []*py.Regexp{ // the answer comes first
+		py.Compile(`\b(?:diff|cmp)\s+` + flags + aFile + `\s+<\(\s*` + aRun + `\s*\)`),
+	}
+	keptRun = py.Compile(aRun + `\s*>\s*` + aFile + `\s*(?:&&|;)\s*(?:diff|cmp)\s+` + flags + aFile + `\s+` + aFile)
+	textRun = py.Compile(`"?\$\(\s*` + aRun + `\s*\)"?\s+==?\s+"?\$\(\s*(?:cat\s+|<\s*)` + aFile + `\s*\)`)
+)
+
+const (
+	aRun  = `((?:cat\s+[^\s|&;<>(){}]+\s*\|\s*)?(?:python3?|bash|sh|node|ruby|perl|php|blood run|\./[\w./-]+) [^|&;{}()>]+?)`
+	flags = `(?:-\S*\w\S*\s+)*`
+	aFile = `('[^']*'|"[^"$]*"|[^\s<>'"()&;|-][^\s;&|()<>]*)`
 )
 
 // sameAs compares what a command prints with a file. What a person cannot see in the file does not count: spaces at the end of
@@ -63,6 +78,16 @@ func sameAs(command, answer string) string {
 // compared is a command of a check whose output is compared with a file of the user.
 type compared struct{ command, answer string }
 
+// shows is the command that prints what is compared: of a program that writes into a folder, what is in the folder then.
+func (c compared) shows(check string) string {
+	for _, m := range folderRun.FindIter(check) {
+		if to := m.Group(1); m.Group(2) == c.command && m.Group(3) == c.answer {
+			return "rm -rf -- " + to + " && " + c.command + " > /dev/null && find " + to + " -type f | LC_ALL=C sort | while IFS= read -r file; do echo \"$file\"; cat \"$file\"; done"
+		}
+	}
+	return c.command
+}
+
 // comparedIn: in a check of the person the short form counts too. In one of the model it says nothing: "save what it prints in stats.txt" is
 // checked with `COMMAND | diff - stats.txt`, and stats.txt is no example.
 func comparedIn(step *task.Step) []compared {
@@ -70,8 +95,32 @@ func comparedIn(step *task.Step) []compared {
 	if step.CheckFrom != "user" || ruleOff("plain-diff") {
 		return out
 	}
-	for _, m := range plainRun.FindIter(step.Check) {
-		out = append(out, compared{m.Group(1), m.Group(2)})
+	add := func(command, answer string) {
+		c := compared{py.Strip(command), answer}
+		if !slices.ContainsFunc(out, func(o compared) bool { return o.answer == c.answer && o.command == c.command }) {
+			out = append(out, c)
+		}
+	}
+	for _, form := range plainRuns {
+		for _, m := range form.FindIter(step.Check) {
+			add(m.Group(1), m.Group(2))
+		}
+	}
+	for _, form := range turnedRuns {
+		for _, m := range form.FindIter(step.Check) {
+			add(m.Group(2), m.Group(1))
+		}
+	}
+	for _, m := range keptRun.FindIter(step.Check) {
+		switch m.Group(2) {
+		case m.Group(3):
+			add(m.Group(1), m.Group(4))
+		case m.Group(4):
+			add(m.Group(1), m.Group(3))
+		}
+	}
+	for _, m := range textRun.FindIter(step.Check) {
+		add(m.Group(1), m.Group(2))
 	}
 	return out
 }

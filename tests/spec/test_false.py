@@ -88,6 +88,39 @@ class False_(Case):
         code, word = self.writes({"swap.py": "import sys\nprint(open(sys.argv[1]).read(), end='')\n", "in.txt": OUT}, task="TASK.md")
         self.assertEqual((code, word, self.text("in.txt")), (5, "FAILED", IN), self.out)
 
+    @proves("P342", "P191")
+    def test_a_typed_answer_in_whatever_way_the_check_is_written(self):
+        self.put("in.txt", IN)
+        self.put("want.txt", OUT)
+        self.put("data/a.txt", IN)
+        for check in ("python3 swap.py in.txt | diff - want.txt", "diff <(python3 swap.py in.txt) want.txt", "diff -u want.txt <(python3 swap.py in.txt)",
+                      "python3 swap.py in.txt | cmp - want.txt", "python3 swap.py in.txt > got.txt && diff got.txt want.txt", '[ "$(python3 swap.py in.txt)" = "$(cat want.txt)" ]',
+                      "cat in.txt | python3 swap.py /dev/stdin | diff - want.txt", "python3 swap.py data/a.txt | diff - want.txt"):
+            for text, end in ((TYPED, (5, "FAILED")), (SWAP, (0, "SUCCESS"))):
+                with self.subTest(check, right=text == SWAP):
+                    (self.root / "swap.py").unlink(missing_ok=True)
+                    self.steps(f"Write swap.py that swaps the two words of each line | {check}")
+                    self.assertEqual(self.writes({"swap.py": text}, task="TASK.md"), end, self.out)
+
+    @proves("P342", "P191")
+    def test_an_answer_typed_in_for_a_folder(self):
+        self.put("data/one.txt", "red apple\ngreen pear\n")
+        self.put("data/two.txt", "blue plum\n")
+        self.put("want.txt", OUT)
+        self.steps("Write swap.py that swaps the two words of each line of the files in a folder | python3 swap.py data | diff - want.txt")
+        right = "import os, sys\nfor name in sorted(os.listdir(sys.argv[1])):\n    for line in open(sys.argv[1] + '/' + name):\n        a, b = line.split()\n        print(b, a)\n"
+        for text, end in ((TYPED, 5), (right, 0)):
+            (self.root / "swap.py").unlink(missing_ok=True)
+            self.assertEqual(self.writes({"swap.py": text}, task="TASK.md")[0], end, self.out)
+
+    @proves("P343", "P191")
+    def test_an_answer_typed_in_behind_a_look_at_the_empty_file(self):
+        self.put("in.txt", IN)
+        self.put("want.txt", OUT)
+        self.steps("Write swap.py that swaps the two words of each line | python3 swap.py in.txt | diff - want.txt")
+        guarded = "import sys\nif open(sys.argv[1]).read():\n    print('apple red')\n    print('pear green')\n    print('plum blue')\n"
+        self.assertEqual(self.writes({"swap.py": guarded}, task="TASK.md"), (4, "UNPROVEN"), self.out)
+
 
 if __name__ == "__main__":
     unittest.main()
