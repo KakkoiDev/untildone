@@ -965,6 +965,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P510** What `run` says after Ctrl-C goes on with the work when it is typed: "run the same command again", and after `run --fresh` or `rework`, where the same command would begin anew or say the words once more, `untildone run` with the options that are needed.
 
+**P511** The moving line at a terminal says only what is so: "waiting for the model's answer" while the model reads, thinks or writes (or nothing comes); the step by its number also while its check runs before the work; and "last checks" when every step has ended.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

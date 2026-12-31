@@ -255,10 +255,19 @@ class People(Case):
     def test_a_run_shows_life_at_a_terminal_and_only_there(self):
         self.model(lambda n, body: time.sleep(1.5) or WRITE)
         seen = self.terminal("run", "make out.txt", "--check", "grep -q ok out.txt", *self.options())
-        self.assertRegex(seen, r"step 1 of 1, turn 1: the model writes .* 1s\r")
+        self.assertRegex(seen, r"step 1 of 1, turn 1: waiting for the model's answer .* 1s\r")
         self.assertRegex(seen, r"\r\x1b\[KSUCCESS: every check passes\.\ndone: 1/1 steps")
         self.assertNotIn("\x1b", self.text(".untildone/report.txt"))
         self.assertEqual(self.terminal("run", "--quiet", *self.options()), "")
+
+    @proves("P511")
+    def test_the_moving_line_says_what_goes_on(self):
+        """While no word had come it said "the model writes", and before and after the steps "checking"."""
+        self.model(lambda n, body: time.sleep(1.5) or WRITE)
+        seen = self.terminal("run", "make out.txt", "--check", "sleep 1.5; grep -q ok out.txt", *self.options())
+        for words in ("step 1 of 1: a command runs | make out.txt", "step 1 of 1, turn 1: waiting for the model's answer", "last checks: a command runs"):
+            self.assertIn(words, seen)
+        self.assertNotIn("the model writes", seen)
 
     @proves("P105")
     def test_something_is_shown_at_once(self):

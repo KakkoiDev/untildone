@@ -143,7 +143,7 @@ func next(state *task.State, root string, active bool) {
 	}
 }
 
-var doing = map[string]string{"wait": "waiting for the model server", "model": "the model writes", "tool": "a command runs", "sick": "the model server keeps failing", "failing": "the model server keeps failing"}
+var doing = map[string]string{"wait": "waiting for the model server", "model": "waiting for the model's answer", "tool": "a command runs", "sick": "the model server keeps failing", "failing": "the model server keeps failing"}
 
 // now is what goes on, in one line, in a run that began at since.
 func now(folder string, since time.Time) string {
@@ -168,7 +168,12 @@ func now(folder string, since time.Time) string {
 			return fmt.Sprintf("step %d of %d, turn %d: %s | %s", step.ID, len(state.Steps), step.Turns+1, what, firstLine(step.Text))
 		}
 	}
-	return "checking: " + what
+	for _, step := range state.Steps {
+		if step.Status != "done" && step.Status != "settled" { // its check is run before any work, or first thought up
+			return fmt.Sprintf("step %d of %d: %s | %s", step.ID, len(state.Steps), what, firstLine(step.Text))
+		}
+	}
+	return "last checks: " + what // every step has ended; this can take minutes
 }
 
 // lastError is what the model server said, when that is the last thing that happened.
