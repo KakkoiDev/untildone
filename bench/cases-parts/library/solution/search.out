@@ -1,15 +1,28 @@
+> add-book who is there? Ann Bell 1
 book 1
+> add-book Heidi Johanna Spyri 3
 book 2
+> add-book Annabel Carl May 2
 book 3
+> add-book Heidi Tomi U. 1
 book 4
+> add-member tom
 member 1
+> lend 2 tom 2026-03-01
 due 2026-03-15
+> search ann
 3 Annabel by Carl May, 2 of 2 left
 2 Heidi by Johanna Spyri, 2 of 3 left
 1 who is there? by Ann Bell, 1 of 1 left
+> search HEIDI
 2 Heidi by Johanna Spyri, 2 of 3 left
 4 Heidi by Tomi U., 1 of 1 left
+> search e?
 1 who is there? by Ann Bell, 1 of 1 left
+> search u.
 4 Heidi by Tomi U., 1 of 1 left
+> search xyz
+> return 2 tom 2026-03-02
 returned
+> search spyri
 2 Heidi by Johanna Spyri, 3 of 3 left

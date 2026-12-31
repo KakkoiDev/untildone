@@ -1,5 +1,5 @@
 rm -f import.db
-lib() { python3 library.py import.db "$@" || echo "exit $?"; }
+lib() { echo "> $*"; python3 library.py import.db "$@" || echo "exit $?"; }
 lib import good.csv
 lib import two-values.csv
 lib import no-title.csv

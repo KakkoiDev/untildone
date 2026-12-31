@@ -1,5 +1,5 @@
 rm -f history.db
-lib() { python3 library.py history.db "$@" || echo "exit $?"; }
+lib() { echo "> $*"; python3 library.py history.db "$@" || echo "exit $?"; }
 lib add-book "Dune" "Frank Herbert" 2
 lib add-book "Heidi" "Johanna Spyri" 1
 lib add-member tom

@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**230 experiments:** 94 worked, 58 failed or were refuted, 48 mixed, 29 inconclusive, 1 other.
+**232 experiments:** 94 worked, 59 failed or were refuted, 48 mixed, 29 inconclusive, 2 other.
 
 ## What failed or was refuted
 
@@ -69,6 +69,7 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [A false SUCCESS in the library project (`e31205c`)](EXPERIMENTS.md#a-false-success-in-the-library-project-e31205c) | A false SUCCESS. | Before the model judges two outputs, the harness must make sure that they are outputs of the same commands. A rejected case is evidence too: read the rejected ones after each false SUCCESS. |
 | [The library project with the direction from doubt to decision at 0.06](EXPERIMENTS.md#the-library-project-with-the-direction-from-doubt-to-decision-at-006) | The direction does what it was built for: thoughts are 62 percent shorter and most turns change a file. The changes were not better: 44 of them did not get the example right. One run on each side, with different plans (three files and four), and 12 of the thoughts without it belong to the trial of the rules, which the other run never reached. So this does not prove that 0.06 is worse; it gives no reason to use it. | Less thinking and more writing are not the goal, a right program is. The replays of single turns counted actions and could not see whether they were right; a setting must be judged by whole projects. |
 | [The thought handed on, and only writing allowed](EXPERIMENTS.md#the-thought-handed-on-and-only-writing-allowed) | A ban on looking gives writes for show. | Ask first what the model is missing, then whether it hesitates. And moments from old versions test old faults: 9 of the 12 moments used here, and all 8 used for the doubt words and the direction, come from versions up to `377313f`, which could leave the program out. Such replays must use moments of the present version. |
+| [Finished work opened for repair](EXPERIMENTS.md#finished-work-opened-for-repair) | On very few answers. Not built in. | The first cause that fits is not always the one that costs the time. Read the thoughts before writing the rule. |
 
 ## Everything, in the order it happened
 
@@ -396,3 +397,5 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [The thought handed on, and only writing allowed](EXPERIMENTS.md#the-thought-handed-on-and-only-writing-allowed) | **failed** A ban on looking gives writes for show. | Ask first what the model is missing, then whether it hesitates. And moments from old versions test old faults: 9 of the 12 moments used here, and all 8 used for the doubt words and the direction, come from versions up to `377313f`, which could leave the program out. Such replays must use moments of the present version. |
 | [Who says what a case must print has not seen the program](EXPERIMENTS.md#who-says-what-a-case-must-print-has-not-seen-the-program) | **worked** In the replay. Whole runs are still to come. | Who has read the code expects what the code does. Ask for the expected result without it, ask about one thing at a time, and do not offer a choice when both may be wrong. |
 | [The example that the person checks with could be rewritten by the model](EXPERIMENTS.md#the-example-that-the-person-checks-with-could-be-rewritten-by-the-model) | **worked** It was found by reading the code for another rule. No run with a real model is known in which this happened. | A guard belongs to the thing that is guarded, not to the way that led to it. Try to cheat each check once with a fake model. |
+| [A project cut into small steps, each with an example of its own](EXPERIMENTS.md#a-project-cut-into-small-steps-each-with-an-example-of-its-own) | **other** Undecided, stopped before its end. The hidden checks did not run. | An example has to be readable for who works with it: the command, then what it prints. What no example shows, such as what is stored, goes wrong unseen. |
+| [Finished work opened for repair](EXPERIMENTS.md#finished-work-opened-for-repair) | **failed** On very few answers. Not built in. | The first cause that fits is not always the one that costs the time. Read the thoughts before writing the rule. |

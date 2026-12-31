@@ -1,17 +1,32 @@
+> add-book Heidi Johanna Spyri 2
 book 1
+> add-book Dune Frank Herbert 2
 book 2
+> add-book Matilda Roald Dahl 1
 book 3
+> add-book Ronja Astrid Lindgren 1
 book 4
+> add-member tom
 member 1
+> add-member mia
 member 2
+> top 3
+> lend 1 tom 2026-03-01
 due 2026-03-15
+> lend 2 tom 2026-03-01
 due 2026-03-15
+> lend 3 tom 2026-03-01
 due 2026-03-15
+> return 3 tom 2026-03-02
 returned
+> lend 3 mia 2026-03-03
 due 2026-03-17
+> top 1
 2 Matilda
+> top 2
 2 Matilda
 1 Dune
+> top 10
 2 Matilda
 1 Dune
 1 Heidi

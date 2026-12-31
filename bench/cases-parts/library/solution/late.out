@@ -1,18 +1,32 @@
+> add-book Dune Frank Herbert 2
 book 1
+> add-book Heidi Johanna Spyri 1
 book 2
+> add-book Matilda Roald Dahl 1
 book 3
+> add-member tom
 member 1
+> add-member mia
 member 2
+> lend 3 tom 2026-03-01
 due 2026-03-15
+> lend 1 tom 2026-03-01
 due 2026-03-15
+> lend 1 mia 2026-03-01
 due 2026-03-15
+> lend 2 mia 2026-02-20
 due 2026-03-06
+> late 2026-03-06
+> late 2026-03-15
 9 mia: Heidi
+> late 2026-03-16
 10 mia: Heidi
 1 mia: Dune
 1 tom: Dune
 1 tom: Matilda
+> return 1 tom 2026-03-16
 returned 1 days late, fee 0.20
+> late 2026-03-20
 14 mia: Heidi
 5 mia: Dune
 5 tom: Matilda

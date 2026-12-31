@@ -1,25 +1,43 @@
+> add-book Dune Frank Herbert 2
 book 1
+> add-book Heidi Johanna Spyri 1
 book 2
+> add-book Ronja Astrid Lindgren 1
 book 3
+> add-book Matilda Roald Dahl 1
 book 4
+> add-member tom
 member 1
+> add-member mia
 member 2
+> lend 1 tom 2026-03-20
 due 2026-04-03
+> lend 9 tom 2026-03-20
 error: no book 9
 exit 1
+> lend 9 otto 2026-03-20
 error: no book 9
 exit 1
+> lend 1 otto 2026-03-20
 error: no member otto
 exit 1
+> lend 1 tom 2026-03-21
 error: tom has this book
 exit 1
+> lend 2 tom 2026-03-21
 due 2026-04-04
+> lend 2 mia 2026-03-22
 error: no copy left
 exit 1
+> lend 2 tom 2026-03-22
 error: tom has this book
 exit 1
+> lend 3 tom 2026-03-22
 due 2026-04-05
+> lend 4 tom 2026-03-23
 error: tom has 3 books
 exit 1
+> lend 4 mia 2026-03-23
 due 2026-04-06
+> lend 1 mia 2026-12-25
 due 2027-01-08

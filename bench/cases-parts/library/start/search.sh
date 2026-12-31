@@ -1,5 +1,5 @@
 rm -f search.db
-lib() { python3 library.py search.db "$@" || echo "exit $?"; }
+lib() { echo "> $*"; python3 library.py search.db "$@" || echo "exit $?"; }
 lib add-book "who is there?" "Ann Bell" 1
 lib add-book "Heidi" "Johanna Spyri" 3
 lib add-book "Annabel" "Carl May" 2

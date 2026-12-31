@@ -22,7 +22,7 @@ After a line that begins with `error:` the program ends with exit code 1 and has
 
 example.sh is an example of how it is used, more.csv belongs to it, and example.out is what is printed for `bash example.sh`.
 
-Each step has an example of its own: NAME.sh shows how it is used, and NAME.out is what is printed for `bash NAME.sh`.
+Each step has an example of its own: NAME.sh shows how it is used, and NAME.out is what is printed for `bash NAME.sh`: each command after a `>`, and below it what the program prints for it.
 
 ## Steps
 

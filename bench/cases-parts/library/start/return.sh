@@ -1,5 +1,5 @@
 rm -f return.db
-lib() { python3 library.py return.db "$@" || echo "exit $?"; }
+lib() { echo "> $*"; python3 library.py return.db "$@" || echo "exit $?"; }
 lib add-book "Dune" "Frank Herbert" 1
 lib add-book "Heidi" "Johanna Spyri" 1
 lib add-member tom

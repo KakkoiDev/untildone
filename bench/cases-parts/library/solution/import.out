@@ -1,12 +1,20 @@
+> import good.csv
 added 2
+> import two-values.csv
 error: line 3
 exit 1
+> import no-title.csv
 error: line 2
 exit 1
+> import no-author.csv
 error: line 2
 exit 1
+> import no-copies.csv
 error: line 3
 exit 1
+> search i
+> search a
 1 Dune by Frank Herbert, 2 of 2 left
 2 Who, me? by Ann Bell, 1 of 1 left
+> add-book Heidi Johanna Spyri 1
 book 3

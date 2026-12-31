@@ -2770,6 +2770,23 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The rule `own-answers` (P214).
 - **Lesson:** A guard belongs to the thing that is guarded, not to the way that led to it. Try to cheat each check once with a fake model.
 
+### A project cut into small steps, each with an example of its own
+
+- **Question:** Does Flint build a bigger program when it comes as a row of small ones, each with "this goes in, that comes out"?
+- **Setup:** `library` in nine steps (`bench/cases-parts/library`). The inputs were written from the task alone, the outputs come from the reference solution and were read against the task. Flint 1.1, `35076e7`, one run, stopped by hand after about 25 minutes.
+- **Result:** Steps 1 to 4 were right after 9.1, 11.7, 11.7 and 13.6 minutes, with 17, 3, 0 and 2 turns. In step 5 (`late`) it was stuck for 11 minutes and 20 turns. The first step was slow because the prompt showed the examples of all nine: "I need to implement the whole program". In step 5 three things came together. Step 2 had stored the name of the member where the task wants the id, and no example showed it. The example of `late` ran four commands and did not say which line belongs to which: "Expected has 9, 10, 1, 1, 1. Hmm". And the prompt says of finished steps "leave it as it is".
+- **Verdict:** undecided, stopped before its end. The hidden checks did not run.
+- **What it changed:** The rule `later-examples` (P213). Each command now stands before its output in the examples of this case.
+- **Lesson:** An example has to be readable for who works with it: the command, then what it prints. What no example shows, such as what is stored, goes wrong unseen.
+
+### Finished work opened for repair
+
+- **Question:** Does the model find a mistake of an earlier step sooner when the prompt says that finished work may be changed, and shows the programs before the examples?
+- **Setup:** Three moments of step 5 above (`finished.py`, `runs/doubt/finished-1.jsonl`), one answer each with the prompt as it is and with the other one. Stopped after 6 of 12 answers.
+- **Result:** As it is: one of three names the mistake in `rules.py` and writes the file anew. With the other prompt: one of three names it, and only looks. In at least four of the six the thought goes into which line belongs to which command.
+- **Verdict:** failed, on very few answers. Not built in.
+- **Lesson:** The first cause that fits is not always the one that costs the time. Read the thoughts before writing the rule.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

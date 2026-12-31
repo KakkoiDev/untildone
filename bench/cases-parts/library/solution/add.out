@@ -1,7 +1,13 @@
+> add-book Dune Frank Herbert 2
 book 1
+> add-book Heidi Johanna Spyri 1
 book 2
+> add-member tom
 member 1
+> add-member Mia Wong
 member 2
+> add-member tom
 error: tom is a member already
 exit 1
+> add-member eva
 member 3

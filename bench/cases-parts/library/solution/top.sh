@@ -1,5 +1,5 @@
 rm -f top.db
-lib() { python3 library.py top.db "$@" || echo "exit $?"; }
+lib() { echo "> $*"; python3 library.py top.db "$@" || echo "exit $?"; }
 lib add-book "Heidi" "Johanna Spyri" 2
 lib add-book "Dune" "Frank Herbert" 2
 lib add-book "Matilda" "Roald Dahl" 1
