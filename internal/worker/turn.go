@@ -72,13 +72,17 @@ func (a *attempt) act(c *call) string {
 		a.same = c.Get("path")
 	}
 	var broken []*task.Step
-	if c.changed {
+	// The rule still-broken: also when this turn changed nothing. A 40B model broke `late` in one turn, which was not done for that reason; in
+	// the next one it only looked, the check of its own step passed as before, and the step was done with `late` still broken.
+	if c.changed || passes(passed) && !ruleOff("still-broken") {
 		broken = a.brokenBy(step)
 	}
 	if len(broken) > 0 && passes(passed) {
 		// Done, but at the cost of something finished: not done. If that keeps happening the checks may contradict each other; then
 		// let it through, so that Run sees it and can say so.
-		step.Clashes++
+		if c.changed {
+			step.Clashes++
+		}
 		enough := step.Clashes > 4
 		passed = &enough
 	}

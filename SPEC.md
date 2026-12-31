@@ -882,6 +882,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P215** In a step that names a new program and one that is there ("Write rules.py and use it in library.py"), the one that is there may be written too as long as nothing calls what is in the new one, and after it was changed. Until then no other versions of the new file are drawn (the rule `used-there`).
 
+**P216** A step whose check passes is not done while a finished step is broken, also when the last turn changed nothing (the rule `still-broken`; the limit of 8.7 for checks that contradict each other stays).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

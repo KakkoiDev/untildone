@@ -755,6 +755,31 @@ class Tasks(Case):
                 self.assertEqual((tried["must"], tried["stands"]), (must, code == 4))
                 self.assertEqual(self.there("rule-1.sh"), [code == 4])
 
+    @proves("P216")
+    def test_a_look_does_not_finish_a_step_that_broke_another(self):
+        """Real: step 6 broke `late` of step 5. The next turn only looked, and step 6 was done; so was step 7 after it."""
+        for off, broken in (("", False), ("still-broken", True)):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.put("TASK.md", "# Two words\n## Steps\n- [ ] Write one.txt with the word one\n  check: `grep -q one one.txt`\n"
+                                    "- [ ] Write two.txt with the word two\n  check: `grep -q two two.txt`\n")
+                turns = []
+
+                def script(n, body):
+                    if kind(body) != "action":
+                        return "one\n" if wants_file(body, "one.txt") else "nothing yet\n"
+                    if step_of(body) == 1:
+                        return {**WRITE, "path": "one.txt", "content": "one\n"}
+                    turns.append(n)
+                    return shell(["echo two > two.txt; echo lost > one.txt", "cat two.txt", "echo one > one.txt"][min(len(turns), 3) - 1])
+                self.run_task(script, "--turns", "8", task="TASK.md")
+                events = self.journal()
+                done = next(i for i, e in enumerate(events) if e["event"] == "step_done" and e["step"] == 2)
+                calls = [e["call"] for e in events[:done] if e["event"] == "turn" and e["step"] == 2 and e["call"].startswith("run")]
+                self.assertEqual(not any("echo one" in c for c in calls), broken, calls)
+
     @proves("P215")
     def test_a_new_file_that_nothing_calls_opens_the_file_that_has_to_call_it(self):
         """Real: main.py did not know the new command. Only rules.py was offered, and the model was asked which line of it is wrong."""
