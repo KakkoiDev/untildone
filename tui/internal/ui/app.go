@@ -333,6 +333,12 @@ func (a *App) handle(msg tea.Msg) tea.Cmd {
 			a.say(bad, sentence(msg.err))
 		} else {
 			a.say(good, msg.say)
+			switch msg.say { // the head says so at once, and the next look at the queue has the last word
+			case queueRuns:
+				a.running = true
+			case queueIsStopped:
+				a.running = false
+			}
 		}
 		return a.read(true)
 	case tea.KeyPressMsg:
@@ -369,6 +375,9 @@ func (a *App) snapshot(m snapshotMsg) tea.Cmd {
 	}
 	moved := !a.loaded || m.settings.URL != a.settings.URL
 	a.running, a.settings, a.readErr = m.running, m.settings, ""
+	if !m.running && a.notice.text == queueRuns { // it is through already, or ended since
+		a.notice = note{}
+	}
 	if m.err != nil {
 		a.readErr = sentence(m.err)
 		a.reading.ok = before // what is shown gets older
@@ -576,9 +585,12 @@ func (a *App) status(w int) string {
 	if age := a.now().Sub(a.reading.ok); age > stale {
 		parts = append(parts, t.warn.Render("! Read "+span(age)+" ago"))
 	}
-	if a.running {
+	switch {
+	case a.running:
 		parts = append(parts, t.good.Render("▶ Queue running"))
-	} else {
+	case a.doing == startingQueue:
+		parts = append(parts, t.good.Render("▶ Queue starting"))
+	default:
 		parts = append(parts, t.dim.Render("· Queue stopped"))
 	}
 	switch {
@@ -654,12 +666,18 @@ func noServer(url string, server engine.Server) string {
 	return who + " at " + oneLine(url) + ". Start it, or change the address in Settings (press o)."
 }
 
+const (
+	startingQueue  = "Starting the queue"
+	queueRuns      = "The queue is running. You may close this screen: the work goes on."
+	queueIsStopped = "The queue is stopped. Nothing is lost: started again, it goes on where it was."
+)
+
 // toggle starts or stops the queue.
 func (a *App) toggle() tea.Cmd {
 	e, s := a.engine, a.settings
 	if a.running {
 		return a.act("Stopping the queue; the task saves its work first", func() (string, error) {
-			return "The queue is stopped. Nothing is lost: started again, it goes on where it was.", e.StopQueue()
+			return queueIsStopped, e.StopQueue()
 		})
 	}
 	if a.missing != "" {
@@ -670,7 +688,7 @@ func (a *App) toggle() tea.Cmd {
 		a.say(warn, "Nothing waits in line. Press n to hand in a task.")
 		return nil
 	}
-	return a.act("Starting the queue", func() (string, error) {
+	return a.act(startingQueue, func() (string, error) {
 		if s.ServerCmd == "" {
 			ctx, stop := context.WithTimeout(context.Background(), probeLimit)
 			defer stop()
@@ -678,7 +696,7 @@ func (a *App) toggle() tea.Cmd {
 				return "", errors.New(noServer(s.URL, server))
 			}
 		}
-		return "The queue is running. You may close this screen: the work goes on.", e.StartQueue()
+		return queueRuns, e.StartQueue()
 	})
 }
 

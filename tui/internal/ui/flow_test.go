@@ -938,3 +938,33 @@ func TestAFinishedTaskWhoseReworkWasStoppedSaysSo(t *testing.T) {
 	f.Projects = map[string]engine.Project{"/home/ada/words": {Exists: true, Status: "interrupted", Steps: []engine.Step{{ID: 1, Text: "Write count.py", Status: "active"}}}}
 	start(t, f, 80, 24).see("stopped before it was done")
 }
+
+// throughAtOnce is a queue whose work is done before the screen looks again.
+type throughAtOnce struct{ *engine.Fake }
+
+func (throughAtOnce) StartQueue() error { return nil }
+
+func TestTheHeadSaysThatTheQueueStarts(t *testing.T) {
+	f := fakeAt()
+	f.Update(stopped)
+	f.SetDelay("StartQueue", 500*time.Millisecond)
+	x := start(t, f, 80, 24)
+	x.see("Queue stopped", "Press s to start")
+	x.press("s")
+	if s := x.see("Starting the queue"); strings.Contains(s, "Queue stopped") {
+		t.Error("the head still says stopped:\n", s)
+	}
+	x.see("Queue running", "The queue is running.")
+}
+
+func TestAQueueThatIsThroughAtOnceIsNotCalledRunning(t *testing.T) {
+	f := fakeAt()
+	f.Update(stopped)
+	x := start(t, throughAtOnce{f}, 80, 24)
+	x.see("Queue stopped", "Press s to start")
+	x.press("s")
+	time.Sleep(300 * time.Millisecond)
+	if s := x.still(); strings.Contains(s, "The queue is running") {
+		t.Error("it is over:\n", s)
+	}
+}
