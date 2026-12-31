@@ -278,6 +278,8 @@ func assignment(a *Args, root string) (goal string, steps []task.Item, protect [
 		}
 		if last := &steps[len(steps)-1]; last.Check == "" {
 			last.Check = a.Check
+		} else if last.Check != a.Check { // left out without a word, it was the check that the person missed in the report
+			return "", nil, nil, fmt.Sprintf("the last step of %s has a check already, so --check would not be used. Write it into the file, or leave --check out", a.Task)
 		}
 	} else if isFile && len(steps) == 0 && goal == "" {
 		if a.Task == "-" {

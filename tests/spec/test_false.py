@@ -121,6 +121,15 @@ class False_(Case):
         guarded = "import sys\nif open(sys.argv[1]).read():\n    print('apple red')\n    print('pear green')\n    print('plum blue')\n"
         self.assertEqual(self.writes({"swap.py": guarded}, task="TASK.md"), (4, "UNPROVEN"), self.out)
 
+    @proves("P344")
+    def test_a_check_that_would_not_be_used_is_refused(self):
+        self.steps("Write note.txt | test -s note.txt")
+        for words in (("run", "TASK.md"), ("queue", "add", "TASK.md")):
+            code, out = self.cli(*words, "--check", "grep -q yes note.txt")
+            self.assertEqual(code, 3, out)
+            self.assertIn("has a check already", out)
+        self.assertFalse((self.root / ".untildone").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

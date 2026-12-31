@@ -221,6 +221,13 @@ func add(line *task.Queue, a *Args) int {
 			folder = filepath.Dir(source)
 		}
 	}
+	if a.Check != "" && isFile {
+		again := *a
+		again.Task = source
+		if _, _, _, wrong := assignment(&again, resolve(folder)); wrong != "" {
+			return problem("%s", wrong)
+		}
+	}
 	number, err := putInLine(line, source, resolve(folder), a.Check, a.First)
 	if err != nil {
 		return problem("%s", proc.Error(err))

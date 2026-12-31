@@ -44,7 +44,7 @@ all. 5: finished, but some step was given up, or its check never passed and was 
 
 | Option of `run` | Default | |
 |---|---|---|
-| `--check CMD` | | the check for a goal; for a file, the check of its last step if that has none |
+| `--check CMD` | | the check for a goal; for a file, the check of its last step; a mistake (3) when that has another one (P344) |
 | `--dir` | `.` | project folder; it is created. Not the home folder, not `/` |
 | `--url` | `$UNTILDONE_URL`, else `http://127.0.0.1:11434/v1` | |
 | `--model` | `$UNTILDONE_MODEL`, else the first of the server | |
@@ -1008,6 +1008,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P342** P190 and P191 hold for a check of the person in each of these forms, and for `cmp` in place of `diff`: `PROGRAM | diff - FILE`, `PROGRAM | diff FILE -`, `diff <(PROGRAM) FILE`, `diff FILE <(PROGRAM)`, `PROGRAM > OTHER && diff OTHER FILE`, `[ "$(PROGRAM)" = "$(cat FILE)" ]`, each also with `cat INPUT |` before it. They hold too when what goes in is a folder with at most 20 texts, and when what comes out is a folder.
 
 **P343** A program that prints nothing, or something else, only for an empty input, and the answer of the example also when nothing but the first of several lines goes in, prints the same whatever goes in: `UNPROVEN`, as in P191.
+
+**P344** `--check` with a file whose last step has another check is a mistake (3), in `run` and in `queue add`. It is not left out in silence.
 
 ## Appendix: the texts of the prompts
 
