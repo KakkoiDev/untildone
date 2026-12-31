@@ -55,12 +55,12 @@ Every line here was seen in a real run, or made to happen on purpose, and has a 
 | Stops too early | Only the check ends a step. All checks run again at the end, and a step that broke is reopened |
 | Never stops | The check runs after every change, so it stops on the turn that finishes the work |
 | Edits the test to pass | Test files used by a check are restored before it runs, also after a crash (`--protect` for others) |
-| One impossible step | After 30 tries its best version is kept and the work moves on; without any result, after 90. After 16 turns without getting farther it starts again from the original files. With `--hours`, when all other steps have ended and time is left, it is taken up again, twice at most |
+| One impossible step | After 30 tries its best version is kept and the work moves on; without any result, after 90. After 16 turns without getting farther it starts again from the original files. When all other steps have ended (and, with `--hours`, time is left), it is taken up again, in at most `--rework` rounds (2) |
 
 ## When is a step finished?
 
 When its check passes. If it still does not after 30 tries (`--effort`; a turn is a try, and so is another version of a file) and the model has
-produced something, the best version is kept, reported as not passing (`[~]`), and the work moves on. A step without any result gets 90 tries, is
+produced something (a step whose check gets farther has its tries again, at most three times as many), the best version is kept, reported as not passing (`[~]`), and the work moves on. A step without any result gets 90 tries, is
 reported as given up (`[!]`), and the work moves on too. So every run ends by itself. With `--strict` it never moves on before the check passes, which
 can take for ever.
 
@@ -74,8 +74,8 @@ large projects (over 1000 files or 50 MB). It cannot find everything: no warning
 ## Steps without a check
 
 For a new text, a page or a table nothing is asked: that the file is there, with something in it, is all that can be known. Otherwise the model proposes a check, and it is tried in the project, which is then as it was before. It is rejected if it changes files, already passes, never ends, cannot run, or wants a file gone that the step does not ask to remove. A file
-or new folder that the step plainly says to make must exist in any case, and one that it says to delete must be gone. If the model's own check fails for
-a whole round, it is dropped: the model is asked for another one, or the step ends as not passing (`[~]`), and the report shows the check that was dropped. The report says which it was: "the model wrote this check", "checked only that the file or folder is there, or gone",
+or new folder that the step plainly says to make must exist in any case, and one that it says to delete must be gone. If the model's own check has not
+passed after a third of the tries (10), it is dropped: the model is asked for another one, or the step ends as not passing (`[~]`), and the report shows the check that was dropped. The report says which it was: "the model wrote this check", "checked only that the file or folder is there, or gone",
 or "only the model's word". Such checks are weak: write your own where the result matters.
 
 ## Your files

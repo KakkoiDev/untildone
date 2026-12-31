@@ -148,7 +148,7 @@ untildone queue run --model qwen3:1.7b
 Tasks run one after the other, so one model in memory is enough. You can add more while it runs (`--first` jumps the line). A task without an answer after an
 hour (`--slice`) goes to the back of the line and continues later, so it cannot block the others. `untildone queue` shows the line, and
 `untildone queue run --watch` waits for new tasks. `untildone queue move 5 first` makes task 5 the next one, also while the line runs; `last`, `up`, `down`,
-`before 3` and `after 3` work the same way.
+`before 3` and `after 3` work the same way. `queue remove 5` takes a task out, and `queue stop` ends the runner.
 
 ## Did it work?
 
@@ -160,7 +160,8 @@ The first line of the report is the answer:
 | `UNPROVEN` | it was finished, but something is not proven. The line says what, and what to look at yourself |
 | `FAILED` | some check does not pass, or the time was over. The report says which step, and what its check said |
 
-Below it stands what was tested, with which input. Before it says `SUCCESS`, untildone tries the finished program again: your example five times more, the
+Below it stands what was tested, with which input. Where a check compares what the program prints with an example, untildone tries the
+finished program again before it says `SUCCESS`: your example five times more, the
 example with other input (empty, a line missing, a line twice), and once with an open keyboard, because a program that waits for somebody to type something
 stands still in your terminal. With a context of 16384 tokens or more (`--ctx`), the model also thinks up a case for the rules of your task. When the program gets one
 wrong, it is repaired, but never at the cost of your own example.
@@ -227,7 +228,8 @@ Each rule with which untildone corrects a model has a switch, so that its effect
 
 ## Settings
 
-Options that you always give can stand in `~/.config/untildone/config`, for every option of `run` (and `search`, `search-url`, `no-search` for `plan`):
+Options that you always give can stand in `~/.config/untildone/config`: the options of `run`, but for those that belong to one command line
+(`--check`, `--dir`, `--fresh`, `--dry-run`), and `search`, `search-url`, `no-search` for `plan`:
 
 ```
 model = qwen3:1.7b

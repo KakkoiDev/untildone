@@ -36,6 +36,8 @@ commit is `bfac128`); this describes the one in Go that took its place.
 | `queue move ID PLACE` | Gives a waiting task another place: `first`, `last`, `up`, `down`, `before ID`, `after ID` | 0, also when it is there already; 2: no such ID, or it cannot be moved |
 | `log [--dir] [--full] [--last N]` | The journal, one event per line; `--full`: the transcript | 0; 1: nothing has run here |
 | `status [DIR]` | The report | 0; 1: nothing has run here |
+| `ui` | The screen in the terminal | 0; 1: there is no terminal |
+| `bench init\|check\|run\|show\|compare` | Measures a model: `docs/BENCH.md` | there |
 
 **Exit codes of `run`.** 0: every check passed, all together, at the end. 4: the same, but for some step only a file was looked for, or nothing at
 all. 5: finished, but some step was given up, or its check never passed and was dropped (P54). 2: the limit of `--hours` or `--attempts` was reached. 3: it could not run. 130: interrupted.
@@ -98,7 +100,7 @@ files of sections 4 and 5; the texts for people may change.
 - **stdout** has the result: the report, the log, the line, the findings of `check`, help that was asked for. Everything else is on **stderr**.
 - `status --json`: an object with `status` `goal` `model` `turns` `created` `ended` `why` `trouble` as in `state.json` (`""` or 0 when not there), `active` (true: a run works
   here now), `folder` (full path), `changed` (the user's files that are different or gone
-  now, and have a copy in `original/files`), `no_copy` (the same, without a copy), `lost` (the files that the report names with `LOST?`: `name`, `gone`: deleted or not, `copy`: where it still is), and `steps`, each with `id` `text` `check` `check_from` `status` `empty` `ticked` `weak` `no_work` (`""` or why there is nothing to do for it) `attempts` `turns` `last_check`.
+  now, and have a copy in `original/files`), `verdict` (P160), `read` (the documents that a person has to read, P180), `no_copy` (the same, without a copy), `lost` (the files that the report names with `LOST?`: `name`, `gone`: deleted or not, `copy`: where it still is), and `steps`, each with `id` `text` `check` `check_from` `status` `empty` `ticked` `weak` `no_work` (`""` or why there is nothing to do for it) `attempts` `turns` `last_check`.
 - `log --json`: the lines of `journal.jsonl` (section 6), one object per line; with `--full` those of `transcript.jsonl` (section 5). `--last` counts as always.
 - `queue --json`: the list of section 4 in the order in which the tasks run, `[]` when it is empty.
 - When there is nothing to show, stdout is empty and the exit code says why. New fields may be added; none is renamed or taken away.
@@ -437,7 +439,7 @@ failed and whose output the program caught, and where the program called `sys.ex
 printed (`NOTHING was printed`, and `FILE has no print(...) in it` when that is so); for a check with `&&` that printed something, the last 5 commands that ran with their values, and for an absolute path in the last one whether it is a folder (with up to 8 names in it) or a file;
 `A command that the program started failed:` and `The program ended itself:` from the notes; `While the check ran, new files appeared here:` with their names.
 A failure that looks new is measured a second time when the check takes less than 10 seconds: only what both outputs have in common names the failure, and a second measurement that passes ends the step.
-A step that was given up is taken up again when the time limit leaves room (P128). If a check fails without output, `set -x` shows the command that failed, explained in words.
+A step that was given up is taken up again when there is no time limit, or it leaves room (P128). If a check fails without output, `set -x` shows the command that failed, explained in words.
 
 8.10 **The window.** A prompt has (window − reply − 256) tokens, at first at 3 characters each, then as the server counts (1.2 to 4.5). Messages are only added. When they do not fit, the newest turns stay (30% of the room) and the rest becomes one line each in a new brief.
 
