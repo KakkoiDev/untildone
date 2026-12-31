@@ -28,6 +28,7 @@ func (w *Worker) Run() string {
 	}
 	must(w.space.ProtectFrom(filepath.Join(w.store.Dir, "protected"), checks, state.Protect))
 	w.guardOwn()
+	w.keep(keepIf(state.Guarded, func(name string) bool { return isFile(under(w.space.Root, name)) && !w.toWrite(name) }))
 	if len(state.Steps) == 0 {
 		state.Plans++ // counted before the work: a worker that is killed halfway must not start over for ever
 		w.save()

@@ -598,7 +598,17 @@ func (w *Worker) guard(check string) {
 func (w *Worker) keep(names []string) {
 	names = w.filesOf(names)
 	if len(names) > 0 && w.store != nil && exists(filepath.Join(w.store.Dir, "protected", "list.json")) {
-		must(w.space.ProtectAlso(filepath.Join(w.store.Dir, "protected"), names))
+		w.protectAlso(names)
+	}
+}
+
+// protectAlso freezes these files as they are now, and notes them for the next run: at the end of this one all files are free again, and
+// the model wrote the answer of an example anew when a run was continued.
+func (w *Worker) protectAlso(names []string) {
+	must(w.space.ProtectAlso(filepath.Join(w.store.Dir, "protected"), names))
+	if all := unique(append(slices.Clone(w.state.Guarded), names...)); len(all) > len(w.state.Guarded) {
+		w.state.Guarded = all
+		w.save()
 	}
 }
 

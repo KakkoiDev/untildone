@@ -114,7 +114,7 @@ func (w *Worker) failFirst(step *task.Step) string {
 		w.log("failing_test", "step", step.ID, "path", name, "shows", good, "says", py.Tail(cmp.Or(why, output), 600))
 		if good {
 			if w.store != nil && exists(filepath.Join(w.store.Dir, "protected", "list.json")) {
-				must(w.space.ProtectAlso(filepath.Join(w.store.Dir, "protected"), []string{name}))
+				w.protectAlso([]string{name})
 			}
 			return check
 		}

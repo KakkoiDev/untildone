@@ -426,7 +426,7 @@ func (w *Worker) guardCase(names ...string) {
 }
 
 func (w *Worker) keepCase(names ...string) {
-	must(w.space.ProtectAlso(filepath.Join(w.store.Dir, "protected"), names))
+	w.protectAlso(names)
 }
 
 // OnlySuspected: all that is not done is the repair of cases that the model thought up.

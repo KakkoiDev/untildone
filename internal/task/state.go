@@ -19,6 +19,7 @@ type State struct {
 	Created     float64  `json:"created"`
 	Status      string   `json:"status"` // running, done, finished, incomplete, not started
 	Protect     []string `json:"protect"`
+	Guarded     []string `json:"guarded,omitempty"` // files that were protected during the work, for the runs to come
 	Config      Config   `json:"config"`
 	Seed        int      `json:"seed"`
 	Turns       int      `json:"turns"`

@@ -113,6 +113,21 @@ class Worker(Case):
                 self.assertIn(self.ended(proc, 90), {130} if how == "Ctrl-C" else {2, 5}, self.journal())
                 self.assertEqual(self.text("go.out"), "a\nb\n")
 
+    @proves("P79")
+    def test_the_answer_of_the_person_stays_in_the_next_run(self):
+        """What was protected because the task says so was forgotten at the end of a run. In the next one the model could write the answer to fit its program."""
+        self.put("go.out", "a\nb\n")
+        task = "Write show.py, which prints words in order. go.out is what is printed for `python3 show.py b a`."
+        wrong = {**WRITE, "path": "show.py", "content": "import sys\nprint(*sys.argv[1:], sep='\\n')\n"}
+        answer = {**WRITE, "path": "go.out", "content": "b\na\n"}
+        plan = {"steps": [{"file": "show.py", "do": "prints words in order"}]}
+        script = lambda n, body: plan if kind(body) == "plan" else answer if (self.root / "show.py").exists() and kind(body) == "action" else wrong
+        for turn in ("first", "next"):
+            code = self.run_task(script, "--attempts", "1" if turn == "first" else "2", "--turns", "3", task=task if turn == "first" else None, check=None)
+            self.assertIn("go.out", self.state()["steps"][0]["check"])
+            self.assertEqual((turn, self.text("go.out")), (turn, "a\nb\n"), self.out)
+            self.assertIn(code, (2, 5), self.out)
+
     @proves("P16")
     def test_a_step_ends_although_no_attempt_ever_does(self):
         def script(n, body):
