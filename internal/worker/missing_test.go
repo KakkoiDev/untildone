@@ -40,6 +40,7 @@ func TestWhatIsNotThereIsSaidAtOnce(t *testing.T) {
 func TestWhatIsThereIsNotSaidToBeMissing(t *testing.T) {
 	for name, files := range map[string]map[string]string{
 		"exit": {"main.py": "import sys\nif len(sys.argv) > 1:\n    print('usage')\n    exit(1)\nquit()\n"},
+		"an import that may fail": {"cut.py": "def cut(a):\n    return a\n", "main.py": "try:\n    from cut import fast\nexcept ImportError:\n    fast = None\nprint(fast)\n"},
 		"what a subclass has": {"shapes.py": "class Shape:\n    def tell(self):\n        return self.name() + str(self.area())\n\nclass Named:\n    def name(self):\n        return 'x'\n",
 			"main.py": "import shapes\nclass Square(shapes.Shape, shapes.Named):\n    def area(self):\n        return 4\nprint(Square().tell())\n"},
 	} {

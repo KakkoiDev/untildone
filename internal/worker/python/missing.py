@@ -133,8 +133,13 @@ def count(f, call, what, target):
         f.say(call, f"{what} is called without {', '.join(lacks)}", "it is: " + text)
 
 
+def guarded(tree, error):
+    """{id of each node in a `try` that goes on after this error}"""
+    return {id(m) for n in ast.walk(tree) if isinstance(n, ast.Try) and any(h.type is None or error in ast.unparse(h.type) or ast.unparse(h.type) in ("Exception", "BaseException") for h in n.handlers) for b in n.body for m in ast.walk(b)}
+
+
 for f in files.values():
-    alias, taken = {}, {}
+    alias, taken, may_fail = {}, {}, guarded(f.tree, "ImportError")
     for n in ast.walk(f.tree):
         if isinstance(n, ast.Import):
             for a in n.names:
@@ -145,7 +150,7 @@ for f in files.values():
             for a in n.names:
                 if a.name == "*" or f"{n.module}.{a.name}" in module:
                     continue
-                if a.name not in other.has and not other.open and not a.name.startswith("__"):
+                if a.name not in other.has and not other.open and not a.name.startswith("__") and id(n) not in may_fail:
                     f.say(n, f"{a.name} is not in {other.name}", has(other))
                 elif a.name in other.calls:
                     taken[a.asname or a.name] = other.calls[a.name]
@@ -178,9 +183,9 @@ for f in files.values():
         key = ("top", 0) if t.get_type() == "module" else (t.get_name(), t.get_lineno())
         lost[key] = lost[key] & here if key in lost else here
     scope = owners(f.tree, lost)
-    guarded = {id(m) for n in ast.walk(f.tree) if isinstance(n, ast.Try) and any(h.type is None or "NameError" in ast.unparse(h.type) or ast.unparse(h.type) in ("Exception", "BaseException") for h in n.handlers) for b in n.body for m in ast.walk(b)}
+    looked_for = guarded(f.tree, "NameError")
     for n in ast.walk(f.tree):
-        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and id(n) not in guarded and n.id in lost.get(scope.get(id(n), ("top", 0)), ()):
+        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and id(n) not in looked_for and n.id in lost.get(scope.get(id(n), ("top", 0)), ()):
             f.say(n, f"{n.id} is not defined")
     if f.loose:
         continue
