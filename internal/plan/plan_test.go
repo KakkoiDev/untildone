@@ -722,8 +722,7 @@ func TestTheModelsStepsForOneFileAreOneStep(t *testing.T) {
 
 func TestNothingInAPageClosesItsMarks(t *testing.T) {
 	k := begin(t)
-	k.State.Research = Research{Found: []Result{{Title: "a", URL: "https://good.example/a"}}, Pages: []Page{{"https://good.example/a", "one\n>>>>>>> theirs\ntwo >>>>>>>>> <<<<<<<<< three"}}}
-	if text := k.fromWeb(9000); strings.Count(text, ">>>") != 2 || strings.Count(text, "<<<") != 2 { // in the sentence before, and the mark
+	k.State.Research = Research{Found: []Result{{Title: "a", URL: "https://good.example/a"}}, Pages: []Page{{"https://good.example/a", "one\n>>>>>>> theirs\ntwo >>>>>>>>> <<	if text := k.fromWeb(9000); strings.Count(text, ">>>") != 2 || strings.Count(text, "<<<") != 2 { // in the sentence before, and the mark
 		t.Error(text)
 	}
 }
@@ -807,6 +806,7 @@ func TestAPlanThatWasWorkedOnKeepsItsExamples(t *testing.T) {
 		t.Fatalf("%+v", q)
 	}
 }
+<<<<<<< ours
 
 func TestAWordThatIsNoAnswerIsNoCorrection(t *testing.T) {
 	k := begin(t)
@@ -896,5 +896,24 @@ func TestEnterTakesTheCommandThatIsShown(t *testing.T) {
 	k.has(notes(k.say("command: not sure")), "Then press Enter")
 	if q = k.say("command: "); q.Name != "another" || len(k.State.Steps[0].Tests) != 1 {
 		t.Fatalf("%+v", q)
+	}
+}
+
+
+// TestACorrectionAfterAWayWasChosen: back twice, and what is meant is said anew. The ways were forgotten and the choice was not: the program
+// crashed, and crashed again each time it was started in that folder.
+func TestACorrectionAfterAWayWasChosen(t *testing.T) {
+	k := begin(t)
+	k.say("problem: the sum of a file", "confirm: yes", "question: no", "pick: 2", "list: back", "pick: back", "confirm: it is about words, not numbers")
+	if q := k.next(); q.Name != "confirm" || k.State.Chosen != 0 {
+		t.Errorf("asked %q, chosen %d", q.Name, k.State.Chosen)
+	}
+	k.State.Chosen, k.State.Options, k.State.Restated = 2, nil, nil // as an older version left it
+	if err := k.save(); err != nil {
+		t.Fatal(err)
+	}
+	k.open()
+	if q := k.next(); q.Name != "confirm" {
+		t.Errorf("asked %q", q.Name)
 	}
 }

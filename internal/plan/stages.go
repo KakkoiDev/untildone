@@ -48,7 +48,7 @@ func (e *Engine) takeProblem(text string) {
 func (e *Engine) forgetUnderstanding() {
 	s := &e.State
 	s.Restated, s.OwnWords, s.On = nil, false, ""
-	s.Options, s.Research, s.Hint = nil, Research{}, ""
+	s.Options, s.Chosen, s.Research, s.Hint = nil, 0, Research{}, ""
 	e.forgetSteps()
 }
 

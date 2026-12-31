@@ -225,6 +225,9 @@ func Open(root string, tools Tools) (*Engine, error) {
 	if err := json.Unmarshal(data, &e.State); err != nil || !slices.Contains(append(slices.Clone(Stages), written), e.State.Stage) {
 		return nil, fmt.Errorf("%s cannot be read. To begin a new plan, move it away", e.path("plan.json"))
 	}
+	if e.State.Chosen > len(e.State.Options) { // left by a version that forgot the ways and not the choice
+		e.State.Chosen = 0
+	}
 	if e.State.Stage == written && e.State.Ask == "end" {
 		e.State.Ask = "again"
 	}
