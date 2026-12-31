@@ -46,6 +46,7 @@ type Worker struct {
 	aimed       map[string]int    // output of a check: how often the line that it names was rewritten
 	found       map[int][]string  // step: what was answered to the question of what is wrong
 	untried     []string          // the rules of the task for which no case could be run, see tryRules
+	casesUntil  time.Time         // so long cases for the rules of the task are thought up
 	misplaced   string            // what the last check found: a file was written anew where it should have been moved
 	start       struct {          // the files when the step began, see arrive.go
 		step     int

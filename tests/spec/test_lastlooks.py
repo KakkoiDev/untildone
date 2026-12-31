@@ -36,12 +36,12 @@ class LastLooks(Case):
                 twice = "each word once.\n" in text.split(RULE)[1]
                 return {"case": "some words", "files": [], "commands": [["python3", "show.py", *(["c", "c"] if twice else ["c", "d"])]], "must_print": ["c"] if twice else ["c", "d"]}
             if "What must command" in text:
-                return {"because": "each word once", "prints": ["c"] if "show.py c c" in text else ["c", "d"]}
+                return {"because": "each word once", "prints": ["c"] if "show.py c d" not in text else ["c", "d"]}
             if "What does each command print" in text:
-                return {"1": {"command": "x", "because": "it is so", "prints": ["c"] if "show.py c c" in text else ["c", "d"]}}
+                return {"1": {"command": "x", "because": "it is so", "prints": ["c"] if "show.py c d" not in text else ["c", "d"]}}
         return self.writer("show.py", lambda text: repaired if "do not hold yet" in text else DOUBLE, more)
 
-    @proves("P190", "P290")
+    @proves("P190")
     def test_a_program_that_is_wrong_now_and_then_is_worked_on(self):
         """Its step was open again, passed its check once by luck, and was done without a turn: nobody ever told the model."""
         goal = "Write top.py: `python3 top.py FILE` prints the largest number in FILE. n.out is what is printed for `python3 top.py n.txt`."
@@ -108,6 +108,20 @@ class LastLooks(Case):
         self.assertEqual(self.run_task(self.show_second(), *LOOKS, task=SHOW, check=""), 0, self.out)
         self.assertEqual(self.text("show.py"), ONCE, self.out)
         self.assertFalse(self.journal("protected_restored"))
+
+    @proves("P234")
+    def test_a_case_with_a_wrong_answer_is_not_forgotten_for_another_one(self):
+        """The model took over what the program prints for `c c`. That case was thrown away for a harmless one, unjudged: a false SUCCESS."""
+        script = self.show()
+
+        def reply(n, body):
+            text = body["messages"][-1]["content"]
+            if RULE in text:
+                words = ["c", "d"] if "You wrote this case before" in text else ["c", "c"]
+                return {"case": "some words", "files": [], "commands": [["python3", "show.py", *words]], "must_print": words}
+            return script(n, body)
+        self.assertEqual(self.run_task(reply, *LOOKS, task=SHOW, check=""), 0, self.out)
+        self.assertEqual(self.text("show.py"), ONCE, self.out)
 
     def show_second(self):
         script = self.show()

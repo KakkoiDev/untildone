@@ -925,7 +925,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P233** When a repair has changed what the program prints for a case of the model, and the case still fails, the model is asked which of the two outputs the TASK says, twice and with the two the other way round; when only the order of the lines is not the same, the question says so. When both times it is that of the program, this is from then on what the case must print (the rule `case-again`).
 
-**P234** When the program prints for a case of the model just what the model says it must print, or when a file that the case names is not there, the model is told so and writes one other case for the same rule (the rule `second-case`).
+**P234** When the program prints for a case of the model just what the model says it must print, or when a file that the case names is not there, the model is told so and writes one other case for the same rule (the rule `second-case`). The case that shows nothing is still judged by who has not seen the program, after one case of every rule and while there is time; when that finds a mistake, it is repaired like any other.
 
 **P260** What the person made or changed between two runs of a task is not lost when the model writes over it: a run that is not the first copies the files that are new or changed since `original/` to `set-aside/before-TIME/` (up to 200 MB, each content once). And what stands in a protected file when it is put back is kept in `set-aside/changed-TIME/`.
 
@@ -951,7 +951,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P291** A worker that is killed while the rules of the task are tried (P201, P227) does not end the look at them: the files of cases that no check uses yet are taken away, and all rules are tried again, once. When that is interrupted too, the report says that the rules were not tried.
 
-**P292** When only cases that the model thought up are open (P230), what the person says with `rework "..."` is a step of its own, as when everything is done, and the repair of the cases is not taken up again. A check that the person gives with `--step N --check` takes the place of the cases: when it does not pass, the run has failed, and is not unproven.
+**P292** A check that the person gives with `--step N --check` takes the place of the cases: when it does not pass, the run has failed, and is not unproven.
 
 **P293** An example that a script of the person shows (`example.out` is what is printed for `bash example.sh`) is tried with other input as well (P190, P191): what goes in are the texts that the script names and that were there when the task began. A text that the script itself writes anew or takes away counts for nothing, and words that stand in the script are not words from those texts (the rule `script-input`).
 

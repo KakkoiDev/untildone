@@ -136,7 +136,8 @@ func (w *Worker) tryRules() bool {
 	checks, told := w.tryPlaces(about, blind, until)
 	var waiting []caseLater
 	tried := 0
-	w.untried = nil
+	w.untried, w.casesUntil = nil, until
+	broken := map[string]bool{}
 	for _, rule := range firstOf(rules, mostRules) {
 		if len(checks) >= mostCases || time.Now().After(until) || w.cfg.Over(0) {
 			break
@@ -147,16 +148,23 @@ func (w *Worker) tryRules() bool {
 			later = &waiting
 		}
 		if check, tale := w.tryCase(about, blind, rule, "", nil, later, w.freeCase()); check != "" {
-			checks, told = append(checks, check), append(told, tale)
+			checks, told, broken[rule] = append(checks, check), append(told, tale), true
 		}
 	}
+	slices.SortStableFunc(waiting, func(a, b caseLater) int { return cmp.Compare(a.spare, b.spare) })
 	for _, c := range waiting {
+		same := func(o caseLater) bool {
+			return o.spare == 0 && o.rule == c.rule && fmt.Sprint(o.found.Get("commands")) == fmt.Sprint(c.found.Get("commands"))
+		}
+		if c.spare > 0 && (broken[c.rule] || slices.ContainsFunc(waiting, same) || len(checks) >= mostCases || time.Now().After(until) || w.cfg.Over(0)) {
+			continue
+		}
 		if len(checks) >= mostCases || time.Now().After(until) || w.cfg.Over(0) {
 			w.log("rule_tried", "rule", py.Head(c.rule, 120), "case", c.found.Get("case"), "stands", false, "why", "holds")
 			continue
 		}
 		if check, tale := w.tryCase(about, blind, c.rule, "", c.found, nil, w.freeCase()); check != "" {
-			checks, told = append(checks, check), append(told, tale)
+			checks, told, broken[c.rule] = append(checks, check), append(told, tale), true
 		}
 	}
 	// In 36 of 62 runs with a real model a case was empty or could not be run, and the report said that its rule had been tried.
@@ -221,6 +229,7 @@ func (w *Worker) freeCase() int {
 type caseLater struct {
 	rule  string
 	found *py.Object
+	spare int // 1: another case was written for the same rule after this one
 }
 
 // tryCase gives the check of a case that stands, and the case in words. The case is thought up, or given; what looks right goes into later.
@@ -282,7 +291,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 			w.log("case_again_written", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "why", said)
 			return w.tryCase(about, blind, rule, fmt.Sprintf("\n\nYou wrote this case before: %s\nIts commands were:\n%s\n\n%s", found.Get("case"), strings.Join(steps, "\n"), said), nil, later, number)
 		}
-		mayAgain := refused == "" && given == nil && !ruleOff("second-case") && !w.cfg.Over(0)
+		mayAgain := refused == "" && given == nil && !ruleOff("second-case") && !w.cfg.Over(0) && time.Now().Before(w.casesUntil)
 		if mayAgain && missesFile.MatchString(printed) && !missesFile.MatchString(must) {
 			return again("But a file or folder that they name is not there. The words in capitals in the TASK stand for real names: give every file of the case with its content, and use its name in the commands.")
 		}
@@ -328,10 +337,13 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 				// Of a program that replaced the end of a line as well, a 40B model had worked out in its thoughts that `ba` becomes `bX`; its time to
 				// think was over, and it wrote down a case that the program gets right. 28 of 61 cases that held said nothing in this way.
 				if mayAgain {
+					// The program and the model that read it can be wrong together, so this case is still judged by who has not seen the program,
+					// after one case of every rule. Thrown away, it hid a mistake that was found before there was a second case.
+					*later = append(*later, caseLater{rule, found, 1})
 					return again("The program printed exactly what you say it must print, so this case shows no mistake. When you know of a mistake, write the case in which it shows: " +
 						"what the program prints there must differ from what the TASK says. Else take another case, one that nobody would think of.")
 				}
-				*later = append(*later, caseLater{rule, found})
+				*later = append(*later, caseLater{rule, found, 0})
 				return "", ""
 			}
 			if at, right := w.firstWrong(blind, steps, each, stringsOf(found.Get("must_print")), fails); at > 0 {

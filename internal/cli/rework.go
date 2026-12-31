@@ -41,7 +41,7 @@ func rework(store *task.Store, a *Args) (problem string) {
 		// Of cases that the model thought up the person has said nothing yet: what they do say is no part of that repair, whose check knows
 		// nothing of it. It gets a step and a test of its own, as when everything passed; without words the cases are repaired.
 		guesses := []int{}
-		if said != "" && a.Check == "" {
+		if said != "" {
 			guesses = worker.OnlySuspected(state)
 		}
 		for _, s := range state.Steps {
