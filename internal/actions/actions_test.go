@@ -70,11 +70,18 @@ func TestSameAsPython(t *testing.T) {
 			t.Fatal(line)
 		}
 		count[row.String("kind")]++
+		if (got != want || partial != flag("partial")) && strings.Contains(thinking.ReplaceAllLiteralString(text, ""), "<think>") {
+			count["thought inside"]++ // the first version took <think> out of the middle of commands and files too, see TestThoughtInsideAnAnswer
+			continue
+		}
 		if got != want || partial != flag("partial") {
 			t.Errorf("%s of %q\n got %q %v\nwant %q %v", row.String("kind"), text, got, partial, want, flag("partial"))
 		}
 	}
 	t.Log(count)
+	if count["thought inside"] != 84 {
+		t.Error("another number of replies than the known ones differs from the first version")
+	}
 	if count["parse"] < 1000 || count["body"] < 1000 {
 		t.Error("where are the cases?")
 	}
@@ -91,6 +98,27 @@ func texts(value any) []string {
 		out = append(out, one.(string))
 	}
 	return out
+}
+
+// A program that works with the replies of models has the word in it. Everything from there on was lost, and the rest was saved as whole.
+func TestThoughtInsideAnAnswer(t *testing.T) {
+	for _, file := range []string{
+		"import re\ntext = re.sub(r\"<think>.*?</think>\", \"\", input())\nprint(text)\n",
+		"MARK = \"<think>\"\nprint(MARK in input())\n",
+	} {
+		for text, started := range map[string]string{file + "```": "```python\n", "```python\n" + file + "```": "", "<think>one\n```\nx = 1\n```\n</think>\n" + file + "```\n": "```python\n",
+			"Let me see. <think>two\n```\nx = 1\n```\n</think>\n```python\n" + file + "```\n": ""} {
+			if got, partial := Body(text, false, started); got != file || partial {
+				t.Errorf("%q\n got %q %v\nwant %q", text, got, partial, file)
+			}
+		}
+	}
+	for _, text := range []string{`{"tool":"run","command":"grep -c '<think>' log.txt"}`, `<think>{"tool":"done"}</think>{"tool":"run","command":"grep -c '<think>' log.txt"}`,
+		`Well. <think>{"tool":"done"}</think>{"tool":"run","command":"grep -c '<think>' log.txt"}`} {
+		if action, problem := Parse(text); action == nil || action.Get("command") != "grep -c '<think>' log.txt" {
+			t.Errorf("%s: %v %s", text, action, problem)
+		}
+	}
 }
 
 func TestMoveAndCopyHoweverTheyAreCalled(t *testing.T) {

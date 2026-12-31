@@ -11,10 +11,31 @@ import (
 const space = `[\s\v\x1c-\x1f\x{85}\p{Z}]` // Python's \s
 
 var (
-	thinking   = regexp.MustCompile(`(?s)<think>.*?(</think>|\z)`)
+	thinking   = regexp.MustCompile(`(?s)\A(?:[\s\p{Z}]*<think>.*?(?:</think>|\z))+`)
+	jsonOrCode = regexp.MustCompile("(?m)\\{|^[ \t]*(?:`{3,}|~{3,})")
 	halfEscape = regexp.MustCompile(`\\u[0-9a-fA-F]{0,3}\z`)
 	shellBlock = regexp.MustCompile("(?s)```(?:bash|sh|shell)" + space + "*\n(.*?)```")
 )
+
+// withoutThought leaves out what the model thought before its answer: at the beginning, or behind some words, as long as the answer
+// (begins) has not started. In the answer itself <think> is only text: a program that takes the thoughts out of the replies of a model
+// lost everything from that word on, and was saved like that.
+func withoutThought(text string, begins *regexp.Regexp) string {
+	const open, shut = "<think>", "</think>"
+	text = thinking.ReplaceAllLiteralString(text, "")
+	for begins != nil {
+		from := strings.Index(text, open)
+		if from < 0 {
+			break
+		}
+		answer, length := begins.FindStringIndex(text), strings.Index(text[from:], shut)
+		if answer == nil || answer[0] < from || length < 0 {
+			break
+		}
+		text = text[:from] + text[from+length+len(shut):]
+	}
+	return text
+}
 
 // FirstObject is the first JSON object anywhere in the text, nil if there is none.
 func FirstObject(text string) *py.Object {
@@ -167,7 +188,7 @@ func merge(into, from *py.Object) {
 
 // Parse gives the action, or nil and what was wrong. Action.Partial marks content that was cut off.
 func Parse(text string) (*Action, string) {
-	text = py.Strip(thinking.ReplaceAllLiteralString(text, ""))
+	text = py.Strip(withoutThought(text, jsonOrCode))
 	if text == "" {
 		return nil, "the reply was empty"
 	}

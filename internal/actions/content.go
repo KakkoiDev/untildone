@@ -51,7 +51,11 @@ func Opening(path string) string {
 //
 // started is the opening we wrote for the model. A server that ignores it returns a whole block of its own.
 func Body(text string, cut bool, started string) (string, bool) {
-	text = strings.Trim(thinking.ReplaceAllLiteralString(text, ""), "\n")
+	begins := fence
+	if started != "" { // the block is open already: words in it are the file
+		begins = nil
+	}
+	text = strings.Trim(withoutThought(text, begins), "\n")
 	if started != "" {
 		own := ownFence.FindString(text)
 		if own == "" || fileEnd.MatchString(own[strings.LastIndexByte(strings.TrimSuffix(own, "\n"), '\n')+1:]+text[len(own):]) { // a file of one line, and its end
