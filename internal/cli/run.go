@@ -111,6 +111,9 @@ func goalOf(words, dir string) (file bool, problem string) {
 	if isDir(words) {
 		return false, fmt.Sprintf("%s is a folder, not a task. To go on there: untildone run --dir %s", words, py.Quote(words))
 	}
+	if !strings.ContainsAny(words, " \n") && isFile(words+".md") {
+		return false, fmt.Sprintf("there is no file %s. Did you mean: %s.md", words, words)
+	}
 	return false, ""
 }
 

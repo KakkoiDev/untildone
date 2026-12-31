@@ -693,3 +693,14 @@ func TestAnEmptyTaskFileIsNotTakenIn(t *testing.T) {
 		t.Error(out)
 	}
 }
+
+// TASK typed for TASK.md would be worked on as a goal of one word, for hours.
+func TestAFileNameWithoutItsEndingIsNoGoal(t *testing.T) {
+	p := newProject(t)
+	p.put("TASK.md", "# x\n\n## Steps\n- [ ] y\n  check: `false`\n")
+	for _, args := range [][]string{{"run", "TASK"}, {"run", "TASK", "--dry-run"}, {"queue", "add", "TASK"}} {
+		if out := p.says(3, args...); !strings.Contains(out, "there is no file TASK. Did you mean: TASK.md") {
+			t.Errorf("%q: %q", args, out)
+		}
+	}
+}
