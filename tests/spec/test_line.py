@@ -67,6 +67,14 @@ class Morning(Case):
         self.assertRegex(self.out, r"changed during the run and put back: TASK\.md .*\.untildone/set-aside")
         self.assertIn("b.txt", "".join(p.read_text() for p in (self.root / ".untildone/set-aside").rglob("TASK.md")))
 
+    @proves("P500")
+    def test_a_task_of_a_killed_runner_is_not_shown_as_running(self):
+        self.cli("queue", "add", "make out.txt", "--dir", "one")
+        rows = self.rows()                                                                             # as a runner leaves it
+        rows[0].update(status="running", begun=True)                                                   # when the machine goes off
+        (self.base / "line/queue.json").write_text(json.dumps(rows))
+        self.assertRegex(self.cli("queue")[1], r"\[ \] 1\. .*stopped before its end; `untildone queue run` goes on")
+        self.assertEqual(self.rows()[0]["status"], "running")                                          # looking changes nothing
 
 if __name__ == "__main__":
     unittest.main()

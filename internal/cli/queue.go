@@ -59,7 +59,15 @@ func lineUp(a *Args, options []string) int {
 	if err != nil {
 		return problem("%s", proc.Error(err))
 	}
-	page(a, task.Text(task.InLine(rows)))
+	shown := task.InLine(rows)
+	if !running(line) { // in this order, as for a move
+		for _, row := range shown {
+			if left(row) { // its runner was killed, or the machine went off
+				row.Status, row.Result = "waiting", "stopped before its end; `untildone queue run` goes on with it"
+			}
+		}
+	}
+	page(a, task.Text(shown))
 	if len(rows) == 0 {
 		hint("Put a task in line with: untildone queue add TASK.md --dir my-project")
 	}

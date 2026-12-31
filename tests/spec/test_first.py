@@ -165,6 +165,5 @@ class First(Case):
         self.assertRegex(self.two("queue")[0], r"\[~\] 1\. .*some checks do not pass")
         self.assertNotIn("untildone log", seen)                                                                 # one voice says what to do next: the queue
 
-
 if __name__ == "__main__":
     unittest.main()

@@ -955,6 +955,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P293** An example that a script of the person shows (`example.out` is what is printed for `bash example.sh`) is tried with other input as well (P190, P191): what goes in are the texts that the script names and that were there when the task began. A text that the script itself writes anew or takes away counts for nothing, and words that stand in the script are not words from those texts (the rule `script-input`).
 
+**P500** `queue` does not show a task as running when no runner works on the line and no run works in its folder (the runner was killed, the machine went off). It shows it as waiting and says that `queue run` goes on with it. The file is not changed.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
