@@ -2742,6 +2742,25 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** Nothing. Neither the ban nor the handed-on thought is built in.
 - **Lesson:** Ask first what the model is missing, then whether it hesitates. And moments from old versions test old faults: 9 of the 12 moments used here, and all 8 used for the doubt words and the direction, come from versions up to `377313f`, which could leave the program out. Such replays must use moments of the present version.
 
+### Who says what a case must print has not seen the program
+
+- **Question:** The library project ended with a false SUCCESS again (`609511c`, 21.6 minutes, 2 hidden checks fail), although the model had named the mistake: "uses the member id instead of the member name". It had copied `error: 1 has this book` from the program into what must be printed. Is the right output found when the program is not shown?
+- **Setup:** The 24 cases of two library runs (`e31205c`, `609511c`) without two that the task does not decide: 22, in 6 of which the program prints something wrong. The truth is what the reference solution prints for the same commands. Three answers for each case without thinking, from the task and the commands alone (`blind.py`, `runs/doubt/blind-3.jsonl`); then, where two agree against the program, the first command that differs is asked about twice with thinking (`decide.py`).
+- **Result:** With one entry for each command, 4 of 12 answers for the first four cases were right: the model lost count of the commands. With the command written down again in each entry 12 of 12. Over all 22 cases 41 of 66 answers were right, in 4 to 14 seconds each.
+
+  | | Finds the mistake, of 6 | Blames a right program, of 16 |
+  |---|---|---|
+  | The old way | 2 | 0 |
+  | Two of three answers agree | 4 | 3 |
+  | All three agree | 3 | 1 |
+  | Two agree, then "which of the two is right?", with thinking | 2 | 0 |
+  | Two agree, then "what must this command print?", with thinking | 4 | 0 |
+
+  Without thinking the last question threw the most important mistake away. In one case both outputs on offer were wrong, and the open question found the right one.
+- **Verdict:** worked in the replay. Whole runs are still to come.
+- **What it changed:** The rule `unseen-program` (P212).
+- **Lesson:** Who has read the code expects what the code does. Ask for the expected result without it, ask about one thing at a time, and do not offer a choice when both may be wrong.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

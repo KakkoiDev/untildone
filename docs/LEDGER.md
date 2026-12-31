@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**228 experiments:** 92 worked, 58 failed or were refuted, 48 mixed, 29 inconclusive, 1 other.
+**229 experiments:** 93 worked, 58 failed or were refuted, 48 mixed, 29 inconclusive, 1 other.
 
 ## What failed or was refuted
 
@@ -394,3 +394,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [A thought that ran out of time is handed on to the next turn](EXPERIMENTS.md#a-thought-that-ran-out-of-time-is-handed-on-to-the-next-turn) | **other** Undecided. The direction is right, the difference is no larger than chance could make it. Most answers still look at files first. | Losing the thought is not the only reason why Flint does not act: with the thought in front of it, it still asks to see the files. Next: the thought handed on together with a turn in which only writing is allowed, and more moments. |
 | [The library project with the direction from doubt to decision at 0.06](EXPERIMENTS.md#the-library-project-with-the-direction-from-doubt-to-decision-at-006) | **failed** The direction does what it was built for: thoughts are 62 percent shorter and most turns change a file. The changes were not better: 44 of them did not get the example right. One run on each side, with different plans (three files and four), and 12 of the thoughts without it belong to the trial of the rules, which the other run never reached. So this does not prove that 0.06 is worse; it gives no reason to use it. | Less thinking and more writing are not the goal, a right program is. The replays of single turns counted actions and could not see whether they were right; a setting must be judged by whole projects. |
 | [The thought handed on, and only writing allowed](EXPERIMENTS.md#the-thought-handed-on-and-only-writing-allowed) | **failed** A ban on looking gives writes for show. | Ask first what the model is missing, then whether it hesitates. And moments from old versions test old faults: 9 of the 12 moments used here, and all 8 used for the doubt words and the direction, come from versions up to `377313f`, which could leave the program out. Such replays must use moments of the present version. |
+| [Who says what a case must print has not seen the program](EXPERIMENTS.md#who-says-what-a-case-must-print-has-not-seen-the-program) | **worked** In the replay. Whole runs are still to come. | Who has read the code expects what the code does. Ask for the expected result without it, ask about one thing at a time, and do not offer a choice when both may be wrong. |
