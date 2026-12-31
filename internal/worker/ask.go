@@ -37,8 +37,8 @@ func (w *Worker) ask(q request) (llm.Reply, error) {
 		w.log("reply_reused", "chars", py.Len(whole.Text))
 		return whole, nil
 	}
-	canGoOn := w.cfg.Think == 0          // a thought cannot be taken up in the middle
-	goesOn := q.schema == nil && canGoOn // an action only when it was cut for being slow, see below
+	canGoOn := w.cfg.Think == 0 || q.quiet // a thought cannot be taken up in the middle; the content of a file has none
+	goesOn := q.schema == nil && canGoOn   // an action only when it was cut for being slow, see below
 	for {
 		if w.cfg.Over(0) {
 			return llm.Reply{Cut: "server"}, nil

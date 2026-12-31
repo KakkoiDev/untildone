@@ -439,6 +439,18 @@ class Replies(Case):
         self.assertEqual((len(self.journal("reply_continued")), self.journal("no_action")), (2, []))        # 25 s of text: 4, 8 and the rest
 
     @proves("P83")
+    def test_the_same_when_the_model_may_think(self):
+        """The content of a file is asked without a thought then too (P153), so it can be gone on with. It was cut at the limit, and half a file was saved."""
+        def script(n, body):
+            if kind(body) == "action":
+                return {"thought": "", "tool": "write_file", "path": "out.txt"}
+            have = body["messages"][-1]["content"].split("```")[-1].partition("\n")[2] if body["messages"][-1]["role"] == "assistant" else ""
+            return "slow", (LONG[len(have):] if LONG.startswith(have) else "```\n" + LONG) + "```"
+        self.assertEqual(self.run_task(script, "--turn-seconds", "4", "--hours", "0.1", "--think", "on", check=WHOLE, limit=300), 0, self.out)
+        self.assertEqual((self.text("out.txt"), len(self.journal("reply_continued")), self.journal("no_action")), (LONG, 2, []))
+        self.assertEqual([r["partial"] for r in self.journal("turn")], [False])
+
+    @proves("P83")
     def test_a_reply_that_never_ends_is_not_gone_on_with_for_ever(self):
         def script(n, body):
             return WRITE if n > 60 else ("drip",) if kind(body) == "text" else {"thought": "", "tool": "write_file", "path": "out.txt"}
