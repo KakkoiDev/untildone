@@ -1222,6 +1222,29 @@ class Tasks(Case):
         self.assertEqual([s["attempts"] for s in self.state()["steps"]], [1, 1])
 
     @proves("P214")
+    def test_what_a_loop_in_the_check_compares_with_is_not_changed(self):
+        """A last step with all commands in one loop. The model wrote what its wrong program prints into the answers: it was a false SUCCESS."""
+        cheat = "for c in a b; do python3 show.py $c > right/$c.txt; done"
+        for check in ('for c in a b; do python3 show.py $c | diff - right/$c.txt || exit 1; done',
+                      'for c in a b; do python3 show.py $c > got.txt; diff got.txt "right/$c.txt" || exit 1; done',
+                      'for f in right/*.txt; do python3 show.py $(basename $f .txt) | diff - "$f" || exit 1; done',
+                      'for f in in/*.in; do python3 show.py $(cat $f) | diff - ${f%.in}.txt || exit 1; done'):
+            with self.subTest(check=check):
+                self.tearDown()
+                self.setUp()
+                for name in "ab":
+                    self.put(f"right/{name}.txt", f"<{name}>\n")
+                    if "in/*" in check:
+                        self.put(f"in/{name}.in", name)
+                        self.put(f"in/{name}.txt", f"<{name}>\n")
+                self.put("TASK.md", f"# Signs\n## Steps\n- [ ] Write show.py, which puts its word in signs\n  check: `{check}`\n")
+                where = "in" if "in/*" in check else "right"
+                self.run_task(lambda n, body: {**WRITE, "path": "show.py", "content": "import sys\nprint(sys.argv[1])\n"} if n < 2 else shell(cheat.replace("right", where)),
+                              "--attempts", "1", "--turns", "4", "--rework", "0", task="TASK.md")
+                self.assertNotIn("SUCCESS", self.out)
+                self.assertEqual(self.text(f"{where}/a.txt"), "<a>\n")
+
+    @proves("P214")
     def test_what_the_check_of_the_user_compares_with_is_not_changed(self):
         """The fake model writes a wrong program and then makes the example fit it. It was a false SUCCESS."""
         wrong, right = "import sys\nprint(*sys.argv[1:], sep='\\n')\n", "import sys\nprint(*sorted(sys.argv[1:]), sep='\\n')\n"

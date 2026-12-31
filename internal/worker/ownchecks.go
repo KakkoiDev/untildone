@@ -15,7 +15,7 @@ import (
 //
 // Left alone is what the task orders to be written, and a script that is itself the work: it starts no program that the task names.
 
-const fileOfCheck = `('[^']*'|"[^"]*"|[\w./-]*\w)`
+const fileOfCheck = `('[^']*'|"[^"]*"|(?:[\w./-]|\$\w+|\$\{\w+(?:%[\w.-]+)?\})*(?:\w|\}))`
 
 var (
 	comparesWith = []*py.Regexp{
@@ -25,6 +25,8 @@ var (
 	}
 	twoFiles   = py.Compile(`\b(?:diff|cmp)\s+(?:-\w\S*\s+)*` + fileOfCheck + `\s+` + fileOfCheck)
 	writesInto = py.Compile(`>\s*` + fileOfCheck)
+	forEach    = regexp.MustCompile(`\bfor\s+(\w+)\s+in\s+([^;\n]+)`)
+	aVariable  = regexp.MustCompile(`\$(?:(\w+)|\{(\w+)(?:%([\w.-]+))?\})`)
 	runsScript = py.Compile(`\b(?:bash|sh|zsh)\s+` + fileOfCheck)
 )
 
@@ -49,15 +51,14 @@ func (w *Worker) guardOwn() {
 }
 
 func (w *Worker) ownAnswers(check string) (names []string) {
-	there := func(said string) string {
-		if name := filepath.Clean(strings.Trim(said, `'"`)); !filepath.IsAbs(name) && !strings.HasPrefix(name, "..") && isFile(under(w.space.Root, name)) {
-			return name
-		}
-		return ""
+	there := func(said string) []string {
+		return keepIf(filled(check, strings.Trim(said, `'"`), w.space.Root), func(name string) bool {
+			return !filepath.IsAbs(name) && !strings.HasPrefix(name, "..") && isFile(under(w.space.Root, name))
+		})
 	}
 	for _, form := range comparesWith {
 		for _, m := range form.FindIter(check) {
-			names = append(names, there(m.Group(1)))
+			names = append(names, there(m.Group(1))...)
 		}
 	}
 	var written []string
@@ -65,24 +66,80 @@ func (w *Worker) ownAnswers(check string) (names []string) {
 		written = append(written, filepath.Clean(strings.Trim(m.Group(1), `'"`)))
 	}
 	for _, m := range twoFiles.FindIter(check) { // which of the two is the answer: the one that the check does not write, or that alone is there
-		a, b := there(m.Group(1)), there(m.Group(2))
+		first, second := there(m.Group(1)), there(m.Group(2))
+		wroteFirst, wroteSecond := slices.Contains(written, filepath.Clean(strings.Trim(m.Group(1), `'"`))), slices.Contains(written, filepath.Clean(strings.Trim(m.Group(2), `'"`)))
 		switch {
-		case a != "" && (b == "" || slices.Contains(written, b)) && !slices.Contains(written, a):
-			names = append(names, a)
-		case b != "" && (a == "" || slices.Contains(written, a)) && !slices.Contains(written, b):
-			names = append(names, b)
+		case len(first) > 0 && (len(second) == 0 || wroteSecond) && !wroteFirst:
+			names = append(names, first...)
+		case len(second) > 0 && (len(first) == 0 || wroteFirst) && !wroteSecond:
+			names = append(names, second...)
 		}
 	}
-	names = keepIf(names, func(name string) bool { return name != "" })
 	if len(names) == 0 {
 		return nil
 	}
 	for _, m := range runsScript.FindIter(check) {
-		if name := there(m.Group(1)); name != "" && w.startsTheWork(name) {
-			names = append(names, name)
-		}
+		names = append(names, keepIf(there(m.Group(1)), w.startsTheWork)...)
 	}
 	return names
+}
+
+// filled gives the names that a word of the check stands for. In `for c in stock months; do python3 shop.py data $c | diff - expected/$c.txt ||
+// exit 1; done` it is one file for each word of the list; a word with a * in it is looked up in the folder. What a variable holds that no such
+// list sets is not known: then each file that fits counts, unless nothing else is in the name.
+func filled(check, word, root string) []string {
+	if !strings.Contains(word, "$") {
+		return []string{filepath.Clean(word)}
+	}
+	lists := map[string][]string{}
+	for _, m := range forEach.FindAllStringSubmatch(check, -1) {
+		for _, one := range strings.Fields(m[2]) {
+			lists[m[1]] = append(lists[m[1]], look(root, strings.Trim(one, `'"`))...)
+		}
+	}
+	names := []string{word}
+	for range 3 { // so many variables in one name
+		var next []string
+		for _, name := range names {
+			at := aVariable.FindStringSubmatchIndex(name)
+			if at == nil {
+				next = append(next, name)
+				continue
+			}
+			m, before, after := aVariable.FindStringSubmatch(name), name[:at[0]], name[at[1]:]
+			values, known := lists[m[1]+m[2]]
+			if !known {
+				if values = []string{"*"}; strings.Trim(before+after, "./") == "" {
+					continue
+				}
+			}
+			for _, value := range firstOf(values, 200) {
+				next = append(next, before+strings.TrimSuffix(value, m[3])+after)
+			}
+		}
+		names = firstOf(next, 200)
+	}
+	var out []string
+	for _, name := range names {
+		if !strings.Contains(name, "$") {
+			out = append(out, look(root, name)...)
+		}
+	}
+	return unique(out)
+}
+
+// look gives the files that a name with a * in it stands for, any other name as it is.
+func look(root, name string) (out []string) {
+	if !strings.ContainsAny(name, "*?") {
+		return []string{filepath.Clean(name)}
+	}
+	found, _ := filepath.Glob(filepath.Join(root, name))
+	for _, path := range firstOf(found, 200) {
+		if rel, err := filepath.Rel(root, path); err == nil {
+			out = append(out, rel)
+		}
+	}
+	return out
 }
 
 // startsTheWork: the script names a program that the task speaks of, so it is a way to use it and not the work.

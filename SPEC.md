@@ -888,7 +888,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P213** A file of the user that the check of a later step names, and neither the task nor this step or its check, is not shown with its content in the prompt of this step. One line names such files as not needed now (the rule `later-examples`).
 
-**P214** What a check of the user compares with (`diff`, `cmp`) is protected from the first turn on like a test of the user, and so is the script that the check runs when it starts a program of the task. A run whose program prints something else does not end with 0 because the model changed one of them. A file that the task orders to be written is not protected, nor a script that is itself the work (the rule `own-answers`).
+**P214** What a check of the user compares with (`diff`, `cmp`), also in a loop (`for c in a b; do ... | diff - expected/$c.txt`), is protected from the first turn on like a test of the user, and so is the script that the check runs when it starts a program of the task. A run whose program prints something else does not end with 0 because the model changed one of them. A file that the task orders to be written is not protected, nor a script that is itself the work (the rule `own-answers`).
 
 **P215** In a step that names a new program and one that is there ("Write rules.py and use it in library.py"), the one that is there may be written too as long as nothing calls what is in the new one, and after it was changed. Until then no other versions of the new file are drawn (the rule `used-there`).
 
