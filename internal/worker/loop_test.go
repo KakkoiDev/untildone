@@ -293,3 +293,29 @@ func TestTheBestVersionIsKnownAfterAKill(t *testing.T) {
 		}
 	}
 }
+
+// TestTheCopiesOfAStepGoAfterItsEndIsSaved: they were deleted first. A worker that died in between left a step that goes on, and what it broke then
+// could not be put back.
+func TestTheCopiesOfAStepGoAfterItsEndIsSaved(t *testing.T) {
+	for how, end := range map[string]func(*Worker, *task.Step){
+		"done":     func(w *Worker, step *task.Step) { w.finish(step, "check") },
+		"given up": func(w *Worker, step *task.Step) { w.settle(step, "enough") },
+	} {
+		w := loop(t, task.Item{Text: "Write a.txt", Check: "grep -q 1 a.txt && grep -q 2 a.txt && grep -q 3 a.txt"})
+		step, path := w.state.Steps[0], w.store.Path
+		began(w, step).writes("a.txt", "1 2\n")
+		copies := []string{w.snapshot(step, ""), w.snapshot(step, "-best")}
+		w.store.Path = "/dev/null/state.json"
+		func() {
+			defer func() { _ = recover() }() // it dies here
+			end(w, step)
+		}()
+		if !exists(copies[0]) || !exists(copies[1]) {
+			t.Errorf("%s: the copies are gone, and the state does not know that the step has ended", how)
+		}
+		w.store.Path = path
+		if end(w, step); exists(copies[0]) || exists(copies[1]) {
+			t.Errorf("%s: the copies stay", how)
+		}
+	}
+}

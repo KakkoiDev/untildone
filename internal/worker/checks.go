@@ -654,9 +654,8 @@ func (w *Worker) finish(step *task.Step, how string) {
 			}
 		}
 	}
-	w.forgetSnapshots(step)
 	w.log("step_done", "step", step.ID, "how", how, "attempts", step.Attempts, "turns", step.Turns)
-	w.save()
+	w.saveEnd(step)
 }
 
 // earned: may this step be called done? A check of the model that fails for ten tries is dropped, because a small model writes
@@ -672,18 +671,20 @@ func earned(step *task.Step) bool {
 func (w *Worker) settle(step *task.Step, why string) {
 	some := slices.ContainsFunc(step.Creates, w.exists)                                  // one file of two is not "nothing"
 	step.Status, step.Empty = "settled", !some && !w.produced(step) && step.Clashes == 0 // what broke a finished step was made
-	w.forgetSnapshots(step)
 	w.log("settled", "step", step.ID, "why", why, "empty", step.Empty)
-	w.save()
+	w.saveEnd(step)
 }
 
-func (w *Worker) forgetSnapshots(step *task.Step) {
+// saveEnd saves that the step has ended, and only then deletes its copies: a worker that dies in between would leave a step that goes on
+// and has nothing to go back to.
+func (w *Worker) saveEnd(step *task.Step) {
 	w.start.files = nil
-	os.RemoveAll(w.snapshot(step, ""))
-	os.RemoveAll(w.snapshot(step, "-best"))
 	for _, other := range w.state.Steps {
 		other.Saved = 0 // the finished work belongs in every later "as it was"
 	}
+	w.save()
+	os.RemoveAll(w.snapshot(step, ""))
+	os.RemoveAll(w.snapshot(step, "-best"))
 }
 
 func (w *Worker) snapshot(step *task.Step, kind string) string {
