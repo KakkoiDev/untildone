@@ -1022,6 +1022,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P462** What was given for the last run in a folder of `--url`, `--model`, `--server-cmd`, `--ctx` and `--think` counts again for `run` and `rework` there, also for another task and with `--fresh`. The command line comes first, then the environment and the settings files, then the last run, then the default. Model, server command, window and thinking belong to their server: with another address they are not taken over. One line says what was taken from the last run. The API key is never kept, and `--hours` is the limit of one run.
 
+**P463** When `TASK.md` was changed after the task began, and says another goal, step or check, the report says that it is not about the new file, and how to work on that one. `rework`, and `run` without a task, keep the task as it began.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

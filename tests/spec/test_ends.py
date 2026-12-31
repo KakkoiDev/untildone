@@ -620,6 +620,17 @@ class Ends(Case):
         self.assertNotIn("To have it repaired:", self.out.split("WHAT YOU CAN DO")[1])
         self.assertIn("Say what is wrong:", self.out)
 
+    @proves("P463")
+    def test_a_task_file_that_was_changed_is_not_taken_for_the_one_that_was_worked_on(self):
+        """`rework` after TASK.md got another check: SUCCESS, and nothing said that the new check was never run."""
+        self.steps("make out.txt | grep -q ok out.txt")
+        self.assertEqual(self.run_task(lambda n, body: {**WRITE, "content": "no\n"}, "--effort", "2", "--rework", "0", task="TASK.md"), 5, self.out)
+        self.model(lambda n, body: WRITE)
+        self.assertNotIn("TASK.md was changed", self.cli("status")[1])
+        self.steps("make out.txt say yes | grep -q yes out.txt")
+        code, out = self.cli("rework", *self.options())
+        self.assertIn("NOTE: TASK.md was changed, and this is not about the new one", out)
+
 
 class CannotRun(Case):
     @proves("P9")

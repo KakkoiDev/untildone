@@ -163,6 +163,14 @@ func report(store *task.Store, active bool) string {
 	if len(changed) > 0 {
 		out = append(out, fmt.Sprintf("  existing files changed: %s (as they were: .untildone/original/files)", some(changed)))
 	}
+	if slices.Contains(changed, "TASK.md") && slices.Contains(state.Protect, "TASK.md") { // only the person can have changed it
+		if text, err := task.ReadText(filepath.Join(filepath.Dir(store.Dir), "TASK.md")); err == nil {
+			if goal, steps := task.ParseMarkdown(text); !same(state, goal, steps) {
+				out = append(out, "  NOTE: TASK.md was changed, and this is not about the new one: `rework`, and `run` without a task, keep the task as it began. "+
+					"To work on the file as it is now: untildone run TASK.md"+at(filepath.Dir(store.Dir))+server(state, filepath.Dir(store.Dir)))
+			}
+		}
+	}
 	out = append(out, lossLines(losses(store))...)
 	if len(lost) > 0 {
 		out = append(out, "  WARNING: changed or gone, and there is NO copy (too large, or not readable): "+some(lost))
