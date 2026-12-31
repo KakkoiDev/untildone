@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/py"
@@ -96,6 +97,9 @@ func itsOrTheir(ids []string) string { return one(ids, "its check", "their check
 
 // wentWrong tells, for every step that is not done, what was looked for, what came instead, and why the work on it ended.
 func wentWrong(state *task.State) (out []string) {
+	if len(state.Steps) == 0 {
+		return []string{"  There is no plan yet: the run ended before the model had made one."}
+	}
 	for _, s := range state.Steps {
 		if s.Status == "done" {
 			continue
@@ -191,6 +195,9 @@ func whatNow(word string, state *task.State) []string {
 	}
 	switch word {
 	case "FAILED":
+		if !slices.ContainsFunc(state.Steps, func(s *task.Step) bool { return s.Status != "done" }) { // no plan yet, or only the last look is missing
+			return []string{"  To go on with it:               untildone run"}
+		}
 		return []string{"  To have it repaired:            untildone rework",
 			"  Better, say what is wrong:      untildone rework \"what should be different\"",
 			"  Or say what proves it:          untildone rework --step N --check \"COMMAND\""}

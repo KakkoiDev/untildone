@@ -170,6 +170,21 @@ class Ends(Case):
         self.assertEqual(self.cli("run", "TASK.md", *self.options())[0], 0)             # still the same task: nothing is begun anew
         self.assertEqual((len(self.state()["steps"]), list((self.root / ".untildone").glob("previous-*"))), (2, []))
 
+    @proves("P161")
+    def test_nothing_is_repaired_before_there_is_a_plan(self):
+        """The time was over before the plan. `rework` with words made them the only step, and that step passed: SUCCESS, with nothing of the task done."""
+        self.model(lambda n, body: time.sleep(5) or "late")
+        self.assertEqual(self.cli("run", "make big.txt with a story, and small.txt with a poem", *self.options("--hours", "0.0008"))[0], 2, self.out)
+        self.assertEqual(self.state()["steps"], [])
+        self.assertIn("untildone run", self.out)
+        self.assertNotIn("untildone rework", self.out)
+        self.model(lambda n, body: {**WRITE, "path": "note.txt"})
+        for words in ((), ("note.txt must say ok", "--check", "grep -q ok note.txt")):
+            code, out = self.cli("rework", *words, *self.options())
+            self.assertEqual((code, self.there("note.txt")), (3, [False]), out)
+            self.assertIn("untildone run", out)
+        self.assertEqual(self.state()["steps"], [])
+
     @proves("P2")
     def test_claiming_done_does_not_finish(self):
         self.asks_first()
