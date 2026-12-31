@@ -402,12 +402,16 @@ func tries(step *task.Step) float64 {
 // for ever.
 func (w *Worker) spent(step *task.Step) bool {
 	limit := w.cfg.Effort
-	if limit > 0 && !w.produced(step) {
+	noAnswer := !w.produced(step)
+	if limit > 0 && noAnswer {
 		limit *= 3
 	}
 	from := step.Before
 	if step.Farthest > from && !ruleOff("progress-earns") { // it got farther: from there on it has its tries again, at most three times as many in all
 		from = min(step.Farthest, step.Before+2*float64(limit))
+	}
+	if noAnswer && limit > 0 && tries(step)-step.Before >= float64(limit) {
+		return true // progress cannot extend the no-answer allowance
 	}
 	return limit > 0 && tries(step)-from >= float64(limit)
 }

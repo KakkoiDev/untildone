@@ -43,3 +43,17 @@ func TestProgressEarnsTries(t *testing.T) {
 		t.Error("without the rule")
 	}
 }
+
+func TestMissingAnswerStopsAfterThreeEffortsDespiteProgress(t *testing.T) {
+	w := planner(t, "")
+	w.cfg = &task.Config{Effort: 10}
+	for _, one := range []struct {
+		turns int
+		spent bool
+	}{{29, false}, {30, true}, {89, true}} {
+		step := &task.Step{ID: 1, Text: "Write missing.py", Turns: one.turns, Farthest: float64(one.turns - 1), Creates: []string{"missing.py"}}
+		if got := w.spent(step); got != one.spent {
+			t.Errorf("%d tries without missing.py: spent %v, want %v", one.turns, got, one.spent)
+		}
+	}
+}

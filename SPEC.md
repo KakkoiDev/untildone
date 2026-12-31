@@ -868,7 +868,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P208** When a check ends with a comparison (`diff`), the lines at the beginning that are right already count as well for how far it got, after the commands, the tests and the line of a script that were reached (the rule `right-lines`).
 
-**P209** When a step gets farther than ever before, its tries (`--effort`) are counted from there, up to three times as many in all (the rule `progress-earns`). Its first answer does not count, nor does getting back to where it was before it began again.
+**P209** When a step gets farther than ever before, its tries (`--effort`) are counted from there, up to three times as many in all (the rule `progress-earns`). Its first answer does not count, nor does getting back to where it was before it began again. Progress never extends the three-times allowance for a step without an answer (P7).
 
 **P210** With a context window of at least 16384 tokens a command may have 4000 characters instead of 1000, and the reply 4640 instead of 1640 (the rule `room-to-run`; P137 for the rest).
 
