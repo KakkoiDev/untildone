@@ -64,12 +64,19 @@ func (w *Worker) keepExamples(found []example) {
 // notCompared are the examples of the person that no passing check compared.
 func (w *Worker) notCompared() (missing []string) {
 	var checked []compared
+	var own []string // checks of the person
 	for _, s := range w.state.Steps {
 		if s.Status == "done" {
 			checked = append(checked, comparisons(s.Check)...)
+			if s.CheckFrom == "user" {
+				own = append(own, s.Check)
+			}
 		}
 	}
 	matches := func(input, answer string) bool {
+		if slices.ContainsFunc(own, func(check string) bool { return ownComparison(check, input, answer) }) {
+			return true
+		}
 		return slices.ContainsFunc(checked, func(c compared) bool {
 			if strings.Trim(c.answer, "'\"") != answer {
 				return false
@@ -91,3 +98,19 @@ func (w *Worker) notCompared() (missing []string) {
 	}
 	return missing
 }
+
+// ownComparison: a check of the person that names both files of an example and compares, in whatever form people write that.
+func ownComparison(check, input, answer string) bool {
+	names := pathWord.FindAll(check)
+	has := func(name string) bool {
+		for _, word := range names {
+			if strings.TrimPrefix(word, "./") == name {
+				return true
+			}
+		}
+		return false
+	}
+	return has(input) && has(answer) && compares.MatchString(check)
+}
+
+var compares = regexp.MustCompile(`\b(?:diff|cmp|comm)\b|=\s*"?\$\((?:cat |< ?)|"?\$\((?:cat |< ?)[^)]*\)"?\s*=`)

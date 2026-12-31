@@ -324,6 +324,21 @@ class Tasks(Case):
                     self.assertEqual(len(self.journal("no_work")), 1, self.state()["steps"])
                 self.assertEqual("your example page.md and page.html" in self.out, end == 4, self.out)
 
+    @proves("P412")
+    def test_the_comparison_that_the_person_wrote_counts(self):
+        """`python3 up.py a.in | diff - a.out` was the check of the person, and the report said that none compares the result with a.in and a.out."""
+        task = "Write up.py: `python3 up.py FILE` prints FILE in capital letters. tea.txt is an example, and tea.out is what is printed for it."
+        right = "import sys\nprint(open(sys.argv[1]).read().upper(), end='')\n"
+        for check, end in (("python3 up.py tea.txt | diff - tea.out", 0), ("diff <(python3 up.py tea.txt) tea.out", 0),
+                           ('[ "$(python3 up.py tea.txt)" = "$(cat tea.out)" ]', 0), ("python3 up.py tea.txt | grep -q TEA", 4)):
+            with self.subTest(check):
+                self.again()
+                (self.root / "up.py").unlink(missing_ok=True)
+                self.put("tea.txt", "tea\nmilk\n")
+                self.put("tea.out", "TEA\nMILK\n")
+                self.assertEqual(self.run_task(lambda n, body: {**WRITE, "path": "up.py", "content": right}, "--rework", "0", task=task, check=check), end, self.out)
+                self.assertEqual("none compares the result with your example" in self.out, end == 4, self.out)
+
     @proves("P157")
     def test_which_file_goes_in_is_answered_with_a_short_thought(self):
         """A 40B model that had to answer at once took the file that was named first, 13 times of 60; with a short thought it was right 28 times of 30."""

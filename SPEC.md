@@ -1028,6 +1028,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P371** When the person changes the steps of TASK.md between two runs and leaves the goal as it is, a step that was done and stands there word for word with the same check stays done, also when it has another number. It is not worked on again; its check runs with all others at the end, and what is known of its files is kept, so that P300 holds. Every other step begins anew. The program says so, and so does `--dry-run`. With another goal or `--fresh` everything begins anew.
 
+**P412** A check of the person that names both files of an example and compares them in any usual form (`diff`, `cmp`, `comm`, `= "$(cat FILE)"`) counts as the comparison of P171.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

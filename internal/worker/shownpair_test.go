@@ -22,3 +22,20 @@ func TestEveryPersonExampleNeedsAComparison(t *testing.T) {
 		t.Errorf("unrelated user check: %v", got)
 	}
 }
+
+func TestAComparisonOfThePerson(t *testing.T) {
+	for check, want := range map[string]bool{
+		"python3 total.py nums.txt | diff - nums.out":                 true,
+		"diff <(python3 total.py ./nums.txt) nums.out":                true,
+		`[ "$(python3 total.py nums.txt)" = "$(cat nums.out)" ]`:      true,
+		"python3 total.py nums.txt > got && cmp got nums.out":         true,
+		"python3 total.py nums.txt | grep -q 33 && test -s nums.out":  false,
+		"python3 total.py other.txt | diff - other.out":               false,
+		"python3 total.py nums.txt | diff - old/nums.out":             false,
+		`[ "$(python3 total.py nums.txt)" = 33 ] && test -s nums.out`: false,
+	} {
+		if ownComparison(check, "nums.txt", "nums.out") != want {
+			t.Errorf("%s: not %v", check, want)
+		}
+	}
+}
