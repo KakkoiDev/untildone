@@ -981,6 +981,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P492** The question for what must come out says what the comparison does: empty lines do not count, spaces do, also one that the program prints at the end of a line (P138).
 
+**P493** In `plan`, an answer that says only that the person does not know (`I do not know`, `no idea`, `not sure` and a few more) is not kept: not as what goes in or comes out of an example, not as words of a file, not as a correction. It is answered with what is asked and how to go on. An example that really holds such words is given as a file.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

@@ -178,6 +178,13 @@ class Plan(Case):
         out = self.plan(self.pick(2) + "n\n")
         self.assertIn("Empty lines do not count. Spaces do, also one that the program prints at the end of a line.", out)
 
+    @proves("P493")
+    def test_i_do_not_know_is_not_the_expected_output(self):
+        """It was taken word for word as what the program must print, and the work went on until it printed that."""
+        out = self.plan(self.pick(2).replace("1\n2\n\n3\n\n", "1\n2\n\nI do not know\n\n3\n\n", 1) + "n\n")
+        self.assertIn("Nothing was taken.", out)
+        self.assertEqual(self.text("examples/step1-1.out"), "3\n")
+
     @proves("P133")
     def test_it_goes_on_where_it_was(self):
         self.assertIn("Your answers are kept", self.plan("I have files with numbers\nand want their sum\n\nquit\n", code=130))

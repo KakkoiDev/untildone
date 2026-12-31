@@ -838,3 +838,20 @@ func TestANoToTheCommandIsAnsweredWithHowToTypeIt(t *testing.T) {
 	q := k.say(append(slices.Clone(toTests), "kind: 1", "input: 1\n2", "output: 3", "command: no")...)
 	k.has(notes(q), "Then type the command that starts the program")
 }
+
+func TestADoubtIsAnsweredWithHelpAndNotKept(t *testing.T) {
+	k := begin(t)
+	k.say("problem: x")
+	k.has(notes(k.say("confirm: I don't know.")), "Nothing was taken")
+	k.say("confirm: yes", "question: not sure", "pick: 2", "list: ok", "kind: 1")
+	k.has(notes(k.say("input: no idea")), "Nothing was taken")
+	q := k.say("input: 1\n2", "output: I do not know")
+	k.has(notes(q), "Nothing was taken", "`none` leaves this example")
+	if q.Name != "output" || k.State.Draft.Output != "" || len(k.State.Wrong) != 0 || k.State.Asked[0].Answer != "" {
+		t.Errorf("%+v %+v", q, k.State)
+	}
+	k.put("answer.txt", "not sure\n")
+	if q = k.say("output: answer.txt"); q.Name != "command" { // meant so: it comes from a file
+		t.Errorf("%+v", q)
+	}
+}

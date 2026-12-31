@@ -113,6 +113,9 @@ var word = regexp.MustCompile(`^([A-Za-z]{2,10}|[0-9]{1,3})[.!?]*$`)
 func (e *Engine) takeUnderstanding(text string) {
 	s := &e.State
 	if s.Ask == "question" {
+		if doubt(text) { // the question offers an empty line for this
+			text = ""
+		}
 		s.Asked = append(s.Asked, Answered{e.open()[0], text})
 		e.afterQuestions()
 		return
@@ -131,6 +134,8 @@ func (e *Engine) takeUnderstanding(text string) {
 			s.On = e.Now().Format("2006-01-02")
 		}
 		e.afterQuestions()
+	case doubt(text):
+		e.note("Nothing was taken. Compare the list with what you want: type yes when nothing in it is wrong, else say what differs. `back` changes what you asked for.")
 	case word.MatchString(text): // "yess" or "nope" is no correction, and one that is taken stays in PLAN.md and TASK.md
 		e.note("%q is neither yes nor what is wrong. Type yes, or say in a few words what is wrong.", text)
 	default:

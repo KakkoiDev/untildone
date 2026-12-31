@@ -402,6 +402,12 @@ func (e *Engine) answer(ctx context.Context, text string) error {
 	return nil
 }
 
+// doubt says whether the whole answer is that the person does not know. It asks for help and is no answer to keep.
+func doubt(text string) bool {
+	words := strings.TrimRight(strings.ReplaceAll(strings.Join(strings.Fields(strings.ToLower(text)), " "), "\u2019", "'"), " .!?")
+	return slices.Contains([]string{"i don't know", "i dont know", "i do not know", "don't know", "dont know", "do not know", "no idea", "not sure", "i'm not sure", "i am not sure", "idk", "help"}, words)
+}
+
 func oneLine(text string) string { return strings.Join(strings.Fields(text), " ") }
 
 // clip keeps the beginning and the end of a long text.

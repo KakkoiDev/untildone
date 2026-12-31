@@ -236,6 +236,10 @@ func (e *Engine) takeTests(ctx context.Context, text string) error {
 			e.note("Please type 1, 2 or 3.")
 		}
 	case "words":
+		if doubt(text) {
+			e.note("Nothing was taken. Type words that the finished %s has to contain, or `back` to change the checklist.", step.File)
+			return nil
+		}
 		if text = oneLine(text); text == "" || strings.Contains(text, "`") {
 			e.note("Please type one or more words, without the sign `.")
 			return nil
@@ -251,6 +255,10 @@ func (e *Engine) takeTests(ctx context.Context, text string) error {
 	case "input":
 		file, wait := e.named(text)
 		switch {
+		case doubt(text):
+			e.note("Nothing was taken. Type an example of what %s is given, for instance a few lines like the ones you have. "+
+				"`back` goes to the checklist. Should it really be given these words, put them into a file and type its name.", step.File)
+			return nil
 		case one(text, []string{"file"}):
 			return e.waitFor("input")
 		case wait:
@@ -268,6 +276,10 @@ func (e *Engine) takeTests(ctx context.Context, text string) error {
 		switch {
 		case text == "":
 			e.note("Something has to come out, or there is nothing to compare.")
+			return nil
+		case doubt(text):
+			e.note("Nothing was taken. Type what %s must print for the input above, as you would write the answer by hand. Not sure? `none` leaves this example, "+
+				"`back` goes to the checklist. Should it really print these words, put them into a file and type its name.", step.File)
 			return nil
 		case one(text, []string{"none"}):
 			s.Ask = "kind"
