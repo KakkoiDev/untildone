@@ -97,7 +97,7 @@ class People(Case):
                             (["run", "x", "--check"], "--check needs a value"), (["queue", "add"], "EXAMPLES\n"), (["queue", "mv", "1", "up"], "Did you mean: untildone queue move\n"),
                             (["queue", "move", "1", "frist"], "Did you mean: first\n"), (["queue", "move", "1"], "PLACE is missing"), (["queue", "move", "1", "before"], "OTHER ID is missing"),
                             (["queue", "move", "1", "up", "2"], "OTHER ID goes only with before and after"), (["zzz"], "There are: run, rework, draft, plan, check, queue, log, status, bench, ui\n"), (["benhc"], "Did you mean: untildone bench\n"),
-                            (["tui"], "Did you mean: untildone ui\n"), (["bench", "rnu"], "did you mean: untildone bench run\n"), (["ui", "--foo"], "--foo")):
+                            (["queue", "pause"], "Did you mean: untildone queue stop\n"), (["queue", "resume"], "Did you mean: untildone queue run\n"), (["tui"], "Did you mean: untildone ui\n"), (["bench", "rnu"], "did you mean: untildone bench run\n"), (["ui", "--foo"], "--foo")):
             out, err = self.two(*words, code=2)
             self.assertEqual((out, said in err, "--help" in err, "Traceback" in err), ("", True, True, False), (words, err))
         self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["a.txt"])

@@ -15,10 +15,10 @@ import (
 var synonyms = map[string]map[string]string{
 	"top": {"start": "run", "begin": "run", "go": "run", "continue": "run", "resume": "run", "fix": "rework", "repair": "rework", "retry": "rework", "redo": "rework", "init": "draft", "new": "plan", "think": "plan",
 		"create": "draft", "test": "check", "verify": "check", "validate": "check", "list": "queue", "ls": "queue", "tasks": "queue", "add": "queue add",
-		"stop": "queue stop", "remove": "queue remove", "journal": "log", "history": "log", "show": "status", "report": "status", "progress": "status", "version": "--version",
+		"stop": "queue stop", "pause": "queue stop", "remove": "queue remove", "journal": "log", "history": "log", "show": "status", "report": "status", "progress": "status", "version": "--version",
 		"benchmark": "bench", "measure": "bench", "compare": "bench compare", "tui": "ui", "gui": "ui", "screen": "ui", "open": "ui"},
 	"queue": {"list": "", "ls": "", "show": "", "status": "", "log": "", "new": "add", "put": "add", "push": "add", "start": "run", "work": "run",
-		"continue": "run", "kill": "stop", "cancel": "stop", "rm": "remove", "delete": "remove", "del": "remove", "drop": "remove",
+		"continue": "run", "resume": "run", "pause": "stop", "kill": "stop", "cancel": "stop", "rm": "remove", "delete": "remove", "del": "remove", "drop": "remove",
 		"mv": "move", "reorder": "move", "order": "move", "sort": "move", "up": "move", "down": "move", "first": "move", "last": "move"},
 }
 
