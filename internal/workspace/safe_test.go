@@ -221,3 +221,32 @@ func TestATestIsPutBackWithItsRights(t *testing.T) {
 		bash(t, s.Root, "chmod 755 . tests tests/run.sh")
 	}
 }
+
+// A worker protects more files while it works. The second copy does not know them; to put it back must not take them off the list.
+func TestWhatWasProtectedLaterStaysProtected(t *testing.T) {
+	s := newSpace(t, "echo mine > test.sh; echo right > answer")
+	safe := must(NewSafe(s.Root, doing(nil, task.Step{Text: "x", Check: "bash test.sh", CheckFrom: "user"})))
+	defer safe.Close()
+	kept := s.at(".untildone/protected")
+	if err := s.ProtectFrom(kept, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ProtectAlso(kept, []string{"answer"}); err != nil {
+		t.Fatal(err)
+	}
+	bash(t, s.Root, "echo wrong > answer")
+	if names := must(safe.PutBack()); len(names) != 0 {
+		t.Error("nothing to repair:", names)
+	}
+	next := New(s.Root, nil, 0)
+	if err := next.ProtectFrom(kept, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := must(next.RestoreProtected()); !slices.Equal(got, []string{"answer"}) || read(t, s.at("answer")) != "right\n" {
+		t.Error(got, next.Protected())
+	}
+	bash(t, s.Root, `echo '["answer"]' > .untildone/protected/list.json`) // one of ours is missing: repaired
+	if names := must(safe.PutBack()); !slices.Equal(names, []string{".untildone/protected/list.json"}) {
+		t.Error(names)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/KakkoiDev/untildone/internal/task"
@@ -94,6 +95,9 @@ func (safe *Safe) PutBack() ([]string, error) {
 	aside := safe.space.at(fmt.Sprintf(".untildone/set-aside/in-the-way-%d", time.Now().UnixNano()))
 	for _, row := range safe.rows {
 		path := safe.space.at(row.rel)
+		if row.rel == ".untildone/protected/list.json" && safe.longer(path, row) {
+			continue
+		}
 		body := func() io.Reader { return io.NewSectionReader(safe.file, row.at, row.size) }
 		if info, err := os.Lstat(path); err == nil && info.Mode() == row.mode && safe.space.block(row.rel) == "" && sameAs(path, body()) {
 			continue
@@ -109,6 +113,18 @@ func (safe *Safe) PutBack() ([]string, error) {
 		repaired = append(repaired, row.rel)
 	}
 	return repaired, errors.Join(problems...)
+}
+
+// longer: the list at path has all the names that we know, and more: a worker protects files also later, see ProtectAlso. Cut back to our
+// names, the next worker took an answer that the model had just changed for the one of the person.
+func (safe *Safe) longer(path string, row stored) bool {
+	now, good := readNames(path)
+	data := make([]byte, row.size)
+	if _, err := safe.file.ReadAt(data, row.at); err != nil || !good || !normal(path) || safe.space.block(row.rel) != "" {
+		return false
+	}
+	ours, _ := namesIn(data)
+	return !slices.ContainsFunc(ours, func(name string) bool { return !slices.Contains(now, name) })
 }
 
 // Close gives the room back.

@@ -91,6 +91,28 @@ class Worker(Case):
                 self.assertEqual((self.text("test_it.py"), self.text("out.txt")), (real, "ok\n"))
                 self.assertEqual({p.read_text() for p in self.root.glob(".untildone/set-aside/protected-*/test_it.py")}, {"pass\n"})
 
+    @proves("P79", "P214")
+    def test_the_answer_of_the_person_stays_when_the_worker_dies(self):
+        """What is protected during the run was forgotten when a worker died: the next one took the answer that the model had just changed for that of the
+        person, and a wrong program was a SUCCESS. After Ctrl-C the changed answer stayed in the folder."""
+        for how in ("the worker dies", "Ctrl-C"):
+            with self.subTest(how):
+                self.tearDown()
+                self.setUp()
+                self.put("go.sh", "python3 show.py b a\n")
+                self.put("go.out", "a\nb\n")
+                self.put("TASK.md", "# show.py prints words in order.\n## Steps\n- [ ] Write show.py\n  check: `bash go.sh | diff - go.out`\n")
+                wrong = {**WRITE, "path": "show.py", "content": "import sys\nprint(*sys.argv[1:], sep='\\n')\n"}
+                self.model(lambda n, body: wrong if n == 1 or self.text("go.out") != "a\nb\n" else shell("printf 'b\\na\\n' > go.out; sleep 8"))
+                proc = self.start("run", "TASK.md", *self.options("--attempts", "2", "--turns", "3", "--command-seconds", "60"))
+                self.wait_for(lambda: self.text("go.out") != "a\nb\n")
+                if how == "Ctrl-C":
+                    proc.send_signal(signal.SIGINT)
+                else:
+                    os.kill(self.worker_pid(), signal.SIGKILL)
+                self.assertIn(self.ended(proc, 90), {130} if how == "Ctrl-C" else {2, 5}, self.journal())
+                self.assertEqual(self.text("go.out"), "a\nb\n")
+
     @proves("P16")
     def test_a_step_ends_although_no_attempt_ever_does(self):
         def script(n, body):

@@ -107,6 +107,10 @@ func readNames(path string) ([]string, bool) {
 	if err != nil {
 		return nil, false
 	}
+	return namesIn(data)
+}
+
+func namesIn(data []byte) ([]string, bool) {
 	value, err := fromJSON(data)
 	list, ok := value.([]any)
 	names := []string{}
