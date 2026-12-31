@@ -30,11 +30,15 @@ const (
 // numberInFront: asked for "the line that begins it", a 40B model gave "1 def tokenize(source)", with the number of the line.
 var numberInFront = regexp.MustCompile(`^\d+[:.)]?\s+`)
 
-var beginsPython = regexp.MustCompile(`^(?:async )?(?:def|class) (\w+)`)
+var (
+	beginsPython = regexp.MustCompile(`^(?:async )?(?:def|class) (\w+)`)
+	beginsMethod = regexp.MustCompile(`^(?:async )?def (\w+)\(\s*(?:self|cls)\b`)
+)
 
 type agreement struct {
 	text  string
 	names map[string][]string // for each file what it must define
+	in    map[string]bool     // those of the names that are methods: they stand in a class
 }
 
 // agree asks how the parts fit together. The zero value when the model does not say it for every part.
@@ -70,7 +74,7 @@ func (w *Worker) agree(parts []part, program string) (a agreement) {
 }
 
 func agreementOf(value *py.Object, files []string) agreement {
-	a, said := agreement{names: map[string][]string{}}, map[string][]string{}
+	a, said := agreement{names: map[string][]string{}, in: map[string]bool{}}, map[string][]string{}
 	list, _ := value.Get("parts").([]any)
 	for _, one := range list {
 		row, _ := one.(*py.Object)
@@ -89,6 +93,7 @@ func agreementOf(value *py.Object, files []string) agreement {
 				}
 				if !slices.Contains(a.names[name], m[1]) {
 					a.names[name] = append(a.names[name], m[1])
+					a.in[name+" "+m[1]] = beginsMethod.MatchString(line)
 				}
 			}
 			said[name] = append(said[name], fmt.Sprintf("  %s\n    takes: %s\n    gives: %s", line, oneLine(words(offer.Get("takes"))), oneLine(words(offer.Get("gives")))))
@@ -108,7 +113,11 @@ func agreementOf(value *py.Object, files []string) agreement {
 // defines is the part of a check that looks whether a file has what was agreed on.
 func (a agreement) defines(file string) (check string) {
 	for _, name := range a.names[file] {
-		check += fmt.Sprintf(" && grep -qE '^(async )?(def|class) %s([^[:alnum:]_]|$)' %s", name, py.Quote(file))
+		before := ""
+		if a.in[file+" "+name] {
+			before = "[[:space:]]*"
+		}
+		check += fmt.Sprintf(" && grep -qE '^%s(async )?(def|class) %s([^[:alnum:]_]|$)' %s", before, name, py.Quote(file))
 	}
 	return check
 }

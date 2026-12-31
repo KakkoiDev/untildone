@@ -107,6 +107,23 @@ func TestAnAgreementSaysSomethingOfEveryPart(t *testing.T) {
 	}
 }
 
+// A method stands in its class, with spaces in front of it: looked for at the beginning of a line, no right file had it.
+func TestAMethodThatWasAgreedOnIsFoundInItsClass(t *testing.T) {
+	offers := []any{py.NewObject("line", "class Parser:", "takes", "a", "gives", "b"), py.NewObject("line", "def parse(self):", "takes", "a", "gives", "b"), py.NewObject("line", "def run(tree):", "takes", "a", "gives", "b")}
+	agreed := agreementOf(py.NewObject("data", "A tree", "parts", []any{py.NewObject("file", "a.py", "offers", offers)}), []string{"a.py"})
+	w, _ := idle(t, nil, func(int, *asked) answer { return answer{} })
+	for text, passes := range map[string]bool{
+		"class Parser:\n    def parse(self):\n        pass\n\ndef run(tree):\n    pass\n":         true,
+		"class Parser:\n    def parsed(self):\n        pass\n\ndef run(tree):\n    pass\n":        false,
+		"class Parser:\n    def parse(self):\n        pass\n\n    def run(tree):\n        pass\n": false,
+	} {
+		putFiles(t, w, map[string]string{"a.py": text})
+		if code, _ := w.space.Prove("true"+agreed.defines("a.py"), 20, false); (code == 0) != passes {
+			t.Errorf("%q: %d", text, code)
+		}
+	}
+}
+
 func TestAPartIsNotCalledLikeAModuleOfPython(t *testing.T) {
 	w, _ := idle(t, nil, func(int, *asked) answer { return answer{} })
 	w.state.Goal = "`python3 mini.py FILE` runs FILE. token.py holds the tokens."
