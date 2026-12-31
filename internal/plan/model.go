@@ -310,7 +310,7 @@ func isName(name string) bool {
 // fileIn is the file that a step makes, told by its words: the one it had before, the first after a word such as "write", else the
 // first that is not there yet, else the first.
 func (e *Engine) fileIn(words, before string) string {
-	if before != "" && strings.Contains(words, before) {
+	if before != "" && names(words, before) {
 		return before
 	}
 	var names []string
@@ -331,6 +331,11 @@ func (e *Engine) fileIn(words, before string) string {
 		return names[0]
 	}
 	return ""
+}
+
+// names says whether the words have this name in them, and not only a longer one: sum.py is not in src/sum.py, checksum.py or sum.pyw.
+func names(words, name string) bool {
+	return regexp.MustCompile(`(?:^|[^\pL\pN_./-])(?:\./)?` + regexp.QuoteMeta(name) + `(?:$|[^\pL\pN_./]|\.(?:$|[^\pL\pN]))`).MatchString(words)
 }
 
 // what a proposed command may be written with: no second command, nothing that the shell replaces

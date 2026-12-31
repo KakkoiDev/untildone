@@ -727,3 +727,14 @@ func TestNothingInAPageClosesItsMarks(t *testing.T) {
 		t.Error(text)
 	}
 }
+
+func TestAStepThatIsGivenAnotherFileMakesThatFile(t *testing.T) {
+	for words, want := range map[string]string{"Write src/sum.py: prints the sum": "src/sum.py", "Write checksum.py: prints the sum": "checksum.py", "Write my-sum.py: prints it": "my-sum.py",
+		"Print the sum with sum.py.": "sum.py", "Write ./sum.py: adds up what is in a.txt": "sum.py", "`sum.py` adds up": "sum.py", "Write sum.pyw": "sum.pyw"} {
+		k := begin(t)
+		k.say(append(slices.Clone(toChecklist), "list: edit 1 "+words)...)
+		if got := k.State.Steps[0].File; got != want {
+			t.Errorf("%s: %s", words, got)
+		}
+	}
+}
