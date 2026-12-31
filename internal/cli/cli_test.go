@@ -272,6 +272,17 @@ func TestTheReportSaysThatAProgramIsNotInstalled(t *testing.T) {
 	}
 }
 
+func TestAProjectFolderThatIsALinkToNothingIsSaidToBeOne(t *testing.T) {
+	p := newProject(t)
+	link := filepath.Join(p.base, "link")
+	if err := os.Symlink(filepath.Join(p.base, "gone"), link); err != nil {
+		t.Fatal(err)
+	}
+	if out := p.says(3, "run", "x", "--dir", link); !strings.Contains(out, "gone, which is not there") {
+		t.Error(out)
+	}
+}
+
 // Python changed the records first and looked for another run afterwards.
 func TestASecondRunLeavesTheFirstAlone(t *testing.T) {
 	p := newProject(t)

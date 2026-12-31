@@ -137,6 +137,9 @@ func unfit(root string) string {
 	if exists(root) && !isDir(root) {
 		return root + " is a file. --dir takes the project folder"
 	}
+	if to, err := os.Readlink(root); err == nil && !exists(root) { // else: "File exists"
+		return fmt.Sprintf("%s is a link to %s, which is not there. If that is on another disk, connect it", root, to)
+	}
 	return ""
 }
 
