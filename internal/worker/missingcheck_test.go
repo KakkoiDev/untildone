@@ -19,3 +19,18 @@ func TestPassingCheckStillNeedsEveryRequestedFile(t *testing.T) {
 		t.Fatalf("both files present: %q", step.LastCheck)
 	}
 }
+
+func TestWhatIsDeletedOrMovedIsNotRequired(t *testing.T) {
+	for text, want := range map[string]string{
+		"Delete a.tmp and remove b.txt":       "",
+		"Make main.py stop writing debug.log": "main.py",
+		"Rename old.txt to new.txt":           "new.txt",
+		"Write a.txt and b.txt":               "a.txt b.txt",
+		"Create c.txt, then delete a.tmp":     "c.txt",
+	} {
+		w, _ := idle(t, []task.Item{{Text: text, Check: "true"}}, nil)
+		if got := strings.Join(w.notMade(w.state.Steps[0]), " "); got != want {
+			t.Errorf("%s: %q", text, got)
+		}
+	}
+}

@@ -91,7 +91,7 @@ func (w *Worker) check(step *task.Step) bool {
 	passed := w.measure(step)
 	text, changed := w.setRight(step, passed)
 	if w.misplaced = text; text == "" {
-		if missing := w.missing(step); passed && len(missing) > 0 {
+		if missing := w.notMade(step); passed && len(missing) > 0 {
 			step.LastCheck = "exit 1\nRequired file missing: " + strings.Join(missing, ", ")
 			step.Score = nil
 			return false

@@ -482,7 +482,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P6** With `--strict` no step is given up for lack of success, except when the check that the model wrote was dropped (P54). A step that has had 30 turns lets the others have theirs. Checks that keep breaking each other (5 times) are reported once, and the work goes on.
 
-**P7** A step without any answer, or with a file missing that it says to write, is given up after 3 x `--effort` tries, and the other steps go on. A passing check cannot mark the step done while a required file is missing. It is reported as `[!]`, or as `[~]` if some of its files are there.
+**P7** A step without any answer, or with a file missing that it says to write, is given up after 3 x `--effort` tries, and the other steps go on. A passing check cannot mark the step done while a file is missing that the step plainly says to make; what it says to delete or to move away is not asked for (the rule `required-files`). It is reported as `[!]`, or as `[~]` if some of its files are there.
 
 **P8** If nobody checked the content of some step, the exit code is 4 instead of 0, and the report says which step.
 

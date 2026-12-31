@@ -68,6 +68,19 @@ func (w *Worker) missing(step *task.Step) []string {
 	return asked
 }
 
+// notMade is what the step plainly asks to make and is not there, for a verdict. Unlike missing it never names what the step deletes or
+// moves away: "Delete a.tmp" was done, and reported as FAILED for want of a.tmp (the rule required-files).
+func (w *Worker) notMade(step *task.Step) []string {
+	if ruleOff("required-files") {
+		return nil
+	}
+	made := toMake(step.Text)
+	return keepIf(w.absent(w.spoken(step.Text)), func(name string) bool {
+		return slices.ContainsFunc(made, func(o output) bool { return o.name == name }) &&
+			!slices.ContainsFunc(w.carried(step), func(a arrival) bool { return a.from == name })
+	})
+}
+
 // keepIf gives the names for which it is true, never nil.
 func keepIf(names []string, good func(string) bool) []string {
 	out := []string{}

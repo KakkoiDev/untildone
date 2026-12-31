@@ -232,7 +232,7 @@ class Tools(Case):
             if kind(body) == "text":
                 return "```\nok here\n```"
             return {**name("big.txt", "read_file"), "from_line": 390} if n < 1 else {**name("big.txt", "edit_lines"), "first": 400, "last": 401}
-        self.assertEqual(self.run_task(script, check="grep -qx 'ok here' big.txt && test $(wc -l < big.txt) -eq 499"), 0, self.out)
+        self.assertEqual(self.run_task(script, task="put a line `ok here` into big.txt", check="grep -qx 'ok here' big.txt && test $(wc -l < big.txt) -eq 499"), 0, self.out)
         self.assertIn("edit_lines", offered(self.requests[0]))
         self.assertIn("400| line number 400", self.requests[1]["messages"][-1]["content"])
 
@@ -276,14 +276,14 @@ class Tools(Case):
         self.asks_first()
         code = 'def f():\n    return "a" + \'b\' + "\\n"\n'
         self.assertEqual(self.run_task(lambda n, body: f"Here it is:\n```python\n{code}```\n" if kind(body) == "text" else name("out.py"),
-                                       check="python3 -c 'import out; assert out.f() == \"ab\\n\"'"), 0, self.out)
+                                       task="make out.py", check="python3 -c 'import out; assert out.f() == \"ab\\n\"'"), 0, self.out)
         self.assertEqual(self.text("out.py"), code)
         self.assertFalse([tool for tool, properties in offered(self.requests[0]).items() if "content" in properties])
         self.assertEqual(self.requests[1]["messages"][-1], {"role": "assistant", "content": "```python\n"})             # the reply is begun for it
 
     @proves("P32")
     def test_adding_to_a_file(self):
-        self.assertEqual(self.run_task(lambda n, body: "```\nok\n```" if kind(body) == "text" else name("a.txt", "append_file"), check="grep -q ok a.txt"), 0, self.out)
+        self.assertEqual(self.run_task(lambda n, body: "```\nok\n```" if kind(body) == "text" else name("a.txt", "append_file"), task="make a.txt say ok", check="grep -q ok a.txt"), 0, self.out)
         self.assertEqual(self.text("a.txt"), "a\nok\n")
 
 

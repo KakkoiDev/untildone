@@ -121,7 +121,7 @@ class Kept(Case):
 
     @proves("P46")
     def test_changed_files_are_named_and_the_originals_kept(self):
-        self.assertEqual(self.run_task(lambda n, body: {**WRITE, "path": "a.txt", "content": "ok spoiled\n"}, check="grep -q ok a.txt"), 0, self.out)
+        self.assertEqual(self.run_task(lambda n, body: {**WRITE, "path": "a.txt", "content": "ok spoiled\n"}, task="make a.txt say ok", check="grep -q ok a.txt"), 0, self.out)
         self.assertIn("existing files changed: a.txt", self.out)
         self.assertEqual(self.text(".untildone/original/files/a.txt"), "a\n")
 
