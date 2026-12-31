@@ -482,6 +482,11 @@ class Tasks(Case):
             return {**WRITE, "path": "last.py", "content": "import sys\nopen(sys.argv[1]).read()\nprint(3)\n"}
 
         self.assertEqual(self.run_task(script, "--rework", "0", "--hours", "0.01", task=goal, check=""), 4, self.out)
+        # what the report says to do then does it: `rework` had nothing to repair here and ended with 3
+        self.assertRegex(self.out, r"To have it tried: +untildone run")
+        self.assertNotIn("have a test written", self.out)
+        self.assertEqual(self.cli("run", *self.options("--rework", "0", "--hours", "0.1"))[0], 4, self.out)
+        self.assertIn("the program prints the same whatever is in", self.out)
         self.assertEqual(self.text("last.py"), "import sys\nopen(sys.argv[1]).read()\nprint(3)\n")
 
     @proves("P189")

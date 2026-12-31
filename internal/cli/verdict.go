@@ -193,6 +193,10 @@ func whatNow(word string, state *task.State) []string {
 		return []string{"  If something in it is wrong:    untildone rework \"what should be different\"",
 			"  Or say what proves it:          untildone rework --step N --check \"COMMAND\""}
 	}
+	if untested, _ := worker.Untested(state); word == "UNPROVEN" && state.LookSkipped && len(untested) == 0 {
+		return []string{"  To have it tried:               untildone run",
+			"  If something in it is wrong:    untildone rework \"what should be different\""}
+	}
 	if word == "UNPROVEN" && len(worker.OnlySuspected(state)) > 0 {
 		return []string{"  If these cases are right:       untildone rework",
 			"  If they are wrong:              nothing, the program is finished as it is",
