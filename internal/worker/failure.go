@@ -20,14 +20,14 @@ func (w *Worker) failure(step *task.Step) string {
 	if name, known := w.ways[said]; known {
 		return name
 	}
-	text := steady(said)
+	text := anyOrder(steady(said))
 	if said != "" && step.Check != "" && w.recheckCost < 10 && w.misplaced == "" && len(w.notMade(step)) == 0 { // misplaced, or a file is missing: the command passes, and the harness says no
 		again, cost := *step, w.recheckCost
 		if w.measure(&again) { // a check that passes now and then has passed
 			step.LastCheck, step.Score, step.Aim, w.passedAgain = again.LastCheck, again.Score, again.Aim, true
 			return digest("passed")
 		}
-		text = common(text, steady(again.LastCheck))
+		text = common(text, anyOrder(steady(again.LastCheck)))
 		w.recheckCost = cost
 	}
 	if w.ways == nil {
@@ -35,6 +35,24 @@ func (w *Worker) failure(step *task.Step) string {
 	}
 	w.ways[said] = digest(text)
 	return w.ways[said]
+}
+
+// anyOrder puts the commands that a check ran in one order. The parts of a pipe run side by side, and which is traced first is chance: on a
+// busy Mac `blood run tool.blood | grep -q hi` failed "in a new way" with the same wrong program. That is no progress. Only below the two
+// headers of a trace: in a diff the order of the lines with a `+` counts.
+func anyOrder(text string) string {
+	lines, inTrace := py.Splitlines(text), false
+	for n := 0; n < len(lines); n++ {
+		if inTrace {
+			end := n
+			for end < len(lines) && strings.HasPrefix(lines[end], "+") {
+				end++
+			}
+			slices.Sort(lines[n:end])
+		}
+		inTrace = strings.HasSuffix(lines[n], " one that failed:")
+	}
+	return strings.Join(lines, "\n")
 }
 
 // isProgram: source code, which is written and not the result of a command.
