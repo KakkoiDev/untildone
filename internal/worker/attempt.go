@@ -361,9 +361,7 @@ func (a *attempt) mayWrite() []string {
 		focus = append(focus, a.madeEarlier(a.step, focus)...)
 	}
 	if files := a.partFiles(a.step); len(files) > 0 { // in any way: "dummy.txt" was written to be allowed to read on
-		if focus = files; a.scratch(files) != "" {
-			focus = append(focus, a.scratch(files))
-		}
+		focus = files
 	}
 	owing := a.owing(a.step)
 	if other := keepIf(focus, func(name string) bool { // these are moved, not written
@@ -373,6 +371,9 @@ func (a *attempt) mayWrite() []string {
 	}
 	if other := keepIf(focus, func(name string) bool { return name != a.same }); len(other) > 0 {
 		focus = other // it had nothing new for that file: the next one
+	}
+	if scratch := a.scratch(a.partFiles(a.step)); scratch != "" && scratch != a.same { // it is offered beside the parts, and is not the next one
+		focus = append(slices.Clone(focus), scratch)
 	}
 	if len(focus) == 0 && a.offLimits {
 		return a.writable(a.step)

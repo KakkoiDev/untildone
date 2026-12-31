@@ -1,0 +1,53 @@
+package worker
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/KakkoiDev/untildone/internal/actions"
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
+)
+
+// The rules of the loop together: each of these was right alone and wrong with another one.
+
+// began is an attempt on a step, as after its check has failed.
+func began(w *Worker, step *task.Step) *attempt {
+	w.check(step)
+	w.prepare(step)
+	return &attempt{Worker: w, step: step, way: "named", now: w.space.Fingerprint(), talk: newConversation("s", func([]string, int) string { return "b" }, w.cfg.Ctx, w.cfg.ReplyTokens),
+		seenStates: map[string]bool{}, seenChecks: map[string]bool{}, results: map[string]result{}, denied: map[string]bool{}, mended: map[string]bool{}}
+}
+
+// writes is one turn of it that writes a file, without a model. It returns why the attempt is over, and what the model is told.
+func (a *attempt) writes(name, content string) (over, told string) {
+	a.turn++
+	over = a.act(&call{Action: actions.New("write_file", "", "path", name, "content", content), said: []string{"{}"}, row: py.NewObject()})
+	said := a.talk.messages()
+	return over, said[len(said)-1].Content
+}
+
+func loop(t *testing.T, steps ...task.Item) *Worker {
+	w, _ := idle(t, steps, func(_ int, q *asked) answer { return okTo(q) })
+	return w
+}
+
+// TestTheScratchFileIsNotTheNextFile: a program was written again as it was, and the next file is asked for. With one program that was
+// debug.py, the file for trying out: a 40B model that was to repair mentions.py had to write debug.py in every second turn.
+func TestTheScratchFileIsNotTheNextFile(t *testing.T) {
+	w := loop(t, task.Item{Text: "Repair the program", Check: "false"})
+	putFiles(t, w, map[string]string{"a.py": "a = 1\n", "b.py": "b = 1\n"})
+	step := w.state.Steps[0]
+	step.Suspected = true
+	a := began(w, step)
+	for _, one := range []struct {
+		programs []string
+		same     string
+		want     []string
+	}{{[]string{"a.py"}, "a.py", []string{"a.py", "debug.py"}}, {[]string{"a.py", "b.py"}, "a.py", []string{"b.py", "debug.py"}}, {[]string{"a.py", "b.py"}, "debug.py", []string{"a.py", "b.py"}}} {
+		step.Creates, a.same = one.programs, one.same
+		if got := a.mayWrite(); !slices.Equal(got, one.want) {
+			t.Errorf("%q, and %s was written again: %q", one.programs, one.same, got)
+		}
+	}
+}
