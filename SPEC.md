@@ -1024,6 +1024,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P463** When `TASK.md` was changed after the task began, and says another goal, step or check, the report says that it is not about the new file, and how to work on that one. `rework`, and `run` without a task, keep the task as it began.
 
+**P370** A step that makes a new program may from its second attempt on also write the programs of P300, as soon as its own files are there and something uses them: the mistake can be in what they build on. The first turn of an attempt stays with its own files (the rule `mend-later`).
+
 **P371** When the person changes the steps of TASK.md between two runs and leaves the goal as it is, a step that was done and stands there word for word with the same check stays done, also when it has another number. It is not worked on again; its check runs with all others at the end, and what is known of its files is kept, so that P300 holds. Every other step begins anew. The program says so, and so does `--dry-run`. With another goal or `--fresh` everything begins anew.
 
 ## Appendix: the texts of the prompts

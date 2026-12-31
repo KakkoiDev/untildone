@@ -359,7 +359,9 @@ func (a *attempt) mayWrite() []string {
 	var focus []string
 	if a.way == "named" {
 		focus = a.named(a.step)
-		focus = append(focus, a.madeEarlier(a.step, focus)...)
+		if a.turn > 1 || len(a.step.Creates) == 0 { // an attempt of a step that makes a file begins with that one
+			focus = append(focus, a.madeEarlier(a.step, focus)...)
+		}
 	}
 	if files := a.partFiles(a.step); len(files) > 0 { // in any way: "dummy.txt" was written to be allowed to read on
 		focus = files

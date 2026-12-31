@@ -162,10 +162,16 @@ func (w *Worker) partFiles(step *task.Step) (files []string) {
 // "Add the page of each tag to pages.py" name one file, and the mistake or the call that is missing can be in another one that a step before
 // made. Only that one name was offered: a model that knew what is wrong in blocks.py had three attempts of four in which it could not write it.
 //
-// These are the programs in the same language that finished steps of this run made or changed, for a step that makes nothing new. A step that
-// makes a file has enough to do with it, and what the person had before is not offered.
+// These are the programs in the same language that finished steps of this run made or changed. What the person had before is not offered.
+//
+// A step that makes a file has enough to do with it at first. When a whole attempt was not enough, its files are there and something uses
+// them, the mistake can be in what they build on (the rule mend-later): "Write balance.py and use it in trip.py" was the first step to print
+// an amount below zero, and money.py could not. The step had three attempts in which nobody could write money.py.
 func (w *Worker) madeEarlier(step *task.Step, focus []string) (files []string) {
-	if ruleOff("mend-earlier") || step.Check == "" || len(step.Creates) > 0 {
+	if ruleOff("mend-earlier") || step.Check == "" {
+		return nil
+	}
+	if len(step.Creates) > 0 && (ruleOff("mend-later") || step.Fails == 0 || len(w.missing(step)) > 0 || slices.ContainsFunc(step.Creates, func(name string) bool { return w.idle(step, name) })) {
 		return nil
 	}
 	endings := map[string]bool{}

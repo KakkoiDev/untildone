@@ -641,6 +641,36 @@ class Tasks(Case):
                     return {**WRITE, "path": path, "content": main if path == "count.py" else "def words(text):\n    return text.split()\n" if right else "def words(text):\n    return text.strip().split(' ')\n"}
                 self.assertEqual(self.run_task(script, "--rework", "0", "--effort", "6", task="TASK.md"), code, self.out)
 
+    @proves("P370")
+    def test_a_step_that_makes_a_file_may_repair_what_it_builds_on(self):
+        """The second step is the first one to print an amount below zero, and money.py of the first step cannot."""
+        money = "def show(cents):\n    return f'{cents // 100}.{cents % 100:02d}'\n"
+        right = "def show(cents):\n    return ('-' if cents < 0 else '') + f'{abs(cents) // 100}.{abs(cents) % 100:02d}'\n"
+        main = "import sys\nfrom money import show\nprint(show(int(sys.argv[1])))\n"
+        both = "import sys\nfrom money import show\nfrom owed import owed\nprint(show(owed(sys.argv[2])) if sys.argv[1] == 'owed' else show(int(sys.argv[1])))\n"
+        for off, attempts in (("", 2), ("mend-later", 4)):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.steps("Write money.py and pay.py | python3 pay.py 250 | grep -qx 2.50\n"
+                           "Write owed.py and use it in pay.py: the command owed | python3 pay.py owed 250 | grep -qx -e -2.50")
+
+                def script(n, body):
+                    if kind(body) != "action" and not wants_file(body):
+                        return {"command": "none", "file": "none", "line": 1}
+                    second = (self.root / "owed.py").exists()
+                    files = {"money.py": right if second else money, "pay.py": both if second else main, "owed.py": "def owed(paid):\n    return -int(paid)\n"}
+                    tools = offered(body) if kind(body) == "action" else {}
+                    if tools and "write_file" not in tools:
+                        return shell(f"cat money.py # {n}")
+                    may = tools["write_file"]["path"].get("enum", list(files)) if tools else [name for name in files if wants_file(body, name)]
+                    todo = [name for name in may if name in files and (not (self.root / name).exists() or self.text(name) != files[name])]
+                    path = (todo or may)[0]
+                    return {**WRITE, "path": path, "content": files.get(path, "")}
+                self.assertEqual(self.run_task(script, "--rework", "0", task="TASK.md"), 0, self.out)
+                self.assertEqual(self.state()["steps"][1]["attempts"], attempts)
+
     @proves("P301")
     def test_every_file_of_a_step_can_be_written(self):
         """"Write a.py, which reads ..., b.py, which ..., and c.py": once a.py was there, only a.py could be written, and the check needs all three."""
