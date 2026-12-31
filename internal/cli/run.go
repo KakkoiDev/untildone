@@ -360,6 +360,15 @@ func run(a *Args, root string) int {
 			}
 		}
 	}
+	if a.Fresh || a.Cmd == "rework" { // the same command would begin anew, or say the words of the person once more
+		all := tell
+		tell = func(text string) {
+			if text == supervisor.Stopped {
+				text = "stopped; to continue: untildone run" + at(root) + server(store.State, root)
+			}
+			all(text)
+		}
+	}
 	if a.Quiet {
 		all := tell
 		tell = func(text string) { // only why it could not run

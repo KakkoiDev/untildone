@@ -276,6 +276,19 @@ class People(Case):
         pid = int((self.base / "pid").read_text())
         self.wait_for(lambda: not alive(pid), 3)
 
+    @proves("P510")
+    def test_after_ctrl_c_the_command_that_is_named_goes_on(self):
+        """After `run --fresh` "the same command" began anew, and the tries and turns of the work were set aside."""
+        self.model(lambda n, body: ("hang",))
+        for words, want, never in (([], "run the same command again", "untildone run"), (["--fresh"], "stopped; to continue: untildone run --url", "same command")):
+            proc = self.start("run", "x", "--check", "false", *words, *self.options(), stderr=subprocess.PIPE)
+            before = len(self.requests)
+            self.wait_for(lambda: len(self.requests) > before)
+            proc.send_signal(signal.SIGINT)
+            said = proc.communicate(timeout=10)[1].decode()
+            self.assertIn(want, said, words)
+            self.assertNotIn(never, said.split("Not finished")[0], words)
+
     @proves("P105")
     def test_a_draft_that_is_stopped_leaves_nothing(self):
         self.model(lambda n, body: ("hang",))

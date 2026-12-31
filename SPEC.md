@@ -963,6 +963,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P420** At a terminal, a text that is pasted into an answer of `plan` is one piece of that answer, with its empty lines and lines of any length, also when it is pasted before the question is there; only Enter answers. Where one line is asked for, the pasted lines are joined with spaces. Backspace and the arrows left and right move by whole letters, however many bytes or columns these have. When `plan` ends, also by Ctrl-C, `kill` or a mistake in it, the terminal is as it was before. Without a terminal, with `--answers` or with `TERM=dumb`, answers are read line by line.
 
+**P510** What `run` says after Ctrl-C goes on with the work when it is typed: "run the same command again", and after `run --fresh` or `rework`, where the same command would begin anew or say the words once more, `untildone run` with the options that are needed.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
