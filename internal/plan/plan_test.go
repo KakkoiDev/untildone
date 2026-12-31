@@ -888,3 +888,13 @@ func TestThatNothingGoesInIsSaidBeforeWhatComesOut(t *testing.T) {
 	q := k.say(append(slices.Clone(toTests), "kind: 1", "input: ")...)
 	k.has(q.Show, "Nothing goes in: sum.py is given no input.")
 }
+
+func TestEnterTakesTheCommandThatIsShown(t *testing.T) {
+	k := begin(t)
+	q := k.say(append(slices.Clone(toTests), "kind: 1", "input: 1\n2", "output: 3")...)
+	k.has(q.Ask, "Not sure: press Enter.")
+	k.has(notes(k.say("command: not sure")), "Then press Enter")
+	if q = k.say("command: "); q.Name != "another" || len(k.State.Steps[0].Tests) != 1 {
+		t.Fatalf("%+v", q)
+	}
+}

@@ -989,6 +989,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P496** In `plan`, when an example has no input, the question for what must come out says that nothing goes in, and how to begin the example again.
 
+**P497** In `plan`, the command that is shown to start the program is taken with yes or with Enter alone, and the question says so.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

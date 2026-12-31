@@ -126,7 +126,8 @@ func (e *Engine) askTests() Question {
 		return Question{Show: head + "The model proposes this example. It can be wrong: work the answer out yourself.\n" + in + "This must come out:\n" + quoted(d.Output),
 			Ask: "Is this output right for this input? yes / no / edit: type the right output"}
 	case "command":
-		return Question{Show: head + fmt.Sprintf("The test runs `%s` and compares what it prints with %s.", d.Command, d.AnswerIn), Ask: "Is this how the program is started? yes / or type the command"}
+		return Question{Show: head + fmt.Sprintf("To check the example, the computer types `%s` to start the program, and compares what it prints with %s.", d.Command, d.AnswerIn),
+			Ask: "Is this how the program is started? Not sure: press Enter. yes or Enter: it is / or type the command"}
 	case "another":
 		if len(d.Gaps) > 0 {
 			rows := []string{}
@@ -329,7 +330,11 @@ func (e *Engine) takeTests(ctx context.Context, text string) error {
 			e.note("Please type yes, no or edit.")
 		}
 	case "command":
-		if !one(text, yesses) {
+		if doubt(text) {
+			e.note("Then press Enter: this is the usual way to start it.")
+			return nil
+		}
+		if text != "" && !one(text, yesses) {
 			said := oneLine(text)
 			if strings.Contains(d.InputFile, " ") && strings.Contains(said, d.InputFile) && !gives(said, d.InputFile) {
 				e.note("The name %s has a space in it, so it has to stand between quotes, as in `%s`.", d.InputFile, started(step.File, d.InputFile))

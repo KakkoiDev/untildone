@@ -203,6 +203,13 @@ class Plan(Case):
         out = self.plan("x\n\nyes\n\n2\nok\n1\n\nquit\n", code=130)
         self.assertIn("Nothing goes in: sum.py is given no input. If it needs some, type none", out)
 
+    @proves("P497")
+    def test_enter_takes_the_command_that_is_shown(self):
+        out = self.plan(self.pick(2).replace("\n\nyes\ny\n", "\n\n\ny\n", 1) + "n\n")
+        self.assertIn("Is this how the program is started? Not sure: press Enter.", out)
+        self.assertEqual(self.text("examples/step1-1.out"), "3\n")
+        self.assertIn("run as `python3 sum.py examples/step1-1.in`", self.text("PLAN.md"))
+
     @proves("P133")
     def test_it_goes_on_where_it_was(self):
         self.assertIn("Your answers are kept", self.plan("I have files with numbers\nand want their sum\n\nquit\n", code=130))
