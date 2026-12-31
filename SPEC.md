@@ -991,6 +991,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P497** In `plan`, the command that is shown to start the program is taken with yes or with Enter alone, and the question says so.
 
+**P498** When a talk of `plan` ends, it says that nothing is built yet, which command starts the work, and that the queue is the list of projects that wait.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

@@ -210,6 +210,13 @@ class Plan(Case):
         self.assertEqual(self.text("examples/step1-1.out"), "3\n")
         self.assertIn("run as `python3 sum.py examples/step1-1.in`", self.text("PLAN.md"))
 
+    @proves("P498")
+    def test_the_end_says_that_nothing_is_built_and_how_to_start(self):
+        out = self.plan(self.pick(2) + "n\n")
+        self.assertIn("Nothing is built yet. To start the work now, type:\n  untildone run TASK.md", out)
+        out = self.plan("new\n" + self.pick(2) + "yes\nyes\n\n", "--dir", ".")
+        self.assertIn("Nothing is built yet: your project waits in line. To start the work, type:\n  untildone queue run", out)
+
     @proves("P133")
     def test_it_goes_on_where_it_was(self):
         self.assertIn("Your answers are kept", self.plan("I have files with numbers\nand want their sum\n\nquit\n", code=130))

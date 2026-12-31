@@ -189,9 +189,9 @@ func talk(a *Args, root string) int {
 		name, dir = filepath.Join(a.Dir, name), " --dir "+py.Quote(a.Dir)
 	}
 	if engine.State.Queued {
-		say("\nSee the line:\n  untildone queue\nStart the work, when all your projects are in line:\n  untildone queue run" + saidHere(a))
+		say("\nNothing is built yet: your project waits in line. To start the work, type:\n  untildone queue run" + saidHere(a) + "\nTo see the projects that wait in line:\n  untildone queue")
 	} else {
-		say(fmt.Sprintf("\nPut it in line later:\n  untildone queue add %s%s\nOr work on it now:\n  untildone run %[1]s%[2]s%[3]s", py.Quote(name), dir, saidHere(a)))
+		say(fmt.Sprintf("\nNothing is built yet. To start the work now, type:\n  untildone run %s%s%s\nOr put it in line (the list of projects that wait), to start it later:\n  untildone queue add %[1]s%[2]s", py.Quote(name), dir, saidHere(a)))
 	}
 	return 0
 }

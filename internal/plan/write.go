@@ -46,7 +46,8 @@ func (e *Engine) askApproval() Question {
 	case "replace":
 		return Question{Ask: e.inTheWay() + " is there already. Replace it? yes / no"}
 	case "queue":
-		return Question{Show: "Written: PLAN.md (for you) and TASK.md (for the model).", Ask: "Add this project to the queue? [Y/n]"}
+		return Question{Show: "Written: PLAN.md (for you) and TASK.md (for the model). Nothing is built yet.\n" +
+			"The queue is the list of projects that wait to be worked on. The work begins only when you start it.", Ask: "Add this project to the queue? [Y/n]"}
 	case "again":
 		return Question{Show: "The plan of this folder is approved and written: PLAN.md and TASK.md.", Ask: "change: go back into it / new: begin another plan / quit"}
 	case "end":
