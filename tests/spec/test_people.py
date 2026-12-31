@@ -137,6 +137,14 @@ class People(Case):
         out = self.terminal("plan", "--no-search", "--url", self.models[-1].url, answer="\x03", keys_after=2, code=130)
         self.assertEqual(("Did I understand correctly?" in out, "Your answers are kept" in out, len(self.requests)), (True, True, 1), out)
 
+    @proves("P420")
+    def test_a_pasted_text_is_one_answer(self):
+        self.model(lambda n, body: {"understanding": ["You want a sum."], "assumptions": [], "questions": []})
+        text = "I have files.\n\nyes\nyes\n" + "合計 " * 1000 + "\n\nyes"
+        out = self.terminal("plan", "--no-search", "--url", self.models[-1].url, answer=f"\x1b[200~{text}\x1b[201~\r\r\x1b[200~yes\nyes\n\x1b[201~\x15quit\r", code=130)
+        plan = json.loads((self.root / ".untildone/plan.json").read_text("utf-8"))
+        self.assertEqual((plan["problem"], [a["text"] for a in plan["answers"]]), (text, [text, "quit"]), out)
+
     @proves("P105")
     def test_ctrl_c_ends_a_plan_while_the_server_is_silent(self):
         self.model(lambda n, body: ("http", 500))

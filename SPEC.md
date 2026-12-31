@@ -961,6 +961,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P502** At a terminal, when a finished task has a check that does not pass or is not proven, the line names the command that shows what it still needs: `untildone status FOLDER`.
 
+**P420** At a terminal, a text that is pasted into an answer of `plan` is one piece of that answer, with its empty lines and lines of any length, also when it is pasted before the question is there; only Enter answers. Where one line is asked for, the pasted lines are joined with spaces. Backspace and the arrows left and right move by whole letters, however many bytes or columns these have. When `plan` ends, also by Ctrl-C, `kill` or a mistake in it, the terminal is as it was before. Without a terminal, with `--answers` or with `TERM=dumb`, answers are read line by line.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

@@ -49,6 +49,7 @@ func planWrong(a *Args) error {
 type typed struct {
 	in   *bufio.Reader
 	echo bool // they come from a file, so nobody sees them otherwise
+	keys keys // a terminal that can do more than lines
 }
 
 func (t *typed) line() (string, error) {
@@ -65,6 +66,9 @@ func (t *typed) line() (string, error) {
 
 // answer is one line, or for a long one all lines until an empty one. The words that always work need no empty line after them.
 func (t *typed) answer(long bool) (string, error) {
+	if t.keys.before != nil {
+		return t.keys.answer(long)
+	}
 	if !t.echo {
 		drawing.Lock()
 		erase()
@@ -89,7 +93,7 @@ func (t *typed) answer(long bool) (string, error) {
 
 // talk is `untildone plan`.
 func talk(a *Args, root string) int {
-	in := &typed{bufio.NewReader(os.Stdin), a.Answers != ""}
+	in := &typed{in: bufio.NewReader(os.Stdin), echo: a.Answers != ""}
 	if a.Answers != "" && a.Answers != "-" {
 		file, err := os.Open(a.Answers)
 		if err != nil {
@@ -110,7 +114,12 @@ func talk(a *Args, root string) int {
 	}
 	again += saidHere(a) + searchSaidHere(a)
 	tidy.last = "\nstopped. Your answers are kept; go on with:\n  " + again
+	tidy.release = in.keys.release
 	endAtOnce()
+	if !in.echo {
+		defer in.keys.release()
+		in.keys.hold()
+	}
 	client, code := connected(a, "")
 	if client == nil {
 		return code

@@ -211,12 +211,13 @@ func stdin(what, instead string) (string, error) {
 
 // tidy is what `draft` and `check` have to end when they are stopped: the command that runs, and a folder.
 var tidy struct {
-	child  atomic.Int64
-	folder atomic.Pointer[string]
-	trial  atomic.Pointer[workspace.Trial]
-	ending atomic.Bool
-	aside  string // where what the trials wrote is kept
-	last   string // what is said at the end; "": stopped
+	child   atomic.Int64
+	folder  atomic.Pointer[string]
+	trial   atomic.Pointer[workspace.Trial]
+	ending  atomic.Bool
+	aside   string // where what the trials wrote is kept
+	last    string // what is said at the end; "": stopped
+	release func() // gives the terminal back
 }
 
 // trials prepares a workspace for trying checks: what they write is undone, also when the user stops us in the middle. The project may
@@ -250,6 +251,9 @@ func endAtOnce() {
 	go func() {
 		<-stop
 		tidy.ending.Store(true)
+		if tidy.release != nil {
+			tidy.release()
+		}
 		if folder := tidy.folder.Load(); folder != nil {
 			os.RemoveAll(*folder)
 		}
