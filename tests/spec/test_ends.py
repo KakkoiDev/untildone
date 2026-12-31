@@ -234,6 +234,19 @@ class Ends(Case):
                 self.assertEqual((self.there("out.txt"), self.journal("start_clean")), ([True], []), self.out)
                 self.assertEqual(self.text("out.txt"), "mine\n")
 
+    @proves("P161")
+    def test_what_the_person_changed_by_hand_stays_in_the_other_open_steps_too(self):
+        """Two steps were open, the person put the file of the first right by hand and said something about the second. The first try of the first step
+        put the version of the model over it."""
+        self.asks_first()
+        self.steps("make a.txt | grep -q one a.txt && grep -q two a.txt\nmake b.txt | grep -q three b.txt")
+        first = lambda n, body: {**WRITE, "path": "a.txt", "content": "one\n"} if n == 0 else LOOK  # noqa: E731
+        self.assertEqual(self.run_task(first, "--turns", "3", "--effort", "60", "--attempts", "1", task="TASK.md"), 2, self.out)
+        self.put("a.txt", "mine\n")
+        self.model(lambda n, body: LOOK)
+        self.assertEqual(self.cli("rework", "it must have three", "--step", "2", *self.options("--attempts", "2", "--turns", "2"))[0], 2, self.out)
+        self.assertEqual(self.text("a.txt"), "mine\n")
+
     @proves("P160")
     def test_the_commands_of_the_report_work_as_they_are_printed(self):
         """After `run --dir`, `--url` or `--model` the report said `untildone rework`: that found nothing here, waited for another server, or took its first model."""
