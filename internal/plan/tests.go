@@ -325,6 +325,10 @@ func (e *Engine) takeTests(ctx context.Context, text string) error {
 				e.note("It has to begin with %s, as in `%s`, and to be one command without | & ; { }.", worker.Runner(step.File), started(step.File, d.InputFile))
 				return nil
 			}
+			if d.Input != "" && !gives(said, d.InputFile) { // a file of the project it may know by name, this one it cannot
+				e.note("What you typed goes in from the file %s, and this command does not give it to the program. It would be as in `%s`.", d.InputFile, started(step.File, d.InputFile))
+				return nil
+			}
 			d.Command = said
 			return nil
 		}

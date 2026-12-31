@@ -777,3 +777,16 @@ func TestAFileThatIsDraggedIntoTheTerminal(t *testing.T) {
 		t.Errorf("%+v", k.State.Draft)
 	}
 }
+
+func TestWhatWasTypedGoesIntoTheProgram(t *testing.T) {
+	k := begin(t)
+	q := k.say(append(slices.Clone(toTests), "kind: 1", "input: 1\n2", "output: 3", "command: python3 sum.py")...)
+	k.has(notes(q), "examples/step1-1.in")
+	k.has(q.Show, "`python3 sum.py examples/step1-1.in`")
+	q = k.say("command: python3 sum.py <examples/step1-1.in")
+	k.has(q.Show, "`python3 sum.py <examples/step1-1.in`")
+	k = begin(t)
+	k.put("orders.csv", "1\n")
+	q = k.say(append(slices.Clone(toTests), "kind: 1", "input: orders.csv", "output: 1", "command: python3 sum.py")...)
+	k.has(q.Show, "`python3 sum.py`") // it may know the name of a file of the project
+}
