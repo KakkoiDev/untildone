@@ -2864,6 +2864,22 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **Verdict:** failed, not built. Few answers.
 - **What it changed:** The time was the fault and not the number of cases: to think up a case takes 50 seconds, and a rule took 2 to 5 minutes. Now each rule gets its case first, and what looks right is asked about afterwards (the rule `suspects-first`, P224).
 
+### All twelve rules had their turn, and the mistake was still not found
+
+- **Question:** With a case for every rule first (P224), are the two mistakes of the finished library program found?
+- **Setup:** A fresh copy, only the end of the run (`runs/plain-diff-try-7-done`).
+- **Result:** 12 of 12 rules in 21 minutes, no false alarm, no mistake found. For `return` the case was a late return, which the program gets right. For `history` the case was the right one, and the two judges did not agree: the task says "in the order in which they were lent", and the day of lending and the order of the commands are both a fair reading.
+- **Verdict:** failed, and one of the two "mistakes" was in the words of the task. The hidden check stays as it is.
+- **Lesson:** What a sentence means only the person can say, and before the work.
+
+### What an example leaves out is easier to name than what a program does wrong
+
+- **Question:** Does the model see from a rule and its example which case is missing, before there is any program?
+- **Setup:** Four rules of the library with their examples, 3 answers each, Flint 1.1 with thinking (`gaps.py`). Then one real talk of `untildone plan` about a small program that is no bench case, with one simple example.
+- **Result:** About 43 seconds for each answer. The return by somebody who is no member, which seven trials at the end had not brought to light, was named in 2 of 3. Of 28 cases 25 had the words of the task copied exactly; the others can be dropped by a comparison. In the real talk, in 4 seconds, the second question named exactly the three rules that the example did not show; the first had put several rules into one case.
+- **Verdict:** worked in the replay and in one talk. No whole run yet.
+- **What it changed:** After each example `plan` shows the cases that no example shows, and the person gives the answer (the rule `plan-gaps`, P225).
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

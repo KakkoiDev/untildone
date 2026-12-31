@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**241 experiments:** 97 worked, 62 failed or were refuted, 48 mixed, 29 inconclusive, 5 other.
+**243 experiments:** 98 worked, 63 failed or were refuted, 48 mixed, 29 inconclusive, 5 other.
 
 ## What failed or was refuted
 
@@ -73,6 +73,7 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [The library in nine steps comes to its end: a false `SUCCESS`](EXPERIMENTS.md#the-library-in-nine-steps-comes-to-its-end-a-false-success) | A false `SUCCESS`, the third for this project. The first run in small steps that reached the end, and every example holds. | Small steps make the model finish. They do not make an example say more than it shows. |
 | [Two whole trials after that found neither mistake](EXPERIMENTS.md#two-whole-trials-after-that-found-neither-mistake) |  |  |
 | [Three cases for each rule find less than one](EXPERIMENTS.md#three-cases-for-each-rule-find-less-than-one) | Not built. Few answers. |  |
+| [All twelve rules had their turn, and the mistake was still not found](EXPERIMENTS.md#all-twelve-rules-had-their-turn-and-the-mistake-was-still-not-found) | And one of the two "mistakes" was in the words of the task. The hidden check stays as it is. | What a sentence means only the person can say, and before the work. |
 
 ## Everything, in the order it happened
 
@@ -411,3 +412,5 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [What the case itself names is judged, and not what is guessed without the program](EXPERIMENTS.md#what-the-case-itself-names-is-judged-and-not-what-is-guessed-without-the-program) | **worked** In the replay. All cases are of one project. |  |
 | [Two whole trials after that found neither mistake](EXPERIMENTS.md#two-whole-trials-after-that-found-neither-mistake) | **failed**  |  |
 | [Three cases for each rule find less than one](EXPERIMENTS.md#three-cases-for-each-rule-find-less-than-one) | **failed** Not built. Few answers. |  |
+| [All twelve rules had their turn, and the mistake was still not found](EXPERIMENTS.md#all-twelve-rules-had-their-turn-and-the-mistake-was-still-not-found) | **failed** And one of the two "mistakes" was in the words of the task. The hidden check stays as it is. | What a sentence means only the person can say, and before the work. |
+| [What an example leaves out is easier to name than what a program does wrong](EXPERIMENTS.md#what-an-example-leaves-out-is-easier-to-name-than-what-a-program-does-wrong) | **worked** In the replay and in one talk. No whole run yet. |  |

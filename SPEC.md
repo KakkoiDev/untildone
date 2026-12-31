@@ -901,6 +901,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P224** Every rule of the task gets its case of P201 before any time is spent on a case of which the program printed what the case expects. Those are asked about as in P212 afterwards, while there is time (the rule `suspects-first`).
 
+**P225** After each example in `plan` the model is asked which cases the person spoke of and no example of the step shows (the rule `plan-gaps`). At most three are shown, each with the words of the person; one whose words the person never said is left out. The person types its number to give an example for it, or goes on without. What must come out is said or confirmed by the person, never taken from the model alone.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

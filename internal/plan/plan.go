@@ -152,6 +152,9 @@ type draft struct {
 	For       string   `json:"for"` // the question that waits for a file
 	Rejected  []string `json:"rejected"`
 	Named     bool     `json:"named"`
+	Looked    bool     `json:"looked,omitempty"` // it was asked what the examples leave out
+	Gaps      []Gap    `json:"gaps,omitempty"`
+	Shows     *Gap     `json:"shows,omitempty"` // the gap that this example is for
 }
 
 // State is all that is known, as it is in plan.json.

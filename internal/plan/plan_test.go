@@ -73,7 +73,7 @@ func kindOf(shape *py.Object) string {
 
 func begin(t *testing.T) *talk {
 	k := &talk{T: t, root: t.TempDir(), web: &fakeWeb{}, says: map[string]string{"questions": restated, "queries": queries, "options": options, "steps": checklist,
-		"output": example, "command": "nonsense"}}
+		"output": example, "command": "nonsense", "missing": `{"missing": []}`}}
 	if err := os.Mkdir(filepath.Join(k.root, ".untildone"), 0o777); err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +203,7 @@ func TestTheWholeTalkEndsInAPlanAndATask(t *testing.T) {
 		}
 		events[row.Event]++
 	}
-	if events["question"] < 12 || events["answer"] != 13 || events["proposal"] != 7 || events["search"] != 1 || events["page"] != 1 || events["written"] != 1 {
+	if events["question"] < 12 || events["answer"] != 13 || events["proposal"] != 8 || events["search"] != 1 || events["page"] != 1 || events["written"] != 1 {
 		t.Error(events)
 	}
 }
@@ -434,6 +434,34 @@ func TestTheProposalOfTheModelNeedsAYes(t *testing.T) {
 	k.say("another: y", "kind: 2", "proposal: yes", "command: yes")
 	if got := k.State.Steps[0].Tests[1]; got.By != "proposed by the model, confirmed by you" || got.Input != "examples/step1-2.in" || !strings.Contains(k.State.Steps[0].check(), " && ") {
 		t.Errorf("%+v", got)
+	}
+}
+
+func TestWhatNoExampleShowsIsNamed(t *testing.T) {
+	k := begin(t)
+	k.says["missing"] = `{"missing": [{"words": "One number per line", "case": "A line has two numbers."}, {"words": "The person never said this", "case": "Made up."}]}`
+	q := k.say(append(slices.Clone(toTests), "kind: 1", "input: 1\n2", "output: 3", "command: yes")...)
+	k.has(q.Show, "No example shows this yet", "1. A line has two numbers.", "One number per line")
+	k.hasNot(q.Show, "Made up")
+	k.has(k.prompts[len(k.prompts)-1], "What goes in:\n1\n2\n", "What must come out:\n3\n")
+	if got := (Gap{"The sum of `X`.", "the sum of X"}).String(); got != "the sum of X" {
+		t.Error(got)
+	}
+	asked := len(k.prompts)
+	if q = k.say("another: 2"); q.Name != "another" || !strings.Contains(notes(q), "from 1 to 1") || len(k.prompts) != asked {
+		t.Fatalf("%+v", q)
+	}
+	q = k.say("another: 1")
+	k.has(q.Show, "An example for this case: A line has two numbers.")
+	q = k.say("kind: 2")
+	k.has(k.prompts[len(k.prompts)-1], "The example must show this case, which no example shows yet: A line has two numbers.")
+	k.has(q.Show, "An example for this case")
+	if q = k.say("proposal: no"); !strings.Contains(q.Show, "An example for this case") {
+		t.Errorf("the case is forgotten: %+v", q)
+	}
+	k.say("kind: 1", "input: 1 5", "output: 6", "command: yes", "another: n")
+	if len(k.State.Steps[0].Tests) != 2 || k.State.Steps[0].Settled != true {
+		t.Errorf("%+v", k.State.Steps[0])
 	}
 }
 

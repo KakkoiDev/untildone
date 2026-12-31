@@ -389,6 +389,9 @@ func (e *Engine) proposeExample(ctx context.Context, step Step) (bool, error) {
 		if len(d.Rejected) > 0 {
 			out += "The person said that these examples are wrong. Give another one:\n" + clip(strings.Join(d.Rejected, "\n"), 1500) + "\n\n"
 		}
+		if d.Shows != nil {
+			out += fmt.Sprintf("The example must show this case, which no example shows yet: %s\nThe person said about it: %s\n\n", d.Shows.Case, d.Shows.Words)
+		}
 		return out + "Give one small example for " + step.File + ". `input`: the complete text that goes in, 2 to 5 lines; empty when the program needs no input. " +
 			"`output`: exactly what the finished program must print for this input, and nothing else. Choose an input that is so small that a person can work out the output in their head.\n" +
 			"Reply like this:\n" + `{"input": "...", "output": "..."}`

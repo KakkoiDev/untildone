@@ -81,7 +81,7 @@ class Plan(Case):
         if what == "options":
             return {"options": [{"name": "Python", "how": "A script adds them up.", "needs": ["python3", "no-such-tool-7"], "risk": "Odd lines.", "sources": [self.web.url + "/page", "http://made.up/"]},
                                 {"name": "Shell", "how": "awk adds them up.", "needs": ["sh"], "risk": "None.", "sources": []}]}
-        return {"questions": RESTATED, "queries": {"queries": ["how to sum numbers in a file python library 2026"]}, "plan": STEPS, "output": {"input": "10\n20\n", "output": "30\n"},
+        return {"questions": RESTATED, "queries": {"queries": ["how to sum numbers in a file python library 2026"]}, "plan": STEPS, "output": {"input": "10\n20\n", "output": "30\n"}, "missing": {"missing": [{"words": "want their sum", "case": "A number is below zero."}, {"words": "nobody said it", "case": "Made up."}]},
                 "command": {"command": "python3 sum.py " + ("examples/step1-1.in" if "step1-1.in" in str(body["messages"]) else "x")}}[what]
 
     def plan(self, answers, *extra, code=0):
@@ -114,6 +114,23 @@ class Plan(Case):
         self.assertFalse((self.root / ".untildone/state.json").exists())                        # the work was not begun
         code, out = self.cli("check")
         self.assertEqual((code, "2 steps, ready to run" in out), (0, True), out)
+
+    @proves("P225")
+    def test_what_no_example_shows_is_named(self):
+        """Real: every example of a finished program was right, and two sentences of the task that none of them showed did not hold."""
+        out = self.plan(self.pick(2).replace("\nyes\ny\n2\n", "\nyes\n1\n2\n") + "n\n")
+        self.assertIn("No example shows this yet", out)
+        self.assertIn("A number is below zero.", out)
+        self.assertNotIn("Made up", out)                                                       # these words are not of the person
+        self.assertIn("An example for this case: A number is below zero.", out)
+        self.assertTrue(any("The example must show this case" in str(r["messages"]) for r in self.requests))
+        self.assertEqual(self.text("examples/step1-2.out"), "30\n")
+
+    @proves("P225")
+    def test_nothing_is_named_with_the_rule_off(self):
+        self.env["UNTILDONE_WITHOUT"] = "plan-gaps"
+        self.assertNotIn("No example shows this yet", self.plan(self.pick(2) + "n\n"))
+        self.assertNotIn("missing", [kind(r) for r in self.requests])
 
     @proves("P132")
     def test_the_work_is_measured_with_the_examples_and_cannot_change_them(self):

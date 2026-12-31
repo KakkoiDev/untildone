@@ -59,6 +59,8 @@ func (e *Engine) prepareTest(ctx context.Context) error {
 			e.note("The model gave no usable example, %d times. Please type one yourself (1).", mostTries)
 			s.Ask = "kind"
 		}
+	case s.Ask == "another" && !d.Looked && !worker.RuleOff("plan-gaps"):
+		return e.findGaps(ctx)
 	case s.Ask == "command" && d.Command == "":
 		d.InputFile, d.AnswerIn = e.names()
 		return e.proposeCommand(ctx, *e.step())
@@ -91,6 +93,9 @@ func (e *Engine) askTests() Question {
 	}
 	step, at := *e.step(), s.At
 	head := fmt.Sprintf("Step %d of %d: %s\n", at+1, len(s.Steps), step.Text)
+	if d.Shows != nil {
+		head += "An example for this case: " + d.Shows.String() + "\n"
+	}
 	switch s.Ask {
 	case "input":
 		return Question{Show: head, Long: true, Ask: "What goes into " + step.File + "? Type it, or the name of a file in the project; an empty line ends it.\n" +
@@ -118,6 +123,14 @@ func (e *Engine) askTests() Question {
 	case "command":
 		return Question{Show: head + fmt.Sprintf("The test runs `%s` and compares what it prints with %s.", d.Command, d.AnswerIn), Ask: "Is this how the program is started? yes / or type the command"}
 	case "another":
+		if len(d.Gaps) > 0 {
+			rows := []string{}
+			for _, gap := range d.Gaps {
+				rows = append(rows, gap.String())
+			}
+			return Question{Show: head + "No example shows this yet, so nobody would notice when it goes wrong:\n" + numbered(rows),
+				Ask: "The number of a case, to say what must come out then / y: another example / n: it is enough. [y/N]"}
+		}
 		return Question{Ask: "Another example for this step? Two or three catch more than one. [y/N]"}
 	case "words":
 		return Question{Show: head, Ask: "Some words that must be in " + step.File + " when this step is done, and are not in it now:"}
@@ -140,6 +153,11 @@ func (e *Engine) third(at int) string {
 		return "  3  nothing to compare. " + file + " is there already, or an earlier step makes it, so you name some words that must be in it. Nobody checks the rest"
 	}
 	return "  3  nothing to compare: it is only tested that the file is there. Nobody will check what is in it"
+}
+
+func (e *Engine) content(name string) string {
+	data, _ := os.ReadFile(filepath.Join(e.root, name))
+	return strings.TrimRight(strings.ToValidUTF8(string(data), "?"), "\n")
 }
 
 func quoted(text string) string { return "  | " + strings.ReplaceAll(text, "\n", "\n  | ") }
@@ -196,9 +214,9 @@ func (e *Engine) takeTests(ctx context.Context, text string) error {
 	case "kind":
 		switch runs := worker.Runner(step.File) != ""; {
 		case text == "1" && runs:
-			*d, s.Ask = draft{Rejected: d.Rejected}, "input"
+			*d, s.Ask = draft{Rejected: d.Rejected, Shows: d.Shows}, "input"
 		case text == "2" && runs:
-			*d, s.Ask = draft{Rejected: d.Rejected}, "proposal"
+			*d, s.Ask = draft{Rejected: d.Rejected, Shows: d.Shows}, "proposal"
 		case text == "3" && len(step.Tests) > 0:
 			e.settle()
 		case text == "3" && e.thereAlready(s.At):
@@ -285,7 +303,7 @@ func (e *Engine) takeTests(ctx context.Context, text string) error {
 			d.Output, s.Ask = "", "output"
 		case one(text, noes):
 			d.Rejected = append(d.Rejected, "input:\n"+d.Input+"\noutput:\n"+d.Output)
-			*d, s.Ask = draft{Rejected: d.Rejected}, "kind"
+			*d, s.Ask = draft{Rejected: d.Rejected, Shows: d.Shows}, "kind"
 			e.note("It is no test. 2 asks the model for another one; with 1 you type your own.")
 		default:
 			e.note("Please type yes, no or edit.")
@@ -302,6 +320,16 @@ func (e *Engine) takeTests(ctx context.Context, text string) error {
 		}
 		return e.makeTest()
 	case "another":
+		number, err := strconv.Atoi(text)
+		if err == nil && len(d.Gaps) > 0 && (number < 1 || number > len(d.Gaps)) {
+			e.note("Please type a number from 1 to %d, y or n.", len(d.Gaps))
+			return nil
+		}
+		if err == nil && len(d.Gaps) > 0 {
+			gap := d.Gaps[number-1]
+			*d, s.Ask = draft{Shows: &gap}, "kind"
+			return nil
+		}
 		if *d = (draft{}); one(text, []string{"y", "yes"}) {
 			s.Ask = "kind"
 		} else {
