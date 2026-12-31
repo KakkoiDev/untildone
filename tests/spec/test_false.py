@@ -80,6 +80,14 @@ class False_(Case):
         self.assertEqual(self.cli("run", "TASK.md", *self.options())[0], 0, self.out)       # and not a new task with the old check
         self.assertNotIn("a new task begins here", self.out)
 
+    @proves("P341", "P214")
+    def test_the_input_of_an_example_is_not_changed_until_the_program_is_right(self):
+        self.put("in.txt", IN)
+        self.put("want.txt", OUT)
+        self.steps("Write swap.py that swaps the two words of each line | python3 swap.py in.txt | diff - want.txt")
+        code, word = self.writes({"swap.py": "import sys\nprint(open(sys.argv[1]).read(), end='')\n", "in.txt": OUT}, task="TASK.md")
+        self.assertEqual((code, word, self.text("in.txt")), (5, "FAILED", IN), self.out)
+
 
 if __name__ == "__main__":
     unittest.main()

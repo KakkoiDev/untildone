@@ -1003,6 +1003,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P340** A step that made a program is `UNPROVEN` (P160) when its check says nothing of what the program does: a check that the model proposed and that only looks whether the program is there, can be read, has a word in it or can be imported, or starts it with nobody looking at what it prints; and a check of the person, or of `draft`, that only looks whether it is there or can be read. A part is proven by a later step that tests something and names it, and for a check of the person by any later step that tests something. The report shows such a check beside `NOT TESTED`. The check of the person is never replaced: they are told how to give another one. For a text the verdict stays, and the report says that only its being there was looked at (the rule `only-seen`).
 
+**P341** The files of the person that go into a comparison with an example are protected like the answer (P214), whoever wrote the check, but for a file that the task orders to be written or changed (the rule `own-answers`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

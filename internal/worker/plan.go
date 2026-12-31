@@ -593,6 +593,18 @@ func (w *Worker) useless(step *task.Step, check string) string {
 // guard freezes the answers that a check compares with. A program that writes note.txt next to note.png would make its own truth.
 func (w *Worker) guard(check string) {
 	w.keep(answersIn(check))
+	w.keepInputs(comparisons(check))
+}
+
+// keepInputs protects what goes into a comparison. With another input the answer is no longer the right one: a model that could not swap two
+// words wrote the swapped words into the input, its program printed them as they were, and the run said SUCCESS.
+func (w *Worker) keepInputs(found []compared) {
+	if ruleOff("own-answers") {
+		return
+	}
+	for _, c := range found {
+		w.keep(keepIf(w.inputs(c.command), func(name string) bool { return !w.ordered(name) && !w.toWrite(name) && !w.toChange(name) }))
+	}
 }
 
 // keep protects files of the person from now on.

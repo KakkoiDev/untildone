@@ -37,6 +37,12 @@ func (w *Worker) guardOwn() {
 	for _, step := range w.state.Steps {
 		if step.CheckFrom == "user" && !ended(step) {
 			names = append(names, w.ownAnswers(step.Check)...)
+			for _, c := range comparedIn(step) {
+				if answer := strings.Trim(c.answer, `'"`); w.isOfPerson(answer) && w.isText(answer) {
+					names = append(names, answer)
+				}
+			}
+			w.keepInputs(comparedIn(step))
 		}
 	}
 	w.keep(keepIf(unique(names), func(name string) bool { return !w.toWrite(name) }))
