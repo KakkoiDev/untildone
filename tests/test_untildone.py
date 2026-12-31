@@ -1477,7 +1477,7 @@ class Brief(Case):
 
         def script(n, body):
             return f"Here it is:\n```python\n{code}```\n" if "response_format" not in body else {"thought": "", "tool": "write_file", "path": "out.py"}
-        self.assertEqual(self.go(script, check="python3 -c 'import out; assert out.f() == \"ab\\n\"'"), 0, )
+        self.assertEqual(self.go(script, task="make out.py with a function f", check="python3 -c 'import out; assert out.f() == \"ab\\n\"'"), 0)
         self.assertEqual((self.root / "out.py").read_text(), code)
         options = self.model.requests[0]["response_format"]["json_schema"]["schema"]["anyOf"]
         self.assertFalse([o for o in options if "content" in o["properties"]])
@@ -1491,7 +1491,7 @@ class Brief(Case):
                 return "```\nok here\n```"
             return [{"thought": "", "tool": "read_file", "path": "big.txt", "from_line": 390},
                     {"thought": "", "tool": "edit_lines", "path": "big.txt", "first": 400, "last": 401}][min(n, 1)]
-        self.assertEqual(self.go(script, check="grep -qx 'ok here' big.txt && test $(wc -l < big.txt) -eq 499"), 0)
+        self.assertEqual(self.go(script, task="change big.txt", check="grep -qx 'ok here' big.txt && test $(wc -l < big.txt) -eq 499"), 0)
         self.assertIn("400| line number 400", self.model.requests[1]["messages"][-1]["content"])
 
 

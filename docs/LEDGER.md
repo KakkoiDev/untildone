@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**233 experiments:** 94 worked, 59 failed or were refuted, 48 mixed, 29 inconclusive, 3 other.
+**236 experiments:** 95 worked, 59 failed or were refuted, 48 mixed, 29 inconclusive, 5 other.
 
 ## What failed or was refuted
 
@@ -400,3 +400,6 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [A project cut into small steps, each with an example of its own](EXPERIMENTS.md#a-project-cut-into-small-steps-each-with-an-example-of-its-own) | **other** Undecided, stopped before its end. The hidden checks did not run. | An example has to be readable for who works with it: the command, then what it prints. What no example shows, such as what is stored, goes wrong unseen. |
 | [The nine steps again, with readable examples](EXPERIMENTS.md#the-nine-steps-again-with-readable-examples) | **other** Undecided, stopped before its end. One run of each says nothing about chance. | A rule that stands only in the text of a message is a question for the person before the work begins. This is what plan mode has to find. |
 | [Finished work opened for repair](EXPERIMENTS.md#finished-work-opened-for-repair) | **failed** On very few answers. Not built in. | The first cause that fits is not always the one that costs the time. Read the thoughts before writing the rule. |
+| [The file that has to use the new one was closed](EXPERIMENTS.md#the-file-that-has-to-use-the-new-one-was-closed) | **worked** In the test; one run of the real task, so nothing is proven about how often it helps. In the same runs the task text was also made to say the limit of 3 books. | "It does not find the mistake" can mean that it is not allowed to touch the place. |
+| [A look finished a step that had broken another one](EXPERIMENTS.md#a-look-finished-a-step-that-had-broken-another-one) | **other** A fault of the harness, there since that question was first asked. No false `SUCCESS` came of it, because all checks are run again at the end. | A verdict has to be drawn from how things stand, not from what the last turn did. |
+| [Two tests that had failed on GitHub for several versions](EXPERIMENTS.md#two-tests-that-had-failed-on-github-for-several-versions) | **other** The tests contradicted themselves. "All suites pass" in the entries since then was said without these tests. | Read the red run on GitHub at once; do not explain it by a slow machine. |

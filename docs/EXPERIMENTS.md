@@ -2796,6 +2796,33 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **Verdict:** failed, on very few answers. Not built in.
 - **Lesson:** The first cause that fits is not always the one that costs the time. Read the thoughts before writing the rule.
 
+### The file that has to use the new one was closed
+
+- **Question:** Why does step 2 of the library in nine steps ("Write rules.py and use it in library.py") take 31 turns, or never end?
+- **Setup:** Two runs with Flint 1.1 on `664078f`, stopped by hand after 26 and about 10 minutes; a contract test with a fake model; then one run on the fix (`runs/parts-used-there-stopped`).
+- **Result:** Once `rules.py` was there, only that file was offered, and the model was asked which line of it is wrong. The check said "unknown command lend", which only `library.py` can cure. With the fix the step took 2 turns.
+- **Verdict:** worked in the test; one run of the real task, so nothing is proven about how often it helps. In the same runs the task text was also made to say the limit of 3 books.
+- **What it changed:** The rule `used-there` (P215): as long as no program uses the new file, the programs that the step names and that are there may be changed too.
+- **Lesson:** "It does not find the mistake" can mean that it is not allowed to touch the place.
+
+### A look finished a step that had broken another one
+
+- **Question:** Why does the last of the nine steps fail four times on two lines of `late`, a command that was right in step 5?
+- **Setup:** The run above, stopped by hand after 34 minutes: steps 1 to 8 done after 21 minutes, step 9 not; its journal; a contract test.
+- **Result:** Step 6 changed what a loan holds and broke `late`. That turn did not count as done. The next turn changed nothing, and whether finished steps still hold was asked only after a change: step 6 was done, and step 7 in the same way. Step 9 then looked for a mistake that nobody had named.
+- **Verdict:** a fault of the harness, there since that question was first asked. No false `SUCCESS` came of it, because all checks are run again at the end.
+- **What it changed:** The rule `still-broken` (P216): the question is asked whenever the check of a step passes. A turn that only looks does not count towards the limit for checks that contradict each other.
+- **Lesson:** A verdict has to be drawn from how things stand, not from what the last turn did.
+
+### Two tests that had failed on GitHub for several versions
+
+- **Question:** Why is the `go` run on GitHub red while all suites pass on this machine?
+- **Setup:** The two tests on five versions and with single rules switched off.
+- **Result:** The script that runs the suites here left out `tests/run.py failures`, 155 tests. Two of them ask for `out.txt` and write another file; since `374a7c0` a missing file that the task names is reported, which is right.
+- **Verdict:** The tests contradicted themselves. "All suites pass" in the entries since then was said without these tests.
+- **What it changed:** The two tasks now name the file that is written, and the script runs these tests too.
+- **Lesson:** Read the red run on GitHub at once; do not explain it by a slow machine.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
