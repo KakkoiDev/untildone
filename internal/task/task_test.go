@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -37,6 +38,11 @@ func TestMarkdown(t *testing.T) {
 	for _, row := range rows {
 		goal, steps := ParseMarkdown(row[0].(string))
 		got := []any{}
+		row[2] = slices.DeleteFunc(row[2].([]any), func(s any) bool { // the Python version made steps without a word of them
+			step := s.(map[string]any)
+			step["text"] = py.Strip(step["text"].(string)) // nor is there an empty line before the words
+			return step["check"] == "" && slices.Contains([]string{"", "[ ]", "[x]", "[X]", "[]"}, step["text"].(string))
+		})
 		for _, s := range steps {
 			got = append(got, map[string]any{"text": s.Text, "check": s.Check})
 		}
@@ -487,4 +493,17 @@ func TestOpenAllGivesTheRightsBack(t *testing.T) {
 		}
 	}
 	OpenAll(filepath.Join(root, "not there"))
+}
+
+// TestAnEmptyBoxIsNoStep: an editor makes the next "- [ ]" by itself, and the model got a step without a word.
+func TestAnEmptyBoxIsNoStep(t *testing.T) {
+	for _, last := range []string{"- [ ]", "- [ ] ", "- [x]", "- [ ]  \n\n- [ ]"} {
+		_, steps := ParseMarkdown("# Goal\n## Steps\n- [ ] Write a.txt\n  check: `test -s a.txt`\n" + last + "\n")
+		if len(steps) != 1 || steps[0].Text != "Write a.txt" || steps[0].Check != "test -s a.txt" {
+			t.Errorf("%q: %+v", last, steps)
+		}
+	}
+	if _, steps := ParseMarkdown("## Steps\n- [ ]\n  Write b.txt\n- [ ] \n  check: `true`\n"); len(steps) != 2 || steps[0].Text != "Write b.txt" || steps[1].Check != "true" {
+		t.Errorf("what stands below the box counts: %+v", steps)
+	}
 }

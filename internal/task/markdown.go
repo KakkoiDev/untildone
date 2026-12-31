@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/binary"
 	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf16"
 
@@ -27,6 +29,7 @@ var (
 	heading    = py.Compile(`^(#+)\s`)
 	hashes     = py.Compile(`^#+\s*`)
 	fence      = py.Compile("^(\\s*)(```+|~~~+)")
+	emptyBox   = regexp.MustCompile(`^\[[ xX]?\]$`)
 	needsRoom  = py.Compile(`\|\||;|\n|#|&\s*$`)
 )
 
@@ -224,7 +227,11 @@ func ParseMarkdown(text string) (string, []Item) {
 			}
 			continue
 		case item != nil && (level > 0 || item.Has(3) || kind != "" && last(item.Group(2)) == kind) && (len(steps) == 0 || indent(item.Group(1)) < deep+2):
-			steps = append(steps, Item{Text: py.Strip(item.Group(4)), Ticked: strings.ContainsAny(item.Group(3), "xX")})
+			words := py.Strip(item.Group(4))
+			if emptyBox.MatchString(words) {
+				words = ""
+			}
+			steps = append(steps, Item{Text: words, Ticked: strings.ContainsAny(item.Group(3), "xX")})
 			deep, over = indent(item.Group(1)), false
 		case item != nil && (awaited || listed == indent(item.Group(1))):
 			prove(command(item.Group(4)))
@@ -239,9 +246,11 @@ func ParseMarkdown(text string) (string, []Item) {
 		}
 		awaited, blank, listed = false, false, -1
 	}
-	for i := range steps {
-		steps[i].NoCommand = steps[i].NoCommand && steps[i].Check == ""
+	for n := range steps {
+		steps[n].Text = py.Strip(steps[n].Text)
+		steps[n].NoCommand = steps[n].NoCommand && steps[n].Check == ""
 	}
+	steps = slices.DeleteFunc(steps, func(s Item) bool { return s.Text == "" && s.Check == "" }) // "- [ ]", left by an editor: nothing to do
 	whole := py.Strip(strings.Join(goal, "\n"))
 	if len(steps) == 0 { // one goal and its check, without any list
 		for _, line := range py.Splitlines(whole) {
