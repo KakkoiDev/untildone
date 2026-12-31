@@ -451,6 +451,35 @@ class Replies(Case):
         self.assertEqual(self.run_task(lambda n, body: ("hang",) if n < 1 else WRITE), 0, self.out)
         self.assertEqual([r["next_wait_s"] for r in self.journal("no_first_token")], [6])
 
+    @proves("P4", "P22")
+    def test_a_server_that_takes_the_small_questions_and_says_nothing(self):
+        """Before the first request for work the server is asked whether it knows the model and how large the window is. With a limit of 11 seconds
+        the run took 360, as the wait for the first word has its own 180 seconds and did not know the limit."""
+        for listed in (False, True):
+            class Silent(BaseHTTPRequestHandler):
+                def log_message(self, *_):
+                    pass
+
+                def do_GET(self):
+                    body = json.dumps({"data": [{"id": "m"}]}).encode() if listed and self.path == "/v1/models" else b""
+                    self.send_response(200 if body else 404)
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+
+                def do_POST(self):
+                    time.sleep(300)
+            server = ThreadingHTTPServer(("127.0.0.1", 0), Silent)
+            server.daemon_threads = True
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.addCleanup(server.shutdown)
+            with self.subTest(listed=listed):
+                self.again()
+                began = time.monotonic()
+                code, out = self.cli("run", "x", "--check", "false", "--url", f"http://127.0.0.1:{server.server_port}/v1", "--model", "m", "--hours", "0.002", limit=100)
+                self.assertEqual((code, self.state()["status"]), (2, "incomplete"), out)
+                self.assertLess(time.monotonic() - began, 40)
+
     @proves("P22")
     def test_silence_in_the_middle_of_a_reply(self):
         self.assertEqual(self.run_task(lambda n, body: ("stall", '{"thought":"I') if n < 1 else WRITE), 0, self.out)

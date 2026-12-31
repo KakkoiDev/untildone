@@ -403,9 +403,11 @@ func run(a *Args, root string) int {
 	if a.ServerCmd == "" {
 		var wrong string
 		var wait bool
+		client := llm.New(a.URL, a.Model, cfg.APIKey, 0)
+		client.Left = cfg.Left
 		answered, end := make(chan struct{}), live(func() string { return "asking the model server at " + a.URL })
 		go func() {
-			wrong, wait = unusable(llm.New(a.URL, a.Model, cfg.APIKey, 0), a)
+			wrong, wait = unusable(client, a)
 			close(answered)
 		}()
 		for waiting := true; waiting; {

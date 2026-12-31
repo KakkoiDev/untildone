@@ -136,6 +136,10 @@ func (c *Client) hide(text string) string {
 	return strings.ReplaceAll(text, c.apiKey, "***")
 }
 
+// patient is how long a small question may take when the server has to load the model for it: as the first word of a reply, and never
+// longer than the run.
+func (c *Client) patient() time.Duration { return seconds(max(0, min(c.FirstTokenS, c.Left()))) }
+
 // Healthy: is something there to ask? Not every server has a list of models; one that is still loading says 503.
 func (c *Client) Healthy() bool {
 	status, _, err := c.ask("GET", c.api("/models"), "", quick)
@@ -158,7 +162,7 @@ func (c *Client) ContextSize() int {
 		return n
 	}
 	// an empty request loads the model without generating
-	if _, _, err := c.ask("POST", "/api/generate", py.Dumps(py.NewObject("model", c.Model), true), seconds(c.FirstTokenS)); err != nil {
+	if _, _, err := c.ask("POST", "/api/generate", py.Dumps(py.NewObject("model", c.Model), true), c.patient()); err != nil {
 		return 0
 	}
 	status, body, err := c.ask("GET", "/api/ps", "", quick)
@@ -276,7 +280,7 @@ func (c *Client) Trial(model string) (int, string) {
 		name = model
 	}
 	body := py.NewObject("model", name, "max_tokens", 1, "messages", []Message{{"user", "hi"}})
-	status, answer, _ := c.ask("POST", c.api("/chat/completions"), py.Dumps(body, true), seconds(max(0, min(c.FirstTokenS, c.Left()))))
+	status, answer, _ := c.ask("POST", c.api("/chat/completions"), py.Dumps(body, true), c.patient())
 	return status, answer
 }
 

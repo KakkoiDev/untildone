@@ -27,6 +27,7 @@ func work(folder string, supervisorPid int) int {
 	heart := proc.NewHeart(filepath.Join(store.Dir, "heartbeat.json")).For(supervisorPid)
 	go heart.Watch()
 	client := llm.New(cfg.URL, cfg.Model, cfg.APIKey, cfg.Think)
+	client.Left = cfg.Left
 	client.FirstTokenS, client.IdleS, client.TurnS, client.Beat = cfg.FirstTokenS, cfg.IdleS, cfg.TurnS, heart.Beat
 	heart.Beat(cfg.FirstTokenS+60, "start")
 	for !client.Healthy() {
