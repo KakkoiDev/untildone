@@ -31,6 +31,7 @@ type Worker struct {
 	blood     *bool             // the tools of Blood are here; nil: not asked yet
 	guide     string            // what they print for agents; "-": nothing
 	brokeSays map[int]string    // by step: what its check said when later work broke it
+	broke     []*task.Step      // the finished steps that the last turn left broken
 	testsRun  *bool             // the example of shown-test runs here; nil: not tried yet
 	looked    map[string]string // what the library of Blood said of the names in a refusal
 

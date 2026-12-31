@@ -46,6 +46,9 @@ func (a *attempt) act(c *call) string {
 		// Told only that nothing changed, 8 of 10 small models answered that the file is right then, and wrote it again.
 		c.again = true
 		c.result += ". As it is, it FAILS the check: a different content is needed"
+		if a.passesAndBreaks(step) {
+			c.result = strings.TrimSuffix(c.result, "it FAILS the check: a different content is needed") + "it breaks finished work: a different content is needed"
+		}
 	}
 	var passed verdict
 	if step.Check != "" && (c.changed || c.again || c.Tool == "done" || c.Tool == "run" && c.ok) {
@@ -76,6 +79,7 @@ func (a *attempt) act(c *call) string {
 	// the next one it only looked, the check of its own step passed as before, and the step was done with `late` still broken.
 	if c.changed || passes(passed) && !ruleOff("still-broken") {
 		broken = a.brokenBy(step)
+		a.broke = broken
 	}
 	if len(broken) > 0 && passes(passed) {
 		// Done, but at the cost of something finished: not done. If that keeps happening the checks may contradict each other; then
@@ -153,6 +157,9 @@ func (a *attempt) run(c *call) string {
 		}
 	case repeated && earlier.ok && c.Tool == "write_file" && c.wroteAFile() && a.step.Check != "" && a.recheckCost < 10:
 		c.again, c.ok, c.result = true, true, "you wrote exactly the same content again, and it does not pass"
+		if a.passesAndBreaks(a.step) {
+			c.result = "you wrote exactly the same content again, and it breaks finished work"
+		}
 	case a.onlyLooked >= 3 && a.step.Check != "" && looksOnly(c.Action):
 		// A step that a command finishes keeps its commands (chmod, git); what only looks has had its three turns.
 		a.denied["read_file"] = true
@@ -246,6 +253,12 @@ func (a *attempt) tryCheck(c *call) bool {
 		}
 	}
 	return passed
+}
+
+// passesAndBreaks: the check of the step itself passed the last time, and the work was not taken because it broke a finished step.
+func (w *Worker) passesAndBreaks(step *task.Step) bool {
+	exit, _, _ := strings.Cut(step.LastCheck, "\n")
+	return exit == "exit 0" && len(w.broke) > 0 && w.misplaced == ""
 }
 
 // noteProgress: progress is a state of the files or an output of the check that was never seen before.

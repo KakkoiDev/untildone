@@ -135,3 +135,28 @@ func TestOnlyAFileIsMissing(t *testing.T) {
 		t.Errorf("the right a.txt was taken away for %q", text)
 	}
 }
+
+// TestAnAttemptThatBrokeAnotherStepIsRememberedSo: the next attempt read "this change was not enough: ...; the check then said: exit 0".
+func TestAnAttemptThatBrokeAnotherStepIsRememberedSo(t *testing.T) {
+	w := loop(t, task.Item{Text: "one", Check: "grep -q one x.txt"}, task.Item{Text: "two", Check: "test -e x.txt && grep two x.txt"})
+	putFiles(t, w, map[string]string{"x.txt": "one\n"})
+	w.state.Steps[0].Status = "done"
+	step := w.state.Steps[1]
+	a := began(w, step)
+	a.writes("x.txt", "two\n")
+	a.turn++ // as from the page of the file, not as a tool call
+	a.act(&call{Action: actions.New("write_file", "", "path", "x.txt", "content", "two\n"), said: make([]string, 3), row: py.NewObject()})
+	said := a.talk.messages()
+	if told := said[len(said)-1].Content; strings.Contains(told, "does not pass") || !strings.Contains(told, "it breaks finished work") || !strings.Contains(told, "PASSES now") {
+		t.Errorf("the same once more: %s", told)
+	}
+	w.learnFrom(step, "it kept repeating the same actions")
+	if row := step.Tried[len(step.Tried)-1]; strings.Contains(row, "exit 0") || !strings.Contains(row, "the check of step 1 (one) did not any more") {
+		t.Error(row)
+	}
+	a.writes("x.txt", "three\n")
+	w.learnFrom(step, "it kept repeating the same actions")
+	if row := step.Tried[len(step.Tried)-1]; !strings.Contains(row, "the check then said: ") {
+		t.Error(row)
+	}
+}

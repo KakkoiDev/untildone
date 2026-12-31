@@ -61,6 +61,7 @@ const (
 // attempt works on a step in a fresh conversation. It returns "done" or the reason to start over.
 func (w *Worker) attempt(step *task.Step) string {
 	step.Attempts++
+	w.broke = nil
 	step.Status, step.Since = "active", step.Turns
 	w.save()
 	w.log("attempt", "step", step.ID, "n", step.Attempts)

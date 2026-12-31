@@ -411,7 +411,11 @@ func (w *Worker) learnFrom(step *task.Step, outcome string) {
 		what = "this change was not enough: " + step.LastEdit + "; "
 	}
 	step.LastEdit = ""
-	step.Tried = lastOf(append(step.Tried, what+"the check then said: "+py.Head(strings.Join(last, " | "), 220)), 6)
+	said := "the check then said: " + py.Head(strings.Join(last, " | "), 220)
+	if w.passesAndBreaks(step) { // "the check then said: exit 0" does not tell why it was not enough
+		said = fmt.Sprintf("the check of this step passed then, but the check of step %d (%s) did not any more, so it was not taken", w.broke[0].ID, py.Head(firstLine(w.broke[0].Text), 80))
+	}
+	step.Tried = lastOf(append(step.Tried, what+said), 6)
 	step.Fails++
 	step.Status = "todo"
 }
