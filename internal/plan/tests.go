@@ -174,7 +174,10 @@ func (e *Engine) named(text string) (file string, wait bool) {
 	if text == "" || strings.Contains(text, "\n") || len(text) > 300 {
 		return "", false
 	}
-	name := text
+	name, dragged := text, false
+	if words, err := py.ShlexSplit(text); err == nil && len(words) == 1 && words[0] != text && (filepath.IsAbs(words[0]) || strings.Contains(text, `\ `)) {
+		name, dragged = words[0], true // a terminal writes /my/old\ orders.csv or '/my/old orders.csv' for a file that is dragged into it
+	}
 	if filepath.IsAbs(name) {
 		if inside, err := filepath.Rel(e.root, name); err == nil {
 			name = inside
@@ -184,7 +187,7 @@ func (e *Engine) named(text string) (file string, wait bool) {
 	if info, err := os.Stat(filepath.Join(e.root, name)); err == nil && info.Mode().IsRegular() && filepath.IsLocal(name) && !strings.HasPrefix(name, ".untildone") {
 		return name, false
 	}
-	return "", sample.MatchString(text)
+	return "", sample.MatchString(text) || dragged && sample.MatchString(strings.ReplaceAll(filepath.Base(name), " ", "_"))
 }
 
 func (e *Engine) isText(name string) bool {
@@ -314,6 +317,10 @@ func (e *Engine) takeTests(ctx context.Context, text string) error {
 	case "command":
 		if !one(text, yesses) {
 			said := oneLine(text)
+			if strings.Contains(d.InputFile, " ") && strings.Contains(said, d.InputFile) && !gives(said, d.InputFile) {
+				e.note("The name %s has a space in it, so it has to stand between quotes, as in `%s`.", d.InputFile, started(step.File, d.InputFile))
+				return nil
+			}
 			if _, known := worker.Compare(said, d.AnswerIn); !known || strings.Contains(said, "`") {
 				e.note("It has to begin with %s, as in `%s`, and to be one command without | & ; { }.", worker.Runner(step.File), started(step.File, d.InputFile))
 				return nil

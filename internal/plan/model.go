@@ -350,6 +350,12 @@ func started(program, input string) string {
 	return command
 }
 
+// gives says whether a command hands this file to the program: `sum.py my orders.csv` names two others.
+func gives(command, file string) bool {
+	words, err := py.ShlexSplit(command)
+	return err == nil && slices.ContainsFunc(words, func(word string) bool { return strings.Contains(word, file) })
+}
+
 func (e *Engine) proposeCommand(ctx context.Context, step Step) error {
 	d := &e.State.Draft
 	usual := started(step.File, d.InputFile)
@@ -374,7 +380,7 @@ func (e *Engine) proposeCommand(ctx context.Context, step Step) error {
 		}
 		_, known := worker.Compare(command, "x.out")
 		if !known || !plainCommand.MatchString(command) || !strings.HasPrefix(command, worker.Runner(step.File)+" ") || !strings.Contains(command, step.File) ||
-			!strings.Contains(command, d.InputFile) || strings.Count(command, "<") > 1 {
+			!gives(command, d.InputFile) || strings.Count(command, "<") > 1 {
 			return false
 		}
 		d.Command = command

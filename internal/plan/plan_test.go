@@ -752,3 +752,28 @@ func TestAnExampleThatAnotherStepUsesStays(t *testing.T) {
 		t.Error("it is still there")
 	}
 }
+
+func TestAFileThatIsDraggedIntoTheTerminal(t *testing.T) {
+	k := begin(t)
+	k.put("my orders.csv", "1\n2\n")
+	k.says["command"] = `{"command": "python3 sum.py my orders.csv"}` // two words, and no such file
+	k.say(toTests...)
+	q := k.say("kind: 1", "input: "+strings.ReplaceAll(filepath.Join(k.root, "my orders.csv"), " ", `\ `)+" ")
+	k.has(notes(q), "The file my orders.csv goes in")
+	q = k.say("output: 3")
+	k.has(q.Show, "`python3 sum.py 'my orders.csv'`")
+	q = k.say("command: python3 sum.py --all my orders.csv")
+	k.has(notes(q), "'my orders.csv'")
+	k.has(q.Show, "`python3 sum.py 'my orders.csv'`")
+	k = begin(t)
+	k.say(toTests...)
+	if q := k.say("kind: 1", `input: /somewhere/my\ orders.csv`); q.Name != "wait" {
+		t.Errorf("%+v", q)
+	}
+	k = begin(t)
+	k.put("orders.csv", "1\n")
+	k.say(toTests...)
+	if k.say("kind: 1", "input: 1", `output: "orders.csv"`); k.State.Draft.Output != `"orders.csv"` { // a text with quotes is a text
+		t.Errorf("%+v", k.State.Draft)
+	}
+}
