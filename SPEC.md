@@ -1037,6 +1037,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P413** Where lines of an example's answer end with spaces, a program that prints them too is as right as one that leaves them out (P127): when the comparison fails, the answer is compared once more as it stands in the file.
 
+**P414** When the example of the person is a script that starts several programs of the plan, it is the check of each of them, not only of the first.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

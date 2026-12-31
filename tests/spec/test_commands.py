@@ -421,6 +421,14 @@ class Tasks(Case):
         self.assertEqual(code, 0, self.out)
         self.assertIn("python3 hi.py < name.txt", self.state()["steps"][0]["check"])
 
+    @proves("P414")
+    def test_a_script_that_starts_two_programs_proves_both(self):
+        """The report said that nothing tested show.py, which the example starts."""
+        programs = {"add.py": "import sys\nopen('list.txt', 'a').write(sys.argv[1] + '\\n')\n", "show.py": "print(open('list.txt').read(), end='')\n"}
+        code = self.right_at_once({"try.sh": "python3 add.py a\npython3 add.py b\npython3 show.py\n", "try.out": "a\nb\n"}, programs,
+                                  "Write add.py and show.py. `python3 add.py TEXT` puts TEXT into list.txt, `python3 show.py` prints the list. try.out is what is printed for `bash try.sh`.")
+        self.assertEqual(code, 0, self.out)
+
     @proves("P411")
     def test_the_example_of_a_refusal_can_be_passed(self):
         """The task says that the message goes to standard error and the exit code is 1; compared was the normal output of a program that ends with 0.

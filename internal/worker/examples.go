@@ -252,6 +252,9 @@ func (w *Worker) exampleCheck(step *task.Step) string {
 	w.keepExamples(found)
 	for _, other := range w.state.Steps { // one program of a plan prints the answers; the first that says so
 		if other != step && len(comparisons(other.Check)) > 0 {
+			if w.scriptRuns(other.Check, name) { // `bash try.sh` puts something in with add.py and shows it with show.py: it proves both
+				return other.Check
+			}
 			return ""
 		}
 	}
@@ -325,6 +328,14 @@ func (w *Worker) exampleCheck(step *task.Step) string {
 		all = append(all, w.sameAsShown(command(e, between), e.answer))
 	}
 	return strings.Join(all, " && ")
+}
+
+// scriptRuns: the example of this check is a script of the person that starts the program too.
+func (w *Worker) scriptRuns(check, program string) bool {
+	return !ruleOff("said-pair") && slices.ContainsFunc(comparisons(check), func(c compared) bool {
+		inputs, good := w.startsProgram(c.command, program)
+		return good && len(inputs) > 0 && strings.HasPrefix(c.command, "bash ")
+	})
 }
 
 // examplesIn are the lines "COMMAND prints what is in FILE" of a check.
