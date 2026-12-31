@@ -165,5 +165,16 @@ class First(Case):
         self.assertRegex(self.two("queue")[0], r"\[~\] 1\. .*some checks do not pass")
         self.assertNotIn("untildone log", seen)                                                                 # one voice says what to do next: the queue
 
+    @proves("P502")
+    def test_the_line_says_where_to_see_what_a_finished_task_still_needs(self):
+        self.model(lambda n, body: WRITE)
+        self.two("queue", "add", "make out.txt", "--check", "grep -q ok out.txt", "--dir", "good")
+        self.two("queue", "add", "make out.txt", "--check", "false", "--dir", "bad")
+        self.two("queue", "run", *self.options("--effort", "2", "--rework", "0"), code=0)
+        seen = self.terminal("queue")
+        self.assertRegex(seen, r"untildone status \S*bad")
+        self.assertNotRegex(seen, r"untildone status \S*good")
+
+
 if __name__ == "__main__":
     unittest.main()

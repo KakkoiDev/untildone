@@ -77,6 +77,12 @@ func lineUp(a *Args, options []string) int {
 
 func afterFailure(rows []*task.Row) {
 	for _, row := range rows {
+		if row.Status == "finished" && row.Result != results[0] { // the line has no room for why
+			hint("Not every finished task is proven. To see what one still needs: untildone status %s", py.Quote(row.Dir))
+			break
+		}
+	}
+	for _, row := range rows {
 		if row.Status == "failed" {
 			hint("A task with [!] is not tried again. When its reason is repaired, put it in line again: untildone queue add")
 			return

@@ -959,6 +959,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P501** `queue remove` of the task that the runner works on says that this run goes on to its end, and how to end it now.
 
+**P502** At a terminal, when a finished task has a check that does not pass or is not proven, the line names the command that shows what it still needs: `untildone status FOLDER`.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
