@@ -253,8 +253,8 @@ func (e *Engine) takeOption(text string) {
 
 // forgetSteps takes the steps away with their tests. What was written for the tests is kept among the records: a person has typed it.
 func (e *Engine) forgetSteps() {
-	for _, step := range e.State.Steps {
-		e.dropTests(&step)
+	for n := range e.State.Steps {
+		e.dropTests(&e.State.Steps[n])
 	}
 	e.State.Steps = nil
 }
@@ -263,13 +263,30 @@ func (e *Engine) dropTests(step *Step) {
 	kept := ""
 	for _, test := range step.Tests {
 		for _, name := range test.Made {
-			kept = e.putAway(name)
+			if !e.handOn(name, step) {
+				kept = e.putAway(name)
+			}
 		}
 	}
 	if kept != "" {
 		e.note("The examples of the step that was changed do not count any more. They are kept in %s.", kept)
 	}
 	step.Tests, step.Words, step.Settled = nil, "", false
+}
+
+// handOn leaves a file to a test of another step that uses it too, as the person can name the input of an earlier step.
+func (e *Engine) handOn(name string, from *Step) bool {
+	for n := range e.State.Steps {
+		if step := &e.State.Steps[n]; step != from {
+			for k := range step.Tests {
+				if test := &step.Tests[k]; test.Input == name || test.Output == name {
+					test.Made = append(test.Made, name)
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func (e *Engine) putAway(name string) string {

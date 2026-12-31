@@ -738,3 +738,17 @@ func TestAStepThatIsGivenAnotherFileMakesThatFile(t *testing.T) {
 		}
 	}
 }
+
+func TestAnExampleThatAnotherStepUsesStays(t *testing.T) {
+	k := begin(t)
+	k.says["steps"] = `{"steps": [{"text": "prints the sum of the numbers", "file": "sum.py"}, {"text": "prints the product of the numbers", "file": "product.py"}]}`
+	k.say(append(slices.Clone(toTests), "kind: 1", "input: 1\n2", "output: 3", "command: yes", "another: ",
+		"kind: 1", "input: examples/step1-1.in", "output: 2", "command: yes", "another: ", "approve: back", "review: 1")...)
+	if k.text("examples/step1-1.in") != "1\n2\n" || k.text("examples/step1-1.out") != "" {
+		t.Error("the second step is measured with an example that is gone")
+	}
+	k.say("kind: back", "list: delete 2") // nobody uses it now
+	if k.text("examples/step1-1.in") != "" || k.text(".untildone/plan-dropped/step1-1.in") != "1\n2\n" {
+		t.Error("it is still there")
+	}
+}
