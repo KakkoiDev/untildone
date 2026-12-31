@@ -1,0 +1,58 @@
+"""What happens after the last check has passed, and the way from there to SUCCESS."""
+import os
+
+from harness import WRITE, Case, kind, proves, wants_file
+
+RULE = "It may still break this rule of the task:\n"
+SHOW = "`python3 show.py WORDS` shows words. example.out is what is printed for `bash example.sh`.\n\n- It prints each word once.\n- The words are sorted.\n- Each word is on a line of its own."
+DOUBLE = "import sys\nprint(*sorted(sys.argv[1:]), sep='\\n')\n"             # breaks the first rule, which the example does not reach
+ONCE = "import sys\nprint(*sorted(set(sys.argv[1:])), sep='\\n')\n"
+LOOKS = ("--ctx", "16384", "--rework", "0", "--hours", "0.1")
+
+
+class LastLooks(Case):
+    def writer(self, name, contents, more=lambda text, body: None, what="Show the words"):
+        """A model that writes this program. contents(text): what it writes, told by the whole request."""
+        def script(n, body):
+            said = more(body["messages"][-1]["content"], body)
+            if said is not None:
+                return said
+            if kind(body) == "plan":
+                return {"steps": [{"asked": what.lower(), "file": name, "do": what, "contains": ["print"]}]}
+            if kind(body) == "action" or wants_file(body):
+                return {**WRITE, "path": name, "content": contents(str(body["messages"]))}
+            return {"command": "none", "file": "none"}
+        return script
+
+    def show(self, stands=True, repaired=ONCE):
+        """The task SHOW: the model finds the case of a word that comes twice, and repairs it."""
+        self.put("example.sh", "python3 show.py a b\n")
+        self.put("example.out", "a\nb\n")
+
+        def more(text, body):
+            if RULE in text:
+                self.cases = getattr(self, "cases", 0) + 1
+                twice = "each word once.\n" in text.split(RULE)[1]
+                return {"case": "some words", "files": [], "commands": [["python3", "show.py", *(["c", "c"] if twice else ["c", "d"])]], "must_print": ["c"] if twice else ["c", "d"]}
+            if "What must command" in text:
+                return {"because": "each word once", "prints": ["c"] if "show.py c c" in text else ["c", "d"]}
+            if "What does each command print" in text:
+                return {"1": {"command": "x", "because": "it is so", "prints": ["c"] if "show.py c c" in text else ["c", "d"]}}
+        return self.writer("show.py", lambda text: repaired if "do not hold yet" in text else DOUBLE, more)
+
+    @proves("P190", "P290")
+    def test_a_program_that_is_wrong_now_and_then_is_worked_on(self):
+        """Its step was open again, passed its check once by luck, and was done without a turn: nobody ever told the model."""
+        goal = "Write top.py: `python3 top.py FILE` prints the largest number in FILE. n.out is what is printed for `python3 top.py n.txt`."
+        right = "import sys\nprint(max([int(l) for l in open(sys.argv[1]) if l.strip()], default=0))\n"
+        shaky = "import os, sys\nwith open(os.environ['HOME'] + '/count', 'a') as f:\n    f.write('x')\n    n = f.tell()\nprint('oops' if n % 5 == 0 else max([int(l) for l in open(sys.argv[1]) if l.strip()], default=0))\n"
+        for repairs, code in ((True, 0), (False, 5)):
+            with self.subTest(repairs=repairs):
+                self.tearDown()
+                self.setUp()
+                self.put("n.txt", "4\n9\n2\n")
+                self.put("n.out", "9\n")
+                script = self.writer("top.py", lambda text: right if repairs and "wrong in another run" in text else shaky, what="Print the largest number")
+                self.assertEqual(self.run_task(script, "--rework", "0", "--effort", "6", "--hours", "0.05", task=goal, check=""), code, self.out)
+                if repairs:
+                    self.assertEqual(self.text("top.py"), right)
