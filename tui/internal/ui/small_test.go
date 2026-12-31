@@ -15,3 +15,19 @@ func TestASmallWindowSaysWhatToDo(t *testing.T) {
 	s.press("down", "down", "down", "x")
 	s.see("Its folder and all files stay.")
 }
+
+// A key that the page needs is named also in a window of 40 columns.
+func TestASmallWindowNamesTheWayOut(t *testing.T) {
+	s := newSim(t, fakeAt(), 40, 12)
+	s.see("Server up")
+	s.press("n")
+	s.see("esc leave", "ctrl+o")
+	s.press("ctrl+o")
+	s.see("esc back")
+	s.press("esc")
+	s.write("Count words")
+	s.press("enter", "enter", "enter")
+	s.see("## Steps")
+	s.press("ctrl+s")
+	s.see("Put it in line", "esc back")
+}

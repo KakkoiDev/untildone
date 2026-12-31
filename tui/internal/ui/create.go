@@ -418,7 +418,7 @@ func (c *create) key(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 func (c *create) keys() []key.Binding {
 	switch c.stage {
 	case asking:
-		return []key.Binding{bind("enter", "next", "enter"), bind("esc", "leave", "esc"), bind("ctrl+o", "pick folder", "ctrl+o"),
+		return []key.Binding{bind("enter", "next", "enter"), bind("esc", "leave", "esc"), bind("ctrl+o", "folders", "ctrl+o"),
 			bind("ctrl+j", "new line", "ctrl+j"), bind("shift+tab", "back", "shift+tab")}
 	case drafting:
 		return []key.Binding{bind("esc", "cancel", "esc")}
@@ -427,9 +427,9 @@ func (c *create) keys() []key.Binding {
 	case checking:
 		return []key.Binding{bind("esc", "skip this", "esc")}
 	}
-	keys := []key.Binding{bind("enter", "choose", "enter"), bind("↑↓", "move", "up", "down"), bind("esc", "back", "esc")}
-	if len(c.report.lines) > c.report.h {
-		keys = append(keys, bind("pgdn", "more", "pgdown"))
+	keys := []key.Binding{bind("enter", "choose", "enter"), bind("esc", "back", "esc"), bind("↑↓", "move", "up", "down")}
+	if len(c.report.lines) > c.report.h { // where it is not named, nobody finds it
+		keys = slices.Insert(keys, 1, bind("pgdn", "more", "pgdown"))
 	}
 	return keys
 }
