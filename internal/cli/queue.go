@@ -17,6 +17,7 @@ import (
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/supervisor"
 	"github.com/KakkoiDev/untildone/internal/task"
+	"github.com/KakkoiDev/untildone/internal/worker"
 )
 
 // One small machine, many tasks: they wait in line, and one model works through them.
@@ -372,10 +373,10 @@ func (r *runner) work() error {
 			continue
 		}
 		err = r.line.Update(row, func(row *task.Row) {
-			result, good := results[code]
+			_, good := results[code]
 			switch {
 			case good:
-				row.Status, row.Result = "finished", result
+				row.Status, row.Result = "finished", resultOf(row.Dir, code)
 				return
 			case code == 2 && limit > 0 && took > limit*9/10: // its time is up without an answer: the others first
 				row.Back()
@@ -405,6 +406,18 @@ func (r *runner) work() error {
 			}
 		}
 	}
+}
+
+// resultOf is what the line says of a task that is over. "Not proven" (4) has more reasons than a step without a check: then it is the one
+// that stands in the report.
+func resultOf(folder string, code int) string {
+	if state := task.ReadState(filepath.Join(folder, ".untildone", "state.json")); code == 4 && state != nil {
+		untested, _ := worker.Untested(state)
+		if word, why := verdict(state); word == "UNPROVEN" && (len(untested) == 0 || state.Status == "finished") {
+			return py.Head("finished, not proven: "+why, 300)
+		}
+	}
+	return results[code]
 }
 
 // whyNot is what kept a task from running, as far as its folder tells: a mistake in its settings, or what the run found out at the server.
