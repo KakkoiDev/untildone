@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -123,6 +124,23 @@ func TestWhatLeavesTheGroupHoldsNothingUp(t *testing.T) {
 		t.Error(code, time.Since(started))
 	}
 	has(t, text, "ended")
+}
+
+// A server that the program of a model starts in a session of its own held its port after the check, also on a Mac: the next check then asked
+// the server of the program as it was before.
+func TestAServerInASessionOfItsOwnEndsWithTheCommand(t *testing.T) {
+	s := newSpace(t, ":")
+	code, text := s.Run("python3 -c 'import subprocess, sys, time\nprint(subprocess.Popen([sys.executable, \"-c\", \"import time; time.sleep(30)\"], start_new_session=True).pid)\ntime.sleep(0.5)'", 30, false)
+	pid, err := strconv.Atoi(text)
+	if code != 0 || err != nil {
+		t.Fatal(code, text)
+	}
+	defer syscall.Kill(pid, syscall.SIGKILL)
+	for until := time.Now().Add(2 * time.Second); syscall.Kill(pid, 0) == nil; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(until) {
+			t.Fatal("it lives on")
+		}
+	}
 }
 
 func TestTheHeartBeatsWhileACommandRuns(t *testing.T) {

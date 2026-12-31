@@ -46,7 +46,7 @@ func TestSizeCountsTheWholeGroup(t *testing.T) {
 	}
 	defer func() { KillGroup(cmd.Process.Pid); cmd.Wait() }()
 	time.Sleep(500 * time.Millisecond)
-	for name, size := range map[string]func(int) (int, uint64){"size": func(group int) (int, uint64) { return size(group, nil) }, "ps": sizePs} {
+	for name, size := range map[string]func(int) (int, uint64){"size": func(group int) (int, uint64) { return size(group, nil) }, "ps": func(group int) (int, uint64) { return sizePs(group, nil) }} {
 		if _, err := exec.LookPath("ps"); err != nil && name == "ps" {
 			continue
 		}

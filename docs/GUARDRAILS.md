@@ -47,7 +47,7 @@ Every line here was seen in a real run, or made to happen on purpose, and has a 
 | One step or request breaks it every time | A request that fails 8 times on a server that still does the smallest one counts as an empty reply, so the next one differs. A step on which the worker crashes 8 times in a row is given up. An error inside the harness costs one attempt |
 | Killed before any attempt ends | Tries are counted before the work, not after it, for steps, plans and proposed checks alike |
 | A crash in the middle of a reply | The text is saved while it arrives; the next worker continues it instead of starting again |
-| A command hangs | No stdin, a time limit, and the whole process group is killed; on Linux also a daemon that has left the group |
+| A command hangs | No stdin, a time limit, and the whole process group is killed; also a daemon that has left the group (on macOS not one of the system's own programs) |
 | A command runs away | Stopped when it has more than 300 processes (a script that starts itself) or half of the memory, and no file it writes may pass 5 GB |
 | The machine is full | If no program can be started, it waits and tries again |
 | Broken tool calls | The schema prevents most. File content and reasoning are asked for as plain text outside the JSON, where a quote cannot cut them off. Otherwise the parser accepts the usual other shapes, and keeps the complete lines of a file that was cut off |

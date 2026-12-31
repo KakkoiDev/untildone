@@ -11,7 +11,8 @@ import (
 // mark is in the environment of every command: it finds those that left the process group (setsid, a daemon).
 const mark = "UNTILDONE_WORKS_IN"
 
-// Marked is what the commands in one folder started, wherever it is now. It needs /proc: on macOS there is nobody to find.
+// Marked is what the commands in one folder started, wherever it is now. On macOS
+// the programs of the system itself do not show their environment and are not found.
 type Marked struct {
 	entry []byte
 	older map[string]bool // ran before; not looked at
@@ -33,28 +34,11 @@ func FromNow(folder string) *Marked {
 // Env is the mark, for the environment of a command.
 func (m *Marked) Env() string { return string(m.entry) }
 
-// processes are the numbers of all processes, as /proc has them.
-func processes() []string {
-	folder, err := os.Open("/proc")
-	if err != nil {
-		return nil
-	}
-	defer folder.Close()
-	names, _ := folder.Readdirnames(-1)
-	out := names[:0]
-	for _, name := range names {
-		if name[0] >= '0' && name[0] <= '9' {
-			out = append(out, name)
-		}
-	}
-	return out
-}
-
 func (m *Marked) has(pid string) bool {
 	if m == nil || m.older[pid] {
 		return false
 	}
-	data, err := os.ReadFile("/proc/" + pid + "/environ") // empty when it ended, an error when it is somebody else's
+	data, err := environment(pid)
 	if err != nil || !bytes.Contains(data, m.entry) {
 		return false
 	}

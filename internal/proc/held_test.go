@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -119,12 +118,9 @@ func TestTheProgramBehindTheDoor(t *testing.T) {
 }
 
 func TestWhatLeftTheGroupIsFound(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("only /proc shows the environment of a process")
-	}
 	folder, pids := t.TempDir(), []int{}
 	begin := func(mark ...string) int {
-		cmd := Command(folder, "sleep", "60")
+		cmd := Command(folder, "python3", "-c", "import time; time.sleep(60)") // not `sleep`: a Mac does not show the environment of its own programs
 		cmd.Env = append(os.Environ(), mark...)
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
@@ -138,7 +134,7 @@ func TestWhatLeftTheGroupIsFound(t *testing.T) {
 	other, longer, none, before := begin(mark+"/sub"), begin("X"+mark), begin(), begin(mark)
 	own := FromNow(folder)
 	after := begin(mark)
-	time.Sleep(100 * time.Millisecond)
+	time.Sleep(500 * time.Millisecond) // python3 can be a script that starts the real one
 	if n, _ := size(1<<22+5, own); n != 1 {
 		t.Error("counted", n)
 	}

@@ -112,7 +112,7 @@ func size(group int, left *Marked) (int, uint64) {
 	if _, err := os.Stat("/proc/self/stat"); err == nil {
 		return sizeProc(group, left)
 	}
-	return sizePs(group)
+	return sizePs(group, left)
 }
 
 func sizeProc(group int, left *Marked) (count int, used uint64) {
@@ -143,8 +143,8 @@ func sizeProc(group int, left *Marked) (count int, used uint64) {
 }
 
 // sizePs is for macOS. Its ps takes "pgid=,rss=" for one column with the title ",rss=".
-func sizePs(group int) (count int, used uint64) {
-	cmd := exec.Command("ps", "-A", "-o", "pgid=", "-o", "rss=")
+func sizePs(group int, left *Marked) (count int, used uint64) {
+	cmd := exec.Command("ps", "-A", "-o", "pgid=", "-o", "rss=", "-o", "pid=")
 	var out strings.Builder
 	cmd.Stdout = &out
 	if err := cmd.Start(); err != nil {
@@ -160,7 +160,7 @@ func sizePs(group int) (count int, used uint64) {
 	}
 	for _, row := range strings.Split(out.String(), "\n") {
 		fields := strings.Fields(row)
-		if len(fields) == 2 && fields[0] == strconv.Itoa(group) {
+		if len(fields) == 3 && (fields[0] == strconv.Itoa(group) || left.has(fields[2])) {
 			kb, _ := strconv.ParseUint(fields[1], 10, 64)
 			count, used = count+1, used+kb*1024
 		}
