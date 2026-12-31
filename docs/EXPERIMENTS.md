@@ -2693,6 +2693,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** Nothing in untildone. 0.06 is to be tried in a whole project next, with and without it.
 - **Lesson:** The strength is a matter of hundredths; a vector that is added at 1 destroys the model. Write down which moments were compared.
 
+### A false SUCCESS in the library project (`e31205c`)
+
+- **Question:** Do the longer commands and the first three fixes of the independent review get the library project done?
+- **Setup:** `bench/cases-projects/library`, Flint 1.1, one run, limit 1 hour, context 32,768, thinking on, closed by the server at 2,000 tokens.
+- **Result:** The example came out right after 7.4 minutes. The run ended after 25.6 minutes with `SUCCESS`, exit 0, and 2 hidden checks failed. One mistake had been caught and then thrown away: `top` must sort books that were lent equally often by title, and the program printed Zeta before Alpha. The model's case expected only the 2 lines of its last command, while the harness compared them with the 7 lines of all its commands. Asked which of the two outputs is right, the model worked out the right 7 lines in its thought and then chose the output of the program. The journal says "is not what the task says".
+- **Verdict:** failed: a false SUCCESS.
+- **What it changed:** Nothing yet. Open, in `tryRule` (`internal/worker/triedrules.go`): when the expected lines are as many as the last command prints alone, and fewer than all, put what the earlier commands printed before them, and judge then. The test to write first: a model that gives only the lines of the last command, for a program with the wrong order, must not end in SUCCESS.
+- **Lesson:** Before the model judges two outputs, the harness must make sure that they are outputs of the same commands. A rejected case is evidence too: read the rejected ones after each false SUCCESS.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

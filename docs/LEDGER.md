@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**224 experiments:** 92 worked, 55 failed or were refuted, 48 mixed, 29 inconclusive.
+**225 experiments:** 92 worked, 56 failed or were refuted, 48 mixed, 29 inconclusive.
 
 ## What failed or was refuted
 
@@ -66,6 +66,7 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Real function lines in the agreement, and a window of 32,768 tokens](EXPERIMENTS.md#real-function-lines-in-the-agreement-and-a-window-of-32768-tokens) |  | Look at what the model is shown before asking why it does not see the mistake. |
 | [The error that a program hides](EXPERIMENTS.md#the-error-that-a-program-hides) |  | A limit on what may be written needs a place for trying things out, or the work itself becomes that place. |
 | [Repairs taken away, and tries that ran out while it got farther (`lang`, `54fdc13`)](EXPERIMENTS.md#repairs-taken-away-and-tries-that-ran-out-while-it-got-farther-lang-54fdc13) | With progress. One run. | Before a run is cut off for lack of progress, look at what is counted as progress. |
+| [A false SUCCESS in the library project (`e31205c`)](EXPERIMENTS.md#a-false-success-in-the-library-project-e31205c) | A false SUCCESS. | Before the model judges two outputs, the harness must make sure that they are outputs of the same commands. A rejected case is evidence too: read the rejected ones after each false SUCCESS. |
 
 ## Everything, in the order it happened
 
@@ -387,3 +388,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Eight stuck moments asked again: doubt words, a shorter thought, only writing (Flint 1.1)](EXPERIMENTS.md#eight-stuck-moments-asked-again-doubt-words-a-shorter-thought-only-writing-flint-11) | **mixed** Holding doubt words back did not make these thoughts shorter, other than on short questions (15%): the words go and the thought stays. Closing at 1,000 halves the thinking, and more often ends in another look. Only writing brings a file each time, not always a repair. 8 moments and one seed say little. | Read the replies and not only the counts. A model that may only write and wants to look writes something in order to look. |
 | [Repair scripts thrown away at 1,000 characters](EXPERIMENTS.md#repair-scripts-thrown-away-at-1000-characters) | **worked** As a diagnosis; the rule made from it is not measured with a model yet. | A limit made for a small model is a fault for a bigger one. Look for the others. |
 | [A direction from doubt to decision for Flint 1.1](EXPERIMENTS.md#a-direction-from-doubt-to-decision-for-flint-11) | **worked** As far as this shows: a third less thinking for as many actions. One seed, 8 moments, and whether the actions are right is not known. | The strength is a matter of hundredths; a vector that is added at 1 destroys the model. Write down which moments were compared. |
+| [A false SUCCESS in the library project (`e31205c`)](EXPERIMENTS.md#a-false-success-in-the-library-project-e31205c) | **failed** A false SUCCESS. | Before the model judges two outputs, the harness must make sure that they are outputs of the same commands. A rejected case is evidence too: read the rejected ones after each false SUCCESS. |
