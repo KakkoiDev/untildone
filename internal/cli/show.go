@@ -91,6 +91,8 @@ func lineJSON(line *task.Queue) int {
 func nothingHere(root string) int {
 	tell("nothing has run here")
 	switch {
+	case damaged(root) != "":
+		tell(damaged(root))
 	case !isDir(root):
 		hint("%s is no folder", root)
 	case isFile(filepath.Join(root, "TASK.md")):
@@ -221,7 +223,7 @@ func rehearse(a *Args, root string) int {
 	}
 	switch {
 	case a.Task == "" && state == nil:
-		return problem(nothingToGoOn)
+		return problem("%s", cmp.Or(damaged(root), nothingToGoOn))
 	case a.Task == "" || !a.Fresh && same(state, goal, steps):
 		how, goal, steps = "goes on with the task of this folder", state.Goal, nil
 		for _, s := range state.Steps {

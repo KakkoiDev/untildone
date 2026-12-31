@@ -791,3 +791,21 @@ func TestARunSaysWhatItChose(t *testing.T) {
 		}
 	}
 }
+
+// Damaged records are said to be damaged, and are kept.
+func TestDamagedRecordsAreSaid(t *testing.T) {
+	p := newProject(t)
+	p.put(".untildone/state.json", `{"status":`)
+	for _, c := range []struct {
+		code int
+		args []string
+	}{{1, []string{"status"}}, {3, []string{"run"}}, {3, []string{"rework"}}} {
+		if out := p.says(c.code, c.args...); !strings.Contains(out, "state.json cannot be read") {
+			t.Errorf("%q: %q", c.args, out)
+		}
+	}
+	p.says(2, "run", "x", "--check", "false", "--hours", "0.0002")
+	if kept, _ := filepath.Glob(filepath.Join(p.root, ".untildone/state.json.damaged*")); len(kept) != 1 {
+		t.Error(kept)
+	}
+}

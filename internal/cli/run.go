@@ -228,6 +228,15 @@ func sayTaken(client *llm.Client, a *Args, tell func(string)) {
 	}
 }
 
+// damaged says that there are records, and that nobody can read them.
+func damaged(root string) string {
+	path := filepath.Join(root, ".untildone", "state.json")
+	if !isFile(path) || task.ReadState(path) != nil {
+		return ""
+	}
+	return path + " cannot be read: it is damaged. Your files are as they are. To begin again: untildone run TASK.md"
+}
+
 // emptyChecks names the steps whose line `check:` has nothing behind it.
 func emptyChecks(steps []task.Item) string {
 	var at []string
@@ -464,6 +473,13 @@ func run(a *Args, root string) int {
 		if note := emptyChecks(steps); note != "" {
 			tell(note)
 		}
+		if wrong := damaged(root); wrong != "" {
+			kept := fmt.Sprintf("%s.damaged-%d", store.Path, int(task.Now()))
+			if err := os.Rename(store.Path, kept); err != nil {
+				return problem("%s", proc.Error(err))
+			}
+			tell("the records here were damaged; they are kept as " + kept)
+		}
 		if a.Fresh || !same(store.State, goal, steps) {
 			if store.State != nil {
 				tell("a new task begins here; the records of the one before are kept in .untildone/previous-*")
@@ -479,7 +495,7 @@ func run(a *Args, root string) int {
 			tell(note)
 		}
 	} else if store.State == nil {
-		return problem(nothingToGoOn)
+		return problem("%s", cmp.Or(damaged(root), nothingToGoOn))
 	} else if a.Cmd == "rework" {
 		if wrong := rework(store, a); wrong != "" {
 			return problem("%s", wrong)
