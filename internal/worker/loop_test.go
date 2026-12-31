@@ -163,7 +163,6 @@ func TestAnAttemptThatBrokeAnotherStepIsRememberedSo(t *testing.T) {
 	}
 }
 
-
 // TestAnOrderNotToChangeAFileIsNoOrderToWriteIt: "Do not change go.out" had the words of an order, so the answer was not protected.
 func TestAnOrderNotToChangeAFileIsNoOrderToWriteIt(t *testing.T) {
 	for said, want := range map[string]bool{
