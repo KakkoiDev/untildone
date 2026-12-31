@@ -80,7 +80,7 @@ in the current one is neither changed nor counted as "already there". The projec
 the file.
 
 **Same task or another?** The task is the same when goal, steps and the user's checks are; then the work continues. Otherwise, or with `--fresh`, `state.json`,
-`journal.jsonl` and `original/` move to `previous-<unix time>/` and it starts anew. When a run is continued, all options are those of the new
+`journal.jsonl` and `original/` move to `previous-<unix time>/` and it starts anew; when only the steps were changed, those that are finished stay finished (P371). When a run is continued, all options are those of the new
 command line, but what was given up stays given up.
 
 **The report** (`run` prints it at the end, `status` at any time, `report.txt` holds the last one). When the run has ended, it begins with the verdict (P160). Then:
@@ -1023,6 +1023,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P462** What was given for the last run in a folder of `--url`, `--model`, `--ctx` and `--think` counts again for `run` and `rework` there, also for another task and with `--fresh`. The command line comes first, then the environment and the settings files, then the last run, then the default. Model, window and thinking belong to their server: with another address they are not taken over. One line says what was taken from the last run. An address that is not on this machine, and a `--server-cmd`, are not taken, because the folder may come from somebody else and the key goes there (as with `untildone.conf`): they are named, and without the address the run does not begin (3). The API key is never kept, and `--hours` is the limit of one run.
 
 **P463** When `TASK.md` was changed after the task began, and says another goal, step or check, the report says that it is not about the new file, and how to work on that one. `rework`, and `run` without a task, keep the task as it began.
+
+**P371** When the person changes the steps of TASK.md between two runs and leaves the goal as it is, a step that was done and stands there word for word with the same check stays done, also when it has another number. It is not worked on again; its check runs with all others at the end, and what is known of its files is kept, so that P300 holds. Every other step begins anew. The program says so, and so does `--dry-run`. With another goal or `--fresh` everything begins anew.
 
 ## Appendix: the texts of the prompts
 

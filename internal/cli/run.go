@@ -311,6 +311,57 @@ func same(old *task.State, goal string, steps []task.Item) bool {
 	return len(steps) == 0 || slices.EqualFunc(steps, before, func(a, b task.Item) bool { return a.Text == b.Text && a.Check == b.Check })
 }
 
+// finished are the steps of the task before that are done and stand in the changed one word for word, with the same check. Nil when the goal
+// is another one: then nothing says that they are still right.
+//
+// A person looks at the result and adds a step to TASK.md. All the others began anew: those with a check passed at once, but one without was
+// worked on again, before anything watched over what came after it, and a finished program was written over by its first version.
+func finished(old *task.State, goal string, steps []task.Item) (kept []*task.Step) {
+	if old.Goal != goal {
+		return nil
+	}
+	used := map[*task.Step]bool{}
+	for n, item := range steps {
+		for _, s := range old.Steps {
+			if used[s] || s.Added || s.Status != "done" || s.Text != item.Text || item.Check != "" && s.Check != item.Check || (item.Check != "") != (s.CheckFrom == "user" && !s.OwnCheck) {
+				continue
+			}
+			used[s] = true
+			if kept == nil {
+				kept = make([]*task.Step, len(steps))
+			}
+			kept[n] = s
+			break
+		}
+	}
+	return kept
+}
+
+// carryOver puts what was finished before the steps were changed into the new record: with its check, which is looked at again at the end,
+// and with what is known of its files. What a person had asked for with rework is not in TASK.md, and stays behind the others.
+func carryOver(state, old *task.State, kept []*task.Step) {
+	for _, s := range old.Steps {
+		if s.Added && s.Status == "done" && !s.Suspected && !s.Waits {
+			kept = append(kept, s)
+		}
+	}
+	for n, s := range kept {
+		if s == nil {
+			continue
+		}
+		now := &task.Step{ID: n + 1, Text: s.Text, Check: s.Check, CheckFrom: s.CheckFrom, Status: "done", Attempts: s.Attempts, Turns: s.Turns, Draws: s.Draws,
+			Creates: s.Creates, Touched: s.Touched, Prints: s.Prints, Weak: s.Weak, Given: s.Given, Ticked: s.Ticked, NoWork: s.NoWork, PartOf: s.PartOf,
+			Added: s.Added, OwnCheck: s.OwnCheck, Said: s.Said, Earlier: s.Attempts, Before: max(float64(s.Turns)+s.Draws, float64(s.Attempts))}
+		if n < len(state.Steps) {
+			state.Steps[n] = now
+		} else {
+			state.Steps = append(state.Steps, now)
+		}
+		state.Turns += s.Turns
+	}
+	state.Guarded = old.Guarded
+}
+
 // lateTicks: a tick counts when the task begins. Later nobody knows whether the user or a command of the model wrote it.
 func lateTicks(old *task.State, steps []task.Item) string {
 	var changed []string
@@ -497,8 +548,16 @@ func run(a *Args, root string) int {
 			tell("the records here were damaged; they are kept as " + kept)
 		}
 		if a.Fresh || !same(store.State, goal, steps) {
-			if store.State != nil {
-				tell("a new task begins here; the records of the one before are kept in .untildone/previous-*")
+			before, kept := store.State, []*task.Step(nil)
+			if before != nil {
+				if !a.Fresh {
+					kept = finished(before, goal, steps)
+				}
+				if len(kept) == 0 {
+					tell("a new task begins here; the records of the one before are kept in .untildone/previous-*")
+				} else {
+					tell("the steps were changed since the last run; what was finished stays finished. The records before that are kept in .untildone/previous-*")
+				}
 				if store.State.Config.APIKey != "" { // from an older version, which kept it there
 					store.Save()
 				}
@@ -506,6 +565,10 @@ func run(a *Args, root string) int {
 			}
 			if err == nil {
 				err = store.Create(goal, steps, protect, cfg)
+			}
+			if err == nil && len(kept) > 0 {
+				carryOver(store.State, before, kept)
+				err = store.Save()
 			}
 		} else if note := lateTicks(store.State, steps); note != "" {
 			tell(note)

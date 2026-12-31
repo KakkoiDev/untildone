@@ -8,7 +8,7 @@ import threading
 import time
 import unittest
 
-from harness import LOOK, WRITE, Case, alive, kind, proves, shell, step_of
+from harness import LOOK, WRITE, Case, alive, kind, offered, proves, shell, step_of, wants_file
 
 
 class Ends(Case):
@@ -797,6 +797,55 @@ class Stopped(Case):
         self.assertEqual(len(aside), 1)
         self.assertEqual({p.name for p in aside[0].iterdir()}, {"state.json", "journal.jsonl", "original"})
         self.assertEqual(self.state()["goal"], "make out.txt say two")
+
+    @proves("P371")
+    def test_what_was_finished_stays_finished_when_a_step_is_added(self):
+        """The steps have no check, so nothing watched over the finished program while its first step was worked on once more: it was written over."""
+        first, both = "print('a')\n", "print('a')\nprint('b')\n"
+
+        def script(n, body):
+            if kind(body) != "action" and not wants_file(body):
+                return {"file": "none", "command": "none", "check": "none", "prints": ""} if kind(body) != "text" else "nothing"
+            name = "more.py" if step_of(body) == 3 or wants_file(body, "more.py") else "show.py"
+            said = json.dumps(body["messages"])
+            again = "also prints b" in said.split("YOUR STEP NOW")[-1].split("CHECK:")[0] if step_of(body) else "WHAT TO DO\\nChange" in said
+            text = "import show\n" if name == "more.py" else both if again else first
+            if kind(body) == "action" and "done" in offered(body) and (self.root / name).exists() and self.text(name) == text:
+                return {"thought": "", "tool": "done"}
+            return {**WRITE, "path": name, "content": text}
+        self.steps("Write show.py, which prints a\nChange show.py so that it also prints b")
+        self.assertEqual(self.run_task(script, "--rework", "0", task="TASK.md"), 4, self.out)
+        self.assertEqual(self.text("show.py"), both)
+        self.steps("Write show.py, which prints a\nChange show.py so that it also prints b\nWrite more.py, which starts show.py")
+        self.assertIn("(done) Write show.py", self.cli("run", "TASK.md", *self.options("--dry-run"))[1])
+        self.assertEqual(self.run_task(script, "--rework", "0", task="TASK.md"), 4, self.out)
+        self.assertIn("what was finished stays finished", self.out)
+        self.assertEqual({e["step"] for e in self.journal("attempt")}, {3})
+        self.assertEqual((self.text("show.py"), self.there("more.py")), (both, [True]))
+        self.steps("Write more.py, which starts show.py", goal="Another goal")                                    # then nothing says that it is still right
+        self.assertEqual(self.run_task(lambda n, body: WRITE, "--rework", "0", "--attempts", "1", "--turns", "1", task="TASK.md"), 2, self.out)
+        self.assertIn("a new task begins", self.out)
+
+    @proves("P371")
+    def test_a_finished_step_with_a_check_is_looked_at_again_and_its_files_can_be_repaired(self):
+        """Before, the last step could write main.py only: that lib.py was made by a step before was forgotten."""
+        lib = "def show(x):\n    return x.split(' ')\n"
+        self.steps("Write lib.py and main.py | python3 main.py 'a b' | grep -qx 2")
+        self.put("more.txt", "2\n")
+        main = "import sys\nfrom lib import show\nprint(len(show(sys.argv[1])))\n"
+
+        def script(n, body):
+            may = offered(body).get("write_file", {}).get("path", {}).get("enum", ["lib.py"]) if kind(body) == "action" else []
+            if step_of(body) == 2 and "lib.py" in may or wants_file(body, "lib.py"):
+                return {**WRITE, "path": "lib.py", "content": lib.replace("' '", "") if step_of(body) == 2 else lib}
+            return {**WRITE, "path": "main.py", "content": main}
+        self.assertEqual(self.run_task(script, "--rework", "0", task="TASK.md"), 0, self.out)
+        self.steps("Write lib.py and main.py | python3 main.py 'a b' | grep -qx 2\nTry main.py and repair what is not right | python3 main.py 'a  b' | grep -qx 2")
+        self.assertEqual(self.run_task(script, "--rework", "0", "--attempts", "1", task="TASK.md"), 0, self.out)
+        self.put("main.py", "print(3)\n")                                                                        # changed by hand: its check says so
+        self.steps("Write lib.py and main.py | python3 main.py 'a b' | grep -qx 2\nWrite c.txt | test -s c.txt")
+        self.assertEqual(self.run_task(lambda n, body: {**WRITE, "path": "c.txt"} if step_of(body) == 2 else {**WRITE, "path": "main.py", "content": main}, task="TASK.md"), 0, self.out)
+        self.assertEqual(self.text("main.py"), main)
 
 
 class LongWaits(Case):
