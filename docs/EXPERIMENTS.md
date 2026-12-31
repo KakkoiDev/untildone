@@ -2585,6 +2585,24 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The rule `unasked-data` (no step for a database that the task does not name); the agreement takes only real first lines of functions for Python; in the program of parts there are more turns for reading. Runs now use the 32,768 tokens that the server has.
 - **Lesson:** One example proves only what it shows. The rules of a task that the example does not reach need a check of their own.
 
+### Real function lines in the agreement, and a window of 32,768 tokens
+
+- **Question:** Does lang finish when the agreement takes only real first lines of functions, and the run uses the whole window of the server?
+- **Setup:** lang of `bench/cases-projects`, version `2fb5a2d`, one run, context 32,768, thinking on.
+- **Result:** Stopped by hand after 30 minutes and 59 turns in the last step. The four files called each other rightly this time. The first example stopped at a line that begins with a call of a function: the parser took each name at the start of a line for an assignment. The model found that once, in the last turn of a conversation, and its repair did not reach the file. Seven of the ten conversations began with 20,000 to 35,000 characters of examples and without a line of the parser or the interpreter, although the whole program has 21,000; reading it in pages used up the eight turns.
+- **Verdict:** failed.
+- **What it changed:** The rule `parts-in-sight`: in the step that puts the parts together the program is shown first, and an attempt has two more turns for each file.
+- **Lesson:** Look at what the model is shown before asking why it does not see the mistake.
+
+### A case for each rule of the task
+
+- **Question:** Can the model find what is wrong in a program that passes its example?
+- **Setup:** Flint and two programs for the case library: its own from version `61a97a0`, with two known mistakes that the example does not show, and the solution of the case. Three ways, one try each. (1) For each rule the model reads the program and says right or wrong. (2) It writes a case as commands with what they must print; the commands are run. (3) As 2, and where the output differs the model is asked twice which of the two outputs the task wants, not knowing which is the program's, in both orders.
+- **Result:** (1) "wrong" for every rule, among them both real mistakes. (2) Its own program: 6 of 9 rules differ, both real mistakes among them. The right program: at least 6 of 9 differ, all of them mistakes of the model in what it expected. (3) Its own program: with no answer against and at least one for the case, just the two real mistakes stand. The right program: none stands. A rule takes about 27 s, a doubt about 57 s more.
+- **Verdict:** worked, on one task. The threshold of (3) was chosen after the answers were seen.
+- **What it changed:** The rule `tried-rules`, once at the end of a run whose task has a list of at least 3 rules. What stands and is not repaired makes the run UNPROVEN, not FAILED.
+- **Lesson:** Asked for a mistake, a model finds one in everything. Running its case and asking without telling whose output it is sorts them.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

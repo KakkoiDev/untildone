@@ -235,6 +235,8 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `input_file` | `path` | the plan had a step for a file that is only read: the model said so twice. Only with the rule `truth-stays` switched off |
 | `no_work` | `step` `files` `held_by` | the step is not worked on: all that it names are these files of the user, and the check of the step `held_by` is measured with them (P129), or, with 0, the task calls them examples (P187) |
 | `agreed` | `parts`, `text` | the model was asked how the parts of the program fit together, and this is what it said; an empty text when it did not say it for every part |
+| `rule_tried` | `rule`, `case`, `commands`, `must`, `got`, `stands`, `why` | a case that the model thought up for a rule of the task was run; `stands` when the program breaks the rule by it, else `why` not |
+| `rules_tried` | `rules`, `tried`, `broken` | after the last checks passed, the rules of the task were tried |
 | `not_asked` | `name` | the plan had a step for a database that the task does not name; the program makes it |
 | `renamed` | `from`, `to` | a planned file had the name of a module of Python and got another one |
 | `not_a_file` | `name` | the plan had a step for something that is no file to write: words and no name, or the file that holds the task |
@@ -848,6 +850,10 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P199** A planned Python part with the name of a module of Python gets another name, unless the task says the name (the rule `own-names`). The rest of a tool call in the form that a model was trained on, `</arg_value>` and what follows, is taken off the values of an action, but never off the content of a file (the rule `own-markup`).
 
 **P200** When a plan has a program that the task starts with a command in backticks, a step for a database (`.db`, `.db3`, `.sqlite`, `.sqlite3`) whose name is not in the task is left out (the rule `unasked-data`).
+
+**P201** When every check passes and one of them compares the program with an example, each point of a list in the task (at least 3, at most 12 are tried) is tried once in a run with a context window of at least 16384 tokens (the rule `tried-rules`). The model writes a case as commands with what they must print; the commands are run; when the output is another one, the model is asked twice which of the two outputs the task wants, without being told which is the program's. A case stands when at least one answer is for it and none against it. At most 3 cases that stand are kept in the project as `rule-N.sh` and `rule-N.out`, which nobody may change, and a step repairs the program. When only that step is not done at the end, the verdict is UNPROVEN (exit code 4) and names the scripts: what a model suspects is no proof.
+
+**P202** In the step that puts the parts of a program together, the prompt shows the files of the program before all others, the one that a traceback names first, and examples only in the room that is left; an attempt has two more turns for each of these files (the rule `parts-in-sight`).
 
 ## Appendix: the texts of the prompts
 

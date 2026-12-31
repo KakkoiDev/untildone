@@ -287,6 +287,13 @@ func sentence(r row) (string, bool) {
 			return "The model did not say how the parts of the program fit together.", false
 		}
 		return "Agreed on how the parts of the program fit together: " + r.names("parts", 8) + ".", false
+	case "rule_tried":
+		if r["stands"] == true {
+			return fmt.Sprintf("A rule of the task does not hold: %s (%s)", r.str("rule"), r.str("case")), true
+		}
+		return fmt.Sprintf("A rule of the task was tried: %s", r.str("rule")), false
+	case "rules_tried":
+		return fmt.Sprintf("Everything passes, so the rules of the task were tried one by one, each with a case that the model thought up: %.0f broken.", r.num("broken")), false
 	case "not_asked":
 		return fmt.Sprintf("The model planned a step for %s, which the task does not ask for: the program makes it itself. Left out.", r.str("name")), false
 	case "renamed":

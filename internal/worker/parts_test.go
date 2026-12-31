@@ -138,3 +138,28 @@ func TestDataThatNobodyAskedForIsNoStep(t *testing.T) {
 		t.Errorf("without a program: %d", len(left))
 	}
 }
+
+func TestTheProgramIsShownBeforeTheExamples(t *testing.T) {
+	w, _ := idle(t, nil, func(int, *asked) answer { return answer{} })
+	put := func(name string, size int) { write(under(w.space.Root, name), strings.Repeat("x", size)) }
+	put("a.py", 500)
+	put("b.py", 600)
+	put("main.py", 700)
+	put("one.txt", 900)
+	put("two.txt", 900)
+	w.state.Steps = []*task.Step{{ID: 1, Text: "Write a.py", Status: "done", PartOf: "main.py", Creates: []string{"a.py"}}, {ID: 2, Text: "Write b.py", Status: "done", PartOf: "main.py", Creates: []string{"b.py"}},
+		{ID: 3, Text: "Write main.py", Status: "active", Creates: []string{"main.py"}, Check: "python3 main.py one.txt | diff - two.txt"}}
+	names := func() (out []string) {
+		for _, text := range w.sources(w.state.Steps[2], 3000) {
+			out = append(out, strings.Fields(text)[1])
+		}
+		return out
+	}
+	if got := strings.Join(names(), " "); got != "a.py b.py main.py one.txt" {
+		t.Errorf("%q", got)
+	}
+	w.state.Steps[2].LastCheck = "File \"b.py\", line 1"
+	if got := strings.Join(names(), " "); got != "b.py a.py main.py one.txt" {
+		t.Errorf("after a traceback: %q", got)
+	}
+}

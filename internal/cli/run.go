@@ -441,7 +441,8 @@ func run(a *Args, root string) int {
 	if store.State == nil {
 		store.State = last
 	}
-	if untested, _ := worker.Untested(store.State); code == 0 && (len(untested) > 0 || len(store.State.NotCompared) > 0 || len(store.State.SameAlways) > 0) {
+	if untested, _ := worker.Untested(store.State); code == 0 && (len(untested) > 0 || len(store.State.NotCompared) > 0 || len(store.State.SameAlways) > 0) ||
+		code == supervisor.Finished && len(worker.OnlySuspected(store.State)) > 0 {
 		code = 4
 	}
 	if end = func() {}; !a.Quiet {

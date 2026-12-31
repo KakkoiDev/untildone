@@ -1,0 +1,232 @@
+package worker
+
+import (
+	"cmp"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
+)
+
+// The rule tried-rules. An example proves what it shows. A program of 300 lines printed a whole example rightly, five times out of five,
+// and two of the rules in its task were broken: the example did not reach them. So when everything passes, the model goes through the
+// rules of the task, one at a time, with the program in front of it, and writes down a case that breaks the rule: commands, and what
+// they must print.
+//
+// Its word is not enough. Asked so, a 40B model finds a case for nearly every rule of a program that is right. So the commands are run,
+// and only a difference counts. Then the model sees both outputs without being told which one the program printed, twice, the other way
+// round the second time, and says which one the task wants. A case stands when no answer is against it.
+//
+// What stands is written into the project as rule-1.sh and rule-1.out, and is repaired like a check that fails. It remains the opinion
+// of a model: when the repair does not come, the work is unproven, not failed.
+
+const (
+	fewestRules  = 3 // a small task says everything in its example
+	mostRules    = 12
+	mostCases    = 3
+	caseSeconds  = 20.0
+	rulesMinutes = 20.0
+)
+
+var (
+	itemBegins = regexp.MustCompile(`^(?:[-*]|\d+[.)]) +(\S.*)$`)
+	missesFile = regexp.MustCompile(`No such file or directory|command not found`)
+)
+
+// rulesOf are the points of a list in the task.
+func rulesOf(goal string) (rules []string) {
+	open := false
+	for _, line := range strings.Split(goal, "\n") {
+		if m := itemBegins.FindStringSubmatch(line); m != nil {
+			rules, open = append(rules, m[1]), true
+		} else if open && strings.HasPrefix(line, " ") && py.Strip(line) != "" {
+			rules[len(rules)-1] += " " + py.Strip(line)
+		} else {
+			open = false
+		}
+	}
+	return rules
+}
+
+// provenRun is the finished step whose program is compared with an example, and the command of the example.
+func (w *Worker) provenRun() (*task.Step, string) {
+	for _, s := range w.state.Steps {
+		if found := comparisons(s.Check); s.Status == "done" && len(found) > 0 {
+			return s, found[0].command
+		}
+	}
+	return nil, ""
+}
+
+// tryRules adds a step for the cases that stand. It says whether there is one.
+func (w *Worker) tryRules() bool {
+	rules := rulesOf(w.state.Goal)
+	step, command := w.provenRun()
+	if ruleOff("tried-rules") || w.state.RulesTried || w.cfg.Ctx < roomToAgree || len(rules) < fewestRules || step == nil || w.cfg.Left() < 120 {
+		return false
+	}
+	w.state.RulesTried = true // once: a worker that is killed here must not ask for ever
+	w.save()
+	programs := keepIf(w.programs(), func(name string) bool { return !isTest(name) && !w.space.IsProtected(name) })
+	room := int(float64(w.cfg.Ctx-w.cfg.ReplyTokens-1024)*2.5) - 9000
+	code := ""
+	for _, name := range programs {
+		source, _ := readStrict(under(w.space.Root, name))
+		code += fmt.Sprintf("--- %s\n%s\n", name, strings.TrimRight(source, "\n"))
+	}
+	if len(programs) == 0 || py.Len(code) > room { // half a program cannot be judged
+		return false
+	}
+	used := command
+	for _, word := range pathWord.FindAll(command) {
+		if text, ok := readStrict(under(w.space.Root, word)); ok && !slices.Contains(programs, word) {
+			used += fmt.Sprintf("\n--- %s\n%s", word, clipHead(text, 1500))
+		}
+	}
+	about := fmt.Sprintf("TASK\n%s\n\nTHE PROGRAM\n%s\nHOW IT IS USED\n%s\n\n", clipHead(w.state.Goal, 6000), code, used)
+	until := time.Now().Add(time.Duration(min(rulesMinutes*60, w.cfg.Left()/2) * float64(time.Second)))
+	var checks, told []string
+	tried := 0
+	for _, rule := range firstOf(rules, mostRules) {
+		if len(checks) >= mostCases || time.Now().After(until) || w.cfg.Over(0) {
+			break
+		}
+		tried++
+		if check, tale := w.tryRule(about, rule, len(checks)+1); check != "" {
+			checks, told = append(checks, check), append(told, tale)
+		}
+	}
+	w.state.Looked = append(w.state.Looked, fmt.Sprintf("%d of the %d rules in the task, each with a case that the model thought up: %s", tried, len(rules),
+		cmp.Or(strings.Join(told, "; "), "none was found broken")))
+	w.log("rules_tried", "rules", len(rules), "tried", tried, "broken", len(checks))
+	if len(checks) == 0 {
+		w.save()
+		return false
+	}
+	last := 0
+	for _, s := range w.state.Steps {
+		last = max(last, s.ID)
+	}
+	w.store.AddStep(last+1, "The example comes out right, but these rules of the task do not hold yet:\n- "+strings.Join(told, "\n- ")+
+		"\nRepair the program so that they hold, and everything else stays as it is.", strings.Join(checks, " && "), "model")
+	added := w.state.Steps[len(w.state.Steps)-1]
+	added.Added, added.Suspected, added.Creates = true, true, programs
+	w.save()
+	return true
+}
+
+// tryRule gives the check of a case that stands, and the case in words.
+func (w *Worker) tryRule(about, rule string, number int) (check, tale string) {
+	shape := object(py.NewObject("case", text(5, 400), "commands", lines(3, 240, 1, 14), "must_print", lines(0, 200, 0, 24)))
+	prompt := about + "The program is right for this example. It may still break this rule of the task:\n" + rule +
+		"\n\nGo through the rule word by word and look in the code for a case that it gets wrong. Then write the case down so that it can be tried: `commands` are " +
+		"shell commands, one per line, that run in a copy of the project folder; they call the program just as in the example, and make every new file they need, under a " +
+		"name that is not there yet. `must_print` is every line that all these commands together print, one after the other, when the program does what the TASK says, not " +
+		"what this code does. When you find no such case, take the hardest case of the rule."
+	for found := range w.forms(request{}, prompt, shape, 1) {
+		commands, must := strings.Join(stringsOf(found.Get("commands")), "\n"), strings.TrimRight(strings.Join(stringsOf(found.Get("must_print")), "\n"), "\n")
+		script, answer := fmt.Sprintf("rule-%d.sh", number), fmt.Sprintf("rule-%d.out", number)
+		if w.exists(script) || w.exists(answer) || py.Strip(must) == "" {
+			return "", ""
+		}
+		head := "# " + strings.ReplaceAll(rule, "\n", " ") + "\n# Start it in the project folder. It works on a copy. What it must print is in " + answer + ".\n" +
+			"exec 2>&1\nfolder=$(mktemp -d); trap 'rm -rf \"$folder\"' EXIT\ncp -R ./* \"$folder\"; cd \"$folder\" || exit 1\n\n"
+		write(under(w.space.Root, script), head+commands+"\ntrue\n")
+		write(under(w.space.Root, answer), must+"\n")
+		kept := false
+		defer func() {
+			if !kept {
+				os.Remove(under(w.space.Root, script))
+				os.Remove(under(w.space.Root, answer))
+			}
+		}()
+		check = sameAs("bash "+script, answer)
+		limit := min(caseSeconds, w.cfg.CheckTimeout)
+		code, _ := w.space.Prove(check, limit, false)
+		ended, printed := w.space.Prove("bash "+script, limit, false)
+		why := ""
+		switch {
+		case code == 0:
+			why = "holds"
+		case ended != 0:
+			why = "cannot be tried"
+		case missesFile.MatchString(printed) && !missesFile.MatchString(must): // it forgot to make a file
+			why = "cannot be tried"
+		case !w.wants(commands, must, strings.TrimRight(printed, "\n")):
+			why = "is not what the task says"
+		}
+		kept = why == ""
+		w.log("rule_tried", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "must", must, "got", py.Head(printed, 1500), "stands", kept, "why", why)
+		if !kept {
+			return "", ""
+		}
+		if w.store != nil && exists(filepath.Join(w.store.Dir, "protected", "list.json")) {
+			w.keepCase(script, answer)
+		}
+		return check, fmt.Sprintf("%s (%s): %v", py.Head(rule, 200), script, found.Get("case"))
+	}
+	return "", ""
+}
+
+func lines(least, most, fewest, many int) *py.Object {
+	return py.NewObject("type", "array", "items", text(least, most), "minItems", fewest, "maxItems", many)
+}
+
+func stringsOf(value any) (out []string) {
+	list, _ := value.([]any)
+	for _, item := range list {
+		if text, ok := item.(string); ok {
+			out = append(out, text)
+		}
+	}
+	return out
+}
+
+// wants asks twice which of the two outputs the task wants, without saying where they come from.
+func (w *Worker) wants(commands, must, got string) bool {
+	shape := object(py.NewObject("because", text(5, 300), "right", oneOf("A", "B", "neither")))
+	votes := 0
+	for _, mine := range []string{"A", "B"} {
+		a, b := must, got
+		if mine == "B" {
+			a, b = got, must
+		}
+		prompt := fmt.Sprintf("TASK\n%s\n\nTwo programs were written for this task. These commands were run with each:\n%s\n\nA printed:\n%s\n\nB printed:\n%s\n\nWhich output is what the "+
+			"TASK says? Work out each line that is not the same from the words of the task, step by step. `neither` when both are wrong or the task does not decide it.",
+			clipHead(w.state.Goal, 6000), commands, clip(a, 2500), clip(b, 2500))
+		for said := range w.forms(request{}, prompt, shape, 1) {
+			switch said.Get("right") {
+			case mine:
+				votes++
+			case "neither":
+			default:
+				return false
+			}
+		}
+	}
+	return votes > 0
+}
+
+func (w *Worker) keepCase(names ...string) {
+	must(w.space.ProtectAlso(filepath.Join(w.store.Dir, "protected"), names))
+}
+
+// OnlySuspected: all that is not done is the repair of cases that the model thought up.
+func OnlySuspected(state *task.State) (ids []int) {
+	for _, s := range state.Steps {
+		if s.Status == "done" {
+			continue
+		}
+		if !s.Suspected {
+			return nil
+		}
+		ids = append(ids, s.ID)
+	}
+	return ids
+}

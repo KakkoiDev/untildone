@@ -33,6 +33,7 @@ type State struct {
 	SameAlways  []string `json:"same_always,omitempty"`  // files whose content changed nothing in what the finished program prints
 	Looked      []string `json:"looked,omitempty"`       // what the last look at the finished program saw
 	Agreed      string   `json:"agreed,omitempty"`       // what the parts of the program have for each other
+	RulesTried  bool     `json:"rules_tried,omitempty"`  // the rules of the task were tried once
 	Reworks     int      `json:"reworks,omitempty"`      // rounds of --rework so far
 	Spoiled     int      `json:"spoiled,omitempty"`      // how often the search for weak checks was begun and not ended
 
@@ -87,6 +88,7 @@ type Step struct {
 	Weak           []string `json:"weak,omitempty"`      // how the result could be wrong without the check noticing
 	Given          []string `json:"given,omitempty"`     // the files of the user that a planned step names, when it names nothing else
 	Said           string   `json:"said,omitempty"`      // what the person said about the result when they asked for more work
+	Suspected      bool     `json:"suspected,omitempty"` // repairs cases that the model thought up, after everything had passed
 	Prove          bool     `json:"prove,omitempty"`     // it was finished and nothing tested it: a test for it is to be written
 	Heard          int      `json:"heard,omitempty"`     // so many of the files that this is about were asked for
 	Added          bool     `json:"added,omitempty"`     // a step that came with it: it is not in the TASK.md

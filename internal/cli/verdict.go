@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/py"
@@ -31,6 +32,9 @@ func verdict(state *task.State) (word, why string) {
 	case "incomplete":
 		return "FAILED", "it ran out of time or tries before " + steps(failed) + " " + isOrAre(failed) + " done"
 	case "finished":
+		if len(worker.OnlySuspected(state)) > 0 {
+			return "UNPROVEN", "your example comes out right, but the model thought up cases for the rules of the task, and they do not: " + strings.Join(suspects(state), ", ") + ". Look at them yourself"
+		}
 		return "FAILED", steps(failed) + " " + doesOrDo(failed) + " not pass " + itsOrTheir(failed)
 	case "done":
 		if len(unproven) > 0 {
@@ -49,6 +53,18 @@ func verdict(state *task.State) (word, why string) {
 	}
 	return "", "" // it works, was stopped, or never began
 }
+
+// suspects are the scripts of the cases that the model thinks are wrong.
+func suspects(state *task.State) (names []string) {
+	for _, s := range state.Steps {
+		if s.Suspected && s.Status != "done" {
+			names = append(names, ruleScript.FindAllString(s.Check, -1)...)
+		}
+	}
+	return names
+}
+
+var ruleScript = regexp.MustCompile(`rule-\d+\.sh`)
 
 func steps(ids []string) string {
 	if len(ids) == 1 {

@@ -81,14 +81,18 @@ func (w *Worker) attempt(step *task.Step) string {
 	w.passedSecond() // the caller has just seen it fail; a check that passes now and then is seen again at the next turn
 	a.now = w.space.Fingerprint()
 	a.seenStates[a.now] = true
-	for a.turn = 1; a.turn <= w.cfg.AttemptTurns+a.spared; a.turn++ {
+	turns := w.cfg.AttemptTurns
+	if !ruleOff("parts-in-sight") {
+		turns += 2 * len(w.partFiles(step)) // a mistake between several files takes longer to find
+	}
+	for a.turn = 1; a.turn <= turns+a.spared; a.turn++ {
 		before := refusedAt(step.LastCheck)
 		if over := a.oneTurn(); over != "" {
 			return over
 		}
 		a.spare(before)
 	}
-	return fmt.Sprintf("%d turns were not enough", w.cfg.AttemptTurns)
+	return fmt.Sprintf("%d turns were not enough", turns)
 }
 
 // spare gives the attempt a turn back when the turn got the language farther through the file (the rule moved-on).

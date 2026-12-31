@@ -141,6 +141,9 @@ func (w *Worker) brief(step *task.Step, way string) briefing {
 		shown := 0.26
 		if len(w.partFiles(step)) > 0 {
 			shown = 0.42
+			if !ruleOff("parts-in-sight") {
+				shown = 0.5
+			}
 		}
 		if sources := w.sources(step, part(shown)); len(sources) > 0 {
 			out = append(out, "CURRENT CONTENT OF THE FILES\n"+strings.Join(sources, "\n"))
@@ -221,7 +224,10 @@ func (w *Worker) sources(step *task.Step, room int) []string {
 		rank, order int
 		rel, path   string
 	}
-	words, inParts := map[string]bool{}, len(w.partFiles(step)) > 0
+	// The examples were shown first and left no room: a 40B model opened seven of ten conversations without one line of the program that
+	// it was to repair, read it in pages, and had no turn left when it had found the mistake (the rule parts-in-sight).
+	words, parts := map[string]bool{}, w.partFiles(step)
+	inParts := len(parts) > 0
 	for _, word := range pathWord.FindAll(step.Text + " " + step.Check) {
 		words[word] = true
 	}
@@ -236,7 +242,9 @@ func (w *Worker) sources(step *task.Step, room int) []string {
 		}
 		row := source{2, size, rel, path}
 		if inParts && strings.Contains(step.LastCheck, `"`+rel+`"`) { // the part that a traceback names
-			row.rank, row.order = -1, 0
+			row.rank, row.order = -2, 0
+		} else if at := slices.Index(parts, rel); at >= 0 && !ruleOff("parts-in-sight") {
+			row.rank, row.order = -1, at
 		} else if at := slices.Index(step.Touched, rel); at >= 0 {
 			row.rank, row.order = 0, -at
 		} else if words[rel] || words[filepath.Base(path)] {

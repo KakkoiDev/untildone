@@ -143,6 +143,9 @@ func (w *Worker) partsSaid(step *task.Step) string {
 // The step names one file, the program, so only that one could be written. A 40B model read the parser, said "I'll fix parse_primary", and
 // had to name mini.py for it, 58 turns long; in a second project it said six times that rules.py and reports.py must be written anew.
 func (w *Worker) partFiles(step *task.Step) (files []string) {
+	if step.Suspected {
+		return keepIf(step.Creates, w.exists)
+	}
 	parts, program := w.partsOf(step)
 	if ruleOff("mend-parts") || program == nil || step != program || !w.exists(parts[0].PartOf) {
 		return nil

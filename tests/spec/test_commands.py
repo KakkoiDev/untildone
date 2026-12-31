@@ -466,6 +466,34 @@ class Tasks(Case):
         self.assertEqual(code, 0, self.out)
         self.assertEqual(self.journal("agreed")[0]["parts"], ["words.py"])
 
+    @proves("P202")
+    def test_the_program_is_shown_before_the_examples(self):
+        """Real: seven of ten conversations began with the examples and without one line of the program that was to be repaired."""
+        goal = "Build a counter. `python3 count.py FILE` prints how many words FILE has. Give reading a file of its own.\n\ntry.out is what is printed for `bash try.sh`."
+        seen = []
+
+        def script(n, body):
+            text = json.dumps(body)
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "counter", "file": "count.py", "do": "Print how many words there are", "contains": ["print"]},
+                                  {"asked": "reading", "file": "words.py", "do": "Cut the text into its words", "contains": ["def"]}]}
+            if "Agree on how the files fit together" in text:
+                return {"data": "The words are a list of texts.", "parts": [{"file": "words.py", "offers": [{"line": "def words(text):", "takes": "the text", "gives": "the list of its words"}]}]}
+            if kind(body) == "action" or wants_file(body):
+                if "(NOW) Write count.py" not in text:
+                    return {**WRITE, "path": "words.py", "content": "def words(text):\n    return text.split(',')\n"}
+                if "--- count.py" in text:          # both files are there, and the part is wrong
+                    seen.append(body["messages"][1]["content"])
+                    return {**WRITE, "path": "words.py", "content": "def words(text):\n    return text.split()\n"}
+                return {**WRITE, "path": "count.py", "content": "import sys\nfrom words import words\nprint(len(words(open(sys.argv[1]).read())))\n"}
+            return {"command": "none", "file": "none", "line": 1}
+        self.put("try.sh", "python3 count.py story.txt\n")
+        self.put("try.out", "3\n")
+        self.put("story.txt", "red fox runs\n")
+        self.assertEqual(self.run_task(script, "--rework", "0", "--ctx", "16384", task=goal, check=""), 0, self.out)
+        at = [seen[0].index(f"\n--- {name}") for name in ("words.py", "count.py", "try.sh")]
+        self.assertEqual(at, sorted(at))
+
     @proves("P198")
     def test_a_folder_of_the_person_is_compared_whole(self):
         """Real: the folder expected was seen by nobody, and a check was made up that no right page could pass."""
@@ -490,6 +518,45 @@ class Tasks(Case):
         self.assertEqual((code, len(written) > 1), (0, True), self.out)
         self.assertIn("SUCCESS", self.out)
         self.assertEqual([s["turns"] for s in steps[1:]], [0] * len(steps[1:]), self.out)
+
+    @proves("P201")
+    def test_the_rules_of_the_task_are_tried(self):
+        """Real: a program printed its whole example rightly and broke two rules that the example does not reach."""
+        task = ("`python3 count.py WORDS` counts words. example.out is what is printed for `bash example.sh`.\n\n- It prints the number of words.\n- Equal words count once.\n"
+                "- Without words it prints `nothing`.")
+        wrong = "import sys\nw = sys.argv[1:]\nprint(len(w) or 'nothing')\n"
+        for right, votes, code, word in (("import sys\nw = set(sys.argv[1:])\nprint(len(w) or 'nothing')\n", "AB", 0, "SUCCESS"), (wrong + "# better\n", "AB", 4, "UNPROVEN"), (wrong, "BA", 0, "SUCCESS")):
+            with self.subTest(votes=votes, word=word):
+                self.tearDown()
+                self.setUp()
+                self.put("example.sh", "python3 count.py a b\n")
+                self.put("example.out", "2\n")
+                asked, said = [], []
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if "It may still break this rule of the task:\n" in text:
+                        rule = text.split("It may still break this rule of the task:\n")[1].split("\n")[0]
+                        asked.append(rule)
+                        if "once" in rule:
+                            return {"case": "a word twice", "commands": ["python3 count.py a a"], "must_print": ["1"]}
+                        if "nothing" in rule:
+                            return {"case": "it reads a file", "commands": ["cat gone.txt", "python3 count.py"], "must_print": ["nothing"]}
+                        return {"case": "three words", "commands": ["python3 count.py a b c"], "must_print": ["3"]}
+                    if "Two programs were written for this task" in text:
+                        said.append(text)
+                        return {"because": "of the words", "right": votes[(len(said) - 1) % 2]}
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "counter", "file": "count.py", "do": "Count the words", "contains": ["print"]}]}
+                    if kind(body) == "action" or wants_file(body):
+                        return {**WRITE, "path": "count.py", "content": right if asked else wrong}
+                    return {"command": "none"}
+                self.assertEqual(self.run_task(script, "--ctx", "16384", "--rework", "0", "--effort", "3", "--hours", "0.1", task=task, check=""), code, self.out)
+                self.assertIn(word + ":", self.out)
+                self.assertEqual(len(asked), 3)
+                self.assertEqual([r["stands"] for r in self.journal("rule_tried")], [False, votes == "AB", False])
+                self.assertEqual(self.there("rule-1.sh"), [votes == "AB"])
+                self.assertEqual("rule-1.sh" in self.out.split("\n")[0] + self.out[self.out.index(word):].split("\n")[0], code == 4, self.out)
 
     @proves("P200")
     def test_data_that_nobody_asked_for_is_no_step(self):
