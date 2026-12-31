@@ -755,6 +755,25 @@ class Tasks(Case):
                 self.assertEqual((tried["must"], tried["stands"]), (must, code == 4))
                 self.assertEqual(self.there("rule-1.sh"), [code == 4])
 
+    @proves("P217")
+    def test_an_end_that_the_check_goes_on_after_may_be_right(self):
+        """Real: the example shows `error: not lent` on purpose. Told only that the program ended itself there, the model looked there."""
+        program = "import sys\nif sys.argv[1] == 'bad':\n    print('error: no')\n    sys.exit(1)\nprint('%s')\n"
+        for off, last, said in (("", "good", True), ("", "bad", False), ("exit-meant", "good", False)):
+            with self.subTest(off=off, last=last):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                first = "good" if last == "bad" else "bad"
+                self.put("go.sh", f"python3 say.py {first}\npython3 say.py {last}\n")
+                self.put("go.out", "".join({"bad": "error: no\n", "good": "yes\n"}[w] for w in (first, last)))
+                self.put("TASK.md", "# Say\n## Steps\n- [ ] Write say.py\n  check: `bash go.sh | diff - go.out`\n")
+                self.run_task(lambda n, body: program % "no" if kind(body) == "text" else {**WRITE, "path": "say.py", "content": program % "no"} if kind(body) == "action" else {"line": 1},
+                              "--attempts", "1", "--turns", "2", task="TASK.md")
+                told = self.state()["steps"][0]["last_check"]
+                self.assertIn("The program ended itself: say.py line 4", told)
+                self.assertEqual("this end may be right" in told, said, told)
+
     @proves("P216")
     def test_a_look_does_not_finish_a_step_that_broke_another(self):
         """Real: step 6 broke `late` of step 5. The next turn only looked, and step 6 was done; so was step 7 after it."""

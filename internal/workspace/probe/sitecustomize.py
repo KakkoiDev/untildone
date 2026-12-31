@@ -267,6 +267,9 @@ def _leaves():
     if not path:
         return
     leave = sys.exit
+    if os.path.exists(path) and os.path.getsize(path):
+        with open(path, "a") as out:           # the check went on after what is noted there
+            out.write('{"ran": 1}\n')
     try:
         _remember()
     except Exception:

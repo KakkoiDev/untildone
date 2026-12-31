@@ -403,6 +403,10 @@ func (w *Worker) appeared(before []string) string {
 	return out
 }
 
+// wentOn: a 40B model was told only where the program ended itself, in an example that shows an error on purpose. It wrote "the program dies there,
+// so the later commands never run", and looked for the mistake in the wrong command, in two steps of the same project.
+const wentOn = "\nThe check went on after that and ran more, so this end may be right. What is wrong is only what the lines above show."
+
 // overheard: the commands that the program started, that failed, and whose words the program kept to itself. An 8B model whose
 // program gave tesseract an empty file saw "returned non-zero exit status 1" 35 times and never what tesseract had said; it went
 // looking for tesseract instead.
@@ -414,6 +418,12 @@ func overheard(path string) string {
 		value, err := py.Loads(line)
 		one, is := value.(*py.Object)
 		if err != nil || !is {
+			continue
+		}
+		if one.Get("ran") != nil { // The rule exit-meant: an example also shows what is refused, and there the program has to end itself.
+			if left != "" && !strings.HasSuffix(left, wentOn) && !ruleOff("exit-meant") {
+				left += wentOn
+			}
 			continue
 		}
 		if file := one.String("left"); file != "" { // only the last one: the commands of the check before it passed

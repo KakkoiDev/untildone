@@ -884,6 +884,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P216** A step whose check passes is not done while a finished step is broken, also when the last turn changed nothing (the rule `still-broken`; the limit of 8.7 for checks that contradict each other stays).
 
+**P217** When the check runs more programs after the one that ended itself, the model is told that this end may be right, and no line is named as the wrong one because of it (the rule `exit-meant`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

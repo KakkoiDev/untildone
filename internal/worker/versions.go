@@ -166,7 +166,7 @@ func sameLines(a, b []string) bool {
 // leftAt is the line with the condition under which the program ended itself, as the probe noted it; 0 when it did not.
 func leftAt(output, name string, lines []string) int {
 	found := regexp.MustCompile(`The program ended itself: (?:\S*/)?` + regexp.QuoteMeta(filepath.Base(name)) + ` line (\d+),`).FindStringSubmatch(output)
-	if found == nil {
+	if found == nil || strings.Contains(output, wentOn) {
 		return 0
 	}
 	at, _ := strconv.Atoi(found[1])
