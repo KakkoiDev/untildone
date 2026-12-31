@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -467,6 +468,8 @@ func whyNot(row *task.Row, code int) string {
 		return wrong
 	} else if state := task.ReadState(filepath.Join(folder, ".untildone", "state.json")); code == 3 && state != nil && state.Status == "not started" {
 		return py.Head(state.Why, 300)
+	} else if code == 3 && state != nil {
+		return py.Head(strings.TrimPrefix(state.Trouble, "it could not run: "), 300)
 	}
 	return ""
 }

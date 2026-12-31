@@ -347,6 +347,17 @@ func (s *Supervisor) putBack() {
 	}
 }
 
+// full says whether the disk takes nothing more. A few bytes can still find a place, so it tries with more than a state needs.
+var full = func(folder string) bool {
+	path := filepath.Join(folder, "room.tmp")
+	defer os.Remove(path)
+	return proc.Full(os.WriteFile(path, make([]byte, 256<<10), 0o666))
+}
+
+func (s *Supervisor) noDisk() string {
+	return "the disk is full, so nothing can be saved in " + s.Store.Dir
+}
+
 func (s *Supervisor) startWorker() error {
 	s.putBack()
 	s.expectWorker()
@@ -482,6 +493,7 @@ func (s *Supervisor) Run(stop <-chan os.Signal) (code int) {
 	s.safe = safe
 	code, err = s.watch()
 	if err != nil { // a program that cannot be started at all
+		s.noWork("it could not run: " + proc.Error(err))
 		s.Store.Log("gave_up", "why", proc.Error(err))
 		s.Say(GivingUp + proc.Error(err))
 		return CannotRun
@@ -525,6 +537,7 @@ func (s *Supervisor) watch() (int, error) {
 	}
 	crashes, then := 0, progress{turns: -1}
 	told := 0 // what the user knows of the server. 1: it does not answer; 2: it fails every request
+	toldDisk := false
 	for {
 		began := time.Now()
 		s.sleep(s.Config.Poll, s.worker)
@@ -566,7 +579,7 @@ func (s *Supervisor) watch() (int, error) {
 				s.Say(trouble + "\nWaiting for it, at most 5 minutes from one request to the next. This uses up no tries; stop with Ctrl-C.")
 			} else if trouble != "" && told == 0 {
 				told = 1
-				s.Say(trouble + "\nTrying again until it works; stop with Ctrl-C.")
+				s.Say(trouble + "\nWaiting until it works; stop with Ctrl-C.")
 			} else if trouble == "" && told > 0 && !failing {
 				told = 0
 				s.Say("the model server works again")
@@ -592,14 +605,25 @@ func (s *Supervisor) watch() (int, error) {
 		crashes++
 		s.Store.Log("worker_restart", "why", why, "n", s.restarts)
 		s.Say("worker restarted: " + why)
+		noDisk := full(s.Store.Dir)
+		if noDisk && !toldDisk {
+			s.Say(s.noDisk() + ". Make some room, and the work goes on by itself; stop with Ctrl-C.")
+		}
+		toldDisk = noDisk
 		alive := now.steps > 0 && integer(beat.Get("pid")) != 0 // it did start, so it is something in the work
 		if crashes > s.Config.MaxCrashes && (!alive || crashes > 2*s.Config.MaxCrashes) {
 			// it cannot work here (a broken setup, a full disk), which waiting does not repair
 			s.Store.Log("gave_up", "why", fmt.Sprintf("%d crashes in a row without one turn", crashes))
+			if noDisk {
+				s.noWork(s.noDisk())
+				s.Say(GivingUp + s.noDisk() + ". Make some room; the same command then continues the work.")
+				return CannotRun, nil
+			}
+			s.noWork(fmt.Sprintf("the worker crashes before it can do anything; see %s/worker.log", s.Store.Dir))
 			s.Say(fmt.Sprintf(GivingUp+"the worker crashes before it can do anything; see %s/worker.log. The same command continues the work.", s.Store.Dir))
 			return CannotRun, nil
 		}
-		if crashes == s.Config.MaxCrashes && alive { // perhaps it is this step: leave it, go on with the next
+		if crashes == s.Config.MaxCrashes && alive && !noDisk { // perhaps it is this step: leave it, go on with the next
 			os.WriteFile(filepath.Join(s.Store.Dir, "skip"), nil, 0o666)
 		}
 		if s.Config.Over(10) { // the worker keeps the time, unless it cannot start
@@ -614,9 +638,19 @@ func (s *Supervisor) watch() (int, error) {
 	}
 }
 
+// noWork leaves the reason in the state, for who looks at it in the morning, and for the line.
+func (s *Supervisor) noWork(why string) {
+	s.Store.State = s.state()
+	s.Store.State.Trouble = why
+	s.Store.Save()
+}
+
 func (s *Supervisor) outOfTime(how string) {
 	s.Store.State = s.state()
 	s.Store.State.Status, s.Store.State.Ended = "incomplete", task.Now()
+	if full(s.Store.Dir) {
+		s.Store.State.Trouble = s.noDisk()
+	}
 	s.Store.Save()
 	s.Store.Log("end", "status", "incomplete", "why", "out of time "+how)
 }

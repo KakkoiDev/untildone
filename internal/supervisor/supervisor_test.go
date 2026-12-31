@@ -241,6 +241,31 @@ func TestAStepThatCrashesItIsLeftAndThenItIsGivenUp(t *testing.T) {
 	}
 }
 
+// On a full disk every worker breaks down, because it cannot save. That is the fault of no step, and the person is told what to do.
+func TestAFullDiskIsSaidAndBlamedOnNoStep(t *testing.T) {
+	defer func(was func(string) bool) { full = was }(full)
+	full = func(string) bool { return true }
+	r := prepare(t, "crash crash crash crash exit=0") // with a disk that has room again after that
+	r.ends(Done)
+	if _, err := os.Stat(filepath.Join(r.keeper.Store.Dir, "skip")); err == nil {
+		t.Error("the step is left")
+	}
+	if said := strings.Join(r.said, "|"); strings.Count(said, "the disk is full") != 1 {
+		t.Error(said)
+	}
+	r = prepare(t, "crash")
+	r.ends(CannotRun)
+	if last := r.said[len(r.said)-1]; !strings.HasPrefix(last, "giving up: the disk is full") {
+		t.Error(last)
+	}
+	r = prepare(t, "crash")
+	r.keeper.Config.Deadline = task.Now() - 61
+	r.ends(Incomplete)
+	if state := r.keeper.Store.State; state.Status != "incomplete" || !strings.HasPrefix(state.Trouble, "the disk is full") {
+		t.Error(state.Status, state.Trouble)
+	}
+}
+
 func TestCrashesWithProgressAreNoReasonToStop(t *testing.T) {
 	r := prepare(t, strings.Repeat("turn ", 12)+"exit=0")
 	r.ends(Done)

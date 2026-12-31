@@ -76,7 +76,9 @@ func limit(state *task.State, missing string) string {
 	case state.Config.MaxAttempts > 0:
 		why = fmt.Sprintf("all the tries that you allowed (--attempts %d) were used before %s", state.Config.MaxAttempts, missing)
 	}
-	if state.Trouble != "" {
+	if strings.HasPrefix(state.Trouble, "the disk is full") {
+		why += ", and the disk was full"
+	} else if state.Trouble != "" {
 		why += ", and the model server was not working"
 	}
 	return why

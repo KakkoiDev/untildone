@@ -36,6 +36,7 @@ ELSEWHERE = {        # what is not tried from the outside, or cannot be on every
     "P73": "TestAMachineWithoutRoomIsWaitedFor in internal/proc",
     "P196": "TestAReplyHasAQuarterOfTheWindow in internal/worker",
     "P199": "TestAPartIsNotCalledLikeAModuleOfPython and TestTheEndOfAnotherToolCallIsNoName in internal/worker",
+    "P380": "TestAFullDiskIsSaidAndBlamedOnNoStep in internal/supervisor",
 }
 
 

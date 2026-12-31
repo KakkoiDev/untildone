@@ -662,8 +662,11 @@ func run(a *Args, root string) int {
 	if store, err = task.Open(root); err != nil {
 		return code
 	}
-	if store.State == nil {
+	if store.State == nil || store.State.Status == "running" && last.Status != "running" { // the end could not be saved: the disk is full
 		store.State = last
+	}
+	if code == supervisor.CannotRun {
+		store.State.Trouble = last.Trouble
 	}
 	inFolder(root, store.State).Leave() // before the report: from here on a person may change files
 	if untested, _ := worker.Untested(store.State); code == 0 && (len(untested) > 0 || len(store.State.NotCompared) > 0 || len(store.State.SameAlways) > 0 || store.State.LookSkipped) ||

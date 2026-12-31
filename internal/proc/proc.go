@@ -21,8 +21,8 @@ const (
 	Largest = 5 << 30 // bytes of one file a command writes
 )
 
-// full says that the machine has no room for the moment. On a full disk the number of a new process cannot be written down.
-func full(err error) bool {
+// Full says that the machine has no room for the moment. On a full disk the number of a new process cannot be written down.
+func Full(err error) bool {
 	for _, short := range []syscall.Errno{syscall.EAGAIN, syscall.ENOMEM, syscall.EMFILE, syscall.ENFILE, syscall.ENOSPC, syscall.EDQUOT} {
 		if errors.Is(err, short) {
 			return true
@@ -65,7 +65,7 @@ func WithRoom(tries int, waiting func(seconds int, err error), do func() error) 
 		waiting = func(seconds int, _ error) { time.Sleep(time.Duration(seconds) * time.Second) }
 	}
 	for n := 1; ; n++ {
-		if err := do(); err == nil || !full(err) || n == tries {
+		if err := do(); err == nil || !Full(err) || n == tries {
 			return err
 		} else {
 			waiting(min(30, 1<<min(n-1, 5)), err)
@@ -148,7 +148,7 @@ func sizePs(group int, left *Marked) (count int, used uint64) {
 	var out strings.Builder
 	cmd.Stdout = &out
 	if err := cmd.Start(); err != nil {
-		if full(err) { // no room even for ps
+		if Full(err) { // no room even for ps
 			return Most + 1, 0
 		}
 		return 0, 0
