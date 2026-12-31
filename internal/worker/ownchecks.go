@@ -103,8 +103,14 @@ func (w *Worker) said() []string {
 // The verb stands right before the name, or before a list with it: "print what is in go.out" is no order to write that file.
 const orderedFile = `(?i)\b(?:write|create|make|generate|regenerate|update|change|edit|fix|repair|correct|rewrite|extend)\s+(?:(?:the|a|an|new|files?|[^\s\w]?[\w./-]+\.\w+[^\s\w.,;:]?\s+and)\s+)*[^\s\w]?(?:[\w-]+/)*`
 
+// forbids is what stands in front of the verb in "do not change go.out" and "never touch or edit go.out".
+var forbids = regexp.MustCompile(`(?i)(?:\b(?:not|never|nor|cannot|dont)|n['’]t)\s+(?:(?:to|it|or|and|be|you|have|need|want|allowed|ever|even|try|touch|open|delete|move|rename|overwrite|` +
+	`write|create|make|generate|regenerate|update|change|edit|fix|repair|correct|rewrite|extend)\s+)*$`)
+
 // toWrite: a sentence of the task or of a step orders this file.
 func (w *Worker) toWrite(name string) bool {
 	order := regexp.MustCompile(orderedFile + regexp.QuoteMeta(filepath.Base(name)) + `(?:[^\w.-]|\.?$|\.\s)`)
-	return slices.ContainsFunc(w.said(), order.MatchString)
+	return slices.ContainsFunc(w.said(), func(text string) bool {
+		return slices.ContainsFunc(order.FindAllStringIndex(text, -1), func(at []int) bool { return !forbids.MatchString(text[:at[0]]) })
+	})
 }

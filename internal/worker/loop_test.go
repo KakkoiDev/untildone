@@ -160,3 +160,18 @@ func TestAnAttemptThatBrokeAnotherStepIsRememberedSo(t *testing.T) {
 		t.Error(row)
 	}
 }
+
+
+// TestAnOrderNotToChangeAFileIsNoOrderToWriteIt: "Do not change go.out" had the words of an order, so the answer was not protected.
+func TestAnOrderNotToChangeAFileIsNoOrderToWriteIt(t *testing.T) {
+	for said, want := range map[string]bool{
+		"Write go.py. Do not change go.out.": false, "Write go.py. Don't edit or change go.out": false, "Write go.py and never write to it or change `go.out`.": false,
+		"You must not change go.py or go.out": false, "Write go.py. Change go.out": true, "Do not change go.py. Write go.out.": true, "Do not write go.py, change go.out": true,
+		"Do not change go.out before the end. Then update go.out.": true} {
+		w := loop(t, task.Item{Text: "x", Check: "false"})
+		w.state.Goal = said
+		if got := w.toWrite("go.out"); got != want {
+			t.Errorf("%s: %v", said, got)
+		}
+	}
+}

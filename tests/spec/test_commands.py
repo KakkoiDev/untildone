@@ -1190,6 +1190,16 @@ class Tasks(Case):
                 if not off:
                     self.assertEqual((self.text("go.out"), self.text("go.sh")), ("a\nb\n", "python3 show.py b a\n"))
 
+    @proves("P214")
+    def test_an_answer_that_the_task_says_not_to_change_is_not_changed(self):
+        """"Do not change go.out" has the words of an order to change it, so of all answers this one was not protected: a false SUCCESS."""
+        self.put("go.out", "a\nb\n")
+        self.put("TASK.md", "# show.py prints words in order. Do not change go.out.\n## Steps\n- [ ] Write show.py\n  check: `python3 show.py b a | diff - go.out`\n")
+        wrong, answer = "import sys\nprint(*sys.argv[1:], sep='\\n')\n", {**WRITE, "path": "go.out", "content": "b\na\n"}
+        script = lambda n, body: {**WRITE, "path": "show.py", "content": wrong} if n == 1 else answer  # noqa: E731
+        self.assertEqual(self.run_task(script, "--attempts", "1", "--turns", "4", task="TASK.md"), 2, self.out)
+        self.assertEqual(self.text("go.out"), "a\nb\n")
+
     @proves("P213")
     def test_the_examples_of_later_steps_wait_for_their_step(self):
         """Real: in the first of nine steps the examples of all nine were shown, and the model planned the whole program for 9 minutes."""
