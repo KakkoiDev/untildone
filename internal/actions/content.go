@@ -14,6 +14,8 @@ var (
 	languages = map[string]string{"py": "python", "js": "javascript", "ts": "typescript", "sh": "bash", "md": "markdown", "yml": "yaml", "htm": "html", "txt": "text"}
 )
 
+const markdown = "```markdown\n" // the opening of a document, which can have code blocks of its own
+
 // Unescaped: content that arrived escaped twice (one line full of literal \n) gets its line breaks back.
 //
 // For Python the compiler decides, so a legitimate "\n" inside a string is never touched.
@@ -78,6 +80,9 @@ func Body(text string, cut bool, started string) (string, bool) {
 	text = strings.Trim(withoutThought(text, begins), "\n")
 	if started != "" {
 		own := ownFence.FindString(text)
+		if started == markdown && strings.HasPrefix(own, "#") {
+			own = "" // "# Tool" and an example right below it are the file
+		}
 		if own == "" || fileEnd.MatchString(own[strings.LastIndexByte(strings.TrimSuffix(own, "\n"), '\n')+1:]+text[len(own):]) { // a file of one line, and its end
 			text = started + text
 		}
@@ -91,6 +96,9 @@ func Body(text string, cut bool, started string) (string, bool) {
 		if len(fences) > 1 && fileEnd.MatchString(text[fences[1][0]:]) {
 			// Nobody begins a code block with an empty line, so this is the end of the file. What follows is a second answer.
 			end, cut = max(begin, fences[1][0]), false
+		} else if started == markdown && !even && len(fences) > 1 && !strings.Contains(text, "~~~") && py.Strip(text[fences[len(fences)-1][1]:]) != "" {
+			// Each code block inside is closed and the text goes on after the last: only the end of the document has no mark. The rest of
+			// the page would be lost.
 		} else if len(fences) > 1 && (even || !cut) {
 			// a file may hold code blocks of its own (markdown): the last fence is the end only when the count is even
 			end = max(begin, fences[len(fences)-1][0])

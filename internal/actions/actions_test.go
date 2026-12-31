@@ -195,6 +195,19 @@ func TestLineBreaksInStringsStay(t *testing.T) {
 	}
 }
 
+// A README lost what stood behind its last code block when the model did not close the document, and all but the example when that
+// stood right below the title.
+func TestCodeBlocksInADocument(t *testing.T) {
+	const rest = "\n```bash\npython3 tool.py a.txt\n```\n\n## License\nMIT\n"
+	for _, file := range []string{"# Tool\n" + rest, "# Tool" + rest} {
+		for _, reply := range []string{file, file + "```", "```markdown\n" + file + "```", "Here it is:\n```markdown\n" + file + "```"} {
+			if got, partial := Body(reply, false, "```markdown\n"); got != file || partial {
+				t.Errorf("%q\n got %q %v", reply, got, partial)
+			}
+		}
+	}
+}
+
 func TestCutBehindAnEscapedBackslash(t *testing.T) {
 	// "C:\\u" is a whole escape and a letter, not the beginning of \u00e9; Python lost the file here
 	for _, end := range []string{`C:\\u`, `C:\\u12`, `C:\\\\u1`, `\u00`, `\\\u1`} {
