@@ -33,9 +33,13 @@ func report(store *task.Store, active bool) string {
 		status = "stopped"
 	}
 	count, cuts, cut, servers, settings, undone := map[string]int{}, []string{}, 0, 0, false, []string{}
+	ended := map[string]string{} // why the work on a step was given up
 	for _, row := range store.Journal() {
 		event := row.String("event")
 		count[event]++
+		if event == "settled" {
+			ended[py.Str(row.Get("step"))] = row.String("why")
+		}
 		if files, _ := row.Get("files").([]any); event == "protected_restored" {
 			for _, file := range files {
 				if name := py.Str(file); name == workspace.Settings {
@@ -77,13 +81,13 @@ func report(store *task.Store, active bool) string {
 		word, why = verdict(state)
 	}
 	if word != "" {
+		if word == "UNPROVEN" && status == "done" { // "done" alone, below that word, reads as proven
+			first = "done, not proven" + strings.TrimPrefix(first, "done")
+		}
 		out = []string{word + ": " + why + ".", first}
 	}
 	for _, s := range state.Steps {
 		mark := " "
-		if word == "UNPROVEN" && status == "done" { // "done" alone, below that word, reads as proven
-			first = "done, not proven" + strings.TrimPrefix(first, "done")
-		}
 		switch {
 		case s.NoWork != "":
 			mark = "-"
@@ -137,8 +141,10 @@ func report(store *task.Store, active bool) string {
 	if state.Why != "" && state.Status != "done" {
 		out = append(out, "  WARNING, needs a look: "+state.Why)
 	}
-	if state.Trouble != "" {
+	if state.Trouble != "" && active {
 		out = append(out, "  WAITING: "+state.Trouble)
+	} else if state.Trouble != "" { // nobody waits any more
+		out = append(out, "  When it ended, "+state.Trouble)
 	}
 	if closed := readOnly(filepath.Dir(store.Dir), state); len(closed) > 0 {
 		out = append(out, fmt.Sprintf("  WARNING, read-only, so nothing could be written there: %s. If it has to be changed, give yourself the right (chmod u+w NAME), then: untildone rework%s", some(closed), at(filepath.Dir(store.Dir))))
@@ -189,10 +195,10 @@ func report(store *task.Store, active bool) string {
 		out = append(append(out, "", "WHAT WAS TESTED"), tested...)
 	}
 	if word == "FAILED" {
-		out = append(append(out, "", "WHAT WENT WRONG"), wentWrong(state)...)
+		out = append(append(out, "", "WHAT WENT WRONG"), wentWrong(state, ended)...)
 	}
 	if word == "UNPROVEN" && len(worker.OnlySuspected(state)) > 0 {
-		out = append(append(out, "", "THE CASES THAT THE MODEL THOUGHT UP"), wentWrong(state)...)
+		out = append(append(out, "", "THE CASES THAT THE MODEL THOUGHT UP"), wentWrong(state, ended)...)
 	}
 	if now := whatNow(word, state, same); len(now) > 0 {
 		out = append(append(out, "", "WHAT YOU CAN DO"), now...)

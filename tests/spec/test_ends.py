@@ -41,7 +41,37 @@ class Ends(Case):
         self.again()
         self.steps("make x.txt | test -s x.txt\nmake y.txt | test -s y.txt")
         self.assertEqual(self.run_task(lambda n, body: shell(f"echo {n}"), "--attempts", "1", "--turns", "1", task="TASK.md"), 2, self.out)
-        self.assertRegex(self.out, r"(?m)^FAILED: it ran out of time or tries before steps 1 and 2 were done\.$")
+        self.assertRegex(self.out, r"(?m)^FAILED: all the tries that you allowed \(--attempts 1\) were used before steps 1 and 2 were done\.$")
+
+    @proves("P450")
+    def test_the_report_names_the_limit_that_ended_the_run_and_each_step(self):
+        self.steps("make x.txt | test -s x.txt")
+        self.assertEqual(self.run_task(lambda n, body: shell(f"echo {n}"), "--attempts", "1", "--turns", "1", task="TASK.md"), 2, self.out)
+        self.assertRegex(self.out, r"(?m)^FAILED: all the tries that you allowed \(--attempts 1\) were used before step 1 was done\.$")
+        self.assertRegex(self.out, r"(?m)after 1 turn\.$")
+        self.again()
+        self.assertEqual(self.run_task(lambda n, body: {**WRITE, "content": f"no {n}\n"}, "--effort", "2", "--rework", "0"), 5, self.out)
+        self.assertRegex(self.out, r"(?m)^    Why the work on it ended: it had used all the tries that one step gets \(--effort\)\.$")
+        self.assertNotIn("1 fresh conversations", self.out)
+        self.assertNotIn("does not pass (1)", self.out)
+
+    @proves("P450")
+    def test_the_report_says_that_the_server_was_the_trouble(self):
+        for name, url in (("nothing there", "http://127.0.0.1:9/v1"), ("fails every request", None)):
+            with self.subTest(name):
+                self.again()
+
+                def sick(n, body):
+                    self.models[-1].sick = True
+                    return ("http", 503)
+                if url is None:
+                    self.model(sick)
+                code, out = self.cli("run", "make out.txt say ok", "--check", "grep -q ok out.txt", "--url", url or self.models[-1].url, "--hours", "0.006")
+                self.assertEqual(code, 2, out)
+                self.assertRegex(out, r"(?m)^FAILED: the time you allowed \(--hours\) ran out before (the work|step 1) was done, and the model server was not working\.$")
+                report = self.text(".untildone/report.txt")
+                self.assertRegex(report, r"(?m)^  When it ended, (no model server answers|the model server )")
+                self.assertNotIn("WAITING", report)
 
     @proves("P161")
     def test_what_failed_is_repaired_with_the_words_of_the_person(self):

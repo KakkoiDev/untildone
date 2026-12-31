@@ -32,7 +32,7 @@ func verdict(state *task.State) (word, why string) {
 	}
 	switch state.Status {
 	case "incomplete":
-		return "FAILED", "it ran out of time or tries before " + steps(failed) + " " + isOrAre(failed) + " done"
+		return "FAILED", limit(state, steps(failed)+" "+isOrAre(failed)+" done")
 	case "finished":
 		if len(worker.OnlySuspected(state)) > 0 {
 			return "UNPROVEN", "your example comes out right, but the model thought up cases for the rules of the task, and they do not: " + strings.Join(suspects(state), ", ") + ". Look at them yourself"
@@ -63,6 +63,21 @@ func verdict(state *task.State) (word, why string) {
 	return "", "" // it works, was stopped, or never began
 }
 
+// limit says which of the two ended a run before its work: the time, or the tries of --attempts. missing: what was not done by then.
+func limit(state *task.State, missing string) string {
+	why, deadline := "it ran out of time or tries before "+missing, state.Config.Deadline
+	switch {
+	case deadline > 0 && deadline < 1e12 && state.Ended >= deadline-1:
+		why = "the time you allowed (--hours) ran out before " + missing
+	case state.Config.MaxAttempts > 0:
+		why = fmt.Sprintf("all the tries that you allowed (--attempts %d) were used before %s", state.Config.MaxAttempts, missing)
+	}
+	if state.Trouble != "" {
+		why += ", and the model server was not working"
+	}
+	return why
+}
+
 // suspects are the scripts of the cases that the model thinks are wrong.
 func suspects(state *task.State) (names []string) {
 	for _, s := range state.Steps {
@@ -71,6 +86,15 @@ func suspects(state *task.State) (names []string) {
 		}
 	}
 	return names
+}
+
+var triesUsed = regexp.MustCompile(`^\d+ turns, `)
+
+func turns(n int) string {
+	if n == 1 {
+		return "1 turn"
+	}
+	return fmt.Sprintf("%d turns", n)
 }
 
 var ruleScript = regexp.MustCompile(`rule-\d+\.sh`)
@@ -97,7 +121,7 @@ func doesOrDo(ids []string) string   { return one(ids, "does", "do") }
 func itsOrTheir(ids []string) string { return one(ids, "its check", "their checks") }
 
 // wentWrong tells, for every step that is not done, what was looked for, what came instead, and why the work on it ended.
-func wentWrong(state *task.State) (out []string) {
+func wentWrong(state *task.State, ended map[string]string) (out []string) { // ended: why a step was given up, as the journal has it
 	if len(state.Steps) == 0 {
 		return []string{"  There is no plan yet: the run ended before the model had made one."}
 	}
@@ -111,13 +135,21 @@ func wentWrong(state *task.State) (out []string) {
 			out = append(out, "    Nobody worked on it: the run ended before.")
 			continue
 		case s.Status != "settled":
-			out = append(out, fmt.Sprintf("    The run ended while it was worked on, after %d turns.", s.Turns))
+			out = append(out, fmt.Sprintf("    The run ended while it was worked on, after %s.", turns(s.Turns)))
 		case s.Empty:
-			out = append(out, fmt.Sprintf("    The model made nothing for it in %d turns.", s.Turns))
+			out = append(out, fmt.Sprintf("    The model made nothing for it in %s.", turns(s.Turns)))
 		case s.Check == "":
-			out = append(out, fmt.Sprintf("    It has no check, and in %d turns the model did not say that it is done. The best version was kept.", s.Turns))
+			out = append(out, fmt.Sprintf("    It has no check, and in %s the model did not say that it is done. The best version was kept.", turns(s.Turns)))
+		case s.Turns == 0:
+			out = append(out, "    Its check does not pass.")
 		default:
-			out = append(out, fmt.Sprintf("    Its check did not pass in %d turns. The best version was kept.", s.Turns))
+			out = append(out, fmt.Sprintf("    Its check did not pass in %s. The best version was kept.", turns(s.Turns)))
+		}
+		if why := ended[fmt.Sprint(s.ID)]; s.Status == "settled" && why != "" {
+			if triesUsed.MatchString(why) { // the journal counts them
+				why = "it had used all the tries that one step gets (--effort)"
+			}
+			out = append(out, "    Why the work on it ended: "+why+".")
 		}
 		if s.Check != "" {
 			out = append(out, "    The check: "+py.Head(oneLine(s.Check), 300))

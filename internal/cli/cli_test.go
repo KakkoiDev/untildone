@@ -454,7 +454,7 @@ func TestADraftForAnotherFolderLeavesThisOneAlone(t *testing.T) {
 func TestTheTimeEndsWhileThereIsNoServer(t *testing.T) {
 	p := newProject(t)
 	p.says(2, "run", "x", "--check", "false", "--hours", "0.0002")
-	if out := p.says(0, "status"); !(strings.HasPrefix(out, "FAILED: it ran out of time") && strings.Contains(out, "\nincomplete: 0/1")) {
+	if out := p.says(0, "status"); !(strings.HasPrefix(out, "FAILED: the time you allowed (--hours) ran out") && strings.Contains(out, "\nincomplete: 0/1")) {
 		t.Error(out)
 	}
 	if out := p.says(0, "log", "--last", "1"); !strings.Contains(out, " end status=incomplete ") {

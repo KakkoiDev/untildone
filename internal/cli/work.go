@@ -35,6 +35,7 @@ func work(folder string, supervisorPid int) int {
 		time.Sleep(time.Second)
 		if cfg.Over(0) {
 			store.State.Status, store.State.Ended = "incomplete", task.Now()
+			store.State.Trouble = "no model server answers at " + cfg.URL // the report says what was wrong
 			store.Save()
 			store.Log("end", "status", "incomplete", "why", "out of time while no model server answered")
 			return supervisor.WorkerIncomplete

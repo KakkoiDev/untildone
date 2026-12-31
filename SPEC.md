@@ -84,7 +84,7 @@ the file.
 command line, but what was given up stays given up.
 
 **The report** (`run` prints it at the end, `status` at any time, `report.txt` holds the last one). When the run has ended, it begins with the verdict (P160). Then:
-`<status>: <done>/<all> steps, <n> turns, model <name>` (`stopped` for a `running` that nobody works on). Then one line per step, `  [x] 1. <first line of the step, 90 characters>  attempts <n>, turns <n>`:
+`<status>: <done>/<all> steps, <n> turns, model <name>` (`stopped` for a `running` that nobody works on, `done, not proven` for a `done` below `UNPROVEN`). Then one line per step, `  [x] 1. <first line of the step, 90 characters>  attempts <n>, turns <n>`:
 `[x]` done, `[~]` given up with an answer, `[!]` given up without one, `[ ]` open. Where the user gave no check it ends in
 ` (the model wrote this check)`, ` (checked only that the file or folder is there, or gone)` or ` (no check: only the model's word)`.
 A step that is done after 0 attempts and 0 turns says that its check passed without any work.
@@ -994,6 +994,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P498** When a talk of `plan` ends, it says that nothing is built yet, which command starts the work, and that the queue is the list of projects that wait.
 
 **P400** When the step names a file that a finished step made, or is to repair one, the brief does not say of the finished steps "leave it as it is", but that they have to stay right and that the file may be changed as far as the step says (the rule `not-as-it-is`).
+
+**P450** A report says why. After `FAILED` for a run that ended before its work, the reason names the limit: the time (`--hours`) or the tries (`--attempts`), and says so when the model server was not working at the end; what the server did is told as what was so when it ended, not as something that is waited for. In `WHAT WENT WRONG` a step that was given up has the reason for which the work on it ended. Below `UNPROVEN` the line with the counts begins `done, not proven`.
 
 ## Appendix: the texts of the prompts
 
