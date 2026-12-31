@@ -690,6 +690,7 @@ class Tasks(Case):
             with self.subTest(votes=votes, word=word):
                 self.tearDown()
                 self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = "unseen-program"
                 self.put("example.sh", "python3 count.py a b\n")
                 self.put("example.out", "2\n")
                 asked, said = [], []
@@ -731,7 +732,7 @@ class Tasks(Case):
             with self.subTest(off=off, code=code, right=program == right):
                 self.tearDown()
                 self.setUp()
-                self.env["UNTILDONE_WITHOUT"] = off
+                self.env["UNTILDONE_WITHOUT"] = "unseen-program," + off
                 self.put("example.sh", "python3 show.py a b\n")
                 self.put("example.out", "a\nb\n")
 
@@ -753,6 +754,48 @@ class Tasks(Case):
                 tried = self.journal("rule_tried")[1]
                 self.assertEqual((tried["must"], tried["stands"]), (must, code == 4))
                 self.assertEqual(self.there("rule-1.sh"), [code == 4])
+
+    @proves("P212")
+    def test_who_says_what_a_case_must_print_has_not_seen_the_program(self):
+        """Real: the model named a mistake in words, and copied it from the program into what must be printed. The run was a false SUCCESS."""
+        task = ("`python3 show.py WORDS` shows words. example.out is what is printed for `bash example.sh`.\n\n- It prints each word on a line.\n- The words are sorted.\n"
+                "- Words that come again are left out.")
+        plain, right = "import sys\nprint(*sys.argv[1:], sep='\\n')\n", "import sys\nprint(*sorted(set(sys.argv[1:])), sep='\\n')\n"
+        good, bad = {"python3 show.py a": ["a"], "python3 show.py c b": ["b", "c"]}, {"python3 show.py a": ["a"], "python3 show.py c b": ["nothing"]}
+        # the program, the rule that is off, what is said of the task alone, what is said of the one command, how the run ends
+        for program, off, unseen, last, code in ((plain, "", good, [["b", "c"]] * 2, 4), (plain, "unseen-program", good, [["b", "c"]] * 2, 0), (right, "", good, [["c", "b"]] * 2, 0),
+                                                 (right, "", bad, [["b", "c"]] * 2, 0), (right, "", bad, [["nothing"], ["b", "c"]], 0)):
+            with self.subTest(off=off, code=code, right=program == right, last=last):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.put("example.sh", "python3 show.py a b\n")
+                self.put("example.out", "a\nb\n")
+                seen, decided = [], []
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if "It may still break this rule of the task:\n" in text:
+                        copied = ["b", "c"] if program == right else ["c", "b"]
+                        return {"case": "not in order", "commands": ["python3 show.py a", "python3 show.py c b"], "must_print": ["a"] + copied}
+                    if "What does each command print?" in text:
+                        seen.append("import sys" in text)
+                        shape = body["response_format"]["json_schema"]["schema"]["properties"]
+                        return {k: {"command": v["properties"]["command"]["const"], "because": "of the rule", "prints": unseen[v["properties"]["command"]["const"]]} for k, v in shape.items()}
+                    if "What must command 2 print by the TASK?" in text:
+                        decided.append("import sys" in text)
+                        return {"because": "of the rule", "prints": last[(len(decided) - 1) % 2]}
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "shows words", "file": "show.py", "do": "Show the words", "contains": ["print"]}]}
+                    if kind(body) == "action" or wants_file(body):
+                        return {**WRITE, "path": "show.py", "content": program}
+                    return {"command": "none"}
+                self.assertEqual(self.run_task(script, "--ctx", "16384", "--rework", "0", "--effort", "3", "--hours", "0.1", task=task, check=""), code, self.out)
+                self.assertFalse(any(seen + decided))                                  # neither of the two has the program in sight
+                self.assertEqual(len(seen), 0 if off else 9)
+                self.assertEqual(self.there("rule-1.sh"), [code == 4])
+                if code == 4:
+                    self.assertEqual((self.root / "rule-1.out").read_text(), "a\nb\nc\n")
 
     @proves("P200")
     def test_data_that_nobody_asked_for_is_no_step(self):

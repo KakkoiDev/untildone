@@ -874,6 +874,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P211** When what a case of P201 must print has as many lines as its last command prints alone, and does not begin like the output of all its commands, it is taken for the output of the last command: what the earlier commands print is put in front of it before the outputs are compared and judged (the rule `whole-output`).
 
+**P212** What a case of P201 must print is not taken from the model that saw the program. The task, the example and the commands alone are given to the model three times without thinking, and it says for each command what it prints. At the first command where two of the three expect something else than the program printed, that command is asked about twice more, with both outputs in sight. The case stands, up to that command, when both answers are the same lines and not those of the program (the rule `unseen-program`; without it, and when the commands print something else each time, P201 and P211 hold).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

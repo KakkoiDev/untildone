@@ -90,6 +90,7 @@ func (w *Worker) tryRules() bool {
 		}
 	}
 	about := fmt.Sprintf("TASK\n%s\n\nTHE PROGRAM\n%s\nHOW IT IS USED\n%s\n\n", clipHead(w.state.Goal, 6000), code, used)
+	blind := fmt.Sprintf("TASK\n%s\n\nHOW IT IS USED\n%s\n\n", clipHead(w.state.Goal, 6000), used)
 	until := time.Now().Add(time.Duration(min(rulesMinutes*60, w.cfg.Left()/2) * float64(time.Second)))
 	var checks, told []string
 	tried := 0
@@ -98,7 +99,7 @@ func (w *Worker) tryRules() bool {
 			break
 		}
 		tried++
-		if check, tale := w.tryRule(about, rule, len(checks)+1); check != "" {
+		if check, tale := w.tryRule(about, blind, rule, len(checks)+1); check != "" {
 			checks, told = append(checks, check), append(told, tale)
 		}
 	}
@@ -122,7 +123,7 @@ func (w *Worker) tryRules() bool {
 }
 
 // tryRule gives the check of a case that stands, and the case in words.
-func (w *Worker) tryRule(about, rule string, number int) (check, tale string) {
+func (w *Worker) tryRule(about, blind, rule string, number int) (check, tale string) {
 	shape := object(py.NewObject("case", text(5, 400), "commands", lines(3, 240, 1, 14), "must_print", lines(0, 200, 0, 24)))
 	prompt := about + "The program is right for this example. It may still break this rule of the task:\n" + rule +
 		"\n\nGo through the rule word by word and look in the code for a case that it gets wrong. Then write the case down so that it can be tried: `commands` are " +
@@ -154,7 +155,34 @@ func (w *Worker) tryRule(about, rule string, number int) (check, tale string) {
 		limit := min(caseSeconds, w.cfg.CheckTimeout)
 		code, _ := w.space.Prove(check, limit, false)
 		ended, printed := w.space.Prove("bash "+script, limit, false)
-		if whole := commands; code != 0 && ended == 0 && len(steps) > 1 && !ruleOff("whole-output") && !w.cfg.Over(0) {
+		// Who has not seen the program says what it must print (the rule unseen-program); the old way is for a case whose parts differ from run to run.
+		var each []string
+		alone := false
+		if !ruleOff("unseen-program") && ended == 0 && !missesFile.MatchString(printed) {
+			whole := commands
+			each, alone = eachPrints(len(steps), func(n int) (string, bool) {
+				if w.cfg.Over(0) {
+					return "", false
+				}
+				commands = strings.Join(steps[:n], "\n")
+				put()
+				done, some := w.space.Prove("bash "+script, limit, false)
+				return some, done == 0
+			})
+			commands = whole
+		}
+		if alone {
+			if at, right := w.firstWrong(blind, steps, each); at > 0 {
+				commands = strings.Join(steps[:at], "\n")
+				must = strings.Join(keepIf(append(slices.Clone(each[:at-1]), right), func(s string) bool { return s != "" }), "\n")
+				printed = strings.Join(keepIf(slices.Clone(each[:at]), func(s string) bool { return s != "" }), "\n")
+				code = 1
+			} else {
+				code = 0
+			}
+			put()
+		}
+		if whole := commands; !alone && code != 0 && ended == 0 && len(steps) > 1 && !ruleOff("whole-output") && !w.cfg.Over(0) {
 			commands = strings.Join(steps[:len(steps)-1], "\n")
 			put()
 			done, earlier := w.space.Prove("bash "+script, limit, false)
@@ -165,7 +193,7 @@ func (w *Worker) tryRule(about, rule string, number int) (check, tale string) {
 			put()
 			code, _ = w.space.Prove(check, limit, false)
 		}
-		if code != 0 && ended == 0 {
+		if !alone && code != 0 && ended == 0 {
 			whole := commands
 			for n := 1; n < len(steps) && !w.cfg.Over(0); n++ {
 				commands = strings.Join(steps[:n], "\n")
@@ -187,7 +215,7 @@ func (w *Worker) tryRule(about, rule string, number int) (check, tale string) {
 			why = "cannot be tried"
 		case missesFile.MatchString(printed) && !missesFile.MatchString(must): // it forgot to make a file
 			why = "cannot be tried"
-		case !w.wants(commands, must, strings.TrimRight(printed, "\n")):
+		case !alone && !w.wants(commands, must, strings.TrimRight(printed, "\n")):
 			why = "is not what the task says"
 		}
 		kept = why == ""
