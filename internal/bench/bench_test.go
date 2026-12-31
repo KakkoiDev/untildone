@@ -651,6 +651,16 @@ func TestTypingMistakes(t *testing.T) {
 	}
 }
 
+// After `bench init`, `bench check` alone said there are no cases, and to make some with `bench init`, which then refused.
+func TestAfterInitTheFolderIsNamed(t *testing.T) {
+	b := newBed(t)
+	b.says(0, "init")
+	if _, messages := b.says(3, "check"); !strings.Contains(messages, "untildone bench check bench") {
+		t.Error(messages)
+	}
+	b.says(0, "check", "bench")
+}
+
 // TestTheCasesOfThisRepository: every solution in bench/cases passes its hidden checks, and the folder as it is given does not. The checks that the model sees must be possible, too.
 func TestTheCasesOfThisRepository(t *testing.T) {
 	b := newBed(t)
