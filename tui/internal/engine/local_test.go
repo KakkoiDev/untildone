@@ -66,6 +66,23 @@ func steppedIn(t testing.TB, report string) int {
 	return n
 }
 
+// The steps that the harness adds say what is wrong now. When they are done that is not so any more.
+func TestAStepOfTheHarnessIsNamedForThePerson(t *testing.T) {
+	l, dir := local(t), t.TempDir()
+	write(t, filepath.Join(dir, ".untildone/state.json"), `{"goal":"g","status":"done","steps":[{"id":1,"text":"mine","check":"x","status":"done"},
+		{"id":2,"text":"The example comes out right, but these rules of the task do not hold yet:\n- a","check":"bash rule-1.sh && bash rule-2.sh","check_from":"model","suspected":true,"status":"done"},
+		{"id":3,"text":"The program of step 1 waits for its standard input","check":"x","check_from":"model","waits":true,"status":"done"}]}`)
+	p, err := l.Project(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"mine", "Repair the program for cases that the model thought up: rule-1.sh, rule-2.sh", "Repair the program that waited for somebody to type something"} {
+		if p.Steps[i].Text != want {
+			t.Errorf("%q, want %q", p.Steps[i].Text, want)
+		}
+	}
+}
+
 func TestRealRecords(t *testing.T) {
 	for _, name := range samples {
 		l, dir := local(t), sample(t, name)

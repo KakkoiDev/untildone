@@ -95,7 +95,7 @@ func report(store *task.Store, active bool) string {
 		if s.Ticked {
 			known = " (ticked by you, not checked)"
 		}
-		out = append(out, fmt.Sprintf("  [%s] %d. %s  attempts %d, turns %d%s", mark, s.ID, py.Head(firstLine(s.Text), 90), s.Attempts, s.Turns, known))
+		out = append(out, fmt.Sprintf("  [%s] %d. %s  attempts %d, turns %d%s", mark, s.ID, py.Head(titleOf(s), 90), s.Attempts, s.Turns, known))
 		if s.Status != "done" && s.LastCheck != "" && word == "" { // else it is told below, whole
 			out = append(out, "        last check: "+py.Head(oneLine(s.LastCheck), 160))
 		}

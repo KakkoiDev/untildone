@@ -1067,6 +1067,8 @@ class Tasks(Case):
         self.assertNotIn("have a test written", self.out)
         self.assertEqual(self.cli("rework", *options)[0], 0, self.out)
         self.assertEqual((self.text("show.py"), len(again)), (right, 2))
+        self.assertIn("  [x] 2. Repair the program for cases that the model thought up: rule-1.sh  attempts", self.out)
+        self.assertNotIn("do not hold yet", self.out)                    # they do by now, and SUCCESS stands above it
 
     @proves("P320")
     def test_words_about_something_else_are_no_part_of_the_repair_of_a_guess(self):

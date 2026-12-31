@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -306,7 +307,7 @@ func projectOf(r row) Project {
 		p.Ended = r.time("ended")
 	}
 	for i, s := range r.rows("steps") {
-		p.Steps = append(p.Steps, Step{ID: cmp.Or(s.count("id"), i+1), Text: s.str("text"), Check: s.str("check"), CheckFrom: s.str("check_from"),
+		p.Steps = append(p.Steps, Step{ID: cmp.Or(s.count("id"), i+1), Text: aboutStep(s), Check: s.str("check"), CheckFrom: s.str("check_from"),
 			Status: cmp.Or(oneLine(s.str("status")), "todo"), Empty: s.yes("empty"), Attempts: s.count("attempts"), Turns: s.count("turns"), LastCheck: s.str("last_check"), NoWork: oneLine(s.str("no_work"))})
 		for _, why := range s.list("weak") {
 			if text, ok := why.(string); ok {
@@ -315,6 +316,20 @@ func projectOf(r row) Project {
 		}
 	}
 	return p
+}
+
+var ruleScript = regexp.MustCompile(`rule-\d+\.sh`)
+
+// aboutStep is what a step is about, in the words of the report. The steps that the harness added say to the model what is wrong now, also when
+// that is long repaired.
+func aboutStep(s row) string {
+	switch {
+	case s.yes("suspected") && s.str("check_from") == "model":
+		return "Repair the program for cases that the model thought up: " + strings.Join(ruleScript.FindAllString(s.str("check"), -1), ", ")
+	case s.yes("waits"):
+		return "Repair the program that waited for somebody to type something"
+	}
+	return s.str("text")
 }
 
 // project adds to the record what changes without it: signs of life, and how often the harness stepped in.

@@ -104,7 +104,7 @@ func wentWrong(state *task.State) (out []string) {
 		if s.Status == "done" {
 			continue
 		}
-		out = append(out, fmt.Sprintf("  Step %d: %s", s.ID, py.Head(firstLine(s.Text), 160)))
+		out = append(out, fmt.Sprintf("  Step %d: %s", s.ID, py.Head(titleOf(s), 160)))
 		switch {
 		case s.Status != "settled" && s.Turns == 0 && s.Attempts == 0:
 			out = append(out, "    Nobody worked on it: the run ended before.")
@@ -113,6 +113,8 @@ func wentWrong(state *task.State) (out []string) {
 			out = append(out, fmt.Sprintf("    The run ended while it was worked on, after %d turns.", s.Turns))
 		case s.Empty:
 			out = append(out, fmt.Sprintf("    The model made nothing for it in %d turns.", s.Turns))
+		case s.Check == "":
+			out = append(out, fmt.Sprintf("    It has no check, and in %d turns the model did not say that it is done. The best version was kept.", s.Turns))
 		default:
 			out = append(out, fmt.Sprintf("    Its check did not pass in %d turns. The best version was kept.", s.Turns))
 		}
@@ -130,6 +132,17 @@ func wentWrong(state *task.State) (out []string) {
 		}
 	}
 	return out
+}
+
+// titleOf is what a step is about. The steps that the harness added say to the model what is wrong now; a report is read when that is over.
+func titleOf(s *task.Step) string {
+	switch {
+	case s.Suspected && s.CheckFrom == "model":
+		return "Repair the program for cases that the model thought up: " + strings.Join(ruleScript.FindAllString(s.Check, -1), ", ")
+	case s.Waits:
+		return "Repair the program that waited for somebody to type something"
+	}
+	return firstLine(s.Text)
 }
 
 func first(steps []*task.Step, _ []string) []*task.Step { return steps }
