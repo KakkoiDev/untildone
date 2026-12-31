@@ -16,7 +16,7 @@ In four runs of the project `library` with Flint 1.1, in 42 of 110 turns the mod
 |---|---|---|---|
 | 1 | Close the thought after N tokens | nothing in the model | in use |
 | 2 | Make doubt words less likely | the choice of the next word | 15% on short questions, nothing in long work; not in use |
-| 3 | Take the direction of doubt out of the inner state | the state while it runs | built; 0.06 thinks a third less in a first test; not in use yet |
+| 3 | Take the direction of doubt out of the inner state | the state while it runs | built; at 0.06 a third less thinking in single turns, but the library project failed with it; not in use |
 | 4 | Write that direction into the weights | the weights | not tried |
 
 ### What was measured for Flint 1.1
@@ -106,7 +106,7 @@ It passed a quick check, 12 of 12 questions where the model as it is had 11. No 
    | 0.09 | 11 of 12 | 7,171 | 6 of 8 |
    | 0.15 and more | broken | | |
 
-5. Name the strengths that pass in whole projects: `doubt-low`, `doubt-high`. Not done yet.
+5. Try the strength in whole projects. At 0.06 the library project failed after 60 minutes: thoughts 62 percent shorter, 44 turns that changed something, and the example never right. Without it the example was right after 7.4 minutes (one run each, `docs/EXPERIMENTS.md`). No strength has passed, so none has a name.
 
 ## Recipe 4: into the weights
 

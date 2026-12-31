@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**226 experiments:** 92 worked, 56 failed or were refuted, 48 mixed, 29 inconclusive, 1 other.
+**227 experiments:** 92 worked, 57 failed or were refuted, 48 mixed, 29 inconclusive, 1 other.
 
 ## What failed or was refuted
 
@@ -67,6 +67,7 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [The error that a program hides](EXPERIMENTS.md#the-error-that-a-program-hides) |  | A limit on what may be written needs a place for trying things out, or the work itself becomes that place. |
 | [Repairs taken away, and tries that ran out while it got farther (`lang`, `54fdc13`)](EXPERIMENTS.md#repairs-taken-away-and-tries-that-ran-out-while-it-got-farther-lang-54fdc13) | With progress. One run. | Before a run is cut off for lack of progress, look at what is counted as progress. |
 | [A false SUCCESS in the library project (`e31205c`)](EXPERIMENTS.md#a-false-success-in-the-library-project-e31205c) | A false SUCCESS. | Before the model judges two outputs, the harness must make sure that they are outputs of the same commands. A rejected case is evidence too: read the rejected ones after each false SUCCESS. |
+| [The library project with the direction from doubt to decision at 0.06](EXPERIMENTS.md#the-library-project-with-the-direction-from-doubt-to-decision-at-006) | The direction does what it was built for: thoughts are 62 percent shorter and most turns change a file. The changes were not better: 44 of them did not get the example right. One run on each side, with different plans (three files and four), and 12 of the thoughts without it belong to the trial of the rules, which the other run never reached. So this does not prove that 0.06 is worse; it gives no reason to use it. | Less thinking and more writing are not the goal, a right program is. The replays of single turns counted actions and could not see whether they were right; a setting must be judged by whole projects. |
 
 ## Everything, in the order it happened
 
@@ -390,3 +391,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [A direction from doubt to decision for Flint 1.1](EXPERIMENTS.md#a-direction-from-doubt-to-decision-for-flint-11) | **worked** As far as this shows: a third less thinking for as many actions. One seed, 8 moments, and whether the actions are right is not known. | The strength is a matter of hundredths; a vector that is added at 1 destroys the model. Write down which moments were compared. |
 | [A false SUCCESS in the library project (`e31205c`)](EXPERIMENTS.md#a-false-success-in-the-library-project-e31205c) | **failed** A false SUCCESS. | Before the model judges two outputs, the harness must make sure that they are outputs of the same commands. A rejected case is evidence too: read the rejected ones after each false SUCCESS. |
 | [A thought that ran out of time is handed on to the next turn](EXPERIMENTS.md#a-thought-that-ran-out-of-time-is-handed-on-to-the-next-turn) | **other** Undecided. The direction is right, the difference is no larger than chance could make it. Most answers still look at files first. | Losing the thought is not the only reason why Flint does not act: with the thought in front of it, it still asks to see the files. Next: the thought handed on together with a turn in which only writing is allowed, and more moments. |
+| [The library project with the direction from doubt to decision at 0.06](EXPERIMENTS.md#the-library-project-with-the-direction-from-doubt-to-decision-at-006) | **failed** The direction does what it was built for: thoughts are 62 percent shorter and most turns change a file. The changes were not better: 44 of them did not get the example right. One run on each side, with different plans (three files and four), and 12 of the thoughts without it belong to the trial of the rules, which the other run never reached. So this does not prove that 0.06 is worse; it gives no reason to use it. | Less thinking and more writing are not the goal, a right program is. The replays of single turns counted actions and could not see whether they were right; a setting must be judged by whole projects. |

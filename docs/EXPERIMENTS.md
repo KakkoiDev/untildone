@@ -2711,6 +2711,26 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** Nothing.
 - **Lesson:** Losing the thought is not the only reason why Flint does not act: with the thought in front of it, it still asks to see the files. Next: the thought handed on together with a turn in which only writing is allowed, and more moments.
 
+### The library project with the direction from doubt to decision at 0.06
+
+- **Question:** Does Flint finish a whole project sooner, and right, when it is moved from doubt to decision at 0.06?
+- **Setup:** `bench/cases-projects/library`, version `e31205c`, limit 1 hour, context 32,768, thinking on, closed by the server at 2,000 tokens; one run with 0.06 in layers 14 to 32 (`runs/library-doubt-0.06-e31205c.jsonl`) and the run without it from the same day (`runs/projects-e31205c.jsonl`).
+- **Result:** Neither program works by the hidden checks.
+
+  | | Without | 0.06 |
+  |---|---|---|
+  | The report | SUCCESS, which is false | FAILED, which is true |
+  | The example comes out right | after 7.4 minutes | never in 60 minutes |
+  | End | 25.6 minutes | 60 minutes, the limit |
+  | Turns, and those that changed something | 12, 6 | 66, 44 |
+  | Thoughts, and those at the limit | 37, 34 | 58, 12 |
+  | Characters per thought | 6,627 | 2,528 |
+  | Replies without a usable action | 0 | 6 |
+
+- **Verdict:** failed. The direction does what it was built for: thoughts are 62 percent shorter and most turns change a file. The changes were not better: 44 of them did not get the example right. One run on each side, with different plans (three files and four), and 12 of the thoughts without it belong to the trial of the rules, which the other run never reached. So this does not prove that 0.06 is worse; it gives no reason to use it.
+- **What it changed:** Nothing. The direction stays off.
+- **Lesson:** Less thinking and more writing are not the goal, a right program is. The replays of single turns counted actions and could not see whether they were right; a setting must be judged by whole projects.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
