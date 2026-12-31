@@ -150,6 +150,27 @@ hour (`--slice`) goes to the back of the line and continues later, so it cannot 
 `untildone queue run --watch` waits for new tasks. `untildone queue move 5 first` makes task 5 the next one, also while the line runs; `last`, `up`, `down`,
 `before 3` and `after 3` work the same way.
 
+## Did it work?
+
+The first line of the report is the answer:
+
+| It says | It means |
+|---|---|
+| `SUCCESS` | every check passed at the end, and each of them looked at what the program prints or makes |
+| `UNPROVEN` | it was finished, but something is not proven. The line says what, and what to look at yourself |
+| `FAILED` | some check does not pass, or the time was over. The report says which step, and what its check said |
+
+Below it stands what was tested, with which input. Before it says `SUCCESS`, untildone tries the finished program again: your example five times more, the
+example with other input (empty, a line missing, a line twice), and once with an open keyboard, because a program that waits for somebody to type something
+stands still in your terminal. With a context of 16384 tokens or more (`--ctx`), the model also thinks up a case for the rules of your task. When the program gets one
+wrong, it is repaired, but never at the cost of your own example.
+
+It is not right? Say what is wrong, in your own words. The model writes a test for it first, sees it fail, and then repairs the program:
+
+```bash
+untildone rework "a name with a space in it is cut off"
+```
+
 ## What happened?
 
 ```bash
