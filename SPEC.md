@@ -236,6 +236,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `no_work` | `step` `files` `held_by` | the step is not worked on: all that it names are these files of the user, and the check of the step `held_by` is measured with them (P129), or, with 0, the task calls them examples (P187) |
 | `agreed` | `parts`, `text` | the model was asked how the parts of the program fit together, and this is what it said; an empty text when it did not say it for every part |
 | `rule_tried` | `rule`, `case`, `commands`, `must`, `got`, `stands`, `why` | a case that the model thought up for a rule of the task was run; `stands` when the program breaks the rule by it, else `why` not |
+| `case_refused` | `rule`, `command` | the program ended with an error and printed nothing for a command of such a case; the model writes the case once more |
 | `rules_tried` | `rules`, `tried`, `broken` | after the last checks passed, the rules of the task were tried |
 | `scratch_removed` | `name` `kept_in` | the file for trying things out was moved out of the project when the work on the step ended; `kept_in` is its place in `set-aside/` |
 | `not_asked` | `name` | the plan had a step for a database that the task does not name; the program makes it |
@@ -893,6 +894,10 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P220** A first line that only repeats the command of the case after `> `, `$ ` or `+ ` is printed by the case: it is not compared, neither with what is expected nor with what the program prints (the rule `case-echo`).
 
 **P221** A case in which the program ends with an error and prints nothing at all, where something else is expected, is dropped: it is taken for a call that the case wrote wrongly (the rule `silent-refusal`).
+
+**P222** Where the case of P201 itself expects something else of a command than the program printed, the first such command is asked about as in P212, twice, without the program, and that decides the case; the three answers without thinking are asked only when there is no such command (the rule `hinted`).
+
+**P223** When the program ends with an error and prints nothing for a command of a case of P201, the model is told so once, with the command, and writes the case again before anything is judged (the rule `silent-refusal`).
 
 ## Appendix: the texts of the prompts
 

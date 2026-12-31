@@ -24,13 +24,25 @@ const (
 )
 
 // firstWrong gives the number of the first command that prints something wrong, and what it must print. 0: none was found.
-func (w *Worker) firstWrong(about string, steps, printed []string, fails func(int) bool) (int, string) {
+func (w *Worker) firstWrong(about string, steps, printed, hint []string, fails func(int) bool) (int, string) {
 	run := func(many int) string {
 		out := "These commands are run one after the other in a copy of the project folder:\n"
 		for i, command := range steps[:many] {
 			out += fmt.Sprintf("%d. %s\n", i+1, command)
 		}
 		return out
+	}
+	if at, expected := hinted(steps, printed, hint); at > 0 && !ruleOff("hinted") {
+		shown, own := echoed(steps[at-1], printed[at-1])
+		if own == "" && !ruleOff("silent-refusal") && fails(at) {
+			return 0, ""
+		}
+		if n, right := w.decided(about+run(at), steps[at-1], at, expected, own); n > 0 {
+			if _, right = echoed(steps[at-1], right); right != own {
+				return at, shown + right
+			}
+		}
+		return 0, ""
 	}
 	shape := py.NewObject()
 	for i, command := range steps {
@@ -144,4 +156,33 @@ func echoed(command, printed string) (line, rest string) {
 		first += "\n"
 	}
 	return first, rest
+}
+
+// hinted, the rule hinted: the first command where the case, as the model wrote it with the program in sight, expects something else than the program
+// printed. A 40B model named a mistake rightly there, and one of its three answers without the program agreed, so the case was dropped. In 19 such
+// places of a project whose right program is known, the two questions of decided alone found 6 of 7 mistakes, and called no right output wrong.
+func hinted(steps, printed, hint []string) (int, string) {
+	full := func(text string) []string {
+		return keepIf(strings.Split(text, "\n"), func(line string) bool { return line != "" })
+	}
+	left := full(strings.Join(hint, "\n"))
+	for i, command := range steps {
+		_, rest := echoed(command, strings.Join(left, "\n"))
+		left = full(rest)
+		_, own := echoed(command, printed[i])
+		lines := full(own)
+		if len(left) >= len(lines) && slices.Equal(left[:len(lines)], lines) {
+			left = left[len(lines):]
+			continue
+		}
+		if len(left) == 0 { // it stopped to say what is printed
+			return 0, ""
+		}
+		later := full(strings.Join(printed[i+1:], "\n"))
+		if n := len(left) - len(later); len(later) > 0 && n >= 0 && slices.Equal(left[n:], later) {
+			return i + 1, strings.Join(left[:n], "\n")
+		}
+		return i + 1, strings.Join(left[:min(len(left), max(1, len(lines)))], "\n")
+	}
+	return 0, ""
 }

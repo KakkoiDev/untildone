@@ -17,3 +17,23 @@ func TestTheCommandThatACaseRepeatsIsNotPrintedByTheProgram(t *testing.T) {
 		}
 	}
 }
+
+func TestWhereTheCaseItselfExpectsSomethingElse(t *testing.T) {
+	steps := []string{"rm -f db", `lib add-book "Dune" "Frank Herbert" 1`, "lib return 99 tom 2026-01-01", "lib top 1"}
+	printed := []string{"", "> add-book Dune Frank Herbert 1\nbook 1", "> return 99 tom 2026-01-01\nerror: no book 99", "> top 1"}
+	for _, c := range []struct {
+		hint     []string
+		at       int
+		expected string
+	}{
+		{[]string{`> add-book Dune "Frank Herbert" 1`, "book 1", "> return 99 tom 2026-01-01", "error: not lent"}, 3, "error: not lent"}, // real
+		{[]string{"book 1", "error: not lent"}, 3, "error: not lent"},
+		{[]string{"book 1", "error: no book 99"}, 0, ""},
+		{[]string{"book 2", "error: no book 99"}, 2, "book 2"},
+		{[]string{"book 1"}, 0, ""},
+	} {
+		if at, expected := hinted(steps, printed, c.hint); at != c.at || expected != c.expected {
+			t.Errorf("%q: %d %q, want %d %q", c.hint, at, expected, c.at, c.expected)
+		}
+	}
+}

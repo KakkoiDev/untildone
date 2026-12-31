@@ -129,12 +129,16 @@ func (w *Worker) tryRules() bool {
 
 // tryRule gives the check of a case that stands, and the case in words.
 func (w *Worker) tryRule(about, blind, rule string, number int) (check, tale string) {
+	return w.tryCase(about, blind, rule, "", number)
+}
+
+func (w *Worker) tryCase(about, blind, rule, refused string, number int) (check, tale string) {
 	shape := object(py.NewObject("case", text(5, 400), "commands", lines(3, 240, 1, 14), "must_print", lines(0, 200, 0, 24)))
 	prompt := about + "The program is right for this example. It may still break this rule of the task:\n" + rule +
 		"\n\nGo through the rule word by word and look in the code for a case that it gets wrong. Then write the case down so that it can be tried: `commands` are " +
 		"shell commands, one per line, that run in a copy of the project folder; they call the program just as in the example, and make every new file they need, under a " +
 		"name that is not there yet. `must_print` is every line that all these commands together print, one after the other, when the program does what the TASK says, not " +
-		"what this code does. When you find no such case, take the hardest case of the rule."
+		"what this code does. When you find no such case, take the hardest case of the rule." + refused
 	for found := range w.forms(request{}, prompt, shape, 1) {
 		steps := stringsOf(found.Get("commands"))
 		commands, must := strings.Join(steps, "\n"), strings.TrimRight(strings.Join(stringsOf(found.Get("must_print")), "\n"), "\n")
@@ -185,7 +189,19 @@ func (w *Worker) tryRule(about, blind, rule string, number int) (check, tale str
 				put()
 				return ended != 0
 			}
-			if at, right := w.firstWrong(blind, steps, each, fails); at > 0 {
+			// A case whose book was never added, for want of quotes around its author, had the right idea. The model is told once what happened.
+			for i := range steps {
+				if _, own := echoed(steps[i], each[i]); refused != "" || own != "" || ruleOff("silent-refusal") || w.cfg.Over(0) || !fails(i+1) {
+					continue
+				}
+				os.Remove(under(w.space.Root, script))
+				os.Remove(under(w.space.Root, answer))
+				w.log("case_refused", "rule", py.Head(rule, 120), "command", steps[i])
+				return w.tryCase(about, blind, rule, fmt.Sprintf("\n\nYou wrote this case before: %s\nIts commands were:\n%s\n\nBut `%s` ended with an error and printed nothing, "+
+					"as when a program is called with the wrong number of values. A value with a space in it needs quotes around it. Write the same case again so that it can be tried.",
+					found.Get("case"), strings.Join(steps, "\n"), steps[i]), number)
+			}
+			if at, right := w.firstWrong(blind, steps, each, stringsOf(found.Get("must_print")), fails); at > 0 {
 				commands = strings.Join(steps[:at], "\n")
 				must = strings.Join(keepIf(append(slices.Clone(each[:at-1]), right), func(s string) bool { return s != "" }), "\n")
 				printed = strings.Join(keepIf(slices.Clone(each[:at]), func(s string) bool { return s != "" }), "\n")

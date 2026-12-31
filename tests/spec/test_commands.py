@@ -877,7 +877,7 @@ class Tasks(Case):
                 self.assertEqual([("ALPHA" in texts[1], "BETA" in texts[1], "GAMMA" in texts[1]), "BETA" in texts[2]], [(True, bool(off), True), True])
                 self.assertEqual("Only for later steps, not needed now: two.out\n" in texts[1], not off)
 
-    @proves("P212", "P219", "P220", "P221")
+    @proves("P212", "P219", "P220", "P221", "P222")
     def test_who_says_what_a_case_must_print_has_not_seen_the_program(self):
         """Real: the model named a mistake in words, and copied it from the program into what must be printed. The run was a false SUCCESS."""
         task = ("`python3 show.py WORDS` shows words. example.out is what is printed for `bash example.sh`.\n\n- It prints each word on a line.\n- The words are sorted.\n"
@@ -885,13 +885,16 @@ class Tasks(Case):
         plain, right = "import sys\nprint(*sys.argv[1:], sep='\\n')\n", "import sys\nprint(*sorted(set(sys.argv[1:])), sep='\\n')\n"
         good, bad = {"python3 show.py a": ["a"], "python3 show.py c b": ["b", "c"]}, {"python3 show.py a": ["a"], "python3 show.py c b": ["nothing"]}
         odd = {"python3 show.py a": ["word a"], "python3 show.py c b": ["b", "c"]}     # real: "book ID 1" for "book 1", before the command that was wrong
+        named = plain + "\n"                          # the case names its mistake rightly, and the answers without the program do not
         fussy = "import sys\nif len(sys.argv) < 3 or sys.argv[1] == 'c':\n    sys.exit(1)\n" + plain      # refuses what the case asks, without a word
         # the program, the rule that is off, what is said of the task alone, what is said of the one command, how the run ends
         for program, off, unseen, last, code in ((plain, "", good, [["b", "c"]] * 2, 4), (plain, "unseen-program", good, [["b", "c"]] * 2, 0), (right, "", good, [["c", "b"]] * 2, 0),
                                                  (right, "", bad, [["b", "c"]] * 2, 0), (right, "", bad, [["nothing"], ["b", "c"]], 0),
                                                  (plain, "", odd, [["b", "c"]] * 2, 4), (plain, "all-commands", odd, [["b", "c"]] * 2, 0),
                                                  (fussy, "", {"python3 show.py a": [], "python3 show.py c b": ["b", "c"]}, [["b", "c"]] * 2, 0),
-                                                 (fussy, "silent-refusal", {"python3 show.py a": [], "python3 show.py c b": ["b", "c"]}, [["b", "c"]] * 2, 4)):
+                                                 (fussy, "silent-refusal", {"python3 show.py a": [], "python3 show.py c b": ["b", "c"]}, [["b", "c"]] * 2, 4),
+                                                 (named, "", {"python3 show.py a": ["a"], "python3 show.py c b": ["c", "b"]}, [["b", "c"]] * 2, 4),
+                                                 (named, "hinted", {"python3 show.py a": ["a"], "python3 show.py c b": ["c", "b"]}, [["b", "c"]] * 2, 0)):
             with self.subTest(off=off, code=code, right=program == right, last=last):
                 self.tearDown()
                 self.setUp()
@@ -903,7 +906,7 @@ class Tasks(Case):
                 def script(n, body):
                     text = body["messages"][-1]["content"]
                     if "It may still break this rule of the task:\n" in text:
-                        copied = ["b", "c"] if program == right else ["c", "b"]
+                        copied = ["b", "c"] if program in (right, named) else ["c", "b"]
                         return {"case": "not in order", "commands": ["python3 show.py a", "python3 show.py c b"], "must_print": ["a"] + copied}
                     if "What does each command print?" in text:
                         seen.append("import sys" in text)
@@ -921,10 +924,44 @@ class Tasks(Case):
                     return {"command": "none"}
                 self.assertEqual(self.run_task(script, "--ctx", "16384", "--rework", "0", "--effort", "3", "--hours", "0.1", task=task, check=""), code, self.out)
                 self.assertFalse(any(seen + decided))                                  # neither of the two has the program in sight
-                self.assertEqual(len(seen), 0 if off == "unseen-program" else 9)
+                self.assertEqual(len(seen), 0 if off == "unseen-program" or program == named and not off else 9)
                 self.assertEqual(self.there("rule-1.sh"), [code == 4])
                 if code == 4:
                     self.assertEqual((self.root / "rule-1.out").read_text(), "b\nc\n" if program == fussy else "a\nb\nc\n")
+
+    @proves("P223")
+    def test_a_case_that_the_program_refuses_is_written_again(self):
+        """Real: `add-book Dune Frank Herbert 1` without its quotes was refused without a word, and the mistake that the case was made for stayed unseen."""
+        program = "import sys\nif len(sys.argv) != 3:\n    sys.exit(1)\nprint(sys.argv[1], sys.argv[2])\n"      # wrong: it should sort the two
+        for off, code in (("", 4), ("silent-refusal", 0)):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.put("example.sh", "python3 show.py a b\n")
+                self.put("example.out", "a b\n")
+                asked = []
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if "It may still break this rule of the task:\n" in text:
+                        asked.append("You wrote this case before" in text)
+                        call = "python3 show.py 'c d' b" if asked[-1] else "python3 show.py c d b"
+                        return {"case": "not in order", "commands": [call], "must_print": ["b c d"]}
+                    if "What does each command print?" in text:
+                        shape = body["response_format"]["json_schema"]["schema"]["properties"]
+                        return {k: {"command": v["properties"]["command"]["const"], "because": "of the rule", "prints": []} for k, v in shape.items()}
+                    if "What must command 1 print by the TASK?" in text:
+                        return {"because": "of the rule", "prints": ["b c d"] if "'c d'" in text else []}
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "shows words", "file": "show.py", "do": "Show the words", "contains": ["print"]}]}
+                    if kind(body) == "action" or wants_file(body):
+                        return {**WRITE, "path": "show.py", "content": program}
+                    return {"command": "none"}
+                task = "`python3 show.py ONE TWO` shows two values. example.out is what is printed for `bash example.sh`.\n\n- The two are sorted.\n- They stand on one line.\n- A space is between them."
+                self.assertEqual(self.run_task(script, "--ctx", "16384", "--rework", "0", "--effort", "3", "--hours", "0.1", task=task, check=""), code, self.out)
+                self.assertEqual(len(self.journal("case_refused")), 0 if off else 3)     # once for each rule
+                self.assertEqual(asked, [False] * 3 if off else [False, True] * 3)
 
     @proves("P200")
     def test_data_that_nobody_asked_for_is_no_step(self):
