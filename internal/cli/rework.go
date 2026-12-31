@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
@@ -81,14 +82,8 @@ func rework(store *task.Store, a *Args) (problem string) {
 			return ""
 		}
 	}
-	if len(again) == 0 {
-		if said == "" {
-			if len(untested) > 0 && !slices.ContainsFunc(untested, worker.Provable) {
-				return fmt.Sprintf("nothing failed here, but your own check of step %d only looks whether the program is there. Say what proves it: untildone rework --step %d --check \"COMMAND\", "+
-					"or what is wrong: untildone rework \"what should be different\"", untested[0].ID, untested[0].ID)
-			}
-			return "nothing failed here, so say what is wrong: untildone rework \"what should be different\""
-		}
+	// The words of the person as a step of their own, at the end. Its test is written from them.
+	add := func() int {
 		text, last := said, 0
 		if about != nil {
 			text += fmt.Sprintf("\nThis is about what was made for: %s", firstLine(about.Text))
@@ -103,16 +98,34 @@ func rework(store *task.Store, a *Args) (problem string) {
 		store.AddStep(last+1, text, a.Check, source)
 		added := state.Steps[len(state.Steps)-1]
 		added.Added = true
-		store.Log("rework", "steps", []int{added.ID}, "said", said)
+		return added.ID
+	}
+	if len(again) == 0 {
+		if said == "" {
+			if len(untested) > 0 && !slices.ContainsFunc(untested, worker.Provable) {
+				return fmt.Sprintf("nothing failed here, but your own check of step %d only looks whether the program is there. Say what proves it: untildone rework --step %d --check \"COMMAND\", "+
+					"or what is wrong: untildone rework \"what should be different\"", untested[0].ID, untested[0].ID)
+			}
+			return "nothing failed here, so say what is wrong: untildone rework \"what should be different\""
+		}
+		store.Log("rework", "steps", []int{add()}, "said", said)
 		return ""
 	}
 	if a.Check != "" && len(again) > 1 {
 		return fmt.Sprintf("--check is for one step, and %d are open: say which with --step", len(again))
 	}
+	// A step that was made of earlier words has a test of those words, or none yet and is named by them: nothing of it knows the new ones,
+	// and the run would end as SUCCESS with them left undone. So they get a step, and a test, of their own too.
+	more := said != "" && a.Check == "" && slices.ContainsFunc(again, func(s *task.Step) bool {
+		return s.Added && !s.Suspected && !s.Waits && s.CheckFrom != "user" && s.Text != said && !strings.HasPrefix(s.Text, said+"\n")
+	})
 	ids := []int{}
 	for _, s := range again {
 		worker.TakeUp(s, said, a.Check)
 		ids = append(ids, s.ID)
+	}
+	if more {
+		ids = append(ids, add())
 	}
 	store.Log("rework", "steps", ids, "said", said)
 	return ""

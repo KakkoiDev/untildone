@@ -548,6 +548,29 @@ class Ends(Case):
         self.assertEqual(self.run_task(lambda n, body: WRITE if kind(body) == "action" else "no", task="TASK.md"), 4, self.out)
         self.assertIn("(checked only that the file or folder is there, or gone)", self.out)
 
+    @proves("P460")
+    def test_new_words_for_a_failed_words_step_are_not_left_undone(self):
+        """The second words were nowhere: the step of the first ones passed its test, and that was SUCCESS."""
+        wrong, right = "def add(a, b):\n    return a - b\n", "def add(a, b):\n    return a + b\n"
+        shows = "import unittest\nfrom calc import add\n\nclass T(unittest.TestCase):\n    def test_add(self):\n        self.assertEqual(add(2, 3), 5)\n"
+
+        def makes(program):
+            def script(n, body):
+                if "with ONE test that shows" in body["messages"][-1]["content"]:
+                    return "```\n" + shows + "```"
+                return "```\n" + program + "```" if kind(body) != "action" else {**WRITE, "path": "calc.py", "content": program + f"# {n}\n"}
+            return script
+        self.put("calc.py", wrong)
+        self.steps("make out.txt | grep -q ok out.txt")
+        self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
+        self.model(makes(wrong))
+        self.assertEqual(self.cli("rework", "add in calc.py must add, not subtract", *self.options("--effort", "3", "--rework", "0"))[0], 5, self.out)
+        self.model(makes(right))
+        code, out = self.cli("rework", "and calc.py has to have a mul", *self.options("--effort", "4", "--rework", "0"))
+        self.assertNotIn("SUCCESS", out)
+        self.assertEqual([s["text"] for s in self.state()["steps"]][1:], ["add in calc.py must add, not subtract", "and calc.py has to have a mul"], out)
+
+
 
 class CannotRun(Case):
     @proves("P9")

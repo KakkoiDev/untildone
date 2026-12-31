@@ -1016,6 +1016,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P346** The tests of the project are protected as in P45 also when the check starts them with `make test`, `make check`, `just test`, jest, vitest, mocha, bats, rspec, phpunit, tox, nox, or the `test` of deno, dotnet, mvn, gradle or blood; and so is a script like `run_tests.sh` that the check names.
 
+**P460** A step that was made of the words of an earlier `rework`, and is not done, has a test of those words only, or none. New words that `rework` is given for it (without `--check`) also become a step of their own at the end, with its own test, so that a run cannot end as `SUCCESS` with them left undone.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
