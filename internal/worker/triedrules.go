@@ -246,6 +246,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		ended, printed := w.space.Prove("bash "+script, limit, false)
 		// The rule second-case. The model is told once what its case did, and writes another.
 		again := func(said string) (string, string) {
+			kept = true // the other try writes files of the same names, and sees to them itself
 			os.Remove(under(w.space.Root, script))
 			os.Remove(under(w.space.Root, answer))
 			w.log("case_again_written", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "why", said)
@@ -285,6 +286,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 				if _, own := echoed(steps[i], each[i]); refused != "" || given != nil || own != "" || ruleOff("silent-refusal") || w.cfg.Over(0) || !fails(i+1) {
 					continue
 				}
+				kept = true // as in again
 				os.Remove(under(w.space.Root, script))
 				os.Remove(under(w.space.Root, answer))
 				w.log("case_refused", "rule", py.Head(rule, 120), "command", steps[i])

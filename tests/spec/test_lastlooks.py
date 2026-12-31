@@ -76,3 +76,20 @@ class LastLooks(Case):
             return script(n, body)
         self.assertEqual(self.run_task(reply, *LOOKS, task=SHOW, check=""), 0, self.out)
         self.assertIn("NOT TRIED: no case could be run for 3 of the 3 rules", self.out)
+
+    @proves("P201")
+    def test_what_the_harness_made_for_a_case_is_not_missing(self):
+        """The second try of a case wrote rule-1.sh, and the end of the first one took it away again."""
+        self.assertEqual(self.run_task(self.show_second(), *LOOKS, task=SHOW, check=""), 0, self.out)
+        self.assertEqual(self.text("show.py"), ONCE, self.out)
+        self.assertFalse(self.journal("protected_restored"))
+
+    def show_second(self):
+        script = self.show()
+
+        def reply(n, body):
+            text = body["messages"][-1]["content"]
+            if RULE in text and "You wrote this case before" not in text:
+                return {"case": "one word", "files": [], "commands": [["python3", "show.py", "c"]], "must_print": ["c"]}
+            return script(n, body)
+        return reply
