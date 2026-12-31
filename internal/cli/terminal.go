@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/sys/unix"
 
 	"github.com/KakkoiDev/untildone/internal/proc"
@@ -119,7 +120,8 @@ func live(line func() string) (end func()) {
 			spent := " " + time.Since(started).Round(time.Second).String()
 			drawing.Lock()
 			erase()
-			os.Stderr.WriteString(dressed(py.Head(oneLine(text), max(0, columns-3-len(spent))), os.Stderr) + spent)
+			// By the width: a Japanese or Chinese letter takes two columns. A line that wraps is not erased, and a new one stayed every second.
+			os.Stderr.WriteString(ansi.Truncate(dressed(oneLine(text), os.Stderr), max(0, columns-3-len(spent)), "") + spent)
 			drawn = true
 			drawing.Unlock()
 			select {

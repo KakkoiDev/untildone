@@ -12,6 +12,7 @@ import subprocess
 import termios
 import threading
 import time
+import unicodedata
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -35,10 +36,10 @@ class People(Case):
         self.assertEqual(done.returncode, code, (args, done.stdout, done.stderr))
         return done.stdout, done.stderr
 
-    def terminal(self, *args, answer="", keys_after=None, code=0, limit=30, rows=24, **env):
+    def terminal(self, *args, answer="", keys_after=None, code=0, limit=30, rows=24, cols=100, **env):
         """What a person sees. `answer` is typed as soon as there is something to see, or `keys_after` seconds after the start."""
         master, slave = pty.openpty()
-        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, 100, 0, 0))
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
         start, seen, self.first, typed = time.monotonic(), b"", None, None
 
         def own():
@@ -268,6 +269,16 @@ class People(Case):
         for words in ("step 1 of 1: a command runs | make out.txt", "step 1 of 1, turn 1: waiting for the model's answer", "last checks: a command runs"):
             self.assertIn(words, seen)
         self.assertNotIn("the model writes", seen)
+
+    @proves("P512")
+    def test_the_moving_line_does_not_wrap(self):
+        """Cut by letters, a Japanese line took twice the columns, wrapped, and stayed behind again every second."""
+        self.model(lambda n, body: time.sleep(1.5) or WRITE)
+        seen = self.terminal("run", "こんにちはと書いたファイル" * 8, "--check", "grep -q ok out.txt", *self.options(), cols=80)
+        lines = [part.split("\n")[0] for part in seen.split("\r\x1b[K") if part.startswith("step ")]
+        self.assertTrue(lines, seen)
+        for line in lines:
+            self.assertLess(sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in line.rstrip("\r")), 80, line)
 
     @proves("P105")
     def test_something_is_shown_at_once(self):
