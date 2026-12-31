@@ -288,6 +288,14 @@ class People(Case):
                              answer="\x03", keys_after=3, code=130)
         self.assertIn("nothing printed; the command that failed: grep -q no out.txt", seen)
 
+    @proves("P513")
+    def test_a_command_to_go_on_without_the_time_limit_says_so(self):
+        """`--hours 8` was not in "Go on with: untildone run", which then ran on without any limit."""
+        self.model(lambda n, body: ("hang",))
+        for words, want in ((["--hours", "1"], True), ([], False)):
+            seen = self.terminal("run", "x", "--check", "false", "--url", self.models[-1].url, "--fresh", *words, answer="\x03", keys_after=1, code=130)
+            self.assertEqual("has no time limit" in seen, want, seen)
+
     @proves("P105")
     def test_something_is_shown_at_once(self):
         url = self.deaf()

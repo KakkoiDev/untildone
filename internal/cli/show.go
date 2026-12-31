@@ -133,7 +133,7 @@ func next(state *task.State, root string, active bool) {
 	case active:
 		hint("It is working now. What it does: untildone log%s", at)
 	case state.Status == "running" || state.Status == "incomplete":
-		hint("Not finished. Go on with: untildone run%s", same)
+		hint("Not finished. Go on with: untildone run%s%s", same, noLimit(state, root))
 	case state.Status == "not started":
 		hint("It could not start. When that is repaired: untildone run%s", at)
 	case state.Status == "finished":
@@ -141,6 +141,18 @@ func next(state *task.State, root string, active bool) {
 		hint("To have it repaired: untildone rework \"what should be different\"%s", same)
 		hint("To begin anew, perhaps with another --model: untildone run TASK --fresh%s", same)
 	}
+}
+
+// noLimit is said with a command to go on that would have no time limit although the run before it had one.
+func noLimit(state *task.State, root string) string {
+	now := &Args{Cmd: "rework", Dir: root}
+	if a, err := withSettings([]string{"rework"}, now); err == nil {
+		now = a
+	}
+	if state.Config.Deadline <= 0 || state.Config.Deadline >= 1e12 || now.Hours != 0 {
+		return ""
+	}
+	return "\n(That has no time limit, although the run before had one. Add --hours N for one.)"
 }
 
 var doing = map[string]string{"wait": "waiting for the model server", "model": "waiting for the model's answer", "tool": "a command runs", "sick": "the model server keeps failing", "failing": "the model server keeps failing"}

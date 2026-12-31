@@ -289,6 +289,13 @@ func setAside(store *task.Store) error {
 
 const nothingToGoOn = `nothing to continue here; give a task, for example: untildone run "make hello.txt". Or write one with: untildone draft`
 
+// hasFiles: is there anything of the person in the folder, besides the task?
+func hasFiles(root, taskFile string) bool {
+	return slices.ContainsFunc(workspace.New(root, nil, 120).Files(), func(path string) bool {
+		return taskFile == "" || resolve(path) != resolve(taskFile)
+	})
+}
+
 // anew is the command that begins the same task again.
 func anew(words string) string {
 	if isFile(words) {
@@ -364,7 +371,7 @@ func run(a *Args, root string) int {
 		all := tell
 		tell = func(text string) {
 			if text == supervisor.Stopped {
-				text = "stopped; to continue: untildone run" + at(root) + server(store.State, root)
+				text = "stopped; to continue: untildone run" + at(root) + server(store.State, root) + noLimit(store.State, root)
 			}
 			all(text)
 		}
@@ -434,6 +441,154 @@ func run(a *Args, root string) int {
 	}
 	stop := signals()
 	hint("Working in %s. Ctrl-C stops it, and `untildone run` goes on later.", root)
+// anew is the command that begins the same task again.
+func anew(words string) string {
+	if isFile(words) {
+		return "untildone run " + py.Quote(words) + " --fresh"
+	}
+	return "the same command with the task and --fresh"
+}
+
+// run works on a task until it is done, or continues with it.
+func run(a *Args, root string) int {
+	if a.DryRun {
+		return rehearse(a, root)
+	}
+	wrong := unfit(root)
+	if !exists(filepath.Join(root, ".untildone")) && wrong == "" { // a mistake here leaves no folder behind
+		if wrong = nothingToGoOn; a.Task != "" {
+			_, _, _, wrong = assignment(a, root)
+		}
+	}
+	if wrong = cmp.Or(wrong, llm.BadAddress(a.URL)); wrong != "" {
+		return problem("%s", wrong)
+	}
+	if err := os.MkdirAll(root, 0o777); err != nil {
+		return noRoom(err)
+	}
+	store, err := task.Open(root)
+	if err != nil {
+		return noRoom(err)
+	}
+	lock, err := supervisor.Lock(store) // before anything changes: another run may be at work here
+	if errors.Is(err, task.ErrLocked) {
+		return problem("already running in this folder. See how far it is: untildone status %s", py.Quote(root))
+	}
+	if err != nil {
+		return problem("%s", proc.Error(err))
+	}
+	defer lock.Close()
+	store, err = task.Open(root) // as the last one left it
+	if err != nil {
+		return problem("%s", proc.Error(err))
+	}
+	cfg := configuration(a)
+	left := (&supervisor.Supervisor{Store: store, Config: cfg}).Clear()
+	undone, users := workspace.GiveBack(root, !left) // before TASK.md is read. A command that was left could change files until now
+	if len(undone) > 0 {
+		problem("changed while the last run was killed, now as before: %s (the changed ones are in .untildone/set-aside)", strings.Join(undone, ", "))
+	}
+	if len(users) > 0 {
+		problem("changed after the last run was killed, taken as yours: %s", strings.Join(users, ", "))
+	}
+	if a.again != nil {
+		again, err := a.again()
+		if err != nil {
+			tell(strings.TrimRight(err.Error(), "\n"))
+			return 2
+		}
+		again.APIKey, again.Text = a.APIKey, a.Text
+		a, cfg = again, configuration(again)
+	}
+	say, tell, hint, live := say, tell, hint, live
+	queued := os.Getenv(inLine) != ""
+	os.Unsetenv(inLine) // the commands of the model may run untildone, too
+	if queued {
+		hint = func(string, ...any) {}
+		all := tell
+		tell = func(text string) {
+			if text != supervisor.Stopped {
+				all(text)
+			}
+		}
+	}
+	if a.Fresh || a.Cmd == "rework" { // the same command would begin anew, or say the words of the person once more
+		all := tell
+		tell = func(text string) {
+			if text == supervisor.Stopped {
+				text = "stopped; to continue: untildone run" + at(root) + server(store.State, root) + noLimit(store.State, root)
+			}
+			all(text)
+		}
+	}
+	if a.Quiet {
+		all := tell
+		tell = func(text string) { // only why it could not run
+			if strings.HasPrefix(text, supervisor.GivingUp) {
+				all(text)
+			}
+		}
+		say, hint = func(string) {}, func(string, ...any) {}
+		live = func(func() string) func() { return func() {} }
+	}
+	store.Key = cfg.APIKey
+	if a.Task != "" {
+		goal, steps, protect, wrong := assignment(a, root)
+		if wrong != "" {
+			return problem("%s", wrong)
+		}
+		if a.Fresh || !same(store.State, goal, steps) {
+			if store.State != nil {
+				tell("a new task begins here; the records of the one before are kept in .untildone/previous-*")
+				if store.State.Config.APIKey != "" { // from an older version, which kept it there
+					store.Save()
+				}
+				err = setAside(store)
+			}
+			if err == nil {
+				err = store.Create(goal, steps, protect, cfg)
+			}
+		} else if note := lateTicks(store.State, steps); note != "" {
+			tell(note)
+		}
+	} else if store.State == nil {
+		return problem(nothingToGoOn)
+	} else if a.Cmd == "rework" {
+		if wrong := rework(store, a); wrong != "" {
+			return problem("%s", wrong)
+		}
+		if cfg.MaxAttempts > 0 { // the tries of before do not count against those of now
+			for _, s := range store.State.Steps {
+				if s.Status != "done" {
+					cfg.MaxAttempts = max(cfg.MaxAttempts, a.Attempts+s.Attempts)
+				}
+			}
+		}
+	}
+	if err == nil {
+		switch store.State.Status {
+		case "not started": // what was wrong then is asked again
+			store.State.Why = ""
+		case "done":
+			if a.Cmd != "rework" {
+				hint("This task was done before, so its checks run again. To begin it anew: %s", anew(a.Task))
+			}
+		case "finished":
+			if a.Cmd != "rework" {
+				hint("What was given up stays given up. To have it repaired: untildone rework. To begin this task anew: %s", anew(a.Task))
+			}
+		}
+		store.State.Config, store.State.Status, store.State.Trouble = cfg, "running", ""
+		err = store.Save()
+	}
+	if err != nil {
+		return problem("%s", proc.Error(err))
+	}
+	stop := signals()
+	hint("Working in %s. Ctrl-C stops it, and `untildone run` goes on later.", root)
+	if !exists(filepath.Join(store.Dir, "original", "list.json")) && hasFiles(root, a.Task) {
+		hint("Your files are copied to .untildone/original/files before anything changes them (very large ones are not).")
+	}
 	if a.ServerCmd == "" {
 		var wrong string
 		var wait bool
