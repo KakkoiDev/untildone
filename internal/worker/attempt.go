@@ -458,7 +458,10 @@ func (a *attempt) understand(reply llm.Reply, allowed []string) (*call, string) 
 	if message == "" {
 		message = fmt.Sprintf("Nothing ran: %s. Reply with one JSON object for one tool.", problem)
 	}
-	if thinking := py.Strip(reply.Thinking); why == "thinking" && thinking != "" { // as little-coder does: what it thought is not lost
+	// The same when the time of a turn or the room of a reply was over before the thought was: on a slow machine or with a small window
+	// that comes first, each time.
+	early := (why == "turn-time" || why == "length") && py.Strip(reply.Text) == ""
+	if thinking := py.Strip(reply.Thinking); (why == "thinking" || early) && thinking != "" { // as little-coder does: what it thought is not lost
 		message = fmt.Sprintf("You have thought enough:\n%s\n\nDecide now. Do not think further; reply with the one action that follows from this.", py.Tail(thinking, 700))
 	}
 	if why != "stall" {

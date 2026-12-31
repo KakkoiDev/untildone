@@ -539,6 +539,17 @@ class Replies(Case):
         self.assertIn("maybe option", self.requests[2]["messages"][-1]["content"])          # what it thought is given back
 
     @proves("P24")
+    def test_a_thought_that_ran_out_of_time_or_room_is_given_back_too(self):
+        """With a slow machine or a small window that limit comes before the one for thoughts, each time, and the thought was lost."""
+        for cut, answer in (("turn-time", ("ponder",)), ("length", ("think", 2000, "length"))):
+            with self.subTest(cut=cut):
+                self.again()
+                self.asks_first()
+                self.assertEqual(self.run_task(lambda n, body: answer if n < 1 else WRITE, "--think", "on", "--turn-seconds", "3"), 0, self.out)
+                self.assertEqual([r["cut"] for r in self.journal("no_action")], [cut])
+                self.assertRegex(self.requests[1]["messages"][-1]["content"], r"(?s)You have thought enough:.*aybe option.*Decide now")
+
+    @proves("P24")
     def test_the_room_to_think_has_an_end(self):
         self.run_task(lambda n, body: ("think", 100_000) if n < 12 else WRITE)
         sizes = [len(json.loads(line)["thinking"]) for line in self.text(".untildone/transcript.jsonl").splitlines()]

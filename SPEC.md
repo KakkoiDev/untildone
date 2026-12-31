@@ -521,7 +521,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P23** A reply that repeats itself is cut while it arrives, and is never taken as an action.
 
-**P24** Thinking without an answer is cut at 400 characters (or `--think N`; 24,000 with `--think on`, so that a server which ends the thought itself comes first), at twice as many each next time (up to 16,000), and the end of the thought is given back to the model. So a model that always thinks long still gets to act.
+**P24** Thinking without an answer is cut at 400 characters (or `--think N`; 24,000 with `--think on`, so that a server which ends the thought itself comes first), at twice as many each next time (up to 16,000), and the end of the thought is given back to the model, also when the time of a turn or the room of a reply ended it. So a model that always thinks long still gets to act.
 
 **P25** There is only one run per folder: a second one exits with 3.
 

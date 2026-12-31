@@ -2,7 +2,7 @@
 
 a dict (sent as JSON text), a string (sent as it is), or a tuple:
 ("http", status[, message]), ("drop",) no answer, ("hang",) silence, ("stall", text) silence after this text,
-("think", chars) reasoning without an answer, ("thinks", chars, action, inline) reasoning, then an action,
+("think", chars[, finish]) reasoning without an answer, ("ponder",) reasoning for ever, slowly, ("thinks", chars, action, inline) reasoning, then an action,
 ("forever", text) the same text for ever, ("drip",) new text for ever, slowly, ("cut", text) ended by the length limit,
 ("slow", text) 40 characters in every half second, ("breaks", text, function) the connection is lost after this text, and the function is called.
 
@@ -106,7 +106,11 @@ class FakeModel:
                     if kind == "think":
                         for n in range(what[1] // 50):
                             self.send(reasoning_content=f"Hmm, wait, maybe option {n * 7919 % 9973} is better? Let me see. "[:50])
-                        return self.send(finish="stop")
+                        return self.send(finish=what[2] if len(what) > 2 else "stop")
+                    if kind == "ponder":
+                        for n in range(10 ** 6):
+                            self.send(reasoning_content=f"Maybe option {n * 7919 % 9973}. ")
+                            time.sleep(0.2)
                     if kind == "forever":
                         while True:
                             self.send(content=what[1])
