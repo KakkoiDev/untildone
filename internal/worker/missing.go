@@ -30,7 +30,9 @@ func (w *Worker) missingNames() string {
 	if ruleOff("missing-names") {
 		return ""
 	}
-	files := keepIf(w.programs(), func(name string) bool { return strings.HasSuffix(name, ".py") && !strings.HasPrefix(name, "-") })
+	files := keepIf(w.programs(), func(name string) bool {
+		return strings.HasSuffix(name, ".py") && !strings.HasPrefix(name, "-") && name != "debug.py"
+	})
 	if len(files) == 0 || len(files) > mostToRead {
 		return ""
 	}

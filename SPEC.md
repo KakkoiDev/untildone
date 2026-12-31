@@ -237,6 +237,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `agreed` | `parts`, `text` | the model was asked how the parts of the program fit together, and this is what it said; an empty text when it did not say it for every part |
 | `rule_tried` | `rule`, `case`, `commands`, `must`, `got`, `stands`, `why` | a case that the model thought up for a rule of the task was run; `stands` when the program breaks the rule by it, else `why` not |
 | `rules_tried` | `rules`, `tried`, `broken` | after the last checks passed, the rules of the task were tried |
+| `scratch_removed` | `name` | the file for trying things out was removed when the work on the step ended |
 | `not_asked` | `name` | the plan had a step for a database that the task does not name; the program makes it |
 | `renamed` | `from`, `to` | a planned file had the name of a module of Python and got another one |
 | `not_a_file` | `name` | the plan had a step for something that is no file to write: words and no name, or the file that holds the task |
@@ -851,11 +852,15 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P200** When a plan has a program that the task starts with a command in backticks, a step for a database (`.db`, `.db3`, `.sqlite`, `.sqlite3`) whose name is not in the task is left out (the rule `unasked-data`).
 
-**P201** When every check passes and one of them compares the program with an example, each point of a list in the task (at least 3, at most 12 are tried) is tried once in a run with a context window of at least 16384 tokens (the rule `tried-rules`). The model writes a case as commands with what they must print; the commands are run; when the output is another one, the model is asked twice which of the two outputs the task wants, without being told which is the program's. A case stands when at least one answer is for it and none against it. At most 3 cases that stand are kept in the project as `rule-N.sh` and `rule-N.out`, which nobody may change, and a step repairs the program. When only that step is not done at the end, the verdict is UNPROVEN (exit code 4) and names the scripts: what a model suspects is no proof.
+**P201** When every check passes and one of them compares the program with an example, each point of a list in the task (at least 3, at most 12 are tried) is tried once in a run with a context window of at least 16384 tokens (the rule `tried-rules`). The model writes a case as commands with what they must print; the commands are run; when the output is another one, the model is asked twice which of the two outputs the task wants, without being told which is the program's. When both outputs have as many lines, the case ends with the first command that prints something else: what it asks for after that would be tried by nobody. A case stands when at least one answer is for it and none against it. At most 3 cases that stand are kept in the project as `rule-N.sh` and `rule-N.out`, which nobody may change, and a step repairs the program. When only that step is not done at the end, the verdict is UNPROVEN (exit code 4) and names the scripts: what a model suspects is no proof.
 
 **P202** In the step that puts the parts of a program together, the prompt shows the files of the program before all others, the one that a traceback names first, and examples only in the room that is left; an attempt has two more turns for each of these files (the rule `parts-in-sight`).
 
 **P203** When a check fails, the Python files of the project are read without running them, and the model is told what is certainly not there: a name that is not defined, a function or class that another file of the project does not have, a method that a class without a base does not have, and a call with too many, too few or unknown values; each with its line and with what is there, at most 5 (the rule `missing-names`).
+
+**P204** When a Python program of the project catches an error and then ends itself with `sys.exit`, a failing check tells the error, the lines of the project on the way to it and what the names held in the last two (the rule `hidden-error`). An object without a text of its own is shown with what it holds.
+
+**P205** While the parts of a program are put together, the model may also write `debug.py` (or the ending of the program's language) to try things out, unless the person has a file of that name; it is removed when the work on the step ends (the rule `scratch-file`).
 
 ## Appendix: the texts of the prompts
 

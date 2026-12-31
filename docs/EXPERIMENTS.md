@@ -2621,6 +2621,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The rule `missing-names`.
 - **Lesson:** Programs that are right cannot show a false alarm that needs a real mistake beside it. Test a checker on broken programs, against another checker.
 
+### The error that a program hides
+
+- **Question:** Does lang finish when the model is told what is not there (rule `missing-names`)?
+- **Setup:** lang of `bench/cases-projects`, version `377313f`, one run, context 32,768, thinking on.
+- **Result:** FAILED after 23 minutes and 66 turns in the last step, and the report said so. No example came out right. The parser stopped at the word `and` in line 7. The main program caught that error, and every other, and printed "cannot read line 1", so the model looked in the wrong place; the harness told only that the program had ended itself. It also could write no file but the four of the program, and wrote its `debug.py` into `tokens.py` twice, so that the tokenizer was gone.
+- **Verdict:** failed.
+- **What it changed:** The rules `hidden-error` (the error that a program catches before it ends itself, with the way to it and the values there; tried on this very program it names the word and the line) and `scratch-file` (a `debug.py` may be written while the parts are put together, and is removed afterwards).
+- **Lesson:** A limit on what may be written needs a place for trying things out, or the work itself becomes that place.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

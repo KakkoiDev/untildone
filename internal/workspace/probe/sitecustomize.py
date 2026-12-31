@@ -91,6 +91,41 @@ def _where(kind, error):
             print(f'WHERE IT IS: {name} is a module of {package} that was not imported: add "from {package} import {name}"', file=sys.stderr)
 
 
+def _show(value, deep=True):
+    """repr, but of an object that has none of its own what it holds: <tokens.Token object at 0x1063063c0> tells nothing, and differs each time."""
+    kind = type(value)
+    if kind.__repr__ is object.__repr__ and hasattr(value, "__dict__"):
+        held = ", ".join(f"{name}={_show(one, False) if deep else type(one).__name__ if type(one).__repr__ is object.__repr__ else repr(one)[:40]}" for name, one in list(vars(value).items())[:6])
+        return f"{kind.__name__}({held})"
+    if kind in (list, tuple) and value and any(type(one).__repr__ is object.__repr__ for one in value[:4]):
+        return f"[{', '.join(_show(one, deep and len(value) < 4) for one in value[:4])}{f', ... {len(value)} in all' if len(value) > 4 else ''}]"
+    import re
+    return re.sub(r"<([\w.]+) object at 0x[0-9a-fA-F]+>", r"\1(...)", repr(value))
+
+
+def _hidden():
+    """The error that is being handled while the program ends itself: `except Exception: print("cannot read line 1"); sys.exit(1)`."""
+    import linecache
+    import os
+    kind, error, trace = sys.exc_info()
+    if error is None or issubclass(kind, SystemExit):
+        return None
+    here, rows = os.getcwd() + os.sep, []
+    while trace:
+        frame, number = trace.tb_frame, trace.tb_lineno
+        path = os.path.abspath(frame.f_code.co_filename)
+        if path.startswith(here) and os.sep + ".untildone" + os.sep not in path and "site-packages" not in path:
+            import types
+            own = {name: value for name, value in list(frame.f_locals.items())[:8] if name != "self"}
+            if "self" in frame.f_locals:       # all that it holds would hide the rest
+                own.update({f"self.{name}": value for name, value in list(getattr(frame.f_locals["self"], "__dict__", {}).items())[:12] if isinstance(value, (int, str, float, type(None)))})
+            held = {name: _show(value)[:200] for name, value in own.items()
+                    if not name.startswith("_") and not isinstance(value, (types.ModuleType, types.FunctionType, type))}
+            rows.append({"file": os.path.relpath(path), "line": number, "in": frame.f_code.co_name, "text": linecache.getline(path, number).strip()[:160], "values": held})
+        trace = trace.tb_next
+    return {"error": f"{kind.__name__}: {error}"[:300], "way": rows[-4:]}
+
+
 def _values(trace):
     """What the names in the line that failed held, in the innermost line of a file of this project: what a debugger shows."""
     import linecache
@@ -112,7 +147,7 @@ def _values(trace):
             value = frame.f_locals.get(name, frame.f_globals.get(name))
             if isinstance(value, (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, type)) or shown >= 5:
                 continue
-            text = repr(value)
+            text = _show(value)
             if shown == 0:
                 print(f"VALUES at {os.path.relpath(path)} line {number}: {line}"[:300], file=sys.stderr)
             print(f"  {name} = {text[:240]}{' ...' if len(text) > 240 else ''}", file=sys.stderr)
@@ -220,9 +255,10 @@ def _leaves():
                 values = {}
                 for name, value in frame.f_locals.items():
                     if not name.startswith("_") and not isinstance(value, (types.ModuleType, types.FunctionType, type)) and len(values) < 5:
-                        values[name] = repr(value)[:160]
+                        values[name] = _show(value)[:160]
+                row, hidden = {"left": os.path.relpath(file), "line": frame.f_lineno, "in": frame.f_code.co_name, "code": repr(code)[:120], "values": values}, _hidden()
                 with open(path, "a") as out:
-                    out.write(json.dumps({"left": os.path.relpath(file), "line": frame.f_lineno, "in": frame.f_code.co_name, "code": repr(code)[:120], "values": values}) + "\n")
+                    out.write(json.dumps({**row, "hidden": hidden} if hidden else row) + "\n")
         except Exception:
             pass
         leave(code)

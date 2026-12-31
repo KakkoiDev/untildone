@@ -251,6 +251,7 @@ func (w *Worker) workOn(step *task.Step) {
 	}
 	w.prepare(step)
 	outcome := w.tryAttempt(step)
+	w.clearScratch(step)
 	if outcome == "done" {
 		how := "model's word"
 		if step.Check != "" {

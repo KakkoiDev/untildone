@@ -88,11 +88,14 @@ func (w *Worker) attempt(step *task.Step) string {
 		return w.cfg.AttemptTurns + 2*len(w.partFiles(step)) // a mistake between several files takes longer to find
 	}
 	for a.turn = 1; a.turn <= turns()+a.spared; a.turn++ {
-		before := refusedAt(step.LastCheck)
+		before, alone := refusedAt(step.LastCheck), len(w.partFiles(step)) == 0
 		if over := a.oneTurn(); over != "" {
 			return over
 		}
 		a.spare(before)
+		if alone && len(w.partFiles(step)) > 0 && !ruleOff("parts-in-sight") {
+			a.talk.built = false // the program is there now: from here on its files are shown, and not only at the start of the next attempt
+		}
 	}
 	return fmt.Sprintf("%d turns were not enough", turns())
 }
@@ -349,7 +352,9 @@ func (a *attempt) mayWrite() []string {
 		focus = a.named(a.step)
 	}
 	if files := a.partFiles(a.step); len(files) > 0 { // in any way: "dummy.txt" was written to be allowed to read on
-		focus = files
+		if focus = files; a.scratch(files) != "" {
+			focus = append(focus, a.scratch(files))
+		}
 	}
 	owing := a.owing(a.step)
 	if other := keepIf(focus, func(name string) bool { // these are moved, not written

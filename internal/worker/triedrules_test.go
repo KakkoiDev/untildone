@@ -35,3 +35,20 @@ func TestOnlySuspected(t *testing.T) {
 		t.Error("only the cases of the model leave it open")
 	}
 }
+
+func TestACaseEndsWithItsFirstDifference(t *testing.T) {
+	must, got := "book 1\nerror: anna has it\nerror: ben has 3", "book 1\nerror: 1 has it\nerror: no book 3\n"
+	for some, want := range map[string]string{
+		"book 1\n":                  "", // no difference yet
+		"book 1\nerror: 1 has it\n": "book 1\nerror: anna has it",
+		"book 1\nsomething else\n":  "", // not the same when started again
+		got:                         "", // all of it: nothing to cut
+	} {
+		if cut, _ := upToHere(must, got, some); cut != want {
+			t.Errorf("%q: %q", some, cut)
+		}
+	}
+	if _, is := upToHere(must+"\nmore", got, "book 1\nerror: 1 has it\n"); is {
+		t.Error("cut although it is not known which line belongs to which command")
+	}
+}

@@ -294,6 +294,8 @@ func sentence(r row) (string, bool) {
 		return fmt.Sprintf("A rule of the task was tried: %s", r.str("rule")), false
 	case "rules_tried":
 		return fmt.Sprintf("Everything passes, so the rules of the task were tried one by one, each with a case that the model thought up: %.0f broken.", r.num("broken")), false
+	case "scratch_removed":
+		return fmt.Sprintf("%s was for trying things out, so it was removed.", r.str("name")), false
 	case "not_asked":
 		return fmt.Sprintf("The model planned a step for %s, which the task does not ask for: the program makes it itself. Left out.", r.str("name")), false
 	case "renamed":

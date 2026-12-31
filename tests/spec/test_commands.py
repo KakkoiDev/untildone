@@ -12,7 +12,7 @@ import threading
 import time
 import unittest
 
-from harness import CLONE, LOOK, WRITE, Case, head, kind, proves, shell, step_of, wants_file
+from harness import CLONE, LOOK, WRITE, Case, head, kind, proves, shell, step_of, wants_file, offered
 
 
 SAME = "{ %s && echo; } | sed -e '/^[[:space:]]*$/d' | diff - <({ cat %s; echo; } | sed -e 's/[[:space:]]*$//' -e '/^$/d')"
@@ -466,6 +466,56 @@ class Tasks(Case):
         self.assertEqual(code, 0, self.out)
         self.assertEqual(self.journal("agreed")[0]["parts"], ["words.py"])
 
+    @proves("P204")
+    def test_the_error_that_a_program_hides_is_shown(self):
+        """Real: "cannot read line 1" for each mistake in a parser; what the parser had said was seen by nobody for 66 turns."""
+        self.put("parse.py", "class Token:\n    def __init__(self, kind):\n        self.kind = kind\n\ndef want(token, kind):\n    if token.kind != kind:\n        raise ValueError('expected ' + kind)\n")
+        seen = []
+
+        def script(n, body):
+            seen.append(body["messages"][-1]["content"])
+            bad = "import sys, parse\ntry:\n    parse.want(parse.Token('number'), ';')\nexcept Exception:\n    print('cannot read line 1')\n    sys.exit(1)\n"
+            return {**WRITE, "path": "out.py", "content": "print('ok')\n" if len(seen) > 1 else bad}
+        self.assertEqual(self.run_task(script, task="write out.py", check="python3 out.py | grep -q ok"), 0, self.out)
+        for line in ("which it caught and did not show: ValueError: expected ;", "parse.py line 7, in want: raise ValueError('expected ' + kind)", "token = Token(kind='number')"):
+            self.assertIn(line, seen[1])
+
+    @proves("P205")
+    def test_there_is_a_file_for_trying_things_out(self):
+        """Real: allowed to write only the files of its program, a model wrote its debug.py into the tokenizer."""
+        goal = "Build a counter. `python3 count.py FILE` prints how many words FILE has. Give reading a file of its own.\n\ntry.out is what is printed for `bash try.sh`."
+        for own in (False, True):
+            with self.subTest(own=own):
+                self.tearDown()
+                self.setUp()
+                if own:
+                    self.put("debug.py", "mine = 1\n")
+                names = []
+
+                def script(n, body):
+                    text = json.dumps(body)
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "counter", "file": "count.py", "do": "Print how many words there are", "contains": ["print"]},
+                                          {"asked": "reading", "file": "words.py", "do": "Cut the text into its words", "contains": ["def"]}]}
+                    if "Agree on how the files fit together" in text:
+                        return {"data": "The words are a list of texts.", "parts": [{"file": "words.py", "offers": [{"line": "def words(text):", "takes": "the text", "gives": "the list of its words"}]}]}
+                    if kind(body) == "action" or wants_file(body):
+                        if "(NOW) Write count.py" not in text:
+                            return {**WRITE, "path": "words.py", "content": "def words(text):\n    return text.split(',')\n"}
+                        if "--- count.py" not in text:
+                            return {**WRITE, "path": "count.py", "content": "import sys\nfrom words import words\nprint(len(words(open(sys.argv[1]).read())))\n"}
+                        names.append(offered(body)["write_file"]["path"].get("enum"))
+                        if len(names) == 1 and not own:
+                            return {**WRITE, "path": "debug.py", "content": "import words\nprint(words.words('a b'))\n"}
+                        return {**WRITE, "path": "words.py", "content": "def words(text):\n    return text.split()\n"}
+                    return {"command": "none", "file": "none", "line": 1}
+                self.put("try.sh", "python3 count.py story.txt\n")
+                self.put("try.out", "3\n")
+                self.put("story.txt", "red fox runs\n")
+                self.assertEqual(self.run_task(script, "--rework", "0", "--ctx", "16384", task=goal, check=""), 0, self.out)
+                self.assertEqual("debug.py" in names[0], not own, names)
+                self.assertEqual(self.there("debug.py"), [own])
+
     @proves("P203")
     def test_what_is_not_there_is_said_before_the_program_comes_to_it(self):
         """Real: a main program used three names that none of its files had, and saw one of them at a time."""
@@ -508,6 +558,7 @@ class Tasks(Case):
         self.assertEqual(self.run_task(script, "--rework", "0", "--ctx", "16384", task=goal, check=""), 0, self.out)
         at = [seen[0].index(f"\n--- {name}") for name in ("words.py", "count.py", "try.sh")]
         self.assertEqual(at, sorted(at))
+        self.assertEqual(len(self.journal("attempt")), 2)               # in the same attempt that wrote the program: one for each step
 
     @proves("P198")
     def test_a_folder_of_the_person_is_compared_whole(self):
@@ -554,7 +605,7 @@ class Tasks(Case):
                         rule = text.split("It may still break this rule of the task:\n")[1].split("\n")[0]
                         asked.append(rule)
                         if "once" in rule:
-                            return {"case": "a word twice", "commands": ["python3 count.py a a"], "must_print": ["1"]}
+                            return {"case": "a word twice", "commands": ["python3 count.py a a", "python3 count.py a b"], "must_print": ["1", "9"]}   # the 9 is wrong
                         if "nothing" in rule:
                             return {"case": "it reads a file", "commands": ["cat gone.txt", "python3 count.py"], "must_print": ["nothing"]}
                         return {"case": "three words", "commands": ["python3 count.py a b c"], "must_print": ["3"]}
@@ -570,6 +621,7 @@ class Tasks(Case):
                 self.assertIn(word + ":", self.out)
                 self.assertEqual(len(asked), 3)
                 self.assertEqual([r["stands"] for r in self.journal("rule_tried")], [False, votes == "AB", False])
+                self.assertEqual(self.journal("rule_tried")[1]["must"], "1")        # cut after the first command that prints something else
                 self.assertEqual(self.there("rule-1.sh"), [votes == "AB"])
                 self.assertEqual("rule-1.sh" in self.out.split("\n")[0] + self.out[self.out.index(word):].split("\n")[0], code == 4, self.out)
 

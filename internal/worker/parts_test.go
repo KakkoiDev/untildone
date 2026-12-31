@@ -104,7 +104,7 @@ func TestTheProgramOfPartsMayChangeThem(t *testing.T) {
 		t.Errorf("before there is a program: %q", got)
 	}
 	putFiles(t, w, map[string]string{"mini.py": "import lexer\n"})
-	if got := may(s[2]); got != "lexer.py parser.py mini.py" {
+	if got := may(s[2]); got != "lexer.py parser.py mini.py debug.py" {
 		t.Errorf("the program: %q", got)
 	}
 	if got := may(s[1]); got != "parser.py" {

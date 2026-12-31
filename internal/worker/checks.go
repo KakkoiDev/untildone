@@ -420,12 +420,35 @@ func overheard(path string) string {
 				}
 				left += " There, " + strings.Join(held, ", ")
 			}
+			if hidden, is := one.Get("hidden").(*py.Object); is && !ruleOff("hidden-error") {
+				left += hiddenError(hidden)
+			}
 			continue
 		}
 		rows = slices.DeleteFunc(rows, func(row string) bool { return strings.Contains(row, "said: "+one.String("said")) }) // the same again
 		rows = append(rows, fmt.Sprintf("\nA command that the program started failed: %s\nIt ended with exit code %v and said: %s", one.String("command"), one.Get("exit"), one.String("said")))
 	}
 	return strings.Join(lastOf(rows, 2), "") + left
+}
+
+// hiddenError is the error that the program caught before it ended itself, and the way to it. A 40B model wrote "cannot read line 1" for
+// each mistake in its parser, and looked for the one that made it so for 66 turns; Python had known the line all the time.
+func hiddenError(hidden *py.Object) string {
+	out := "\nIt ended because of this error, which it caught and did not show: " + hidden.String("error")
+	way, _ := hidden.Get("way").([]any)
+	for n, value := range way {
+		at, is := value.(*py.Object)
+		if !is {
+			continue
+		}
+		out += fmt.Sprintf("\n  %s line %v, in %s: %s", at.String("file"), at.Get("line"), at.String("in"), at.String("text"))
+		if values, is := at.Get("values").(*py.Object); is && n >= len(way)-2 {
+			for _, name := range values.Keys() {
+				out += fmt.Sprintf("\n      %s = %s", name, values.String(name))
+			}
+		}
+	}
+	return out
 }
 
 // howFar says how far a failing check got: parts of the command, tests passed, line of the test script. More is closer.

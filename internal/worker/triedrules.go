@@ -130,15 +130,19 @@ func (w *Worker) tryRule(about, rule string, number int) (check, tale string) {
 		"name that is not there yet. `must_print` is every line that all these commands together print, one after the other, when the program does what the TASK says, not " +
 		"what this code does. When you find no such case, take the hardest case of the rule."
 	for found := range w.forms(request{}, prompt, shape, 1) {
-		commands, must := strings.Join(stringsOf(found.Get("commands")), "\n"), strings.TrimRight(strings.Join(stringsOf(found.Get("must_print")), "\n"), "\n")
+		steps := stringsOf(found.Get("commands"))
+		commands, must := strings.Join(steps, "\n"), strings.TrimRight(strings.Join(stringsOf(found.Get("must_print")), "\n"), "\n")
 		script, answer := fmt.Sprintf("rule-%d.sh", number), fmt.Sprintf("rule-%d.out", number)
 		if w.exists(script) || w.exists(answer) || py.Strip(must) == "" {
 			return "", ""
 		}
 		head := "# " + strings.ReplaceAll(rule, "\n", " ") + "\n# Start it in the project folder. It works on a copy. What it must print is in " + answer + ".\n" +
 			"exec 2>&1\nfolder=$(mktemp -d); trap 'rm -rf \"$folder\"' EXIT\ncp -R ./* \"$folder\"; cd \"$folder\" || exit 1\n\n"
-		write(under(w.space.Root, script), head+commands+"\ntrue\n")
-		write(under(w.space.Root, answer), must+"\n")
+		put := func() {
+			write(under(w.space.Root, script), head+commands+"\ntrue\n")
+			write(under(w.space.Root, answer), must+"\n")
+		}
+		put()
 		kept := false
 		defer func() {
 			if !kept {
@@ -150,6 +154,20 @@ func (w *Worker) tryRule(about, rule string, number int) (check, tale string) {
 		limit := min(caseSeconds, w.cfg.CheckTimeout)
 		code, _ := w.space.Prove(check, limit, false)
 		ended, printed := w.space.Prove("bash "+script, limit, false)
+		if code != 0 && ended == 0 {
+			whole := commands
+			for n := 1; n < len(steps) && !w.cfg.Over(0); n++ {
+				commands = strings.Join(steps[:n], "\n")
+				put()
+				done, some := w.space.Prove("bash "+script, limit, false)
+				if short, is := upToHere(must, printed, some); is && done == 0 {
+					must, printed = short, some
+					break
+				}
+				commands = whole
+			}
+			put()
+		}
 		why := ""
 		switch {
 		case code == 0:
@@ -172,6 +190,17 @@ func (w *Worker) tryRule(about, rule string, number int) (check, tale string) {
 		return check, fmt.Sprintf("%s (%s): %v", py.Head(rule, 200), script, found.Get("case"))
 	}
 	return "", ""
+}
+
+// upToHere cuts what must be printed after the first command that prints something else, when some is what the commands up to it print. A
+// 40B model found a real mistake with its fifth command, and its ninth asked for what the task does not say: no program could pass both.
+// It is only cut when both print as many lines, so that it is known which line belongs to which command.
+func upToHere(must, printed, some string) (string, bool) {
+	wanted, got, part := py.Splitlines(must), py.Splitlines(strings.TrimRight(printed, "\n")), py.Splitlines(strings.TrimRight(some, "\n"))
+	if len(wanted) != len(got) || len(part) >= len(got) || !slices.Equal(part, got[:len(part)]) || slices.Equal(part, wanted[:len(part)]) {
+		return "", false
+	}
+	return strings.Join(wanted[:len(part)], "\n"), true
 }
 
 func lines(least, most, fewest, many int) *py.Object {

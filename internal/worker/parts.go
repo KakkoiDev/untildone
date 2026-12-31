@@ -2,6 +2,7 @@ package worker
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -154,6 +155,26 @@ func (w *Worker) partFiles(step *task.Step) (files []string) {
 		files = append(files, keepIf(append(slices.Clone(s.Creates), w.named(s)...), w.exists)...)
 	}
 	return unique(append(files, parts[0].PartOf))
+}
+
+// scratch is a file for trying things out while the parts are put together, "" when the person has one of that name. Allowed to write only
+// the files of the program, a 40B model wrote its debug.py into tokens.py, twice, and the tokenizer was gone.
+func (w *Worker) scratch(files []string) string {
+	if ruleOff("scratch-file") || len(files) == 0 {
+		return ""
+	}
+	name := "debug" + filepath.Ext(files[len(files)-1])
+	if w.exists(name) && !slices.Contains(w.space.NewSince(filepath.Join(w.store.Dir, "original")), name) || slices.Contains(files, name) {
+		return ""
+	}
+	return name
+}
+
+func (w *Worker) clearScratch(step *task.Step) {
+	if name := w.scratch(w.partFiles(step)); name != "" && w.exists(name) {
+		os.Remove(under(w.space.Root, name))
+		w.log("scratch_removed", "name", name)
+	}
 }
 
 // partsOpen: from now on a part is right when the program is. A function that turns out to need something else may get another name.
