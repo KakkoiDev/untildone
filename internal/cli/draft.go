@@ -223,6 +223,7 @@ func prepare(a *Args, root string) int {
 		cfg := configuration(a)
 		cfg.Deadline = 1e12
 		cfg.Ctx, cfg.ReplyTokens = window(client)
+		sayTaken(client, a, tell)
 		var err error
 		if text, err = draftSteps(root, a.Goal, client, cfg); err != nil {
 			problem("%s", proc.Error(err))

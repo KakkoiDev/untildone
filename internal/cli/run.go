@@ -220,6 +220,14 @@ func unusable(client *llm.Client, a *Args) (problem string, wait bool) {
 	return "", true
 }
 
+// sayTaken names the model that nobody chose: the first of a server may be its biggest.
+func sayTaken(client *llm.Client, a *Args, tell func(string)) {
+	if has := client.Models(); a.Model == "" && len(has) > 1 {
+		tell(fmt.Sprintf("No --model given: taking %s, the first of the server (it has: %s). Another one: --model NAME",
+			llm.FirstOf(has), strings.Join(has[:min(12, len(has))], ", ")))
+	}
+}
+
 // emptyChecks names the steps whose line `check:` has nothing behind it.
 func emptyChecks(steps []task.Item) string {
 	var at []string
@@ -372,8 +380,12 @@ func run(a *Args, root string) int {
 	if wrong = cmp.Or(wrong, llm.BadAddress(a.URL)); wrong != "" {
 		return problem("%s", wrong)
 	}
+	made := !exists(root)
 	if err := os.MkdirAll(root, 0o777); err != nil {
 		return noRoom(err)
+	}
+	if made {
+		tell("made the folder " + root)
 	}
 	store, err := open(root)
 	if err != nil {
@@ -529,6 +541,9 @@ func run(a *Args, root string) int {
 			}
 		}
 		end()
+		if wrong == "" {
+			sayTaken(client, a, tell)
+		}
 		if !wait {
 			store.State.Status, store.State.Why = "not started", oneLine(wrong)
 			store.Save()

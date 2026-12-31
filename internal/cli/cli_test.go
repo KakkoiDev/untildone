@@ -765,3 +765,29 @@ func TestAWordThatWouldBeDropped(t *testing.T) {
 		}
 	}
 }
+
+// A run says which folder it made and which model it took: a typo and a 19 GB model are seen at once.
+func TestARunSaysWhatItChose(t *testing.T) {
+	p := newProject(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/props":
+			io.WriteString(w, `{"default_generation_settings": {"n_ctx": 8192}}`)
+		case r.Method == "GET":
+			io.WriteString(w, `{"data": [{"id": "huge"}, {"id": "tiny"}]}`)
+		default:
+			said := write
+			if body, _ := io.ReadAll(r.Body); bytes.Contains(body, []byte("You write one file")) {
+				said = "```\nok\n```"
+			}
+			fmt.Fprintf(w, "data: {\"choices\": [{\"delta\": {\"content\": %s}, \"finish_reason\": \"stop\"}]}\n\ndata: [DONE]\n\n", py.Dumps(said, true))
+		}
+	}))
+	defer server.Close()
+	out := p.says(0, "run", "make out.txt", "--check", "grep -q ok out.txt", "--url", server.URL+"/v1", "--dir", "new")
+	for _, want := range []string{"made the folder " + filepath.Join(p.root, "new"), "taking huge, the first of the server (it has: huge, tiny). Another one: --model"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("%q lacks %q", out, want)
+		}
+	}
+}
