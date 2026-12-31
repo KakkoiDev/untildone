@@ -141,7 +141,7 @@ func (w *Worker) rework() bool {
 			TakeUp(s, "", "")
 			s.Dropped, s.DroppedSaid, s.Reached, s.Rounds = dropped, said, best, 1
 			again = append(again, s.ID)
-		case slices.Contains(unproven, s) && s.Rounds == 0 && !s.Ticked && (s.PartOf == "" || ruleOff("mend-parts")): // the program proves its parts
+		case slices.Contains(unproven, s) && Provable(s) && s.Rounds == 0 && !s.Ticked && (s.PartOf == "" || ruleOff("mend-parts")): // the program proves its parts
 			ProveIt(s)
 			s.Rounds = 1
 			untested = append(untested, s.ID)

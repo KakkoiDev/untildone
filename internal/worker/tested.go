@@ -43,10 +43,10 @@ func documents(step *task.Step) (names []string) {
 // work unproven, because no test can tell whether a text is good; but something else must have been tested, else nothing was.
 func Untested(state *task.State) (steps []*task.Step, read []string) {
 	tested := slices.ContainsFunc(state.Steps, func(s *task.Step) bool {
-		return s.Status == "done" && s.Check != "" && (s.CheckFrom == "user" || s.CheckFrom == "model")
+		return s.Status == "done" && s.Check != "" && (s.CheckFrom == "user" || s.CheckFrom == "model") && !Unproven(s)
 	})
 	for _, s := range state.Steps {
-		if !Unproven(s) || provenByProgram(state, s) {
+		if !Unproven(s) || provenByProgram(state, s) || provenElsewhere(state, s) {
 			continue
 		}
 		if names := documents(s); tested && len(names) > 0 {
@@ -80,6 +80,9 @@ func Tried(root string, step *task.Step) (out []string) {
 	rest = strings.Trim(rest, " &")
 	if rest == "" {
 		return out
+	}
+	if programs, there := seen(rest); there && len(programs) == 0 && isThereOnly.MatchString(rest) {
+		return append(out, "only that "+strings.Trim(isThereOnly.FindStringSubmatch(rest)[1], "'")+" is there and not empty. What is in it was NOT tested")
 	}
 	if onlyTests.MatchString(rest) {
 		for _, word := range strings.Fields(rest) {

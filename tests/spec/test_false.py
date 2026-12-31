@@ -1,0 +1,74 @@
+"""Ways to a SUCCESS that was false: a check that says nothing of the program, an answer that is typed in, an input or a test that was changed."""
+import unittest
+
+from harness import WRITE, Case, kind, proves, wants_file
+
+HELLO = "print('hello wrld')\n"
+PRIMES = "Write {} that prints the first ten primes, one on each line."
+SWAP = "import sys\nfor line in open(sys.argv[1]):\n    a, b = line.split()\n    print(b, a)\n"
+TYPED = "print('apple red')\nprint('pear green')\nprint('plum blue')\n"
+IN, OUT = "red apple\ngreen pear\nblue plum\n", "apple red\npear green\nplum blue\n"
+
+
+class False_(Case):
+    def writes(self, files, *extra, check=None, plan=None, **options):
+        """The model writes these files, one after the other, and proposes this check. Returns the exit code and the first word of the report."""
+        self.again()
+
+        def script(n, body):
+            asked = kind(body)
+            if asked == "command" and check:
+                return {"file": list(files)[0], "check": check}
+            if asked == "plan" and plan:
+                return {"steps": [{"file": name, "do": f"Write {name}"} for name in plan]}
+            for name, text in files.items():
+                if wants_file(body, name):
+                    return f"```\n{text}```"
+            if asked == "action":
+                for name, text in files.items():
+                    if not self.there(name)[0] or self.text(name) != text:
+                        return {**WRITE, "path": name, "content": text}
+                return {"thought": "", "tool": "done"}
+            return "?"
+        code = self.run_task(script, "--hours", "0.2", "--effort", "4", "--rework", "0", *extra, check=None, **options)
+        return code, self.out.partition(":")[0]
+
+    @proves("P340", "P160")
+    def test_a_check_that_says_nothing_of_the_program(self):
+        for name, check, end in (("app.py", "python3 -m py_compile app.py", 4), ("app.py", "python3 app.py", 4), ("app.py", "python3 app.py | grep -q hello", 0),
+                                 ("app.sh", "bash -n app.sh && grep -q wrld app.sh", 4), ("app.js", "test -s app.js", 4)):
+            with self.subTest(check):
+                (self.root / name).unlink(missing_ok=True)
+                body = {"app.py": HELLO, "app.sh": "echo hello wrld\n", "app.js": "console.log('hello wrld')\n"}[name]
+                self.assertEqual(self.writes({name: body}, check=check, task=PRIMES.format(name)), (end, "UNPROVEN" if end else "SUCCESS"), self.out)
+
+    @proves("P340", "P160")
+    def test_a_check_of_the_person_that_only_looks_whether_the_program_is_there(self):
+        self.steps("Write app.py | test -s app.py")
+        self.assertEqual(self.writes({"app.py": HELLO}, task="TASK.md"), (4, "UNPROVEN"), self.out)
+        self.assertIn("NOT TESTED, its check only looks whether the program is there or can be started: test -s app.py", self.out)
+        self.assertIn('Say what proves it:             untildone rework --step N --check "COMMAND"', self.out)
+        self.steps("Write part.py | test -s part.py\nWrite app.py | python3 app.py | grep -q hello")   # the whole proves the part
+        self.assertEqual(self.writes({"part.py": "x = 1\n", "app.py": HELLO}, task="TASK.md"), (0, "SUCCESS"), self.out)
+        self.steps("Write note.txt | test -s note.txt")                                                 # a text is for the person to read
+        self.assertEqual(self.writes({"note.txt": "hello\n"}, task="TASK.md"), (0, "SUCCESS"), self.out)
+        self.assertIn("only that note.txt is there and not empty. What is in it was NOT tested", self.out)
+
+    @proves("P340", "P165")
+    def test_what_the_person_missed_is_not_proven_by_a_word_in_the_program(self):
+        self.put("in.txt", IN)
+        self.put("want.txt", OUT)
+        self.steps("Write swap.py that swaps the two words of each line | python3 swap.py in.txt | diff - want.txt")
+        self.assertEqual(self.writes({"swap.py": SWAP}, task="TASK.md")[0], 0, self.out)
+
+        def script(n, body):
+            if kind(body) == "command":
+                return {"file": "swap.py", "check": "grep -q error swap.py"}
+            return {**WRITE, "path": "swap.py", "content": SWAP + "# error\n"} if kind(body) == "action" else f"```\n{SWAP}# error\n```" if wants_file(body, "swap.py") else "?"
+        self.model(script)
+        code, out = self.cli("rework", "a line with three words must be an error", *self.options("--hours", "0.2", "--effort", "4", "--rework", "0"))
+        self.assertEqual((code, out.partition(":")[0]), (4, "UNPROVEN"), out)
+
+
+if __name__ == "__main__":
+    unittest.main()

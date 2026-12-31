@@ -1,0 +1,76 @@
+package worker
+
+import (
+	"testing"
+
+	"github.com/KakkoiDev/untildone/internal/task"
+)
+
+// What a check says of the program that a step made: nothing (its own word), or something.
+func TestOnlySeen(t *testing.T) {
+	for _, one := range []struct {
+		check       string
+		model, user bool // nobody has tested the program
+	}{
+		{"python3 -m py_compile app.py", true, true},
+		{"test -s app.py", true, true},
+		{"[ -f 'app.py' ] && python3 -m py_compile app.py > /dev/null 2>&1", true, true},
+		{"node --check app.js && test -s app.js", true, true},
+		{"bash -n app.sh && grep -q echo app.sh", true, false},
+		{"grep -q 'def subtract(a, b)' calc.py", true, false},
+		{`grep -q "a | b && c" calc.py`, true, false},
+		{"test -s app.py && python3 app.py", true, false},
+		{"python3 app.py in.txt > /dev/null", true, false},
+		{"./app.sh", true, false},
+		{`python3 -c "import app"`, true, true},
+		{`python3 -c "import app; assert app.add(1, 2) == 3"`, false, false},
+		{"python3 app.py | grep -q 42", false, false},
+		{"python3 app.py > out.txt && grep -q 42 out.txt", false, false},
+		{"python3 make.py && grep -q '<h1>' index.html", false, false},
+		{`test "$(python3 app.py)" = 42`, false, false},
+		{"python3 app.py bad.txt; test $? -eq 1", false, false},
+		{"! python3 app.py bad.txt", false, false},
+		{"python3 test_app.py", false, false},
+		{"bash check.sh app.py", false, false},
+		{"python3 -m pytest -q test_app.py", false, false},
+		{"python3 -m unittest", false, false},
+		{"make test", false, false},
+		{"test -s hello.txt", false, false}, // a text: what is in it is for the person
+		{"grep -q hello.py README.md", false, false},
+		{"diff a.py b.py", false, false},
+	} {
+		for from, want := range map[string]bool{"model": one.model, "user": one.user} {
+			if got := Unproven(&task.Step{Status: "done", Check: one.check, CheckFrom: from}); got != want {
+				t.Errorf("%s, from the %s: unproven %v, want %v", one.check, from, got, want)
+			}
+		}
+	}
+}
+
+// A part that the person only looks for is proven by the whole, and one of the model when the proof names it.
+func TestSeenHereAndProvenElsewhere(t *testing.T) {
+	unproven := func(from, whole string) int {
+		found, _ := Untested(&task.State{Steps: []*task.Step{
+			{ID: 1, Text: "Write part.py", Check: "test -s part.py", CheckFrom: from, Status: "done"},
+			{ID: 2, Text: "Write main.py", Check: whole, CheckFrom: "user", Status: "done"}}})
+		return len(found)
+	}
+	for _, one := range []struct {
+		from, whole string
+		want        int
+	}{{"user", "python3 main.py | grep -q 42", 0}, {"user", "test -s main.py", 2}, {"model", "python3 main.py | grep -q 42", 1}, {"model", "python3 -m pytest test_part.py", 0}} {
+		if got := unproven(one.from, one.whole); got != one.want {
+			t.Errorf("%v: %d unproven", one, got)
+		}
+	}
+}
+
+// What a person missed in a finished program is not proven by the check that it had passed before.
+func TestAnEarlierProofSaysNothingOfWhatCameLater(t *testing.T) {
+	found, _ := Untested(&task.State{Steps: []*task.Step{
+		{ID: 1, Text: "Write part.py", Check: "python3 part.py | grep -q 42", CheckFrom: "user", Status: "done"},
+		{ID: 2, Text: "part.py must refuse a line with three words", Check: "grep -q error part.py", CheckFrom: "model", Status: "done"}}})
+	if len(found) != 1 || found[0].ID != 2 {
+		t.Errorf("unproven: %v", found)
+	}
+}

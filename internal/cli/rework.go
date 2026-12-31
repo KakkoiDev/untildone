@@ -61,7 +61,7 @@ func rework(store *task.Store, a *Args) (problem string) {
 	var unproven []*task.Step
 	untested, _ := worker.Untested(state)
 	for _, s := range untested {
-		if a.Check == "" && (about == nil && s.PartOf == "" || about == s && said == "") { // a part is proven by its program
+		if a.Check == "" && worker.Provable(s) && (about == nil && s.PartOf == "" || about == s && said == "") { // a part is proven by its program
 			unproven = append(unproven, s)
 		}
 	}
@@ -83,6 +83,10 @@ func rework(store *task.Store, a *Args) (problem string) {
 	}
 	if len(again) == 0 {
 		if said == "" {
+			if len(untested) > 0 && !slices.ContainsFunc(untested, worker.Provable) {
+				return fmt.Sprintf("nothing failed here, but your own check of step %d only looks whether the program is there. Say what proves it: untildone rework --step %d --check \"COMMAND\", "+
+					"or what is wrong: untildone rework \"what should be different\"", untested[0].ID, untested[0].ID)
+			}
 			return "nothing failed here, so say what is wrong: untildone rework \"what should be different\""
 		}
 		text, last := said, 0

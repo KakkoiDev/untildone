@@ -10,7 +10,11 @@ import (
 // TestTheLineSaysWhyATaskIsNotProven: exit 4 has more reasons than a step without a check, and in the morning only the line is read.
 func TestTheLineSaysWhyATaskIsNotProven(t *testing.T) {
 	step := func(from, status string) *task.Step {
-		return &task.Step{ID: 1, Text: "Write a.py", Check: "test -s a.py", CheckFrom: from, Status: status}
+		check := "test -s a.py"
+		if from == "user" { // one that proves something
+			check = "python3 a.py | grep -q 42"
+		}
+		return &task.Step{ID: 1, Text: "Write a.py", Check: check, CheckFrom: from, Status: status}
 	}
 	guess := step("model", "settled")
 	guess.Suspected, guess.Check = true, "bash rule-1.sh"

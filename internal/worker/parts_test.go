@@ -95,7 +95,7 @@ func TestAPartIsProvenByItsProgram(t *testing.T) {
 	}{{"done", "model", 0}, {"done", "user", 0}, {"done", "file", 2}, {"settled", "model", 1}} {
 		state := &task.State{Steps: []*task.Step{
 			{ID: 1, Status: "done", CheckFrom: "file", Check: "test -s lexer.py", PartOf: "mini.py", Creates: []string{"lexer.py"}},
-			{ID: 2, Status: c.status, CheckFrom: c.from, Check: "python3 mini.py", Creates: []string{"mini.py"}},
+			{ID: 2, Status: c.status, CheckFrom: c.from, Check: "python3 mini.py | grep -qx 42", Creates: []string{"mini.py"}},
 		}}
 		if steps, _ := Untested(state); len(steps) != c.unproven {
 			t.Errorf("%+v: %d steps are unproven", c, len(steps))

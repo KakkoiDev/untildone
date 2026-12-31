@@ -40,7 +40,11 @@ func verdict(state *task.State) (word, why string) {
 		return "FAILED", steps(failed) + " " + doesOrDo(failed) + " not pass " + itsOrTheir(failed)
 	case "done":
 		if len(unproven) > 0 {
-			return "UNPROVEN", "everything was made, but nothing tested what " + steps(unproven) + " made. Look at it yourself"
+			compared := ""
+			if len(state.NotCompared) > 0 {
+				compared = ", and no check compares the result with your example " + strings.Join(state.NotCompared, " and ")
+			}
+			return "UNPROVEN", "everything was made, but nothing tested what " + steps(unproven) + " made" + compared + ". Look at it yourself"
 		}
 		if len(state.NotCompared) > 0 {
 			return "UNPROVEN", "every check passes, but none compares the result with your example " + strings.Join(state.NotCompared, " and ") + ". Look at it yourself"
@@ -197,23 +201,23 @@ func first(steps []*task.Step, _ []string) []*task.Step { return steps }
 
 // whatWasTested lists what the checks tried, for what is finished: what a person misses there was not tested.
 func whatWasTested(root string, state *task.State, same string) (out []string) {
+	untested, read := worker.Untested(state)
 	for _, s := range state.Steps {
-		if s.Status != "done" || s.Check == "" || s.CheckFrom == "none" || s.CheckFrom == "file" {
+		if s.Status != "done" || s.Check == "" || s.CheckFrom == "none" || s.CheckFrom == "file" || slices.Contains(untested, s) {
 			continue
 		}
 		for _, line := range worker.Tried(root, s) {
 			out = append(out, fmt.Sprintf("  Step %d: %s", s.ID, py.Head(oneLine(line), 400)))
 		}
 	}
-	if len(out) == 0 {
+	if len(out) == 0 && !slices.ContainsFunc(untested, func(s *task.Step) bool { return onlyLooked(s) != "" }) {
 		return nil
 	}
 	for _, line := range state.Looked {
 		out = append(out, "  "+line)
 	}
-	untested, read := worker.Untested(state)
 	for _, s := range untested {
-		out = append(out, fmt.Sprintf("  Step %d: NOT TESTED", s.ID))
+		out = append(out, fmt.Sprintf("  Step %d: NOT TESTED", s.ID)+onlyLooked(s))
 	}
 	for i, p := range state.Unrun {
 		if i == mostUnrun {
@@ -226,6 +230,14 @@ func whatWasTested(root string, state *task.State, same string) (out []string) {
 		out = append(out, "  NOT TESTED, please read it yourself: "+strings.Join(read, ", "))
 	}
 	return append(out, "  Nothing else was tried. If something that matters to you is missing here, say it: untildone rework \"...\""+same)
+}
+
+// onlyLooked says what the check of an unproven step did, when it has one of its own.
+func onlyLooked(s *task.Step) string {
+	if s.CheckFrom != "user" && s.CheckFrom != "model" {
+		return ""
+	}
+	return ", its check only looks whether the program is there or can be started: " + py.Head(oneLine(s.Check), 300)
 }
 
 const mostUnrun = 6 // messages of the program that no check has seen
@@ -279,6 +291,10 @@ func whatNow(word string, state *task.State, same string) (out []string) {
 			"  Better, say what is wrong:      untildone rework \"what should be different\"",
 			"  Or say what proves it:          untildone rework --step N --check \"COMMAND\""}
 	case "UNPROVEN":
+		if untested, _ := worker.Untested(state); !slices.ContainsFunc(untested, worker.Provable) { // the checks are the person's own
+			return []string{"  Say what proves it:             untildone rework --step N --check \"COMMAND\"",
+				"  If something in it is wrong:    untildone rework \"what should be different\""}
+		}
 		return []string{"  To have a test written for it:  untildone rework",
 			"  If something in it is wrong:    untildone rework \"what should be different\""}
 	}
