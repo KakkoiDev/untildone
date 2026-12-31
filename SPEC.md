@@ -987,6 +987,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P495** In `plan`, the words that are offered for the checklist fit the list: no `move` and no number above 1 for one step. A number alone is `edit` of that step.
 
+**P496** In `plan`, when an example has no input, the question for what must come out says that nothing goes in, and how to begin the example again.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

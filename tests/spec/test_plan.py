@@ -198,6 +198,11 @@ class Plan(Case):
         self.assertIn("Step 2 is now:", out)
         self.assertIn("ok: this is the list / edit 1 (or just 1): change it / delete 1 / add\n", out)
 
+    @proves("P496")
+    def test_that_nothing_goes_in_is_said_before_what_comes_out(self):
+        out = self.plan("x\n\nyes\n\n2\nok\n1\n\nquit\n", code=130)
+        self.assertIn("Nothing goes in: sum.py is given no input. If it needs some, type none", out)
+
     @proves("P133")
     def test_it_goes_on_where_it_was(self):
         self.assertIn("Your answers are kept", self.plan("I have files with numbers\nand want their sum\n\nquit\n", code=130))

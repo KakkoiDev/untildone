@@ -882,3 +882,9 @@ func TestTheWordsForTheListAreThoseThatWork(t *testing.T) {
 	k.has(notes(k.say("list: hm")), "Please type one of: ok, edit 1, delete 1, add.")
 	k.has(notes(k.say("list: delete 4")), "There is only step 1")
 }
+
+func TestThatNothingGoesInIsSaidBeforeWhatComesOut(t *testing.T) {
+	k := begin(t)
+	q := k.say(append(slices.Clone(toTests), "kind: 1", "input: ")...)
+	k.has(q.Show, "Nothing goes in: sum.py is given no input.")
+}

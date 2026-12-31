@@ -99,7 +99,7 @@ func (e *Engine) askTests() Question {
 	switch s.Ask {
 	case "input":
 		return Question{Show: head, Long: true, Ask: "What goes into " + step.File + "? Type it, or the name of a file in the project; an empty line ends it.\n" +
-			"Only an empty line: the program needs no input. file: you have to get a file first, such as a PDF or a picture."}
+			"If " + step.File + " needs no input, just press Enter now. file: you have to get a file first, such as a PDF or a picture."}
 	case "output":
 		show, none := head, "none: nothing comes out that could be compared."
 		if d.Shows != nil && d.Shows.Input != "" && d.Input == d.Shows.Input {
@@ -110,6 +110,8 @@ func (e *Engine) askTests() Question {
 			show += "This goes in: the file " + d.InputFile + "\n"
 		case d.Input != "":
 			show += "This goes in:\n" + quoted(d.Input) + "\n"
+		default:
+			show += "Nothing goes in: " + step.File + " is given no input. If it needs some, type none and begin the example again.\n"
 		}
 		return Question{Show: show, Long: true, Ask: "What must come out? Type exactly what " + step.File + " must print, or the name of a file in the project that holds it; an empty line ends it.\n" +
 			"Empty lines do not count. Spaces do, also one that the program prints at the end of a line. " + none}
