@@ -150,10 +150,11 @@ func (w *Worker) Plan(ask bool) {
 	}
 	w.state.Agreed = agreed.text
 	steps = w.examplesLast(testsLast(steps))
+	parts := len(keepParts(steps, program)) // what stands behind the program is no part of it: the example of the program says nothing of a run.sh
 	for n := range steps {
 		if check := runsTests(steps[n].key); check != "" {
 			steps[n].check = check
-		} else if program != "" && steps[n].given == "" && isProgramName(steps[n].key) && steps[n].key != program {
+		} else if n < parts && steps[n].given == "" && isProgramName(steps[n].key) {
 			steps[n].check, steps[n].thereOnly, steps[n].partOf = itReads(steps[n].key)+agreed.defines(steps[n].key), true, program
 		} else if isProgramName(steps[n].key) {
 			steps[n].check = "" // MakeCheck asks for a command that runs it

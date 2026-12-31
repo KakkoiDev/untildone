@@ -546,6 +546,32 @@ class Tasks(Case):
         self.assertEqual(code, 0, self.out)
         self.assertEqual(self.journal("agreed")[0]["parts"], ["words.py"])
 
+    @proves("P195")
+    def test_a_script_beside_the_program_is_not_proven_by_it(self):
+        """The example of the program says nothing of run.sh, a script in another language behind it in the plan, and the run ended as SUCCESS."""
+        goal = ("Build a counter. `python3 count.py FILE` prints how many words FILE has. Give reading a file of its own. Add a script that prints the number for story.txt.\n\n"
+                "try.out is what is printed for `bash try.sh`.")
+        files = {"words.py": "def words(text):\n    return text.split()\n", "count.py": "import sys\nfrom words import words\nprint(len(words(open(sys.argv[1]).read())))\n", "run.sh": "echo nothing\n"}
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "counter", "file": "count.py", "do": "Print how many words there are", "contains": ["print"]},
+                                  {"asked": "reading", "file": "words.py", "do": "Cut the text into its words", "contains": ["def"]},
+                                  {"asked": "script", "file": "run.sh", "do": "Print the number for story.txt", "contains": ["count"]}]}
+            if "Write one shell command that exits 0" in json.dumps(body):
+                return {"file": "run.sh", "check": "bash run.sh | grep -qx 3"}
+            if kind(body) == "action" or wants_file(body):
+                name = next((name for name in ("words.py", "count.py") if not (self.root / name).exists()), "run.sh")
+                return {**WRITE, "path": name, "content": files[name]}
+            return {"command": "none", "file": "none", "line": 1}
+        self.put("try.sh", "python3 count.py story.txt\n")
+        self.put("try.out", "3\n")
+        self.put("story.txt", "red fox runs\n")
+        code = self.run_task(script, "--rework", "0", "--effort", "3", task=goal, check="")
+        steps = self.state()["steps"]
+        self.assertEqual([(s.get("part_of", ""), s["status"]) for s in steps], [("count.py", "done"), ("", "done"), ("", "settled")], self.out)
+        self.assertNotEqual(code, 0, self.out)
+
     @proves("P207", "P208", "P209")
     def test_a_program_of_parts_keeps_its_repairs(self):
         """Real: with two of three examples right, all repairs of three parts were taken away after 16 turns, and the tries ran out one line before the end."""
