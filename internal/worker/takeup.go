@@ -1,6 +1,8 @@
 package worker
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 
 	"github.com/KakkoiDev/untildone/internal/task"
@@ -60,6 +62,10 @@ func (w *Worker) yoursStays() {
 		start, best := w.snapshot(step, ""), w.snapshot(step, "-best")
 		if slices.ContainsFunc(yours, func(name string) bool { return w.worksOn(step, name) }) ||
 			w.space.Renew(start, yours) != nil || w.space.Renew(best, yours) != nil {
+			if aside := w.setAside(step, "-best"); os.MkdirAll(filepath.Dir(aside), 0o777) == nil && os.Rename(filepath.Join(best, "files"), aside) == nil {
+				w.log("best_kept", "step", step.ID, "kept_in", aside) // it may have been farther than what the person has now
+			}
+			os.RemoveAll(best)
 			AsItIs(step)
 			again = append(again, step.ID)
 		}

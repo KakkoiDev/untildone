@@ -265,6 +265,8 @@ class Ends(Case):
                 self.assertEqual((self.there("out.txt"), self.journal("start_clean")), ([True], []), self.out)
                 self.assertEqual(self.text("out.txt"), "mine\n")
                 self.assertEqual([(e["files"], e["steps"]) for e in self.journal("changed_between")], [(["out.txt"], [1])])
+                if name == "one version was better":
+                    self.assertEqual(self.text(self.journal("best_kept")[0]["kept_in"] + "/out.txt"), "one\n")
 
     @proves("P430")
     def test_a_new_file_of_the_person_stays_and_costs_no_better_version(self):

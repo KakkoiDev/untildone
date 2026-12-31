@@ -378,8 +378,8 @@ func (w *Worker) prepare(step *task.Step) {
 	kept := stale && exists(w.snapshot(step, "-best"))
 	if aside := w.setAside(step, "-best"); kept && len(step.Best) == 0 && !exists(aside) { // AsItIs: the run may have been stopped in the middle of worse work
 		must(os.MkdirAll(filepath.Dir(aside), 0o777))
-		must(os.Rename(w.snapshot(step, "-best"), aside))
-		w.log("best_set_aside", "step", step.ID, "kept_in", aside)
+		must(os.Rename(filepath.Join(w.snapshot(step, "-best"), "files"), aside))
+		w.log("best_kept", "step", step.ID, "kept_in", aside)
 	}
 	if stale {
 		step.Best = nil
