@@ -404,6 +404,16 @@ class Tasks(Case):
             return {**WRITE, "path": name, "content": programs[name]} if kind(body) == "action" or wants_file(body) else {"command": "none"}
         return self.run_task(script, "--rework", "0", "--effort", "3", "--hours", "0.1", task=task, check="")
 
+    @proves("P413")
+    def test_spaces_that_the_example_has_are_no_mistake(self):
+        """Printed was what is in the file, to the last byte, and the check said that the end of the line is wrong."""
+        for width, end in ((3, 0), (0, 0), (2, 5)):
+            with self.subTest(width=width):
+                code = self.right_at_once({"in.txt": "ann 3\nbob 7\n", "in.out": "ann   3  \nbob   7  \n"},
+                                          {"table.py": f"import sys\nfor line in open(sys.argv[1]):\n    name, n = line.split()\n    print(name + '   ' + n.ljust({width}))\n"},
+                                          "Write table.py: `python3 table.py FILE` prints a table. in.out is what is printed for `python3 table.py in.txt`.")
+                self.assertEqual(code, end, self.out)
+
     @proves("P411")
     def test_the_example_of_a_refusal_can_be_passed(self):
         """The task says that the message goes to standard error and the exit code is 1; compared was the normal output of a program that ends with 0.

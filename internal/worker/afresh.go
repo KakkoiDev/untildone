@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
@@ -43,6 +44,11 @@ var scriptIn = regexp.MustCompile(`\b(?:bash|sh) (?:'[^']+\.sh'|[\w./-]+\.sh)`)
 
 // afresh runs the check of a step that failed, and said this, on the data of the beginning. tried is false when there is no reason to.
 func (w *Worker) afresh(step *task.Step, said string, limit float64) (code int, output string, tried bool) {
+	if exact := w.exactly(step); exact != "" {
+		if code, _ := w.space.Prove(exact, limit, false); code == 0 {
+			return 0, "", true
+		}
+	}
 	if ruleOff("data-afresh") || w.store == nil || crashes.MatchString(said) || !scriptIn.MatchString(step.Check) ||
 		step.CheckFrom != "user" && len(comparedIn(step)) == 0 {
 		return 0, "", false
@@ -109,3 +115,18 @@ func (w *Worker) withoutKept() (commands string) {
 	}
 	return commands
 }
+
+// exactly is the comparison without forgiving anything in the answer, when lines of the answer end with spaces, else "". What a person cannot see
+// in the file does not count (sameAs), but it is not wrong either: a table with a padded last column, printed as it is in the file to the last
+// byte, failed for "1 space too much at the end of the line".
+func (w *Worker) exactly(step *task.Step) string {
+	if ruleOff("exact-ends") || !slices.ContainsFunc(answersIn(step.Check), func(name string) bool {
+		text, err := os.ReadFile(under(w.space.Root, name))
+		return err == nil && spaceAtEnd.Match(text)
+	}) {
+		return ""
+	}
+	return strings.ReplaceAll(step.Check, `echo; } | sed -e 's/[[:space:]]*$//' -e '/^$/d'`, `echo; } | sed -e '/^[[:space:]]*$/d'`)
+}
+
+var spaceAtEnd = regexp.MustCompile(`(?m)[^\s][ \t\r]+$`)
