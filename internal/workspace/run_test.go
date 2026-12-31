@@ -261,3 +261,10 @@ func TestACommandInACopyEndsWithTheRun(t *testing.T) {
 		t.Error(code, out)
 	}
 }
+
+func TestAnExitCodeOfTheProgramIsNoLimit(t *testing.T) {
+	s := newSpace(t, "")
+	if code, out := s.Run("echo a; exit 124", 5, false); code != 124 || out != "a" {
+		t.Errorf("%d %q", code, out)
+	}
+}

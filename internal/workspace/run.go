@@ -120,12 +120,12 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 		}
 		return NotStarted, "could not start: " + proc.Error(err)
 	}
-	code, wrong := s.watch(cmd, own, out, timeout)
+	code, wrong, late := s.watch(cmd, own, out, timeout)
 	text := strings.ReplaceAll(py.Strip(py.Decode(ends(out))), s.Root+"/", "") // long absolute paths cost tokens, and small models copy them (wrongly) into their next command
 	if wrong != "" {
 		text = fmt.Sprintf("%s\n[stopped: %s]", py.Tail(text, 1500), wrong)
 	}
-	if code == TimedOut {
+	if late { // `timeout 5 python3 x` ends with 124 too
 		text += fmt.Sprintf("\n[stopped after %ss: use commands that end by themselves; no servers, watchers or prompts]", py.G(timeout))
 	}
 	return code, text
@@ -147,7 +147,7 @@ func utf8Locale(platform string) string {
 }
 
 // watch waits for the command and ends it when it takes too long, prints too much or multiplies.
-func (s *Space) watch(cmd *exec.Cmd, own *proc.Marked, out *os.File, timeout float64) (code int, wrong string) {
+func (s *Space) watch(cmd *exec.Cmd, own *proc.Marked, out *os.File, timeout float64) (code int, wrong string, late bool) {
 	pid, ended, started := cmd.Process.Pid, make(chan struct{}), time.Now()
 	go func() {
 		cmd.Wait()
@@ -171,17 +171,17 @@ func (s *Space) watch(cmd *exec.Cmd, own *proc.Marked, out *os.File, timeout flo
 		}
 		select {
 		case <-ended:
-			return proc.Code(cmd.ProcessState), ""
+			return proc.Code(cmd.ProcessState), "", false
 		case <-time.After(pause):
 		}
 		if wrong := proc.Runaway(pid, own); wrong != "" {
-			return RanAway, wrong
+			return RanAway, wrong, false
 		}
 		if info, err := out.Stat(); err == nil && info.Size() > mostOutput {
-			return RanAway, "it printed more than 50 MB. Print only what is needed, with head, tail or grep"
+			return RanAway, "it printed more than 50 MB. Print only what is needed, with head, tail or grep", false
 		}
 		if time.Since(started).Seconds() > timeout {
-			return TimedOut, ""
+			return TimedOut, "", true
 		}
 	}
 }
