@@ -86,6 +86,13 @@ func (a *attempt) act(c *call) string {
 	worse := fails(passed) && c.changed && farther(step.Best, step.Score)
 	if better {
 		step.Best, step.Cleaned = step.Score, step.Turns
+		if !ruleOff("progress-earns") && farther(step.Score, step.Record) {
+			// Best is forgotten when a step begins again from its files, the record is not: to be back where it was earns nothing.
+			if len(step.Record) > 0 { // nor does the first answer
+				step.Farthest = tries(step)
+			}
+			step.Record = step.Score
+		}
 		must(a.space.Save(a.snapshot(step, "-best")))
 		a.log("farther", "step", step.ID, "score", step.Score)
 	}

@@ -61,6 +61,7 @@ Ordered by what I would expect to find. "I" is the agent that wrote it.
 
 - `TestUntildoneIsKilledUnderTheBench` (`internal/bench`) fails when the machine is busy. I have called it "only load" and **have not proven that**. It could hide a run that does not recover from many kills.
 - `TestRecorded` failed once in five runs of the same code while other tests were running, and I did not see why.
+- `test_the_time_limit_while_every_worker_dies` (P4) failed once under load: the run gave up after its tries (exit 5) before the limit (exit 2). Each killed worker counts as a try. Is that right?
 - `test_strict_never_settles…` (P6) and seed 11 of `tests/fuzz.py` have failed under load and pass alone.
 - The recorded scenes were recorded again with nearly every rule. They show that something changed, not that the change is right.
 - A contract test with a fake model proves that a rule acts, not that it helps a real model.
@@ -70,7 +71,6 @@ Ordered by what I would expect to find. "I" is the agent that wrote it.
 - 50 small apps in Python, three rounds: solid. The figures are in [PYTHON-OR-BLOOD.md](PYTHON-OR-BLOOD.md).
 - Programs of several files: **one run each**, and every run on another version. Only `shop` has worked, once. These numbers prove little.
 - The rules `parts-stay`, `right-lines` and `progress-earns` (P207 to P209) were made from one run and had not been tried with a real model when this was written.
-  They come in the commit after the one that brought this file; if `without.go` does not name them, they were not pushed.
 
 ## How to run things
 

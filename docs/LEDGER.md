@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**220 experiments:** 90 worked, 54 failed or were refuted, 47 mixed, 29 inconclusive.
+**221 experiments:** 90 worked, 55 failed or were refuted, 47 mixed, 29 inconclusive.
 
 ## What failed or was refuted
 
@@ -65,6 +65,7 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [The agreement on the parts, and the last step that could not mend them](EXPERIMENTS.md#the-agreement-on-the-parts-and-the-last-step-that-could-not-mend-them) |  | A limit that keeps a model on its file is right while the file is made, and wrong when the whole is put together. |
 | [Real function lines in the agreement, and a window of 32,768 tokens](EXPERIMENTS.md#real-function-lines-in-the-agreement-and-a-window-of-32768-tokens) |  | Look at what the model is shown before asking why it does not see the mistake. |
 | [The error that a program hides](EXPERIMENTS.md#the-error-that-a-program-hides) |  | A limit on what may be written needs a place for trying things out, or the work itself becomes that place. |
+| [Repairs taken away, and tries that ran out while it got farther (`lang`, `54fdc13`)](EXPERIMENTS.md#repairs-taken-away-and-tries-that-ran-out-while-it-got-farther-lang-54fdc13) | With progress. One run. | Before a run is cut off for lack of progress, look at what is counted as progress. |
 
 ## Everything, in the order it happened
 
@@ -382,3 +383,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [The rules of a task tried in a whole run for the first time](EXPERIMENTS.md#the-rules-of-a-task-tried-in-a-whole-run-for-the-first-time) | **mixed**  | One wrong demand in a test spoils the right one before it. A test should ask for one thing. |
 | [Doubt words held back in Flint (from agentbench, 2026-12-09)](EXPERIMENTS.md#doubt-words-held-back-in-flint-from-agentbench-2026-12-09) | **worked** On short questions; not tried in untildone. | Look in the other repositories of the owner before you say that something was never done. |
 | [A direction against deliberating (from agentbench, Inkling 2 Mini, 2026-12-04)](EXPERIMENTS.md#a-direction-against-deliberating-from-agentbench-inkling-2-mini-2026-12-04) | **inconclusive**  | A direction belongs to one model. |
+| [Repairs taken away, and tries that ran out while it got farther (`lang`, `54fdc13`)](EXPERIMENTS.md#repairs-taken-away-and-tries-that-ran-out-while-it-got-farther-lang-54fdc13) | **failed** With progress. One run. | Before a run is cut off for lack of progress, look at what is counted as progress. |

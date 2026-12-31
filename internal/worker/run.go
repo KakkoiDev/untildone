@@ -297,6 +297,10 @@ func (w *Worker) workOn(step *task.Step) {
 }
 
 // prepare puts down what the attempt starts from.
+//
+// The rule parts-stay: a program of several parts is not put back to its first draft. A 40B model had two of three examples right after 19
+// minutes; 17 minutes later, without a third one, all its repairs were taken away, and it wrote the three files again. What ended worse than
+// the best version goes back to that one at the end of each attempt.
 func (w *Worker) prepare(step *task.Step) {
 	task.ClearWay(w.store.Dir)
 	w.partsOpen(step)
@@ -305,7 +309,7 @@ func (w *Worker) prepare(step *task.Step) {
 		step.Fails++
 		w.log("interrupted_attempt", "step", step.ID, "n", step.Attempts)
 	}
-	if step.Turns-step.Cleaned >= w.cfg.CleanTurns {
+	if step.Turns-step.Cleaned >= w.cfg.CleanTurns && (ruleOff("parts-stay") || len(w.partFiles(step)) == 0) {
 		step.Cleaned = step.Turns
 		w.startClean(step)
 		if step.Check != "" {
@@ -401,7 +405,11 @@ func (w *Worker) spent(step *task.Step) bool {
 	if limit > 0 && !w.produced(step) {
 		limit *= 3
 	}
-	return limit > 0 && tries(step)-step.Before >= float64(limit)
+	from := step.Before
+	if step.Farthest > from && !ruleOff("progress-earns") { // it got farther: from there on it has its tries again, at most three times as many in all
+		from = min(step.Farthest, step.Before+2*float64(limit))
+	}
+	return limit > 0 && tries(step)-from >= float64(limit)
 }
 
 // produced: is there an answer at all? The files the step asks for exist, and something is different from when it began.

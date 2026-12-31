@@ -410,7 +410,7 @@ names the file, by any path or link, or a folder that it is in. The model is tol
 When the output of such a check says that a file it reads is not there, the model is not asked what is wrong: it is told that.
 
 8.7 **Undoing.** Before a step begins, the files are saved. The version that got farthest is saved too, and the next attempt starts from it if the last one ended worse. If finished steps are broken at the end of an attempt, what was there comes back
-and new files stay. After 16 turns without getting farther, everything goes back to the beginning of the step. What is undone goes to `set-aside/`.
+and new files stay. After 16 turns without getting farther, everything goes back to the beginning of the step (P207 says when not). What is undone goes to `set-aside/`.
 
 8.7a **Weak checks.** After the last look at all checks, for each step that is `done` by a check of the user or the model (none that takes longer than 5 s, or looks at `..`): the project (at most 1000 files, 50 MB) is copied to `.untildone/spoiled/`, and the check must pass there, else nothing is said. Then, for at most 4 files that the step made or changed (not: only moved, protected, over 200 KB): the file empty; and without each of its up to 6 parts (weak when more than half are not noticed). What the check itself makes again does not count. For each other file that the step names, what the check pipes into `grep` is run with that file empty: the same output is weak. The checks run with `GIT_CEILING_DIRECTORIES` and without `GIT_DIR` and its like, so git does not find the repository from there. A check that can reach the real files is not tried: when it, a file of the project or a variable of the environment (except `PATH`) names the project by its full path or by one like `~/project`. A link is never written to. 60 s for all steps together, and never past `--hours`.
 
@@ -568,7 +568,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P49** Finished work that a later step destroys comes back when its attempt ends.
 
-**P50** After 16 turns without getting farther a step starts again from the files as they were when it began.
+**P50** After 16 turns without getting farther a step starts again from the files as they were when it began (not the step that puts the parts of a program together: P207).
 
 **P51** A goal without steps is split into 1 to 6 steps, one per file; a thing that is no file ("output file") gets none, and a step for what another step is checked against is not worked on (P129). Without a usable plan the goal is the step.
 
@@ -863,6 +863,12 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P205** While the parts of a program are put together, the model may also write `debug.py` (or the ending of the program's language) to try things out, unless the person has a file of that name; it is removed when the work on the step ends (the rule `scratch-file`).
 
 **P206** After 6 turns in a row that wrote no file and changed none, whatever they ran or read, a step that names files is offered only the tools that write, until a file has changed (the rule `still-then-write`).
+
+**P207** The step that puts the parts of a program together is never put back to its beginning (the rule `parts-stay`); its best version comes back as after any attempt.
+
+**P208** When a check ends with a comparison (`diff`), the lines at the beginning that are right already count as well for how far it got, after the commands, the tests and the line of a script that were reached (the rule `right-lines`).
+
+**P209** When a step gets farther than ever before, its tries (`--effort`) are counted from there, up to three times as many in all (the rule `progress-earns`). Its first answer does not count, nor does getting back to where it was before it began again.
 
 ## Appendix: the texts of the prompts
 

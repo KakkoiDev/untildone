@@ -454,6 +454,27 @@ func hiddenError(hidden *py.Object) string {
 	return out
 }
 
+var firstHunk = regexp.MustCompile(`(?m)^(\d+)(?:,\d+)?([acd])(\d+)(?:,\d+)?$`)
+
+// rightLines: how many lines at the beginning are right already, when the check ends with a comparison (the rule right-lines). Counted in whole
+// examples only, the way of an interpreter from "it never ends" to "the last line is missing" was no progress at all.
+func rightLines(output string) int {
+	at := firstHunk.FindStringSubmatch(output)
+	if at == nil {
+		return 0
+	}
+	left, _ := strconv.Atoi(at[1])
+	right, _ := strconv.Atoi(at[3])
+	switch at[2] {
+	case "c":
+		return min(left, right) - 1
+	case "a":
+		return min(left, right-1)
+	default:
+		return min(left-1, right)
+	}
+}
+
 // howFar says how far a failing check got: parts of the command, tests passed, line of the test script. More is closer.
 //
 // Only places the model cannot write to count: a line number in its own file says nothing.
@@ -476,7 +497,11 @@ func (w *Worker) howFar(output, trace, reached string) []int {
 		n, _ := strconv.Atoi(number)
 		tests += n
 	}
-	return []int{len(traceLine.FindIter(trace)), tests, line}
+	score := []int{len(traceLine.FindIter(trace)), tests, line}
+	if right := rightLines(output); right > 0 && !ruleOff("right-lines") {
+		score = append(score, right)
+	}
+	return score
 }
 
 // inside is the name of a path relative to the workspace, "" if it is elsewhere.

@@ -2657,6 +2657,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The same is prepared for Flint 1.1 and not built ([DOUBT.md](DOUBT.md)).
 - **Lesson:** A direction belongs to one model.
 
+### Repairs taken away, and tries that ran out while it got farther (`lang`, `54fdc13`)
+
+- **Question:** With the hidden error shown and room for a debug script, does Flint 1.1 finish the interpreter?
+- **Setup:** `bench/cases-projects/lang` on `54fdc13`, one run, context 32768, thinking closed at 2,000 tokens (`runs/projects-54fdc13`).
+- **Result:** `FAILED` after 51 minutes, and the report is true. 3 of 10 hidden checks passed; the round before had none of the examples right, this one had 2 of 3 after 19 minutes. In the last step 18 whole files were written in 29 of 43 minutes. After 36 minutes everything in that step was put back to the first draft, because 16 turns had brought no further example, and the model wrote the three files again. The tries ran out when it had just made the last example go from an endless recursion to its last lines. A comparison that got closer counted as no progress.
+- **Verdict:** failed, with progress. One run.
+- **What it changed:** Three rules, not measured yet: the repairs of a program of parts are kept (`parts-stay`, P207), right lines at the beginning of a comparison count (`right-lines`, P208), and a step that gets farther has its tries again, three times as many at most (`progress-earns`, P209). They came in together, because the same run showed all three; the switches allow to measure them apart. The first form of `progress-earns` was wrong: a step that began again from its files earned tries for getting back to where it had been, 96 where 30 are promised. The contract tests of P5 and P7 caught it before the commit.
+- **Lesson:** Before a run is cut off for lack of progress, look at what is counted as progress.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

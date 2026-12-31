@@ -466,6 +466,39 @@ class Tasks(Case):
         self.assertEqual(code, 0, self.out)
         self.assertEqual(self.journal("agreed")[0]["parts"], ["words.py"])
 
+    @proves("P207", "P208", "P209")
+    def test_a_program_of_parts_keeps_its_repairs(self):
+        """Real: with two of three examples right, all repairs of three parts were taken away after 16 turns, and the tries ran out one line before the end."""
+        goal = "Build a counter. `python3 count.py FILE` prints how many words FILE has. Give reading a file of its own.\n\ntry.out is what is printed for `bash try.sh`."
+        wanted = "red\nfox\nruns\nfar\n"
+        for off, code in (("", 0), ("right-lines", 5), ("progress-earns", 5)):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                writes = []
+
+                def script(n, body):
+                    text = json.dumps(body)
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "counter", "file": "count.py", "do": "Print each word", "contains": ["print"]},
+                                          {"asked": "reading", "file": "words.py", "do": "Cut the text into its words", "contains": ["def"]}]}
+                    if "Agree on how the files fit together" in text:
+                        return {"data": "The words are a list of texts.", "parts": [{"file": "words.py", "offers": [{"line": "def words(text):", "takes": "the text", "gives": "the list of its words"}]}]}
+                    if kind(body) == "action" or wants_file(body):
+                        if "(NOW) Write count.py" not in text:
+                            return {**WRITE, "path": "words.py", "content": "def words(text):\n    return []\n"}
+                        if not (self.root / "count.py").exists():
+                            return {**WRITE, "path": "count.py", "content": "import sys\nfrom words import words\nfor w in words(open(sys.argv[1]).read()):\n    print(w)\n"}
+                        writes.append(1)              # one line more is right after each third repair
+                        return {**WRITE, "path": "words.py", "content": f"def words(text):\n    return text.split()[:{len(writes) // 3}]    # {len(writes)}\n"}
+                    return {"command": "none", "file": "none", "line": 1}
+                self.put("try.sh", "python3 count.py story.txt\n")
+                self.put("try.out", wanted)
+                self.put("story.txt", "red fox runs far\n")
+                self.assertEqual(self.run_task(script, "--rework", "0", "--ctx", "16384", "--effort", "7", "--hours", "0.1", task=goal, check=""), code, self.out)
+                self.assertEqual(self.journal("start_clean"), [])
+
     @proves("P206")
     def test_after_six_turns_without_a_change_it_must_write(self):
         """Real: a model read one test in 15 ways, each a new command with a new answer, for 9 minutes; none of them changed a file."""
