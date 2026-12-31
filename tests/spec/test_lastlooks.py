@@ -141,6 +141,30 @@ class LastLooks(Case):
         goal = "Write look.py: `python3 look.py FILE` prints `no mistakes` when each line of FILE ends with a number. n.out is what is printed for `python3 look.py n.txt`."
         self.assertEqual(self.run_task(self.writer("look.py", lambda text: program, what="Print the mistakes"), "--rework", "0", "--effort", "3", "--hours", "0.05", task=goal, check=""), 0, self.out)
 
+    @proves("P191", "P293")
+    def test_an_answer_that_is_typed_in_is_seen_through_a_script(self):
+        """The same example as a script of the person: nothing was tried with another input, and the typed answer was a SUCCESS."""
+        real = "import sys\nprint(max([l.strip() for l in open(sys.argv[1]) if l.strip()], default=''))\n"
+        goal = "Write last.py: `python3 last.py FILE` prints the last fruit of the alphabet. n.out is what is printed for `bash try.sh`."
+        self.put("n.txt", "apple\npear\nfig\n")
+        self.put("n.out", "pear\n")
+        self.put("try.sh", "python3 last.py n.txt\n")
+        script = self.writer("last.py", lambda text: real if "is typed into the program" in text else "print('pear')\n", what="Print the last fruit")
+        self.assertEqual(self.run_task(script, "--rework", "0", "--hours", "0.05", task=goal, check=""), 0, self.out)
+        self.assertEqual(self.text("last.py"), real)
+        self.assertIn("variations of what goes in", self.out)
+        self.assertEqual(self.text("n.txt"), "apple\npear\nfig\n")
+
+    @proves("P191", "P293")
+    def test_a_script_that_makes_its_file_anew_does_not_need_what_was_in_it(self):
+        self.put("list.txt", "buy milk\n")
+        self.put("n.out", "1 buy milk\n")
+        self.put("try.sh", "rm -f list.txt\npython3 todo.py add 'buy milk'\npython3 todo.py list\n")
+        program = ("import sys\nif sys.argv[1] == 'add':\n    open('list.txt', 'a').write(sys.argv[2] + '\\n')\nelse:\n"
+                   "    for n, line in enumerate(open('list.txt'), 1):\n        print(n, line.strip())\n")
+        goal = "Write todo.py: `python3 todo.py add TEXT` keeps TEXT in list.txt and `python3 todo.py list` prints all with a number. n.out is what is printed for `bash try.sh`."
+        self.assertEqual(self.run_task(self.writer("todo.py", lambda text: program, what="Keep a list"), "--rework", "0", "--effort", "3", "--hours", "0.05", task=goal, check=""), 0, self.out)
+
     @proves("P230", "P292")
     def test_what_the_person_says_after_a_doubt_is_a_step_of_its_own(self):
         """`rework "..."` after UNPROVEN went to the step that repairs the cases of the model: one attempt, and what the person wanted was nowhere."""

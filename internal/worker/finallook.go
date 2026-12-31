@@ -130,9 +130,10 @@ func (w *Worker) vary(id int, c compared, until time.Time) (saw []string) {
 				break
 			}
 			code, said := twin.Run(c.command, lookSeconds, false)
-			tried++
-			if said == usual && py.Strip(said) != "" {
-				same++
+			if w.scriptOf(c.command) == "" || stillHas(under(twin.Root, name), v.text) {
+				if tried++; said == usual && py.Strip(said) != "" {
+					same++
+				}
 			}
 			if m := crashes.FindString(said); code != 0 && m != "" {
 				saw = append(saw, fmt.Sprintf("Step %d: %s %s: it crashes: %s", id, name, v.name, py.Head(m, 200)))

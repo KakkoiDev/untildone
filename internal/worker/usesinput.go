@@ -32,7 +32,50 @@ func (w *Worker) inputs(command string) (names []string) {
 			names = append(names, name)
 		}
 	}
+	for _, name := range w.namedInScript(command) {
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
 	return names
+}
+
+// scriptOf is the text of the script of the person that a command starts, "" when it starts something else.
+func (w *Worker) scriptOf(command string) string {
+	words, err := py.ShlexSplit(command)
+	if err != nil || len(words) < 2 || words[0] != "bash" || ruleOff("script-input") || ruleCase.MatchString(words[1]) || !filepath.IsLocal(words[1]) ||
+		slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool {
+			return slices.Contains(s.Creates, words[1]) || slices.Contains(s.Touched, words[1])
+		}) {
+		return ""
+	}
+	text, _ := readStrict(under(w.space.Root, words[1]))
+	return text
+}
+
+// namedInScript, the rule script-input: "example.out is what is printed for `bash example.sh`" is an example as well, and what goes in stands in
+// the script. Nothing was seen there: the typed answer that is no program for `python3 last.py n.txt` was a SUCCESS for a script with that line.
+//
+// Only what was there when the task began: a file that the program made in the script is not what goes in.
+func (w *Worker) namedInScript(command string) (names []string) {
+	script := w.scriptOf(command)
+	if script == "" {
+		return nil
+	}
+	began := w.space.Began(filepath.Join(w.store.Dir, "original"))
+	for _, name := range pathWord.FindAll(script) {
+		name = strings.TrimPrefix(name, "./")
+		if began != nil && began.File(name) && w.isOfPerson(name) && filepath.IsLocal(name) && w.isText(name) && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// stillHas: nobody wrote the file anew or took it away since it got this text. A script that begins with `rm -f list.txt` does not need what was in it.
+func stillHas(path, text string) bool {
+	now, err := os.ReadFile(path)
+	return err == nil && string(now) == text
 }
 
 // typedIn is what to tell the model when the program of a check that passes does not use what goes in, else "".
@@ -67,19 +110,25 @@ func (w *Worker) printsWithout(command string, names []string) bool {
 	if err != nil {
 		return false
 	}
-	var held []string
-	own := wordsOf.FindAllString(w.state.Goal, -1) // "prints `no mistakes`": that `no` is in the file too says nothing
+	held := map[string][]string{}
+	own := wordsOf.FindAllString(w.state.Goal+"\n"+w.scriptOf(command), -1) // "prints `no mistakes`": that `no` is in the file too says nothing
 	for _, name := range names {
 		path := under(twin.Root, name)
 		text, err := os.ReadFile(path)
 		if err != nil || !twin.Holds(path) {
 			return false
 		}
-		held = append(held, wordsOf.FindAllString(string(text), -1)...)
+		held[name] = wordsOf.FindAllString(string(text), -1)
 	}
 	code, printed := twin.Run(command, lookSeconds, false)
-	if printed = py.Strip(printed); code != 0 || !slices.ContainsFunc(wordsOf.FindAllString(printed, -1), func(word string) bool { return slices.Contains(held, word) && !slices.Contains(own, word) }) {
-		return false // nothing in the answer is from the files: "ok" and "404" may be the words of the program
+	printed = py.Strip(printed)
+	from := func(names []string) bool { // something in the answer is from these files: "ok" and "404" may be the words of the program
+		return slices.ContainsFunc(wordsOf.FindAllString(printed, -1), func(word string) bool {
+			return !slices.Contains(own, word) && slices.ContainsFunc(names, func(name string) bool { return slices.Contains(held[name], word) })
+		})
+	}
+	if code != 0 || !from(names) {
+		return false
 	}
 	for _, name := range names {
 		if os.WriteFile(under(twin.Root, name), nil, 0o666) != nil {
@@ -87,5 +136,5 @@ func (w *Worker) printsWithout(command string, names []string) bool {
 		}
 	}
 	code, without := twin.Run(command, lookSeconds, false)
-	return code == 0 && py.Strip(without) == printed
+	return code == 0 && py.Strip(without) == printed && from(keepIf(names, func(name string) bool { return stillHas(under(twin.Root, name), "") }))
 }

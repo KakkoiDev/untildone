@@ -953,6 +953,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P292** When only cases that the model thought up are open (P230), what the person says with `rework "..."` is a step of its own, as when everything is done, and the repair of the cases is not taken up again. A check that the person gives with `--step N --check` takes the place of the cases: when it does not pass, the run has failed, and is not unproven.
 
+**P293** An example that a script of the person shows (`example.out` is what is printed for `bash example.sh`) is tried with other input as well (P190, P191): what goes in are the texts that the script names and that were there when the task began. A text that the script itself writes anew or takes away counts for nothing, and words that stand in the script are not words from those texts (the rule `script-input`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
