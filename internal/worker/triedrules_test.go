@@ -96,6 +96,17 @@ func TestTheRepairOfAGuessEnds(t *testing.T) {
 	}
 }
 
+func TestARepairThatAPersonAsksForHasAllItsTries(t *testing.T) {
+	step := &task.Step{Suspected: true, Check: sameAs("bash rule-1.sh", "rule-1.out"), CheckFrom: "model", Status: "settled", Attempts: 2, Clashes: 3}
+	TakeUp(step, "", "")
+	for n, over := range []bool{false, false, true} {
+		if doubtOver(step) != over {
+			t.Errorf("after %d attempts more: over should be %v", n, over)
+		}
+		step.Attempts++
+	}
+}
+
 func TestARepairIsNotAskedForAsNewCode(t *testing.T) {
 	w, _ := idle(t, nil, func(int, *asked) answer { return answer{} })
 	write(under(w.space.Root, "show.py"), "print(1)\n")

@@ -449,7 +449,7 @@ func OnlySuspected(state *task.State) (ids []int) {
 // person shows to be wrong. The repair broke the example twelve times in 25 turns, and after 15 minutes the run was called FAILED. The six
 // repairs of cases that were right took one to three turns. So there are two attempts, and one more for each further case.
 func doubtOver(step *task.Step) bool {
-	return guess(step) && (step.Clashes >= mostClashes || step.Attempts > len(unique(ruleCase.FindAllString(step.Check, -1))))
+	return guess(step) && (step.Clashes >= mostClashes || step.Attempts-step.Earlier > len(unique(ruleCase.FindAllString(step.Check, -1))))
 }
 
 // guess: the step repairs cases that the model thought up. When they pass and the example of the person does not, the guess is wrong: a step

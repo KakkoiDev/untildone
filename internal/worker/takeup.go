@@ -14,6 +14,7 @@ import (
 func TakeUp(step *task.Step, said, check string) {
 	step.Status, step.Before, step.Empty, step.Final = "todo", tries(step), false, false
 	step.Rounds, step.Regressed, step.Fails, step.Reached = 0, 0, 0, nil
+	step.Clashes, step.Earlier = 0, step.Attempts
 	if said != "" {
 		step.Said, step.Heard = said, 0
 	}
