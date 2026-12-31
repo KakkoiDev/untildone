@@ -9,6 +9,7 @@ import (
 
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
+	"github.com/KakkoiDev/untildone/internal/worker"
 	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
@@ -171,6 +172,9 @@ func report(store *task.Store, active bool) string {
 	}
 	if word == "FAILED" {
 		out = append(append(out, "", "WHAT WENT WRONG"), wentWrong(state)...)
+	}
+	if word == "UNPROVEN" && len(worker.OnlySuspected(state)) > 0 {
+		out = append(append(out, "", "THE CASES THAT THE MODEL THOUGHT UP"), wentWrong(state)...)
 	}
 	if now := whatNow(word, state); len(now) > 0 {
 		out = append(append(out, "", "WHAT YOU CAN DO"), now...)

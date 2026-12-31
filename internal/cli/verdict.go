@@ -125,7 +125,7 @@ func wentWrong(state *task.State) (out []string) {
 				out = append(out, "      "+line)
 			}
 		}
-		if s.Check != "" && worker.ThoughtUp(s) {
+		if s.Check != "" && (s.Suspected || worker.ThoughtUp(s)) {
 			out = append(out, "    The model thought up this check, so the check itself may be wrong.")
 		}
 	}
@@ -192,6 +192,11 @@ func whatNow(word string, state *task.State) []string {
 	if word == "UNPROVEN" && len(state.NotCompared)+len(state.SameAlways) > 0 && len(first(worker.Untested(state))) == 0 {
 		return []string{"  If something in it is wrong:    untildone rework \"what should be different\"",
 			"  Or say what proves it:          untildone rework --step N --check \"COMMAND\""}
+	}
+	if word == "UNPROVEN" && len(worker.OnlySuspected(state)) > 0 {
+		return []string{"  If these cases are right:       untildone rework",
+			"  If they are wrong:              nothing, the program is finished as it is",
+			"  If something else is wrong:     untildone rework \"what should be different\""}
 	}
 	switch word {
 	case "FAILED":

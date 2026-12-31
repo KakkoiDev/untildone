@@ -1022,6 +1022,47 @@ class Tasks(Case):
                 self.assertEqual((tried["must"], tried["stands"]), (must, code == 4))
                 self.assertEqual(self.there("rule-1.sh"), [code == 4])
 
+    def a_case_stands(self):
+        """A run that ends as UNPROVEN because of a case that the model thought up. In a rework the program comes out right with the second attempt."""
+        self.asks_first()
+        self.env["UNTILDONE_WITHOUT"] += ",unseen-program"
+        self.put("example.sh", "python3 show.py a b\n")
+        self.put("example.out", "a\nb\n")
+        task = ("`python3 show.py WORDS` shows words. example.out is what is printed for `bash example.sh`.\n\n- It prints each word on a line.\n- The words are sorted.\n"
+                "- Words that come again are left out.")
+        plain, right = "import sys\nprint(*sys.argv[1:], sep='\\n')\n", "import sys\nprint(*sorted(set(sys.argv[1:])), sep='\\n')\n"
+        again = []                                                      # the attempts of the rework that wrote something
+
+        def script(n, body):
+            text = body["messages"][-1]["content"]
+            if "It may still break this rule of the task:\n" in text:
+                if "sorted" in text.split("It may still break this rule of the task:\n")[1].split("\n")[0]:
+                    return {"case": "not in order", "commands": ["python3 show.py c b"], "must_print": ["b", "c"]}
+                return {"case": "one word", "commands": ["python3 show.py a"], "must_print": ["a"]}
+            if "Two programs were written for this task" in text:
+                return {"because": "of the words", "right": "A" if text.split("A printed:\n")[1].startswith("b") else "B"}
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "shows words", "file": "show.py", "do": "Show the words", "contains": ["print"]}]}
+            if kind(body) == "action" or wants_file(body):
+                tried = len(self.journal("attempt"))
+                if self.journal("rework") and tried not in again:
+                    again.append(tried)
+                return {**WRITE, "path": "show.py", "content": right if len(again) > 1 else plain + f"# {n}\n"}
+            return {"command": "none"}
+        options = ("--ctx", "16384", "--rework", "0", "--turns", "2", "--hours", "0.1")
+        self.assertEqual(self.run_task(script, *options, task=task, check=""), 4, self.out)
+        return self.options(*options), again, right
+
+    @proves("P161", "P160", "P230")
+    def test_a_case_that_the_model_thought_up_is_shown_and_can_be_given_back(self):
+        """Real: "Look at them yourself: rule-1.sh", and what the program had printed for it was nowhere. `rework` then gave the repair a single try."""
+        options, again, right = self.a_case_stands()
+        self.assertRegex(self.out, r"(?s)^UNPROVEN: .*rule-1\.sh.*THE CASES THAT THE MODEL THOUGHT UP\n.*\n    It says:\n.*< c\n")
+        self.assertRegex(self.out, r"If these cases are right: +untildone rework")
+        self.assertNotIn("have a test written", self.out)
+        self.assertEqual(self.cli("rework", *options)[0], 0, self.out)
+        self.assertEqual((self.text("show.py"), len(again)), (right, 2))
+
     @proves("P218")
     def test_a_plain_diff_of_the_person_gets_the_last_looks(self):
         """Real: nine steps with `bash NAME.sh | diff - NAME.out` were done without one last look, and two rules of the task were broken."""
