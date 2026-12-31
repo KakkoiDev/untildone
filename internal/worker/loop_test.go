@@ -1,6 +1,8 @@
 package worker
 
 import (
+	"io/fs"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -236,5 +238,26 @@ func TestAnotherCheckIsNotComparedWithTheRoundBefore(t *testing.T) {
 	step.Best, step.Status = []int{3, 0, 0}, "settled"
 	if !w.rework() {
 		t.Error("the step with another check is not taken up again")
+	}
+}
+
+// TestTheBestVersionIsKeptAsideWhenAReworkBeginsFromTheFiles: a run was stopped in the middle of an attempt, whose files were worse than the
+// best version. A rework begins from the files as they are, and the best version of hours was deleted.
+func TestTheBestVersionIsKeptAsideWhenAReworkBeginsFromTheFiles(t *testing.T) {
+	w := loop(t, task.Item{Text: "Write a.txt", Check: "grep -q 1 a.txt && grep -q 2 a.txt && grep -q 3 a.txt"})
+	step := w.state.Steps[0]
+	began(w, step).writes("a.txt", "1 2\n")
+	putFiles(t, w, map[string]string{"a.txt": "draft\n"})
+	TakeUp(step, "", "")
+	AsItIs(step)
+	began(w, step)
+	found := false
+	must(filepath.WalkDir(filepath.Join(w.store.Dir, "set-aside"), func(path string, d fs.DirEntry, err error) error {
+		text, _ := readStrict(path)
+		found = found || text == "1 2\n"
+		return nil
+	}))
+	if text := whatIsIn(w, "a.txt"); text != "draft\n" || !found {
+		t.Errorf("a.txt is %q; the best version is kept: %v", text, found)
 	}
 }
