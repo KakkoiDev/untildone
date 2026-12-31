@@ -12,9 +12,10 @@ import (
 
 // Item is one step of a TASK.md.
 type Item struct {
-	Text   string `json:"text"`
-	Check  string `json:"check"`
-	Ticked bool   `json:"ticked,omitempty"` // [x]
+	Text      string `json:"text"`
+	Check     string `json:"check"`
+	Ticked    bool   `json:"ticked,omitempty"` // [x]
+	NoCommand bool   `json:"-"`                // it has a line `check:`, and no command anywhere
 }
 
 var (
@@ -65,6 +66,9 @@ func proof(line string) (command string, is bool) {
 // command is a check without the backquotes around it; those inside belong to the shell.
 func command(text string) string {
 	text = py.Strip(text)
+	if strings.Trim(text, "`") == "" { // the shell would run nothing, and that passes
+		return ""
+	}
 	around := text[:len(text)-len(strings.TrimLeft(text, "`"))]
 	if around != "" && strings.HasSuffix(text, around) && len(text) > 2*len(around) {
 		return py.Strip(text[len(around) : len(text)-len(around)])
@@ -213,6 +217,7 @@ func ParseMarkdown(text string) (string, []Item) {
 			over = level == 0
 			goal = append(goal, hashes.Sub("", line))
 		case check && len(steps) > 0 && !over:
+			steps[len(steps)-1].NoCommand = true
 			awaited, blank, listed = found == "", false, -1
 			if !awaited {
 				prove(command(found))
@@ -233,6 +238,9 @@ func ParseMarkdown(text string) (string, []Item) {
 			goal = append(goal, line)
 		}
 		awaited, blank, listed = false, false, -1
+	}
+	for i := range steps {
+		steps[i].NoCommand = steps[i].NoCommand && steps[i].Check == ""
 	}
 	whole := py.Strip(strings.Join(goal, "\n"))
 	if len(steps) == 0 { // one goal and its check, without any list

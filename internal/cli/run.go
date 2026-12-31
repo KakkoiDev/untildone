@@ -208,6 +208,20 @@ func unusable(client *llm.Client, a *Args) (problem string, wait bool) {
 	return "", true
 }
 
+// emptyChecks names the steps whose line `check:` has nothing behind it.
+func emptyChecks(steps []task.Item) string {
+	var at []string
+	for n, s := range steps {
+		if s.NoCommand {
+			at = append(at, strconv.Itoa(n+1))
+		}
+	}
+	if len(at) == 0 {
+		return ""
+	}
+	return "note: the line `check:` of step " + strings.Join(at, ", ") + " names no command, so the model proposes a check, which proves less. See: untildone check"
+}
+
 // assignment is what the user wants: the goal, the steps, and the files the model may not change.
 func assignment(a *Args, root string) (goal string, steps []task.Item, protect []string, problem string) {
 	isFile, problem := goalOf(a.Task, a.Dir)
@@ -422,6 +436,9 @@ func run(a *Args, root string) int {
 		goal, steps, protect, wrong := assignment(a, root)
 		if wrong != "" {
 			return problem("%s", wrong)
+		}
+		if note := emptyChecks(steps); note != "" {
+			tell(note)
 		}
 		if a.Fresh || !same(store.State, goal, steps) {
 			if store.State != nil {

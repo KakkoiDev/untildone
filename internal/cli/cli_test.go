@@ -719,3 +719,18 @@ func TestASettingsMistakeNamesTheCommand(t *testing.T) {
 		}
 	}
 }
+
+// An empty `check:` is said, and two backquotes are no check that passes.
+func TestAnEmptyCheckIsSaid(t *testing.T) {
+	p := newProject(t)
+	p.put("t.md", "# G\n\n## Steps\n- [ ] one\n  check:\n- [ ] two\n  check: ``\n- [ ] three\n  check: `false`\n")
+	out := p.says(1, "check", "t.md")
+	for _, want := range []string{"1. one\n   PROBLEM: its line `check:` names no command", "2. two\n   PROBLEM: its line `check:`", "3 steps, 2 with a problem"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("%q lacks %q", out, want)
+		}
+	}
+	if out := p.says(0, "run", "t.md", "--dry-run"); !strings.Contains(out, "the line `check:` of step 1, 2 names no command") {
+		t.Errorf("%q", out)
+	}
+}

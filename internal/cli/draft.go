@@ -118,6 +118,11 @@ func tryChecks(root, text string, seconds float64) int {
 	}
 	for n, step := range steps {
 		say(fmt.Sprintf("%d. %s", n+1, firstLine(step.Text)))
+		if step.NoCommand {
+			problems++
+			say("   PROBLEM: its line `check:` names no command: write one behind it, or take the line out")
+			continue
+		}
 		if step.Check == "" {
 			if step.Ticked {
 				say("   ticked, no check: it counts as done")

@@ -238,6 +238,9 @@ func rehearse(a *Args, root string) int {
 	}
 	out := []string{"Nothing was done. Without --dry-run it " + how + ".", "", "folder  " + root, "server  " + a.URL,
 		"model   " + cmp.Or(a.Model, "the first one of the server"), "time    " + limit, "goal    " + py.Head(oneLine(goal), 160)}
+	if note := emptyChecks(steps); note != "" {
+		out = append(out, note)
+	}
 	if len(steps) == 0 {
 		out = append(out, "steps   the model plans them, with their checks")
 	}
