@@ -2731,6 +2731,17 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** Nothing. The direction stays off.
 - **Lesson:** Less thinking and more writing are not the goal, a right program is. The replays of single turns counted actions and could not see whether they were right; a setting must be judged by whole projects.
 
+### The thought handed on, and only writing allowed
+
+- **Question:** When Flint gets its lost thought back and may only write, does it write the right thing?
+- **Setup:** The same 12 moments and seeds as in "A thought that ran out of time is handed on to the next turn"; the only tools were `write_file` and `edit_lines` (`goonwrite.py`, `runs/doubt/goon-write-1.jsonl`). Every answer was read: does it name a file of the project that has to change?
+- **Result:** Only writing: 5 of 12 (one of them with a broken file name). Thought handed on, only writing: 5 of 12, one of them an edit of exactly the 12 lines that the thought had decided on. The other 7 on each side are a way around the ban: `/dev/null`, `placeholder`, `x`, or a script that would show a file. The thinking is the same as with all tools, because the form binds only the answer and not the thought.
+
+  Then the saved prompts were asked why Flint wants to look. Up to `377313f` 118 looks were for a program of the project that the prompt did not show. `sources` leaves a file out when it does not fit, and says nothing. Since `54fdc13` it was 0 of 68: `parts-in-sight` (`1559d01`) and what followed had repaired it.
+- **Verdict:** failed. A ban on looking gives writes for show.
+- **What it changed:** Nothing. Neither the ban nor the handed-on thought is built in.
+- **Lesson:** Ask first what the model is missing, then whether it hesitates. And moments from old versions test old faults: at least some of the moments used for the doubt words, the direction and the handed-on thought come from versions that did not show the program. Such replays must use moments of the present version.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
