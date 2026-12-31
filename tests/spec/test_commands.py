@@ -414,6 +414,13 @@ class Tasks(Case):
                                           "Write table.py: `python3 table.py FILE` prints a table. in.out is what is printed for `python3 table.py in.txt`.")
                 self.assertEqual(code, end, self.out)
 
+    @proves("P198")
+    def test_an_example_that_goes_in_through_the_standard_input_is_said_too(self):
+        code = self.right_at_once({"name.txt": "Ann\n", "hi.out": "Name? Hello Ann\n"}, {"hi.py": "print('Hello', input('Name? '))\n"},
+                                  "Write hi.py. It asks the user for a name and says hello. hi.out is what is printed for `python3 hi.py < name.txt`.")
+        self.assertEqual(code, 0, self.out)
+        self.assertIn("python3 hi.py < name.txt", self.state()["steps"][0]["check"])
+
     @proves("P411")
     def test_the_example_of_a_refusal_can_be_passed(self):
         """The task says that the message goes to standard error and the exit code is 1; compared was the normal output of a program that ends with 0.

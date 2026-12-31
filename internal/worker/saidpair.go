@@ -20,6 +20,7 @@ const mostSaid = 8
 var (
 	saidFor    = regexp.MustCompile("([\\w./-]*\\w\\.\\w{1,8})(?: (?:is|has|holds|shows) (?:what|the)\\b[^`.,;:]{0,50})? for `([^`\n]+)`")
 	saidPrints = regexp.MustCompile("`([^`\n]+)` (?:should |must |has to )?prints? (?:exactly )?(?:what is in |the text in |the content of )([\\w./-]*\\w\\.\\w{1,8})\\b")
+	pathWhole  = regexp.MustCompile(`^[\w./-]+$`)
 	isPrinted  = regexp.MustCompile(`(?i)\bprint(?:s|ed)?\b|\boutput\b`)
 	// what a program writes into a folder is compared with a folder of the person
 	folderRun = py.Compile(`rm -rf -- ('[^']*'|\S+) && ((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) > /dev/null && diff -r ('[^']*'|\S+) \1(?= |$)`)
@@ -65,6 +66,13 @@ func (w *Worker) saidCheck(program string) string {
 
 // startsProgram: the command can be run as it stands, and it starts the program, itself or through a script of the person. inputs are the files and folders of the person in it.
 func (w *Worker) startsProgram(command, program string) (inputs []string, good bool) {
+	if start, from, piped := strings.Cut(command, " < "); piped { // "hi.out is what is printed for `python3 hi.py < name.txt`"
+		if from = py.Strip(from); !pathWhole.MatchString(from) || !w.isOfPerson(from) || !filepath.IsLocal(from) {
+			return nil, false
+		}
+		inputs, good = w.startsProgram(start, program)
+		return append(inputs, from), good
+	}
 	words, err := py.ShlexSplit(command)
 	if err != nil || len(words) < 2 || strings.ContainsAny(command, "|&;{}$<>\\") || !strings.HasPrefix(command, runnerOf(program)+" ") && words[0] != "bash" {
 		return nil, false
