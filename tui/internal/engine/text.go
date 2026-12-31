@@ -147,7 +147,7 @@ func plain(v any) string {
 
 // counted has the events that `untildone status` counts as "the harness stepped in"; a reply that was cut counts besides.
 var counted = map[string]bool{
-	"attempt_over": true, "repeat_refused": true, "no_action": true, "compact": true, "server_error": true, "no_first_token": true,
+	"attempt_over": true, "repeat_refused": true, "no_action": true, "compact": true, "server_error": true, "no_first_token": true, "server_fails": true,
 	"worker_restart": true, "protected_restored": true, "regressed": true, "finished_work_restored": true, "version": true,
 }
 

@@ -216,7 +216,7 @@ func TestSentences(t *testing.T) {
 		{`{"event":"broke","step":2,"broken":[1,3]}`, "This change broke finished work (step 1, 3). The model has to repair it.", false, true},
 		{`{"event":"finished_work_restored","step":3,"files":["a","b","c","d","e","f"]}`, "Step 3 had damaged finished work, so that was put back (a, b, c, d and 2 more).", true, false},
 		{`{"event":"protected_restored","files":["test_a.py"]}`, "The model changed what belongs to a check (test_a.py). It was put back.", true, false},
-		{`{"event":"server_fails","n":9,"wait_s":30,"error":"HTTP 500: {\"error\": \"Compute error\"}"}`, "The model server answers, but fails every request (Compute error, HTTP 500); the next try is in 30 seconds.", false, true},
+		{`{"event":"server_fails","n":9,"wait_s":30,"error":"HTTP 500: {\"error\": \"Compute error\"}"}`, "The model server answers, but fails every request (Compute error, HTTP 500); the next try is in 30 seconds.", true, true},
 		{`{"event":"server_works"}`, "The model server works again.", false, false},
 		{`{"event":"put_back","step":2,"files":["a.md"],"kept_in":"/x"}`, "Step 2 had to move files, but the model replaced or deleted them (a.md). They were put back.", false, false},
 		{`{"event":"content_may_change","step":2,"files":["a.md"]}`, "Step 2 may change what is in the files that it moves (a.md): its check asks for that.", false, false},
