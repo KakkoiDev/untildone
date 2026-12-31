@@ -113,7 +113,10 @@ func (w *Worker) vary(id int, c compared, until time.Time) (saw []string) {
 		return nil
 	}
 	tried, same, names := 0, 0, w.inputs(c.command)
-	_, usual := twin.Run(c.command, lookSeconds, false)
+	ended, usual := twin.Run(c.command, lookSeconds, false)
+	if ended != 0 && len(names) > 0 { // what it needs is not in the copy, or it is slow: nothing that it does there says anything
+		return []string{fmt.Sprintf("Step %d: it could not be tried on other input: with the example itself it does not come to its end in a copy of the project in %d s", id, lookSeconds)}
+	}
 	for _, name := range names {
 		was, err := os.ReadFile(under(twin.Root, name))
 		if err != nil || len(was) > largestInput || !twin.Holds(under(twin.Root, name)) {

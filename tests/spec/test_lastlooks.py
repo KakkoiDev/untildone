@@ -118,3 +118,16 @@ class LastLooks(Case):
                 return {"case": "one word", "files": [], "commands": [["python3", "show.py", "c"]], "must_print": ["c"]}
             return script(n, body)
         return reply
+
+    @proves("P190")
+    def test_a_program_that_does_not_run_in_a_copy_is_not_said_to_crash(self):
+        """What a link leads to is not in the copy: a right program was said to crash for every input and to print the same for all of them."""
+        (self.base / "prices.txt").write_text("fig 3\n")
+        os.symlink(self.base / "prices.txt", self.root / "prices.txt")
+        self.put("n.txt", "fig\nfig\n")
+        self.put("n.out", "6\n")
+        program = "import sys\nprices = dict(l.split() for l in open('prices.txt'))\nprint(sum(int(prices.get(l.strip(), 0)) for l in open(sys.argv[1])))\n"
+        goal = "Write sum.py: `python3 sum.py FILE` prints what the things in FILE cost by prices.txt. n.out is what is printed for `python3 sum.py n.txt`."
+        self.assertEqual(self.run_task(self.writer("sum.py", lambda text: program, what="Print the sum"), "--rework", "0", "--hours", "0.05", task=goal, check=""), 0, self.out)
+        self.assertNotIn("it crashes", self.out)
+        self.assertIn("could not be tried", self.out)
