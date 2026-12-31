@@ -124,6 +124,16 @@ func TestAMethodThatWasAgreedOnIsFoundInItsClass(t *testing.T) {
 	}
 }
 
+func TestAPartIsNotCalledLikeAModuleOfAnOldPython(t *testing.T) {
+	const old = "/usr/bin/python3" // 3.9 on a Mac: it has no list of its modules
+	bin := t.TempDir()
+	if _, err := os.Stat(old); err != nil || os.Symlink(old, bin+"/python3") != nil {
+		t.Skip("there is none")
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	TestAPartIsNotCalledLikeAModuleOfPython(t)
+}
+
 func TestAPartIsNotCalledLikeAModuleOfPython(t *testing.T) {
 	w, _ := idle(t, nil, func(int, *asked) answer { return answer{} })
 	w.state.Goal = "`python3 mini.py FILE` runs FILE. token.py holds the tokens."

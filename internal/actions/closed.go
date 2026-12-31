@@ -13,6 +13,8 @@ import (
 // the answer is "no" unless the whole file compiles in the end.
 const closer = `import sys, json, re
 PAIRS = {"(": ")", "[": "]", "{": "}"}
+OLD = sys.version_info < (3, 10)  # the Python of a Mac: it names no reason, and for an open bracket the line where it noticed
+BLOCK = re.compile(r"\s*(async|class|def|elif|else|except|finally|for|if|try|while|with)\b")
 def error(text):
     try:
         compile(text, "x", "exec")
@@ -51,7 +53,7 @@ def candidates(line, e):
             if bare.endswith(":"):
                 yield bare[:-1] + closers + ":"
             yield bare + closers
-    elif message.startswith("expected ':'"):
+    elif message.startswith("expected ':'") or OLD and message == "invalid syntax" and BLOCK.match(line) and not bare.endswith(":"):
         yield bare + ":"
     elif message.startswith("unmatched"):
         at = (e.offset or 0) - 1
@@ -65,11 +67,12 @@ for _ in range(8):
     n = (e.lineno or 0) - 1
     if not 0 <= n < len(lines):
         break
-    for new in candidates(lines[n], e):
-        then = error("\n".join(lines[:n] + [new] + lines[n + 1:]))
-        if then is None or then and (then.lineno or 0) > n + 1:
-            notes.append("line %d: %s" % (n + 1, new.strip()))
-            lines[n] = new
+    before = next((m for m in range(n - 1, -1, -1) if lines[m].strip()), -1) if OLD else -1
+    for at, new in [(n, new) for new in candidates(lines[n], e)] + [(before, new) for new in candidates(lines[before], e) if before >= 0 and left_open(lines[before])[0]]:
+        then = error("\n".join(lines[:at] + [new] + lines[at + 1:]))
+        if then is None or then and ((then.lineno or 0) > n + 1 or OLD and "EOF" in then.msg and "EOF" not in e.msg):
+            notes.append("line %d: %s" % (at + 1, new.strip()))
+            lines[at] = new
             break
     else:
         break

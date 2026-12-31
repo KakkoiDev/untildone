@@ -122,6 +122,14 @@ func (a agreement) defines(file string) (check string) {
 	return check
 }
 
+const modulesOfPython = `import sys
+known = getattr(sys, "stdlib_module_names", None)
+if known is None: # before Python 3.10, which a Mac has
+    import os, pkgutil
+    home = os.path.dirname(os.__file__)
+    known = {m.name for m in pkgutil.iter_modules([home, os.path.join(home, "lib-dynload")])} | set(sys.builtin_module_names)
+print(*known)`
+
 // ownNames gives another name to a new Python file that is called like a module of Python (the rule own-names). In a folder with an
 // ast.py even `python3 -m py_compile` breaks: a 40B model wrote that file 15 times in 13 minutes, and at last one that loads the real one.
 // A name that the task says stays.
@@ -129,7 +137,7 @@ func (w *Worker) ownNames(steps []part, program string) {
 	if ruleOff("own-names") || program == "" || !strings.HasSuffix(program, ".py") {
 		return
 	}
-	printed, err := exec.Command("python3", "-I", "-c", "import sys; print(*getattr(sys, 'stdlib_module_names', ()))").Output()
+	printed, err := exec.Command("python3", "-I", "-c", modulesOfPython).Output()
 	if err != nil {
 		return
 	}

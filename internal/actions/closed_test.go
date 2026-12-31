@@ -1,13 +1,30 @@
 package actions
 
 import (
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
 )
 
 // TestClosed: what one line left open is closed when the file can be read then, and nothing else is touched.
-func TestClosed(t *testing.T) {
+func TestClosed(t *testing.T) { closes(t) }
+
+// A Mac has Python 3.9 as /usr/bin/python3. It says "invalid syntax" where a newer one names the colon, and finds an open bracket a line later.
+func TestClosedWithAnOldPython(t *testing.T) {
+	const old = "/usr/bin/python3"
+	if _, err := os.Stat(old); err != nil {
+		t.Skip("there is none")
+	}
+	bin := t.TempDir()
+	if err := os.Symlink(old, bin+"/python3"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	closes(t)
+}
+
+func closes(t *testing.T) {
 	if _, err := exec.LookPath("python3"); err != nil || !Compiles("1") || Compiles("(") {
 		t.Skip("no python3 that says what is wrong")
 	}
