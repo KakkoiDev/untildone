@@ -92,6 +92,9 @@ func (p *taskPage) sync() {
 		p.talk.reset()
 		p.report = ""
 	}
+	if !t.Project.Ended.Equal(p.task.Project.Ended) { // a rework has written another report
+		p.report = ""
+	}
 	p.task, p.painted = *t, 0
 }
 
@@ -412,6 +415,11 @@ func (p *taskPage) stepLines(w int) []line {
 		return b.out
 	}
 	b := painter{w: min(w, wide)}
+	if pr.Verdict != "" && p.over() { // the line above is cut to the window; the whole reason is here
+		s := taskState(&p.task)
+		b.add(" "+s.mark+" ", s.tone, s.words, s.tone)
+		b.gap()
+	}
 	if _, more, _ := strings.Cut(strings.TrimSpace(clean(pr.Goal)), "\n"); strings.TrimSpace(more) != "" {
 		b.add("   ", plain, strings.TrimSpace(more), dim)
 		b.gap()

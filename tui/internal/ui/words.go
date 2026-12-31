@@ -28,7 +28,8 @@ func taskState(t *engine.Task) state {
 			return state{"·", dim, "waiting, goes on where it was"}
 		}
 		return state{"·", dim, "waiting"}
-	case engine.Failed:
+	}
+	if t.Status == engine.Failed {
 		return state{"!", bad, or(t.Result, "could not run")}
 	}
 	var fails, empty int
@@ -38,6 +39,19 @@ func taskState(t *engine.Task) state {
 		} else if s.Status == "settled" {
 			fails++
 		}
+	}
+	// How it ended is said in the words of the report. What the queue keeps is from its own run, and a rework since then is not in it.
+	if p.Verdict != "" {
+		words := p.Verdict + ": " + oneLine(p.Why)
+		switch {
+		case p.Verdict == "SUCCESS":
+			return state{"✓", good, words}
+		case fails > 0 && empty == 0:
+			return state{"~", warn, words}
+		case p.Verdict == "UNPROVEN":
+			return state{"✓", warn, words}
+		}
+		return state{"!", bad, words}
 	}
 	var parts []string
 	if fails > 0 {

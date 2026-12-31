@@ -830,3 +830,29 @@ func TestWeakChecksAreRead(t *testing.T) {
 		t.Errorf("%+v", p.Steps)
 	}
 }
+
+// The first line of the report is the verdict. It counts only for the run that wrote it.
+func TestTheVerdictOfTheReportIsKept(t *testing.T) {
+	l, dir := local(t), t.TempDir()
+	state := write(t, under(dir, "state.json"), `{"goal":"x","status":"done","steps":[{"id":1,"status":"done"}]}`)
+	read := func() (string, string) {
+		p, err := l.Project(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.Verdict, p.Why
+	}
+	if word, _ := read(); word != "" {
+		t.Error("a verdict out of nothing:", word)
+	}
+	write(t, under(dir, "report.txt"), "UNPROVEN: everything was made, but nothing tested what step 1 made. Look at it yourself.\ndone: 1/1 steps\n")
+	if word, why := read(); word != "UNPROVEN" || why != "everything was made, but nothing tested what step 1 made. Look at it yourself." {
+		t.Error(word, why)
+	}
+	later := time.Now().Add(time.Hour) // another run has ended, and its report is not written yet
+	write(t, state, `{"goal":"x","status":"finished","steps":[{"id":1,"status":"settled"}]}`)
+	_ = os.Chtimes(state, later, later)
+	if word, _ := read(); word != "" {
+		t.Error("the verdict of an earlier run is shown:", word)
+	}
+}

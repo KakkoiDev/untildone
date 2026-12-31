@@ -110,7 +110,7 @@ func TestFromGoalToResult(t *testing.T) {
 	}
 	p.Press("s")
 	p.See("Queue running")
-	p.Until("the finished task", long, func(s string) bool { return missing(s, []string{"✓", "every check passed", "2/2"}) == "" })
+	p.Until("the finished task", long, func(s string) bool { return missing(s, []string{"✓", "SUCCESS: every check passes", "2/2"}) == "" })
 	p.Press("enter")
 	p.See("Write hello.txt", "Steps", "Activity", "Conversation", "Result")
 	p.Press("tab")
@@ -120,7 +120,7 @@ func TestFromGoalToResult(t *testing.T) {
 	p.Press("tab")
 	p.See("done")
 	p.Press("esc")
-	p.See("every check passed")
+	p.See("SUCCESS: every check passes")
 	p.QuitClean()
 }
 
@@ -215,7 +215,7 @@ func TestThreeInLine(t *testing.T) {
 	p.Press("s")
 	p.See("Queue running")
 	w.Wait("three finished tasks", long, w.Finished(3))
-	p.Until("three marks", patience, func(s string) bool { return strings.Count(s, "every check passed") == 3 })
+	p.Until("three marks", patience, func(s string) bool { return strings.Count(s, "SUCCESS: every check passes") == 3 })
 	p.See("Queue stopped", "All work is over")
 	p.QuitClean()
 }
@@ -243,7 +243,7 @@ func TestQuitAndComeBack(t *testing.T) {
 	p.See("Queue running", "working", "beta")
 	w.Model.Set(fakemodel.Good)
 	w.Wait("two finished tasks", long, w.Finished(2))
-	p.Until("both results", patience, func(s string) bool { return strings.Count(s, "every check passed") == 2 })
+	p.Until("both results", patience, func(s string) bool { return strings.Count(s, "SUCCESS: every check passes") == 2 })
 	p.QuitClean()
 }
 
@@ -277,7 +277,7 @@ func TestScreenDies(t *testing.T) {
 			w.Model.Set(fakemodel.Good)
 			w.Wait("a finished task", long, w.Finished(1))
 			p = w.Screen()
-			p.See("every check passed")
+			p.See("SUCCESS: every check passes")
 			p.QuitClean()
 		})
 	}
@@ -304,7 +304,7 @@ func TestStopAndStart(t *testing.T) {
 	w.Model.Set(fakemodel.Good)
 	p.Press("s")
 	w.Wait("a finished task", long, w.Finished(1))
-	p.See("every check passed", "Queue stopped")
+	p.See("SUCCESS: every check passes", "Queue stopped")
 	p.QuitClean()
 }
 
@@ -368,7 +368,7 @@ func TestServerComesAndGoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.Wait("a finished task", long, w.Finished(1))
-	p.See("every check passed", "Server up")
+	p.See("SUCCESS: every check passes", "Server up")
 	p.QuitClean()
 }
 
@@ -419,7 +419,7 @@ func TestTwoScreens(t *testing.T) {
 	b.Gone("Greet beta")
 	w.Model.Set(fakemodel.Good)
 	w.Wait("a finished task", long, w.Finished(1))
-	b.See("every check passed")
+	b.See("SUCCESS: every check passes")
 	b.QuitClean()
 }
 
@@ -784,14 +784,14 @@ func TestRunnerKilled(t *testing.T) {
 	}
 	p.Press("s")
 	w.Wait("a finished task", long, w.Finished(1))
-	p.See("every check passed")
+	p.See("SUCCESS: every check passes")
 	p.QuitClean()
 }
 
 // A model that never gets it right: the run ends anyway, and the screen does not call that done.
 func TestModelThatFails(t *testing.T) {
 	t.Parallel()
-	for mode, words := range map[fakemodel.Mode][]string{fakemodel.Good: {"~", "does not pass"}, fakemodel.Talk: {"finished"}, fakemodel.Loop: {"finished"}} {
+	for mode, words := range map[fakemodel.Mode][]string{fakemodel.Good: {"~", "does not pass"}, fakemodel.Talk: {"!", "FAILED: step 1"}, fakemodel.Loop: {"!", "FAILED: step 1"}} {
 		t.Run(string(mode), func(t *testing.T) {
 			t.Parallel()
 			w := NewWorld(t)
@@ -804,7 +804,7 @@ func TestModelThatFails(t *testing.T) {
 			p.Press("s")
 			w.Wait("an end", 8*time.Minute, w.Finished(1))
 			p.See(words...)
-			if missing(p.Screen(), []string{"every check passed"}) == "" {
+			if missing(p.Screen(), []string{"SUCCESS: every check passes"}) == "" {
 				t.Errorf("called done:\n%s", p.Picture())
 			}
 			p.Press("enter", "tab")

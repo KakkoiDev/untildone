@@ -906,3 +906,16 @@ func TestFarewell(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// The list and the task say how a task ended in the words of the report, and not in those that the queue kept from an earlier run.
+func TestTheVerdictIsOnTheScreen(t *testing.T) {
+	f := emptyFake()
+	f.TaskList = []engine.Task{{ID: 1, Goal: "Count the words", Dir: "/home/ada/words", Status: engine.Finished, Result: "finished, some checks do not pass"}}
+	f.Projects = map[string]engine.Project{"/home/ada/words": {Exists: true, Status: "done", Verdict: "UNPROVEN", Why: "everything was made, but nothing tested what step 1 made. Look at it yourself.",
+		Steps: []engine.Step{{ID: 1, Text: "Write count.py", Status: "done", CheckFrom: "none"}}}}
+	x := start(t, f, 80, 24)
+	if s := x.see("UNPROVEN: everything was made"); strings.Contains(s, "do not pass") {
+		t.Error("what the queue kept is shown too:\n", s)
+	}
+	x.press("enter").see("[Steps]", "UNPROVEN: everything was made, but nothing tested what step 1 made. Look at it yourself.")
+}

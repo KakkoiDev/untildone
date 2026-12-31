@@ -43,6 +43,8 @@ type Project struct {
 	Alive   bool   // a worker shows life now
 	Now     string // plain words: "waiting for the model", "running a command", ...
 	Rescues int    // times the harness stepped in
+	Verdict string // the first word of the report of the last run: SUCCESS, UNPROVEN, FAILED; "" while there is none
+	Why     string // and the reason that stands behind it
 }
 
 type Step struct {

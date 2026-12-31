@@ -75,7 +75,8 @@ type record struct {
 	project    Project
 	goal       string // white space made even, to compare
 	steps      []string
-	ownsServer bool // untildone starts the model server itself
+	ownsServer bool     // untildone starts the model server itself
+	verdict    []string // of report.txt, once it is there
 	err        error
 }
 
@@ -344,7 +345,27 @@ func (l *Local) project(dir string, rec *record) Project {
 			p.Status = "interrupted"
 		}
 	}
+	if p.Status != "running" && p.Status != "interrupted" {
+		if rec.verdict == nil {
+			rec.verdict = verdictIn(dir, rec.info)
+		}
+		if rec.verdict != nil {
+			p.Verdict, p.Why = rec.verdict[1], clip(rec.verdict[2], 400)
+		}
+	}
 	return p
+}
+
+var verdictLine = regexp.MustCompile(`^(SUCCESS|UNPROVEN|FAILED): ([^\n]+)`)
+
+// verdictIn is the first line of the report, when that was written after the record: an older one is about an earlier run.
+func verdictIn(dir string, record os.FileInfo) []string {
+	path := under(dir, "report.txt")
+	if report, err := stat(path); err != nil || report == nil || report.ModTime().Before(record.ModTime()) {
+		return nil
+	}
+	data, _ := readAll(path, 1<<20)
+	return verdictLine.FindStringSubmatch(string(data))
 }
 
 const grace = 20 * time.Second // the engine waits this long after a broken promise before it starts another worker
