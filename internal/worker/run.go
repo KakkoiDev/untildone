@@ -173,7 +173,7 @@ func (w *Worker) lastLook() string {
 			passes := s.Check == "" || w.check(s)
 			switch {
 			case s.Status == "settled": // it had its chance; later work may have repaired it
-				if passes && s.Check != "" {
+				if passes && s.Check != "" && !s.Unsteady {
 					s.Status = "done"
 				}
 			case !passes && w.cfg.Effort > 0 && s.Regressed >= 3:

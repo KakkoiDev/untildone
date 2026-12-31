@@ -413,6 +413,26 @@ class Tasks(Case):
                 self.again()
                 (self.root / "top.py").unlink()
 
+    @proves("P190")
+    def test_a_program_that_was_seen_to_be_wrong_is_not_done_without_work_on_it(self):
+        """All its tries were used when the last look found it wrong once: it was given up, its check passed at the next look, and that was a SUCCESS."""
+        goal = "Write top.py: `python3 top.py FILE` prints the largest number in FILE. n.txt is an example, and n.out is what is printed for it."
+        once = (f"import sys, pathlib\nseen = pathlib.Path({str(self.base / 'count')!r})\nn = len(seen.read_text()) if seen.exists() else 0\n"
+                "seen.write_text('x' * (n + 1))\nprint(max([int(l) for l in open(sys.argv[1]) if l.strip()], default=0) if n != 5 else 'oops')\n")
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "program", "file": "top.py", "do": "Print the largest number", "contains": ["max"]}]}
+            if "belong together" in head(body):
+                return {"command": "python3 top.py n.txt"}
+            if "Which of these two files" in head(body):
+                return {"file": "n.txt"}
+            return {**WRITE, "path": "top.py", "content": once}
+        self.put("n.txt", "4\n9\n2\n")
+        self.put("n.out", "9\n")
+        self.assertEqual(self.run_task(script, "--hours", "0.2", "--effort", "1", "--rework", "0", task=goal, check=""), 5, self.out)
+        self.assertEqual([e["steady"] for e in self.journal("final_look")], [False])
+
     @proves("P191")
     def test_an_answer_that_is_typed_in_is_no_program(self):
         """Real: Flint wrote the four lines of answers.txt into the program, and the run ended with SUCCESS."""
