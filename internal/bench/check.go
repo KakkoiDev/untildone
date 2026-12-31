@@ -12,6 +12,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/KakkoiDev/untildone/internal/proc"
 )
 
 type seconds = float64
@@ -87,9 +89,23 @@ func shell(command, folder, caseDir string, limit seconds, stop <-chan struct{})
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 2 * time.Second // for what a program in the background still holds
-	err := cmd.Run()
-	if cmd.Process != nil {
-		syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	own, away := proc.FromNow(folder), ""
+	cmd.Env = append(cmd.Env, own.Env())
+	err := cmd.Start()
+	if err == nil {
+		ended, watched := make(chan struct{}), make(chan struct{})
+		go func() {
+			defer close(watched)
+			away = runaway(cmd.Process.Pid, own, ended)
+		}()
+		err = cmd.Wait()
+		close(ended)
+		<-watched
+		proc.KillGroup(cmd.Process.Pid)
+		own.End() // and what left the group
+	}
+	if away != "" {
+		return strings.TrimSuffix(said.String(), "\n") + "\n[stopped: " + away + "]\n", ranAway, false
 	}
 	if err == nil || errors.Is(err, exec.ErrWaitDelay) {
 		return said.String(), cmd.ProcessState.ExitCode(), false
@@ -98,6 +114,29 @@ func shell(command, folder, caseDir string, limit seconds, stop <-chan struct{})
 		return err.Error(), 126, false
 	}
 	return said.String(), cmd.ProcessState.ExitCode(), errors.Is(ctx.Err(), context.DeadlineExceeded)
+}
+
+const ranAway = 125 // as in a run (internal/workspace)
+
+// runaway ends a hidden check that multiplies or eats the memory, as a run does with the commands of a model, and says why. A program that is
+// right for all that its run has seen can do that with the first input of the hidden check, and five minutes of it take the machine down.
+func runaway(group int, own *proc.Marked, ended <-chan struct{}) string {
+	for pause := 100 * time.Millisecond; ; pause = min(2*pause, 500*time.Millisecond) {
+		select {
+		case <-ended:
+			return ""
+		case <-time.After(pause):
+		}
+		if why := proc.Runaway(group, own); why != "" {
+			for range 5 { // more than once: new ones may start meanwhile
+				if proc.KillGroup(group) != nil {
+					break
+				}
+			}
+			own.End()
+			return why
+		}
+	}
 }
 
 // checkEnv: messages in English, because one of them is read; the letters stay those of the user.

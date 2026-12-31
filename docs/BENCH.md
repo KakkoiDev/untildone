@@ -39,6 +39,7 @@ Before, after, and how to tell: more is not needed, and all of it can be written
   alone (`cd` and variables do not last). As in a run, the pipe into `grep` and `head` is read to its end, so `program | grep -q x` does not fail by
   chance because `grep` was through first. For more, put a program into the case: `python3 "$CASE/test.py"`. `$CASE` is the folder of the case.
 - The lines run in a copy of the finished folder, so they may change files. That is the way to find out whether a program really reads its input.
+  A line that starts more than 300 processes or takes more than half of the memory is ended and has failed, as in a run.
 - **Ask only what TASK.md asks.** A hidden check that wants more measures your wording, not the model.
 - **Write a solution.** Without one nobody knows whether the check can pass at all. `cp -r start solution`, then do the work yourself.
 
