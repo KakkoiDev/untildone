@@ -2779,6 +2779,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The rule `later-examples` (P213). Each command now stands before its output in the examples of this case.
 - **Lesson:** An example has to be readable for who works with it: the command, then what it prints. What no example shows, such as what is stored, goes wrong unseen.
 
+### The nine steps again, with readable examples
+
+- **Question:** Does the project get further when each step sees only its own examples, and each command stands before its output?
+- **Setup:** `bench/cases-parts/library`, Flint 1.1, `664078f`, one run, stopped by hand after about 26 minutes.
+- **Result:** Step 1 was right after 4.4 minutes and 6 turns (before: 9.1 minutes, 17 turns). Step 2 (`lend`) was not right after 31 turns and 21 minutes, where the run before had needed 3 turns. One rule was wrong: the task gives the message `error: NAME has 3 books` and never says that 3 is the most that a member can have. The model took the number of copies for the limit and went back and forth between `count > copies` and `count >= copies`. The id of the member was stored rightly this time.
+- **Verdict:** undecided, stopped before its end. One run of each says nothing about chance.
+- **What it changed:** Step 2 of the case says now "A member can have at most 3 books at the same time", the answer that a person gives when asked.
+- **Lesson:** A rule that stands only in the text of a message is a question for the person before the work begins. This is what plan mode has to find.
+
 ### Finished work opened for repair
 
 - **Question:** Does the model find a mistake of an earlier step sooner when the prompt says that finished work may be changed, and shows the programs before the examples?

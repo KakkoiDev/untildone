@@ -28,7 +28,7 @@ Each step has an example of its own: NAME.sh shows how it is used, and NAME.out 
 
 1. Write database.py and library.py: make the database with its three tables, and the commands `add-book` and `add-member`.
    check: `bash add.sh | diff - add.out`
-2. Write rules.py and use it in library.py: the command `lend`.
+2. Write rules.py and use it in library.py: the command `lend`. A member can have at most 3 books at the same time.
    check: `bash lend.sh | diff - lend.out`
 3. Add the command `return` to rules.py and library.py.
    check: `bash return.sh | diff - return.out`

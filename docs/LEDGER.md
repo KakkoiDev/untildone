@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**232 experiments:** 94 worked, 59 failed or were refuted, 48 mixed, 29 inconclusive, 2 other.
+**233 experiments:** 94 worked, 59 failed or were refuted, 48 mixed, 29 inconclusive, 3 other.
 
 ## What failed or was refuted
 
@@ -398,4 +398,5 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Who says what a case must print has not seen the program](EXPERIMENTS.md#who-says-what-a-case-must-print-has-not-seen-the-program) | **worked** In the replay. Whole runs are still to come. | Who has read the code expects what the code does. Ask for the expected result without it, ask about one thing at a time, and do not offer a choice when both may be wrong. |
 | [The example that the person checks with could be rewritten by the model](EXPERIMENTS.md#the-example-that-the-person-checks-with-could-be-rewritten-by-the-model) | **worked** It was found by reading the code for another rule. No run with a real model is known in which this happened. | A guard belongs to the thing that is guarded, not to the way that led to it. Try to cheat each check once with a fake model. |
 | [A project cut into small steps, each with an example of its own](EXPERIMENTS.md#a-project-cut-into-small-steps-each-with-an-example-of-its-own) | **other** Undecided, stopped before its end. The hidden checks did not run. | An example has to be readable for who works with it: the command, then what it prints. What no example shows, such as what is stored, goes wrong unseen. |
+| [The nine steps again, with readable examples](EXPERIMENTS.md#the-nine-steps-again-with-readable-examples) | **other** Undecided, stopped before its end. One run of each says nothing about chance. | A rule that stands only in the text of a message is a question for the person before the work begins. This is what plan mode has to find. |
 | [Finished work opened for repair](EXPERIMENTS.md#finished-work-opened-for-repair) | **failed** On very few answers. Not built in. | The first cause that fits is not always the one that costs the time. Read the thoughts before writing the rule. |
