@@ -679,7 +679,6 @@ func TestATaskInTheHomeFolderBetweenQuotesIsNoGoal(t *testing.T) {
 	}
 }
 
-
 // An empty task file is said to be empty by every command that reads one, with what to type next.
 func TestAnEmptyTaskFileIsNotTakenIn(t *testing.T) {
 	p := newProject(t)
