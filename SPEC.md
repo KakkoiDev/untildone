@@ -515,7 +515,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P20** `--server-cmd` is started when no server answers, again when it dies or fails 3 times in a row (at most once a minute), and stopped at the end. A server that already answers is left alone, also when the command started it and has ended itself (`docker run -d`): that one is not stopped at the end. When the command ends without an answer of the server, the next start is 2, 4, 8, 16, then 32 s later, and the run says so with the end of `server.log`; after 8 times in a row, if the server never answered, the run ends (3).
 
-**P21** If nothing arrives within `--first-token-seconds`, the request is sent again, with twice the time.
+**P21** If nothing arrives within `--first-token-seconds`, the request is sent again, with twice the time. When replies come again, the time is the one of the option, or twice the longest that a first word has taken.
 
 **P22** A reply is cut after `--idle-seconds` of silence, `--turn-seconds` after its first word (P83), and at the time limit of the run.
 

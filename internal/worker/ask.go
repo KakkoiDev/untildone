@@ -113,6 +113,10 @@ func (w *Worker) ask(q request) (llm.Reply, error) {
 			continue
 		}
 		w.works()
+		if reply.FirstTokenS > 0 { // it was a hang then: the next one is not waited for as long
+			w.slowest = max(w.slowest, reply.FirstTokenS)
+			w.client.FirstTokenS = min(w.client.FirstTokenS, max(w.cfg.FirstTokenS, 2*w.slowest))
+		}
 		added, begin := strings.TrimPrefix(reply.Text, half), py.Head(bare(half), 30)
 		if py.Len(begin) > 12 && strings.HasPrefix(bare(added), begin) { // a server that does not go on, but starts again
 			reply.Text = added

@@ -492,6 +492,12 @@ class Replies(Case):
                 self.assertEqual((code, self.state()["status"]), (2, "incomplete"), out)
                 self.assertLess(time.monotonic() - began, 40)
 
+    @proves("P21")
+    def test_after_a_hang_the_next_one_is_not_waited_for_longer(self):
+        """The time doubled with each hang and stayed: after some hours a server that hung again was only noticed after half an hour."""
+        self.assertEqual(self.run_task(lambda n, body: WRITE if n == 3 else ("hang",) if n in (0, 2) else shell("ls"), check="test -s out.txt"), 0, self.out)
+        self.assertEqual([r["next_wait_s"] for r in self.journal("no_first_token")], [6, 6])
+
     @proves("P22")
     def test_silence_in_the_middle_of_a_reply(self):
         self.assertEqual(self.run_task(lambda n, body: ("stall", '{"thought":"I') if n < 1 else WRITE), 0, self.out)

@@ -36,6 +36,7 @@ type Worker struct {
 
 	failures    int               // of the server, in a row
 	pauses      int               // in a row, because it failed every request
+	slowest     float64           // seconds to the first word of a reply, at most so far
 	copied      []string          // what the content of a file may have been copied from, see ends
 	recheckCost float64           // seconds the last check took
 	ways        map[string]string // see failure
