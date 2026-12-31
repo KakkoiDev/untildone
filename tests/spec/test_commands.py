@@ -339,6 +339,71 @@ class Tasks(Case):
                 self.assertEqual(self.run_task(lambda n, body: {**WRITE, "path": "up.py", "content": right}, "--rework", "0", task=task, check=check), end, self.out)
                 self.assertEqual("none compares the result with your example" in self.out, end == 4, self.out)
 
+    NOTES = ("import sqlite3, sys\nd = sqlite3.connect('notes.db')\nd.execute('create table if not exists n(id integer primary key, t text)')\nif sys.argv[1] == 'add':\n"
+             "    print(d.execute('insert into n(t) values(?)', (sys.argv[2],)).lastrowid)\n    d.commit()\nelse:\n    for row in d.execute('select id, t from n order by id'): print(*row)\n")
+    TODO = "import sys\nlines = open('todo.txt').read().splitlines()\nif sys.argv[1:]:\n    open('todo.txt', 'a').write(sys.argv[1] + '\\n')\nelse:\n    print(*lines, sep='\\n')\n"
+
+    @proves("P410")
+    def test_what_the_program_keeps_does_not_fail_the_next_look(self):
+        """A right program that keeps notes passed once, and was "repaired" for 63 turns: at the second look at the example there were four notes."""
+        kept = {"notes.py": ("Write notes.py, a list of notes that it keeps in notes.db: `python3 notes.py add TEXT` adds one, `python3 notes.py list` prints them.", self.NOTES,
+                             "python3 notes.py add milk\npython3 notes.py add tea\npython3 notes.py list\n", "1\n2\n1 milk\n2 tea\n"),
+                "todo.py": ("Write todo.py, which keeps a list in todo.txt: `python3 todo.py TEXT` adds a line, without TEXT it prints the list.", self.TODO,
+                            "python3 todo.py tea\npython3 todo.py\n", "milk\ntea\n")}
+        twice = self.NOTES.replace("if not exists ", "")                      # breaks down when its data is there: wrong for the person too
+        for name, off, right, end in (("notes.py", "", None, 0), ("todo.py", "", None, 0), ("notes.py", "data-afresh", None, 5), ("notes.py", "", twice, 5)):
+            with self.subTest(name=name, off=off, crashes=right is not None):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                task, program, commands, answer = kept[name]
+                self.put("try.sh", commands)
+                self.put("try.out", answer)
+                self.put("todo.txt", "milk\n")
+                code = self.run_task(lambda n, body: {"steps": [{"asked": name, "file": name, "do": "Keep the list", "contains": ["import"]}]} if kind(body) == "plan" else
+                                     {**WRITE, "path": name, "content": right or program} if kind(body) == "action" or wants_file(body) else {"command": "none"},
+                                     "--rework", "0", "--effort", "1", "--hours", "0.1", task=task + " try.out is what is printed for `bash try.sh`.", check="")
+                self.assertEqual(code, end, self.out)
+                self.assertEqual(any(r["passes"] for r in self.journal("data_afresh")), end == 0)
+
+    @proves("P410")
+    def test_a_case_of_the_model_begins_without_the_notes_of_the_example(self):
+        """`add x` must print 1. The two notes of the example were in the copy, so it printed 3, and a right program was repaired and ended UNPROVEN."""
+        for off, end in (("", 0), ("data-afresh", 4)):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.put("try.sh", "rm -f notes.db\npython3 notes.py add milk\npython3 notes.py add tea\npython3 notes.py list\n")
+                self.put("try.out", "1\n2\n1 milk\n2 tea\n")
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if "It may still break this rule of the task:\n" in text:
+                        return {"case": "one note", "files": [], "commands": [["python3", "notes.py", "add", "x"], ["python3", "notes.py", "list"]], "must_print": ["1", "1 x"]}
+                    if "must print, exactly, and an empty list" in text:
+                        return {"because": "it is the first note", "prints": ["1 x"] if re.search(r"For command \d+, `[^`]* list`", text) else ["1"]}
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "notes", "file": "notes.py", "do": "Keep the notes", "contains": ["import"]}]}
+                    return {**WRITE, "path": "notes.py", "content": self.NOTES} if kind(body) == "action" or wants_file(body) else {"command": "none"}
+                task = ("Write notes.py, a list of notes that it keeps in notes.db. `python3 notes.py add TEXT` adds one and prints its number, `python3 notes.py list` prints them. "
+                        "try.out is what is printed for `bash try.sh`.")
+                self.assertEqual(self.run_task(script, "--ctx", "16384", "--rework", "0", "--hours", "0.1", task=task, check=""), end, self.out)
+
+    def right_at_once(self, files, programs, task):
+        """The exit code of a run in which the model writes these programs, right at once."""
+        self.tearDown()
+        self.setUp()
+        for name, text in files.items():
+            self.put(name, text)
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": name, "file": name, "do": "Do it", "contains": ["print"]} for name in programs]}
+            name = next(name for name in programs if not (self.root / name).exists() or name == list(programs)[-1])
+            return {**WRITE, "path": name, "content": programs[name]} if kind(body) == "action" or wants_file(body) else {"command": "none"}
+        return self.run_task(script, "--rework", "0", "--effort", "3", "--hours", "0.1", task=task, check="")
+
     @proves("P157")
     def test_which_file_goes_in_is_answered_with_a_short_thought(self):
         """A 40B model that had to answer at once took the file that was named first, 13 times of 60; with a short thought it was right 28 times of 30."""

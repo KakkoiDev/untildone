@@ -1,0 +1,111 @@
+package worker
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
+)
+
+// The rule data-afresh. "try.out is what is printed for `bash try.sh`", and try.sh adds two notes and lists them: that is true once. The program
+// keeps its notes, as it must, so at the next look at the same check there were four. A right program passed when it was written, failed
+// the last look, was "repaired" for 63 turns and ended as FAILED, unless the model made it forget everything at each start.
+//
+// So when a script of the person is compared with its answer and fails, it is run once more in a copy of the project with the data of the
+// beginning: without the files that only programs have made, and with those of the person as they were. A program that crashes over its own data
+// stays wrong: it would crash at the second start of the person too.
+
+// leftOver are the files that running programs has made (made) or changed (changed) since the task began.
+func (w *Worker) leftOver() (made, changed []string) {
+	began := w.space.Began(filepath.Join(w.store.Dir, "original"))
+	if began == nil {
+		return nil, nil
+	}
+	for _, path := range w.space.FilesN(300) {
+		name := w.space.Rel(path)
+		if typed(name) || isProgramName(name) || w.space.IsProtected(name) ||
+			slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool { return slices.Contains(s.Touched, name) }) {
+			continue // somebody wrote it
+		}
+		if !began.File(name) {
+			made = append(made, name)
+		} else if !began.Is(name, name) && began.Kept(name) != "" {
+			changed = append(changed, name)
+		}
+	}
+	return made, changed
+}
+
+var scriptIn = regexp.MustCompile(`\b(?:bash|sh) (?:'[^']+\.sh'|[\w./-]+\.sh)`)
+
+// afresh runs the check of a step that failed, and said this, on the data of the beginning. tried is false when there is no reason to.
+func (w *Worker) afresh(step *task.Step, said string, limit float64) (code int, output string, tried bool) {
+	if ruleOff("data-afresh") || w.store == nil || crashes.MatchString(said) || !scriptIn.MatchString(step.Check) ||
+		step.CheckFrom != "user" && len(comparedIn(step)) == 0 {
+		return 0, "", false
+	}
+	made, changed := w.leftOver()
+	if len(made)+len(changed) == 0 {
+		return 0, "", false
+	}
+	folder := filepath.Join(w.store.Dir, "afresh")
+	defer os.RemoveAll(folder)
+	twin, err := w.space.Twin(folder)
+	if err != nil {
+		return 0, "", false
+	}
+	began := w.space.Began(filepath.Join(w.store.Dir, "original"))
+	for _, name := range made {
+		os.Remove(under(twin.Root, name))
+	}
+	for _, name := range changed {
+		text, err := os.ReadFile(began.Kept(name))
+		if err != nil || os.WriteFile(under(twin.Root, name), text, 0o666) != nil {
+			return 0, "", false
+		}
+	}
+	code, output = twin.Prove(step.Check, limit, true)
+	w.log("data_afresh", "step", step.ID, "without", firstOf(made, 20), "as_before", firstOf(changed, 20), "passes", code == 0)
+	return code, output, true
+}
+
+// passesNow runs the check of a step and changes nothing in it.
+func (w *Worker) passesNow(step *task.Step) bool {
+	code, said := w.space.Prove(step.Check, w.cfg.CheckTimeout, false)
+	if code != 0 {
+		if now, _, tried := w.afresh(step, said, w.cfg.CheckTimeout); tried {
+			code = now
+		}
+	}
+	return code == 0
+}
+
+// withoutKept takes what the example has left out of the copy in which a case runs: a list with one note in it is not the case when there are two of the
+// example before it, and a right program would be repaired for that. Only when the example itself is right without it: it may need an index that a
+// program before it has made.
+func (w *Worker) withoutKept() (commands string) {
+	if w.store == nil || ruleOff("data-afresh") {
+		return ""
+	}
+	if w.needless == nil {
+		w.needless = new(bool)
+		if step, _ := w.provenRun(); step != nil {
+			code, _, tried := w.afresh(step, "", min(caseSeconds, w.cfg.CheckTimeout))
+			*w.needless = tried && code == 0
+		}
+	}
+	if !*w.needless {
+		return ""
+	}
+	made, changed := w.leftOver()
+	for _, name := range firstOf(made, 20) {
+		commands += `rm -f -- "$folder"/` + py.Quote(name) + "; "
+	}
+	for _, name := range firstOf(changed, 20) {
+		commands += "cp -- " + py.Quote(".untildone/original/files/"+name) + ` "$folder"/` + py.Quote(name) + " 2> /dev/null; "
+	}
+	return commands
+}

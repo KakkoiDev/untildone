@@ -50,15 +50,15 @@ func (w *Worker) handsFree() bool {
 			continue
 		}
 		started := time.Now()
-		if code, _ := w.space.Prove(s.Check, w.cfg.CheckTimeout, false); code != 0 {
+		if !w.passesNow(s) {
 			continue
 		}
 		pause := max(5, int(math.Ceil(5*time.Since(started).Seconds())))
 		check := waitsForTyping(s.Check, pause)
-		waits := true
+		waits, silent := true, *s
+		silent.Check = check
 		for range 2 { // a busy machine is slow once
-			code, _ := w.space.Prove(check, w.cfg.CheckTimeout, false)
-			waits = waits && code != 0
+			waits = waits && !w.passesNow(&silent)
 		}
 		w.log("hands_free", "step", s.ID, "waits", waits)
 		if !waits {

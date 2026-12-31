@@ -72,7 +72,7 @@ func (w *Worker) tryPlace(about, blind string, place task.Place, number int) (ch
 		}
 	}()
 	put := func(steps []string, must string) {
-		write(under(w.space.Root, script), caseHead(title, answer)+strings.Join(steps, "\n")+"\ntrue\n")
+		write(under(w.space.Root, script), w.caseHead(title, answer)+strings.Join(steps, "\n")+"\ntrue\n")
 		write(under(w.space.Root, answer), must+"\n")
 	}
 	limit := min(caseSeconds, w.cfg.CheckTimeout)

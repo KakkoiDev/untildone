@@ -43,6 +43,7 @@ type Worker struct {
 	ways        map[string]string // see failure
 	passedAgain bool              // see passedSecond
 	typed       map[string]string // see typedIn: the last answer, by check and files
+	needless    *bool             // the example is right without the data that it left, see withoutKept; nil: not tried yet
 	unseen      string            // a file that the prompt for a version from an empty page does not show
 	aimed       map[string]int    // output of a check: how often the line that it names was rewritten
 	found       map[int][]string  // step: what was answered to the question of what is wrong

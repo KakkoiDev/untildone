@@ -144,6 +144,12 @@ func (w *Worker) runCheck(step *task.Step) bool {
 				", the right answer it is compared with (undone). With this input it must only print.", "\n")
 		}
 	}
+	fresh := false
+	if code != 0 {
+		if now, printed, tried := w.afresh(step, output, w.cfg.CheckTimeout); tried && (now == 0 || py.Strip(printed) != "" && len(printed) < len(output)) {
+			code, output, fresh = now, printed, true // else the model sees the notes of forty earlier looks
+		}
+	}
 	trace := ""
 	if code != 0 && w.recheckCost < 5 && (output == "" || strings.Contains(step.Check, "&&")) {
 		// What is shown comes from ONE run. A check that makes a folder with mktemp gave another name in each run: an 8B model read
@@ -151,7 +157,7 @@ func (w *Worker) runCheck(step *task.Step) bool {
 		os.Remove(reached)
 		os.Remove(said)
 		again, printed, ran := w.space.Traced(step.Check, w.cfg.CheckTimeout)
-		if trace = ran; again == code && output != "" && py.Strip(printed) != "" && !strings.Contains(output, "The program wrote over ") {
+		if trace = ran; again == code && !fresh && output != "" && py.Strip(printed) != "" && !strings.Contains(output, "The program wrote over ") {
 			output = printed
 		}
 		_, err := w.space.RestoreProtected()
@@ -605,7 +611,13 @@ func (w *Worker) brokenBy(step *task.Step) []*task.Step {
 	}
 	for _, other := range w.state.Steps {
 		if other.Status == "done" && other.Check != "" && (other.Cost < 3 || all) && other != step {
-			if code, said := w.space.Prove(other.Check, limit, false); code != 0 {
+			code, said := w.space.Prove(other.Check, limit, false)
+			if code != 0 {
+				if now, _, tried := w.afresh(other, said, limit); tried && now == 0 {
+					code = 0
+				}
+			}
+			if code != 0 {
 				if w.brokeSays == nil {
 					w.brokeSays = map[int]string{}
 				}

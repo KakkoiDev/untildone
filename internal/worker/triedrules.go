@@ -266,7 +266,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 			w.untried = append(w.untried, py.Head(rule, 120))
 			return "", ""
 		}
-		head := caseHead(rule, answer)
+		head := w.caseHead(rule, answer)
 		put := func() {
 			write(under(w.space.Root, script), head+commands+"\ntrue\n")
 			write(under(w.space.Root, answer), must+"\n")
@@ -477,9 +477,9 @@ func (w *Worker) votes(commands, must, got, question string) int {
 }
 
 // caseHead begins the script of a case.
-func caseHead(title, answer string) string {
+func (w *Worker) caseHead(title, answer string) string {
 	return "# " + strings.ReplaceAll(title, "\n", " ") + "\n# Start it in the project folder. It works on a copy. What it must print is in " + answer + ".\n" +
-		"exec 2>&1\nfolder=$(mktemp -d); trap 'rm -rf \"$folder\"' EXIT\ncp -R ./* \"$folder\"; cd \"$folder\" || exit 1\n\n"
+		"exec 2>&1\nfolder=$(mktemp -d); trap 'rm -rf \"$folder\"' EXIT\ncp -R ./* \"$folder\"; " + w.withoutKept() + "cd \"$folder\" || exit 1\n\n"
 }
 
 func (w *Worker) guardCase(names ...string) {

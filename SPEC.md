@@ -271,6 +271,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `search_refused` | `step` `command` | a search of the whole disk or home folder was not run (P154) |
 | `repeat_refused` | `step` `call` `strikes` | the same action again |
 | `protected_restored` | `files` `kept_in` | files of the check had been changed; `kept_in`: the changed versions, each with its whole name in the project |
+| `data_afresh` | `step` `without` `as_before` `passes` | the check of an example failed and was run again on the data of the beginning, without these files and with those as they were (P410) |
 | `typed_in` | `step` `files` | the program prints the answer of the example without using what goes in (P191) |
 | `copies_restored` | `files` | a command had changed the records, and they were repaired from the second copy (8.5); `files`: how many |
 | `copies_not_restored`, `no_second_copy` | `error` | that failed; the work goes on |
@@ -1027,6 +1028,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P370** A step that makes a new program may from its second attempt on also write the programs of P300, as soon as its own files are there and something uses them: the mistake can be in what they build on. The first turn of an attempt stays with its own files (the rule `mend-later`).
 
 **P371** When the person changes the steps of TASK.md between two runs and leaves the goal as it is, a step that was done and stands there word for word with the same check stays done, also when it has another number. It is not worked on again; its check runs with all others at the end, and what is known of its files is kept, so that P300 holds. Every other step begins anew. The program says so, and so does `--dry-run`. With another goal or `--fresh` everything begins anew.
+
+**P410** What a program keeps does not fail the next look at its example (the rule `data-afresh`). When a check starts a script (`bash try.sh`) of an example, or is one of the person and starts one, and fails without a crash, it is run once more in a copy of the project with the data of the beginning: without the files that only running programs has made since the task began, and with those of the person as they were then. When it passes there, the check has passed. The files of the project stay as they are. A program that crashes over the data that it has kept itself stays wrong. When the example is right without what it has left, the cases of P201 and P227 begin without that too: their scripts take it out of the copy in which they run.
 
 **P412** A check of the person that names both files of an example and compares them in any usual form (`diff`, `cmp`, `comm`, `= "$(cat FILE)"`) counts as the comparison of P171.
 
