@@ -330,6 +330,16 @@ func TestTheConditionUnderWhichAProgramEndedItself(t *testing.T) {
 	}
 }
 
+// TestAnExitWhoseReasonIsElsewhereNamesNoLine: the guard of a program is never the mistake, and neither is the exit of a helper.
+func TestAnExitWhoseReasonIsElsewhereNamesNoLine(t *testing.T) {
+	lines := strings.Split("import sys\ndef fail(m):\n    print(m)\n    sys.exit(1)\ndef main():\n    return 1\nif __name__ == '__main__':\n    sys.exit(main())\n    sys.exit(2)\nsys.exit(main())", "\n")
+	for line, want := range map[int]int{4: 0, 8: 0, 9: 9, 10: 0} {
+		if got := leftAt(fmt.Sprintf("The program ended itself: a.py line %d, in x, called sys.exit(1).", line), "a.py", lines); got != want {
+			t.Errorf("exit at line %d: line %d, want %d", line, got, want)
+		}
+	}
+}
+
 func TestWhereTheOutputSaysItFailed(t *testing.T) {
 	for output, want := range map[string]int{
 		"Traceback\n  File \"a.py\", line 3, in f\n  File \"/x/y/b.py\", line 22, in g\nValueError": 22,

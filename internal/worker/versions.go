@@ -163,7 +163,12 @@ func sameLines(a, b []string) bool {
 	return slices.EqualFunc(a, b, func(x, y string) bool { return py.Strip(x) == py.Strip(y) })
 }
 
-// leftAt is the line with the condition under which the program ended itself, as the probe noted it; 0 when it did not.
+// passedOut is an exit whose code comes from elsewhere: `sys.exit(main())`.
+var passedOut = regexp.MustCompile(`\bexit\(\s*[A-Za-z_][\w.]*\(`)
+
+// leftAt is the line with the condition under which the program ended itself, as the probe noted it; 0 when it did not, or when the
+// reason is not beside the exit: `sys.exit(main())` at the end of the file, and the `sys.exit(1)` of a `fail(message)` that others call. A
+// 40B model was told that its program ended because of the line `if __name__ == '__main__':` and asked what must stand in its place.
 func leftAt(output, name string, lines []string) int {
 	found := regexp.MustCompile(`The program ended itself: (?:\S*/)?` + regexp.QuoteMeta(filepath.Base(name)) + ` line (\d+),`).FindStringSubmatch(output)
 	if found == nil || strings.Contains(output, wentOn) {
@@ -176,11 +181,21 @@ func leftAt(output, name string, lines []string) int {
 	depth := func(line string) int { return len(line) - len(py.Lstrip(line)) }
 	for n := at - 1; n >= 1; n-- {
 		if line := lines[n-1]; py.Strip(line) != "" && depth(line) < depth(lines[at-1]) {
-			if word := py.Strip(line); strings.HasPrefix(word, "if ") || strings.HasPrefix(word, "elif ") {
+			word := py.Strip(line)
+			if strings.HasPrefix(word, "if __name__") {
+				break
+			}
+			if strings.HasPrefix(word, "if ") || strings.HasPrefix(word, "elif ") {
 				return n
+			}
+			if strings.HasPrefix(word, "def ") || strings.HasPrefix(word, "async def ") {
+				return 0
 			}
 			break
 		}
+	}
+	if passedOut.MatchString(lines[at-1]) {
+		return 0
 	}
 	return at
 }
