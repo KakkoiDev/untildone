@@ -2,7 +2,9 @@ package worker
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/KakkoiDev/untildone/internal/py"
@@ -24,10 +26,49 @@ func (w *Worker) named(step *task.Step) []string {
 	names := w.spoken(step.Text)
 	// "Write demo.py using cart.py": demo.py stays the file to work on once it exists, and cart.py is finished work
 	if made := keepIf(step.Creates, func(name string) bool { return slices.Contains(names, name) }); len(made) > 0 {
-		return made
+		return unique(append(w.usedThere(step, made, names), made...))
 	}
 	return names
 }
+
+// usedThere, the rule used-there: "Write rules.py and use it in library.py" names two files to change. Once rules.py was there, only that one
+// counted: a 40B model was told that nothing calls it, and was asked nine times which line of rules.py is wrong. As long as nothing calls
+// what the step made, the programs that it names and that are there are to be changed too, and they come first; what was changed so stays.
+func (w *Worker) usedThere(step *task.Step, made, names []string) []string {
+	if ruleOff("used-there") || step.Check == "" {
+		return nil
+	}
+	others := keepIf(names, func(name string) bool { return !slices.Contains(made, name) && isProgramName(name) && w.exists(name) })
+	if len(others) == 0 || slices.ContainsFunc(made, func(name string) bool { return w.idle(step, name) }) {
+		return others
+	}
+	return keepIf(others, func(name string) bool { return slices.Contains(step.Touched, name) })
+}
+
+// idle: nothing uses this program of the step. The check does not name it, and no other program of the project has its name in it, or the
+// last check said that nothing calls what is in it.
+func (w *Worker) idle(step *task.Step, name string) bool {
+	if !isProgramName(name) || !w.exists(name) {
+		return false
+	}
+	if strings.Contains(step.LastCheck, "\n"+name+" defines ") && strings.Contains(step.LastCheck, nothingCalls+name+" itself") {
+		return true
+	}
+	word := py.Compile(`(?<!\w)` + py.Escape(strings.TrimSuffix(filepath.Base(name), filepath.Ext(name))) + `(?!\w)`)
+	if word.Search(step.Check) != nil {
+		return false
+	}
+	return !slices.ContainsFunc(w.space.FilesN(300), func(path string) bool {
+		rel := w.space.Rel(path)
+		if rel == name || !isProgramName(rel) {
+			return false
+		}
+		text, good := readStrict(path)
+		return good && word.Search(text) != nil
+	})
+}
+
+const nothingCalls = ", and nothing calls it: not "
 
 // spoken lists the file names in a text that may be written.
 func (w *Worker) spoken(text string) []string {

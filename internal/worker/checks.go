@@ -314,7 +314,7 @@ func (w *Worker) neverCalled(step *task.Step) string {
 			}
 		}
 		if len(idle) > 0 {
-			out += fmt.Sprintf("\n%s defines %s, and nothing calls it: not %s itself and no other file.", name, strings.Join(firstOf(idle, 3), ", "), name)
+			out += fmt.Sprintf("\n%s defines %s"+nothingCalls+"%s itself and no other file.", name, strings.Join(firstOf(idle, 3), ", "), name)
 		}
 	}
 	return out

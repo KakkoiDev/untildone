@@ -755,6 +755,30 @@ class Tasks(Case):
                 self.assertEqual((tried["must"], tried["stands"]), (must, code == 4))
                 self.assertEqual(self.there("rule-1.sh"), [code == 4])
 
+    @proves("P215")
+    def test_a_new_file_that_nothing_calls_opens_the_file_that_has_to_call_it(self):
+        """Real: main.py did not know the new command. Only rules.py was offered, and the model was asked which line of it is wrong."""
+        main = "import sys\nif sys.argv[1] == 'add':\n    print('added')\nelse:\n    sys.exit('unknown command')\n"
+        both = "import sys\nimport rules\nif sys.argv[1] == 'add':\n    print('added')\nelse:\n    rules.lend()\n"
+        for off, code in (("", 0), ("used-there", 2)):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.put("TASK.md", "# A library\n## Steps\n- [ ] Write main.py\n  check: `python3 main.py add | grep -q added`\n"
+                                    "- [ ] Write rules.py and use it in main.py: the command lend\n  check: `python3 main.py lend | grep -q lent`\n")
+
+                def script(n, body):
+                    if kind(body) == "line":
+                        return {"line": 1}
+                    if step_of(body) == 1:
+                        return {**WRITE, "path": "main.py", "content": main}
+                    may = str(offered(body).get("write_file")) if kind(body) == "action" else ""
+                    if wants_file(body, "main.py") or "main.py" in may:
+                        return {**WRITE, "path": "main.py", "content": both}
+                    return {**WRITE, "path": "rules.py", "content": f"def lend():\n    print('lent')  # {n}\n"}
+                self.assertEqual(self.run_task(script, "--attempts", "2", "--turns", "5", task="TASK.md"), code, self.out)
+
     @proves("P214")
     def test_what_the_check_of_the_user_compares_with_is_not_changed(self):
         """The fake model writes a wrong program and then makes the example fit it. It was a false SUCCESS."""
