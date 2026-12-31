@@ -985,6 +985,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P494** In `plan`, a new sentence for a step of the checklist that names no file is refused at once, with the form to write it. The step, and its examples, stay as they were.
 
+**P495** In `plan`, the words that are offered for the checklist fit the list: no `move` and no number above 1 for one step. A number alone is `edit` of that step.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

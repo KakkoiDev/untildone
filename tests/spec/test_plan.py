@@ -192,6 +192,12 @@ class Plan(Case):
         self.assertIn("Step 1 is not changed: your sentence names no file. Write it as: Write sum.py: and then what it does.", out)
         self.assertNotIn("DOES NOT SAY WHICH FILE", out)
 
+    @proves("P495")
+    def test_a_number_alone_changes_that_step(self):
+        out = self.plan("x\n\nyes\n\n2\n2\n\ndelete 2\nquit\n", code=130)
+        self.assertIn("Step 2 is now:", out)
+        self.assertIn("ok: this is the list / edit 1 (or just 1): change it / delete 1 / add\n", out)
+
     @proves("P133")
     def test_it_goes_on_where_it_was(self):
         self.assertIn("Your answers are kept", self.plan("I have files with numbers\nand want their sum\n\nquit\n", code=130))

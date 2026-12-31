@@ -362,7 +362,18 @@ func (e *Engine) askChecklist() Question {
 	case "new":
 		return Question{Ask: "What is done in this step? " + say}
 	}
-	return Question{Show: e.shownSteps(), Ask: "ok: this is the list / edit N / delete N / add / move N M"}
+	return Question{Show: e.shownSteps(), Ask: "ok: this is the list / " + strings.Join(listWords(len(s.Steps)), " / ")}
+}
+
+// listWords are the words that change a list of this many steps.
+func listWords(steps int) []string {
+	switch steps {
+	case 0:
+		return []string{"add"}
+	case 1:
+		return []string{"edit 1 (or just 1): change it", "delete 1", "add"}
+	}
+	return []string{"edit 2 (or just 2): change step 2", "delete 2", "add", "move 2 1: put step 2 first"}
 }
 
 var command = regexp.MustCompile(`(?s)^(edit|change|delete|remove|add|move)\b\s*(\d+)?(?:\s+(?:to\s+)?(\d+)\s*$)?\s*(.*)$`)
@@ -410,9 +421,19 @@ func (e *Engine) takeChecklist(text string) error {
 		}
 		return nil
 	}
+	if number, err := strconv.Atoi(strings.TrimRight(text, ".")); err == nil && number >= 1 && number <= len(s.Steps) {
+		s.Place, s.Ask = number, "edit"
+		return nil
+	}
 	m := command.FindStringSubmatch(strings.ToLower(py.Head(text, 40)))
 	if m == nil {
-		e.note("Please type one of: ok, edit 2, delete 2, add, move 3 1.")
+		words := []string{"ok"}
+		for _, one := range listWords(len(s.Steps)) {
+			one, _, _ = strings.Cut(one, ":")
+			one, _, _ = strings.Cut(one, " (")
+			words = append(words, one)
+		}
+		e.note("Please type one of: %s.", strings.Join(words, ", "))
 		return nil
 	}
 	word, number := m[1], 0
@@ -422,7 +443,11 @@ func (e *Engine) takeChecklist(text string) error {
 		return nil
 	}
 	if number < 1 || number > len(s.Steps) {
-		e.note("There is no step %q. The numbers go from 1 to %d, as in: %s 1", m[2], len(s.Steps), word)
+		numbers := fmt.Sprintf("The numbers go from 1 to %d", len(s.Steps))
+		if len(s.Steps) == 1 {
+			numbers = "There is only step 1"
+		}
+		e.note("There is no step %q. %s, as in: %s 1", m[2], numbers, word)
 		return nil
 	}
 	switch word {
@@ -439,7 +464,11 @@ func (e *Engine) takeChecklist(text string) error {
 	case "move":
 		to, _ := strconv.Atoi(m[3])
 		if to < 1 || to > len(s.Steps) {
-			e.note("Please say where to: move %d 1", number)
+			other := 1
+			if number == 1 {
+				other = min(2, len(s.Steps))
+			}
+			e.note("Please say where to: move %d %d", number, other)
 			return nil
 		}
 		step := s.Steps[number-1]

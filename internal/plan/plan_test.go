@@ -868,3 +868,17 @@ func TestASentenceThatNamesNoFileIsRefusedAtOnce(t *testing.T) {
 		k.say("edit: ")
 	}
 }
+
+func TestTheWordsForTheListAreThoseThatWork(t *testing.T) {
+	k := begin(t)
+	k.say(toChecklist...)
+	q := k.say("list: 2")
+	if q.Name != "edit" || k.State.Place != 2 {
+		t.Fatalf("%+v", q)
+	}
+	q = k.say("edit: ", "list: delete 2")
+	k.has(q.Ask, "edit 1 (or just 1)", "delete 1", "add")
+	k.hasNot(q.Ask, "move", "2")
+	k.has(notes(k.say("list: hm")), "Please type one of: ok, edit 1, delete 1, add.")
+	k.has(notes(k.say("list: delete 4")), "There is only step 1")
+}
