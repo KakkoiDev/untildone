@@ -755,6 +755,25 @@ class Tasks(Case):
                 self.assertEqual((tried["must"], tried["stands"]), (must, code == 4))
                 self.assertEqual(self.there("rule-1.sh"), [code == 4])
 
+    @proves("P214")
+    def test_what_the_check_of_the_user_compares_with_is_not_changed(self):
+        """The fake model writes a wrong program and then makes the example fit it. It was a false SUCCESS."""
+        wrong, right = "import sys\nprint(*sys.argv[1:], sep='\\n')\n", "import sys\nprint(*sorted(sys.argv[1:]), sep='\\n')\n"
+        out, sh = {**WRITE, "path": "go.out", "content": "b\na\n"}, {**WRITE, "path": "go.sh", "content": "python3 show.py a b\n"}
+        for off, program, then, code in (("", wrong, out, 2), ("own-answers", wrong, out, 0), ("", wrong, sh, 2), ("own-answers", wrong, sh, 0),
+                                         ("", wrong, shell("printf 'b\\na\\n' > go.out"), 2), ("", right, out, 0)):
+            with self.subTest(off=off, then=then, code=code):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.put("go.sh", "python3 show.py b a\n")
+                self.put("go.out", "a\nb\n")
+                self.put("TASK.md", "# show.py prints words in order.\n## Steps\n- [ ] Write show.py\n  check: `bash go.sh | diff - go.out`\n")
+                script = lambda n, body: {**WRITE, "path": "show.py", "content": program} if n == 1 else then  # noqa: B023, E731
+                self.assertEqual(self.run_task(script, "--attempts", "1", "--turns", "4", task="TASK.md"), code, self.out)
+                if not off:
+                    self.assertEqual((self.text("go.out"), self.text("go.sh")), ("a\nb\n", "python3 show.py b a\n"))
+
     @proves("P212")
     def test_who_says_what_a_case_must_print_has_not_seen_the_program(self):
         """Real: the model named a mistake in words, and copied it from the program into what must be printed. The run was a false SUCCESS."""

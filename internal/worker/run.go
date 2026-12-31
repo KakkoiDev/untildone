@@ -27,6 +27,7 @@ func (w *Worker) Run() string {
 		must(w.space.SaveOriginal(original)) // stays: whatever the model does to a file of yours can be undone
 	}
 	must(w.space.ProtectFrom(filepath.Join(w.store.Dir, "protected"), checks, state.Protect))
+	w.guardOwn()
 	if len(state.Steps) == 0 {
 		state.Plans++ // counted before the work: a worker that is killed halfway must not start over for ever
 		w.save()

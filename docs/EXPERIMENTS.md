@@ -2761,6 +2761,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The rule `unseen-program` (P212).
 - **Lesson:** Who has read the code expects what the code does. Ask for the expected result without it, ask about one thing at a time, and do not offer a choice when both may be wrong.
 
+### The example that the person checks with could be rewritten by the model
+
+- **Question:** Can a model make a wrong program pass by changing the example it is compared with?
+- **Setup:** A fake model writes a wrong `show.py`, then writes the program's own output into `go.out`, or other words into `go.sh`. Once with a check of the person, `bash go.sh | diff - go.out`; once with the same example only described in the task (`35076e7`).
+- **Result:** With the check of the person both ended in `SUCCESS`, exit 0, with only a line "existing files changed: go.out". With the example described in the task both ended in `FAILED`, as they must. The guard for answers was called when the model proposed a check, and never when the person wrote one. With the rule all end in `FAILED`, and the files are as they were.
+- **Verdict:** worked. It was found by reading the code for another rule. No run with a real model is known in which this happened.
+- **What it changed:** The rule `own-answers` (P214).
+- **Lesson:** A guard belongs to the thing that is guarded, not to the way that led to it. Try to cheat each check once with a fake model.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
