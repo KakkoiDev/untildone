@@ -979,6 +979,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P491** In `plan`, "Another example for this step?" is answered by y or yes, by n, no or an empty line. After anything else the question comes again. A `no` to "Is this how the program is started?" is answered with how to type the command.
 
+**P492** The question for what must come out says what the comparison does: empty lines do not count, spaces do, also one that the program prints at the end of a line (P138).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

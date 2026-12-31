@@ -112,7 +112,7 @@ func (e *Engine) askTests() Question {
 			show += "This goes in:\n" + quoted(d.Input) + "\n"
 		}
 		return Question{Show: show, Long: true, Ask: "What must come out? Type exactly what " + step.File + " must print, or the name of a file in the project that holds it; an empty line ends it.\n" +
-			"Empty lines and spaces at the end of a line do not count. " + none}
+			"Empty lines do not count. Spaces do, also one that the program prints at the end of a line. " + none}
 	case "wait":
 		at := filepath.Join(e.root, folder)
 		return Question{Show: "Put the file into this folder:\n  " + at + "\nTo see what is in it, type in another terminal window:\n  ls " + py.Quote(at), Ask: "Press Enter when it is there."}

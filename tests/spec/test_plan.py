@@ -173,6 +173,11 @@ class Plan(Case):
         out = self.plan(self.pick(2).replace("\n\nyes\ny\n", "\n\nno\nyes\ny\n", 1) + "n\n")
         self.assertIn("Then type the command that starts the program, as in `python3 sum.py examples/step1-1.in`.", out)
 
+    @proves("P492")
+    def test_spaces_are_said_to_count(self):
+        out = self.plan(self.pick(2) + "n\n")
+        self.assertIn("Empty lines do not count. Spaces do, also one that the program prints at the end of a line.", out)
+
     @proves("P133")
     def test_it_goes_on_where_it_was(self):
         self.assertIn("Your answers are kept", self.plan("I have files with numbers\nand want their sum\n\nquit\n", code=130))
