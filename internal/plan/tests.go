@@ -321,6 +321,10 @@ func (e *Engine) takeTests(ctx context.Context, text string) error {
 				e.note("The name %s has a space in it, so it has to stand between quotes, as in `%s`.", d.InputFile, started(step.File, d.InputFile))
 				return nil
 			}
+			if one(text, noes) {
+				e.note("Then type the command that starts the program, as in `%s`.", started(step.File, d.InputFile))
+				return nil
+			}
 			if _, known := worker.Compare(said, d.AnswerIn); !known || strings.Contains(said, "`") {
 				e.note("It has to begin with %s, as in `%s`, and to be one command without | & ; { }.", worker.Runner(step.File), started(step.File, d.InputFile))
 				return nil

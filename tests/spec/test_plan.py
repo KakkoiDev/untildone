@@ -168,6 +168,11 @@ class Plan(Case):
         self.assertIn("Please type y for another example, or n when it is enough.", out)
         self.assertEqual(self.text("examples/step1-2.out"), "30\n")
 
+    @proves("P491")
+    def test_no_to_the_command_is_answered_with_how_to_type_it(self):
+        out = self.plan(self.pick(2).replace("\n\nyes\ny\n", "\n\nno\nyes\ny\n", 1) + "n\n")
+        self.assertIn("Then type the command that starts the program, as in `python3 sum.py examples/step1-1.in`.", out)
+
     @proves("P133")
     def test_it_goes_on_where_it_was(self):
         self.assertIn("Your answers are kept", self.plan("I have files with numbers\nand want their sum\n\nquit\n", code=130))

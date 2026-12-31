@@ -832,3 +832,9 @@ func TestOnlyYesOrNoEndsOrGoesOnWithTheExamples(t *testing.T) {
 		t.Fatalf("%+v", q)
 	}
 }
+
+func TestANoToTheCommandIsAnsweredWithHowToTypeIt(t *testing.T) {
+	k := begin(t)
+	q := k.say(append(slices.Clone(toTests), "kind: 1", "input: 1\n2", "output: 3", "command: no")...)
+	k.has(notes(q), "Then type the command that starts the program")
+}
