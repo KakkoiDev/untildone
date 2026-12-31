@@ -2684,6 +2684,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** With a window of 16,384 tokens or more a command may have 4,000 characters (`room-to-run`, P210).
 - **Lesson:** A limit made for a small model is a fault for a bigger one. Look for the others.
 
+### A direction from doubt to decision for Flint 1.1
+
+- **Question:** Does Flint think less, and act as well, when its state is moved a little from doubting to deciding?
+- **Setup:** 256 pairs of its own doubting and deciding thoughts, `llama-cvector-generator --method mean`, added in layers 14 to 32 with a strength. Twelve short questions with one right answer; then 8 moments from saved runs of bigger projects in which its thought had run to the limit, asked again with the same prompts and seeds. Thinking closed at 2,000 tokens (`runs/doubt/strength-14-32.jsonl`).
+- **Result:** Questions right: 12 of 12 without it (5,658 tokens), 11 at 0.02, 12 at 0.06 (3,663 tokens), 11 at 0.09 (2,366). At 0.15 it breaks down, at 0.3 and 1 it writes only signs. The 8 moments: without it 10,974 tokens of thinking, 5 thoughts at the limit and 5 actions that write; at 0.06 7,458 tokens, 3 and 6; at 0.09 7,171 tokens, 2 and 6. A first comparison was thrown away: the script had chosen two other moments for the two sides.
+- **Verdict:** worked, as far as this shows: a third less thinking for as many actions. One seed, 8 moments, and whether the actions are right is not known.
+- **What it changed:** Nothing in untildone. 0.06 is to be tried in a whole project next, with and without it.
+- **Lesson:** The strength is a matter of hundredths; a vector that is added at 1 destroys the model. Write down which moments were compared.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

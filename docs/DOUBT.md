@@ -16,7 +16,7 @@ In four runs of the project `library` with Flint 1.1, in 42 of 110 turns the mod
 |---|---|---|---|
 | 1 | Close the thought after N tokens | nothing in the model | in use |
 | 2 | Make doubt words less likely | the choice of the next word | 15% on short questions, nothing in long work; not in use |
-| 3 | Take the direction of doubt out of the inner state | the state while it runs | prepared, not built |
+| 3 | Take the direction of doubt out of the inner state | the state while it runs | built; 0.06 thinks a third less in a first test; not in use yet |
 | 4 | Write that direction into the weights | the weights | not tried |
 
 ### What was measured for Flint 1.1
@@ -80,7 +80,7 @@ the model decide sooner. It has a strength, so there can be several settings of 
 
 It passed a quick check, 12 of 12 questions where the model as it is had 11. No larger test was found. **It fits only that model.**
 
-**Prepared for Flint 1.1** (2026-12-29, in `~/.local/share/untildone-bench/steer` on the owner's Mac; none of these steps has been run):
+**Built for Flint 1.1** (pairs 2026-12-29, direction and first test 2026-12-31, in `~/.local/share/untildone-bench/steer` on the owner's Mac):
 
 1. `mine.py` collected its paragraphs of doubt and of decision, without those about the bench tasks. `pairs.py` made 256 pairs of equal length, and 60 more to test with.
 2. Build the direction. It needs the whole model in memory, so no other model may run:
@@ -93,11 +93,20 @@ It passed a quick check, 12 of 12 questions where the model as it is had 11. No 
 3. Host it with a strength, in the middle layers:
 
    ```bash
-   llama-server ... --control-vector-scaled doubt.gguf:0.5 --control-vector-layer-range FIRST LAST
+   llama-server ... --control-vector-scaled doubt.gguf:0.06 --control-vector-layer-range 14 32
    ```
 
    This adds the same amount for each word. The way of Inkling takes out only what is there, which is gentler.
-4. Name the strengths that pass: `doubt-low`, `doubt-high`.
+4. Find the strength. For Flint it is a matter of hundredths:
+
+   | Strength | Short questions right | Thinking in 8 stuck moments | Actions that write |
+   |---|---|---|---|
+   | 0 | 12 of 12 | 10,974 tokens | 5 of 8 |
+   | 0.06 | 12 of 12 | 7,458 | 6 of 8 |
+   | 0.09 | 11 of 12 | 7,171 | 6 of 8 |
+   | 0.15 and more | broken | | |
+
+5. Name the strengths that pass in whole projects: `doubt-low`, `doubt-high`. Not done yet.
 
 ## Recipe 4: into the weights
 

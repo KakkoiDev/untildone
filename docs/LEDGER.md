@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**223 experiments:** 91 worked, 55 failed or were refuted, 48 mixed, 29 inconclusive.
+**224 experiments:** 92 worked, 55 failed or were refuted, 48 mixed, 29 inconclusive.
 
 ## What failed or was refuted
 
@@ -386,3 +386,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Repairs taken away, and tries that ran out while it got farther (`lang`, `54fdc13`)](EXPERIMENTS.md#repairs-taken-away-and-tries-that-ran-out-while-it-got-farther-lang-54fdc13) | **failed** With progress. One run. | Before a run is cut off for lack of progress, look at what is counted as progress. |
 | [Eight stuck moments asked again: doubt words, a shorter thought, only writing (Flint 1.1)](EXPERIMENTS.md#eight-stuck-moments-asked-again-doubt-words-a-shorter-thought-only-writing-flint-11) | **mixed** Holding doubt words back did not make these thoughts shorter, other than on short questions (15%): the words go and the thought stays. Closing at 1,000 halves the thinking, and more often ends in another look. Only writing brings a file each time, not always a repair. 8 moments and one seed say little. | Read the replies and not only the counts. A model that may only write and wants to look writes something in order to look. |
 | [Repair scripts thrown away at 1,000 characters](EXPERIMENTS.md#repair-scripts-thrown-away-at-1000-characters) | **worked** As a diagnosis; the rule made from it is not measured with a model yet. | A limit made for a small model is a fault for a bigger one. Look for the others. |
+| [A direction from doubt to decision for Flint 1.1](EXPERIMENTS.md#a-direction-from-doubt-to-decision-for-flint-11) | **worked** As far as this shows: a third less thinking for as many actions. One seed, 8 moments, and whether the actions are right is not known. | The strength is a matter of hundredths; a vector that is added at 1 destroys the model. Write down which moments were compared. |
