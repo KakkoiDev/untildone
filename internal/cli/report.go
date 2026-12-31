@@ -81,6 +81,9 @@ func report(store *task.Store, active bool) string {
 	}
 	for _, s := range state.Steps {
 		mark := " "
+		if word == "UNPROVEN" && status == "done" { // "done" alone, below that word, reads as proven
+			first = "done, not proven" + strings.TrimPrefix(first, "done")
+		}
 		switch {
 		case s.NoWork != "":
 			mark = "-"
@@ -120,10 +123,10 @@ func report(store *task.Store, active bool) string {
 		out = append(out, "  [!] = given up: the model produced nothing for it")
 	}
 	if settled > 0 {
-		out = append(out, fmt.Sprintf("  [~] = worked on and finished, but the check does not pass (%d): the model's best version was kept", settled))
+		out = append(out, "  [~] = worked on and finished, but the check does not pass: the model's best version was kept")
 	}
 	if state.Reworks > 0 {
-		line := fmt.Sprintf("  It took up again by itself what did not end well: %s (--rework)", times(state.Reworks))
+		line := fmt.Sprintf("  It took up again by itself what did not end well, %s (the option --rework says how often it may)", times(state.Reworks))
 		if slices.ContainsFunc(state.Steps, func(s *task.Step) bool {
 			return s.Status == "settled" && s.Rounds > 0 && slices.Compare(s.Best, s.Reached) <= 0
 		}) {
@@ -160,17 +163,22 @@ func report(store *task.Store, active bool) string {
 	}
 	var saves []string
 	for _, row := range []struct {
-		what string
-		n    int
+		one, many string
+		n         int
 	}{
-		{"fresh conversations", count["attempt_over"]}, {"repeats refused", count["repeat_refused"]}, {"replies that were no action", count["no_action"]},
-		{"replies cut (" + strings.Join(cuts, ", ") + ")", cut}, {"compactions", count["compact"]},
-		{"server errors waited out", count["server_error"] + count["no_first_token"]}, {"long waits for a failing server", count["server_fails"]}, {"worker restarts", count["worker_restart"]},
-		{"server restarts", servers}, {"check files restored", count["protected_restored"]}, {"finished steps reopened", count["regressed"]},
-		{"finished work restored", count["finished_work_restored"]}, {"other versions of a file tried", count["version"]},
+		{"fresh conversation", "fresh conversations", count["attempt_over"]}, {"repeat refused", "repeats refused", count["repeat_refused"]},
+		{"reply that was no action", "replies that were no action", count["no_action"]},
+		{"reply cut (" + strings.Join(cuts, ", ") + ")", "replies cut (" + strings.Join(cuts, ", ") + ")", cut}, {"compaction", "compactions", count["compact"]},
+		{"server error waited out", "server errors waited out", count["server_error"] + count["no_first_token"]},
+		{"long wait for a failing server", "long waits for a failing server", count["server_fails"]}, {"worker restart", "worker restarts", count["worker_restart"]},
+		{"server restart", "server restarts", servers}, {"check file restored", "check files restored", count["protected_restored"]},
+		{"finished step reopened", "finished steps reopened", count["regressed"]}, {"time finished work was restored", "times finished work was restored", count["finished_work_restored"]},
+		{"other version of a file tried", "other versions of a file tried", count["version"]},
 	} {
-		if row.n > 0 {
-			saves = append(saves, fmt.Sprintf("%d %s", row.n, row.what))
+		if row.n == 1 {
+			saves = append(saves, "1 "+row.one)
+		} else if row.n > 0 {
+			saves = append(saves, fmt.Sprintf("%d %s", row.n, row.many))
 		}
 	}
 	if len(saves) > 0 {
