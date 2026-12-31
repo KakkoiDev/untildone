@@ -4,9 +4,9 @@
 ▌   working: the model is writing
   · Sort the diary entries by date
     waiting   ~/projects/diary
-  ! Port the script to Go
-    could not run (exit 3)
+
  The server does not have the model
  mistral:7b. Press o to choose one that
- it has, or get it with: ollama pull …
+ it has, or get it with: ollama pull
+ mistral:7b
  enter open  n new  s stop  ? help …

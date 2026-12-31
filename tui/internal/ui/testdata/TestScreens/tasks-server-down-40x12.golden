@@ -4,9 +4,9 @@
 ▌   working: the model is writing
   · Sort the diary entries by date
     waiting   ~/projects/diary
-  ! Port the script to Go
-    could not run (exit 3)
+
  Ollama does not answer at
  http://127.0.0.1:11434/v1. Start it,
- or change the address in Settings …
+ or change the address in Settings
+ (press o).
  enter open  n new  s stop  ? help …

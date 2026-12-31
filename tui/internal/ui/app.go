@@ -497,12 +497,15 @@ func (a *App) noteLines() []string {
 	}
 	lines := wrap(clean(n.text), a.w-2)
 	most := 3
-	if a.h >= 20 {
+	switch {
+	case a.h >= 20:
 		most = 5
+	case a.h >= 12: // what to press comes at the end, and in 40 columns that is the fourth line
+		most = 4
 	}
 	if len(lines) > most {
 		lines = lines[:most]
-		lines[most-1] = cut(lines[most-1], a.w-4) + " …"
+		lines[most-1] = strings.TrimSuffix(cut(lines[most-1], a.w-3), "…") + " …"
 	}
 	for i, l := range lines {
 		lines[i] = " " + a.theme.tone(n.tone).Render(l)
