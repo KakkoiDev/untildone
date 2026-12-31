@@ -21,10 +21,21 @@ func waitsForTyping(check string, seconds int) string {
 		"until somebody types something'; false; }; }", seconds+1, check, seconds)
 }
 
+// asksForTerminal: a program that looks whether its standard input is a terminal reads what is piped into it and nothing else. The open pipe of
+// this look is no terminal, so it says nothing about such a program.
+var asksForTerminal = regexp.MustCompile(`\bisatty\b|\bisTTY\b|\[\[? -t 0 `)
+
+func (w *Worker) knowsTerminals() bool {
+	return slices.ContainsFunc(w.programs(), func(name string) bool {
+		text, _ := readStrict(under(w.space.Root, name))
+		return asksForTerminal.MatchString(text)
+	})
+}
+
 // handsFree tries every finished program that was compared with an example once more, with an open and silent standard input (the rule
 // hands-free). It adds a step for the first one that waits for it.
 func (w *Worker) handsFree() bool {
-	if ruleOff("hands-free") || wantsTyping.MatchString(w.state.Goal) {
+	if ruleOff("hands-free") || wantsTyping.MatchString(w.state.Goal) || w.knowsTerminals() {
 		return false
 	}
 	last := 0

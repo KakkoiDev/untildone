@@ -185,3 +185,13 @@ class LastLooks(Case):
         code, _ = self.cli("rework", "--step", "2", "--check", "python3 show.py x x | grep -c x | grep -q 1", *self.options(*LOOKS, "--effort", "4"))
         self.assertEqual(code, 5, self.out)
         self.assertIn("FAILED: ", self.out)
+
+    @proves("P231")
+    def test_a_program_that_asks_whether_there_is_a_terminal_does_not_wait_in_one(self):
+        """It reads what is piped into it, and nothing in a terminal: right, and yet its repair was asked for, and the run was FAILED."""
+        program = "import sys\nextra = '' if sys.stdin.isatty() else sys.stdin.read()\nprint(len((open(sys.argv[1]).read() + extra).split()))\n"
+        goal = "Write count.py: `python3 count.py FILE` prints the number of words in FILE. n.out is what is printed for `python3 count.py n.txt`."
+        self.put("n.txt", "red fox\n")
+        self.put("n.out", "2\n")
+        self.assertEqual(self.run_task(self.writer("count.py", lambda text: program, what="Count the words"), "--rework", "0", "--effort", "3", "--hours", "0.1", task=goal, check=""), 0, self.out)
+        self.assertEqual(len(self.state()["steps"]), 1)

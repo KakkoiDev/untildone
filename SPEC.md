@@ -919,7 +919,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P230** The repair of cases that the model thought up (P201, P227) gets two attempts, and one more for each further case; it ends sooner when three times the cases passed and a check of another step did not. A repair with which such a check fails is never kept. Then the program that passes the checks of the other steps stays, `--rework` does not take the repair up again, and the run ends as `UNPROVEN` with the scripts of the cases. It ends so as well when the time or the attempts are over during the repair and every other check passes (the rule `doubt-ends`).
 
-**P231** Before the end, each finished step whose program is compared with an example is checked once more with a standard input that is open and silent. When it is only right after that input has ended, there is one step more, which repairs it: in a terminal the program would stand still. This is left out when the task speaks of the standard input, the keyboard or typing (the rule `hands-free`).
+**P231** Before the end, each finished step whose program is compared with an example is checked once more with a standard input that is open and silent. When it is only right after that input has ended, there is one step more, which repairs it: in a terminal the program would stand still. This is left out when the task speaks of the standard input, the keyboard or typing, and when a program of the project asks whether its input is a terminal (the rule `hands-free`).
 
 **P232** A step that repairs cases of the model, or a program that waits for typing, asks for the whole program with the mistake taken out, not for the new code only (the rule `mend-not-add`).
 
