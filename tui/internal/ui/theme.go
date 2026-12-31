@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image/color"
+	"os"
 
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/textarea"
@@ -48,7 +49,7 @@ func newTheme(dark bool) *theme {
 	f.Focused.ErrorMessage = t.bad.SetString("! ")
 	f.Focused.SelectSelector = t.accent.SetString("› ")
 	f.Focused.SelectedOption = t.accent
-	f.Focused.TextInput.Placeholder = t.dim
+	f.Focused.TextInput.Placeholder = t.example()
 	f.Focused.TextInput.Prompt = style(accent)
 	f.Focused.TextInput.Cursor = style(accent)
 	f.Blurred = f.Focused
@@ -64,11 +65,14 @@ func (t *theme) editor() textarea.Styles {
 	s.Focused.Base, s.Focused.Text = t.plain, t.plain
 	s.Focused.CursorLine = t.plain
 	s.Focused.LineNumber, s.Focused.CursorLineNumber = t.dim, t.dim
-	s.Focused.Placeholder, s.Focused.EndOfBuffer = t.dim, t.dim
+	s.Focused.Placeholder, s.Focused.EndOfBuffer = t.example(), t.dim
 	s.Focused.Prompt = lipgloss.NewStyle().Foreground(t.accentColor)
 	s.Cursor.Color = t.accentColor
 	return s
 }
+
+// example is the text that stands in an empty field. Without colours it has to differ from typed text in another way.
+func (t *theme) example() lipgloss.Style { return t.dim.Faint(os.Getenv("NO_COLOR") != "") }
 
 // tone is the meaning of a piece of text; the theme gives it a colour.
 type tone byte

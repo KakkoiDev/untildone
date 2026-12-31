@@ -180,3 +180,10 @@ func TestAStepWithoutWorkIsNotCalledChecked(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+func TestWithoutColoursTheExampleInAFieldIsFaint(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	if !newTheme(true).form.Focused.TextInput.Placeholder.GetFaint() {
+		t.Error("the example looks like typed text")
+	}
+}
