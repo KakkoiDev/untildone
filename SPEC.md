@@ -951,6 +951,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P291** A worker that is killed while the rules of the task are tried (P201, P227) does not end the look at them: the files of cases that no check uses yet are taken away, and all rules are tried again, once. When that is interrupted too, the report says that the rules were not tried.
 
+**P292** When only cases that the model thought up are open (P230), what the person says with `rework "..."` is a step of its own, as when everything is done, and the repair of the cases is not taken up again. A check that the person gives with `--step N --check` takes the place of the cases: when it does not pass, the run has failed, and is not unproven.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

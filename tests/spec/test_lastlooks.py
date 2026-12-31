@@ -140,3 +140,24 @@ class LastLooks(Case):
         program = "import sys\nbad = [l for l in open(sys.argv[1]) if l.strip() and not l.split()[-1].isdigit()]\nprint(f'{len(bad)} mistakes' if bad else 'no mistakes')\n"
         goal = "Write look.py: `python3 look.py FILE` prints `no mistakes` when each line of FILE ends with a number. n.out is what is printed for `python3 look.py n.txt`."
         self.assertEqual(self.run_task(self.writer("look.py", lambda text: program, what="Print the mistakes"), "--rework", "0", "--effort", "3", "--hours", "0.05", task=goal, check=""), 0, self.out)
+
+    @proves("P230", "P292")
+    def test_what_the_person_says_after_a_doubt_is_a_step_of_its_own(self):
+        """`rework "..."` after UNPROVEN went to the step that repairs the cases of the model: one attempt, and what the person wanted was nowhere."""
+        self.assertEqual(self.run_task(self.show(repaired=DOUBLE + "# {}\n"), *LOOKS, task=SHOW, check=""), 4, self.out)
+        asked = len(self.state()["steps"])
+        code, _ = self.cli("rework", "print a line `end` last, only when no word is given", "--check", "python3 show.py | grep -q end", *self.options(*LOOKS))
+        steps = self.state()["steps"]
+        self.assertEqual(len(steps), asked + 1, self.out)
+        self.assertFalse(steps[-1].get("suspected"))
+        self.assertNotIn("print a line", steps[-2].get("said", ""))
+        self.assertEqual(code, 5, self.out)        # the check of the person does not pass: that is no doubt of the model
+        self.assertIn("FAILED: ", self.out)
+
+    @proves("P230", "P292")
+    def test_a_check_of_the_person_is_no_guess_of_the_model(self):
+        """`rework --step 2 --check` put it in the place of the cases, and when it failed the report said: UNPROVEN, the model thought up cases."""
+        self.assertEqual(self.run_task(self.show(repaired=DOUBLE + "# {}\n"), *LOOKS, task=SHOW, check=""), 4, self.out)
+        code, _ = self.cli("rework", "--step", "2", "--check", "python3 show.py x x | grep -c x | grep -q 1", *self.options(*LOOKS, "--effort", "4"))
+        self.assertEqual(code, 5, self.out)
+        self.assertIn("FAILED: ", self.out)

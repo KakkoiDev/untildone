@@ -24,6 +24,7 @@ func TakeUp(step *task.Step, said, check string) {
 		step.Check, step.CheckFrom, step.LastCheck = check, "user", ""
 		step.OwnCheck = true
 		step.Best, step.Record, step.Far = nil, nil, "" // how far another check came says nothing about this one
+		step.Suspected, step.Waits, step.Unsteady = false, false, false // what the person says is right is no guess of the model
 	case !known:
 		if step.Check != "" && !slices.Contains(step.RejectedChecks, step.Check) {
 			step.RejectedChecks = append(step.RejectedChecks, step.Check)
