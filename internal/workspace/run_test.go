@@ -286,3 +286,19 @@ func TestAnExitCodeOfTheProgramIsNoLimit(t *testing.T) {
 		t.Errorf("%d %q", code, out)
 	}
 }
+
+// A full disk was waited out for a minute and a half at each command, also when the time of the run was over.
+func TestTheWaitForRoomEndsWithTheRun(t *testing.T) {
+	s, ends := New(t.TempDir(), nil, 60), time.Now().Add(1500*time.Millisecond)
+	s.Left = func() float64 { return time.Until(ends).Seconds() }
+	s.OnChild = func(pid int) error {
+		if pid == 0 {
+			return nil
+		}
+		return syscall.ENOSPC
+	}
+	code, text := s.Run("true", 0, false)
+	if late := time.Since(ends); code != NotStarted || !strings.Contains(text, "No space left") || late > 3*time.Second {
+		t.Errorf("%d %q, %v after the end", code, text, late)
+	}
+}

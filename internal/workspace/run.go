@@ -31,7 +31,7 @@ const KeyName = "UNTILDONE_API_KEY"
 const mostOutput = 50_000_000 // bytes a command may print
 
 func (s *Space) waitForRoom(seconds int, _ error) {
-	for until := time.Now().Add(time.Duration(seconds) * time.Second); time.Now().Before(until); time.Sleep(500 * time.Millisecond) {
+	for until := time.Now().Add(time.Duration(seconds) * time.Second); time.Now().Before(until) && (s.Left == nil || s.Left() > 0); time.Sleep(500 * time.Millisecond) {
 		s.Beat(15, "tool")
 	}
 }
