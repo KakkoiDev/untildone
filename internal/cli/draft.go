@@ -107,7 +107,8 @@ func tryChecks(root, text string, seconds float64) int {
 	defer sayUndone()
 	if len(steps) == 0 {
 		say("No steps found: the whole text is one goal, and the model will plan the steps itself.\n" +
-			"Steps are list items under a line `## Steps`, or items that start with `- [ ]`.")
+			"Steps are list items under a line `## Steps`, or items that start with `- [ ]`.\n" +
+			"So there is no check to try here.")
 		if goal == "" {
 			return 1
 		}
@@ -214,7 +215,7 @@ func prepare(a *Args, root string) int {
 	}
 	text := blank
 	if a.Goal != "" {
-		client, code := connected(a, ". Without a goal, `untildone draft` needs none")
+		client, code := connected(a, ". For a sample TASK.md to fill in, without a model: untildone draft")
 		if client == nil {
 			return code
 		}

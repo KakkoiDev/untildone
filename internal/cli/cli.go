@@ -58,7 +58,7 @@ func dispatch(argv []string) int {
 		os.Setenv("NO_COLOR", "1") // also for the runs of the queue
 	}
 	if _, unknown := worker.Without(); err == nil && len(unknown) > 0 {
-		tell(fmt.Sprintf("UNTILDONE_WITHOUT names what is no rule: %s. The rules are: %s.", strings.Join(unknown, ", "), strings.Join(worker.Rules, ", ")))
+		tell(fmt.Sprintf("UNTILDONE_WITHOUT names what is no rule: %s. It switches rules off for measuring; their names are in docs/BENCH.md. To go on: unset UNTILDONE_WITHOUT", strings.Join(unknown, ", ")))
 		return 2
 	}
 	switch {

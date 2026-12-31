@@ -34,6 +34,7 @@ OPTIONS
 
 EXIT CODES
   0    every check passed
+  1    status, log: nothing has run here; check: a check has a problem
   2    a mistake in the command line, or out of time: not finished
   3    it could not run
   4    finished, but nobody checked the content of some step
