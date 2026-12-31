@@ -342,7 +342,13 @@ func run(a *Args, root string) int {
 		}
 	}
 	if a.Quiet {
-		say, tell, hint = func(string) {}, func(string) {}, func(string, ...any) {}
+		all := tell
+		tell = func(text string) { // only why it could not run
+			if strings.HasPrefix(text, supervisor.GivingUp) {
+				all(text)
+			}
+		}
+		say, hint = func(string) {}, func(string, ...any) {}
 		live = func(func() string) func() { return func() {} }
 	}
 	store.Key = cfg.APIKey

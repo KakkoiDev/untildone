@@ -43,6 +43,9 @@ const WorkerIncomplete = 12
 // Stopped is said after Ctrl-C.
 const Stopped = "stopped; run the same command again to continue"
 
+// GivingUp begins what is said when no work can be done here at all.
+const GivingUp = "giving up: "
+
 // Supervisor runs one task to its end.
 type Supervisor struct {
 	Store  *task.Store
@@ -469,7 +472,7 @@ func (s *Supervisor) Run(stop <-chan os.Signal) (code int) {
 	code, err = s.watch()
 	if err != nil { // a program that cannot be started at all
 		s.Store.Log("gave_up", "why", proc.Error(err))
-		s.Say("giving up: " + proc.Error(err))
+		s.Say(GivingUp + proc.Error(err))
 		return CannotRun
 	}
 	return code
@@ -582,7 +585,7 @@ func (s *Supervisor) watch() (int, error) {
 		if crashes > s.Config.MaxCrashes && (!alive || crashes > 2*s.Config.MaxCrashes) {
 			// it cannot work here (a broken setup, a full disk), which waiting does not repair
 			s.Store.Log("gave_up", "why", fmt.Sprintf("%d crashes in a row without one turn", crashes))
-			s.Say(fmt.Sprintf("giving up: the worker crashes before it can do anything; see %s/worker.log. The same command continues the work.", s.Store.Dir))
+			s.Say(fmt.Sprintf(GivingUp+"the worker crashes before it can do anything; see %s/worker.log. The same command continues the work.", s.Store.Dir))
 			return CannotRun, nil
 		}
 		if crashes == s.Config.MaxCrashes && alive { // perhaps it is this step: leave it, go on with the next

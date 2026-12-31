@@ -221,6 +221,14 @@ class Ends(Case):
         self.assertEqual(self.cli(*shlex.split(command)[1:-1], self.models[-1].url, "--hours", "0.03")[0], 0, self.out)
         self.assertEqual((project / "out.txt").read_text(), "ok\n")
 
+    @proves("P74")
+    def test_a_quiet_run_says_why_it_could_not_run(self):
+        """`--quiet`: print nothing, except why it could not run. It ended with 3 and not a word."""
+        self.model(lambda n, body: WRITE)
+        code, out = self.cli("run", "make out.txt", "--check", "grep -q ok out.txt", "--quiet", *self.options("--server-cmd", "'"), "--url", "http://127.0.0.1:9/v1")
+        self.assertEqual(code, 3)
+        self.assertRegex(out, r"^giving up: --server-cmd: .+\n$")
+
     @proves("P2")
     def test_claiming_done_does_not_finish(self):
         self.asks_first()
