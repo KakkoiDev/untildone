@@ -79,3 +79,30 @@ func TestAStepThatPassesAndBreaksAnotherIsToldSo(t *testing.T) {
 		t.Errorf("%s", told)
 	}
 }
+
+// TestWhatAnotherStepMadeStays: two steps take turns. What the second one finished in between was not there when the first one began, nor
+// in its best version: it was taken away as something new, at the end of an attempt and when the first step began again.
+func TestWhatAnotherStepMadeStays(t *testing.T) {
+	for how, cleaned := range map[string]int{"back to the best": 30, "a clean start": 0} {
+		w := loop(t, task.Item{Text: "Write a.txt", Check: "grep -q 1 a.txt && grep -q 2 a.txt && grep -q 3 a.txt"}, task.Item{Text: "Write b.txt", Check: "grep -q b b.txt"})
+		first, second := w.state.Steps[0], w.state.Steps[1]
+		began(w, first).writes("a.txt", "1 2\n")
+		first.Turns, first.Cleaned = 30, cleaned
+
+		began(w, second)
+		putFiles(t, w, map[string]string{"b.txt": "b\n"})
+		w.check(second)
+		w.finish(second, "check")
+
+		a := began(w, first)
+		if !w.exists("b.txt") {
+			t.Errorf("%s: b.txt is gone when the first step goes on", how)
+			continue
+		}
+		a.writes("a.txt", "nothing\n")
+		w.repair(first)
+		if !w.exists("b.txt") || second.Status != "done" {
+			t.Errorf("%s: b.txt is gone after the attempt", how)
+		}
+	}
+}

@@ -337,6 +337,11 @@ func (w *Worker) prepare(step *task.Step) {
 		step.Fails++
 		w.log("interrupted_attempt", "step", step.ID, "n", step.Attempts)
 	}
+	// Another step has ended since the files were saved. What it made is in neither copy: to go back to one would take it away as something new.
+	stale := step.Saved != step.ID
+	if stale && step.Turns-step.Cleaned >= w.cfg.CleanTurns {
+		step.Cleaned = step.Turns
+	}
 	if step.Turns-step.Cleaned >= w.cfg.CleanTurns && (ruleOff("parts-stay") || len(w.partFiles(step)) == 0) {
 		step.Cleaned = step.Turns
 		w.startClean(step)
@@ -344,13 +349,20 @@ func (w *Worker) prepare(step *task.Step) {
 			w.check(step)
 		}
 	}
+	kept := stale && exists(w.snapshot(step, "-best"))
+	if stale {
+		step.Best = nil
+	}
 	if len(step.Best) == 0 {
 		if step.Best = step.Score; len(step.Best) == 0 {
 			step.Best = []int{0, 0, 0}
 		}
 		must(os.RemoveAll(w.snapshot(step, "-best")))
 	}
-	if step.Saved != step.ID {
+	if stale {
+		if kept { // each attempt ends with the best version, so that is what is there now
+			must(w.space.Save(w.snapshot(step, "-best")))
+		}
 		must(w.space.Save(w.snapshot(step, "")))
 		w.start.files = nil
 		step.Saved = step.ID
