@@ -2630,6 +2630,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The rules `hidden-error` (the error that a program catches before it ends itself, with the way to it and the values there; tried on this very program it names the word and the line) and `scratch-file` (a `debug.py` may be written while the parts are put together, and is removed afterwards).
 - **Lesson:** A limit on what may be written needs a place for trying things out, or the work itself becomes that place.
 
+### The rules of a task tried in a whole run for the first time
+
+- **Question:** Does the rule `tried-rules` find what the example does not show, in a real run, and does the model then repair it?
+- **Setup:** library of `bench/cases-projects`, version `377313f`, one run, context 32,768, thinking on. The example came out right after 33 minutes. The run was stopped after 56 minutes, during the repair, because the next version was ready.
+- **Result:** The rules took 14 minutes. Two cases were kept, and both show a real mistake: an error message with the number of a member instead of the name, and a search that takes É and é for the same letter. The cases against a right program that were judged were all turned down. But the first case that was kept also asked, two commands later, for something the task does not say. The model saw the contradiction and read the case again for 9 minutes and 15 turns; it repaired nothing. Another case with the same real mistake was turned down because a later line of it was wrong.
+- **Verdict:** mixed.
+- **What it changed:** A case ends with the first command that prints something else (part of `tried-rules`).
+- **Lesson:** One wrong demand in a test spoils the right one before it. A test should ask for one thing.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
