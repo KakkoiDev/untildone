@@ -2,6 +2,7 @@ package worker
 
 import (
 	"fmt"
+	"github.com/KakkoiDev/untildone/internal/actions"
 	"os"
 	"path/filepath"
 	"slices"
@@ -205,4 +206,14 @@ func ReplyRoom(ctx int) int {
 		most = 2048
 	}
 	return min(most, ctx/4)
+}
+
+// longestCommand: a model with a big window repairs its files with scripts of 1,000 to 3,000 characters, given to Python in one command. With
+// the limit made for models of 1B to 4B, 39 of 320 commands in runs of bigger projects were thrown away unrun, each after a long thought
+// (the rule room-to-run).
+func (w *Worker) longestCommand() int {
+	if w.cfg.Ctx >= 16384 && !ruleOff("room-to-run") {
+		return 4 * actions.MaxCommand
+	}
+	return actions.MaxCommand
 }

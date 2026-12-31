@@ -85,7 +85,7 @@ func TestThinkingWrittenIntoTheAnswerIsNotTheAction(t *testing.T) {
 	got := play(t, oneStep("Do what is needed", "test -f ok", 1, 8, func(n int, q *asked) answer {
 		return answer{text: "<think>" + thinking + "</think>" + `{"thought":"","tool":"run","command":"touch ok"}`}
 	}), 1)
-	if journal := strings.Join(got.journal, "\n"); got.status != "done" || strings.Contains(journal, `"cut": "long"`) || len(thinking) <= longestAction {
+	if journal := strings.Join(got.journal, "\n"); got.status != "done" || strings.Contains(journal, `"cut": "long"`) || len(thinking) <= longestAction+actions.MaxCommand {
 		t.Errorf("%s, %d characters of thinking\n%s", got.status, len(thinking), journal)
 	}
 }

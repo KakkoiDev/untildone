@@ -15,7 +15,7 @@ In four runs of the project `library` with Flint 1.1, in 42 of 110 turns the mod
 | | Way | Changes | State for Flint 1.1 |
 |---|---|---|---|
 | 1 | Close the thought after N tokens | nothing in the model | in use |
-| 2 | Make doubt words less likely | the choice of the next word | measured once, not in use yet |
+| 2 | Make doubt words less likely | the choice of the next word | 15% on short questions, nothing in long work; not in use |
 | 3 | Take the direction of doubt out of the inner state | the state while it runs | prepared, not built |
 | 4 | Write that direction into the weights | the weights | not tried |
 
@@ -60,6 +60,9 @@ llama-server ... --logit-bias 16963-3 --logit-bias 19914-3 --logit-bias 77976-3 
 
 It was measured with `logit_bias` in each request, which does the same; the form for the command line is from the help of the server and has not been
 run yet. It also holds these words back in what the model writes into files.
+
+**In long work it did not help.** In 8 stuck moments of bigger projects, with thinking closed at 2,000 tokens, the thoughts were not shorter (11,227 tokens against
+10,193): 95 doubt words instead of 154, and as many thoughts at the limit. The 15% above are from short questions without that limit. So it is not in use.
 
 ## Recipe 3: the direction of doubt
 

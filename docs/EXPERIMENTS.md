@@ -2666,6 +2666,24 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** Three rules, not measured yet: the repairs of a program of parts are kept (`parts-stay`, P207), right lines at the beginning of a comparison count (`right-lines`, P208), and a step that gets farther has its tries again, three times as many at most (`progress-earns`, P209). They came in together, because the same run showed all three; the switches allow to measure them apart. The first form of `progress-earns` was wrong: a step that began again from its files earned tries for getting back to where it had been, 96 where 30 are promised. The contract tests of P5 and P7 caught it before the commit.
 - **Lesson:** Before a run is cut off for lack of progress, look at what is counted as progress.
 
+### Eight stuck moments asked again: doubt words, a shorter thought, only writing (Flint 1.1)
+
+- **Question:** What makes Flint act when it is stuck in a bigger project: doubt words held back, thinking closed at 1,000 tokens, or no tool but writing?
+- **Setup:** 8 moments from 8 saved runs in which its thought had run to the limit before an action, asked again with the same prompt and one new seed, in each of four ways (`runs/doubt/stuck-1.jsonl`). The thinking limit was 2,000 tokens, or 1,000 in the third way. A change was not run, so whether it is right is not known.
+- **Result:** Thinking in all: as it is 10,193 tokens, doubt words held back 11,227, closed at 1,000 5,456. Doubt words in the thoughts: 154, 95 and 75. An action that writes a file: 4, 3 and 2 of 8, read by hand (the program that counted took a script that was cut off for a look). With only writing 8 of 8, but 3 of them wrote a file of no use (`tmp_inspect.sh`, `/tmp/inspect.sh`, `x`) to look around all the same.
+- **Verdict:** mixed. Holding doubt words back did not make these thoughts shorter, other than on short questions (15%): the words go and the thought stays. Closing at 1,000 halves the thinking, and more often ends in another look. Only writing brings a file each time, not always a repair. 8 moments and one seed say little.
+- **What it changed:** The doubt words are not held back. `still-then-write` stays; it names the files that may be written, which leaves `debug.py` as the one way round.
+- **Lesson:** Read the replies and not only the counts. A model that may only write and wants to look writes something in order to look.
+
+### Repair scripts thrown away at 1,000 characters
+
+- **Question:** Why did a script of Flint in the replays end in the middle?
+- **Setup:** All commands in the saved runs of bigger projects, 320 in 13 runs.
+- **Result:** 39 commands had filled the 1,000 characters that a command may have. untildone runs none of those, and tells the model that a command is one short line. They were mostly repairs given to Python. The limit is from models of 1B to 4B, whose longest real command had 149 characters.
+- **Verdict:** worked, as a diagnosis; the rule made from it is not measured with a model yet.
+- **What it changed:** With a window of 16,384 tokens or more a command may have 4,000 characters (`room-to-run`, P210).
+- **Lesson:** A limit made for a small model is a fault for a bigger one. Look for the others.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

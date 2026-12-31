@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**221 experiments:** 90 worked, 55 failed or were refuted, 47 mixed, 29 inconclusive.
+**223 experiments:** 91 worked, 55 failed or were refuted, 48 mixed, 29 inconclusive.
 
 ## What failed or was refuted
 
@@ -384,3 +384,5 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Doubt words held back in Flint (from agentbench, 2026-12-09)](EXPERIMENTS.md#doubt-words-held-back-in-flint-from-agentbench-2026-12-09) | **worked** On short questions; not tried in untildone. | Look in the other repositories of the owner before you say that something was never done. |
 | [A direction against deliberating (from agentbench, Inkling 2 Mini, 2026-12-04)](EXPERIMENTS.md#a-direction-against-deliberating-from-agentbench-inkling-2-mini-2026-12-04) | **inconclusive**  | A direction belongs to one model. |
 | [Repairs taken away, and tries that ran out while it got farther (`lang`, `54fdc13`)](EXPERIMENTS.md#repairs-taken-away-and-tries-that-ran-out-while-it-got-farther-lang-54fdc13) | **failed** With progress. One run. | Before a run is cut off for lack of progress, look at what is counted as progress. |
+| [Eight stuck moments asked again: doubt words, a shorter thought, only writing (Flint 1.1)](EXPERIMENTS.md#eight-stuck-moments-asked-again-doubt-words-a-shorter-thought-only-writing-flint-11) | **mixed** Holding doubt words back did not make these thoughts shorter, other than on short questions (15%): the words go and the thought stays. Closing at 1,000 halves the thinking, and more often ends in another look. Only writing brings a file each time, not always a repair. 8 moments and one seed say little. | Read the replies and not only the counts. A model that may only write and wants to look writes something in order to look. |
+| [Repair scripts thrown away at 1,000 characters](EXPERIMENTS.md#repair-scripts-thrown-away-at-1000-characters) | **worked** As a diagnosis; the rule made from it is not measured with a model yet. | A limit made for a small model is a fault for a bigger one. Look for the others. |

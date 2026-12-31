@@ -367,6 +367,20 @@ class Short(Case):
         self.assertEqual(self.run_task(lambda n, body: shell(nearly) if n < 1 else shell("touch ok"), task="Do what is needed", check="test -f ok"), 0, self.out)
         self.assertEqual((self.journal("no_action"), self.there("near", "ok")), ([], [True, True]))
 
+    @proves("P210")
+    def test_a_repair_script_runs_with_a_big_window(self):
+        """Real: 39 of 320 commands of a model with 32768 tokens were repair scripts, thrown away unrun at 1000 characters."""
+        script = "touch long; : " + "".join(f"word{i} " for i in range(300))[:1900].strip()
+        for ctx, off, ran in (("16384", "", True), ("16384", "room-to-run", False), ("8192", "", False)):
+            with self.subTest(ctx=ctx, off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.assertEqual(self.run_task(lambda n, body: shell(script) if n < 1 else shell("touch ok"), "--ctx", ctx, task="Do what is needed", check="test -f ok"), 0, self.out)
+                self.assertEqual((self.there("long", "ok"), len(self.journal("no_action"))), ([ran, True], 0 if ran else 1))
+                limits = {o["properties"]["tool"]["const"]: o["properties"] for o in self.requests[0]["response_format"]["json_schema"]["schema"]["anyOf"]}
+                self.assertEqual(limits["run"]["command"]["maxLength"], 4000 if ran else 1000)
+
     @proves("P137")
     def test_switched_off_an_action_has_no_largest_size(self):
         self.env["UNTILDONE_WITHOUT"] = "short-action"

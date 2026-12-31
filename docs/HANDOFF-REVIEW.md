@@ -59,7 +59,8 @@ Ordered by what I would expect to find. "I" is the agent that wrote it.
 
 ## Tests that I do not trust fully
 
-- `TestUntildoneIsKilledUnderTheBench` (`internal/bench`) fails when the machine is busy. I have called it "only load" and **have not proven that**. It could hide a run that does not recover from many kills.
+- `TestUntildoneIsKilledUnderTheBench` (`internal/bench`) fails when the machine is busy and passes alone. The cause is known since: the bench stops on purpose after five starts in a row without a new
+  turn (`one.go`, `idle == 5`), and beside other suites a turn does not fit into the 1.7 s between two kills. The run is recorded as not finished, which is true. The test should wait for a turn, not for a time.
 - `TestRecorded` failed once in five runs of the same code while other tests were running, and I did not see why.
 - `test_the_time_limit_while_every_worker_dies` (P4) failed once under load: the run gave up after its tries (exit 5) before the limit (exit 2). Each killed worker counts as a try. Is that right?
 - `test_strict_never_settles…` (P6) and seed 11 of `tests/fuzz.py` have failed under load and pass alone.

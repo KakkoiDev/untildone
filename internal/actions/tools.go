@@ -93,12 +93,12 @@ const (
 )
 
 // Short gives the texts of an action that have no limit of their own one: the command of run and the text of note. File content
-// is not in an action, so with it an action has a largest size, and a model that talks on inside a field is ended by the format.
-func Short(schema *py.Object) *py.Object {
+// is not in an action, so with it an action has a largest size (command: the most characters of a command), and a model that talks on inside a field is ended by the format.
+func Short(schema *py.Object, command int) *py.Object {
 	options, _ := schema.Get("anyOf").([]any)
 	for _, option := range options {
 		props, _ := option.(*py.Object).Get("properties").(*py.Object)
-		for name, most := range map[string]int{"command": MaxCommand, "text": MaxNote} {
+		for name, most := range map[string]int{"command": command, "text": MaxNote} {
 			if field, there := props.Get(name).(*py.Object); there {
 				field.Set("maxLength", most)
 			}

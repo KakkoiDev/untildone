@@ -337,7 +337,7 @@ schema, format, template or role, means that the server does not take this form.
 
 | Form | Asked |
 |---|---|
-| `{"anyOf": [one object per tool offered]}` | the next action (8.3). Each: `thought` (at most 240 characters), `tool` (`const`), then the fields of the tool; `command` has at most 1000 characters and the `text` of a note at most 500 (the rule `short-action`) |
+| `{"anyOf": [one object per tool offered]}` | the next action (8.3). Each: `thought` (at most 240 characters), `tool` (`const`), then the fields of the tool; `command` has at most 1000 characters (4000 with a window of at least 16384 tokens, P210) and the `text` of a note at most 500 (the rule `short-action`) |
 | `{"steps": [{"asked", "file", "do", "contains"}]}` | the plan, 1 to 6 steps |
 | `{"answer": "change" or "read"}` | is this existing file changed, or only read? Asked only with the rule `truth-stays` switched off |
 | `{"file", "contains": [1 or 2 words]}` | words that will be in the file when the step is done; asked only with the rule `honest-words` switched off |
@@ -869,6 +869,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P208** When a check ends with a comparison (`diff`), the lines at the beginning that are right already count as well for how far it got, after the commands, the tests and the line of a script that were reached (the rule `right-lines`).
 
 **P209** When a step gets farther than ever before, its tries (`--effort`) are counted from there, up to three times as many in all (the rule `progress-earns`). Its first answer does not count, nor does getting back to where it was before it began again.
+
+**P210** With a context window of at least 16384 tokens a command may have 4000 characters instead of 1000, and the reply 4640 instead of 1640 (the rule `room-to-run`; P137 for the rest).
 
 ## Appendix: the texts of the prompts
 

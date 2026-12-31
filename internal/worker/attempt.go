@@ -53,8 +53,8 @@ type result struct {
 
 const (
 	thought = 240 // characters of reasoning in an action
-	// longestAction is more characters than an action has: its thought, its command and the JSON around them
-	longestAction = thought + actions.MaxCommand + 400
+	// longestAction is more characters than an action has: its thought and the JSON around it, without its command
+	longestAction = thought + 400
 	outOfTime     = "out of time"
 )
 
@@ -177,7 +177,7 @@ func (a *attempt) oneTurn() string {
 		schema, stops := actions.Schema(allowed, thought, a.longFiles, a.mayWrite(), a.step.Aim.Gone), []llm.Stop(nil)
 		if !ruleOff("short-action") {
 			// the format ends a field that goes on and on; the stop is for a server that does not hold the model to the format
-			schema, stops = actions.Short(schema), []llm.Stop{{Text: "", Cut: "long", Room: longestAction}}
+			schema, stops = actions.Short(schema, a.longestCommand()), []llm.Stop{{Text: "", Cut: "long", Room: longestAction + a.longestCommand()}}
 		}
 		reply, err = a.ask(request{messages: a.talk.messages(), schema: schema, stops: stops, quiet: a.bad > 0 && !ruleOff("act-now"),
 			temperature: min(1.2, a.heat+float64(0.25*float64(a.bad))+a.idleHeat()), seed: a.seed(a.step.ID, a.step.Attempts, a.turn, a.bad)})
@@ -431,7 +431,7 @@ func (a *attempt) understand(reply llm.Reply, allowed []string) (*call, string) 
 	if !ruleOff("short-action") {
 		// A command that fills its room was ended by the format, not by the model: the rest of it is missing, and what is
 		// there is as likely talk as a command. Nothing of it is run.
-		if action != nil && action.Tool == "run" && py.Len(action.Get("command")) >= actions.MaxCommand {
+		if action != nil && action.Tool == "run" && py.Len(action.Get("command")) >= a.longestCommand() {
 			action, why = nil, "long"
 		}
 		if why == "long" {
