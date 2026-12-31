@@ -295,6 +295,10 @@ func whatNow(word string, state *task.State, same string) (out []string) {
 		if !slices.ContainsFunc(state.Steps, func(s *task.Step) bool { return s.Status != "done" }) { // no plan yet, or only the last look is missing
 			return []string{"  To go on with it:               untildone run"}
 		}
+		if stuck(state) { // "more of the same will not help" stands above: it is not offered
+			return []string{"  Say what is wrong:              untildone rework \"what should be different\"",
+				"  Or say what proves it:          untildone rework --step N --check \"COMMAND\""}
+		}
 		return []string{"  To have it repaired:            untildone rework",
 			"  Better, say what is wrong:      untildone rework \"what should be different\"",
 			"  Or say what proves it:          untildone rework --step N --check \"COMMAND\""}

@@ -139,9 +139,7 @@ func report(store *task.Store, active bool) string {
 	}
 	if state.Reworks > 0 {
 		line := fmt.Sprintf("  It took up again by itself what did not end well, %s (the option --rework says how often it may)", times(state.Reworks))
-		if slices.ContainsFunc(state.Steps, func(s *task.Step) bool {
-			return s.Status == "settled" && s.Rounds > 0 && slices.Compare(s.Best, s.Reached) <= 0
-		}) {
+		if stuck(state) {
 			line += ". The last time it got no farther, so more of the same will not help"
 		}
 		out = append(out, line)
@@ -265,6 +263,13 @@ func briefly(last string) string {
 		return last
 	}
 	return exit + ", nothing printed; the command that failed: " + failed
+}
+
+// stuck: the last time it took up a step again, it got no farther.
+func stuck(state *task.State) bool {
+	return slices.ContainsFunc(state.Steps, func(s *task.Step) bool {
+		return s.Status == "settled" && s.Rounds > 0 && slices.Compare(s.Best, s.Reached) <= 0
+	})
 }
 
 func comparing() string { return "comparing the files with those of before" }

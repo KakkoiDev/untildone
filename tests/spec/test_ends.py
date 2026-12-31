@@ -608,6 +608,14 @@ class Ends(Case):
         self.assertEqual((config["url"], config["model"], config["ctx"], config["think"]), (url, "mine", 9000, 500), out)
         self.assertRegex(out, r"(?m)^  To have it repaired: +untildone rework$")
 
+    @proves("P128")
+    def test_a_repair_that_got_no_farther_is_not_offered_again(self):
+        code = self.run_task(lambda n, body: {**WRITE, "content": "no\n"}, "--effort", "2", "--rework", "1", "--hours", "0.1")
+        self.assertEqual(code, 5, self.out)
+        self.assertIn("more of the same will not help", self.out)
+        self.assertNotIn("To have it repaired:", self.out.split("WHAT YOU CAN DO")[1])
+        self.assertIn("Say what is wrong:", self.out)
+
 
 class CannotRun(Case):
     @proves("P9")
