@@ -182,7 +182,10 @@ func prepare(a *Args, root string) int {
 			return problem("there is no folder %s. --dir takes the project folder", root)
 		}
 		if isDir(path) {
-			return problem("%s is a folder. For the TASK.md in it: untildone check --dir %s", path, py.Quote(a.Task))
+			if !taskName(path) { // else --dir would lead to this message again
+				return problem("%s is a folder. For the TASK.md in it: untildone check --dir %s", path, py.Quote(a.Task))
+			}
+			return problem("%s is a folder, not a file. Give it another name, or name the file: untildone check FILE", path)
 		}
 		if !isFile(path) {
 			return problem("%s does not exist; make one with: untildone draft \"what you want\"%s", path, outAs(a.Task))

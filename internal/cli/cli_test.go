@@ -734,3 +734,14 @@ func TestAnEmptyCheckIsSaid(t *testing.T) {
 		t.Errorf("%q", out)
 	}
 }
+
+// A folder with the name of the task file does not send the person in a circle.
+func TestAFolderCalledTaskFile(t *testing.T) {
+	p := newProject(t)
+	os.Mkdir(filepath.Join(p.root, "TASK.md"), 0o777)
+	for _, args := range [][]string{{"check"}, {"run", "TASK.md"}, {"check", "--dir", "TASK.md"}} {
+		if out := p.says(3, args...); !strings.Contains(out, "TASK.md is a folder, not a file") && !strings.Contains(out, "a folder, not a file") {
+			t.Errorf("%q: %q", args, out)
+		}
+	}
+}

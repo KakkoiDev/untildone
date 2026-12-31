@@ -94,6 +94,9 @@ func window(client *llm.Client) (ctx, reply int) {
 // goalOf tells whether what the user gave is a file, or the goal itself.
 func goalOf(words, dir string) (file bool, problem string) {
 	file = !strings.Contains(words, "\n") && isFile(words)
+	if !strings.Contains(words, " ") && taskName(words) && isDir(words) {
+		return false, fmt.Sprintf("%s is a folder, not a file. Give it another name, or name the file: untildone run FILE", words)
+	}
 	if file || strings.Contains(py.Strip(words), "\n") || strings.Contains(py.Strip(words), " ") && !namesAPlace(words) {
 		return file, ""
 	}
@@ -115,6 +118,15 @@ func goalOf(words, dir string) (file bool, problem string) {
 		return false, fmt.Sprintf("there is no file %s. Did you mean: %s.md", words, words)
 	}
 	return false, ""
+}
+
+// taskName says whether it is called like a task file.
+func taskName(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".md", ".markdown", ".txt":
+		return true
+	}
+	return false
 }
 
 // emptyFile says what to do about a task file with nothing in it.
