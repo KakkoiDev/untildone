@@ -111,6 +111,7 @@ class File:
 
 
 files = {name: File(name) for name in trees}
+below = {b.attr if isinstance(b, ast.Attribute) else getattr(b, "id", "") for f in files.values() for c in ast.walk(f.tree) if isinstance(c, ast.ClassDef) for b in c.bases}
 given = set(dir(builtins)) | {"exit", "quit", "help", "copyright", "credits", "license"}  # Python adds the last ones when it starts, but not with -S, as here
 
 
@@ -186,7 +187,7 @@ for f in files.values():
     # methods that a class does not have
     set_here = {n.attr for g in files.values() for n in ast.walk(g.tree) if isinstance(n, ast.Attribute) and not isinstance(n.ctx, ast.Load)}
     for c in ast.walk(f.tree):
-        if not isinstance(c, ast.ClassDef) or c.bases or c.keywords or c.decorator_list:
+        if not isinstance(c, ast.ClassDef) or c.bases or c.keywords or c.decorator_list or c.name in below:  # a class that builds on it may bring the method
             continue
         own = {m.name for m in c.body if isinstance(m, functions + (ast.ClassDef,))} | {n.id for m in c.body for n in ast.walk(m) if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load)}
         for m in c.body:
