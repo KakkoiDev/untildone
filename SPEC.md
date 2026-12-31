@@ -236,6 +236,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `plan` | `steps` `fallback` | the goal was split into these texts; `fallback`: it was not, the goal is the step |
 | `input_file` | `path` | the plan had a step for a file that is only read: the model said so twice. Only with the rule `truth-stays` switched off |
 | `no_work` | `step` `files` `held_by` | the step is not worked on: all that it names are these files of the user, and the check of the step `held_by` is measured with them (P129), or, with 0, the task calls them examples (P187) |
+| `goal_instead` | `step` | every step of the plan was a file that the person gave, so the task itself became this step (P345) |
 | `agreed` | `parts`, `text` | the model was asked how the parts of the program fit together, and this is what it said; an empty text when it did not say it for every part |
 | `rule_tried` | `rule`, `case`, `commands`, `must`, `got`, `stands`, `why` | a case that the model thought up for a rule of the task was run; `stands` when the program breaks the rule by it, else `why` not |
 | `case_refused` | `rule`, `command` | the program ended with an error and printed nothing for a command of such a case; the model writes the case once more |
@@ -1010,6 +1011,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P343** A program that prints nothing, or something else, only for an empty input, and the answer of the example also when nothing but the first of several lines goes in, prints the same whatever goes in: `UNPROVEN`, as in P191.
 
 **P344** `--check` with a file whose last step has another check is a mistake (3), in `run` and in `queue add`. It is not left out in silence.
+
+**P345** When every step of a plan is a file that the person gave (P129), the task itself becomes the step (`goal_instead`). A run in which nothing was made is no `SUCCESS`.
 
 ## Appendix: the texts of the prompts
 

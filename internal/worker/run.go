@@ -53,6 +53,7 @@ func (w *Worker) Run() string {
 	for {
 		w.lookAround()
 		w.leaveOut()
+		w.goalInstead()
 		open := w.open()
 		if len(open) == 0 {
 			if status := w.lastLook(); status != "" {

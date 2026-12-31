@@ -130,6 +130,16 @@ class False_(Case):
             self.assertIn("has a check already", out)
         self.assertFalse((self.root / ".untildone").exists())
 
+    @proves("P345")
+    def test_a_plan_with_nothing_to_do_is_not_the_task(self):
+        self.put("data.txt", IN)
+        code, word = self.writes({"index.html": "<p>red apple</p>\n"}, plan=["data.txt"],
+                                 task="Make a web page index.html with the lines of a list. data.txt is an example of such a list.")
+        self.assertEqual((code, word, self.there("index.html")), (4, "UNPROVEN", [True]), self.out)
+        (self.root / "index.html").unlink()
+        code, word = self.writes({"page.html": "<p>red apple</p>\n"}, plan=["data.txt"], task="Make a web page with the lines of a list. data.txt is an example of such a list.")
+        self.assertEqual((code, word, self.there("page.html")), (4, "UNPROVEN", [True]), self.out)
+
 
 if __name__ == "__main__":
     unittest.main()

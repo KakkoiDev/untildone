@@ -42,6 +42,23 @@ func (w *Worker) leaveOut() {
 	}
 }
 
+// goalInstead: a plan of nothing but files that the person gave is no plan. All its steps were over before the first turn, and the run said
+// SUCCESS with nothing made. The task itself is the step then.
+func (w *Worker) goalInstead() {
+	last := 0
+	for _, step := range w.state.Steps {
+		if step.NoWork == "" {
+			return
+		}
+		last = max(last, step.ID)
+	}
+	if last > 0 {
+		w.store.AddStep(last+1, w.state.Goal, "", "")
+		w.log("goal_instead", "step", last+1)
+		w.save()
+	}
+}
+
 // NoWork says why there is nothing to do for a planned step, and which step's check says so (0: the task itself does); "" when there may be something: every file
 // that it names is a file of the user, and the check of that other step is measured with it.
 //
