@@ -15,6 +15,14 @@ class Below(Case):
         code, out = self.cli("run", "TASK.md", *self.options("--effort", "2", "--rework", "0"))
         self.assertEqual((code, "FAILED" in out), (5, True), out)
 
+    @proves("P251")
+    def test_a_list_below_the_word_check(self):
+        self.put("TASK.md", "# G\n## Steps\n1. write out.txt\n   **Check:**\n   - `test -s out.txt`\n   - `grep -q ok out.txt`\n")
+        code, out = self.cli("check", "TASK.md")
+        self.assertEqual((code, "check: test -s out.txt && grep -q ok out.txt" in out), (0, True), out)
+        self.model(lambda n, body: WRITE)
+        self.assertEqual(self.cli("run", "TASK.md", *self.options("--effort", "2", "--rework", "0"))[0], 0, self.out)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -155,6 +155,7 @@ func ParseMarkdown(text string) (string, []Item) {
 	steps := []Item{}
 	level, deep := 0, 0                         // of the Steps heading we are under, 0 = none; how far the step is moved in
 	blank, awaited, over := false, false, false // after an empty line; after a line `check:`, the command comes below it; a heading ended the steps
+	listed := -1                                // how far the items below a line `check:` are moved in: each of them is a check
 	prove := func(found string) {
 		step := &steps[len(steps)-1]
 		step.Check = both(step.Check, found)
@@ -172,7 +173,7 @@ func ParseMarkdown(text string) (string, []Item) {
 			default:
 				goal = append(append(append(goal, line), code...), mark)
 			}
-			awaited, blank = false, false
+			awaited, blank, listed = false, false, -1
 			continue
 		}
 		if py.Strip(line) == "" {
@@ -200,7 +201,7 @@ func ParseMarkdown(text string) (string, []Item) {
 			over = level == 0
 			goal = append(goal, hashes.Sub("", line))
 		case check && len(steps) > 0 && !over:
-			awaited, blank = found == "", false
+			awaited, blank, listed = found == "", false, -1
 			if !awaited {
 				prove(command(found))
 			}
@@ -208,6 +209,10 @@ func ParseMarkdown(text string) (string, []Item) {
 		case item != nil && (level > 0 || item.Has(3) || kind != "" && last(item.Group(2)) == kind) && (len(steps) == 0 || indent(item.Group(1)) < deep+2):
 			steps = append(steps, Item{Text: py.Strip(item.Group(4)), Ticked: strings.ContainsAny(item.Group(3), "xX")})
 			deep, over = indent(item.Group(1)), false
+		case item != nil && (awaited || listed == indent(item.Group(1))):
+			prove(command(item.Group(4)))
+			awaited, blank, listed = false, false, indent(item.Group(1))
+			continue
 		case awaited:
 			prove(command(line))
 		case len(steps) > 0 && !over && (strings.HasPrefix(line, "  ") || strings.HasPrefix(line, "\t") || level > 0 && !blank):
@@ -215,7 +220,7 @@ func ParseMarkdown(text string) (string, []Item) {
 		default:
 			goal = append(goal, line)
 		}
-		awaited, blank = false, false
+		awaited, blank, listed = false, false, -1
 	}
 	whole := py.Strip(strings.Join(goal, "\n"))
 	if len(steps) == 0 { // one goal and its check, without any list

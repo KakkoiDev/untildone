@@ -46,3 +46,17 @@ func TestEveryCommandInACodeBlockMustPass(t *testing.T) {
 		}
 	}
 }
+
+func TestChecksInAListBelowTheWordCheck(t *testing.T) {
+	for text, want := range map[string]string{
+		"- a\n  - Check:\n    - `test -f x`\n":                              "test -f x",
+		"1. a\n   **Check:**\n   - `test -f x`\n   - `test -f y`\n":         "test -f x && test -f y",
+		"- a\n  check:\n    1. test -f x\n\n    2. test -f y\n":             "test -f x && test -f y",
+		"- a\n  check:\n    `test -f x`\n    - more text\n":                 "test -f x",
+		"- a\n  check:\n    - `test -f x`\n    a remark\n    - more text\n": "test -f x",
+	} {
+		if got := onlyCheck(t, text); got != want {
+			t.Errorf("%q: %q, not %q", text, got, want)
+		}
+	}
+}

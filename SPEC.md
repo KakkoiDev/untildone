@@ -929,6 +929,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P250** When the check of a step is a code block and every line of it is a command of its own, all of them must pass, not only the last one; lines that begin with `#` do not count. A block with a command over several lines (a loop, a condition, a text, a line that ends in `\` or `|`) or with `$?` stays one script, and its own exit code counts.
 
+**P251** The items of a list right below a line `check:` are checks of that step, each without the mark of its item, and all of them must pass.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
