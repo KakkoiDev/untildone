@@ -105,7 +105,7 @@ func (w *Worker) open() []*task.Step {
 
 // finishPassing: the clock ran out between the work and its check.
 func (w *Worker) finishPassing(open []*task.Step) bool {
-	passing := slices.DeleteFunc(slices.Clone(open), func(s *task.Step) bool { return s.Check == "" || !w.check(s) })
+	passing := slices.DeleteFunc(slices.Clone(open), func(s *task.Step) bool { return s.Check == "" || s.Unsteady || !w.check(s) })
 	for _, step := range passing {
 		w.finish(step, "check")
 	}
@@ -191,7 +191,13 @@ func (w *Worker) lastLook() string {
 		return ""
 	}
 	if len(broken) == 0 && !slices.ContainsFunc(state.Steps, func(s *task.Step) bool { return s.Status == "settled" }) {
-		if step := w.finalLook(); step != nil {
+		if step := w.finalLook(); step != nil && w.cfg.Effort > 0 && step.Regressed >= 3 { // its check passes, so the count above never sees it
+			step.Final = true
+			w.settle(step, "its program does not always give the same answer")
+		} else if step != nil {
+			step.Unsteady = true
+			step.LastCheck += "\n(note: with the same files and the same input the check passed before. The program is right in one run and wrong in another run: " +
+				"find what is not the same each time)"
 			broken = append(broken, step)
 		} else {
 			w.noteUnrun()
@@ -249,7 +255,7 @@ func (w *Worker) workOn(step *task.Step) {
 			return
 		}
 	}
-	if step.Check != "" && w.check(step) {
+	if step.Check != "" && !step.Unsteady && w.check(step) {
 		how := "check"
 		if step.Turns == 0 {
 			how = "already passing"
@@ -265,6 +271,7 @@ func (w *Worker) workOn(step *task.Step) {
 	outcome := w.tryAttempt(step)
 	w.clearScratch(step)
 	if outcome == "done" {
+		step.Unsteady = false
 		how := "model's word"
 		if step.Check != "" {
 			how = "check"
@@ -278,6 +285,7 @@ func (w *Worker) workOn(step *task.Step) {
 		w.save()
 		return
 	}
+	step.Unsteady = false
 	w.learnFrom(step, outcome)
 	w.repair(step)
 	w.log("attempt_over", "step", step.ID, "n", step.Attempts, "why", outcome)

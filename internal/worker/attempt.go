@@ -78,7 +78,9 @@ func (w *Worker) attempt(step *task.Step) string {
 			a.talk.add([]string{a.diagnosed, "Now act on that. Reply with one JSON object for one tool."}, "said what is wrong")
 		}
 	}
-	a.seenChecks[w.failure(step)] = true
+	if !step.Unsteady { // to run it again could take away what it said when it was wrong
+		a.seenChecks[w.failure(step)] = true
+	}
 	w.passedSecond() // the caller has just seen it fail; a check that passes now and then is seen again at the next turn
 	a.now = w.space.Fingerprint()
 	a.seenStates[a.now] = true

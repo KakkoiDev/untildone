@@ -77,6 +77,7 @@ type Step struct {
 	Line           *int     `json:"line,omitempty"`
 	Fails          int      `json:"fails,omitempty"`
 	Regressed      int      `json:"regressed,omitempty"`
+	Unsteady       bool     `json:"unsteady,omitempty"` // its program was right, and then wrong for the same input: a check that passes once proves nothing until there was work on it
 	Rounds         int      `json:"rounds,omitempty"`   // how often it was taken up again after it was given up
 	Reached        []int    `json:"reached,omitempty"`  // how far its check had come when it was last taken up again
 	Final          bool     `json:"final,omitempty"`    // given up for a reason that more tries do not change

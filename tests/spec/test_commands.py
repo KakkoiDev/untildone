@@ -383,6 +383,36 @@ class Tasks(Case):
                 for name in ("top.py", "count.log"):
                     (self.root / name).unlink(missing_ok=True)
 
+    @proves("P3", "P190")
+    def test_a_program_that_is_right_now_and_then_is_repaired_or_given_up(self):
+        """Every fourth run is wrong. Its step was opened again, passed its check without any work and was "done", 321 times in 90 seconds: without
+        --hours the run never ended, and one lucky look would have made it a SUCCESS."""
+        goal = "Write top.py: `python3 top.py FILE` prints the largest number in FILE. n.txt is an example, and n.out is what is printed for it."
+        shaky = (f"import sys, pathlib\nseen = pathlib.Path({str(self.base / 'count')!r})\nn = len(seen.read_text()) if seen.exists() else 0\n"
+                 "seen.write_text('x' * (n + 1))\nprint(9 if n % 4 != 3 else 'oops')\n")
+        right = "import sys\nprint(max([int(l) for l in open(sys.argv[1]) if l.strip()], default=0))\n"
+        for repaired, code in ((True, 0), (False, 5)):
+            with self.subTest(repaired=repaired):
+                told = []
+
+                def script(n, body):
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "program", "file": "top.py", "do": "Print the largest number", "contains": ["max"]}]}
+                    if "belong together" in head(body):
+                        return {"command": "python3 top.py n.txt"}
+                    if "Which of these two files" in head(body):
+                        return {"file": "n.txt"}
+                    if "wrong in another run" in json.dumps(body):
+                        told.append(n)
+                    return {**WRITE, "path": "top.py", "content": right if told and repaired else shaky}
+                self.put("n.txt", "4\n9\n2\n")
+                self.put("n.out", "9\n")
+                self.assertEqual(self.run_task(script, "--hours", "0", task=goal, check="", limit=100), code, self.out)
+                self.assertTrue(told)
+                self.assertLessEqual(len(self.journal("regressed")), 3)
+                self.again()
+                (self.root / "top.py").unlink()
+
     @proves("P191")
     def test_an_answer_that_is_typed_in_is_no_program(self):
         """Real: Flint wrote the four lines of answers.txt into the program, and the run ended with SUCCESS."""
