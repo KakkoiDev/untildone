@@ -164,6 +164,21 @@ var (
 	caseCommands = py.NewObject("type", "array", "minItems", 1, "maxItems", 10, "items", py.NewObject("type", "array", "minItems", 1, "maxItems", 12, "items", text(1, 300)))
 )
 
+var (
+	signs    = []string{">", ">>", "<", "|"}
+	fileLike = regexp.MustCompile(`^[\pL_./][\pL\pN_./ -]*\.[\pL\pN]+$`)
+)
+
+// isSign says that a word is a sign of the shell and no value. Told that nothing of a shell works, a 40B model still wrote
+// ["printf", "%s", "a = 1", ">", "edits.txt"]: between quotes the sign was printed, the file stayed empty, and a right program was called
+// wrong. A program that compares may be given "<" as a value: for it the sign counts only in front of the name of a file.
+func isSign(words []string, n int, start []string) bool {
+	if n == 0 || n == len(words)-1 || !slices.Contains(signs, words[n]) {
+		return false
+	}
+	return len(start) > 0 && words[0] != start[0] || words[n] != "|" && fileLike.MatchString(words[n+1])
+}
+
 // caseSteps are the commands of a case as lines of a shell; the files that it needs are written before the first one. nil: it cannot be tried.
 func (w *Worker) caseSteps(found *py.Object, start []string) (steps []string) {
 	files, _ := found.Get("files").([]any)
@@ -212,7 +227,12 @@ func (w *Worker) caseSteps(found *py.Object, start []string) (steps []string) {
 			continue
 		}
 		var quoted []string
-		for _, word := range w.started(stringsOf(one), start) {
+		words := w.started(stringsOf(one), start)
+		for n, word := range words {
+			if isSign(words, n, start) {
+				quoted = append(quoted, word)
+				continue
+			}
 			quoted = append(quoted, py.Quote(word))
 		}
 		if len(quoted) > 0 {

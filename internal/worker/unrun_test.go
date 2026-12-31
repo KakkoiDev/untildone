@@ -88,6 +88,19 @@ func TestACaseIsFilesAndListsOfWords(t *testing.T) {
 	if got := give([]any{file("a.py", "print(2)"), file("b.txt", "x")}, run[:2]); got != "printf '%s' 'x\n' > b.txt; python3 a.py" {
 		t.Errorf("the program stays as it is, and the case is kept: %s", got)
 	}
+	for want, words := range map[string][]any{
+		"printf %s '- a = 1\n' > b.txt":     {"printf", "%s", "- a = 1\n", ">", "b.txt"}, // real: the sign was printed, and a right program was called wrong
+		"cat b.txt | sort":                  {"cat", "b.txt", "|", "sort"},
+		"python3 a.py x > out.txt":          {"python3", "a.py", "x", ">", "out.txt"},
+		"python3 a.py 1 '<' 2":              {"python3", "a.py", "1", "<", "2"}, // a value of the program
+		"python3 a.py '|' b.txt":            {"python3", "a.py", "|", "b.txt"},
+		"python3 a.py '>'":                  {"python3", "a.py", ">"},
+		"python3 a.py 'a > b' '; rm b.txt'": {"python3", "a.py", "a > b", "; rm b.txt"},
+	} {
+		if got := give(nil, words); got != want {
+			t.Errorf("a sign of the shell, or a value: %s, not %s", got, want)
+		}
+	}
 	for _, name := range []string{"../a.txt", "/tmp/a.txt", ".untildone/state.json", ".", ""} {
 		if got := give([]any{file(name, "x")}, run); got != "" {
 			t.Errorf("%q must not be written: %s", name, got)
