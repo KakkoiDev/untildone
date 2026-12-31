@@ -113,6 +113,15 @@ class Worker(Case):
                 self.assertIn(self.ended(proc, 90), {130} if how == "Ctrl-C" else {2, 5}, self.journal())
                 self.assertEqual(self.text("go.out"), "a\nb\n")
 
+    @proves("P260")
+    def test_the_work_of_the_person_between_two_runs_is_kept(self):
+        self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
+        self.put("out.txt", "ok, and an hour of work\n")
+        self.model(lambda n, body: {**WRITE, "content": "ok better\n"})
+        self.assertEqual(self.cli("rework", "out.txt must also say better", "--check", "grep -q better out.txt", *self.options())[0], 0, self.out)
+        self.assertEqual(self.text("out.txt"), "ok better\n")
+        self.assertIn("ok, and an hour of work\n", [p.read_text() for p in self.root.glob(".untildone/set-aside/*/out.txt")])
+
     @proves("P79")
     def test_the_answer_of_the_person_stays_in_the_next_run(self):
         """What was protected because the task says so was forgotten at the end of a run. In the next one the model could write the answer to fit its program."""

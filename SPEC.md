@@ -180,7 +180,7 @@ do not know.
 | `report.txt` | everybody | the report at the end of the last run |
 | `original/files/` | everybody | the files as they were before the task, up to 200 MB and 20,000 files in all, without links and folders that are skipped (8.5) |
 | `original/list.json` | everybody | `{"files": {name: true if kept}, "folders": [name], "without": {name: [bytes, time in ns]}}`; `without`: the files that were not copied. Written last |
-| `set-aside/` | everybody | what was replaced, undone or deleted, in one folder per time |
+| `set-aside/` | everybody | what was replaced, undone or deleted, in one folder per time; and in `before-TIME/` what was new or changed since `original/` when a later run began |
 | `plan.json` | everybody | the plan as far as it is: `stage`, `ask` (the open question), what was said and proposed, every search. `plan-<unix time>.json`: an earlier one |
 | `plan.jsonl` | everybody | one line each, with `time` (ISO 8601), `event` and `stage`: `question` (`name` `notes` `show` `ask`), `answer` and `proposal` (`to` `text`), `search` (`with` `query` `results` `error`), `page` (`url` `text` `error`), `test` (`step` `check` `by`), `written` (`files`) |
 | `plan-dropped/` | everybody | examples that were typed for a test that does not count any more |
@@ -924,6 +924,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P233** When a repair has changed what the program prints for a case of the model, and the case still fails, the model is asked which of the two outputs the TASK says, twice and with the two the other way round; when only the order of the lines is not the same, the question says so. When both times it is that of the program, this is from then on what the case must print (the rule `case-again`).
 
 **P234** When the program prints for a case of the model just what the model says it must print, or when a file that the case names is not there, the model is told so and writes one other case for the same rule (the rule `second-case`).
+
+**P260** What the person made or changed between two runs of a task is not lost when the model writes over it: a run that is not the first copies the files that are new or changed since `original/` to `set-aside/before-TIME/` (up to 200 MB, each content once). And what stands in a protected file when it is put back is kept in `set-aside/changed-TIME/`.
 
 ## Appendix: the texts of the prompts
 

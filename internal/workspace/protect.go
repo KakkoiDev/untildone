@@ -188,6 +188,9 @@ func (s *Space) RestoreProtected() ([]string, error) {
 		// Writing through a link would change another file.
 		err := s.makeWay(rel, s.at(fmt.Sprintf(".untildone/set-aside/in-the-way-%d", time.Now().UnixNano())))
 		if err == nil {
+			err = s.keepChanged(rel, want.body)
+		}
+		if err == nil {
 			err = put(file, bytes.NewReader(want.body), want.mode, time.Now())
 		}
 		if err != nil {
@@ -202,6 +205,33 @@ func (s *Space) RestoreProtected() ([]string, error) {
 		changed = append(changed, Settings)
 	}
 	return changed, nil
+}
+
+const mostChanged = 100 // versions of one file: a program can write another text at every check
+
+// keepChanged copies what stands in a protected file now to set-aside: it may be the work of the person, who has it open in an editor.
+func (s *Space) keepChanged(rel string, want []byte) error {
+	file := s.at(rel)
+	if !normal(file) || sameAs(file, bytes.NewReader(want)) {
+		return nil
+	}
+	if info, err := os.Lstat(file); err != nil || info.Size() > copyAll || info.Mode().Perm()&0o400 == 0 {
+		return nil
+	}
+	return s.keepOnce("changed", rel, mostChanged)
+}
+
+// keepOnce copies a file to set-aside/WHY-TIME, unless a copy with the same content is there from before, or most of them.
+func (s *Space) keepOnce(why, rel string, most int) error {
+	found, _ := filepath.Glob(globSafe(s.at(".untildone/set-aside/"+why+"-")) + "*/" + globSafe(rel))
+	if len(found) >= most || slices.ContainsFunc(found, func(old string) bool { return same(s.at(rel), old) }) {
+		return nil
+	}
+	return copy2(s.at(rel), s.at(fmt.Sprintf(".untildone/set-aside/%s-%d/%s", why, time.Now().UnixNano(), rel)))
+}
+
+func globSafe(path string) string {
+	return strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`).Replace(path)
 }
 
 func (s *Space) newSettingsAside() error {

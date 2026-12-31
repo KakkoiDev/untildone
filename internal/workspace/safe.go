@@ -44,9 +44,28 @@ func NewSafe(root string, state *task.State) (*Safe, error) {
 	var problems []error
 	if _, ok := readSnapshot(original); !ok {
 		problems = append(problems, safe.space.SaveOriginal(original))
+	} else {
+		problems = append(problems, safe.space.keepSince(original))
 	}
 	problems = append(problems, safe.space.ProtectFrom(kept, checks, state.Protect))
 	return safe, errors.Join(append(problems, safe.fill(original, kept))...)
+}
+
+// keepSince copies what is new or changed since the originals to set-aside, when a run begins that is not the first: the person may have
+// repaired the program by hand, and the copy of a step is gone when the step is done.
+func (s *Space) keepSince(original string) error {
+	changed, _ := s.ChangedSince(original)
+	var problems []error
+	room := int64(copyAll)
+	for _, rel := range append(changed, s.NewSince(original)...) {
+		info, err := os.Lstat(s.at(rel))
+		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o400 == 0 || info.Size() > room {
+			continue
+		}
+		room -= info.Size()
+		problems = append(problems, s.keepOnce("before", rel, mostFiles))
+	}
+	return errors.Join(problems...)
 }
 
 func (safe *Safe) fill(folders ...string) error {
