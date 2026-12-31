@@ -101,7 +101,10 @@ func (e *Engine) askTests() Question {
 		return Question{Show: head, Long: true, Ask: "What goes into " + step.File + "? Type it, or the name of a file in the project; an empty line ends it.\n" +
 			"Only an empty line: the program needs no input. file: you have to get a file first, such as a PDF or a picture."}
 	case "output":
-		show := head
+		show, none := head, "none: nothing comes out that could be compared."
+		if d.Shows != nil && d.Shows.Input != "" && d.Input == d.Shows.Input {
+			none = "none: this input does not fit, I give another one."
+		}
 		switch {
 		case d.InputFile != "":
 			show += "This goes in: the file " + d.InputFile + "\n"
@@ -109,7 +112,7 @@ func (e *Engine) askTests() Question {
 			show += "This goes in:\n" + quoted(d.Input) + "\n"
 		}
 		return Question{Show: show, Long: true, Ask: "What must come out? Type exactly what " + step.File + " must print, or the name of a file in the project that holds it; an empty line ends it.\n" +
-			"Empty lines and spaces at the end of a line do not count. none: nothing comes out that could be compared."}
+			"Empty lines and spaces at the end of a line do not count. " + none}
 	case "wait":
 		at := filepath.Join(e.root, folder)
 		return Question{Show: "Put the file into this folder:\n  " + at + "\nTo see what is in it, type in another terminal window:\n  ls " + py.Quote(at), Ask: "Press Enter when it is there."}
@@ -327,7 +330,9 @@ func (e *Engine) takeTests(ctx context.Context, text string) error {
 		}
 		if err == nil && len(d.Gaps) > 0 {
 			gap := d.Gaps[number-1]
-			*d, s.Ask = draft{Shows: &gap}, "kind"
+			if *d, s.Ask = (draft{Shows: &gap, Input: gap.Input}), "output"; gap.Input == "" {
+				s.Ask = "kind"
+			}
 			return nil
 		}
 		if *d = (draft{}); one(text, []string{"y", "yes"}) {

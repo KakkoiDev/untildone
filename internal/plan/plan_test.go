@@ -439,12 +439,12 @@ func TestTheProposalOfTheModelNeedsAYes(t *testing.T) {
 
 func TestWhatNoExampleShowsIsNamed(t *testing.T) {
 	k := begin(t)
-	k.says["missing"] = `{"missing": [{"words": "One number per line", "case": "A line has two numbers."}, {"words": "The person never said this", "case": "Made up."}]}`
+	k.says["missing"] = `{"missing": [{"words": "One number per line", "case": "A line has two numbers.", "input": "1 5\\n2"}, {"words": "The person never said this", "case": "Made up."}]}`
 	q := k.say(append(slices.Clone(toTests), "kind: 1", "input: 1\n2", "output: 3", "command: yes")...)
 	k.has(q.Show, "No example shows this yet", "1. A line has two numbers.", "One number per line")
 	k.hasNot(q.Show, "Made up")
 	k.has(k.prompts[len(k.prompts)-1], "What goes in:\n1\n2\n", "What must come out:\n3\n")
-	if got := (Gap{"The sum of `X`.", "the sum of X"}).String(); got != "the sum of X" {
+	if got := (Gap{"The sum of `X`.", "the sum of X", ""}).String(); got != "the sum of X" {
 		t.Error(got)
 	}
 	asked := len(k.prompts)
@@ -452,15 +452,22 @@ func TestWhatNoExampleShowsIsNamed(t *testing.T) {
 		t.Fatalf("%+v", q)
 	}
 	q = k.say("another: 1")
-	k.has(q.Show, "An example for this case: A line has two numbers.")
-	q = k.say("kind: 2")
+	k.has(q.Show, "An example for this case: A line has two numbers.", "This goes in:\n  | 1 5\n  | 2")
+	if q.Name != "output" { // the person only says what comes out
+		t.Fatalf("%+v", q)
+	}
+	k.has(q.Ask, "none: this input does not fit")
+	q = k.say("output: none", "kind: 2")
 	k.has(k.prompts[len(k.prompts)-1], "The example must show this case, which no example shows yet: A line has two numbers.")
 	k.has(q.Show, "An example for this case")
 	if q = k.say("proposal: no"); !strings.Contains(q.Show, "An example for this case") {
 		t.Errorf("the case is forgotten: %+v", q)
 	}
-	k.say("kind: 1", "input: 1 5", "output: 6", "command: yes", "another: n")
-	if len(k.State.Steps[0].Tests) != 2 || k.State.Steps[0].Settled != true {
+	k.say("kind: 1", "input: 1 5", "output: 6", "command: yes", "another: 1", "output: 8", "command: yes", "another: n")
+	if got := k.State.Steps[0].Tests[2]; k.text(got.Input) != "1 5\n2\n" || k.text(got.Output) != "8\n" || got.By != "typed by you" {
+		t.Errorf("%+v", got)
+	}
+	if len(k.State.Steps[0].Tests) != 3 || k.State.Steps[0].Settled != true {
 		t.Errorf("%+v", k.State.Steps[0])
 	}
 }

@@ -81,7 +81,7 @@ class Plan(Case):
         if what == "options":
             return {"options": [{"name": "Python", "how": "A script adds them up.", "needs": ["python3", "no-such-tool-7"], "risk": "Odd lines.", "sources": [self.web.url + "/page", "http://made.up/"]},
                                 {"name": "Shell", "how": "awk adds them up.", "needs": ["sh"], "risk": "None.", "sources": []}]}
-        return {"questions": RESTATED, "queries": {"queries": ["how to sum numbers in a file python library 2026"]}, "plan": STEPS, "output": {"input": "10\n20\n", "output": "30\n"}, "missing": {"missing": [{"words": "want their sum", "case": "A number is below zero."}, {"words": "nobody said it", "case": "Made up."}]},
+        return {"questions": RESTATED, "queries": {"queries": ["how to sum numbers in a file python library 2026"]}, "plan": STEPS, "output": {"input": "10\n20\n", "output": "30\n"}, "missing": {"missing": [{"words": "want their sum", "case": "A number is below zero.", "input": "-4\n9"}, {"words": "nobody said it", "case": "Made up."}]},
                 "command": {"command": "python3 sum.py " + ("examples/step1-1.in" if "step1-1.in" in str(body["messages"]) else "x")}}[what]
 
     def plan(self, answers, *extra, code=0):
@@ -118,13 +118,16 @@ class Plan(Case):
     @proves("P225")
     def test_what_no_example_shows_is_named(self):
         """Real: every example of a finished program was right, and two sentences of the task that none of them showed did not hold."""
-        out = self.plan(self.pick(2).replace("\nyes\ny\n2\n", "\nyes\n1\n2\n") + "n\n")
+        before, after = self.pick(2).split("\nyes\ny\n2\nyes\nyes\n\n")
+        self.assertTrue(after.startswith("3\n"))
+        out = self.plan(before + "\nyes\n1\nnone\n\n2\nyes\nyes\n1\n5\n\nyes\nn\n" + after + "n\n")
         self.assertIn("No example shows this yet", out)
         self.assertIn("A number is below zero.", out)
         self.assertNotIn("Made up", out)                                                       # these words are not of the person
         self.assertIn("An example for this case: A number is below zero.", out)
         self.assertTrue(any("The example must show this case" in str(r["messages"]) for r in self.requests))
-        self.assertEqual(self.text("examples/step1-2.out"), "30\n")
+        self.assertEqual(self.text("examples/step1-2.out"), "30\n")                            # that input was not wanted, and the model proposed one
+        self.assertEqual((self.text("examples/step1-3.in"), self.text("examples/step1-3.out")), ("-4\n9\n", "5\n"))     # the person said only what comes out
 
     @proves("P225")
     def test_nothing_is_named_with_the_rule_off(self):

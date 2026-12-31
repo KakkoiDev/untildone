@@ -2888,6 +2888,29 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **Verdict:** open. The sentences are mostly about rules that the simple example does not show, and the model does not write a usable example for them. In `plan` the person writes it.
 - **Lesson:** One good talk was no measurement. A score that is perfect is looked at before it is believed.
 
+### The library in nine steps, once more: 10 minutes for the steps, and a false `SUCCESS`
+
+- **Question:** Does the long app work with the rules since `8567048` and the clear sentence about the order in `history`?
+- **Setup:** `bench/cases-parts/library`, Flint 1.1, one run on `d13508f`, limit 1 hour (`runs/parts-d13508f.jsonl`). No example was added.
+- **Result:** All nine steps after 9.6 minutes and 13 turns (35 minutes and 43 turns before). One hidden check of four fails: `return` by somebody who is no member prints `error: no member NAME` and not `error: not lent`. The last looks took 20 minutes more and found nothing: 12 of 12 rules had a case, and that for `return` was once more a late return.
+- **Verdict:** failed: a false `SUCCESS`, the fourth for this project. One run; how much of the speed is luck is not known.
+
+### A case for each sentence finds no more than a case for each rule
+
+- **Question:** The mistake is in the last sentence of a rule of three. Is it found when the model is shown that sentence alone?
+- **Setup:** That finished program, 12 rules, 22 sentences, Flint 1.1 (`sentences.py`). With thinking 4 answers for each sentence of `return`, without thinking 3 for each of the 22.
+- **Result:** With thinking the right sentence brought the mistake out in 2 of 4, at 40 seconds each. Without thinking, over all sentences, in 1 of 65, and in 46 of 65 the case expected something else than the program printed, so nearly each would have to be judged.
+- **Verdict:** failed, not built. The looks at the end stay as they are.
+- **Lesson:** To find a mistake in a finished program by thinking up cases is luck for this model. An example that the person gives before the work is none.
+
+### The person only says what comes out: a case with its input
+
+- **Question:** Should `plan` name a missing case in a sentence, or with a small input in which it happens?
+- **Setup:** Four small programs written for this, no bench cases, each with one input file and one simple example that lets 4 to 8 small mistakes pass. Two answers for each way, Flint 1.1 (`gapset/measure.py`).
+- **Result:** Mistakes caught of 50: a sentence whose input is asked for next 32, sentence and input at once 35, the same with thinking 31. Seconds for a question: 5, 4 and 38. Of the 18 inputs written at once none was useless.
+- **Verdict:** worked. In one real talk after that, one case was named and another one that was missing too was not.
+- **What it changed:** The person picks a case, sees its input, and types only what must come out (P225).
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

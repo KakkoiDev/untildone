@@ -18,7 +18,7 @@ says truly that it did not, and why.**
 ## What worked
 
 - **A run ends by itself.** It survives killed workers, frozen servers and full disks. This is the oldest promise, and it holds.
-- **The report is true.** `SUCCESS`, `UNPROVEN` or `FAILED`, with the reason. Three false `SUCCESS` for the library project, a program of several files.
+- **The report is true.** `SUCCESS`, `UNPROVEN` or `FAILED`, with the reason. Four false `SUCCESS` for the library project, a program of several files.
 - **Python instead of Blood** for Flint: from 28 to about 49 of 50, and 14 times faster ([PYTHON-OR-BLOOD.md](PYTHON-OR-BLOOD.md)).
 - **What the person has said is the check.** An example with its output beats every check that a model thinks up.
 - **Closing the thought at 2,000 tokens**: 71% less thinking, as many right answers ([DOUBT.md](DOUBT.md)).
