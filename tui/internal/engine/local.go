@@ -370,9 +370,9 @@ func (l *Local) life(dir string, ownsServer bool) (bool, string) {
 		return true, "running a command or a check"
 	case note == "wait":
 		return true, "waiting for the model server"
-	case note == "sick" && ownsServer:
+	case (note == "sick" || note == "failing") && ownsServer:
 		return true, "restarting the model server"
-	case note == "sick":
+	case note == "sick", note == "failing":
 		return true, "the model server keeps failing; trying again"
 	case note == "start":
 		return true, "starting"

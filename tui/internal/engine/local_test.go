@@ -530,7 +530,7 @@ func TestLife(t *testing.T) {
 		t.Fatal(err)
 	}
 	for note, want := range map[string]string{"model": "waiting for the model's answer", "tool": "running a command or a check", "wait": "waiting for the model server",
-		"sick": "restarting the model server", "start": "starting", "": "working", "a new\nnote": "a new note"} {
+		"sick": "restarting the model server", "failing": "restarting the model server", "start": "starting", "": "working", "a new\nnote": "a new note"} {
 		if beat(time.Minute, note); now() != want {
 			t.Errorf("%q: %q", note, now())
 		}
