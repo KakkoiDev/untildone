@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**243 experiments:** 98 worked, 63 failed or were refuted, 48 mixed, 29 inconclusive, 5 other.
+**244 experiments:** 98 worked, 63 failed or were refuted, 48 mixed, 29 inconclusive, 6 other.
 
 ## What failed or was refuted
 
@@ -414,3 +414,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Three cases for each rule find less than one](EXPERIMENTS.md#three-cases-for-each-rule-find-less-than-one) | **failed** Not built. Few answers. |  |
 | [All twelve rules had their turn, and the mistake was still not found](EXPERIMENTS.md#all-twelve-rules-had-their-turn-and-the-mistake-was-still-not-found) | **failed** And one of the two "mistakes" was in the words of the task. The hidden check stays as it is. | What a sentence means only the person can say, and before the work. |
 | [What an example leaves out is easier to name than what a program does wrong](EXPERIMENTS.md#what-an-example-leaves-out-is-easier-to-name-than-what-a-program-does-wrong) | **worked** In the replay and in one talk. No whole run yet. |  |
+| [How good are the cases that are named: measured with small mistakes](EXPERIMENTS.md#how-good-are-the-cases-that-are-named-measured-with-small-mistakes) | **other** Open. The sentences are mostly about rules that the simple example does not show, and the model does not write a usable example for them. In `plan` the person writes it. | One good talk was no measurement. A score that is perfect is looked at before it is believed. |

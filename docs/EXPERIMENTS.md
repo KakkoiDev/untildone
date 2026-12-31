@@ -2880,6 +2880,14 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **Verdict:** worked in the replay and in one talk. No whole run yet.
 - **What it changed:** After each example `plan` shows the cases that no example shows, and the person gives the answer (the rule `plan-gaps`, P225).
 
+### How good are the cases that are named: measured with small mistakes
+
+- **Question:** Which way of asking for the missing cases catches the most mistakes: a sentence whose example is asked for next, the case with its commands at once, or that with thinking?
+- **Setup:** 80 small mistakes, one at a time, in the reference program of the library (`mutants.py`). The examples of the nine steps catch 73, so little is left to name there. With one simple example for each command, 34 of the 80 pass. Two rounds over the 8 commands, Flint 1.1 (`simple.py`, scored again by `simple2.py`: the first score counted the name of a temporary folder in an error message as a mistake caught).
+- **Result:** Mistakes caught of 34, in the two rounds: a sentence and then its example 0 and 1, where 35 of 36 examples could not be run; commands at once 3 and 2; commands with thinking 7 and 4, at 40 seconds for a step and not 5.
+- **Verdict:** open. The sentences are mostly about rules that the simple example does not show, and the model does not write a usable example for them. In `plan` the person writes it.
+- **Lesson:** One good talk was no measurement. A score that is perfect is looked at before it is believed.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

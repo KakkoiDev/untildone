@@ -14,7 +14,7 @@ The commands. BOOK is the id of a book, NAME the name of a member, DATE a date w
 - `return BOOK NAME DATE` takes it back and prints `returned`, or `returned N days late, fee AMOUNT` when DATE is after the due date. The fee is 0.20 for each day, printed with two decimals. When this member does not have this book now: `error: not lent`.
 - `search TEXT` prints for each book with TEXT in its title or its author `ID TITLE by AUTHOR, LEFT of COPIES left`, by title, equal titles by id. Capital and small letters from a to z are the same here; every other character stands only for itself.
 - `late DATE` prints for each book that is out and was due before DATE `DAYS NAME: TITLE`, the most days first, then by name, then by title.
-- `history NAME` prints for each loan of the member `LENT BACK TITLE`, in the order in which they were lent, with `-` as BACK while the book is out. When there is no such member: `error: no member NAME`.
+- `history NAME` prints for each loan of the member `LENT BACK TITLE`, by the day on which they were lent, the earliest first, with `-` as BACK while the book is out. When there is no such member: `error: no member NAME`.
 - `top COUNT` prints the COUNT books that were lent most often as `TIMES TITLE`, the most first, then by title. Books that were never lent are left out.
 - `import CSV` adds books from a CSV file with the first line `title,author,copies` and prints `added N`. When a line does not have three values, has an empty title or author, or has copies that are not a whole number above 0, nothing at all is added and it prints `error: line N`, with the number of the first such line in the file; the first line is 1.
 
