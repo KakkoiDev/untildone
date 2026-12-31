@@ -1,0 +1,20 @@
+> python3 mini.py small/wrong1.mini
+before
+error on line 3: no variable missing
+> python3 mini.py small/wrong2.mini
+error on line 2: division by zero
+> python3 mini.py small/wrong3.mini
+error on line 1: wrong kind of value
+> python3 mini.py small/wrong4.mini
+error on line 2: wrong number of values
+> python3 mini.py small/wrong5.mini
+1
+error on line 3: no such place
+> python3 mini.py small/wrong6.mini
+error on line 2: wrong kind of value
+> python3 mini.py small/wrong7.mini
+error on line 2: no such place
+> python3 mini.py small/wrong8.mini
+error on line 1: wrong kind of value
+> python3 mini.py small/wrong9.mini
+error on line 1: wrong kind of value

@@ -1,0 +1,6 @@
+Invoice 4 for dora
+6 x Cup = 23.94
+6 x Spoon = 5.10
+Subtotal 29.04
+Discount 0.00
+Total 29.04

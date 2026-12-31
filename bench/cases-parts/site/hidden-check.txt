@@ -1,0 +1,8 @@
+rm -rf .first && python3 site.py source .first && diff -r -B "$CASE/start/expected" .first
+# Another site, by the same rules.
+rm -rf .second && python3 site.py "$CASE/hidden/source" .second && diff "$CASE/hidden/expected/zeta.html" .second/zeta.html
+diff "$CASE/hidden/expected/alpha.html" .second/alpha.html
+diff "$CASE/hidden/expected/old.html" .second/old.html
+diff "$CASE/hidden/expected/index.html" .second/index.html
+diff "$CASE/hidden/expected/tag-a.html" .second/tag-a.html && diff "$CASE/hidden/expected/tag-b.html" .second/tag-b.html
+diff <(ls "$CASE/hidden/expected") <(ls .second)

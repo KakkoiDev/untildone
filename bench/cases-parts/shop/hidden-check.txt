@@ -1,0 +1,10 @@
+for c in stock customers months problems; do python3 shop.py data $c | diff - "$CASE/start/expected/$c.txt" || exit 1; done
+for n in 1 4; do python3 shop.py data invoice $n | diff - "$CASE/start/expected/invoice-$n.txt" || exit 1; done
+python3 shop.py data best 2 | diff - "$CASE/start/expected/best-2.txt"
+# Another shop, by the same rules.
+python3 shop.py "$CASE/hidden/data" stock | diff - "$CASE/hidden/expected/stock.txt"
+for n in 10 11 12 13 17 99; do python3 shop.py "$CASE/hidden/data" invoice $n | diff - "$CASE/hidden/expected/invoice-$n.txt" || exit 1; done
+python3 shop.py "$CASE/hidden/data" customers | diff - "$CASE/hidden/expected/customers.txt"
+python3 shop.py "$CASE/hidden/data" months | diff - "$CASE/hidden/expected/months.txt"
+for n in 2 9; do python3 shop.py "$CASE/hidden/data" best $n | diff - "$CASE/hidden/expected/best-$n.txt" || exit 1; done
+python3 shop.py "$CASE/hidden/data" problems | diff - "$CASE/hidden/expected/problems.txt"

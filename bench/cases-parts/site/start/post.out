@@ -1,0 +1,9 @@
+> python3 site.py one out-one
+> cat out-one/plain.html
+<html><head><title>A &lt; B &amp; C</title></head>
+<body>
+<h1>A &lt; B &amp; C</h1>
+<p class="date">2026-01-02</p>
+<p>The first line and the second.</p>
+<p>Another block, 1 &lt; 2.</p>
+</body></html>

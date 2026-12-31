@@ -1,0 +1,7 @@
+> python3 mini.py small/tokens.mini
+1
+a # b
+true
+false
+nil
+42

@@ -1,0 +1,18 @@
+> python3 site.py two out-two
+> cat out-two/blocks.html
+<html><head><title>Blocks</title></head>
+<body>
+<h1>Blocks</h1>
+<p class="date">2026-01-03</p>
+<h2>Big</h2>
+<h3>Small</h3>
+<ul>
+<li>one</li>
+<li>two &amp; three</li>
+</ul>
+<pre>
+if a &lt; b:
+    **stay** `as` it is
+</pre>
+<p># no heading as it has two lines</p>
+</body></html>

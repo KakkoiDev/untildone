@@ -1,0 +1,10 @@
+for f in examples/*.mini; do { python3 mini.py $f || true; } | diff - "$CASE/start/${f%.mini}.out" || exit 1; done
+# Other programs, by the same rules.
+{ python3 mini.py "$CASE/hidden/examples/count.mini" || test $? = 1; } | diff - "$CASE/hidden/examples/count.out"
+{ python3 mini.py "$CASE/hidden/examples/kind.mini" || test $? = 1; } | diff - "$CASE/hidden/examples/kind.out"
+{ python3 mini.py "$CASE/hidden/examples/lists.mini" || false; } | diff - "$CASE/hidden/examples/lists.out"
+{ python3 mini.py "$CASE/hidden/examples/open.mini" || test $? = 1; } | diff - "$CASE/hidden/examples/open.out"
+{ python3 mini.py "$CASE/hidden/examples/place.mini" || test $? = 1; } | diff - "$CASE/hidden/examples/place.out"
+{ python3 mini.py "$CASE/hidden/examples/scopes.mini" || false; } | diff - "$CASE/hidden/examples/scopes.out"
+{ python3 mini.py "$CASE/hidden/examples/sign.mini" || test $? = 1; } | diff - "$CASE/hidden/examples/sign.out"
+{ python3 mini.py "$CASE/hidden/examples/zero.mini" || test $? = 1; } | diff - "$CASE/hidden/examples/zero.out"

@@ -1,0 +1,4 @@
+fn two(a, b) { return a + b; }
+print two("x", "y");
+
+print two(1);

@@ -1,0 +1,5 @@
+K1 10 Big candle
+K2 0 Small candle
+M5 498 Matches
+Q7 0 Vase
+Z9 0 Lamp

@@ -1,0 +1,6 @@
+Invoice 12 for zed
+2 x Lamp = 90.00
+1 x Vase = 19.90
+Subtotal 109.90
+Discount 16.49
+Total 93.41

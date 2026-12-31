@@ -1,0 +1,10 @@
+print 1 + 2 * 3 - 4;
+print (1 + 2) * 3;
+print 10 - 3 - 2;
+print -7 / 2; print -7 % 2; print 7 / -2;
+print "a" + "b";
+print 1 < 2; print "b" <= "a"; print 2 * 3 == 6;
+print 1 == "1"; print nil != false;
+print not 0; print not "";
+print 0 or nil; print 1 and "x";
+print 1 + 1 == 2 and not false;

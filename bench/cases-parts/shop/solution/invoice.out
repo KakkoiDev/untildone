@@ -1,0 +1,26 @@
+> python3 shop.py small invoice 1
+Invoice 1 for mia
+1 x Green tea = 3.35
+1 x Cup = 4.50
+Subtotal 7.85
+Discount 0.79
+Total 7.06
+> python3 shop.py small invoice 2
+Invoice 2 for tom
+2 x Cup = 9.00
+5 x Paper bag = 0.50
+Subtotal 9.50
+Discount 0.00
+Total 9.50
+> python3 shop.py small invoice 5
+Invoice 5 for ben
+1 x Green tea = 3.35
+Subtotal 3.35
+Discount 1.68
+Total 1.67
+> python3 shop.py small invoice 3
+No invoice 3
+> python3 shop.py small invoice 4
+No invoice 4
+> python3 shop.py small invoice 99
+No invoice 99

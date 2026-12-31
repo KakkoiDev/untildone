@@ -1,0 +1,11 @@
+> python3 mini.py small/lists.mini
+[1, a, [2]]
+a
+2
+[9, a, [2], nil]
+4
+4
+[1, 2, 3]
+true
+[1, b]!
+5

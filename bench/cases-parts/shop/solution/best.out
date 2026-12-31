@@ -1,0 +1,8 @@
+> python3 shop.py small best 2
+5 Paper bag
+3 Cup
+> python3 shop.py small best 9
+5 Paper bag
+3 Cup
+2 Green tea
+1 Tea pot

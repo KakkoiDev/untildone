@@ -1,0 +1,25 @@
+> python3 site.py four out-tags
+> ls out-tags
+a.html
+b.html
+c.html
+index.html
+tag-blue.html
+tag-red.html
+> cat out-tags/tag-blue.html
+<html><head><title>Posts about blue</title></head>
+<body>
+<h1>Posts about blue</h1>
+<ul>
+<li>2026-02-01 <a href="b.html">Second</a></li>
+<li>2025-12-31 <a href="c.html">Old</a></li>
+</ul>
+</body></html>
+> cat out-tags/tag-red.html
+<html><head><title>Posts about red</title></head>
+<body>
+<h1>Posts about red</h1>
+<ul>
+<li>2026-02-01 <a href="b.html">Second</a></li>
+</ul>
+</body></html>

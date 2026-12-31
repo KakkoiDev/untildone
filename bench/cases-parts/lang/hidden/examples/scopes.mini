@@ -1,0 +1,17 @@
+let a = 1;
+{ let a = 2; { a = 3; } print a; }
+print a;
+fn f() { return; }
+print f();
+print nil == false;
+print 1 == true;
+print 1 or missing;
+print 0 and missing;
+print 2 - 3 - 4;
+print 7 % -2;
+print 7 / -2;
+print - 2 * 3;
+print not 1 == 2;
+print "a" < "b";
+let x = [1] + [2]; let y = x; push(y, 3); print x;
+print x == [1, 2, 3];

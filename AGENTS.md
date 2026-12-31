@@ -67,7 +67,7 @@ Today: `untildone plan`, `untildone run`, `untildone queue ...`, `untildone benc
 | `bench/cases-blood` | the same six, to be written in Blood (branch `blood`) |
 | `bench/cases-new` | a landing page and a weather app in Blood |
 | `bench/cases-projects` | four bigger projects in Python with several files each: the books of a shop, a website builder, an interpreter, a library in SQLite. Never train on them either |
-| `bench/cases-parts` | `library` of `cases-projects` cut into nine steps, each with an example of its own (this goes in, that comes out), as a person would confirm them in plan mode. The hidden checks are the same. Never train on it |
+| `bench/cases-parts` | the four of `cases-projects` cut into 6 to 9 steps, each with an example of its own (this goes in, that comes out), as a person would confirm them in plan mode; `shop`, `site` and `lang` are made by its `make.py`. The hidden checks are the same. Never train on them |
 | `bench/cases-validate` | four more projects like those, made after the rules for bigger projects and before they were run once: a spreadsheet, a backup, a build tool, a web service. They tell whether a rule holds for work that it was not made from: do not look into their runs to make a rule and then count them again |
 | `bench/cases-stars` | 50 small apps, one for each of the most starred kinds of project on GitHub; made by its `make.py`. Never train on any case, and never write a rule or a card for one |
 | `docs/BLOOD-LANGUAGE.md`, `docs/blood-trials/` | a reference of the Blood language and repository, and the small programs that proved its claims (branch `blood`) |

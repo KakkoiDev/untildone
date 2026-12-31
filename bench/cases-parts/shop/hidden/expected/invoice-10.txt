@@ -1,0 +1,7 @@
+Invoice 10 for mia
+5 x Big candle = 11.75
+5 x Small candle = 5.75
+1 x Matches = 0.05
+Subtotal 17.55
+Discount 0.53
+Total 17.02

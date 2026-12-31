@@ -1,0 +1,13 @@
+> python3 site.py three out-three
+> cat out-three/marks.html
+<html><head><title>*Marks* stay</title></head>
+<body>
+<h1>*Marks* stay</h1>
+<p class="date">2026-01-04</p>
+<p>A <strong>strong</strong> and an <em>other</em> word, <code>a &lt; *b*</code> as code.</p>
+<h2>With <em>em</em></h2>
+<ul>
+<li>see <a href="https://example.com/a?b=1">the page</a></li>
+<li><strong>one</strong> and <strong>two</strong></li>
+</ul>
+</body></html>

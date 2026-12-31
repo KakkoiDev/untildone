@@ -1,0 +1,5 @@
+20 Small candle
+10 Big candle
+3 Lamp
+2 Matches
+2 Vase

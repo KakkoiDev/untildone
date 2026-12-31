@@ -1,0 +1,6 @@
+print 1; # a comment
+print "a # b";
+print true; print false;
+  print
+  nil;
+print 42;

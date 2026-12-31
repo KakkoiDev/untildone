@@ -1,0 +1,9 @@
+let i = 0;
+let sum = 0;
+while i < 5 {
+  let sum2 = sum;
+  if i % 2 == 0 { sum = sum2 + i; } else if i == 3 { sum = sum + 100; } else { print "one"; }
+  i = i + 1;
+}
+print sum;
+print sum2;
