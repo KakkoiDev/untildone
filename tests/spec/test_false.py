@@ -124,7 +124,7 @@ class False_(Case):
     @proves("P344")
     def test_a_check_that_would_not_be_used_is_refused(self):
         self.steps("Write note.txt | test -s note.txt")
-        for words in (("run", "TASK.md"), ("queue", "add", "TASK.md")):
+        for words in (("run", "TASK.md", "--url", "http://127.0.0.1:9/v1", "--hours", "0.001"), ("queue", "add", "TASK.md")):   # no real server, also when it is not refused
             code, out = self.cli(*words, "--check", "grep -q yes note.txt")
             self.assertEqual(code, 3, out)
             self.assertIn("has a check already", out)
