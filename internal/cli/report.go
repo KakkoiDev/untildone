@@ -167,7 +167,8 @@ func report(store *task.Store, active bool) string {
 	if len(saves) > 0 {
 		out = append(out, "  the harness stepped in: "+strings.Join(saves, "; "))
 	}
-	if tested := whatWasTested(filepath.Dir(store.Dir), state); word != "" && len(tested) > 0 {
+	same := at(filepath.Dir(store.Dir)) + server(state, filepath.Dir(store.Dir))
+	if tested := whatWasTested(filepath.Dir(store.Dir), state, same); word != "" && len(tested) > 0 {
 		out = append(append(out, "", "WHAT WAS TESTED"), tested...)
 	}
 	if word == "FAILED" {
@@ -176,7 +177,7 @@ func report(store *task.Store, active bool) string {
 	if word == "UNPROVEN" && len(worker.OnlySuspected(state)) > 0 {
 		out = append(append(out, "", "THE CASES THAT THE MODEL THOUGHT UP"), wentWrong(state)...)
 	}
-	if now := whatNow(word, state); len(now) > 0 {
+	if now := whatNow(word, state, same); len(now) > 0 {
 		out = append(append(out, "", "WHAT YOU CAN DO"), now...)
 	}
 	return strings.Join(out, "\n")

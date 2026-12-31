@@ -135,7 +135,7 @@ func wentWrong(state *task.State) (out []string) {
 func first(steps []*task.Step, _ []string) []*task.Step { return steps }
 
 // whatWasTested lists what the checks tried, for what is finished: what a person misses there was not tested.
-func whatWasTested(root string, state *task.State) (out []string) {
+func whatWasTested(root string, state *task.State, same string) (out []string) {
 	for _, s := range state.Steps {
 		if s.Status != "done" || s.Check == "" || s.CheckFrom == "none" || s.CheckFrom == "file" {
 			continue
@@ -164,7 +164,7 @@ func whatWasTested(root string, state *task.State) (out []string) {
 	if len(read) > 0 {
 		out = append(out, "  NOT TESTED, please read it yourself: "+strings.Join(read, ", "))
 	}
-	return append(out, "  Nothing else was tried. If something that matters to you is missing here, say it: untildone rework \"...\"")
+	return append(out, "  Nothing else was tried. If something that matters to you is missing here, say it: untildone rework \"...\""+same)
 }
 
 const mostUnrun = 6 // messages of the program that no check has seen
@@ -187,8 +187,15 @@ func saidLast(text string) []string {
 	return lines
 }
 
-// whatNow is how a person gets it repaired.
-func whatNow(word string, state *task.State) []string {
+// whatNow is how a person gets it repaired. same: the options that they have to give again.
+func whatNow(word string, state *task.State, same string) (out []string) {
+	defer func() {
+		for i := range out {
+			if strings.Contains(out[i], "untildone r") {
+				out[i] += same
+			}
+		}
+	}()
 	if word == "UNPROVEN" && len(state.NotCompared)+len(state.SameAlways) > 0 && len(first(worker.Untested(state))) == 0 {
 		return []string{"  If something in it is wrong:    untildone rework \"what should be different\"",
 			"  Or say what proves it:          untildone rework --step N --check \"COMMAND\""}

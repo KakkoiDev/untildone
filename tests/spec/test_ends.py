@@ -1,6 +1,8 @@
 """How a run ends: the exit codes, and that it always does end."""
 import json
 import os
+import re
+import shlex
 import signal
 import threading
 import time
@@ -201,6 +203,23 @@ class Ends(Case):
                 self.assertEqual(self.cli("rework", "it must have one and two", *self.options("--attempts", "1", "--turns", "2"))[0], 2, self.out)
                 self.assertEqual((self.there("out.txt"), self.journal("start_clean")), ([True], []), self.out)
                 self.assertEqual(self.text("out.txt"), "mine\n")
+
+    @proves("P160")
+    def test_the_commands_of_the_report_work_as_they_are_printed(self):
+        """After `run --dir`, `--url` or `--model` the report said `untildone rework`: that found nothing here, waited for another server, or took its first model."""
+        self.put("TASK.md", "# A goal\n\n## Steps\n- [ ] make out.txt\n  check: `grep -q ok out.txt`\n")
+        self.model(lambda n, body: {**WRITE, "content": f"{n}\n"}, models=("first", "mine"))
+        project = self.base / "it's here"
+        self.assertEqual(self.cli("run", "TASK.md", "--dir", project, "--model", "mine", *self.options("--effort", "2", "--rework", "0"))[0], 5, self.out)
+        report, url = self.out, self.models[-1].url
+        for text in (report, (project / ".untildone/report.txt").read_text(), self.cli("status", project)[1]):
+            command = re.search(r"To have it repaired: +(untildone rework.*)", text).group(1)
+            self.assertEqual(shlex.split(command), ["untildone", "rework", "--dir", str(project), "--model", "mine", "--url", url])
+        self.model(lambda n, body: WRITE)
+        self.env["UNTILDONE_URL"], self.env["UNTILDONE_MODEL"] = url, "mine"              # what is so anyway is not said
+        self.assertRegex(self.cli("status", cwd=project)[1], r"(?m)To have it repaired: +untildone rework$")
+        self.assertEqual(self.cli(*shlex.split(command)[1:-1], self.models[-1].url, "--hours", "0.03")[0], 0, self.out)
+        self.assertEqual((project / "out.txt").read_text(), "ok\n")
 
     @proves("P2")
     def test_claiming_done_does_not_finish(self):

@@ -101,23 +101,45 @@ func nothingHere(root string) int {
 	return 1
 }
 
+// at is the option that a command needs when it is not given in the project folder.
+func at(root string) string {
+	if root == resolve(".") {
+		return ""
+	}
+	return " --dir " + py.Quote(root)
+}
+
+// server are the options about the model of the last run that would not be the same again if nobody gave them: another model would go on
+// with the work, the first one of the server, or a server that is not there would be waited for.
+func server(state *task.State, root string) (options string) {
+	now := &Args{Cmd: "rework", Dir: root}
+	if a, err := withSettings([]string{"rework"}, now); err == nil {
+		now = a
+	}
+	for _, o := range []struct{ name, then, now string }{{"--model", state.Config.Model, now.Model}, {"--url", state.Config.URL, now.URL},
+		{"--server-cmd", state.Config.ServerCmd, now.ServerCmd}} {
+		if o.then != "" && o.then != o.now {
+			options += " " + o.name + " " + py.Quote(o.then)
+		}
+	}
+	return options
+}
+
 // next is what a person can do after the report.
 func next(state *task.State, root string, active bool) {
-	at := ""
-	if root != resolve(".") {
-		at = " --dir " + py.Quote(root)
-	}
+	at := at(root)
+	same := at + server(state, root)
 	switch {
 	case active:
 		hint("It is working now. What it does: untildone log%s", at)
 	case state.Status == "running" || state.Status == "incomplete":
-		hint("Not finished. Go on with: untildone run%s", at)
+		hint("Not finished. Go on with: untildone run%s", same)
 	case state.Status == "not started":
 		hint("It could not start. When that is repaired: untildone run%s", at)
 	case state.Status == "finished":
 		hint("What was tried: untildone log --full%s", at)
-		hint("To have it repaired: untildone rework \"what should be different\"%s", at)
-		hint("To begin anew, perhaps with another --model: untildone run TASK --fresh%s", at)
+		hint("To have it repaired: untildone rework \"what should be different\"%s", same)
+		hint("To begin anew, perhaps with another --model: untildone run TASK --fresh%s", same)
 	}
 }
 
