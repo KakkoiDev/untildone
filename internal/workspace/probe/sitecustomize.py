@@ -150,14 +150,16 @@ def _remember():
             if not ours(code.co_filename) or isinstance(error, SystemExit):
                 return
             seen[0] += 1
-            trace, rows = error.__traceback__, []
-            while trace:
-                frame = trace.tb_frame
-                if ours(frame.f_code.co_filename):
-                    rows.append((frame, trace.tb_lineno))
+            trace, whole, rows = error.__traceback__, [], []
+            while trace:                       # an error that passes a thousand calls with a `finally` comes here a thousand times: nothing is asked on the way
+                whole.append(trace)
                 trace = trace.tb_next
+            while whole and len(rows) < 4:
+                trace = whole.pop()
+                if ours(trace.tb_frame.f_code.co_filename):
+                    rows.insert(0, (trace.tb_frame, trace.tb_lineno))
             way = []
-            for frame, number in rows[-4:]:
+            for frame, number in rows:
                 held = {}
                 if seen[0] <= 2000:            # a program that catches errors all the time must not become slow
                     for name, value in list(frame.f_locals.items())[:8]:

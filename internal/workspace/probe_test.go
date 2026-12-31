@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // TestAProgramDoesTheSameInACheck runs programs as a person does and as a check does, where our own Python listens: same words, same exit code.
@@ -48,5 +49,33 @@ print(open("x.txt").read())
 				}
 			})
 		}
+	}
+}
+
+// A parser that leaves deep brackets with an error passes a `finally` at each of them.
+func TestAnErrorThatPassesManyCallsIsNotSlow(t *testing.T) {
+	s := New(t.TempDir(), nil, 60)
+	os.Mkdir(s.at(".untildone"), 0o777)
+	os.WriteFile(s.at("p.py"), []byte(`import sys
+sys.setrecursionlimit(9000)
+def f(n):
+    try:
+        if n == 0:
+            raise ValueError("deep")
+        f(n - 1)
+    finally:
+        pass
+for _ in range(12):
+    try:
+        f(3000)
+    except ValueError as e:
+        print(e)
+`), 0o666)
+	began := time.Now()
+	if code, out := s.Run("python3 p.py", 60, true); code != 0 {
+		t.Error(code, out)
+	}
+	if took := time.Since(began); took > 10*time.Second { // without the probe it takes 0.1 s, and 17 s when each step of the way is looked at
+		t.Error(took)
 	}
 }
