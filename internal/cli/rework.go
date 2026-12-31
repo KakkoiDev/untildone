@@ -19,7 +19,7 @@ func rework(store *task.Store, a *Args) (problem string) {
 		return "nothing was made here yet, not even a plan, so there is nothing to repair. Go on with the task: untildone run"
 	}
 	state.Reworks = 0 // a person asks: it has all its rounds again
-	defer func() { // also the steps that nothing was said about: the work goes on with every step that is open
+	defer func() {    // also the steps that nothing was said about: the work goes on with every step that is open
 		for _, s := range state.Steps {
 			if problem == "" && s.Status != "done" {
 				worker.AsItIs(s)
