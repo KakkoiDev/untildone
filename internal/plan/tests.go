@@ -346,10 +346,14 @@ func (e *Engine) takeTests(ctx context.Context, text string) error {
 			}
 			return nil
 		}
-		if *d = (draft{}); one(text, []string{"y", "yes"}) {
-			s.Ask = "kind"
-		} else {
+		switch word := strings.TrimRight(text, ".!"); {
+		case one(word, []string{"y", "yes"}):
+			*d, s.Ask = draft{}, "kind"
+		case word == "" || one(word, noes):
+			*d = draft{}
 			e.settle()
+		default: // "ok" or a typing mistake must not end the examples of this step
+			e.note("Please type y for another example, or n when it is enough.")
 		}
 	}
 	return nil

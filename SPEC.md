@@ -977,6 +977,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P490** In `plan`, an answer of one short word or number to "Did I understand correctly?" that is neither yes nor no (`yess`, `Yes!`, `1`) is not taken as what is wrong: it is said so, and the question stays. The model is not asked again, and nothing of it is in PLAN.md or TASK.md.
 
+**P491** In `plan`, "Another example for this step?" is answered by y or yes, by n, no or an empty line. After anything else the question comes again.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

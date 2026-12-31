@@ -819,3 +819,16 @@ func TestAWordThatIsNoAnswerIsNoCorrection(t *testing.T) {
 		k.has(notes(q), "Type yes, or say in a few words what is wrong")
 	}
 }
+
+func TestOnlyYesOrNoEndsOrGoesOnWithTheExamples(t *testing.T) {
+	k := begin(t)
+	k.say(append(slices.Clone(toTests), "kind: 1", "input: 1\n2", "output: 3", "command: yes")...)
+	for _, typed := range []string{"ok", "maybe"} {
+		if q := k.say("another: " + typed); q.Name != "another" || k.State.Steps[0].Settled {
+			t.Fatalf("%s: %+v", typed, q)
+		}
+	}
+	if q := k.say("another: Yes."); q.Name != "kind" {
+		t.Fatalf("%+v", q)
+	}
+}

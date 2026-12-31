@@ -161,6 +161,13 @@ class Plan(Case):
         self.assertIn('"yess" is neither yes nor what is wrong.', out)
         self.assertNotIn("yess", self.text("PLAN.md") + self.text("TASK.md"))
 
+    @proves("P491")
+    def test_an_unknown_answer_does_not_end_the_examples(self):
+        """`ok` and a typing mistake counted as no, and the step was left with the examples that it had."""
+        out = self.plan(self.pick(2).replace("\n\nyes\ny\n", "\n\nyes\nok\ny\n", 1) + "n\n")
+        self.assertIn("Please type y for another example, or n when it is enough.", out)
+        self.assertEqual(self.text("examples/step1-2.out"), "30\n")
+
     @proves("P133")
     def test_it_goes_on_where_it_was(self):
         self.assertIn("Your answers are kept", self.plan("I have files with numbers\nand want their sum\n\nquit\n", code=130))
