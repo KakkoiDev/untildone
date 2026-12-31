@@ -271,7 +271,7 @@ func (e *Engine) dropTests(step *Step) {
 	if kept != "" {
 		e.note("The examples of the step that was changed do not count any more. They are kept in %s.", kept)
 	}
-	step.Tests, step.Words, step.Settled = nil, "", false
+	step.Tests, step.Words, step.Settled, step.Written = nil, "", false, ""
 }
 
 // handOn leaves a file to a test of another step that uses it too, as the person can name the input of an earlier step.

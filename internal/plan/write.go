@@ -22,6 +22,9 @@ func (e *Engine) tryAll() {
 	}
 	for n := range s.Steps {
 		step := &s.Steps[n]
+		if step.Written == step.Text && e.there(".untildone/state.json") { // it was tried before the work; what it says now is how far that is
+			continue
+		}
 		why := ""
 		if step.Words == "" && len(step.Tests) == 0 && e.thereAlready(n) {
 			why = step.File + " is there already, or an earlier step makes it"
@@ -133,6 +136,9 @@ func (e *Engine) write() error {
 	}
 	if err := os.WriteFile(filepath.Join(e.root, "TASK.md"), []byte(text), 0o666); err != nil {
 		return err
+	}
+	for n := range e.State.Steps {
+		e.State.Steps[n].Written = e.State.Steps[n].Text
 	}
 	e.enter(written)
 	e.State.Ask = "queue"

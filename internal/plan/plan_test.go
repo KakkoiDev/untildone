@@ -790,3 +790,20 @@ func TestWhatWasTypedGoesIntoTheProgram(t *testing.T) {
 	q = k.say(append(slices.Clone(toTests), "kind: 1", "input: orders.csv", "output: 1", "command: python3 sum.py")...)
 	k.has(q.Show, "`python3 sum.py`") // it may know the name of a file of the project
 }
+
+func TestAPlanThatWasWorkedOnKeepsItsExamples(t *testing.T) {
+	k := begin(t)
+	k.say(append(slices.Clone(toApproval), "approve: yes", "queue: n")...)
+	k.put(".untildone/state.json", "{}")
+	k.put("sum.py", "x")
+	k.put("README.md", "x")
+	k.useless = "it already passes, before any work"
+	k.open()
+	if q := k.say("again: change"); q.Name != "approve" || k.text("examples/step1-1.in") != "1\n2\n" {
+		t.Fatalf("%+v", q)
+	}
+	q := k.say("approve: back", "review: back", "list: edit 1 Write sum.py: prints the sum and the mean", "list: ok", "review: ok")
+	if q.Name != "kind" || k.State.At != 0 { // that is new work, and the old example does not prove it
+		t.Fatalf("%+v", q)
+	}
+}

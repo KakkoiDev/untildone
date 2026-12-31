@@ -145,6 +145,15 @@ class Plan(Case):
         self.assertEqual(self.run_task(lambda n, body: next(turns) if kind(body) == "action" else next(texts), task="TASK.md"), 0, self.out)
         self.assertEqual((self.text("examples/step1-1.in"), self.text("examples/step1-1.out")), ("1\n2\n", "3\n"))
 
+    @proves("P132")
+    def test_a_finished_plan_can_be_opened_again(self):
+        """`change` after the work put the examples of the person away, and nothing could be checked any more."""
+        self.plan(self.pick(2) + "n\n")
+        texts = iter(["import sys\nprint(sum(int(line) for line in open(sys.argv[1])))\n", "Run python3 sum.py FILE\n"])
+        self.assertEqual(self.run_task(lambda n, body: {"thought": "", "tool": "write_file", "path": "README.md" if self.there("sum.py")[0] else "sum.py", "content": ""} if kind(body) == "action" else next(texts), task="TASK.md"), 0, self.out)
+        self.plan("change\nquit\n", code=130)
+        self.assertEqual([self.text(f"examples/step1-{n}") for n in ("1.in", "1.out", "2.in", "2.out")], ["1\n2\n", "3\n", "10\n20\n", "30\n"])
+
     @proves("P133")
     def test_it_goes_on_where_it_was(self):
         self.assertIn("Your answers are kept", self.plan("I have files with numbers\nand want their sum\n\nquit\n", code=130))

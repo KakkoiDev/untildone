@@ -137,8 +137,9 @@ type Step struct {
 	Text    string `json:"text"`
 	File    string `json:"file"` // what it makes; "": it does not say
 	Tests   []Test `json:"tests"`
-	Words   string `json:"words"`   // must be in the file, when that it is there would prove nothing
-	Settled bool   `json:"settled"` // the person has said how it is tested
+	Words   string `json:"words"`             // must be in the file, when that it is there would prove nothing
+	Settled bool   `json:"settled"`           // the person has said how it is tested
+	Written string `json:"written,omitempty"` // its text in the TASK.md that is there
 }
 
 // draft is an example that is not a test yet.
