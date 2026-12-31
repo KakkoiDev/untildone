@@ -4,6 +4,7 @@ import json
 import os
 import pty
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -2193,10 +2194,14 @@ class Queue(Case):
     @proves("P60")
     def test_a_task_that_cannot_run_is_left_after_three_times(self):
         self.model(lambda n, body: WRITE)
-        self.add("gone", "fine")
+        self.add("gone", "fine", "away")
         (self.root / "gone/TASK.md").unlink()
+        shutil.rmtree(self.root / "away")
         self.assertEqual(self.cli("queue", "run", *self.options())[0], 1, self.out)
-        self.assertEqual([(r["status"], r["errors"], r["result"]) for r in self.rows()], [("failed", 3, "could not run (exit 3)"), ("finished", 0, "done, every check passed")])
+        rows = self.rows()
+        self.assertEqual([(r["status"], r["errors"]) for r in rows], [("failed", 3), ("finished", 0), ("failed", 3)], rows)
+        self.assertRegex(rows[0]["result"], r"^could not run \(exit 3\): .*gone/TASK\.md does not exist")            # the line says what is wrong
+        self.assertEqual((rows[1]["result"], rows[2]["result"]), ("done, every check passed", "could not run (exit 3): its folder is not there any more"))
 
     @proves("P93")
     def test_a_task_that_stops_at_once_is_given_up_after_three_times(self):

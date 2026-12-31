@@ -389,7 +389,7 @@ func (r *runner) work() error {
 				if code == 2 { // --attempts, for example: it would go round for ever
 					row.Result = "not finished: it stopped before its time (exit 2)"
 				}
-				if why := whyNot(row.Dir, code); why != "" {
+				if why := whyNot(row, code); why != "" {
 					row.Result = fmt.Sprintf("could not run (exit %d): %s", code, why)
 				}
 			}
@@ -420,8 +420,9 @@ func resultOf(folder string, code int) string {
 	return results[code]
 }
 
-// whyNot is what kept a task from running, as far as its folder tells: a mistake in its settings, or what the run found out at the server.
-func whyNot(folder string, code int) string {
+// whyNot is what kept a task from running, as far as its folder tells: a mistake in its settings, a task file that cannot be read, or what the run found out at the server.
+func whyNot(row *task.Row, code int) string {
+	folder := row.Dir
 	if code == 2 {
 		known := runOptions()
 		_, err := settings(filepath.Join(folder, projectFile), knownSettings(commands(&Args{})), known)
@@ -429,6 +430,10 @@ func whyNot(folder string, code int) string {
 		if errors.As(err, &wrong) {
 			return wrong.text
 		}
+	} else if code == 3 && filepath.IsAbs(row.Task) && !exists(row.Task) && !isDir(row.Dir) {
+		return "its folder is not there any more"
+	} else if _, _, _, wrong := assignment(&Args{Task: row.Task, Check: row.Check}, row.Dir); code == 3 && wrong != "" { // the task file itself, before what a run of before found
+		return wrong
 	} else if state := task.ReadState(filepath.Join(folder, ".untildone", "state.json")); code == 3 && state != nil && state.Status == "not started" {
 		return py.Head(state.Why, 300)
 	}
