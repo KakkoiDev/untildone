@@ -366,6 +366,9 @@ func (w *Worker) prepare(step *task.Step) {
 	}
 	// Another step has ended since the files were saved. What it made is in neither copy: to go back to one would take it away as something new.
 	stale := step.Saved != step.ID
+	if step.Status == "active" && !stale && step.Check != "" && len(step.Best) > 0 && farther(step.Score, step.Best) && len(w.brokenBy(step)) == 0 {
+		w.gotFarther(step) // the worker died before it had noted that: else the next turn could spoil this version for good
+	}
 	if stale && step.Turns-step.Cleaned >= w.cfg.CleanTurns {
 		step.Cleaned = step.Turns
 	}

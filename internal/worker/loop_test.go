@@ -3,6 +3,8 @@ package worker
 import (
 	"io/fs"
 	"path/filepath"
+
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -258,5 +260,36 @@ func TestTheBestVersionIsKeptAsideWhenAReworkBeginsFromTheFiles(t *testing.T) {
 	}))
 	if text := whatIsIn(w, "a.txt"); text != "draft\n" || !found {
 		t.Errorf("a.txt is %q; the best version is kept: %v", text, found)
+	}
+}
+
+
+// TestTheBestVersionIsKnownAfterAKill: the worker died after a turn that got farther, before that version was copied or in the middle of it. The
+// next worker went on from the files, did not know that they were the best, and could not go back to them when the next turn spoiled them.
+func TestTheBestVersionIsKnownAfterAKill(t *testing.T) {
+	for how, spoil := range map[string]func(*Worker, *task.Step, []int){
+		"before the copy": func(w *Worker, step *task.Step, was []int) {
+			step.Best, step.Record = was, was
+			must(os.RemoveAll(w.snapshot(step, "-best")))
+		},
+		"in the middle of the copy": func(w *Worker, step *task.Step, was []int) {
+			step.Best, step.Record = was, was
+			must(os.RemoveAll(w.snapshot(step, "-best") + "/list.json"))
+		},
+		"before the state": func(_ *Worker, step *task.Step, was []int) { step.Best, step.Record = was, was },
+	} {
+		w := loop(t, task.Item{Text: "Write a.txt", Check: "grep -q 1 a.txt && grep -q 2 a.txt && grep -q 3 a.txt"})
+		step := w.state.Steps[0]
+		a := began(w, step)
+		was := slices.Clone(step.Best)
+		a.writes("a.txt", "1 2\n")
+		spoil(w, step, was)
+		step.Status = "active"
+
+		began(w, step).writes("a.txt", "nothing\n")
+		w.repair(step)
+		if text := whatIsIn(w, "a.txt"); text != "1 2\n" {
+			t.Errorf("killed %s: a.txt is %q at the end of the attempt", how, text)
+		}
 	}
 }

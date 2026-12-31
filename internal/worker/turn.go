@@ -98,15 +98,7 @@ func (a *attempt) act(c *call) string {
 	better := fails(passed) && len(broken) == 0 && c.changed && farther(step.Score, step.Best)
 	worse := fails(passed) && !c.own && c.changed && farther(step.Best, step.Score)
 	if better {
-		step.Best, step.Cleaned = step.Score, step.Turns
-		if !ruleOff("progress-earns") && farther(step.Score, step.Record) {
-			// Best is forgotten when a step begins again from its files, the record is not: to be back where it was earns nothing.
-			if len(step.Record) > 0 { // nor does the first answer
-				step.Farthest = tries(step)
-			}
-			step.Record = step.Score
-		}
-		must(a.space.Save(a.snapshot(step, "-best")))
+		a.gotFarther(step)
 		a.log("farther", "step", step.ID, "score", step.Score)
 	}
 	a.log("turn", with(c.row, "tool", c.Tool, "call", c.brief, "ok", c.ok, "changed", c.changed, "check", passed, "partial", c.Partial)...)
@@ -132,6 +124,19 @@ func (a *attempt) act(c *call) string {
 		return fmt.Sprintf("%d turns without any new result", a.idle)
 	}
 	return ""
+}
+
+// gotFarther keeps the files as they are now as the best version of the step.
+func (w *Worker) gotFarther(step *task.Step) {
+	step.Best, step.Cleaned = step.Score, step.Turns
+	if !ruleOff("progress-earns") && farther(step.Score, step.Record) {
+		// Best is forgotten when a step begins again from its files, the record is not: to be back where it was earns nothing.
+		if len(step.Record) > 0 { // nor does the first answer
+			step.Farthest = tries(step)
+		}
+		step.Record = step.Score
+	}
+	must(w.space.Save(w.snapshot(step, "-best")))
 }
 
 // run executes the call, unless it would only repeat an earlier one. It returns the key of the call.
