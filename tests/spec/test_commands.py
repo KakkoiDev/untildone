@@ -1063,6 +1063,15 @@ class Tasks(Case):
         self.assertEqual(self.cli("rework", *options)[0], 0, self.out)
         self.assertEqual((self.text("show.py"), len(again)), (right, 2))
 
+    @proves("P320")
+    def test_words_about_something_else_are_no_part_of_the_repair_of_a_guess(self):
+        """The words went into the step that repairs the thought-up case. Its check passed, and the run was a SUCCESS that nobody had tested for what the person said."""
+        options, _, _ = self.a_case_stands()
+        self.assertEqual(self.cli("rework", "with no words it must print: none", *options)[0], 5, self.out)
+        self.assertRegex(self.out, r"^FAILED: step 3 ")
+        self.assertEqual([(s["status"], s.get("said", "")) for s in self.state()["steps"][:2]], [("done", ""), ("done", "")])     # the case is right by now, too
+        self.assertIn("with no words it must print: none", self.state()["steps"][2]["text"])
+
     @proves("P218")
     def test_a_plain_diff_of_the_person_gets_the_last_looks(self):
         """Real: nine steps with `bash NAME.sh | diff - NAME.out` were done without one last look, and two rules of the task were broken."""

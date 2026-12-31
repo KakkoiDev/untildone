@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
@@ -37,8 +38,14 @@ func rework(store *task.Store, a *Args) (problem string) {
 			again = append(again, about)
 		}
 	} else {
+		// Of cases that the model thought up the person has said nothing yet: what they do say is no part of that repair, whose check knows
+		// nothing of it. It gets a step and a test of its own, as when everything passed; without words the cases are repaired.
+		guesses := []int{}
+		if said != "" && a.Check == "" {
+			guesses = worker.OnlySuspected(state)
+		}
 		for _, s := range state.Steps {
-			if s.Status != "done" {
+			if s.Status != "done" && !slices.Contains(guesses, s.ID) {
 				again = append(again, s)
 			}
 		}
