@@ -1,0 +1,43 @@
+47 dora: Gaia
+44 carl: Alma
+44 carl: Gaia
+exit 0
+2 dora: Gaia
+exit 0
+2025-11-03 2025-11-04 Beta
+2025-12-30 - Gaia
+2026-01-02 2026-01-10 Alma
+2026-01-03 2026-01-04 Beta
+exit 0
+2026-01-02 - Alma
+2026-01-02 - Gaia
+exit 0
+error: no member nobody
+exit 1
+2 Alma
+2 Beta
+exit 0
+2 Alma
+2 Beta
+2 Gaia
+exit 0
+3 Alma by B. Ode, 3 of 4 left
+2 Beta by X. Yu, 1 of 1 left
+1 Gaia by X. Yu, 0 of 2 left
+4 Unread by B. Ode, 4 of 4 left
+exit 0
+error: line 3
+exit 1
+error: line 2
+exit 1
+added 4
+exit 0
+8 New by N. N., 12 of 12 left
+5 New "best" by N. N., 3 of 3 left
+7 New four by N. N., 1 of 1 left
+6 Newer by Li, Bo, 1 of 1 left
+exit 0
+due 2026-03-15
+exit 0
+error: not lent
+exit 1

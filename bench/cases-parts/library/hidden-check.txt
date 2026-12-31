@@ -1,0 +1,7 @@
+bash example.sh | diff - "$CASE/start/example.out"
+# Another library, by the same rules.
+bash "$CASE/hidden/first.sh" | diff - "$CASE/hidden/first.out"
+# A database that is there already.
+cp "$CASE"/hidden/*.csv . && rm -f second.db && python3 -c "import sqlite3,sys; sqlite3.connect('second.db').executescript(open(sys.argv[1]).read())" "$CASE/hidden/old.sql" && bash "$CASE/hidden/second.sh" | diff - "$CASE/hidden/second.out"
+# What is in the database.
+rm -f third.db && python3 library.py third.db add-book Momo Ende 2 && python3 library.py third.db add-member anna && python3 library.py third.db lend 1 anna 2026-01-20 && python3 -c "import sqlite3; d=sqlite3.connect('third.db'); print(*d.execute('SELECT id,title,author,copies FROM books'),*d.execute('SELECT id,name FROM members'),*d.execute('SELECT id,book,member,lent,due,back FROM loans'),sep='\n')" | diff - "$CASE/hidden/third.out"

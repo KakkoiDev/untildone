@@ -1,0 +1,16 @@
+book 1
+book 2
+member 1
+member 2
+due 2026-03-15
+error: not lent
+exit 1
+error: not lent
+exit 1
+returned
+error: not lent
+exit 1
+due 2026-03-30
+returned 11 days late, fee 2.20
+due 2026-04-24
+returned 1 days late, fee 0.20

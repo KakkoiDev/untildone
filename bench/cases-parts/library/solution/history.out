@@ -1,0 +1,15 @@
+book 1
+book 2
+member 1
+member 2
+due 2026-03-15
+due 2026-03-16
+due 2026-03-17
+returned
+due 2026-03-19
+2026-03-01 2026-03-04 Heidi
+2026-03-03 - Dune
+2026-03-05 - Heidi
+2026-03-02 - Dune
+error: no member otto
+exit 1

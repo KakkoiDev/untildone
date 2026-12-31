@@ -1,0 +1,25 @@
+book 1
+book 2
+book 3
+book 4
+member 1
+member 2
+due 2026-04-03
+error: no book 9
+exit 1
+error: no book 9
+exit 1
+error: no member otto
+exit 1
+error: tom has this book
+exit 1
+due 2026-04-04
+error: no copy left
+exit 1
+error: tom has this book
+exit 1
+due 2026-04-05
+error: tom has 3 books
+exit 1
+due 2026-04-06
+due 2027-01-08

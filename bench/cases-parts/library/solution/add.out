@@ -1,0 +1,7 @@
+book 1
+book 2
+member 1
+member 2
+error: tom is a member already
+exit 1
+member 3
