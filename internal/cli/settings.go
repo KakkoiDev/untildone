@@ -91,6 +91,10 @@ func withFiles(argv []string, first *Args, files []string) (*Args, error) {
 		}
 		return nil
 	})
+	var wrong *usageError
+	if errors.As(err, &wrong) && wrong.file == "run" { // a mistake in a file: the person typed this command, not `run`
+		wrong.file, wrong.prog = first.Cmd, "untildone "+first.Cmd
+	}
 	return a, err
 }
 

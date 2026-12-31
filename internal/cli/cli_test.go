@@ -704,3 +704,18 @@ func TestAFileNameWithoutItsEndingIsNoGoal(t *testing.T) {
 		}
 	}
 }
+
+// A mistake in a settings file names the command that was typed.
+func TestASettingsMistakeNamesTheCommand(t *testing.T) {
+	p := newProject(t)
+	p.put("untildone.conf", "mdel = x\n")
+	for _, command := range []string{"run", "draft", "plan"} {
+		args := []string{command}
+		if command == "plan" {
+			args = append(args, "--answers", "a.txt")
+		}
+		if out := p.says(2, args...); !strings.HasPrefix(out, "untildone "+command+": ") || !strings.Contains(out, "More: untildone "+command+" --help") {
+			t.Errorf("%q: %q", command, out)
+		}
+	}
+}
