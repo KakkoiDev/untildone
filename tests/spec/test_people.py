@@ -5,6 +5,7 @@ import os
 import pty
 import re
 import select
+import shutil
 import signal
 import socket
 import struct
@@ -295,6 +296,18 @@ class People(Case):
         for words, want in ((["--hours", "1"], True), ([], False)):
             seen = self.terminal("run", "x", "--check", "false", "--url", self.models[-1].url, "--fresh", *words, answer="\x03", keys_after=1, code=130)
             self.assertEqual("has no time limit" in seen, want, seen)
+
+    @proves("P515")
+    def test_a_run_says_where_the_files_of_the_person_are_copied(self):
+        self.model(lambda n, body: WRITE)
+        words = "copied to .untildone/original/files"
+        run = lambda: self.terminal("run", "make out.txt", "--check", "grep -q ok out.txt", *self.options())
+        self.assertIn(words, run())                                                                # a.txt is there
+        self.assertNotIn(words, run())                                                             # said once: that copy stays
+        shutil.rmtree(self.root / ".untildone")
+        for name in os.listdir(self.root):
+            os.remove(self.root / name)
+        self.assertNotIn(words, run())
 
     @proves("P105")
     def test_something_is_shown_at_once(self):

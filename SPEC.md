@@ -973,6 +973,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P513** A command to go on that has no time limit, after a run that had one, says so.
 
+**P515** At a terminal the first run of a task in a folder that has files says that they are copied to `.untildone/original/files`.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
