@@ -293,7 +293,7 @@ func TestATaskThatCannotRunIsLeftAfterThreeTimes(t *testing.T) {
 	p.put("gone/TASK.md", "x\n## Steps\n- a\n  check: `true`\n")
 	p.says(0, "queue", "add", "gone/TASK.md")
 	os.Remove(filepath.Join(p.root, "gone/TASK.md"))
-	if out := p.says(1, "queue", "run"); !strings.Contains(out, "[!] 1.") || !strings.Contains(out, "could not run (exit 3), 3 times back in line") {
+	if out := p.says(1, "queue", "run"); !strings.Contains(out, "[!] 1.") || !strings.Contains(out, "could not run (exit 3): ") || !strings.Contains(out, "gone/TASK.md does not exist") || !strings.Contains(out, "3 times back in line") {
 		t.Error(out)
 	}
 	p.says(0, "queue", "remove", "1")
