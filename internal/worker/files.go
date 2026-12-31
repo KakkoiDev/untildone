@@ -66,7 +66,7 @@ func (w *Worker) idle(step *task.Step, name string) bool {
 	if strings.Contains(step.LastCheck, "\n"+name+" defines ") && strings.Contains(step.LastCheck, nothingCalls+name+" itself") {
 		return true
 	}
-	word := py.Compile(`(?<!\w)` + py.Escape(strings.TrimSuffix(filepath.Base(name), filepath.Ext(name))) + `(?!\w)`)
+	word := usesProgram(name)
 	if word.Search(step.Check) != nil {
 		return false
 	}
@@ -78,6 +78,16 @@ func (w *Worker) idle(step *task.Step, name string) bool {
 		text, good := readStrict(path)
 		return good && word.Search(text) != nil
 	})
+}
+
+// usesProgram finds the use of a program in a check or in another program. Of a Python file the bare word says nothing: `python3 trip.py data
+// balance | diff - expected/balance.txt` asks for a command and does not use balance.py, and a list of commands in trip.py does not either.
+func usesProgram(name string) *py.Regexp {
+	word := `(?<!\w)` + py.Escape(strings.TrimSuffix(filepath.Base(name), filepath.Ext(name)))
+	if filepath.Ext(name) != ".py" {
+		return py.Compile(word + `(?!\w)`)
+	}
+	return py.Compile(word + `\.py(?!\w)|\b(?:import\w*|from)\b[^\n;|]*` + word + `(?!\w)|\s-m\s*(?:[\w.]+\.)?` + word + `(?!\w)`)
 }
 
 const nothingCalls = ", and nothing calls it: not "

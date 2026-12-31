@@ -1201,6 +1201,26 @@ class Tasks(Case):
                     return {**WRITE, "path": "rules.py", "content": f"def lend():\n    print('lent')  # {n}\n"}
                 self.assertEqual(self.run_task(script, "--attempts", "2", "--turns", "5", task="TASK.md"), code, self.out)
 
+    @proves("P215")
+    def test_a_command_with_the_name_of_the_new_file_does_not_use_it(self):
+        """`python3 main.py lend | ...` seemed to use lend.py. The model could not write main.py, which has to call it, for three attempts."""
+        main = "import sys\nif sys.argv[1] == 'add':\n    print('added')\nelse:\n    sys.exit('the commands: add, lend')\n"
+        both = "import sys\nimport lend\nif sys.argv[1] == 'add':\n    print('added')\nelse:\n    lend.lend()\n"
+        self.put("TASK.md", "# A library\n## Steps\n- [ ] Write main.py\n  check: `python3 main.py add | grep -q added`\n"
+                            "- [ ] Write lend.py and use it in main.py: the command lend\n  check: `python3 main.py lend | grep -q lent`\n")
+
+        def script(n, body):
+            if kind(body) == "line":
+                return {"line": 1}
+            if step_of(body) == 1:
+                return {**WRITE, "path": "main.py", "content": main}
+            may = str(offered(body).get("write_file")) if kind(body) == "action" else ""
+            if wants_file(body, "main.py") or "main.py" in may:
+                return {**WRITE, "path": "main.py", "content": both}
+            return {**WRITE, "path": "lend.py", "content": "def lend():\n    print('lent')\n"}
+        self.assertEqual(self.run_task(script, "--attempts", "2", "--turns", "5", task="TASK.md"), 0, self.out)
+        self.assertEqual([s["attempts"] for s in self.state()["steps"]], [1, 1])
+
     @proves("P214")
     def test_what_the_check_of_the_user_compares_with_is_not_changed(self):
         """The fake model writes a wrong program and then makes the example fit it. It was a false SUCCESS."""
