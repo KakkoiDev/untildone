@@ -252,3 +252,12 @@ func TestNoCommandOutlastsTheRun(t *testing.T) {
 		t.Errorf("after the limit: exit %d after %v", code, time.Since(started))
 	}
 }
+
+func TestACommandInACopyEndsWithTheRun(t *testing.T) {
+	s := newSpace(t, "echo 1 > a")
+	s.Left = func() float64 { return 1 }
+	twin := must(s.Twin(s.at(".untildone/twin")))
+	if code, out := twin.Run("sleep 6", 5, false); code != TimedOut || !strings.Contains(out, "stopped after 1s") {
+		t.Error(code, out)
+	}
+}

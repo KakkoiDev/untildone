@@ -25,7 +25,7 @@ func (s *Space) Twin(where string) (*Space, error) {
 		return nil, err
 	}
 	twin := New(where, s.Prefix, s.Timeout)
-	twin.Beat, twin.Running, twin.OnChild = s.Beat, s.Running, s.OnChild
+	twin.Beat, twin.Running, twin.OnChild, twin.Left = s.Beat, s.Running, s.OnChild, s.Left
 	for _, folder := range s.Folders() {
 		if err := os.MkdirAll(twin.at(folder), 0o777); err != nil {
 			return nil, err
