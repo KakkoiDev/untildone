@@ -422,7 +422,8 @@ func (e *Engine) makeTest() error {
 		}
 		made = append(made, file[0])
 	}
-	check, _ := worker.Compare(d.Command, d.AnswerIn)
+	answer, _ := os.ReadFile(filepath.Join(e.root, d.AnswerIn))
+	check := worker.CompareShown(e.about(), d.Command, d.AnswerIn, string(answer))
 	if why := e.Try(check); why != "" {
 		for _, name := range made {
 			e.putAway(name)

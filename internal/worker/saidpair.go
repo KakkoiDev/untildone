@@ -40,7 +40,7 @@ func (w *Worker) saidCheck(program string) string {
 		if !good || answer == "" || !w.isOfPerson(answer) || !isFile(under(w.space.Root, answer)) || slices.Contains(inputs, answer) || w.ordered(answer) {
 			return
 		}
-		if check := sameAs(command, py.Quote(answer)); !slices.Contains(checks, check) && len(checks) < mostSaid {
+		if check := w.sameAsShown(command, answer); !slices.Contains(checks, check) && len(checks) < mostSaid {
 			checks, kept = append(checks, check), append(append(kept, answer), inputs...)
 		}
 	}

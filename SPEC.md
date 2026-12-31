@@ -1031,6 +1031,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P410** What a program keeps does not fail the next look at its example (the rule `data-afresh`). When a check starts a script (`bash try.sh`) of an example, or is one of the person and starts one, and fails without a crash, it is run once more in a copy of the project with the data of the beginning: without the files that only running programs has made since the task began, and with those of the person as they were then. When it passes there, the check has passed. The files of the project stay as they are. A program that crashes over the data that it has kept itself stays wrong. When the example is right without what it has left, the cases of P201 and P227 begin without that too: their scripts take it out of the copy in which they run.
 
+**P411** An example can show a refusal (the rule `shown-refusal`). When a line of the answer is, letter by letter, a message in backticks that the task ties to the standard error, both outputs of the command are compared with it; words in capitals in the message stand for anything. When the last line of the answer is a message that the task ties to an exit code other than 0, that exit code is right too, and no other one but 0; when it is one for the standard error and the task names no code, any code below 100. The tests of `plan` are made in the same way. Any other example needs the normal output and the exit code 0, as before.
+
 **P412** A check of the person that names both files of an example and compares them in any usual form (`diff`, `cmp`, `comm`, `= "$(cat FILE)"`) counts as the comparison of P171.
 
 ## Appendix: the texts of the prompts

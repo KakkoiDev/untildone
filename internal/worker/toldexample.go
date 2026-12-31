@@ -166,5 +166,5 @@ func (w *Worker) toldCheck(program string) string {
 		return ""
 	}
 	w.keep(append(keepIf(options[at].inputs, w.isText), options[at].answer))
-	return sameAs(options[at].command, py.Quote(options[at].answer))
+	return w.sameAsShown(options[at].command, options[at].answer)
 }

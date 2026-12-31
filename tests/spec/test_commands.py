@@ -404,6 +404,34 @@ class Tasks(Case):
             return {**WRITE, "path": name, "content": programs[name]} if kind(body) == "action" or wants_file(body) else {"command": "none"}
         return self.run_task(script, "--rework", "0", "--effort", "3", "--hours", "0.1", task=task, check="")
 
+    @proves("P411")
+    def test_the_example_of_a_refusal_can_be_passed(self):
+        """The task says that the message goes to standard error and the exit code is 1; compared was the normal output of a program that ends with 0.
+        One refusal alone leaves it UNPROVEN: nothing shows that the program ever says ok. A script with both is a SUCCESS."""
+        right = "import json, sys\ntry:\n    json.load(open(sys.argv[1]))\n    print('ok')\nexcept ValueError:\n    print('not JSON', file=sys.stderr)\n    sys.exit(1)\n"
+        task = ("Write valid.py: `python3 valid.py FILE` prints `ok` when FILE is JSON; else it prints `not JSON` to standard error and ends with 1. "
+                "in.json is an example, and in.out is what is printed for it.")
+        for off, text, answer, program, end in (("", "{a\n", "not JSON\n", right, 4), ("shown-refusal", "{a\n", "not JSON\n", right, 5), ("", "{a\n", "not JSON\n", right.replace("exit(1)", "exit(3)"), 5),
+                                                ("", "{}\n", "ok\n", right, 0), ("", "{}\n", "ok\n", right.replace("print('ok')", "print('ok'); sys.exit(1)"), 5)):
+            with self.subTest(off=off, answer=answer, program=program):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.put("in.json", text)
+                self.put("in.out", answer)
+                code = self.run_task(lambda n, body: {"steps": [{"asked": "valid", "file": "valid.py", "do": "Say whether it is JSON", "contains": ["json"]}]} if kind(body) == "plan" else
+                                     {**WRITE, "path": "valid.py", "content": program} if kind(body) == "action" or wants_file(body) else {"command": "python3 valid.py in.json"},
+                                     "--rework", "0", "--effort", "1", "--hours", "0.1", task=task, check="")
+                self.assertEqual(code, end, self.out)
+        for name, text in (("good.json", "{}\n"), ("bad.json", "{a\n"), ("try.sh", "python3 valid.py good.json\npython3 valid.py bad.json\n"), ("try.out", "ok\nnot JSON\n")):
+            self.put(name, text)
+        (self.root / "valid.py").unlink()
+        self.again()
+        code = self.run_task(lambda n, body: {"steps": [{"asked": "valid", "file": "valid.py", "do": "Say whether it is JSON", "contains": ["json"]}]} if kind(body) == "plan" else
+                             {**WRITE, "path": "valid.py", "content": right} if kind(body) == "action" or wants_file(body) else {"command": "none"},
+                             "--rework", "0", "--hours", "0.1", task=task.split(" in.json is")[0] + " try.out is what is printed for `bash try.sh`.", check="")
+        self.assertEqual(code, 0, self.out)
+
     @proves("P157")
     def test_which_file_goes_in_is_answered_with_a_short_thought(self):
         """A 40B model that had to answer at once took the file that was named first, 13 times of 60; with a short thought it was right 28 times of 30."""

@@ -24,7 +24,7 @@ var (
 	comesOut = []string{".out", ".expected"}
 	runners  = map[string]string{".py": "python3", ".sh": "bash", ".js": "node", ".rb": "ruby", ".pl": "perl", ".php": "php"}
 	// the forms of a comparison with an example: the one that is written here, and the three that were written before it
-	exactRun   = py.Compile(`\{ ((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) && echo; \} \| sed -e '/\^\[\[:space:\]\]\*\$/d' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
+	exactRun   = py.Compile(`\{ ((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?)(?: 2>&1)?(?: \|\| \[ \$\? (?:=|-lt) \d+ \])? && echo; \} \| sed -e '/\^\[\[:space:\]\]\*\$/d' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
 	strictRun  = py.Compile(`\{ ((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) && echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
 	exampleRun = py.Compile(`((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) \| diff (?:-wB|-w -I '\^\[\[:space:\]\]\*\$') - ('[^']*'|\S+)`)
 	// The rule plain-diff: the way a person writes it. A project in nine steps, each with an example of the person, was called done without one
@@ -322,7 +322,7 @@ func (w *Worker) exampleCheck(step *task.Step) string {
 		if e.either && turned {
 			e.input, e.answer = e.answer, e.input
 		}
-		all = append(all, sameAs(command(e, between), py.Quote(e.answer)))
+		all = append(all, w.sameAsShown(command(e, between), e.answer))
 	}
 	return strings.Join(all, " && ")
 }
@@ -363,7 +363,7 @@ func failedExamples(check, trace, output string) (lines []string) {
 		if n == strict {
 			failed = true
 			for _, line := range ran[at+1:] {
-				failed = failed && (strings.HasPrefix(line, "++ ") || line == "+ echo" || strings.HasPrefix(line, "+ sed ") ||
+				failed = failed && (strings.HasPrefix(line, "++ ") || line == "+ echo" || strings.HasPrefix(line, "+ sed ") || strings.HasPrefix(line, "+ '[' ") ||
 					strings.HasPrefix(line, "+ diff - /dev/fd/") || unquoted(line) == "+ "+unquoted(py.Strip(strings.Split(c.command, " < ")[0])))
 			}
 		}
