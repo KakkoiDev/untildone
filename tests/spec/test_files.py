@@ -8,6 +8,14 @@ from harness import WRITE, Case, alive, head, kind, proves, shell, step_of
 
 
 class Paths(Case):
+    @proves("P7")
+    def test_a_passing_check_cannot_hide_a_missing_required_file(self):
+        self.asks_first()
+        self.steps("Write a.txt and b.txt | test -s a.txt")
+        code = self.run_task(lambda n, body: {**WRITE, "path": "a.txt"}, "--effort", "2", "--rework", "0", task="TASK.md")
+        self.assertEqual(code, 5, self.out)
+        self.assertFalse((self.root / "b.txt").exists())
+
     @proves("P41")
     def test_file_tools_stay_inside(self):
         self.asks_first()

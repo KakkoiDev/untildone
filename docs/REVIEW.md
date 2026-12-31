@@ -11,6 +11,15 @@
 - **Status:** **proven** with a complete fake-server run before and after the repair. No real-model measurement was made.
 - **Simplest repair:** When a compared program cannot be tried on varied input before the deadline, record that fact and withhold `SUCCESS`.
 
+## Follow-up: a passing check hides a missing file
+
+- **Kind:** false `SUCCESS` (1).
+- **What goes wrong:** `check` accepts a passing command even when another file the step says to write is absent. `workOn` can then finish the step before any turn, and the final verdict says `SUCCESS`.
+- **Smallest way to see it:** In a full fake-server run, `a.txt` already exists and the step says `Write a.txt and b.txt | test -s a.txt`; `b.txt` is missing. Before the repair the run ended with `SUCCESS`, exit 0, and zero turns. After the repair it ends with `FAILED`, exit 5, while `b.txt` remains missing. The focused Go test also checks that the same check passes once both files exist.
+- **Place:** `internal/worker/checks.go`, `check`; `internal/worker/run.go`, `workOn` and `lastLook`.
+- **Status:** **proven** with a complete fake-server run before and after the repair.
+- **Simplest repair:** Make a passing check fail when a file explicitly required by the step is still missing.
+
 ## 1. An unchecked example can disappear from the final verdict
 
 - **Kind:** false `SUCCESS` (1).
