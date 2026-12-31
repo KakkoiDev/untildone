@@ -36,6 +36,12 @@ func TakeUp(step *task.Step, said, check string) {
 	step.Dropped, step.DroppedSaid = "", ""
 }
 
+// AsItIs lets the work on a step begin from the files as they are now, because a person may have changed them since the run ended: what was
+// kept of that run, its best version and the files as they were before it, is not put back over them.
+func AsItIs(step *task.Step) {
+	step.Saved, step.Best, step.Cleaned = 0, nil, step.Turns
+}
+
 // Unproven: finished, and nobody looked at more than that a file is there.
 func Unproven(step *task.Step) bool {
 	return step.Status == "done" && step.NoWork == "" && (step.CheckFrom == "none" || step.CheckFrom == "file")

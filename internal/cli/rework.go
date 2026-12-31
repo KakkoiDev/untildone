@@ -94,6 +94,7 @@ func rework(store *task.Store, a *Args) (problem string) {
 	ids := []int{}
 	for _, s := range again {
 		worker.TakeUp(s, said, a.Check)
+		worker.AsItIs(s)
 		ids = append(ids, s.ID)
 	}
 	store.Log("rework", "steps", ids, "said", said)

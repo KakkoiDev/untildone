@@ -185,6 +185,23 @@ class Ends(Case):
             self.assertIn("untildone run", out)
         self.assertEqual(self.state()["steps"], [])
 
+    @proves("P161")
+    def test_what_the_person_changed_by_hand_stays(self):
+        """The run was out of tries, a person put something right by hand and said what else is wrong. The first try that got no farther put back
+        the version of the model, and after 16 turns without success the file was taken away before anything was tried."""
+        self.asks_first()
+        for name, options, model in (("one version was better", ("--attempts", "1"), lambda n, body: {**WRITE, "content": "one\n"} if n == 0 else LOOK),
+                                     ("many turns without success", ("--attempts", "6"), lambda n, body: shell(f"echo {n} > out.txt"))):
+            with self.subTest(name):
+                self.again()
+                self.steps("make out.txt | grep -q one out.txt && grep -q two out.txt")
+                self.assertEqual(self.run_task(model, "--turns", "3", "--effort", "60", *options, task="TASK.md"), 2, self.out)
+                self.put("out.txt", "mine\n")
+                self.model(lambda n, body: LOOK)
+                self.assertEqual(self.cli("rework", "it must have one and two", *self.options("--attempts", "1", "--turns", "2"))[0], 2, self.out)
+                self.assertEqual((self.there("out.txt"), self.journal("start_clean")), ([True], []), self.out)
+                self.assertEqual(self.text("out.txt"), "mine\n")
+
     @proves("P2")
     def test_claiming_done_does_not_finish(self):
         self.asks_first()
