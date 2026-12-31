@@ -37,7 +37,7 @@ commit is `bfac128`); this describes the one in Go that took its place.
 | `log [--dir] [--full] [--last N]` | The journal, one event per line; `--full`: the transcript | 0; 1: nothing has run here |
 | `status [DIR]` | The report | 0; 1: nothing has run here |
 | `ui` | The screen in the terminal | 0; 1: there is no terminal |
-| `bench init\|check\|run\|show\|compare` | Measures a model: `docs/BENCH.md` | there |
+| `bench init\|check\|run\|show\|compare` | Measures a model: `docs/BENCH.md` | named there |
 
 **Exit codes of `run`.** 0: every check passed, all together, at the end. 4: the same, but for some step only a file was looked for, or nothing at
 all. 5: finished, but some step was given up, or its check never passed and was dropped (P54). 2: the limit of `--hours` or `--attempts` was reached. 3: it could not run. 130: interrupted.
