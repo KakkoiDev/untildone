@@ -535,9 +535,13 @@ func (w *Worker) inside(name string) string {
 // brokenBy lists the finished steps whose checks fail now. Only the cheap ones are watched all the time; the end checks them all.
 func (w *Worker) brokenBy(step *task.Step) []*task.Step {
 	var out []*task.Step
+	limit, all := min(20, w.cfg.CheckTimeout), step != nil && guess(step)
+	if all { // a guess must not undo what a slow check proves
+		limit = w.cfg.CheckTimeout
+	}
 	for _, other := range w.state.Steps {
-		if other.Status == "done" && other.Check != "" && other.Cost < 3 && other != step {
-			if code, said := w.space.Prove(other.Check, min(20, w.cfg.CheckTimeout), false); code != 0 {
+		if other.Status == "done" && other.Check != "" && (other.Cost < 3 || all) && other != step {
+			if code, said := w.space.Prove(other.Check, limit, false); code != 0 {
 				if w.brokeSays == nil {
 					w.brokeSays = map[int]string{}
 				}

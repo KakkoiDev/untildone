@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**250 experiments:** 101 worked, 65 failed or were refuted, 49 mixed, 29 inconclusive, 6 other.
+**251 experiments:** 101 worked, 65 failed or were refuted, 49 mixed, 29 inconclusive, 7 other.
 
 ## What failed or was refuted
 
@@ -423,3 +423,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [The report names the messages that no check has seen](EXPERIMENTS.md#the-report-names-the-messages-that-no-check-has-seen) | **worked** For what it is. The verdict stays `SUCCESS`, the mistake is not repaired, and a wrong result on a line that was run is not seen. | The first version could not write its list into `state.json` and crashed the worker each time. The Go test had not saved the state; the contract test found it. |
 | [The 50 small apps again, on one version](EXPERIMENTS.md#the-50-small-apps-again-on-one-version) | **mixed** The number of working apps is over the bar of 40, and the bar of no false `SUCCESS` is missed by one. |  |
 | [The sentences of a task are its rules, and a case is files and words](EXPERIMENTS.md#the-sentences-of-a-task-are-its-rules-and-a-case-is-files-and-words) | **worked** On three apps, of which two are the ones that it was made from. The round of 50 has to show the false alarms. | The model was right and the harness threw its answer away without a word in the log. What is dropped must be logged. |
+| [A guess of the model must not cost a program that is right](EXPERIMENTS.md#a-guess-of-the-model-must-not-cost-a-program-that-is-right) | **other** A fault of the harness, repaired; how often it happens is counted in the next round. | What the person has shown and what the model thinks are not equal proofs. When they contradict each other, the guess goes. |

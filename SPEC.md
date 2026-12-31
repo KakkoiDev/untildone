@@ -912,6 +912,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P229** The model gives the cases of P201 and P227 as files with their content and commands as lists of words. Files are only written into the copy in which a case runs, and a folder of which the case brings files holds only those, a program that is there already is left as it is, and a case with a file outside of the copy is not tried. A case of which nothing at all must be printed does not stand. A command that begins with no program gets the start of the program from the example put in front of it (the rule `plain-cases`).
 
+**P230** The repair of cases that the model thought up (P201, P227) gets two attempts, and one more for each further case; it ends sooner when three times the cases passed and a check of another step did not. A repair with which such a check fails is never kept. Then the program that passes the checks of the other steps stays, `--rework` does not take the repair up again, and the run ends as `UNPROVEN` with the scripts of the cases. It ends so as well when the time or the attempts are over during the repair and every other check passes (the rule `doubt-ends`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

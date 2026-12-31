@@ -83,7 +83,7 @@ func (a *attempt) act(c *call) string {
 		if c.changed {
 			step.Clashes++
 		}
-		enough := step.Clashes > 4
+		enough := step.Clashes > 4 && !guess(step) // what the person has shown is never given up for a guess
 		passed = &enough
 	}
 	better := fails(passed) && len(broken) == 0 && c.changed && farther(step.Score, step.Best)
@@ -113,6 +113,9 @@ func (a *attempt) act(c *call) string {
 		fmt.Sprintf("turn %d: %s -> %s: %s", a.turn, c.brief, how, py.Head(flat(c.result), 90)))
 	a.save()
 	a.kept.TurnOver()
+	if guess(a.step) && a.step.Clashes >= mostClashes {
+		return "the cases that the model thought up contradict what was right before"
+	}
 	if a.strikes >= 4 {
 		return "it kept repeating the same actions"
 	}

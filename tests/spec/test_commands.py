@@ -721,6 +721,48 @@ class Tasks(Case):
                 self.assertEqual(self.there("rule-1.sh"), [votes == "AB"])
                 self.assertEqual("rule-1.sh" in self.out.split("\n")[0] + self.out[self.out.index(word):].split("\n")[0], code == 4, self.out)
 
+    @proves("P230")
+    def test_a_wrong_case_of_the_model_does_not_take_the_rest_of_the_run(self):
+        """Real: a case that the example contradicts was repaired for 15 minutes; it broke the example twelve times, and a right program was called FAILED."""
+        task = "`python3 show.py WORDS` shows words. example.out is what is printed for `bash example.sh`.\n\n- It prints each word on a line.\n- Nothing comes before them.\n- Nothing comes after them."
+        right, bent = "import sys\nprint(*sys.argv[1:], sep='\\n')\n", "import sys\nprint('words')\nprint(*sys.argv[1:], sep='\\n')\n# {}\n"
+        for off, code, word in (("", 4, "UNPROVEN"), ("doubt-ends", 5, "")):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = "unseen-program," + off
+                self.put("example.sh", "python3 show.py a b\n")
+                self.put("example.out", "a\nb\n")
+                asked, tries = [], []
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if "It may still break this rule of the task:\n" in text:
+                        asked.append(n)
+                        first = len(asked) == 1
+                        return {"case": "one word", "commands": ["python3 show.py a"], "must_print": ["words", "a"] if first else ["a"]}
+                    if "Two programs were written for this task" in text:
+                        first = text.split("A printed:\n")[1].split("\n\nWhich output")[0].split("\n\nB printed:\n")[0]
+                        return {"because": "of the words", "right": "A" if first.startswith("words") else "B"}
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "shows words", "file": "show.py", "do": "Show the words", "contains": ["print"]}]}
+                    if kind(body) == "action" or wants_file(body):
+                        tries.append(n)
+                        return {**WRITE, "path": "show.py", "content": bent.format(len(tries)) if asked else right}
+                    return {"command": "none"}
+                got = self.run_task(script, "--ctx", "16384", "--rework", "2", "--effort", "12", "--hours", "0.1", task=task, check="")
+                attempts = [e for e in self.journal("attempt") if e["step"] == 2]
+                if off:         # the guess won: the program that was right is gone
+                    self.assertEqual(got, code, self.out)
+                    self.assertNotEqual(self.text("show.py"), right)
+                    continue
+                self.assertFalse(self.journal("once_more"))
+                self.assertEqual(got, code, self.out)
+                self.assertIn(word + ":", self.out)
+                self.assertIn("rule-1.sh", self.out)
+                self.assertEqual(len(attempts), 1)          # the case passed three times and the example did not
+                self.assertEqual(self.text("show.py"), right)
+
     @proves("P211")
     def test_a_case_that_says_only_what_the_last_command_prints(self):
         """Real: the mistake was found, but two lines were judged beside the seven of all commands; the case was dropped and the run was a false SUCCESS."""

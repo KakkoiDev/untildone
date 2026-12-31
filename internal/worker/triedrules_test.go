@@ -76,3 +76,22 @@ func TestWhatTheLastCommandMustPrintIsPutAfterTheRest(t *testing.T) {
 		}
 	}
 }
+
+func TestTheRepairOfAGuessEnds(t *testing.T) {
+	one, two := "bash rule-1.sh | diff - rule-1.out", "bash rule-1.sh | diff - rule-1.out && bash rule-2.sh | diff - rule-2.out"
+	for _, c := range []struct {
+		step task.Step
+		over bool
+	}{
+		{task.Step{Suspected: true, Check: one, Attempts: 1}, false},
+		{task.Step{Suspected: true, Check: one, Attempts: 2}, true},
+		{task.Step{Suspected: true, Check: two, Attempts: 2}, false},
+		{task.Step{Suspected: true, Check: two, Attempts: 3}, true},
+		{task.Step{Suspected: true, Check: one, Attempts: 1, Clashes: 3}, true},
+		{task.Step{Check: one, Attempts: 9, Clashes: 9}, false},
+	} {
+		if doubtOver(&c.step) != c.over {
+			t.Errorf("%d attempts, %d clashes at %s: over should be %v", c.step.Attempts, c.step.Clashes, c.step.Check, c.over)
+		}
+	}
+}

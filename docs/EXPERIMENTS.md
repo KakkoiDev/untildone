@@ -2937,6 +2937,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The rules `prose-rules` (P228), `plain-cases` (P229) and `unrun-cases` (P227).
 - **Lesson:** The model was right and the harness threw its answer away without a word in the log. What is dropped must be logged.
 
+### A guess of the model must not cost a program that is right
+
+- **Question:** What does a wrong case of the look at the end do to a program that is right?
+- **Setup:** The round of 50 on `cd945e1`, app `14-tree`; then a contract test with a model that repairs the program for a wrong case.
+- **Result:** The model wanted the name of the folder as the first line, which the example of the person shows to be wrong, and its second answer agreed. The repair broke the example 12 times in 25 turns and took 15.7 minutes; the program was right all the time and the run was called `FAILED`. The six repairs of right cases in the same version took one to three turns. The contract test showed something worse: when the wrong case passes, the program bent to it was let through after five clashes, and the right one was gone.
+- **Verdict:** a fault of the harness, repaired; how often it happens is counted in the next round.
+- **What it changed:** The rule `doubt-ends` (P230): two attempts, one more for each further case, never at the cost of what another check proves, and the end is `UNPROVEN` with the case shown.
+- **Lesson:** What the person has shown and what the model thinks are not equal proofs. When they contradict each other, the guess goes.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

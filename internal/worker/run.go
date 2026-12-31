@@ -66,6 +66,12 @@ func (w *Worker) Run() string {
 			continue
 		}
 		if open = w.withAttempts(open); over || len(open) == 0 {
+			if ids := OnlySuspected(w.state); len(ids) > 0 && !ruleOff("doubt-ends") && len(w.brokenBy(nil)) == 0 {
+				for _, step := range w.open() {
+					w.letStand(step)
+				}
+				return w.close("finished")
+			}
 			for _, step := range w.brokenBy(nil) { // there is no last look: what the unfinished step has broken must not be reported as done
 				step.Status = "todo"
 				w.log("regressed", "step", step.ID)
@@ -120,7 +126,7 @@ func (w *Worker) rework() bool {
 	unproven, _ := Untested(w.state)
 	for _, s := range w.state.Steps {
 		switch {
-		case s.Status == "settled" && !s.Final && s.Check != "" && (w.cfg.MaxAttempts <= 0 || s.Attempts < w.cfg.MaxAttempts):
+		case s.Status == "settled" && !s.Final && s.Check != "" && (!s.Suspected || ruleOff("doubt-ends")) && (w.cfg.MaxAttempts <= 0 || s.Attempts < w.cfg.MaxAttempts):
 			if s.Rounds > 0 && !farther(s.Best, s.Reached) {
 				continue
 			}
@@ -274,6 +280,10 @@ func (w *Worker) workOn(step *task.Step) {
 	w.learnFrom(step, outcome)
 	w.repair(step)
 	w.log("attempt_over", "step", step.ID, "n", step.Attempts, "why", outcome)
+	if doubtOver(step) && !w.check(step) {
+		w.letStand(step)
+		return
+	}
 	if w.spent(step) && (step.Check == "" || !w.check(step)) {
 		w.settle(step, fmt.Sprintf("%d turns, %s other versions", step.Turns, py.G(step.Draws)))
 		return

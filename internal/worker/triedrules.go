@@ -192,7 +192,9 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		shape = object(py.NewObject("case", text(5, 400), "files", caseFiles, "commands", caseCommands, "must_print", lines(0, 200, 0, 24)))
 		commandsHow = "`files` are the new files that the case needs, with their whole content; a name may have a folder in it, and the program is not among them: it is there and stays as it is. `commands` are run one after the other, already inside a copy " +
 			"of the project folder with the program in it, and call the program directly as it is meant to be used. Each is the list of all its words" + begins + "; a value with spaces in it is one word, and " +
-			"nothing of a shell works in it. "
+			"nothing of a shell works in it. " +
+			// "All is in small letters without punctuation", and the case was a question with a full stop: a repair that nobody asked for.
+			"What goes in is as the TASK says that it is: when it says that something does not occur, the case does not have it. "
 	}
 	prompt := about + "The program is right for this example. It may still break this rule of the task:\n" + rule +
 		"\n\nGo through the rule word by word and look in the code for a case that it gets wrong. Then write the case down so that it can be tried: " + commandsHow + "`must_print` is every line that all these commands together print, one after the other, when the program does what the TASK says, not " +
@@ -416,4 +418,30 @@ func OnlySuspected(state *task.State) (ids []int) {
 		ids = append(ids, s.ID)
 	}
 	return ids
+}
+
+// doubtOver: enough of the repair of cases that the model thought up. This is the rule doubt-ends.
+//
+// A right program printed what is in a folder; the model thought that the name of the folder must come first, which the example of the
+// person shows to be wrong. The repair broke the example twelve times in 25 turns, and after 15 minutes the run was called FAILED. The six
+// repairs of cases that were right took one to three turns. So there are two attempts, and one more for each further case.
+func doubtOver(step *task.Step) bool {
+	return guess(step) && (step.Clashes >= mostClashes || step.Attempts > len(unique(ruleCase.FindAllString(step.Check, -1))))
+}
+
+// guess: the step repairs cases that the model thought up. When they pass and the example of the person does not, the guess is wrong: a step
+// was let through after five such clashes, and then a right program had been bent to the guess.
+func guess(step *task.Step) bool { return step.Suspected && !ruleOff("doubt-ends") }
+
+const mostClashes = 3
+
+var ruleCase = regexp.MustCompile(`rule-\d+\.sh`)
+
+// letStand ends the repair of thought-up cases: the program that does what the person has shown stays, and the person sees the cases.
+func (w *Worker) letStand(step *task.Step) {
+	if start := w.snapshot(step, ""); len(w.brokenBy(step)) > 0 && exists(start) {
+		w.backTo(start, w.setAside(step, "-broke"), false)
+	}
+	step.Final = true
+	w.settle(step, "the cases that the model thought up may be wrong")
 }
