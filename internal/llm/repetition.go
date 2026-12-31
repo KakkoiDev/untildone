@@ -2,6 +2,7 @@ package llm
 
 import (
 	"regexp"
+	"slices"
 	"unicode"
 
 	"github.com/KakkoiDev/untildone/internal/py"
@@ -12,7 +13,15 @@ var number = regexp.MustCompile(`\p{Nd}+`)
 // Repetition is the repeated unit if the end of text is the same thing over and over, else "".
 //
 // Needs both a long repeated span (240+ characters) and 5+ copies, so ordinary code (rules, tables, imports) passes.
-func Repetition(text string) string {
+func Repetition(text string) string { return repetition(text, fewest) }
+
+const fewest = 5
+
+// SameRows is for Client.Rows: so often the same whole lines may follow each other. The nine cells of a board, the rows of a grid of zeros
+// or of a maze are written out one below the other; with five copies as the limit such a file was thrown away each time.
+const SameRows = 20
+
+func repetition(text string, rows int) string {
 	const window = 1600
 	tail := []rune(py.Tail(text, window))
 	n := len(tail)
@@ -24,8 +33,8 @@ func Repetition(text string) string {
 		for run < n && tail[n-1-run] == tail[n-1-run+period] {
 			run++
 		}
-		if run >= 240 && run >= 5*period {
-			return string(tail[n-period:])
+		if unit := tail[n-period:]; run >= 240 && run >= 5*period && (run >= min(rows*period, window-period) || !slices.Contains(unit, '\n')) {
+			return string(unit)
 		}
 	}
 	// the same few sentences with a counter in front ("201. the cat sat", "202. the dog ran") never repeat exactly

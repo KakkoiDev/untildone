@@ -35,6 +35,7 @@ type Client struct {
 	Beat        func(due float64, note string) // called often: alive now, and again within due seconds
 	Extra       *py.Object                     // added to every request
 	Window      int                            // the context size, once known
+	Rows        int                            // so many copies of the same whole lines are a loop; at least 5
 	Left        func() float64                 // seconds until everything has to end; a reply is then cut with "over"
 
 	url        *url.URL

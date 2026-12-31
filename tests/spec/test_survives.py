@@ -529,6 +529,14 @@ class Replies(Case):
         self.assertEqual(self.run_task(lambda n, body: ("forever", "didn' ") if n < 2 else WRITE), 0, self.out)
         self.assertEqual([r["cut"] for r in self.journal("no_action")], ["repetition"] * 2)
 
+    @proves("P270")
+    def test_the_cells_of_a_board_are_no_loop(self):
+        """Nine equal lines were cut as a loop and thrown away, each time that the page was written."""
+        page = "<div id=board>\n" + '    <button class="cell" onclick="play(this)"></button>\n' * 9 + "</div>\n"
+        self.assertEqual(self.run_task(lambda n, body: page + "```" if kind(body) == "text" else {"thought": "", "tool": "write_file", "path": "board.html"},
+                                       task="Write board.html.", check="grep -q '</div>' board.html"), 0, self.out)
+        self.assertEqual((self.text("board.html"), self.journal("no_action")), (page, []))
+
     @proves("P24")
     def test_thinking_without_acting_is_cut(self):
         self.asks_first()

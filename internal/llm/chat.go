@@ -424,7 +424,7 @@ func (s *stream) judge() {
 		if text == "" {
 			text = s.reply.Thinking
 		}
-		if Repetition(text) != "" {
+		if repetition(text, max(fewest, s.c.Rows)) != "" {
 			s.cut("repetition")
 			return
 		}

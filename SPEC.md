@@ -941,6 +941,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P301** Every program that a step names and that is not there may be written in it, also when the step plainly orders only the first ("Write posts.py, which reads the posts, blocks.py, which turns text into HTML, and site.py"), unless another step makes it or the step deletes or moves something.
 
+**P270** Lines that stand below each other and are the same, such as the cells of a board or the rows of a grid of zeros, are taken for a loop (P23) only after 20 copies, or when they fill the last 1600 characters (the rule `same-rows`; without it after 5 copies and 240 characters).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

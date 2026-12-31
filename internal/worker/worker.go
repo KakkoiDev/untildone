@@ -57,6 +57,9 @@ type Worker struct {
 // New makes a worker for a store that has a state.
 func New(store *task.Store, space *workspace.Space, client *llm.Client, cfg *task.Config) *Worker {
 	client.Left = cfg.Left
+	if !ruleOff("same-rows") {
+		client.Rows = llm.SameRows
+	}
 	if space != nil {
 		space.Left = cfg.Left
 	}
