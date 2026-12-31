@@ -179,6 +179,9 @@ func (c *Client) stream(asked *py.Object, stops []Stop, soFar string, keep func(
 		now := time.Now()
 		limit, why := s.end()
 		c.Beat(max(1, limit.Sub(now).Seconds())+5, "model")
+		if !s.seen && c.Silent != nil {
+			c.Silent(now.Sub(s.started).Seconds())
+		}
 		timer := time.NewTimer(max(0, min(limit.Sub(now), quick)))
 		var got row
 		select {

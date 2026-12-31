@@ -36,6 +36,7 @@ type Client struct {
 	Extra       *py.Object                     // added to every request
 	Window      int                            // the context size, once known
 	Rows        int                            // so many copies of the same whole lines are a loop; at least 5
+	Silent      func(seconds float64)          // called every few seconds while no word of a reply has come; may be nil
 	Left        func() float64                 // seconds until everything has to end; a reply is then cut with "over"
 
 	url        *url.URL

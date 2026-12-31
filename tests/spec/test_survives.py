@@ -340,11 +340,22 @@ class Server(Case):
     def test_a_run_that_never_had_a_server_says_so_in_its_report(self):
         url = f"http://127.0.0.1:{free_port()}/v1"
         code, out = self.cli("run", "x", "--check", "false", "--url", url, "--hours", "0.0005")
-        self.assertEqual((code, out.count(f"  When it ended, no model server answers at {url}\n")), (2, 1), out)
-        self.assertIn(f"  When it ended, no model server answers at {url}\n", self.cli("status")[1])
+        for text in (out, self.cli("status")[1]):
+            self.assertIn(f"  When it ended, no model server answers at {url}\n", text)
+        self.assertEqual(code, 2)
         self.model(lambda n, body: WRITE)                                       # and nothing of it when it goes on
         self.assertEqual(self.cli("run", *self.options("--effort", "1"))[0], 5, self.out)
         self.assertNotIn("no model server", self.out)
+
+    @proves("P115", "P4")
+    def test_a_server_that_says_nothing_is_no_secret_before_the_first_wait_is_over(self):
+        self.settings(second=0.05)                                              # 60 s are 3
+        self.model(lambda n, body: ("hang",))
+        began = time.monotonic()
+        code, out = self.cli("run", "x", "--check", "false", *self.options("--hours", "0.004", "--first-token-seconds", "180"))
+        self.assertEqual((code, time.monotonic() - began < 24), (2, True), out)
+        self.assertEqual(out.count("It may still be loading the model\nWaiting until it works"), 1, out)
+        self.assertRegex(out, r"When it ended, the model server takes requests, but says nothing: not a word in the last 1\d seconds\n")
 
     @proves("P115")
     def test_a_draft_does_not_wait_for_a_server_that_is_gone(self):

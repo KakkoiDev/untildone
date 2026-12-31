@@ -39,6 +39,7 @@ func (w *Worker) ask(q request) (llm.Reply, error) {
 	}
 	canGoOn := w.cfg.Think == 0 || q.quiet // a thought cannot be taken up in the middle; the content of a file has none
 	goesOn := q.schema == nil && canGoOn   // an action only when it was cut for being slow, see below
+	w.client.Silent = w.stillSilent
 	for {
 		if w.cfg.Over(0) {
 			return llm.Reply{Cut: "server"}, nil
@@ -92,6 +93,9 @@ func (w *Worker) ask(q request) (llm.Reply, error) {
 			if canGoOn {
 				w.kept.Grow(key, reply.Text, true)
 			}
+			if reply.FirstTokenS == 0 && reply.Seconds >= w.longSilence() {
+				w.tell(silent(reply.Seconds))
+			}
 			return llm.Reply{Cut: "server"}, nil
 		}
 		_ = task.Transcript(w.store, q.messages, "model", w.client.Model, "thinking", reply.Thinking, "reply", reply.Text, "cut", reply.Cut,
@@ -101,7 +105,7 @@ func (w *Worker) ask(q request) (llm.Reply, error) {
 			w.client.FirstTokenS = min(1800, w.client.FirstTokenS*2) // a slow machine, or a hang
 			w.log("no_first_token", "n", w.failures, "next_wait_s", w.client.FirstTokenS)
 			if w.failures >= 2 && w.pauses == 0 { // each time takes twice as long as the one before: hours, with a server that hangs
-				w.tell(fmt.Sprintf("the model server takes requests, but says nothing: not a word in the last %s seconds", py.G(math.Round(reply.Seconds))))
+				w.tell(silent(reply.Seconds))
 			}
 			if w.failures >= 3 {
 				w.client.Beat(60, "sick")
@@ -208,6 +212,20 @@ func (w *Worker) givenUp(why string) bool {
 	w.log("server_fails", "n", w.failures, "wait_s", pause, "error", py.Head(why, 300))
 	w.wait(pause, "failing")
 	return w.cfg.Over(0)
+}
+
+func silent(seconds float64) string {
+	return fmt.Sprintf("the model server takes requests, but says nothing: not a word in the last %s seconds", py.G(math.Round(seconds)))
+}
+
+// longSilence is after how many seconds without a word a person hears of it: not when the server was as slow before, and worked.
+func (w *Worker) longSilence() float64 { return max(60*w.second.Seconds(), 2*w.slowest) }
+
+// stillSilent says it once. A server that hangs was no secret for the terminal only after nine minutes: two waits, of three and six.
+func (w *Worker) stillSilent(seconds float64) {
+	if seconds >= w.longSilence() && w.state.Trouble == "" {
+		w.tell(silent(seconds) + ". It may still be loading the model")
+	}
 }
 
 // tell writes down for a person what the worker waits for. The supervisor says it, and the report.
