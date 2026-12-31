@@ -1965,7 +1965,7 @@ class Prepare(Case):
         self.assertEqual(self.run_task(lambda n, body: LOOK if n < 1 else WRITE), 0, self.out)
         report = self.out
         self.assertEqual(self.cli("status"), (0, report))
-        self.assertEqual(self.cli("status", self.root, cwd=self.base), (0, report))
+        self.assertEqual(self.cli("status", self.root, cwd=self.base), (0, report.replace('rework "..." --url', f'rework "..." --dir {self.root} --url')))
         self.assertEqual(len(self.cli("log")[1].splitlines()), len(self.journal()))
         self.assertRegex(self.cli("log", "--last", "1")[1], r"^\d\d-\d\d \d\d:\d\d:\d\d end status=done\n$")
         self.assertIn("--- REPLY", self.cli("log", "--full")[1])

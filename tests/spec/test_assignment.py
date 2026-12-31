@@ -13,7 +13,7 @@ class Assignment(Case):
         self.put("TASK.md", "# G\n## Steps\n- [x] write notes.txt\n- [ ] write out.txt\n  check: `grep -q ok out.txt`\n")
         self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 4, self.out)
         self.assertEqual((len(self.requests), self.there("notes.txt")), (1, [False]))
-        self.assertRegex(self.out, r"done: 2/2 steps[^\n]*\n  \[x\] 1\. write notes\.txt .*\(ticked by you, not checked\)\n  \[x\] 2\. write out\.txt [^(]*\n")
+        self.assertRegex(self.out, r"done, not proven: 2/2 steps[^\n]*\n  \[x\] 1\. write notes\.txt .*\(ticked by you, not checked\)\n  \[x\] 2\. write out\.txt [^(]*\n")
         self.assertEqual([(s["status"], s["check_from"], s.get("ticked", False), s["attempts"]) for s in self.state()["steps"]], [("done", "none", True, 0), ("done", "user", False, 1)])
 
     @proves("P90")
