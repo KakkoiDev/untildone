@@ -131,3 +131,12 @@ class LastLooks(Case):
         self.assertEqual(self.run_task(self.writer("sum.py", lambda text: program, what="Print the sum"), "--rework", "0", "--hours", "0.05", task=goal, check=""), 0, self.out)
         self.assertNotIn("it crashes", self.out)
         self.assertIn("could not be tried", self.out)
+
+    @proves("P191")
+    def test_words_that_the_task_gives_the_program_are_not_typed_in(self):
+        """`no mistakes` for a file that has the word no in it: the right program failed its check for ever."""
+        self.put("n.txt", "yes 1\nno 2\n")
+        self.put("n.out", "no mistakes\n")
+        program = "import sys\nbad = [l for l in open(sys.argv[1]) if l.strip() and not l.split()[-1].isdigit()]\nprint(f'{len(bad)} mistakes' if bad else 'no mistakes')\n"
+        goal = "Write look.py: `python3 look.py FILE` prints `no mistakes` when each line of FILE ends with a number. n.out is what is printed for `python3 look.py n.txt`."
+        self.assertEqual(self.run_task(self.writer("look.py", lambda text: program, what="Print the mistakes"), "--rework", "0", "--effort", "3", "--hours", "0.05", task=goal, check=""), 0, self.out)

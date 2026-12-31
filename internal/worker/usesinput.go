@@ -68,6 +68,7 @@ func (w *Worker) printsWithout(command string, names []string) bool {
 		return false
 	}
 	var held []string
+	own := wordsOf.FindAllString(w.state.Goal, -1) // "prints `no mistakes`": that `no` is in the file too says nothing
 	for _, name := range names {
 		path := under(twin.Root, name)
 		text, err := os.ReadFile(path)
@@ -77,7 +78,7 @@ func (w *Worker) printsWithout(command string, names []string) bool {
 		held = append(held, wordsOf.FindAllString(string(text), -1)...)
 	}
 	code, printed := twin.Run(command, lookSeconds, false)
-	if printed = py.Strip(printed); code != 0 || !slices.ContainsFunc(wordsOf.FindAllString(printed, -1), func(word string) bool { return slices.Contains(held, word) }) {
+	if printed = py.Strip(printed); code != 0 || !slices.ContainsFunc(wordsOf.FindAllString(printed, -1), func(word string) bool { return slices.Contains(held, word) && !slices.Contains(own, word) }) {
 		return false // nothing in the answer is from the files: "ok" and "404" may be the words of the program
 	}
 	for _, name := range names {
