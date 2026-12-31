@@ -127,7 +127,7 @@ func talk(a *Args, root string) int {
 	if err := os.MkdirAll(root, 0o777); err != nil {
 		return noRoom(err)
 	}
-	store, err := task.Open(root) // only for the folder of the records
+	store, err := open(root) // only for the folder of the records
 	if err != nil {
 		return noRoom(err)
 	}

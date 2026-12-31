@@ -140,6 +140,15 @@ func unfit(root string) string {
 	return ""
 }
 
+// open is task.Open for a person who begins. task.Open takes for itself the right to write, against a command of the model that took it.
+// Before the first run there was none: a folder that the person made read-only was made writable, and the model worked in it.
+func open(root string) (*task.Store, error) {
+	if err := os.Mkdir(filepath.Join(root, ".untildone"), 0o777); err != nil && !errors.Is(err, fs.ErrExist) {
+		return nil, err
+	}
+	return task.Open(root)
+}
+
 // noRoom explains why there are no records.
 func noRoom(err error) int {
 	if errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EROFS) {
@@ -302,7 +311,7 @@ func run(a *Args, root string) int {
 	if err := os.MkdirAll(root, 0o777); err != nil {
 		return noRoom(err)
 	}
-	store, err := task.Open(root)
+	store, err := open(root)
 	if err != nil {
 		return noRoom(err)
 	}

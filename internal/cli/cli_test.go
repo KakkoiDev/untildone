@@ -219,6 +219,21 @@ func TestWhatCannotRunIsSaidAtOnce(t *testing.T) {
 	}
 }
 
+// The folder was made writable and the model worked in it.
+func TestAFolderThatThePersonMadeReadOnlyStaysSo(t *testing.T) {
+	p := newProject(t)
+	if err := os.Chmod(p.root, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(p.root, 0o755)
+	if out := p.says(3, "run", "make out.txt", "--check", "test -f out.txt"); !strings.Contains(out, "it has to be allowed to write there") {
+		t.Error(out)
+	}
+	if info, err := os.Stat(p.root); err != nil || info.Mode().Perm() != 0o555 {
+		t.Error("the rights of the folder have changed:", info.Mode(), err)
+	}
+}
+
 // Python changed the records first and looked for another run afterwards.
 func TestASecondRunLeavesTheFirstAlone(t *testing.T) {
 	p := newProject(t)
