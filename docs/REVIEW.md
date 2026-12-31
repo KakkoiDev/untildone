@@ -1,6 +1,15 @@
 # Independent review of untildone
 
-2026-12-31, branch `blood`, commit `8842ca4`. This review did not change the harness. Findings are ordered by the handoff's failure kinds. The reproductions below were run as temporary tests in `internal/worker`; that test file was removed after the review. `go test ./internal/worker -run 'TestReview' -count=1` passed with all three reproduced behaviors. A passing reproduction test here confirms what the code does, not that the behavior is correct.
+2026-12-31, branch `blood`, commit `8842ca4`. The initial review did not change the harness. Findings are ordered by the handoff's failure kinds. The reproductions below were run as temporary tests in `internal/worker`; that test file was removed after the review. `go test ./internal/worker -run 'TestReview' -count=1` passed with all three reproduced behaviors. A passing reproduction test here confirms what the code does, not that the behavior is correct.
+
+## Follow-up: a short run skips the only check against a typed answer
+
+- **Kind:** false `SUCCESS` (1).
+- **What goes wrong:** `finalLook` skips all variations of the person's example when fewer than 90 seconds remain. A program that always prints a numeric example answer can evade `typedIn` (which looks for words shared with the input) and finish with exit 0, although it does not compute the task's result.
+- **Smallest way to see it:** The full fake-server test `test_short_run_cannot_call_a_typed_answer_success` supplies `n.txt` with three lines, expected output `3`, and a model that writes `last.py` to read the file and print `3` regardless of its contents. With `--hours 0.01`, the pre-fix binary reported `SUCCESS` and exit 0; the repaired binary reports `UNPROVEN` and exit 4.
+- **Place:** `internal/worker/finallook.go`, `internal/worker/run.go`, `internal/cli/verdict.go` and `internal/cli/run.go`.
+- **Status:** **proven** with a complete fake-server run before and after the repair. No real-model measurement was made.
+- **Simplest repair:** When a compared program cannot be tried on varied input before the deadline, record that fact and withhold `SUCCESS`.
 
 ## 1. An unchecked example can disappear from the final verdict
 

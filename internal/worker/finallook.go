@@ -58,10 +58,16 @@ func variations(text string) (out []variation) {
 // finalLook tries the finished program and writes down what it saw. It returns the step whose program does not always give the answer of
 // the example.
 func (w *Worker) finalLook() (unsteady *task.Step) {
-	if ruleOff("final-look") || w.cfg.Left() < allLooks {
+	if ruleOff("final-look") {
 		return nil
 	}
 	w.state.Looked, w.state.SameAlways = nil, nil
+	if w.cfg.Left() < allLooks {
+		w.state.LookSkipped = slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool {
+			return s.Status == "done" && len(comparisons(s.Check)) > 0
+		})
+		return nil
+	}
 	until := time.Now().Add(time.Duration(allLooks * float64(time.Second)))
 	for _, step := range w.state.Steps {
 		found := comparisons(step.Check)

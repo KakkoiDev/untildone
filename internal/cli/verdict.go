@@ -46,6 +46,9 @@ func verdict(state *task.State) (word, why string) {
 		if len(state.SameAlways) > 0 {
 			return "UNPROVEN", "your example comes out right, but the program prints the same whatever is in " + strings.Join(state.SameAlways, " and ") + ". Try it with another input"
 		}
+		if state.LookSkipped {
+			return "UNPROVEN", "every check passes, but there was not enough time to try the finished program on other input. Run it again or inspect it yourself"
+		}
 		if len(read) > 0 {
 			return "SUCCESS", "every check passes. Not tested: " + strings.Join(read, " and ") + ", please read it yourself"
 		}

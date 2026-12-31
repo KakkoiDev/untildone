@@ -416,6 +416,24 @@ class Tasks(Case):
                 self.again()
                 (self.root / "last.py").unlink()
 
+    @proves("P190", "P191")
+    def test_short_run_cannot_call_a_typed_answer_success(self):
+        self.put("n.txt", "apple\npear\nfig\n")
+        self.put("n.out", "3\n")
+        goal = "Write last.py: `python3 last.py FILE` prints the answer for FILE. n.txt is an example, and n.out is what is printed for it."
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "program", "file": "last.py", "do": "Print the answer", "contains": ["print"]}]}
+            if "belong together" in head(body):
+                return {"command": "python3 last.py n.txt"}
+            if "Which of these two files" in head(body):
+                return {"file": "n.txt"}
+            return {**WRITE, "path": "last.py", "content": "import sys\nopen(sys.argv[1]).read()\nprint(3)\n"}
+
+        self.assertEqual(self.run_task(script, "--rework", "0", "--hours", "0.01", task=goal, check=""), 4, self.out)
+        self.assertEqual(self.text("last.py"), "import sys\nopen(sys.argv[1]).read()\nprint(3)\n")
+
     @proves("P189")
     def test_an_example_needs_no_common_name(self):
         """Real: "routes.txt and requests.txt are an example, and answers.txt is what is printed for them" was compared with nothing."""

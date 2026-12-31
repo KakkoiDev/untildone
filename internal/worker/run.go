@@ -157,6 +157,7 @@ func (w *Worker) withAttempts(open []*task.Step) []*task.Step {
 // lastLook runs every check again. It returns the final status, "" when a step has to be done again.
 func (w *Worker) lastLook() string {
 	state := w.state
+	state.LookSkipped = false
 	var broken []*task.Step
 	for range 2 { // again when the checks themselves changed files: the last one may have undone what the first one saw
 		before := w.space.Fingerprint()
