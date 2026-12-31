@@ -31,3 +31,12 @@ func TestASmallWindowNamesTheWayOut(t *testing.T) {
 	s.press("ctrl+s")
 	s.see("Put it in line", "esc back")
 }
+
+// What was typed stays in sight when it goes over the end of the line.
+func TestWhatWasTypedStaysInSight(t *testing.T) {
+	s := newSim(t, fakeAt(), 40, 12)
+	s.see("Server up")
+	s.press("n")
+	s.write("Sum the sales of every month and write a README")
+	s.see("Sum the sales", "README")
+}

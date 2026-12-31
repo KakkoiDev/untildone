@@ -172,7 +172,11 @@ func (c *create) resize(w, h int) {
 	}
 	c.w, c.h = w, h
 	hints(h >= 7, c.where)
-	c.what.Lines(max(1, min(6, h-12)))
+	least := 1
+	if h >= 7 {
+		least = 2 // with one line, the text is out of sight as soon as it goes on to the next
+	}
+	c.what.Lines(max(least, min(6, h-12)))
 	c.form.WithWidth(w - 2).WithHeight(h)
 	c.form.Update(nil) // draws the fields again
 	c.steps.SetWidth(w)
