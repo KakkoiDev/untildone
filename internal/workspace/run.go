@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -209,7 +210,8 @@ func (s *Space) probeFolder() string {
 	}
 	s.probe = ""
 	if home, err := os.UserCacheDir(); err == nil {
-		folder := filepath.Join(home, "untildone", "probe")
+		// One for each version: two that ran at the same time wrote over each other's file, and a check ran with the wrong one.
+		folder := filepath.Join(home, "untildone", fmt.Sprintf("probe-%x", sha256.Sum256([]byte(probeCode)))[:len("probe-")+12])
 		if writeProbe(folder) == nil {
 			s.probe = folder
 			return folder
