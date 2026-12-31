@@ -92,12 +92,17 @@ func both(first, second string) string {
 var (
 	goesOn = py.Compile(`(?:\\|[|&({])\s*$|<<|\$[?!]|PIPESTATUS|^\s*(?:[|&)}]|(?:if|then|elif|else|fi|for|while|until|do|done|case|esac|select|function)\b)`)
 	remark = py.Compile(`^\s*#`)
+	ends   = py.Compile(`^\s*set\s+(?:-\w*e|-\w*o\s+errexit)`) // the shell itself ends the script at the first command that fails
+	ready  = py.Compile(`^(?:mkdir|rm)\s[^;&|<>()#]*$`)
 )
 
 // script is the command in a code block. Where every line is a command of its own, all of them must pass: bash would only tell how the last
 // one ended. What belongs together over several lines (a loop, a long text, a line that asks how the one before ended) stays as it is.
+// A folder that is made for the program is there when the check runs again, and a file that is cleared away is not there at first: that
+// such a line fails says nothing about the work, unless it is the last one.
 func script(code []string) string {
 	whole, lines := py.Strip(strings.Join(code, "\n")), []string{}
+	strict, several := false, false
 	for _, line := range code {
 		if line = py.Strip(line); line == "" || remark.Match(line) != nil {
 			continue
@@ -107,13 +112,20 @@ func script(code []string) string {
 			strings.Count(line, "(") != strings.Count(line, ")") || strings.Count(line, "{") != strings.Count(line, "}") {
 			return whole
 		}
+		strict = strict || ends.Search(line) != nil
+		several = several || strings.Contains(line, ";")
 		if needsRoom.Search(line) != nil {
 			line = "{ " + line + "\n}" // no brackets: a `cd` or a variable is for the lines below, too
 		}
 		lines = append(lines, line)
 	}
-	if len(lines) < 2 {
+	if len(lines) < 2 || strict && several { // between && the shell forgets its -e: `a; b` would pass although a failed
 		return whole
+	}
+	for n, line := range lines[:len(lines)-1] {
+		if ready.Search(line) != nil {
+			lines[n] = "{ " + line + " || true\n}"
+		}
 	}
 	return strings.Join(lines, " &&\n")
 }

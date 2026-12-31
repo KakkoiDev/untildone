@@ -38,6 +38,12 @@ func TestEveryCommandInACodeBlockMustPass(t *testing.T) {
 		"  test a = \\\n    b\n":                                    false,
 		"  echo a |\n    grep -q a\n":                               true,
 		"  echo \"it's\"\n  true\n":                                 true,
+		"  set -e\n  false; true\n  true\n":                         false,
+		"  set -euo pipefail\n  true; true\n  true\n":               true,
+		"  rm no-such-file\n  true\n":                               true,
+		"  mkdir /usr\n  false\n  true\n":                           false,
+		"  true\n  mkdir /usr\n":                                    false,
+		"  mkdir /usr && false\n  true\n":                           false,
 		"  true\n  ```\n  check:\n  ```\n  false\n  true\n":         false,
 		"  false\n  true\n  ```\n  check:\n  ```\n  true\n  true\n": false,
 	} {

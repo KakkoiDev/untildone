@@ -929,7 +929,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P260** What the person made or changed between two runs of a task is not lost when the model writes over it: a run that is not the first copies the files that are new or changed since `original/` to `set-aside/before-TIME/` (one folder for each start, up to 200 MB of it and 1 GB in all, small files first, each content once). And what stands in a protected file when it is put back is kept in `set-aside/changed-TIME/`.
 
-**P250** When the check of a step is a code block and every line of it is a command of its own, all of them must pass, not only the last one; lines that begin with `#` do not count. A block with a command over several lines (a loop, a condition, a text, a line that ends in `\` or `|`) or with `$?` stays one script, and its own exit code counts.
+**P250** When the check of a step is a code block and every line of it is a command of its own, all of them must pass, not only the last one; lines that begin with `#` do not count. A block with a command over several lines (a loop, a condition, a text, a line that ends in `\` or `|`) or with `$?` stays one script, and its own exit code counts; so does one with `set -e` and a line of several commands. A plain `mkdir` or `rm` before the last line may fail: the folder is there when the check runs again.
 
 **P251** The items of a list right below a line `check:` are checks of that step, each without the mark of its item, and all of them must pass.
 
