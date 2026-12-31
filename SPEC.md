@@ -689,7 +689,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P109** The key can come from a file or stdin, the task from stdin, and a draft can go to stdout.
 
-**P115** A run does not wait in silence. When the server has failed 3 times in a row, or said nothing twice within `--first-token-seconds`, the run says so, also in `status` (`trouble`), and says when it works again. `draft` ends then (3).
+**P115** A run does not wait in silence. When the server has failed 3 times in a row, or said nothing twice within `--first-token-seconds`, the run says so, also in `status` (`trouble`), and says when it works again. A run that ends while it waits says in its report what it waited for, also when no server was there at all. `draft` ends then (3).
 
 **P114** The API key goes to the model server and nowhere else: it is in no file of `.untildone/` (a key of 12 characters or more that a command or the server prints becomes `***`; only what the server itself writes into `server.log` is as it is), in no message, in no list of processes, and the commands of the model do not get it.
 

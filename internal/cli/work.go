@@ -14,6 +14,8 @@ import (
 	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
+const quiet = 30 * time.Second // so long a server may need to come back before a person hears of it
+
 // work is the worker process, `untildone _work DIR SUPERVISOR`, that the supervisor starts. It returns when the task has come to an end.
 func work(folder string, supervisorPid int) int {
 	keepWriting()
@@ -30,16 +32,23 @@ func work(folder string, supervisorPid int) int {
 	client.Left = cfg.Left
 	client.FirstTokenS, client.IdleS, client.TurnS, client.Beat = cfg.FirstTokenS, cfg.IdleS, cfg.TurnS, heart.Beat
 	heart.Beat(cfg.FirstTokenS+60, "start")
-	for !client.Healthy() {
+	noServer := "no model server answers at " + cfg.URL
+	for began := time.Now(); !client.Healthy(); {
 		heart.Beat(30, "wait")
 		time.Sleep(time.Second)
+		if store.State.Trouble == "" && time.Since(began) > quiet { // the run has said so when it began, unless the server went away since
+			store.State.Trouble = noServer
+			store.Save()
+		}
 		if cfg.Over(0) {
-			store.State.Status, store.State.Ended = "incomplete", task.Now()
-			store.State.Trouble = "no model server answers at " + cfg.URL // the report says what was wrong
+			store.State.Status, store.State.Ended, store.State.Trouble = "incomplete", task.Now(), noServer
 			store.Save()
 			store.Log("end", "status", "incomplete", "why", "out of time while no model server answered")
 			return supervisor.WorkerIncomplete
 		}
+	}
+	if store.State.Trouble == noServer {
+		store.State.Trouble = ""
 	}
 	if client.Model == "" {
 		client.Model = client.FirstModel()

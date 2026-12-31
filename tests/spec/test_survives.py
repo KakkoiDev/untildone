@@ -337,6 +337,16 @@ class Server(Case):
                 self.assertNotIn("trouble", self.state())
 
     @proves("P115")
+    def test_a_run_that_never_had_a_server_says_so_in_its_report(self):
+        url = f"http://127.0.0.1:{free_port()}/v1"
+        code, out = self.cli("run", "x", "--check", "false", "--url", url, "--hours", "0.0005")
+        self.assertEqual((code, out.count(f"  When it ended, no model server answers at {url}\n")), (2, 1), out)
+        self.assertIn(f"  When it ended, no model server answers at {url}\n", self.cli("status")[1])
+        self.model(lambda n, body: WRITE)                                       # and nothing of it when it goes on
+        self.assertEqual(self.cli("run", *self.options("--effort", "1"))[0], 5, self.out)
+        self.assertNotIn("no model server", self.out)
+
+    @proves("P115")
     def test_a_draft_does_not_wait_for_a_server_that_is_gone(self):
         self.model(lambda n, body: ("drop",))
         code, out = self.cli("draft", "make out.txt", "--url", self.models[-1].url, limit=60)
