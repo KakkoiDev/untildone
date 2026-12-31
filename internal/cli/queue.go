@@ -103,10 +103,15 @@ func remove(line *task.Queue, a *Args) int {
 			tell("nothing was changed")
 			return 1
 		}
+		worked := row.Status == "running" && running(line)
 		if gone, err := line.Remove(a.ID); err != nil {
 			return problem("%s", proc.Error(err))
 		} else if gone > 0 {
-			tell(what + " is out of the line. Its folder is as it was")
+			if worked {
+				tell(what + " is out of the line, but it is being worked on and that goes on to its end. To end it now: untildone queue stop, and then `untildone queue run` for the others")
+			} else {
+				tell(what + " is out of the line. Its folder is as it was")
+			}
 			return 0
 		}
 	}

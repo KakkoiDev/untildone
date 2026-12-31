@@ -76,5 +76,20 @@ class Morning(Case):
         self.assertRegex(self.cli("queue")[1], r"\[ \] 1\. .*stopped before its end; `untildone queue run` goes on")
         self.assertEqual(self.rows()[0]["status"], "running")                                          # looking changes nothing
 
+    @proves("P501")
+    def test_removing_the_task_that_runs_says_that_it_goes_on(self):
+        self.model(lambda n, body: ("hang",))
+        self.cli("queue", "add", "make out.txt", "--dir", "one")
+        proc = self.start("queue", "run", *self.options("--quiet", "--first-token-seconds", "60"))
+        self.wait_for(lambda: self.requests)
+        self.assertIn("[>] 1.", self.cli("queue")[1])
+        code, out = self.cli("queue", "remove", "1")
+        self.assertEqual(code, 0, out)
+        self.assertRegex(out, r"is out of the line, but it is being worked on and that goes on.*untildone queue stop")
+        self.assertNotIn("as it was", out)
+        self.assertEqual(self.cli("queue", "stop")[0], 0)
+        self.ended(proc, 30)
+
+
 if __name__ == "__main__":
     unittest.main()

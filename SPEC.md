@@ -957,6 +957,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P500** `queue` does not show a task as running when no runner works on the line and no run works in its folder (the runner was killed, the machine went off). It shows it as waiting and says that `queue run` goes on with it. The file is not changed.
 
+**P501** `queue remove` of the task that the runner works on says that this run goes on to its end, and how to end it now.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
