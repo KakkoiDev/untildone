@@ -40,7 +40,7 @@ func (w *Worker) tryPlaces(about, blind string, until time.Time) (checks, told [
 		if len(checks) >= mostCases || time.Now().After(until) || w.cfg.Over(0) {
 			break
 		}
-		if check, tale := w.tryPlace(about, blind, place, len(checks)+1); check != "" {
+		if check, tale := w.tryPlace(about, blind, place, w.freeCase()); check != "" {
 			checks, told = append(checks, check), append(told, tale)
 		}
 	}

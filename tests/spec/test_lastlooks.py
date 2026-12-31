@@ -56,3 +56,23 @@ class LastLooks(Case):
                 self.assertEqual(self.run_task(script, "--rework", "0", "--effort", "6", "--hours", "0.05", task=goal, check=""), code, self.out)
                 if repairs:
                     self.assertEqual(self.text("top.py"), right)
+
+    @proves("P201")
+    def test_scripts_of_an_earlier_task_do_not_stop_the_look_at_the_rules(self):
+        """rule-1.sh was there: no case could be tried, the report said that none was found broken, and the run was a false SUCCESS."""
+        self.put("rule-1.sh", "echo old\n")
+        self.put("rule-1.out", "old\n")
+        self.assertEqual(self.run_task(self.show(), *LOOKS, task=SHOW, check=""), 0, self.out)
+        self.assertEqual(self.text("show.py"), ONCE, self.out)
+        self.assertEqual((self.text("rule-1.sh"), self.text("rule-1.out")), ("echo old\n", "old\n"))
+
+    @proves("P201")
+    def test_rules_for_which_no_case_could_be_tried_are_not_said_to_hold(self):
+        script = self.show()
+
+        def reply(n, body):
+            if RULE in body["messages"][-1]["content"]:
+                return {"case": "a file", "files": [], "commands": [["cat", "gone.txt"]], "must_print": ["c"]}
+            return script(n, body)
+        self.assertEqual(self.run_task(reply, *LOOKS, task=SHOW, check=""), 0, self.out)
+        self.assertIn("NOT TRIED: no case could be run for 3 of the 3 rules", self.out)

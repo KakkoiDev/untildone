@@ -137,7 +137,7 @@ func (w *Worker) tryRules() bool {
 		if !ruleOff("suspects-first") {
 			later = &waiting
 		}
-		if check, tale := w.tryCase(about, blind, rule, "", nil, later, len(checks)+1); check != "" {
+		if check, tale := w.tryCase(about, blind, rule, "", nil, later, w.freeCase()); check != "" {
 			checks, told = append(checks, check), append(told, tale)
 		}
 	}
@@ -146,7 +146,7 @@ func (w *Worker) tryRules() bool {
 			w.log("rule_tried", "rule", py.Head(c.rule, 120), "case", c.found.Get("case"), "stands", false, "why", "holds")
 			continue
 		}
-		if check, tale := w.tryCase(about, blind, c.rule, "", c.found, nil, len(checks)+1); check != "" {
+		if check, tale := w.tryCase(about, blind, c.rule, "", c.found, nil, w.freeCase()); check != "" {
 			checks, told = append(checks, check), append(told, tale)
 		}
 	}
@@ -173,6 +173,16 @@ func (w *Worker) tryRules() bool {
 	added.Added, added.Suspected, added.Creates = true, true, programs
 	w.save()
 	return true
+}
+
+// freeCase is the first number without files. A task before this one may have left rule-1.sh and rule-1.out in the folder: no case could be
+// tried then, and the report said of all rules that none was found broken.
+func (w *Worker) freeCase() int {
+	n := 1
+	for w.exists(fmt.Sprintf("rule-%d.sh", n)) || w.exists(fmt.Sprintf("rule-%d.out", n)) {
+		n++
+	}
+	return n
 }
 
 // caseLater is a case of which the program printed what the model expected. The rule suspects-first: to think up a case took a 40B model 50
