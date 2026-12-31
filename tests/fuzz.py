@@ -320,7 +320,8 @@ class Run:
         fixed = not any(s["check"] in CHECKS["now and then"] or "sleep" in s["check"] for s in steps)
         if self.code in (0, 2, 4, 5) and fixed:
             for s in steps:                                # cut short (2), a step may pass that is not yet called done
-                if s["check"] and (s["status"] == "done" or self.code != 2) and passes(s["check"], self.root) != (s["status"] == "done"):
+                if s["check"] and (s["status"] == "done" or self.code != 2) and passes(s["check"], self.root) != (s["status"] == "done") \
+                        and not re.search("Required file missing: .", s.get("last_check") or ""):  # the check passes, and a file that the step names is not there
                     wrong(f"untrue: step {s['id']} is {s['status']}, and now its check says otherwise: {s['check'][:80]}")
 
 

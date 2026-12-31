@@ -1556,6 +1556,13 @@ class Crashes(Case):
         except (OSError, ValueError):
             return {}
 
+    def beat_with_pid(self):
+        """On a busy machine the first heartbeat comes late, or is read while it is replaced."""
+        end = time.time() + 20
+        while "pid" not in self.beat() and time.time() < end:
+            time.sleep(0.05)
+        return self.beat()["pid"]
+
     def kill_all(self, proc):
         """The supervisor first, stopped before, so that the worker cannot end by itself."""
         worker = self.beat()["pid"]
@@ -1798,7 +1805,7 @@ time.sleep(600)
         self.assertEqual(json.loads((self.root / ".untildone/state.json").read_text())["steps"][0]["check"], "grep -q ok out.txt")
         self.assertFalse(list(self.root.glob(".untildone/previous-*")))
         self.assertTrue((self.root / ".untildone/original/list.json").exists())
-        os.kill(self.beat()["pid"], signal.SIGKILL)           # the next worker reads the state again
+        os.kill(self.beat_with_pid(), signal.SIGKILL)         # the next worker reads the state again
         out = proc.communicate(timeout=60)[0]
         self.assertEqual((proc.returncode, "make out.txt say ok" in out), (0, True), out)
 

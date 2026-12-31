@@ -21,7 +21,7 @@ func (w *Worker) failure(step *task.Step) string {
 		return name
 	}
 	text := steady(said)
-	if said != "" && step.Check != "" && w.recheckCost < 10 && w.misplaced == "" { // misplaced: the command passes, and the harness says no
+	if said != "" && step.Check != "" && w.recheckCost < 10 && w.misplaced == "" && len(w.notMade(step)) == 0 { // misplaced, or a file is missing: the command passes, and the harness says no
 		again, cost := *step, w.recheckCost
 		if w.measure(&again) { // a check that passes now and then has passed
 			step.LastCheck, step.Score, step.Aim, w.passedAgain = again.LastCheck, again.Score, again.Aim, true

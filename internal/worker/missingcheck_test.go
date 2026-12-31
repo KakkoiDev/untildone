@@ -34,3 +34,15 @@ func TestWhatIsDeletedOrMovedIsNotRequired(t *testing.T) {
 		}
 	}
 }
+
+// A failed check is measured once more, to see whether it passes now and then. The command passes here both times; the file is missing all the same.
+func TestTheSecondLookDoesNotForgetTheMissingFile(t *testing.T) {
+	w, _ := idle(t, []task.Item{{Text: "Write a.txt and b.txt", Check: "test -s a.txt"}}, nil)
+	putFiles(t, w, map[string]string{"a.txt": "a\n"})
+	step := w.state.Steps[0]
+	w.check(step)
+	w.failure(step)
+	if w.passedSecond() || !strings.Contains(step.LastCheck, "Required file missing: b.txt") {
+		t.Fatalf("missing b.txt: %q", step.LastCheck)
+	}
+}
