@@ -215,8 +215,12 @@ func (w *Worker) runCheck(step *task.Step) bool {
 // cannotPrint: the programs that the check runs and that hold nothing that prints. An 8B model wrote a program that worked out
 // its answer and threw it away; told that nothing was printed, it looked for the mistake in three other files.
 func (w *Worker) cannotPrint(check string) string {
-	out := ""
-	for _, found := range ranProgram.FindAllStringSubmatch(check, 3) {
+	out, seen := "", map[string]bool{}
+	for _, found := range ranProgram.FindAllStringSubmatch(check, -1) {
+		if seen[found[1]] || len(seen) == 3 {
+			continue // the check runs it on several examples: said once
+		}
+		seen[found[1]] = true
 		path, err := w.space.Resolve(found[1])
 		if err != nil {
 			continue

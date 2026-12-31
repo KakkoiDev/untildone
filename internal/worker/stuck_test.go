@@ -398,6 +398,15 @@ func TestAProgramThatCannotPrint(t *testing.T) {
 	}
 }
 
+// TestAProgramThatCannotPrintIsNamedOnce, also when the check runs it on several examples: 47 messages said it three times.
+func TestAProgramThatCannotPrintIsNamedOnce(t *testing.T) {
+	w := planner(t, "")
+	fill(t, w, map[string]string{"x.py": "a = 1\n", "y.py": "b = 1\n"})
+	if got := w.cannotPrint("python3 x.py a | diff - a.out && python3 x.py b | diff - b.out && python3 y.py | diff - c.out"); strings.Count(got, "x.py has no") != 1 || strings.Count(got, "y.py has no") != 1 {
+		t.Error(got)
+	}
+}
+
 // TestAProgramWhosePartPrints is not told that nothing in it can print: a main program often only calls the part that does.
 func TestAProgramWhosePartPrints(t *testing.T) {
 	for part, want := range map[string]bool{"def show(x):\n    if x:\n        print(x)\n": false, "def show(x):\n    return x\n": true} {
