@@ -433,6 +433,12 @@ func sentence(r row) (string, bool) {
 		return "There is no second copy of the protected files" + because(clip(r.str("error"), 120)) + ". The work goes on.", true
 	case "back_to_best":
 		return step + " goes back to its best version so far.", false
+	case "best_kept":
+		return step + " goes on from the files as they are. The best version before that is kept in .untildone/set-aside.", false
+	case "changed_between":
+		return "Files that were changed by hand since the last run stay as they are: " + files + ".", false
+	case "goal_instead":
+		return "The plan named only files that are there already, so the whole task is the step.", false
 	case "start_clean":
 		return step + " begins again with the files as they were. The later ones are kept in .untildone/set-aside.", false
 	case "step_done":
