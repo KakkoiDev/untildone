@@ -74,6 +74,12 @@ func standIn(script []string, folder, supervisor string) {
 			time.Sleep(50 * time.Millisecond)
 		}
 		os.Exit(0)
+	case "waits": // for a server that loads, 22 times 0.1 s
+		for range 22 {
+			heart.Beat(0.5, "sick")
+			time.Sleep(100 * time.Millisecond)
+		}
+		os.Exit(0)
 	case "failing": // the server, for a while
 		store.State.Trouble = "the server fails"
 		store.Save()
@@ -338,6 +344,34 @@ func TestItsOwnServerIsStartedAndRestartedAndStopped(t *testing.T) {
 	if conn, err := net.Dial("tcp", "127.0.0.1:"+port); err == nil {
 		conn.Close()
 		t.Error("the server lives on")
+	}
+}
+
+// A big model takes longer than a minute to load. The worker, which waited for it, was ended as one that gives no sign of life: it has nobody
+// who looks at it meanwhile. And what it had said before the server was there again began the next restart.
+func TestAServerThatLoadsForLongIsNotStartedAgain(t *testing.T) {
+	defer func(was time.Duration) { oneStart = was }(oneStart)
+	oneStart = time.Second
+	r := prepare(t, "waits")
+	port, starts := freePort(t), filepath.Join(t.TempDir(), "server")
+	r.keeper.Config.URL = "http://127.0.0.1:" + port + "/v1"
+	r.keeper.Config.ServerCmd = "bash -c " + py.Quote("sleep 1.2; exec "+py.Quote(os.Args[0])+" serve "+port+" "+py.Quote(starts))
+	r.ends(Done)
+	if starts, again := len(r.events("server_start")), r.events("worker_restart"); starts != 2 || len(again) != 0 {
+		t.Errorf("%d starts of the server, restarts of the worker: %v", starts, again)
+	}
+}
+
+// The work can end while a server loads, at the last check for example: nobody waits for the server then.
+func TestAWorkerThatEndsWhileTheServerLoads(t *testing.T) {
+	r := prepare(t, "waits")
+	port, starts := freePort(t), filepath.Join(t.TempDir(), "server")
+	r.keeper.Config.URL = "http://127.0.0.1:" + port + "/v1"
+	r.keeper.Config.ServerCmd = "bash -c " + py.Quote("[ -e "+starts+" ] && sleep 60; exec "+py.Quote(os.Args[0])+" serve "+port+" "+py.Quote(starts))
+	began := time.Now()
+	r.ends(Done)
+	if took := time.Since(began); took > 8*time.Second || len(r.events("worker_restart")) != 0 {
+		t.Errorf("%v, %v", took, r.events("worker_restart"))
 	}
 }
 

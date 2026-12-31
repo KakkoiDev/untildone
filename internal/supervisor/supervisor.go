@@ -59,6 +59,7 @@ type Supervisor struct {
 	served         bool        // the server answered once in this run
 	misses         int         // so many times in a row the command of the server ended without an answer
 	nextStart      time.Time   // not before
+	sickAt         time.Time   // when it was last started again because it fails
 	promise        time.Time   // until when the worker is waited for. Measured here: the clock on the wall can jump, and while the machine sleeps nobody is late
 	lock           os.FileInfo // the file that is locked for us
 	locked         []*os.File  // those we locked again
@@ -225,8 +226,16 @@ func (s *Supervisor) serverUp(restart bool) error {
 		return err
 	}
 	s.server = server
+	if s.atWork { // what the worker says of the server until it is there again is about the one before
+		defer func() { s.sickAt = time.Now() }()
+	}
 	began, wait, said := time.Now(), min(s.Config.ServerWait, max(1, s.Config.Left())), false
 	for time.Since(began) < seconds(wait) && !s.blamed {
+		if s.atWork { // nobody else hears its signs of life meanwhile, and it can come to its end
+			if s.look(); !s.worker.running() {
+				return nil
+			}
+		}
 		if s.healthy() {
 			s.served, s.misses, s.launched = true, 0, !s.server.running()
 			return nil
@@ -250,6 +259,8 @@ func (s *Supervisor) serverUp(restart bool) error {
 }
 
 const mostMisses = 8 // about two minutes
+
+var oneStart = time.Minute // not more often is a server started again that fails
 
 var missPause = time.Second
 
@@ -512,7 +523,7 @@ func (s *Supervisor) watch() (int, error) {
 	if err := s.begin(); err != nil {
 		return 0, err
 	}
-	crashes, then, sickAt := 0, progress{turns: -1}, time.Time{}
+	crashes, then := 0, progress{turns: -1}
 	told := 0 // what the user knows of the server. 1: it does not answer; 2: it fails every request
 	for {
 		began := time.Now()
@@ -544,8 +555,8 @@ func (s *Supervisor) watch() (int, error) {
 				}
 			}
 			failing := beat.String("note") == "failing"
-			if (failing || beat.String("note") == "sick") && time.Since(sickAt) > time.Minute {
-				sickAt = time.Now()
+			if (failing || beat.String("note") == "sick") && time.Since(s.sickAt) > oneStart {
+				s.sickAt = time.Now()
 				if err := s.serverUp(true); err != nil {
 					return 0, err
 				}
