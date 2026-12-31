@@ -17,6 +17,9 @@ type state struct {
 
 func taskState(t *engine.Task) state {
 	p := &t.Project
+	if workedOnAlone(t) && p.Now != "" { // a run that the queue did not start: a rework, or `untildone run`
+		return state{"▶", good, "working: " + p.Now}
+	}
 	switch t.Status {
 	case engine.Running:
 		if p.Now == "" {
@@ -31,6 +34,9 @@ func taskState(t *engine.Task) state {
 	}
 	if t.Status == engine.Failed {
 		return state{"!", bad, or(t.Result, "could not run")}
+	}
+	if p.Status == "interrupted" {
+		return state{"~", warn, "stopped before it was done; to go on: untildone run, in its folder"}
 	}
 	var fails, empty int
 	for _, s := range p.Steps {
@@ -77,6 +83,11 @@ func taskState(t *engine.Task) state {
 		return state{"✓", warn, t.Result}
 	}
 	return state{"~", warn, or(t.Result, "finished")}
+}
+
+// workedOnAlone is a task that the queue is through with and that a run works on all the same.
+func workedOnAlone(t *engine.Task) bool {
+	return t.Project.Alive && (t.Status == engine.Finished || t.Status == engine.Failed)
 }
 
 func stepState(s engine.Step) state {

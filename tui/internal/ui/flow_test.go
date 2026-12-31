@@ -919,3 +919,22 @@ func TestTheVerdictIsOnTheScreen(t *testing.T) {
 	}
 	x.press("enter").see("[Steps]", "UNPROVEN: everything was made, but nothing tested what step 1 made. Look at it yourself.")
 }
+
+// A rework is started from the command line, while the queue has the task as finished.
+func TestAFinishedTaskThatIsWorkedOnSaysSo(t *testing.T) {
+	f := emptyFake()
+	f.TaskList = []engine.Task{{ID: 1, Goal: "Count the words", Dir: "/home/ada/words", Status: engine.Finished, Result: "done, every check passed"}}
+	p := engine.Project{Exists: true, Status: "running", Alive: true, Now: "running a command or a check", Steps: []engine.Step{{ID: 1, Text: "Write count.py", Status: "active"}}}
+	f.Projects = map[string]engine.Project{"/home/ada/words": p}
+	x := start(t, f, 80, 24)
+	if s := x.see("working: running a command or a check"); strings.Contains(s, "All work is over") || strings.Contains(s, "every check passed") {
+		t.Error("the screen calls it over:\n", s)
+	}
+}
+
+func TestAFinishedTaskWhoseReworkWasStoppedSaysSo(t *testing.T) {
+	f := emptyFake()
+	f.TaskList = []engine.Task{{ID: 1, Goal: "Count the words", Dir: "/home/ada/words", Status: engine.Finished, Result: "done, every check passed"}}
+	f.Projects = map[string]engine.Project{"/home/ada/words": {Exists: true, Status: "interrupted", Steps: []engine.Step{{ID: 1, Text: "Write count.py", Status: "active"}}}}
+	start(t, f, 80, 24).see("stopped before it was done")
+}
