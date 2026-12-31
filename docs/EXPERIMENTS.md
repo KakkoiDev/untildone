@@ -2920,6 +2920,23 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The rule `unrun-lines` (P226).
 - **Lesson:** The first version could not write its list into `state.json` and crashed the worker each time. The Go test had not saved the state; the contract test found it.
 
+### The 50 small apps again, on one version
+
+- **Question:** Do the 50 apps still work after everything that was added for bigger projects?
+- **Setup:** `8778ce3`, Flint 1.1, one run for each app in Python, 0.17 h at most, `--ctx 16384 --think on` (`runs/stars-python-8778ce3`).
+- **Result:** 49 of 50 work, all ended by themselves with exit 0, 26 minutes in all. The one that is wrong (`05-patch`) said `SUCCESS`: the task says "each line that is exactly OLD", and the program replaces parts of lines too. It was wrong in the round before as well.
+- **Verdict:** mixed. The number of working apps is over the bar of 40, and the bar of no false `SUCCESS` is missed by one.
+- **What it changed:** The rules of a task were only tried when it had a list of three points, and none of these tasks has one. See the next entries.
+
+### The sentences of a task are its rules, and a case is files and words
+
+- **Question:** Can the look at the end repair the small apps that end with a false `SUCCESS`?
+- **Setup:** Finished apps of two rounds taken up again on copies, so that only the end of the run is done anew (`lastlook.py`): `05-patch` and `40-ask`, both really wrong, and `27-downloads`, which is right. One change after the other, Flint 1.1.
+- **Result:** Tasks without a list were never tried; with their sentences as rules the model named the real mistake each time. Before a case could be run, five things of the harness stood in the way: commands of a shell that copied a folder which is not there, the program given along with the case, a case without `python3 ask.py` in front, a file with the name of a folder, and a folder that already held files of the example. The last two, and a case of which nothing had to come out, also made false alarms. In the end both wrong apps were repaired (5.9 and 5.7 minutes) and the right one was left as it was (4.3 minutes).
+- **Verdict:** worked on three apps, of which two are the ones that it was made from. The round of 50 has to show the false alarms.
+- **What it changed:** The rules `prose-rules` (P228), `plain-cases` (P229) and `unrun-cases` (P227).
+- **Lesson:** The model was right and the harness threw its answer away without a word in the log. What is dropped must be logged.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

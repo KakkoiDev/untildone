@@ -27,7 +27,7 @@ import (
 // of a model: when the repair does not come, the work is unproven, not failed.
 
 const (
-	fewestRules  = 3 // a small task says everything in its example
+	fewestRules  = 3 // of a list; with fewer the sentences are the rules
 	mostRules    = 12
 	mostCases    = 3
 	caseSeconds  = 20.0
@@ -36,7 +36,9 @@ const (
 
 var (
 	itemBegins = regexp.MustCompile(`^(?:[-*]|\d+[.)]) +(\S.*)$`)
-	missesFile = regexp.MustCompile(`No such file or directory|command not found`)
+	// "a.txt is an example, and a.out is what is printed for it" says where things are, and no rule
+	tellsOfExample = regexp.MustCompile(`(?i)\b(?:is|are) (?:an? |the )?examples?\b|\bis what (?:is|must be|comes|it) `)
+	missesFile     = regexp.MustCompile(`No such file or directory|command not found`)
 )
 
 // rulesOf are the points of a list in the task.
@@ -49,6 +51,18 @@ func rulesOf(goal string) (rules []string) {
 			rules[len(rules)-1] += " " + py.Strip(line)
 		} else {
 			open = false
+		}
+	}
+	return rules
+}
+
+// sentencesOf are the rules of a task without a list. The rule prose-rules: "a small task says everything in its example" was wrong. Of 50
+// small apps the two that ended with a false SUCCESS each broke a sentence that the example does not reach ("each line that is exactly OLD",
+// "how many different ones"), and the rules were never tried, because the task had no list.
+func sentencesOf(goal string) (rules []string) {
+	for _, sentence := range split(sentenceEnd, flat(goal)) {
+		if sentence = py.Strip(sentence); len(py.Split(sentence)) >= 5 && !tellsOfExample.MatchString(sentence) {
+			rules = append(rules, sentence)
 		}
 	}
 	return rules
@@ -72,8 +86,13 @@ func (w *Worker) provenRun() (*task.Step, string) {
 // tryRules adds a step for the cases that stand. It says whether there is one.
 func (w *Worker) tryRules() bool {
 	rules := rulesOf(w.state.Goal)
+	if len(rules) < fewestRules && !ruleOff("prose-rules") {
+		rules = sentencesOf(w.state.Goal)
+	} else if len(rules) < fewestRules {
+		rules = nil
+	}
 	step, command := w.provenRun()
-	if ruleOff("tried-rules") || w.state.RulesTried || w.cfg.Ctx < roomToAgree || len(rules) < fewestRules || step == nil || w.cfg.Left() < 120 {
+	if ruleOff("tried-rules") || w.state.RulesTried || w.cfg.Ctx < roomToAgree || len(rules) == 0 && (len(w.state.Unrun) == 0 || ruleOff("unrun-cases")) || step == nil || w.cfg.Left() < 120 {
 		return false
 	}
 	w.state.RulesTried = true // once: a worker that is killed here must not ask for ever
@@ -94,10 +113,18 @@ func (w *Worker) tryRules() bool {
 			used += fmt.Sprintf("\n--- %s\n%s", word, clipHead(text, 1500))
 		}
 	}
+	for _, word := range firstOf(py.Split(command), 20) { // a folder that the example is about
+		inside, _ := os.ReadDir(under(w.space.Root, word))
+		for _, f := range firstOf(inside, 8) {
+			if text, ok := readStrict(filepath.Join(under(w.space.Root, word), f.Name())); ok && filepath.IsLocal(word) && word != "." && !f.IsDir() {
+				used += fmt.Sprintf("\n--- %s/%s\n%s", strings.TrimSuffix(word, "/"), f.Name(), clipHead(text, 400))
+			}
+		}
+	}
 	about := fmt.Sprintf("TASK\n%s\n\nTHE PROGRAM\n%s\nHOW IT IS USED\n%s\n\n", clipHead(w.state.Goal, 6000), code, used)
 	blind := fmt.Sprintf("TASK\n%s\n\nHOW IT IS USED\n%s\n\n", clipHead(w.state.Goal, 6000), used)
 	until := time.Now().Add(time.Duration(min(rulesMinutes*60, w.cfg.Left()/2) * float64(time.Second)))
-	var checks, told []string
+	checks, told := w.tryPlaces(about, blind, until)
 	var waiting []caseLater
 	tried := 0
 	for _, rule := range firstOf(rules, mostRules) {
@@ -122,8 +149,10 @@ func (w *Worker) tryRules() bool {
 			checks, told = append(checks, check), append(told, tale)
 		}
 	}
-	w.state.Looked = append(w.state.Looked, fmt.Sprintf("%d of the %d rules in the task, each with a case that the model thought up: %s", tried, len(rules),
-		cmp.Or(strings.Join(told, "; "), "none was found broken")))
+	if len(rules) > 0 {
+		w.state.Looked = append(w.state.Looked, fmt.Sprintf("%d of the %d rules in the task, each with a case that the model thought up: %s", tried, len(rules),
+			cmp.Or(strings.Join(told, "; "), "none was found broken")))
+	}
 	w.log("rules_tried", "rules", len(rules), "tried", tried, "broken", len(checks))
 	if len(checks) == 0 {
 		w.save()
@@ -151,25 +180,36 @@ type caseLater struct {
 
 // tryCase gives the check of a case that stands, and the case in words. The case is thought up, or given; what looks right goes into later.
 func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, later *[]caseLater, number int) (check, tale string) {
-	shape := object(py.NewObject("case", text(5, 400), "commands", lines(3, 240, 1, 14), "must_print", lines(0, 200, 0, 24)))
+	commandsAre, commandsHow := lines(3, 240, 1, 14), "`commands` are "+
+		"shell commands, one per line, that run in a copy of the project folder; they call the program just as in the example, and make every new file they need, under a "+
+		"name that is not there yet. "
+	shape := object(py.NewObject("case", text(5, 400), "commands", commandsAre, "must_print", lines(0, 200, 0, 24)))
+	if !ruleOff("plain-cases") {
+		begins := ""
+		if start := startOf(blind); start != nil {
+			begins = fmt.Sprintf(`, such as ["%s", "%s", ...]`, start[0], start[1])
+		}
+		shape = object(py.NewObject("case", text(5, 400), "files", caseFiles, "commands", caseCommands, "must_print", lines(0, 200, 0, 24)))
+		commandsHow = "`files` are the new files that the case needs, with their whole content; a name may have a folder in it, and the program is not among them: it is there and stays as it is. `commands` are run one after the other, already inside a copy " +
+			"of the project folder with the program in it, and call the program directly as it is meant to be used. Each is the list of all its words" + begins + "; a value with spaces in it is one word, and " +
+			"nothing of a shell works in it. "
+	}
 	prompt := about + "The program is right for this example. It may still break this rule of the task:\n" + rule +
-		"\n\nGo through the rule word by word and look in the code for a case that it gets wrong. Then write the case down so that it can be tried: `commands` are " +
-		"shell commands, one per line, that run in a copy of the project folder; they call the program just as in the example, and make every new file they need, under a " +
-		"name that is not there yet. `must_print` is every line that all these commands together print, one after the other, when the program does what the TASK says, not " +
+		"\n\nGo through the rule word by word and look in the code for a case that it gets wrong. Then write the case down so that it can be tried: " + commandsHow + "`must_print` is every line that all these commands together print, one after the other, when the program does what the TASK says, not " +
 		"what this code does. When you find no such case, take the hardest case of the rule." + refused
 	cases := w.forms(request{}, prompt, shape, 1)
 	if given != nil {
 		cases = slices.Values([]*py.Object{given})
 	}
 	for found := range cases {
-		steps := stringsOf(found.Get("commands"))
+		steps := w.caseSteps(found, startOf(blind))
 		commands, must := strings.Join(steps, "\n"), strings.TrimRight(strings.Join(stringsOf(found.Get("must_print")), "\n"), "\n")
 		script, answer := fmt.Sprintf("rule-%d.sh", number), fmt.Sprintf("rule-%d.out", number)
-		if w.exists(script) || w.exists(answer) || py.Strip(must) == "" {
+		if w.exists(script) || w.exists(answer) || py.Strip(must) == "" || len(steps) == 0 {
+			w.log("rule_tried", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "must", must, "got", "", "stands", false, "why", "cannot be tried")
 			return "", ""
 		}
-		head := "# " + strings.ReplaceAll(rule, "\n", " ") + "\n# Start it in the project folder. It works on a copy. What it must print is in " + answer + ".\n" +
-			"exec 2>&1\nfolder=$(mktemp -d); trap 'rm -rf \"$folder\"' EXIT\ncp -R ./* \"$folder\"; cd \"$folder\" || exit 1\n\n"
+		head := caseHead(rule, answer)
 		put := func() {
 			write(under(w.space.Root, script), head+commands+"\ntrue\n")
 			write(under(w.space.Root, answer), must+"\n")
@@ -231,7 +271,9 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 				commands = strings.Join(steps[:at], "\n")
 				must = strings.Join(keepIf(append(slices.Clone(each[:at-1]), right), func(s string) bool { return s != "" }), "\n")
 				printed = strings.Join(keepIf(slices.Clone(each[:at]), func(s string) bool { return s != "" }), "\n")
-				code = 1
+				if code = 1; must == "" && !ruleOff("plain-cases") {
+					code = 0 // a program that does nothing would pass that, and a 40B model said so of a case that it had set up wrongly
+				}
 			} else {
 				code = 0
 			}
@@ -278,9 +320,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		if !kept {
 			return "", ""
 		}
-		if w.store != nil && exists(filepath.Join(w.store.Dir, "protected", "list.json")) {
-			w.keepCase(script, answer)
-		}
+		w.guardCase(script, answer)
 		return check, fmt.Sprintf("%s (%s): %v", py.Head(rule, 200), script, found.Get("case"))
 	}
 	return "", ""
@@ -346,6 +386,18 @@ func (w *Worker) wants(commands, must, got string) bool {
 		}
 	}
 	return votes > 0
+}
+
+// caseHead begins the script of a case.
+func caseHead(title, answer string) string {
+	return "# " + strings.ReplaceAll(title, "\n", " ") + "\n# Start it in the project folder. It works on a copy. What it must print is in " + answer + ".\n" +
+		"exec 2>&1\nfolder=$(mktemp -d); trap 'rm -rf \"$folder\"' EXIT\ncp -R ./* \"$folder\"; cd \"$folder\" || exit 1\n\n"
+}
+
+func (w *Worker) guardCase(names ...string) {
+	if w.store != nil && exists(filepath.Join(w.store.Dir, "protected", "list.json")) {
+		w.keepCase(names...)
+	}
 }
 
 func (w *Worker) keepCase(names ...string) {

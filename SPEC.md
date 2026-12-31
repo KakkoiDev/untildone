@@ -906,6 +906,12 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P226** When everything passes, the checks of the finished steps are run once more, and Python (3.12 or later) notes the lines that it runs. Each place where the program prints words of its own, directly or through a function of the project that hands them on, and that no check has run, is named in the report with file, line and text: `NOT TESTED, no check makes the program say this`, and the first line says how many there are. Tests and files that no check runs at all are left out. The verdict stays what it is. Where the lines cannot be noted, nothing is said (the rule `unrun-lines`).
 
+**P227** For at most four of the places of P226 the model is asked for commands that make the program run that line, given as lists of words, and for the words of the task that say what must come out then. Without such words, copied exactly, or when Python does not see the line run, there is no case. Else the model is asked twice, without the program, what the last command must print. Only when both answers are the same and not what was printed is the case kept as `rule-N.sh` and `rule-N.out`, and repaired as in P201; when the repair does not come, the work is unproven (the rule `unrun-cases`).
+
+**P228** A task whose lists have fewer than three points has its sentences tried as rules in P201, those of at least five words that do not only say which file is an example (the rule `prose-rules`).
+
+**P229** The model gives the cases of P201 and P227 as files with their content and commands as lists of words. Files are only written into the copy in which a case runs, and a folder of which the case brings files holds only those, a program that is there already is left as it is, and a case with a file outside of the copy is not tried. A case of which nothing at all must be printed does not stand. A command that begins with no program gets the start of the program from the example put in front of it (the rule `plain-cases`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

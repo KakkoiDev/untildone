@@ -1017,6 +1017,75 @@ class Tasks(Case):
                 self.assertEqual("SUCCESS: every check passes. 1 message of the program never came up in a check, see below.\n" in self.out, not off, self.out)
                 self.assertEqual((said in self.out, [e["places"] for e in self.journal("unrun")]), (False, []) if off else (True, [1]), self.out)
 
+    @proves("P227")
+    @unittest.skipUnless(hasattr(sys, "monitoring"), "this Python cannot note lines")
+    def test_a_message_that_no_check_has_seen_is_tried_and_repaired(self):
+        """Real: `return` by somebody who is no member said "no member", and the task says "not lent"."""
+        rule = "When nothing is lent it prints error: not lent."
+        bad = "import sys\nif sys.argv[1] != 'a b':\n    sys.exit('error: no member')\nprint('fine')\n"
+        # what the model says: the words of the task, the value that it tries, what must come out (twice); then: the exit code, was it tried, is it repaired
+        for name, words, value, prints, code, tried, repaired in (
+                ("broken", rule, "c d", ["error: not lent"] * 2, 0, True, True), ("no such words", "It prints how to use it.", "c d", ["error: not lent"] * 2, 0, False, False),
+                ("line not reached", rule, "a b", ["error: not lent"] * 2, 0, False, False), ("in doubt", rule, "c d", ["error: not lent", "fine"], 0, True, False),
+                ("right", rule, "c d", ["error: no member"] * 2, 0, True, False), ("off", rule, "c d", ["error: not lent"] * 2, 0, False, False)):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = "unrun-cases" if name == "off" else ""
+                self.put("try.sh", "python3 back.py 'a b'\n")
+                self.put("try.out", "fine\n")
+                judged = []
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if "No check has ever run the line of back.py marked with >>" in text:
+                        self.assertIn(">>     sys.exit('error: no member')", text)
+                        return {"words": words, "files": [], "commands": [["python3", "back.py", value]]}
+                    if "One program printed this for it, and it may be right or wrong:\nerror: no member\n" in text:
+                        self.assertNotIn("import sys", text)       # it does not see the program
+                        judged.append(1)
+                        return {"because": "of the rule", "prints": [prints[len(judged) - 1]]}
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "gives back", "file": "back.py", "do": "Give it back", "contains": ["print"]}]}
+                    if kind(body) == "action" or wants_file(body):
+                        return {**WRITE, "path": "back.py", "content": bad.replace("no member", "not lent") if judged else bad}
+                    return {"command": "none"}
+                task = f"`python3 back.py NAME` gives a book back. {rule} try.out is what is printed for `bash try.sh`."
+                self.assertEqual(self.run_task(script, "--ctx", "16384", "--rework", "0", "--hours", "0.1", task=task, check=""), code, self.out)
+                self.assertEqual((bool(judged), "not lent" in self.text("back.py")), (tried, repaired), self.out)
+                self.assertEqual("NOT TESTED, no check makes the program say this" in self.out, not repaired, self.out)
+
+    @proves("P228", "P229")
+    def test_a_task_without_a_list_has_its_sentences_tried(self):
+        """Real: both false SUCCESS of 50 small apps broke a sentence that the example does not reach, and nothing was tried."""
+        for off, repaired in (("", True), ("prose-rules", False)):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.put("try.sh", "python3 swap.py in.txt\n")
+                self.put("in.txt", "one\ntwo\n")
+                self.put("try.out", "1\ntwo\n")
+                rules = []
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if "It may still break this rule of the task:\n" in text:
+                        rules.append(text.split("It may still break this rule of the task:\n")[1].split("\n")[0])
+                        return {"case": "a part of a line", "files": [{"name": "new/new.txt", "content": "one\nno one"}], "commands": [["python3", "swap.py", "new/new.txt"]], "must_print": ["1", "no one"]}
+                    if "must print, exactly, and an empty list" in text:
+                        return {"because": "only a whole line", "prints": ["1", "no one"]}
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "swaps", "file": "swap.py", "do": "Swap them", "contains": ["print"]}]}
+                    if kind(body) == "action" or wants_file(body):
+                        how = "for l in open(sys.argv[1]): print('1' if l == 'one\\n' else l, end='\\n' if l == 'one\\n' else '')" if rules else "print(open(sys.argv[1]).read().replace('one', '1'), end='')"
+                        return {**WRITE, "path": "swap.py", "content": f"import sys\n{how}\n"}
+                    return {"command": "none"}
+                task = "`python3 swap.py FILE` prints FILE with some lines changed. Each line that is exactly one becomes 1. try.out is what is printed for `bash try.sh`."
+                self.assertEqual(self.run_task(script, "--ctx", "16384", "--rework", "0", "--hours", "0.1", task=task, check=""), 0, self.out)
+                self.assertEqual(rules[:2], ["`python3 swap.py FILE` prints FILE with some lines changed.", "Each line that is exactly one becomes 1."] if repaired else [])
+                self.assertEqual("replace" not in self.text("swap.py"), repaired, self.out)
+
     @proves("P200")
     def test_data_that_nobody_asked_for_is_no_step(self):
         """Real: a step "Write library.db" made a run unproven whose program was right."""

@@ -1,10 +1,12 @@
 package worker
 
 import (
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
 
+	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
 )
 
@@ -49,6 +51,46 @@ print("fine")
 		w.state.Steps = []*task.Step{{ID: 1, Status: "done", Check: check}}
 		if places, known := w.notRun(); known || len(places) > 0 {
 			t.Errorf("%s: nothing is known, but it said %+v", name, places)
+		}
+	}
+}
+
+func TestACaseIsFilesAndListsOfWords(t *testing.T) {
+	w, _ := idle(t, nil, func(int, *asked) answer { return answer{} })
+	file := func(name, content string) any { return py.NewObject("name", name, "content", content) }
+	give := func(files []any, commands ...any) string {
+		return strings.Join(w.caseSteps(py.NewObject("files", files, "commands", commands), startOf("bash try.sh\n--- try.sh\npython3 a.py x")), "\n")
+	}
+	run := []any{"python3", "a.py", "Frank Herbert", "it's", "$HOME"}
+	if got := give([]any{file("docs/a.txt", "x y"), file("b.txt", "")}, run, []any{"ls"}); got != "mkdir -p docs; printf '%s' 'x y\n' > docs/a.txt; printf '%s' '' > b.txt; "+
+		`python3 a.py 'Frank Herbert' 'it'"'"'s' '$HOME'`+"\nls" {
+		t.Errorf("%s", got)
+	}
+	if got := give([]any{file("docs", "a.txt"), file("docs/a.txt", "x")}, run[:2]); got != "mkdir -p docs; printf '%s' 'x\n' > docs/a.txt; python3 a.py" {
+		t.Errorf("a folder is no file: %s", got)
+	}
+	for _, folder := range []string{"old", "src"} {
+		must(os.Mkdir(under(w.space.Root, folder), 0o755))
+	}
+	write(under(w.space.Root, "old/b.txt"), "y")
+	write(under(w.space.Root, "src/c.py"), "print(2)\n")
+	if got := give([]any{file("old/a.txt", "x"), file("old/c.txt", "z"), file("src/d.txt", "x")}, run[:2]); got != "rm -rf old; mkdir -p old; printf '%s' 'x\n' > old/a.txt; "+
+		"mkdir -p old; printf '%s' 'z\n' > old/c.txt; mkdir -p src; printf '%s' 'x\n' > src/d.txt; python3 a.py" {
+		t.Errorf("a folder of the case holds only the files of the case, but a program in it stays: %s", got)
+	}
+	if got := give(nil, "echo a > b", run[:2]); got != "echo a > b\npython3 a.py" {
+		t.Errorf("a line of a shell stays as it is: %s", got)
+	}
+	write(under(w.space.Root, "a.py"), "print(1)\n")
+	if got := give(nil, []any{"folder", "red"}, []any{"a.py", "red"}, []any{"cat", "b.txt"}); got != "python3 a.py folder red\npython3 a.py red\ncat b.txt" {
+		t.Errorf("words that start nothing get the start of the program: %s", got)
+	}
+	if got := give([]any{file("a.py", "print(2)"), file("b.txt", "x")}, run[:2]); got != "printf '%s' 'x\n' > b.txt; python3 a.py" {
+		t.Errorf("the program stays as it is, and the case is kept: %s", got)
+	}
+	for _, name := range []string{"../a.txt", "/tmp/a.txt", ".untildone/state.json", ".", ""} {
+		if got := give([]any{file(name, "x")}, run); got != "" {
+			t.Errorf("%q must not be written: %s", name, got)
 		}
 	}
 }

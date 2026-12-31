@@ -1,18 +1,30 @@
 # Where untildone is
 
-State of 28 December 2026, branch `next`. Update this file when a number or a branch changes. The plan is in [ROADMAP.md](ROADMAP.md),
+State of 1 January 2027, branch `blood`. Update this file when a number or a branch changes. The plan is in [ROADMAP.md](ROADMAP.md),
 the history of every experiment in [EXPERIMENTS.md](EXPERIMENTS.md), and how to work on the code in [AGENTS.md](../AGENTS.md).
 
 ## In one paragraph
 
-The Go version (`next`) is feature complete for a first release: run, plan, queue, bench, status, log and the TUI are there, the
-contract tests and the CI are green on Linux and macOS, and unattended runs with a real 4B model end by themselves every time. What
-is not good enough yet is how often a run says "done" for work that is wrong, when the model had to write its own checks. Version
-0.1.0 is not released; `main` still holds the first version, written in Python.
+All work happens on the branch `blood`, which holds everything of `next`. The model for the first release is Flint 1.1 (40B) on a Mac mini
+with 32 GB, and programs are written in Python unless the task asks for Blood. Runs end by themselves. Small programs mostly work. What is not
+good enough is that `SUCCESS` can still be said for a program with a mistake, in a rule that the example does not reach. Version 0.1.0 is not
+released; `main` still holds the first version, written in Python.
 
-## On the branch `blood` (28 December 2026)
+## What stands between this and a release (1 January 2027)
 
-`blood` is `next` plus everything about the Blood language. None of it is merged into `next`.
+| Needed ([the bar](ROADMAP.md)) | State |
+|---|---|
+| 40 of the 50 small apps work, in one round on one version | reached: 49 of 50 (`8778ce3`); before that 47 of 50 (`bd17215`) |
+| no false `SUCCESS` in that round | **not reached**: 1 of 50 (`8778ce3`); before that 2 of 50 (`bd17215`; a third one, `27-downloads`, was right: its hidden input was unclear and was corrected on 30 December). Each broke a sentence of the task that the example does not reach |
+| one project of several parts works | **not reached**: the library in nine steps passes 3 of 4 hidden checks (`d13508f`) and said `SUCCESS` |
+| `rework` repairs real failures of Python programs | not tried |
+| a queue runs unattended over a night | not tried |
+| installing as the README says, on a clean machine | **does not work**: `go install ...@latest` takes the branch `main`, which has no Go program. With `@blood` it works (tried with an empty home folder) |
+
+## The Blood language (28 December 2026)
+
+What `blood` had more than `next` at that time. Python has been the default since 30 December: of 50 small apps Flint finished 28 in Blood and 47 to 49 in
+Python ([PYTHON-OR-BLOOD.md](PYTHON-OR-BLOOD.md)).
 
 | What | State | Where |
 |---|---|---|
@@ -26,7 +38,7 @@ is not good enough yet is how often a run says "done" for work that is wrong, wh
 
 Every experiment with its verdict in one line: [LEDGER.md](LEDGER.md) (151 entries: 68 worked, 39 failed or refuted, 25 mixed, 19 inconclusive).
 
-## What works, with the evidence
+## What works, with the evidence of December (frognano-4b, branch `next`)
 
 | Promise | Evidence | Where |
 |---|---|---|
@@ -57,8 +69,7 @@ exists; it has not been measured with real users.
 
 ## Not verified
 
-- A trial on the owner's Mac mini with Ollama. Everything was measured in a cloud container: 4 cores of an Intel Xeon, no graphics
-  card, 16 GB, llama.cpp.
+- A trial with Ollama on a Mac. The Mac mini was measured with llama.cpp only.
 - A queue that runs for many hours or days. The longest real-model queue run was about 40 minutes.
 - The rules `no-theory`, `short-action` and the words that explain a space at the end of a line were not measured alone.
 - Plan mode with a small model as the planner, on real problems.
@@ -66,7 +77,7 @@ exists; it has not been measured with real users.
 
 ## Open work (also in the roadmap)
 
-1. Release 0.1.0: merge `next` into `main`, build the release files at the final commit, publish (the owner publishes).
+1. Release 0.1.0: merge `blood` into `main`, build the release files at the final commit, publish (the owner publishes).
 2. Checks built from the person's own examples are recorded as `check_from: model`; they should be labelled as the person's.
 3. Catch a model-made check that contains a wrong fact earlier.
 4. "Fresh drafts first": measured as an experiment (blind resampling); not the default loop yet.
@@ -76,9 +87,7 @@ exists; it has not been measured with real users.
 ## The rule switches
 
 `UNTILDONE_WITHOUT=name,name` switches rules off, to measure one alone ([BENCH.md](BENCH.md)). The list is `Rules` in
-`internal/worker/without.go`: closed, examples-stay, sound-plan, both-ways, strict-spaces, right-file, earned-done, proven-only,
-honest-words, clean-proposals, compiles-is-weak, asked-plan, users-words, short-do, not-the-task, truth-stays, first-difference,
-no-theory, straight-to-file, short-action, exact-ends, typed-only.
+`internal/worker/without.go`.
 
 ## Exit codes of a run
 

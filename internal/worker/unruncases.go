@@ -1,0 +1,255 @@
+package worker
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
+)
+
+// The rule unrun-cases. For a message that no check has seen (unrun-lines), the model writes commands that bring the program there. It has a
+// line to aim at, and Python says whether it was run: a case that misses it is no case. Then it is judged as in unseen-program: twice, by who
+// sees the task and what was printed, but not the program.
+//
+// Commands are lists of words. As lines of a shell a 40B model wrote `add-book Dune Frank Herbert 1`: the book was never added, the line not
+// reached, and what came after it judged wrongly. And it must copy the words of the task that ask for the message. A program may say more
+// than the task speaks of, such as how to use it, and nobody can say that this is wrong.
+
+const (
+	mostPlaces   = 4
+	placeSeconds = 480.0 // for all of them
+)
+
+// tryPlaces gives the checks of the cases in which such a message is not what the task says, and each case in words.
+func (w *Worker) tryPlaces(about, blind string, until time.Time) (checks, told []string) {
+	if ruleOff("unrun-cases") {
+		return nil, nil
+	}
+	if own := time.Now().Add(time.Duration(placeSeconds * float64(time.Second))); own.Before(until) {
+		until = own
+	}
+	for _, place := range firstOf(w.state.Unrun, mostPlaces) {
+		if len(checks) >= mostCases || time.Now().After(until) || w.cfg.Over(0) {
+			break
+		}
+		if check, tale := w.tryPlace(about, blind, place, len(checks)+1); check != "" {
+			checks, told = append(checks, check), append(told, tale)
+		}
+	}
+	return checks, told
+}
+
+func (w *Worker) tryPlace(about, blind string, place task.Place, number int) (check, tale string) {
+	script, answer := fmt.Sprintf("rule-%d.sh", number), fmt.Sprintf("rule-%d.out", number)
+	source, _ := readStrict(under(w.space.Root, place.File))
+	at, _ := strconv.Atoi(place.Line)
+	rows := strings.Split(source, "\n")
+	if w.exists(script) || w.exists(answer) || at < 1 || at > len(rows) {
+		return "", ""
+	}
+	near := ""
+	for n := max(1, at-6); n <= min(len(rows), at+1); n++ {
+		mark := "   "
+		if n == at {
+			mark = ">> "
+		}
+		near += mark + rows[n-1] + "\n"
+	}
+	title := fmt.Sprintf("%s line %s: %s", place.File, place.Line, place.Text)
+	kept := false
+	defer func() {
+		if !kept {
+			os.Remove(under(w.space.Root, script))
+			os.Remove(under(w.space.Root, answer))
+		}
+	}()
+	put := func(steps []string, must string) {
+		write(under(w.space.Root, script), caseHead(title, answer)+strings.Join(steps, "\n")+"\ntrue\n")
+		write(under(w.space.Root, answer), must+"\n")
+	}
+	limit := min(caseSeconds, w.cfg.CheckTimeout)
+	note := func(words, why string, steps []string, must, got string, stands bool) {
+		w.log("rule_tried", "rule", py.Head(title, 120), "case", words, "commands", strings.Join(steps, "\n"), "must", must, "got", py.Head(got, 1500), "stands", stands, "why", why)
+	}
+
+	shape := object(py.NewObject("words", text(0, 300), "files", caseFiles, "commands", caseCommands))
+	prompt := about + fmt.Sprintf("No check has ever run the line of %s marked with >>:\n%s\nThink of a use of the finished program in which that line is run. It is run only when the "+
+		"conditions above it hold: see which value makes them so. The values of the example do not, so another name, number or file may be needed.\n\n"+
+		"`words` are the words of the TASK that say what must come out in that case, copied exactly, and empty when the TASK does not speak of it. `commands` run one after the other in a "+
+		"copy of the project folder with the program in it, first what has to be there before, and the last one is the one that runs that line. Each is the list of its words, such as "+
+		`["python3", "%s", ...]; a value with spaces in it is one word, and nothing of a shell works in it. `+"`files` are new files that they need, mostly none. The program stays as it is.",
+		place.File, near, place.File)
+	var steps []string
+	words, missed := "", ""
+	reached := false
+	for try := 0; try < 2 && !reached && !w.cfg.Over(0); try++ {
+		for found := range w.forms(request{quiet: try == 0}, prompt+missed, shape, 1) {
+			words = strings.Trim(found.String("words"), " .`\"'")
+			if len(flat(words)) < 8 || !strings.Contains(bareWords(w.state.Goal), bareWords(words)) {
+				words = ""
+				continue
+			}
+			if steps = w.caseSteps(found, []string{"python3", place.File}); len(steps) == 0 {
+				continue
+			}
+			put(steps, "")
+			_, ran := w.space.Lines("bash "+script, limit)
+			for _, row := range strings.Split(ran, "\n") {
+				reached = reached || strings.HasSuffix(row, "/"+place.File+"\t"+place.Line)
+			}
+			missed = "\n\nYou wrote these commands before, and that line was not run:\n" + strings.Join(steps, "\n")
+		}
+	}
+	switch {
+	case words == "":
+		note("", "the task does not speak of it", nil, "", "", false)
+		return "", ""
+	case !reached:
+		note(words, "cannot be tried", steps, "", "", false)
+		return "", ""
+	}
+	each, same := eachPrints(len(steps), func(n int) (string, bool) {
+		if w.cfg.Over(0) {
+			return "", false
+		}
+		put(steps[:n], "")
+		done, some := w.space.Prove("bash "+script, limit, false)
+		return some, done == 0
+	})
+	if !same {
+		note(words, "cannot be tried", steps, "", "", false)
+		return "", ""
+	}
+	last := len(steps)
+	own := each[last-1]
+	commands := ""
+	for i, command := range steps {
+		commands += fmt.Sprintf("%d. %s\n", i+1, command)
+	}
+	question := blind + fmt.Sprintf("These commands are run one after the other in a copy of the project folder:\n%s\nWhat must command %d, `%s`, print by the TASK? One program printed this for it, "+
+		"and it may be right or wrong:\n%s\n\nFirst say in `because` what the commands before it have done to what this one works with, and which rule of the TASK decides it. `prints` are the "+
+		"lines that command %d must print, exactly, and an empty list for nothing.", commands, last, steps[last-1], clip(own, 2500), last)
+	var said []string
+	for found := range w.forms(request{}, question, object(py.NewObject("because", text(5, 400), "prints", lines(0, 200, 0, 20))), 2) {
+		if said = append(said, strings.Join(stringsOf(found.Get("prints")), "\n")); said[0] == own {
+			break // one answer for the program is enough
+		}
+	}
+	if len(said) != 2 || said[0] != said[1] || py.Strip(said[0]) == "" || said[0] == own {
+		note(words, "holds", steps, strings.Join(slices.Compact(said), "\n--- or\n"), own, false)
+		return "", ""
+	}
+	right := append(slices.Clone(each[:last-1]), said[0])
+	must := strings.Join(keepIf(right, func(s string) bool { return s != "" }), "\n")
+	put(steps, must)
+	kept = true
+	note(words, "", steps, must, own, true)
+	w.guardCase(script, answer)
+	return sameAs("bash "+script, answer), fmt.Sprintf("%s (%s): `%s` prints `%s`, and must print `%s`", py.Head(words, 200), script, py.Head(steps[last-1], 160), py.Head(own, 160), py.Head(said[0], 160))
+}
+
+// The rule plain-cases: with a shell at hand a 40B model began its cases with `cp -r project copy; cd copy`, which is not there, or forgot the
+// quotes around a value, and a case that had the right idea said nothing. So it gives files, and commands as lists of words.
+var (
+	caseFiles    = py.NewObject("type", "array", "maxItems", 6, "items", object(py.NewObject("name", text(1, 60), "content", text(0, 800))))
+	caseCommands = py.NewObject("type", "array", "minItems", 1, "maxItems", 10, "items", py.NewObject("type", "array", "minItems", 1, "maxItems", 12, "items", text(1, 300)))
+)
+
+// caseSteps are the commands of a case as lines of a shell; the files that it needs are written before the first one. nil: it cannot be tried.
+func (w *Worker) caseSteps(found *py.Object, start []string) (steps []string) {
+	files, _ := found.Get("files").([]any)
+	made := ""
+	var names, emptied []string
+	for _, one := range files {
+		if f, ok := one.(*py.Object); ok {
+			names = append(names, strings.TrimSuffix(strings.TrimPrefix(f.String("name"), "./"), "/"))
+		}
+	}
+	for _, one := range files {
+		f, ok := one.(*py.Object)
+		if !ok {
+			continue
+		}
+		name := strings.TrimSuffix(strings.TrimPrefix(f.String("name"), "./"), "/")
+		if info, err := os.Stat(under(w.space.Root, name)); err == nil && info.IsDir() && name != "" && name != "." || slices.ContainsFunc(names, func(other string) bool { return strings.HasPrefix(other, name+"/") }) {
+			continue // a folder, given as a file beside the files in it
+		}
+		if isProgramName(name) && w.exists(name) {
+			continue // a 40B model gave the program along with a good case; the one in the copy is what is tried
+		}
+		if !filepath.IsLocal(name) || name == "." || strings.HasPrefix(name, ".untildone") {
+			return nil // outside of the copy
+		}
+		if folder := filepath.Dir(name); folder != "." {
+			// Who judges sees only the files of the case. It was wrong about a folder that had files of the example in it already.
+			if top := strings.Split(filepath.ToSlash(name), "/")[0]; !slices.Contains(emptied, top) {
+				emptied = append(emptied, top)
+				if !slices.ContainsFunc(w.programs(), func(p string) bool { return strings.HasPrefix(p, top+"/") }) && w.exists(top) {
+					made += "rm -rf " + py.Quote(top) + "; "
+				}
+			}
+			made += "mkdir -p " + py.Quote(folder) + "; "
+		}
+		content := f.String("content")
+		if content != "" && !strings.HasSuffix(content, "\n") {
+			content += "\n"
+		}
+		made += fmt.Sprintf("printf '%%s' %s > %s; ", py.Quote(content), py.Quote(name))
+	}
+	commands, _ := found.Get("commands").([]any)
+	for _, one := range commands {
+		if line, ok := one.(string); ok { // the old way: a line of a shell
+			steps = append(steps, line)
+			continue
+		}
+		var quoted []string
+		for _, word := range w.started(stringsOf(one), start) {
+			quoted = append(quoted, py.Quote(word))
+		}
+		if len(quoted) > 0 {
+			steps = append(steps, strings.Join(quoted, " "))
+		}
+	}
+	if len(steps) > 0 {
+		steps[0] = made + steps[0]
+	}
+	return steps
+}
+
+var startsWith = regexp.MustCompile(`\bpython3 +([\w./-]+\.py)\b`)
+
+// startOf is how the program is started, from the example: python3 and its file. nil: not known.
+func startOf(used string) []string {
+	if m := startsWith.FindStringSubmatch(used); m != nil {
+		return []string{"python3", m[1]}
+	}
+	return nil
+}
+
+// started puts the start of the program in front of words that begin with none. A 40B model found the mistake of a program twice, and gave
+// ["folder", "red", "fox"] as the command: only what comes after `python3 ask.py`.
+func (w *Worker) started(words, start []string) []string {
+	if len(words) == 0 || len(start) == 0 {
+		return words
+	}
+	first := words[0]
+	if strings.HasSuffix(first, ".py") && w.exists(first) {
+		return append([]string{start[0]}, words...)
+	}
+	if _, err := exec.LookPath(first); err == nil && !strings.Contains(first, "/") || strings.HasPrefix(first, "./") && w.exists(first) {
+		return words
+	}
+	return append(slices.Clone(start), words...)
+}
+
+func bareWords(s string) string {
+	return strings.ToLower(flat(strings.NewReplacer("`", "", "\"", "", "*", "").Replace(s)))
+}

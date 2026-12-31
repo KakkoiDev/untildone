@@ -15,6 +15,14 @@ func TestTheRulesOfATaskAreItsPoints(t *testing.T) {
 	}
 }
 
+func TestTheSentencesAreTheRulesOfATaskWithoutAList(t *testing.T) {
+	got := sentencesOf("`python3 patch.py TEXT EDITS` prints TEXT with the\nedits made. EDITS has pairs of lines. Each line of TEXT that is exactly OLD becomes NEW. " +
+		"code.txt and edits.txt are an example, and patched.txt is what is printed for them. out.txt is what is printed for `bash try.sh`.")
+	if strings.Join(got, "|") != "`python3 patch.py TEXT EDITS` prints TEXT with the edits made.|EDITS has pairs of lines.|Each line of TEXT that is exactly OLD becomes NEW." {
+		t.Errorf("%q", got)
+	}
+}
+
 func TestACaseStandsOnlyWhenNoAnswerIsAgainstIt(t *testing.T) {
 	for votes, want := range map[string]bool{"A B": true, "A neither": true, "neither B": true, "neither neither": false, "A A": false, "B B": false, "B A": false} {
 		say, n := strings.Fields(votes), 0

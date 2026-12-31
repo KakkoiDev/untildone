@@ -1,7 +1,7 @@
 # How to use untildone: a guide for an agent
 
 For an AI agent (or a person) that hands work to untildone and must report truthfully what came of it. Commands were checked against
-`--help` on 2026-12-29. When this page and `untildone COMMAND --help` differ, the help is right; correct this page.
+`--help` on 2026-12-29, and the parts about the end of a run on 2027-01-01. When this page and `untildone COMMAND --help` differ, the help is right; correct this page.
 
 ## The three phases
 
@@ -9,19 +9,21 @@ For an AI agent (or a person) that hands work to untildone and must report truth
 |---|---|---|
 | Plan | `untildone plan --dir P` | `PLAN.md` and `TASK.md` with tests that the person confirmed |
 | Implement | `untildone run TASK.md --dir P` | files, and a verdict |
-| Verify | **being built**; today `run` repeats every step's check at its end | see "Verify and bench" |
+| Verify | part of `run`: when every check passes, it repeats them and tries the rules of the task | the lines under `WHAT WAS TESTED` |
 
 Without the talk: `untildone draft "GOAL"` writes a TASK.md to edit, `untildone check` tries its checks without working, and
 `untildone run TASK.md --dry-run` shows what a run would do.
 
 ## Write a task that can be proven
 
-1. Name the file to write and the command that starts it: ``Write trades.blood: `blood run trades.blood -- FILE` prints ...``
+1. Name the file to write and the command that starts it: ``Write trades.py: `python3 trades.py FILE` prints ...``
 2. Put an example into the folder: what goes in and what must come out. Give both the same name with another ending (`trades.txt`,
    `trades.out`), and say so: "trades.txt is an example, and trades.out is what is printed for it." Then the check is a comparison with
-   the example, not something the model thought up. With other names, or two input files, this does not work yet.
-3. Say every rule that matters. What is not in the task or the example is not tested.
-4. Programs are written in Blood. `blood` must be on the PATH.
+   the example, not something the model thought up. Is there more than one input, put the commands into a script and name what it prints: "try.out is what is printed for `bash try.sh`."
+3. Say every rule that matters, best as a list with one rule on each line. Give an example for each rule that a program could easily get
+   wrong: an example proves only what it reaches. `untildone plan` names the cases that no example shows and brings an input for each.
+4. Programs are written in Python with its standard library. Say "in the Blood programming language" to get Blood; `blood` must then be on the PATH.
+   Python 3.12 or later lets the report name the messages of the program that no check has seen.
 5. Ask for no README, tests or handling of rare cases unless the person wants them.
 
 ## Run it
@@ -40,7 +42,7 @@ untildone run TASK.md --dir P --model flint-1.1 --url http://127.0.0.1:8099/v1 -
 
 | Exit code | Verdict | What to tell the person |
 |---|---|---|
-| 0 | `SUCCESS` | it passes; name what was tested, from `WHAT WAS TESTED` in the report |
+| 0 | `SUCCESS` | it passes; name what was tested, and every line with `NOT TESTED`, from `WHAT WAS TESTED` in the report |
 | 4 | `UNPROVEN` | it is finished, but nobody checked the content of some step |
 | 5 | `FAILED` | some check does not pass; the best version was kept |
 | 2 | `FAILED` | out of time, or a mistake in the command line |
@@ -48,6 +50,10 @@ untildone run TASK.md --dir P --model flint-1.1 --url http://127.0.0.1:8099/v1 -
 | 130 | none | stopped; the same command goes on |
 
 - The report is `P/.untildone/report.txt`. Read it before you say anything about the result.
+- `SUCCESS` says that the checks pass, not that the program is right. It was false for 1 or 2 of 50 small apps in each round and for each finished run of one
+  bigger project, always over a rule that the example did not reach.
+- `NOT TESTED, no check makes the program say this` names a message of the program that nobody has seen. Look whether the task asks for it.
+- `rule-1.sh` with `rule-1.out` is a case that the model thought up and that the program did not pass. Read it: the model can be wrong.
 - A check "the model thought up" is weaker than an example of the person. Say so when it is all there is.
 - Try the program yourself on another input before you call it good.
 
@@ -62,8 +68,9 @@ untildone run TASK.md --dir P --model flint-1.1 --url http://127.0.0.1:8099/v1 -
 
 ## Verify and bench
 
-- **Verify** (being built): at the end of a run the finished program is run from start to end on the examples of the person, and on
-  variations of them. The verdict rests on the examples.
+- **Verify** is the end of `run`: the examples are run several times and with varied input, and the model goes through the rules of the task
+  and the messages that no check has seen. It writes a case for each. A case counts only when two answers that do not know the program agree
+  against it, and is then repaired. This takes minutes, and it does not find every mistake.
 - **Bench of a project** (planned): the **same finished program** is run many times: on every example and many varied inputs, to see that it
   always gives the right answer, never crashes, and how long it takes. The program is not built again (decided by the owner, 2026-12-29).
 - **`untildone bench`** is something else. It measures the model and untildone, not a program: each case is built from the beginning several
