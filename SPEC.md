@@ -238,6 +238,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `rule_tried` | `rule`, `case`, `commands`, `must`, `got`, `stands`, `why` | a case that the model thought up for a rule of the task was run; `stands` when the program breaks the rule by it, else `why` not |
 | `case_refused` | `rule`, `command` | the program ended with an error and printed nothing for a command of such a case; the model writes the case once more |
 | `unrun` | `places` | everything passed, and so many places where a Python program says something were run by no check; the report names them |
+| `hands_free` | `step`, `waits` | the program was checked with an open and silent standard input; `waits` when it is only right after that has ended (P231) |
 | `rules_tried` | `rules`, `tried`, `broken` | after the last checks passed, the rules of the task were tried |
 | `scratch_removed` | `name` `kept_in` | the file for trying things out was moved out of the project when the work on the step ended; `kept_in` is its place in `set-aside/` |
 | `not_asked` | `name` | the plan had a step for a database that the task does not name; the program makes it |
@@ -913,6 +914,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P229** The model gives the cases of P201 and P227 as files with their content and commands as lists of words. Files are only written into the copy in which a case runs, and a folder of which the case brings files holds only those, a program that is there already is left as it is, and a case with a file outside of the copy is not tried. A case of which nothing at all must be printed does not stand. A command that begins with no program gets the start of the program from the example put in front of it (the rule `plain-cases`).
 
 **P230** The repair of cases that the model thought up (P201, P227) gets two attempts, and one more for each further case; it ends sooner when three times the cases passed and a check of another step did not. A repair with which such a check fails is never kept. Then the program that passes the checks of the other steps stays, `--rework` does not take the repair up again, and the run ends as `UNPROVEN` with the scripts of the cases. It ends so as well when the time or the attempts are over during the repair and every other check passes (the rule `doubt-ends`).
+
+**P231** Before the end, each finished step whose program is compared with an example is checked once more with a standard input that is open and silent. When it is only right after that input has ended, there is one step more, which repairs it: in a terminal the program would stand still. This is left out when the task speaks of the standard input, the keyboard or typing (the rule `hands-free`).
 
 ## Appendix: the texts of the prompts
 

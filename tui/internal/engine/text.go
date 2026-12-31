@@ -294,6 +294,11 @@ func sentence(r row) (string, bool) {
 		return fmt.Sprintf("A rule of the task was tried: %s", r.str("rule")), false
 	case "case_refused":
 		return fmt.Sprintf("The program refused `%s` without a word, so the model writes that case again.", r.str("command")), false
+	case "hands_free":
+		if r["waits"] == true {
+			return fmt.Sprintf("The program of step %.0f waits for somebody to type something, which the task does not say: that is repaired.", r.num("step")), true
+		}
+		return fmt.Sprintf("The program of step %.0f does not wait for the keyboard.", r.num("step")), false
 	case "rules_tried":
 		return fmt.Sprintf("Everything passes, so the rules of the task were tried one by one, each with a case that the model thought up: %.0f broken.", r.num("broken")), false
 	case "unrun":

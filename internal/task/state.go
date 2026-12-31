@@ -93,6 +93,7 @@ type Step struct {
 	Given          []string `json:"given,omitempty"`     // the files of the user that a planned step names, when it names nothing else
 	Said           string   `json:"said,omitempty"`      // what the person said about the result when they asked for more work
 	Suspected      bool     `json:"suspected,omitempty"` // repairs cases that the model thought up, after everything had passed
+	Waits          bool     `json:"waits,omitempty"`     // repairs a program that waits for somebody to type something
 	Prove          bool     `json:"prove,omitempty"`     // it was finished and nothing tested it: a test for it is to be written
 	Heard          int      `json:"heard,omitempty"`     // so many of the files that this is about were asked for
 	Added          bool     `json:"added,omitempty"`     // a step that came with it: it is not in the TASK.md

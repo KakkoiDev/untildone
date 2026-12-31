@@ -194,7 +194,7 @@ func (w *Worker) lastLook() string {
 			broken = append(broken, step)
 		} else {
 			w.noteUnrun()
-			if w.tryRules() {
+			if w.handsFree() || w.tryRules() {
 				return ""
 			}
 		}

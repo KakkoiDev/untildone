@@ -2946,6 +2946,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The rule `doubt-ends` (P230): two attempts, one more for each further case, never at the cost of what another check proves, and the end is `UNPROVEN` with the case shown.
 - **Lesson:** What the person has shown and what the model thinks are not equal proofs. When they contradict each other, the guess goes.
 
+### A program that is right in every check and stands still in a terminal
+
+- **Question:** Why were all three cases for `25-logins` dropped in the round on `2fc9dd7`, a run that ended as `SUCCESS` with its hidden check passed?
+- **Setup:** The saved run, read by hand; then the finished programs of the rounds on `cd945e1` and `2fc9dd7` searched for `stdin`.
+- **Result:** The program read all of `sys.stdin` before its file. The model had seen that ("if stdin is not closed, it hangs"), but no case can show it: checks run with a closed standard input, the hidden ones too. Two of 25 programs did it, `11-calc` with the same two lines (`for line in sys.stdin: pass`); nothing in the prompts speaks of it, so it is a habit of the model.
+- **Verdict:** two false `SUCCESS` that the bench does not count. They are counted here.
+- **What it changed:** The rule `hands-free` (P231): the example once more with an open and silent standard input. By hand the check caught the program of the round, and passed it without the loop.
+- **Lesson:** A check has to run the program as a person would. Read the runs that passed as well.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

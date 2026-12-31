@@ -721,6 +721,31 @@ class Tasks(Case):
                 self.assertEqual(self.there("rule-1.sh"), [votes == "AB"])
                 self.assertEqual("rule-1.sh" in self.out.split("\n")[0] + self.out[self.out.index(word):].split("\n")[0], code == 4, self.out)
 
+    @proves("P231")
+    def test_a_program_that_waits_for_the_keyboard_is_repaired(self):
+        """Real: a program read all of its standard input before its file; right in every check, and in the terminal of a person it stood still."""
+        right = "import sys\nprint(len(open(sys.argv[1]).read().split()))\n"
+        waits = right.replace("import sys\n", "import sys\nfor line in sys.stdin:\n    pass\n")
+        plain, typed = "`python3 count.py FILE` prints the number of words in FILE. example.out is what is printed for `bash example.sh`.", "It leaves what somebody types alone. "
+        for task, first, off, steps, left in ((plain, waits, "", 2, right), (plain, waits, "hands-free", 1, waits), (typed + plain, waits, "", 1, waits), (plain, right, "", 1, right)):
+            with self.subTest(task=task[:12], off=off, right=first == right):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = "tried-rules," + off
+                self.put("words.txt", "a b c\n")
+                self.put("example.sh", "python3 count.py words.txt\n")
+                self.put("example.out", "3\n")
+
+                def script(n, body):
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "number of words", "file": "count.py", "do": "Count the words", "contains": ["print"]}]}
+                    if kind(body) == "action" or wants_file(body):
+                        return {**WRITE, "path": "count.py", "content": right if "waits for its standard input" in str(body["messages"]) else first}
+                    return {"command": "none"}
+                self.assertEqual(self.run_task(script, "--ctx", "16384", "--rework", "0", "--hours", "0.1", task=task, check=""), 0, self.out)
+                self.assertEqual(self.text("count.py"), left)
+                self.assertEqual(len(self.state()["steps"]), steps, self.out)
+
     @proves("P230")
     def test_a_wrong_case_of_the_model_does_not_take_the_rest_of_the_run(self):
         """Real: a case that the example contradicts was repaired for 15 minutes; it broke the example twelve times, and a right program was called FAILED."""
