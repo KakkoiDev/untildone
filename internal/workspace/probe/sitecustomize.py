@@ -103,19 +103,74 @@ def _show(value, deep=True):
     return re.sub(r"<([\w.]+) object at 0x[0-9a-fA-F]+>", r"\1(...)", repr(value))
 
 
+def _brief(value, deep=True):
+    """_show for an error that the program goes on after: it calls nothing of the program, reads little, and is only a text."""
+    kind = type(value)
+    if kind in (str, bytes):
+        return repr(value[:200])
+    if kind in (int, float, bool, type(None)):
+        return repr(value)
+    if not deep:
+        return kind.__name__
+    if kind in (list, tuple, set, dict):
+        out = []
+        for one in value:
+            if len(out) == 8:
+                out.append(f"... {len(value)} in all")
+                break
+            out.append(f"{_brief(one, False)}: {_brief(value[one], False)}" if kind is dict else _brief(one, False))
+        return ("[%s]" if kind is list else "(%s)" if kind is tuple else "{%s}") % ", ".join(out)
+    try:
+        held = list(object.__getattribute__(value, "__dict__").items())[:6]
+    except Exception:
+        held = []
+    return f"{kind.__name__}({', '.join(f'{name}={_brief(one, False)}' for name, one in held)})"
+
+
 _caught = []                                   # the last error that the project itself caught
 
 
 def _remember():
-    """Python 3.12 and later tell each error that is caught. A program may give it back as a value and end itself much later."""
+    """Python 3.12 and later tell each error that is caught. A program may give it back as a value and end itself much later.
+
+    What is kept are texts, never the error: it holds the frames, and they hold all that their functions had. A file that the program does not close
+    is closed when its function ends; with the error kept here it stayed open, and what was written into it was not there when the program read it."""
     import os
-    here, watch = os.getcwd() + os.sep, sys.monitoring
+    here, watch, own, seen = os.getcwd() + os.sep, sys.monitoring, {}, [0]
     watch.use_tool_id(4, "untildone")
 
+    def ours(name):
+        if name not in own:
+            path = os.path.abspath(name)
+            own[name] = name[:1] != "<" and path.startswith(here) and os.sep + ".untildone" + os.sep not in path and "site-packages" not in path
+        return own[name]
+
     def note(code, offset, error):
-        path = os.path.abspath(code.co_filename)
-        if code.co_filename[:1] != "<" and path.startswith(here) and os.sep + ".untildone" + os.sep not in path and "site-packages" not in path:
-            _caught[:] = [error]
+        try:
+            if not ours(code.co_filename) or isinstance(error, SystemExit):
+                return
+            seen[0] += 1
+            trace, rows = error.__traceback__, []
+            while trace:
+                frame = trace.tb_frame
+                if ours(frame.f_code.co_filename):
+                    rows.append((frame, trace.tb_lineno))
+                trace = trace.tb_next
+            way = []
+            for frame, number in rows[-4:]:
+                held = {}
+                if seen[0] <= 2000:            # a program that catches errors all the time must not become slow
+                    for name, value in list(frame.f_locals.items())[:8]:
+                        if name != "self" and name[:1] != "_" and not isinstance(value, (type(sys), type(ours), type)):
+                            held[name] = _brief(value)[:200]
+                    if "self" in frame.f_locals:
+                        for name, value in list(getattr(frame.f_locals["self"], "__dict__", {}).items())[:12]:
+                            if type(value) in (int, str, float, bool, type(None)):
+                                held[f"self.{name}"] = _brief(value)[:200]
+                way.append((frame.f_code.co_filename, number, frame.f_code.co_name, held))
+            _caught[:] = [(f"{type(error).__name__}: {error}"[:300], way)]
+        except Exception:
+            pass
 
     watch.register_callback(4, watch.events.EXCEPTION_HANDLED, note)
     watch.set_events(4, watch.events.EXCEPTION_HANDLED)
@@ -127,10 +182,10 @@ def _hidden():
     import linecache
     import os
     kind, error, trace = sys.exc_info()
-    before = error is None
-    if before and _caught:
-        error = _caught[0]
-        kind, trace = type(error), error.__traceback__
+    if error is None and _caught:
+        said, way = _caught[0]
+        return {"error": said, "before": True, "way": [{"file": os.path.relpath(name), "line": number, "in": function,
+                "text": linecache.getline(os.path.abspath(name), number).strip()[:160], "values": held} for name, number, function, held in way]}
     if error is None or issubclass(kind, SystemExit):
         return None
     here, rows = os.getcwd() + os.sep, []
@@ -146,7 +201,7 @@ def _hidden():
                     if not name.startswith("_") and not isinstance(value, (types.ModuleType, types.FunctionType, type))}
             rows.append({"file": os.path.relpath(path), "line": number, "in": frame.f_code.co_name, "text": linecache.getline(path, number).strip()[:160], "values": held})
         trace = trace.tb_next
-    return {"error": f"{kind.__name__}: {error}"[:300], "way": rows[-4:], "before": before}
+    return {"error": f"{kind.__name__}: {error}"[:300], "way": rows[-4:], "before": False}
 
 
 def _values(trace):
@@ -229,7 +284,6 @@ def _overhear():
     path = os.environ.get("UNTILDONE_SAID")
     if not path:
         return
-    import subprocess
 
     def note(command, code, *printed):
         try:
@@ -247,17 +301,52 @@ def _overhear():
         except Exception:
             pass
 
-    done, failed = subprocess.CompletedProcess.__init__, subprocess.CalledProcessError.__init__
+    def listen(subprocess):
+        done, failed = subprocess.CompletedProcess.__init__, subprocess.CalledProcessError.__init__
 
-    def completed(self, args, returncode, stdout=None, stderr=None):
-        done(self, args, returncode, stdout, stderr)
-        note(args, returncode, stderr, stdout)
+        def completed(self, args, returncode, stdout=None, stderr=None):
+            done(self, args, returncode, stdout, stderr)
+            note(args, returncode, stderr, stdout)
 
-    def called(self, returncode, cmd, output=None, stderr=None):
-        failed(self, returncode, cmd, output, stderr)
-        note(cmd, returncode, stderr, output)
+        def called(self, returncode, cmd, output=None, stderr=None):
+            failed(self, returncode, cmd, output, stderr)
+            note(cmd, returncode, stderr, output)
 
-    subprocess.CompletedProcess.__init__, subprocess.CalledProcessError.__init__ = completed, called
+        subprocess.CompletedProcess.__init__, subprocess.CalledProcessError.__init__ = completed, called
+
+    if "subprocess" in sys.modules:
+        listen(sys.modules["subprocess"])
+        return
+
+    class Later:
+        """Waits until the program itself imports subprocess. To import it here would bring select, signal, types and twenty more along, and a file
+        of the project with such a name would then not be found: `import select` gave the program the one of Python."""
+        @staticmethod
+        def find_spec(name, path=None, target=None):
+            if name != "subprocess":
+                return None
+            sys.meta_path.remove(Later)
+            for finder in list(sys.meta_path):
+                spec = finder.find_spec(name, path, target)
+                if spec:
+                    break
+            else:
+                return None
+            load = getattr(spec.loader, "exec_module", None)
+
+            def exec_module(module):
+                load(module)
+                try:
+                    listen(module)
+                except Exception:
+                    pass
+            try:
+                spec.loader.exec_module = exec_module
+            except Exception:
+                pass
+            return spec
+
+    sys.meta_path.insert(0, Later)
 
 
 def _leaves():
@@ -321,6 +410,20 @@ def _lines():
     watch.set_events(3, watch.events.LINE)
 
 
+def _theirs():
+    """Python loads one sitecustomize, and this one hides that of the machine: with it go the packages that it adds (Nix does so)."""
+    import os
+    here = os.path.realpath(os.path.dirname(__file__))
+    paths = [finder for finder in sys.meta_path if getattr(finder, "__name__", "") == "PathFinder"]      # importlib would bring types and warnings along
+    spec = paths and paths[0].find_spec("sitecustomize", [folder for folder in sys.path if os.path.realpath(folder) != here])
+    if spec and spec.loader:
+        spec.loader.exec_module(type(sys)("sitecustomize"))
+
+
+try:
+    _theirs()
+except Exception:
+    pass
 sys.excepthook = _explain
 try:
     _lines()
