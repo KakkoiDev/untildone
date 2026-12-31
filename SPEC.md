@@ -933,6 +933,10 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P253** The report names the files that were changed during a run and put back (P260 keeps what stood in them): it may have been the person, who added a step to TASK.md. The cases that untildone wrote itself are not named.
 
+**P252** The full path of a `.md`, `.markdown` or `.txt` file that is not there is a mistake (3), not a goal, also when there are spaces in it; so is such a name in a folder that is there. A task in the line whose file is gone is left as in P60, and the model is not asked.
+
+**P253** What stands in the place of a protected file when it is put back during a run is kept in `set-aside/` (the same content once), and the report names the files that were changed and put back: it may have been the person, who added a step to TASK.md.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

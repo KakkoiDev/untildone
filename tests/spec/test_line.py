@@ -29,6 +29,19 @@ class Morning(Case):
     def rows(self):
         return json.loads((self.base / "line/queue.json").read_text())
 
+    @proves("P252")
+    def test_a_task_file_that_is_gone_is_no_goal(self):
+        self.put("my shop/TASK.md", "# Shop\n## Steps\n- write out.txt\n  check: `grep -q ok out.txt`\n")
+        self.assertEqual(self.cli("queue", "add", "my shop/TASK.md")[0], 0, self.out)
+        (self.root / "my shop/TASK.md").unlink()
+        self.model(lambda n, body: WRITE)
+        self.assertEqual(self.cli("queue", "run", *self.options("--effort", "2"))[0], 1, self.out)
+        self.assertEqual(([(r["status"], r["errors"]) for r in self.rows()], self.requests), ([("failed", 3)], []))
+        self.assertIn("my shop/TASK.md does not exist", self.out)
+        for goal in "my shop/TODO.md", self.root / "no shop/TASK.md":
+            self.assertEqual(self.cli("queue", "add", goal)[0], 3, self.out)
+        self.assertEqual(self.cli("queue", "add", "Read a.txt and write notes/b.md")[0], 0, self.out)
+
     @proves("P253")
     def test_the_report_says_that_a_change_of_the_task_was_undone(self):
         task = "# One\n## Steps\n- write out.txt\n  check: `grep -q ok out.txt`\n"

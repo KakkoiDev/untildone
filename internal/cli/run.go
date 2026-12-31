@@ -94,7 +94,7 @@ func window(client *llm.Client) (ctx, reply int) {
 // goalOf tells whether what the user gave is a file, or the goal itself.
 func goalOf(words string) (file bool, problem string) {
 	file = !strings.Contains(words, "\n") && isFile(words)
-	if file || strings.ContainsAny(py.Strip(words), " \n") {
+	if file || strings.Contains(py.Strip(words), "\n") || strings.Contains(py.Strip(words), " ") && !namesAPlace(words) {
 		return file, ""
 	}
 	switch strings.ToLower(filepath.Ext(words)) { // else the name itself would become the goal
@@ -105,6 +105,13 @@ func goalOf(words string) (file bool, problem string) {
 		return false, fmt.Sprintf("%s is a folder, not a task. To go on there: untildone run --dir %s", words, py.Quote(words))
 	}
 	return false, ""
+}
+
+// namesAPlace: "/home/me/my shop/TASK.md" is the name of a file although there are spaces in it, and "write notes/a.md" is a goal. In the
+// line a file has its full path; when it was gone, its name was taken for the goal, and the model worked on that for hours.
+func namesAPlace(words string) bool {
+	folder := filepath.Dir(words)
+	return filepath.IsAbs(words) || folder != "." && isDir(folder)
 }
 
 // outAs is the option of `draft` for a file that is not called TASK.md.
