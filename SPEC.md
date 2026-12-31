@@ -550,7 +550,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P40** What the model copies from its prompt behind a file is left out if the check refuses the file with it. Without a refusal it stays.
 
-**P41** File tools work only inside the project folder, not through links, and not in `.untildone/`. `/workspace` means the project folder.
+**P41** File tools work only inside the project folder, not through links, and not in `.untildone/`. `/workspace` means the project folder. A `run` command that starts with `cd` to a missing folder followed by `|| cd ~` or `|| cd /` stays in the project folder; when the first folder exists, the command uses it.
 
 **P42** A command ends after `--command-seconds`; whatever it started ends with it, also in the background.
 

@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"syscall"
@@ -19,6 +20,30 @@ func has(t *testing.T, text string, parts ...string) {
 		if !strings.Contains(text, part) {
 			t.Errorf("%.600q does not contain %q", text, part)
 		}
+	}
+}
+
+func TestMissingLeadingDirectoryCannotFallBackOutsideProject(t *testing.T) {
+	s := newSpace(t, ":")
+	missing := filepath.Join(s.Root, "does-not-exist")
+	for _, fallback := range []string{"~", "/"} {
+		ok, output := s.Act(act("run", "command", "cd "+missing+" || cd "+fallback+"; pwd"))
+		if !ok || output != "exit 0\n"+s.Root {
+			t.Errorf("fallback %q: %t %q, want project folder %q", fallback, ok, output, s.Root)
+		}
+	}
+	if !exists("/workspace") {
+		ok, output := s.Act(act("run", "command", "cd /workspace || cd ~; pwd"))
+		if !ok || output != "exit 0\n"+s.Root {
+			t.Errorf("workspace fallback: %t %q", ok, output)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(s.Root, "sub"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	ok, output := s.Act(act("run", "command", "cd sub || cd /; pwd"))
+	if !ok || output != "exit 0\nsub" {
+		t.Errorf("existing directory: %t %q", ok, output)
 	}
 }
 

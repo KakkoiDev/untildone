@@ -28,6 +28,16 @@ class Paths(Case):
         self.assertEqual(self.run_task(lambda n, body: [{**WRITE, "path": "/workspace/b/c.txt"}, shell("cd /workspace && cp /workspace/b/c.txt out.txt")][min(n, 1)]), 0, self.out)
         self.assertEqual((self.text("b/c.txt"), self.text("out.txt")), ("ok\n", "ok\n"))
 
+    @proves("P41")
+    def test_missing_leading_cd_does_not_run_in_root(self):
+        self.asks_first()
+        self.put("marker.txt", "project\n")
+        command = f"cd {self.root}/missing || cd /; cat marker.txt"
+        self.assertEqual(self.run_task(lambda n, body: shell(command) if n < 1 else WRITE), 0, self.out)
+        reply = self.requests[1]["messages"][-1]["content"]
+        self.assertIn("exit 0", reply)
+        self.assertIn("project", reply)
+
 
 class Commands(Case):
     @proves("P42")

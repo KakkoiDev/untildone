@@ -5,6 +5,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/py"
@@ -99,4 +100,29 @@ func (s *Space) resolve(name string, follow bool) (string, error) {
 		return "", errors.New("use a file path inside the workspace, like src/app.py (got " + py.Repr(name) + ")")
 	}
 	return full, nil
+}
+
+var leadingCDFallback = regexp.MustCompile(`^(\s*)cd[ \t]+('[^']*'|"[^"]*"|[^ \t\r\n;&|]+)[ \t]*\|\|[ \t]*cd[ \t]+(?:~|/)(\s|[;&|]|$)`)
+
+// stayHere keeps a failed leading cd from making the rest of a model command run in the home or root folder.
+func (s *Space) stayHere(command string) string {
+	match := leadingCDFallback.FindStringSubmatchIndex(command)
+	if match == nil {
+		return command
+	}
+	name := command[match[4]:match[5]]
+	if strings.HasPrefix(name, "'") || strings.HasPrefix(name, `"`) {
+		name = name[1 : len(name)-1]
+	}
+	if name == "" || strings.ContainsAny(name, "$`\\*?[]{}#()<>") || strings.HasPrefix(name, "~") || name == "-" {
+		return command // the shell may expand these into a folder that exists
+	}
+	place := name
+	if !filepath.IsAbs(place) {
+		place = filepath.Join(s.Root, place)
+	}
+	if _, err := os.Stat(place); !errors.Is(err, os.ErrNotExist) {
+		return command
+	}
+	return command[match[2]:match[3]] + "cd ." + command[match[6]:match[7]] + command[match[1]:]
 }
