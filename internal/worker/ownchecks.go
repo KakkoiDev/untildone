@@ -107,10 +107,14 @@ const orderedFile = `(?i)\b(?:write|create|make|generate|regenerate|update|chang
 var forbids = regexp.MustCompile(`(?i)(?:\b(?:not|never|nor|cannot|dont)|n['’]t)\s+(?:(?:to|it|or|and|be|you|have|need|want|allowed|ever|even|try|touch|open|delete|move|rename|overwrite|` +
 	`write|create|make|generate|regenerate|update|change|edit|fix|repair|correct|rewrite|extend)\s+)*$`)
 
-// toWrite: a sentence of the task or of a step orders this file.
+// toWrite: a sentence of the task or of a step orders this file, or what the person said about the result.
 func (w *Worker) toWrite(name string) bool {
 	order := regexp.MustCompile(orderedFile + regexp.QuoteMeta(filepath.Base(name)) + `(?:[^\w.-]|\.?$|\.\s)`)
-	return slices.ContainsFunc(w.said(), func(text string) bool {
+	texts := w.said()
+	for _, step := range w.state.Steps {
+		texts = append(texts, step.Said)
+	}
+	return slices.ContainsFunc(texts, func(text string) bool {
 		return slices.ContainsFunc(order.FindAllStringIndex(text, -1), func(at []int) bool { return !forbids.MatchString(text[:at[0]]) })
 	})
 }

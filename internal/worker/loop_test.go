@@ -175,3 +175,16 @@ func TestAnOrderNotToChangeAFileIsNoOrderToWriteIt(t *testing.T) {
 		}
 	}
 }
+
+// TestWhatThePersonSaysAboutAProtectedFileCounts: the test of a mistake is protected in the next run too. "Change test_a.py" was said to a step
+// that is open, and the model could not do it.
+func TestWhatThePersonSaysAboutAProtectedFileCounts(t *testing.T) {
+	w := loop(t, task.Item{Text: "Repair a.py", Check: "python3 -m pytest test_a.py"})
+	if w.toWrite("test_a.py") {
+		t.Fatal("nobody ordered it")
+	}
+	TakeUp(w.state.Steps[0], "The test is wrong. Change test_a.py: it must expect 5.", "")
+	if !w.toWrite("test_a.py") {
+		t.Error("the person ordered it")
+	}
+}
