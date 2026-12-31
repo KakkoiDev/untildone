@@ -53,6 +53,7 @@ untildone run TASK.md --dir P --model flint-1.1 --url http://127.0.0.1:8099/v1 -
 - `SUCCESS` says that the checks pass, not that the program is right. It was false for 1 or 2 of 50 small apps in each round and for each finished run of one
   bigger project, always over a rule that the example did not reach.
 - `NOT TESTED, no check makes the program say this` names a message of the program that nobody has seen. Look whether the task asks for it.
+- `NOT TRIED: no case could be run for N of the M rules in the task` names rules that only your own check can prove.
 - `rule-1.sh` with `rule-1.out` is a case that the model thought up and that the program did not pass. Read it: the model can be wrong.
 - A check "the model thought up" is weaker than an example of the person. Say so when it is all there is.
 - Try the program yourself on another input before you call it good.
@@ -64,6 +65,8 @@ untildone run TASK.md --dir P --model flint-1.1 --url http://127.0.0.1:8099/v1 -
 3. Decide whose fault it is: **the check** (could a right program pass it?), **the task** (is a rule missing?), or **the program**.
 4. Give it back with words: `untildone rework "the seconds must have two digits" --dir P`. Better, with proof:
    `untildone rework --step 1 --check "COMMAND" --dir P`.
+   Give it the options of the run again (`--model`, `--url`, `--ctx`, `--think`, `--hours`): they are not remembered, and without them it asks
+   the first model of Ollama and has no time limit.
 5. Do not edit the program yourself and then report that untildone did it.
 
 ## Verify and bench
