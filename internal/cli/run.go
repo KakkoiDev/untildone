@@ -299,7 +299,9 @@ func same(old *task.State, goal string, steps []task.Item) bool {
 			continue
 		}
 		check := s.Check
-		if s.CheckFrom != "user" || s.OwnCheck {
+		if s.OwnCheck {
+			check = s.Replaced
+		} else if s.CheckFrom != "user" {
 			check = ""
 		}
 		before = append(before, task.Item{Text: s.Text, Check: check})

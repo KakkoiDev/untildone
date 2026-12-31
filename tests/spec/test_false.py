@@ -69,6 +69,17 @@ class False_(Case):
         code, out = self.cli("rework", "a line with three words must be an error", *self.options("--hours", "0.2", "--effort", "4", "--rework", "0"))
         self.assertEqual((code, out.partition(":")[0]), (4, "UNPROVEN"), out)
 
+    @proves("P340", "P161")
+    def test_a_better_check_of_the_person_stays_with_the_task(self):
+        self.steps("Write a.py that prints 1 | test -s a.py")
+        self.assertEqual(self.writes({"a.py": "print(1)\n"}, task="TASK.md")[0], 4, self.out)
+        code, out = self.cli("rework", *self.options())
+        self.assertEqual(code, 3, out)
+        self.assertIn('untildone rework --step 1 --check "COMMAND"', out)
+        self.assertEqual(self.cli("rework", "--step", "1", "--check", "python3 a.py | grep -qx 1", *self.options())[0], 0, self.out)
+        self.assertEqual(self.cli("run", "TASK.md", *self.options())[0], 0, self.out)       # and not a new task with the old check
+        self.assertNotIn("a new task begins here", self.out)
+
 
 if __name__ == "__main__":
     unittest.main()

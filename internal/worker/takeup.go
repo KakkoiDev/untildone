@@ -23,6 +23,9 @@ func TakeUp(step *task.Step, said, check string) {
 	known := !ThoughtUp(step)
 	switch {
 	case check != "":
+		if step.CheckFrom == "user" && !step.OwnCheck {
+			step.Replaced = step.Check
+		}
 		step.Check, step.CheckFrom, step.LastCheck = check, "user", ""
 		step.OwnCheck = true
 		step.Best, step.Record, step.Far = nil, nil, ""                 // how far another check came says nothing about this one
