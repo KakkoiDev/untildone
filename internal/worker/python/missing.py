@@ -1,0 +1,200 @@
+"""What a compiler would say of the Python files named on the command line: names, functions and methods that are not there, and calls
+with too many or too few values. It reads the files and runs nothing. It says only what is certain: whatever a program could still
+make by itself while it runs (exec, setattr, import *, a base class) is left out."""
+import ast
+import builtins
+import symtable
+import sys
+
+MOST = 5
+sources, trees = {}, {}
+for name in sys.argv[1:]:
+    try:
+        text = open(name, encoding="utf-8").read()
+        tree = ast.parse(text)
+        symtable.symtable(text, name, "exec")  # it refuses what the first one lets through
+        trees[name], sources[name] = tree, text
+    except (OSError, ValueError, SyntaxError, RecursionError):
+        pass
+module = {name[:-3].replace("/", "."): name for name in trees}
+functions = (ast.FunctionDef, ast.AsyncFunctionDef)
+said = {}
+
+
+def loose(tree, inside=True):
+    """Can names come into being that nobody can read in the file? `inside`: also in its objects."""
+    own = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ("setattr", "vars") and n.args and isinstance(n.args[0], ast.Name) and n.args[0].id == "self"}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.ImportFrom) and any(a.name == "*" for a in n.names):
+            return True
+        if id(n) in own and not inside:
+            continue
+        if isinstance(n, ast.Name) and n.id in ("exec", "eval", "globals", "setattr", "locals", "vars", "__getattr__", "__dict__"):
+            return True
+        if isinstance(n, functions) and n.name in ("__getattr__", "__getattribute__") or isinstance(n, ast.Attribute) and n.attr in ("__dict__", "modules"):
+            return True
+    return False
+
+
+def tables(table):
+    yield table
+    for child in table.get_children():
+        yield from tables(child)
+
+
+SCOPES = {ast.Lambda: "lambda", ast.GeneratorExp: "genexpr", ast.ListComp: "listcomp", ast.SetComp: "setcomp", ast.DictComp: "dictcomp"}
+
+
+def owners(tree, known):
+    """{id of a node: the function that it stands in}, named as symtable names it."""
+    out, todo = {}, [(tree, ("top", 0), frozenset())]
+    while todo:
+        node, key, mine = todo.pop()
+        out[id(node)] = None if isinstance(node, ast.Name) and node.id in mine else key  # set by the [... for x in ...] around it
+        if hasattr(node, "generators"):
+            mine = mine | {n.id for g in node.generators for n in ast.walk(g.target) if isinstance(n, ast.Name)}
+        if type(node) in SCOPES or hasattr(node, "name") and isinstance(node, functions + (ast.ClassDef,)):
+            inner = (SCOPES.get(type(node)) or node.name, node.lineno)
+            if inner in known or type(node) not in SCOPES:  # a newer Python has no scope of its own for [x for x in y]
+                key = inner
+        todo += [(child, key, mine) for child in ast.iter_child_nodes(node)]
+    return out
+
+
+def shape(node):
+    """(fewest, most or None, names, words) of a function as it is called; None when that is not certain."""
+    a = node.args
+    names = [x.arg for x in a.posonlyargs + a.args]
+    must = len(names) - len(a.defaults)
+    words = [x.arg for x, d in zip(a.kwonlyargs, a.kw_defaults) if d is None]
+    return names, must, a.vararg is not None, {x.arg for x in a.kwonlyargs}, words, a.kwarg is not None
+
+
+def written(name, node, first=0):
+    args = ast.unparse(node.args)
+    return f"{name}({', '.join(args.split(', ')[first:]) if first else args})"
+
+
+class File:
+    def __init__(self, name):
+        self.name, self.tree, self.lines = name, trees[name], sources[name].split("\n")
+        self.loose, self.open, self.has, self.calls, self.shown = loose(self.tree), loose(self.tree, False), set(), {}, []
+        top = symtable.symtable(sources[name], name, "exec")
+        for s in top.get_symbols():
+            if s.is_assigned() or s.is_imported() or s.is_namespace():
+                self.has.add(s.get_name())
+        for t in tables(top):
+            self.has.update(s.get_name() for s in t.get_symbols() if s.is_declared_global() and s.is_assigned())
+        self.table = top
+        bound = [n.name for n in ast.walk(self.tree) if isinstance(n, functions + (ast.ClassDef,))]
+        stored = {n.id for n in ast.walk(self.tree) if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load)} | {n.arg for n in ast.walk(self.tree) if isinstance(n, ast.arg)}
+        self.stored = stored
+        for n in self.tree.body:
+            once = hasattr(n, "name") and bound.count(n.name) == 1 and n.name not in stored
+            if isinstance(n, functions):
+                self.shown.append(written(n.name, n))
+                if once and not n.decorator_list:
+                    self.calls[n.name] = (shape(n), 0, written(n.name, n))
+            elif isinstance(n, ast.ClassDef):
+                start = [m for m in n.body if isinstance(m, functions) and m.name == "__init__"]
+                self.shown.append(written(n.name, start[0], 1) if start else n.name)
+                if once and start and len(start) == 1 and not n.decorator_list and not start[0].decorator_list and not n.bases and not n.keywords and not any(isinstance(m, functions) and m.name == "__new__" for m in n.body):
+                    self.calls[n.name] = (shape(start[0]), 1, written(n.name, start[0], 1))
+        self.shown += sorted(self.has - {x.split("(")[0] for x in self.shown} - self.imported())
+
+    def imported(self):
+        return {(a.asname or a.name).split(".")[0] for n in ast.walk(self.tree) if isinstance(n, (ast.Import, ast.ImportFrom)) for a in n.names}
+
+    def say(self, node, what, more=""):
+        line = self.lines[node.lineno - 1].strip()
+        said.setdefault((self.name, node.lineno, what), f"{self.name} line {node.lineno}: {what}\n  {node.lineno} | {line[:160]}" + (f"\n  {more}" if more else ""))
+
+
+files = {name: File(name) for name in trees}
+
+
+def has(f):
+    return f"{f.name} has: {', '.join(f.shown[:14])}"[:400] if f.shown else f"{f.name} has no function"
+
+
+def count(f, call, what, target):
+    (names, must, many, words, need, any_word), first, text = target
+    if any(isinstance(a, ast.Starred) for a in call.args) or any(k.arg is None for k in call.keywords):
+        return
+    given, names, must = len(call.args), names[first:], max(0, must - first)
+    by_name = {k.arg for k in call.keywords}
+    if given > len(names) and not many:
+        f.say(call, f"{what} gets {given} values, and takes {len(names)}", "it is: " + text)
+    elif wrong := sorted(by_name - set(names) - words) if not any_word else []:
+        f.say(call, f"{what} has no parameter {wrong[0]}", "it is: " + text)
+    elif lacks := [n for n in names[given:must] if n not in by_name] + [n for n in need if n not in by_name]:
+        f.say(call, f"{what} is called without {', '.join(lacks)}", "it is: " + text)
+
+
+for f in files.values():
+    alias, taken = {}, {}
+    for n in ast.walk(f.tree):
+        if isinstance(n, ast.Import):
+            for a in n.names:
+                if a.name in module and (a.asname or "." not in a.name):
+                    alias[a.asname or a.name] = files[module[a.name]]
+        elif isinstance(n, ast.ImportFrom) and not n.level and n.module in module:
+            other = files[module[n.module]]
+            for a in n.names:
+                if a.name == "*" or f"{n.module}.{a.name}" in module:
+                    continue
+                if a.name not in other.has and not other.open and not a.name.startswith("__"):
+                    f.say(n, f"{a.name} is not in {other.name}", has(other))
+                elif a.name in other.calls:
+                    taken[a.asname or a.name] = other.calls[a.name]
+    names = [(a.asname or a.name).split(".")[0] for n in ast.walk(f.tree) if isinstance(n, (ast.Import, ast.ImportFrom)) for a in n.names]
+    mine = {n.name for n in ast.walk(f.tree) if isinstance(n, functions + (ast.ClassDef,))}
+    sure = lambda name: name not in f.stored and names.count(name) < 2 and name not in mine
+    for n in ast.walk(f.tree):
+        if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id in alias and sure(n.value.id):
+            other = alias[n.value.id]
+            if n.attr not in other.has and not other.open and not n.attr.startswith("__") and isinstance(n.ctx, ast.Load):
+                f.say(n, f"{n.attr} is not in {other.name}", has(other))
+        if isinstance(n, ast.Call):
+            if isinstance(n.func, ast.Name) and n.func.id in taken and sure(n.func.id):
+                count(f, n, n.func.id, taken[n.func.id])
+            elif isinstance(n.func, ast.Name) and n.func.id in f.calls and n.func.id not in names:
+                count(f, n, n.func.id, f.calls[n.func.id])
+            elif isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name) and n.func.value.id in alias and sure(n.func.value.id):
+                target = alias[n.func.value.id].calls.get(n.func.attr)
+                if target:
+                    count(f, n, n.func.attr, target)
+    if f.open:
+        continue
+    # names that are nowhere
+    lost = {}
+    for t in tables(f.table):  # each function on its own: `t` may be lost in one and right in the next
+        # is_global alone is true for everything in a function that is named "top"
+        here = {s.get_name() for s in t.get_symbols() if s.is_referenced() and s.is_global() | (t.get_type() == "module") and s.get_name() not in f.has
+                and (s.is_declared_global() or not (s.is_assigned() or s.is_parameter() or s.is_imported() or s.is_namespace()))
+                and not hasattr(builtins, s.get_name()) and not s.get_name().startswith("__")}
+        key = ("top", 0) if t.get_type() == "module" else (t.get_name(), t.get_lineno())
+        lost[key] = lost[key] & here if key in lost else here
+    scope = owners(f.tree, lost)
+    guarded = {id(m) for n in ast.walk(f.tree) if isinstance(n, ast.Try) and any(h.type is None or "NameError" in ast.unparse(h.type) or ast.unparse(h.type) in ("Exception", "BaseException") for h in n.handlers) for b in n.body for m in ast.walk(b)}
+    for n in ast.walk(f.tree):
+        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and id(n) not in guarded and n.id in lost.get(scope.get(id(n), ("top", 0)), ()):
+            f.say(n, f"{n.id} is not defined")
+    if f.loose:
+        continue
+    # methods that a class does not have
+    set_here = {n.attr for g in files.values() for n in ast.walk(g.tree) if isinstance(n, ast.Attribute) and not isinstance(n.ctx, ast.Load)}
+    for c in ast.walk(f.tree):
+        if not isinstance(c, ast.ClassDef) or c.bases or c.keywords or c.decorator_list:
+            continue
+        own = {m.name for m in c.body if isinstance(m, functions + (ast.ClassDef,))} | {n.id for m in c.body for n in ast.walk(m) if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load)}
+        for m in c.body:
+            if isinstance(m, functions) and not m.decorator_list and m.args.args:
+                me = m.args.args[0].arg
+                for n in ast.walk(m):
+                    if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name) and n.func.value.id == me:
+                        if n.func.attr not in own | set_here and not hasattr(object, n.func.attr):
+                            f.say(n, f"{me}.{n.func.attr} is not in the class {c.name}", f"{c.name} has: {', '.join(sorted(own))}"[:400])
+
+rows = [said[key] for key in sorted(said)]
+print("\n".join(rows[:MOST] + ([f"and {len(rows) - MOST} more like these"] if len(rows) > MOST else [])))

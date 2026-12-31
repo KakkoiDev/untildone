@@ -2603,6 +2603,24 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The rule `tried-rules`, once at the end of a run whose task has a list of at least 3 rules. What stands and is not repaired makes the run UNPROVEN, not FAILED.
 - **Lesson:** Asked for a mistake, a model finds one in everything. Running its case and asking without telling whose output it is sorts them.
 
+### The program shown before the examples
+
+- **Question:** Does lang get farther when the program is shown before the examples and an attempt has two more turns for each file (rule `parts-in-sight`)?
+- **Setup:** lang of `bench/cases-projects`, version `1559d01`, one run, context 32,768, thinking on.
+- **Result:** Stopped by hand after 26 minutes and 51 turns in the last step, to run the next version. The first example came out right after 21 minutes, for the first time in five versions, and the second one was open. The first attempt still had eight turns, because the files were counted before the main program was there. The program used a name that is not set, in a branch for an unknown keyword. library, shop and site were not run.
+- **Verdict:** inconclusive. One run that was not finished.
+- **What it changed:** The turns are counted anew at each turn.
+- **Lesson:** None beyond the one before it.
+
+### What a compiler would say of a Python program
+
+- **Question:** Do the errors of a compiler help with Python: names, functions and methods that are not there, and calls with a wrong number of values, all at once and with what is there (idea of the owner)?
+- **Setup:** A program of about 200 lines that reads the files and runs nothing. Tried on Flint's programs of this and earlier rounds and on the solutions of the cases. Mistakes were planted in them, and its undefined names were compared with those of pyflakes on 344 versions of these programs. mypy was tried on five of the programs.
+- **Result:** It finds 93 of 94 planted mistakes and says nothing about the programs that work. In the runs that had failed it finds real mistakes in five programs. The first version was wrong: one lost name made it report the same name in every other function, 26 false reports for one mistake, and nothing showed that until it met a program with a real one. The comparison with pyflakes found two more faults. Now each of its 335 undefined names is one for pyflakes too; it does not see 65 others, where it is not certain. mypy found nothing more, and had five complaints about a shop that works.
+- **Verdict:** worked, as a tool. What it does for a whole run is not measured yet.
+- **What it changed:** The rule `missing-names`.
+- **Lesson:** Programs that are right cannot show a false alarm that needs a real mistake beside it. Test a checker on broken programs, against another checker.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

@@ -466,6 +466,21 @@ class Tasks(Case):
         self.assertEqual(code, 0, self.out)
         self.assertEqual(self.journal("agreed")[0]["parts"], ["words.py"])
 
+    @proves("P203")
+    def test_what_is_not_there_is_said_before_the_program_comes_to_it(self):
+        """Real: a main program used three names that none of its files had, and saw one of them at a time."""
+        seen = []
+
+        def script(n, body):
+            seen.append(body["messages"][-1]["content"])
+            right = len(seen) > 1
+            return {**WRITE, "path": "out.py", "content": "from a import one\nprint(one(1))\n" if right else "import a\nprint(a.two(1))\nprint(three)\na.one()\n"}
+        self.put("a.py", "def one(x):\n    return 'ok'\n")
+        self.assertEqual(self.run_task(script, task="write out.py", check="python3 out.py | grep -q ok"), 0, self.out)
+        said = seen[1]
+        for line in ("out.py line 2: two is not in a.py\n  2 | print(a.two(1))\n  a.py has: one(x)", "out.py line 3: three is not defined", "out.py line 4: one is called without x\n  4 | a.one()\n  it is: one(x)"):
+            self.assertIn(line, said)
+
     @proves("P202")
     def test_the_program_is_shown_before_the_examples(self):
         """Real: seven of ten conversations began with the examples and without one line of the program that was to be repaired."""

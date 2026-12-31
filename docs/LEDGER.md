@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**214 experiments:** 88 worked, 53 failed or were refuted, 46 mixed, 27 inconclusive.
+**216 experiments:** 89 worked, 53 failed or were refuted, 46 mixed, 28 inconclusive.
 
 ## What failed or was refuted
 
@@ -375,3 +375,5 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [The last step may mend the parts](EXPERIMENTS.md#the-last-step-may-mend-the-parts) | **mixed** Better than before in library, no better in lang. | One example proves only what it shows. The rules of a task that the example does not reach need a check of their own. |
 | [Real function lines in the agreement, and a window of 32,768 tokens](EXPERIMENTS.md#real-function-lines-in-the-agreement-and-a-window-of-32768-tokens) | **failed**  | Look at what the model is shown before asking why it does not see the mistake. |
 | [A case for each rule of the task](EXPERIMENTS.md#a-case-for-each-rule-of-the-task) | **worked** On one task. The threshold of (3) was chosen after the answers were seen. | Asked for a mistake, a model finds one in everything. Running its case and asking without telling whose output it is sorts them. |
+| [The program shown before the examples](EXPERIMENTS.md#the-program-shown-before-the-examples) | **inconclusive** One run that was not finished. | None beyond the one before it. |
+| [What a compiler would say of a Python program](EXPERIMENTS.md#what-a-compiler-would-say-of-a-python-program) | **worked** As a tool. What it does for a whole run is not measured yet. | Programs that are right cannot show a false alarm that needs a real mistake beside it. Test a checker on broken programs, against another checker. |

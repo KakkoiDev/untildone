@@ -855,6 +855,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P202** In the step that puts the parts of a program together, the prompt shows the files of the program before all others, the one that a traceback names first, and examples only in the room that is left; an attempt has two more turns for each of these files (the rule `parts-in-sight`).
 
+**P203** When a check fails, the Python files of the project are read without running them, and the model is told what is certainly not there: a name that is not defined, a function or class that another file of the project does not have, a method that a class without a base does not have, and a call with too many, too few or unknown values; each with its line and with what is there, at most 5 (the rule `missing-names`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
