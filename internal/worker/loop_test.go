@@ -224,3 +224,17 @@ func TestALookIsNoWorkOnAnUnsteadyProgram(t *testing.T) {
 		t.Errorf("it was changed and passes, and the step is over as %q", over)
 	}
 }
+
+// TestAnotherCheckIsNotComparedWithTheRoundBefore: a step got another check in its last round. How far the old one had come was still what
+// the new one had to beat, so the step got no more rounds, and the report said that more of the same will not help.
+func TestAnotherCheckIsNotComparedWithTheRoundBefore(t *testing.T) {
+	w := loop(t, task.Item{Text: "Write a.txt", Check: "grep -q 1 a.txt"})
+	w.cfg.Rework = 5
+	step := w.state.Steps[0]
+	step.Reached, step.Rounds = []int{9, 0, 0}, 1
+	w.settleCheck(step, "grep -q x a.txt && grep -q y a.txt", "model")
+	step.Best, step.Status = []int{3, 0, 0}, "settled"
+	if !w.rework() {
+		t.Error("the step with another check is not taken up again")
+	}
+}

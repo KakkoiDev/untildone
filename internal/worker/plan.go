@@ -615,7 +615,7 @@ func (w *Worker) protectAlso(names []string) {
 
 func (w *Worker) settleCheck(step *task.Step, check, source string) {
 	if check != "" && check != step.Check { // how far another check came says nothing about this one
-		step.Best, step.Record, step.Far = nil, nil, ""
+		step.Best, step.Record, step.Reached, step.Far = nil, nil, nil, ""
 	}
 	step.Check, step.CheckFrom = check, source
 	if check != "" {
