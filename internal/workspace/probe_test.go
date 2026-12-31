@@ -33,6 +33,10 @@ print(open("x.txt").read())
 			"and what that breaks is seen":                        {map[string]string{"selectors.py": "def show():\n    return 1\n", "p.py": "try:\n    import subprocess\n    subprocess.run(['true'])\n    print('fine')\nexcept Exception:\n    print('broken')\n"}, "broken", 0},
 			"an error that is caught at the deepest place":        {map[string]string{"p.py": "def f(n):\n    return f(n + 1)\ntry:\n    f(0)\nexcept RecursionError:\n    print('too deep')\nraise SystemExit(3)\n"}, "too deep", 3},
 			"the sitecustomize of the person":                     {map[string]string{"own/sitecustomize.py": "import sys\nsys.path.append('more')\n", "more/extra.py": "word = 'found'\n", "p.py": "import extra\nprint(extra.word)\n"}, "found", 0},
+			"a sitecustomize that knows where it is": {map[string]string{"own/sitecustomize.py": "import os, sys\nword = 'found'\nsys.path.append(os.path.join(os.path.dirname(__file__), 'more'))\n",
+				"own/more/extra.py": "word = 'too'\n", "p.py": "import extra, sitecustomize\nprint(sitecustomize.word, extra.word)\n"}, "found too", 0},
+			"a sitecustomize that tells errors in its own way": {map[string]string{"own/sitecustomize.py": "import sys\ndef tell(kind, error, trace):\n    print('sorry:', error)\nsys.excepthook = tell\n",
+				"p.py": "raise OSError('no disk')\n"}, "sorry: no disk", 1},
 		} {
 			t.Run(filepath.Base(filepath.Dir(python))+" "+name, func(t *testing.T) {
 				s := New(t.TempDir(), nil, 30)

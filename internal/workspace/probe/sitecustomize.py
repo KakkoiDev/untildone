@@ -236,7 +236,7 @@ def _values(trace):
 
 
 def _explain(kind, error, trace):
-    sys.__excepthook__(kind, error, trace)
+    _print_error(kind, error, trace)
     try:
         import os
         if trace and os.environ.get("UNTILDONE_REACHED"):          # how far the script got, for the harness only
@@ -419,13 +419,20 @@ def _theirs():
     paths = [finder for finder in sys.meta_path if getattr(finder, "__name__", "") == "PathFinder"]      # importlib would bring types and warnings along
     spec = paths and paths[0].find_spec("sitecustomize", [folder for folder in sys.path if os.path.realpath(folder) != here])
     if spec and spec.loader:
-        spec.loader.exec_module(type(sys)("sitecustomize"))
+        theirs, ours = sys.modules["_frozen_importlib"].module_from_spec(spec), sys.modules.get("sitecustomize")
+        sys.modules["sitecustomize"] = theirs                    # it knows its own __file__, and a program that imports it gets it
+        try:
+            spec.loader.exec_module(theirs)
+        except BaseException:
+            sys.modules["sitecustomize"] = ours
+            raise
 
 
 try:
     _theirs()
 except Exception:
     pass
+_print_error = sys.excepthook                   # of Python, or of the sitecustomize of this machine
 sys.excepthook = _explain
 try:
     _lines()
