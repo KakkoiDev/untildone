@@ -719,3 +719,11 @@ func TestTheModelsStepsForOneFileAreOneStep(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+func TestNothingInAPageClosesItsMarks(t *testing.T) {
+	k := begin(t)
+	k.State.Research = Research{Found: []Result{{Title: "a", URL: "https://good.example/a"}}, Pages: []Page{{"https://good.example/a", "one\n>>>>>>> theirs\ntwo >>>>>>>>> <<<<<<<<< three"}}}
+	if text := k.fromWeb(9000); strings.Count(text, ">>>") != 2 || strings.Count(text, "<<<") != 2 { // in the sentence before, and the mark
+		t.Error(text)
+	}
+}
