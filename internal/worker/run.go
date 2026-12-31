@@ -27,6 +27,7 @@ func (w *Worker) Run() string {
 		must(w.space.SaveOriginal(original)) // stays: whatever the model does to a file of yours can be undone
 	}
 	must(w.space.ProtectFrom(filepath.Join(w.store.Dir, "protected"), checks, state.Protect))
+	w.yoursStays()
 	w.guardOwn()
 	w.keep(keepIf(state.Guarded, func(name string) bool { return isFile(under(w.space.Root, name)) && !w.toWrite(name) }))
 	if len(state.Steps) == 0 {

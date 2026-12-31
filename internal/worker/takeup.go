@@ -44,6 +44,40 @@ func AsItIs(step *task.Step) {
 	step.Saved, step.Best, step.Cleaned = 0, nil, step.Turns
 }
 
+// yoursStays: what a person changed between two runs is not undone with the work of the model. When it is a file that a step works on, the step goes
+// on from the files as they are; anything else, such as a note or what the program wrote when it was tried by hand, goes into the kept versions
+// and does not cost the step its best one.
+func (w *Worker) yoursStays() {
+	yours := w.state.Yours
+	if len(yours) == 0 {
+		return
+	}
+	again := []int{}
+	for _, step := range w.open() {
+		if step.Saved != step.ID {
+			continue // nothing is kept that could be put back
+		}
+		start, best := w.snapshot(step, ""), w.snapshot(step, "-best")
+		if slices.ContainsFunc(yours, func(name string) bool { return w.worksOn(step, name) }) ||
+			w.space.Renew(start, yours) != nil || w.space.Renew(best, yours) != nil {
+			AsItIs(step)
+			again = append(again, step.ID)
+		}
+	}
+	w.state.Yours = nil
+	w.log("changed_between", "files", firstOf(yours, 20), "steps", again)
+	w.save()
+}
+
+// worksOn: the step makes or changes this file, or it was there before and its check looks at it: how far another version came then says nothing.
+func (w *Worker) worksOn(step *task.Step, name string) bool {
+	if slices.Contains(slices.Concat(step.Creates, step.Touched, w.named(step), w.spoken(step.Text)), name) {
+		return true
+	}
+	began := w.space.Began(w.snapshot(step, ""))
+	return began != nil && began.File(name) && slices.Contains(anyFileName.FindAll(step.Check), name)
+}
+
 // Unproven: finished, and nobody looked at more than that a file is there.
 func Unproven(step *task.Step) bool {
 	return step.Status == "done" && step.NoWork == "" && (step.CheckFrom == "none" || step.CheckFrom == "file")

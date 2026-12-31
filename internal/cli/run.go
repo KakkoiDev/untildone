@@ -304,6 +304,23 @@ func anew(words string) string {
 	return "the same command with the task and --fresh"
 }
 
+// inFolder looks at the files as the worker does.
+func inFolder(root string, state *task.State) *workspace.Space {
+	space, texts := workspace.New(root, nil, 0), []string{}
+	for _, step := range state.Steps {
+		texts = append(texts, step.Text, step.Check)
+	}
+	space.LookAt(texts)
+	return space
+}
+
+// union has each name once.
+func union(a, b []string) []string {
+	all := slices.Concat(a, b)
+	slices.Sort(all)
+	return slices.Compact(all)
+}
+
 // run works on a task until it is done, or continues with it.
 func run(a *Args, root string) int {
 	if a.DryRun {
@@ -339,6 +356,9 @@ func run(a *Args, root string) int {
 	}
 	cfg := configuration(a)
 	left := (&supervisor.Supervisor{Store: store, Config: cfg}).Clear()
+	if store.State != nil {
+		store.State.Yours = union(store.State.Yours, inFolder(root, store.State).Between(!left))
+	}
 	undone, users := workspace.GiveBack(root, !left) // before TASK.md is read. A command that was left could change files until now
 	if len(undone) > 0 {
 		problem("changed while the last run was killed, now as before: %s (the changed ones are in .untildone/set-aside)", strings.Join(undone, ", "))
@@ -485,6 +505,7 @@ func run(a *Args, root string) int {
 	keeper := &supervisor.Supervisor{Store: store, Config: cfg, Say: tell, Worker: []string{program, "_work"}}
 	began := time.Now()
 	end := live(func() string { return now(store.Dir, began) })
+	inFolder(root, store.State).Work()
 	code := keeper.Run(stop)
 	end()
 	last := store.State
@@ -494,6 +515,7 @@ func run(a *Args, root string) int {
 	if store.State == nil {
 		store.State = last
 	}
+	inFolder(root, store.State).Leave() // before the report: from here on a person may change files
 	if untested, _ := worker.Untested(store.State); code == 0 && (len(untested) > 0 || len(store.State.NotCompared) > 0 || len(store.State.SameAlways) > 0 || store.State.LookSkipped) ||
 		code == supervisor.Finished && len(worker.OnlySuspected(store.State)) > 0 {
 		code = 4

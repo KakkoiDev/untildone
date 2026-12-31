@@ -190,7 +190,7 @@ do not know.
 | `worker.log`, `server.log` | people | output of the worker and of `--server-cmd`; after 50 MB `server.log` starts again, and `server.old.log` has the end of what it was |
 | `lock` | everybody | `flock`ed while a run is active |
 | `.gitignore` | git | `*` |
-| `replies.json`, `server.json`, `server.old.log`, `protected/`, `snapshot/`, `spoiled/`, `reached`, `skip`, `plan.lock`, `*.tmp` | private | |
+| `replies.json`, `ended.json`, `server.json`, `server.old.log`, `protected/`, `snapshot/`, `spoiled/`, `reached`, `skip`, `plan.lock`, `*.tmp` | private | |
 
 **`state.json`**
 
@@ -264,6 +264,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `no_action` | `step` `attempt` `turn` `problem` `text` `thinking`? `s` `first_s` `tokens` `prompt` `cut` | a reply that could not be used. `thinking`: characters |
 | `failing_test` | `step` `path` `shows` `says` | a test for what a person says is wrong was written and run (P165); `shows`: it runs, and fails at what it asserts |
 | `prove` | `steps` | these steps were finished and unproven; a test is to be written for each (P166) |
+| `changed_between` | `files` `steps` | a person changed these files since the last run (P430); `steps` go on from them as they are |
 | `rework` | `steps` `said` | a person gave the result back (P161): the steps that are worked on again or that came with it, and their words |
 | `search_refused` | `step` `command` | a search of the whole disk or home folder was not run (P154) |
 | `repeat_refused` | `step` `call` `strikes` | the same action again |
@@ -996,6 +997,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P400** When the step names a file that a finished step made, or is to repair one, the brief does not say of the finished steps "leave it as it is", but that they have to stay right and that the file may be changed as far as the step says (the rule `not-as-it-is`).
 
 **P450** A report says why. After `FAILED` for a run that ended before its work, the reason names the limit: the time (`--hours`) or the tries (`--attempts`), and says so when the model server was not working at the end; what the server did is told as what was so when it ended, not as something that is waited for. In `WHAT WENT WRONG` a step that was given up has the reason for which the work on it ended. Below `UNPROVEN` the line with the counts begins `done, not proven`.
+
+**P430** What a person changed between two runs of a task is not undone with the work of the model. When a run ends, `ended.json` says what the files hold; when everything was killed at once, what counts is what changed after the last sign of life (P79). If the person changed a file that an unfinished step makes, changes or names, or one that was there before the step and that its check looks at, the step goes on from the files as they are: neither its best version nor the files from before it are put back. Anything else that is new, changed or gone, such as a note or what the program wrote when it was tried by hand, is taken into both copies as it is, and the step keeps its best version. The journal says which files, and which steps began from them (`changed_between`).
 
 ## Appendix: the texts of the prompts
 

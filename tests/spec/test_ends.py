@@ -247,6 +247,53 @@ class Ends(Case):
         self.assertEqual(self.cli("rework", "it must have three", "--step", "2", *self.options("--attempts", "2", "--turns", "2"))[0], 2, self.out)
         self.assertEqual(self.text("a.txt"), "mine\n")
 
+    @proves("P430")
+    def test_what_the_person_changed_between_two_runs_stays(self):
+        """As with rework, but the person only typed `untildone run` again: the version of the model was put over what they had written."""
+        self.asks_first()
+        for name, attempts, model in (("one version was better", 1, lambda n, body: {**WRITE, "content": "one\n"} if n == 0 else LOOK),
+                                     ("many turns without success", 6, lambda n, body: shell(f"echo {n} > out.txt"))):
+            with self.subTest(name):
+                self.again()
+                self.steps("make out.txt | grep -q one out.txt && grep -q two out.txt")
+                self.assertEqual(self.run_task(model, "--turns", "3", "--effort", "60", "--attempts", str(attempts), task="TASK.md"), 2, self.out)
+                self.put("out.txt", "mine\n")
+                self.model(lambda n, body: LOOK, key="secret")
+                self.assertEqual(self.cli("run", *self.options())[0], 3, self.out)      # nothing was done: it is still the person's
+                self.model(lambda n, body: LOOK)
+                self.assertEqual(self.cli("run", *self.options("--attempts", str(attempts + 1), "--turns", "2"))[0], 2, self.out)
+                self.assertEqual((self.there("out.txt"), self.journal("start_clean")), ([True], []), self.out)
+                self.assertEqual(self.text("out.txt"), "mine\n")
+                self.assertEqual([(e["files"], e["steps"]) for e in self.journal("changed_between")], [(["out.txt"], [1])])
+
+    @proves("P430")
+    def test_a_new_file_of_the_person_stays_and_costs_no_better_version(self):
+        self.asks_first()
+        self.steps("make out.txt | grep -q one out.txt && grep -q two out.txt")
+        self.assertEqual(self.run_task(lambda n, body: {**WRITE, "content": "one\n"} if n == 0 else LOOK, "--turns", "3", "--effort", "60", "--attempts", "1", task="TASK.md"), 2, self.out)
+        self.put("note.txt", "mine\n")
+        self.model(lambda n, body: shell("echo nothing > out.txt; echo x > other.txt"))
+        self.assertEqual(self.cli("run", *self.options("--attempts", "2", "--turns", "2", "--effort", "60"))[0], 2, self.out)
+        self.assertTrue(self.journal("back_to_best"), self.out)
+        self.assertEqual((self.text("out.txt"), self.there("note.txt", "other.txt")), ("one\n", [True, False]))
+        self.assertEqual([(e["files"], e["steps"]) for e in self.journal("changed_between")], [(["note.txt"], [])])
+
+    @proves("P430")
+    def test_a_line_that_the_person_added_to_their_own_file_stays(self):
+        """Real: `make notes2.txt that copies notes.txt`, Ctrl-C, a line more in notes.txt, `untildone run`. After 16 turns the line was taken
+        away with the work of the model, and the report said that the file was changed during the run and put back."""
+        self.asks_first()
+        self.put("notes.txt", "one\n")
+        self.assertEqual(self.run_task(lambda n, body: {**WRITE, "path": "notes2.txt", "content": f"{n}\n"} if n < 7 else ("hang",), "--turns", "3", "--effort", "60", "--attempts", "2",
+                                       task="make notes2.txt that copies notes.txt", check="cmp -s notes.txt notes2.txt"), 2, self.out)
+        self.put("notes.txt", "one\ntwo\n")
+        seen = []
+        self.model(lambda n, body: seen.append(self.text("notes.txt")) or shell(f"echo {n} > notes2.txt"))
+        self.assertEqual(self.cli("run", *self.options("--attempts", "9", "--turns", "3", "--effort", "60"))[0], 2, self.out)
+        self.assertEqual((set(seen), self.text("notes.txt")), ({"one\ntwo\n"}, "one\ntwo\n"))
+        self.assertTrue(self.journal("start_clean"))
+        self.assertNotIn("put back", self.out)
+
     @proves("P160")
     def test_the_commands_of_the_report_work_as_they_are_printed(self):
         """After `run --dir`, `--url` or `--model` the report said `untildone rework`: that found nothing here, waited for another server, or took its first model."""
