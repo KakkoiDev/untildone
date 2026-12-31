@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**236 experiments:** 95 worked, 59 failed or were refuted, 48 mixed, 29 inconclusive, 5 other.
+**238 experiments:** 96 worked, 60 failed or were refuted, 48 mixed, 29 inconclusive, 5 other.
 
 ## What failed or was refuted
 
@@ -70,6 +70,7 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [The library project with the direction from doubt to decision at 0.06](EXPERIMENTS.md#the-library-project-with-the-direction-from-doubt-to-decision-at-006) | The direction does what it was built for: thoughts are 62 percent shorter and most turns change a file. The changes were not better: 44 of them did not get the example right. One run on each side, with different plans (three files and four), and 12 of the thoughts without it belong to the trial of the rules, which the other run never reached. So this does not prove that 0.06 is worse; it gives no reason to use it. | Less thinking and more writing are not the goal, a right program is. The replays of single turns counted actions and could not see whether they were right; a setting must be judged by whole projects. |
 | [The thought handed on, and only writing allowed](EXPERIMENTS.md#the-thought-handed-on-and-only-writing-allowed) | A ban on looking gives writes for show. | Ask first what the model is missing, then whether it hesitates. And moments from old versions test old faults: 9 of the 12 moments used here, and all 8 used for the doubt words and the direction, come from versions up to `377313f`, which could leave the program out. Such replays must use moments of the present version. |
 | [Finished work opened for repair](EXPERIMENTS.md#finished-work-opened-for-repair) | On very few answers. Not built in. | The first cause that fits is not always the one that costs the time. Read the thoughts before writing the rule. |
+| [The library in nine steps comes to its end: a false `SUCCESS`](EXPERIMENTS.md#the-library-in-nine-steps-comes-to-its-end-a-false-success) | A false `SUCCESS`, the third for this project. The first run in small steps that reached the end, and every example holds. | Small steps make the model finish. They do not make an example say more than it shows. |
 
 ## Everything, in the order it happened
 
@@ -403,3 +404,5 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [The file that has to use the new one was closed](EXPERIMENTS.md#the-file-that-has-to-use-the-new-one-was-closed) | **worked** In the test; one run of the real task, so nothing is proven about how often it helps. In the same runs the task text was also made to say the limit of 3 books. | "It does not find the mistake" can mean that it is not allowed to touch the place. |
 | [A look finished a step that had broken another one](EXPERIMENTS.md#a-look-finished-a-step-that-had-broken-another-one) | **other** A fault of the harness, there since that question was first asked. No false `SUCCESS` came of it, because all checks are run again at the end. | A verdict has to be drawn from how things stand, not from what the last turn did. |
 | [Two tests that had failed on GitHub for several versions](EXPERIMENTS.md#two-tests-that-had-failed-on-github-for-several-versions) | **other** The tests contradicted themselves. "All suites pass" in the entries since then was said without these tests. | Read the red run on GitHub at once; do not explain it by a slow machine. |
+| [The library in nine steps comes to its end: a false `SUCCESS`](EXPERIMENTS.md#the-library-in-nine-steps-comes-to-its-end-a-false-success) | **failed** A false `SUCCESS`, the third for this project. The first run in small steps that reached the end, and every example holds. | Small steps make the model finish. They do not make an example say more than it shows. |
+| [The last looks were not made for a check that a person wrote](EXPERIMENTS.md#the-last-looks-were-not-made-for-a-check-that-a-person-wrote) | **worked** In part. With all four fixes seven rules were tried without a false alarm. The mistake in `return` was still not found: the model that had seen the program named it rightly, and of the three answers without the program only one agreed. | What is tested only with checks that the harness wrote is not tested for people. |

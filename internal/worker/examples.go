@@ -27,6 +27,9 @@ var (
 	exactRun   = py.Compile(`\{ ((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) && echo; \} \| sed -e '/\^\[\[:space:\]\]\*\$/d' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
 	strictRun  = py.Compile(`\{ ((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) && echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
 	exampleRun = py.Compile(`((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) \| diff (?:-wB|-w -I '\^\[\[:space:\]\]\*\$') - ('[^']*'|\S+)`)
+	// The rule plain-diff: the way a person writes it. A project in nine steps, each with an example of the person, was called done without one
+	// of the last looks, because only the forms above were known: the program broke two rules of the task, and nobody had tried them.
+	plainRun = py.Compile(`((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) \| diff (?:-[abu]+ )?- ('[^']*'|[^\s<'][^\s;&|]*)`)
 )
 
 // sameAs compares what a command prints with a file. What a person cannot see in the file does not count: spaces at the end of
@@ -59,6 +62,19 @@ func sameAs(command, answer string) string {
 
 // compared is a command of a check whose output is compared with a file of the user.
 type compared struct{ command, answer string }
+
+// comparedIn: in a check of the person the short form counts too. In one of the model it says nothing: "save what it prints in stats.txt" is
+// checked with `COMMAND | diff - stats.txt`, and stats.txt is no example.
+func comparedIn(step *task.Step) []compared {
+	out := comparisons(step.Check)
+	if step.CheckFrom != "user" || ruleOff("plain-diff") {
+		return out
+	}
+	for _, m := range plainRun.FindIter(step.Check) {
+		out = append(out, compared{m.Group(1), m.Group(2)})
+	}
+	return out
+}
 
 func comparisons(check string) (out []compared) {
 	for _, form := range []*py.Regexp{exactRun, strictRun, exampleRun} {

@@ -54,10 +54,15 @@ func rulesOf(goal string) (rules []string) {
 	return rules
 }
 
-// provenRun is the finished step whose program is compared with an example, and the command of the example.
+// provenRun is the finished step whose program is compared with an example, and the command of the example: the last one, which in a project
+// of several steps has the most of the program in it.
 func (w *Worker) provenRun() (*task.Step, string) {
-	for _, s := range w.state.Steps {
-		if found := comparisons(s.Check); s.Status == "done" && len(found) > 0 {
+	steps := slices.Clone(w.state.Steps)
+	if !ruleOff("plain-diff") {
+		slices.Reverse(steps)
+	}
+	for _, s := range steps {
+		if found := comparedIn(s); s.Status == "done" && len(found) > 0 {
 			return s, found[0].command
 		}
 	}
@@ -172,7 +177,15 @@ func (w *Worker) tryRule(about, blind, rule string, number int) (check, tale str
 			commands = whole
 		}
 		if alone {
-			if at, right := w.firstWrong(blind, steps, each); at > 0 {
+			fails := func(n int) bool {
+				commands = strings.Join(steps[:n], "\n") + "\nexit $?"
+				put()
+				ended, _ := w.space.Prove("bash "+script, limit, false)
+				commands = strings.Join(steps, "\n")
+				put()
+				return ended != 0
+			}
+			if at, right := w.firstWrong(blind, steps, each, fails); at > 0 {
 				commands = strings.Join(steps[:at], "\n")
 				must = strings.Join(keepIf(append(slices.Clone(each[:at-1]), right), func(s string) bool { return s != "" }), "\n")
 				printed = strings.Join(keepIf(slices.Clone(each[:at]), func(s string) bool { return s != "" }), "\n")

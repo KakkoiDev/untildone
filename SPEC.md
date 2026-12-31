@@ -886,6 +886,14 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P217** When the check runs more programs after the one that ended itself, the model is told that this end may be right, and no line is named as the wrong one because of it (the rule `exit-meant`).
 
+**P218** A check in the form `COMMAND | diff - FILE`, as a person writes it, is a comparison with an example like the longer form that the harness writes: the program is tried again and with other input (P190) for it too, and the rules of the task are tried with the last example (the rule `plain-diff`).
+
+**P219** When the program turns out to be right at that command of P212, the commands after it are looked at in the same way, up to three commands of one case (the rule `all-commands`).
+
+**P220** A first line that only repeats the command of the case after `> `, `$ ` or `+ ` is printed by the case: it is not compared, neither with what is expected nor with what the program prints (the rule `case-echo`).
+
+**P221** A case in which the program ends with an error and prints nothing at all, where something else is expected, is dropped: it is taken for a call that the case wrote wrongly (the rule `silent-refusal`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

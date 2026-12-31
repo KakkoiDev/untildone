@@ -37,7 +37,7 @@ func (w *Worker) inputs(command string) (names []string) {
 
 // typedIn is what to tell the model when the program of a check that passes does not use what goes in, else "".
 func (w *Worker) typedIn(step *task.Step) string {
-	found := comparisons(step.Check)
+	found := comparedIn(step)
 	if len(found) == 0 || ruleOff("uses-input") {
 		return ""
 	}

@@ -755,6 +755,19 @@ class Tasks(Case):
                 self.assertEqual((tried["must"], tried["stands"]), (must, code == 4))
                 self.assertEqual(self.there("rule-1.sh"), [code == 4])
 
+    @proves("P218")
+    def test_a_plain_diff_of_the_person_gets_the_last_looks(self):
+        """Real: nine steps with `bash NAME.sh | diff - NAME.out` were done without one last look, and two rules of the task were broken."""
+        for off, looked in (("", True), ("plain-diff", False)):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.put("say.out", "yes\n")
+                self.put("TASK.md", "# Say\n## Steps\n- [ ] Write say.py\n  check: `python3 say.py | diff - say.out`\n")
+                self.run_task(lambda n, body: "print('yes')\n" if kind(body) == "text" else {**WRITE, "path": "say.py", "content": "print('yes')\n"}, "--hours", "0.1", task="TASK.md")
+                self.assertEqual(any(e["event"] == "final_look" for e in self.journal()), looked, self.out)
+
     @proves("P217")
     def test_an_end_that_the_check_goes_on_after_may_be_right(self):
         """Real: the example shows `error: not lent` on purpose. Told only that the program ended itself there, the model looked there."""
@@ -864,16 +877,21 @@ class Tasks(Case):
                 self.assertEqual([("ALPHA" in texts[1], "BETA" in texts[1], "GAMMA" in texts[1]), "BETA" in texts[2]], [(True, bool(off), True), True])
                 self.assertEqual("Only for later steps, not needed now: two.out\n" in texts[1], not off)
 
-    @proves("P212")
+    @proves("P212", "P219", "P220", "P221")
     def test_who_says_what_a_case_must_print_has_not_seen_the_program(self):
         """Real: the model named a mistake in words, and copied it from the program into what must be printed. The run was a false SUCCESS."""
         task = ("`python3 show.py WORDS` shows words. example.out is what is printed for `bash example.sh`.\n\n- It prints each word on a line.\n- The words are sorted.\n"
                 "- Words that come again are left out.")
         plain, right = "import sys\nprint(*sys.argv[1:], sep='\\n')\n", "import sys\nprint(*sorted(set(sys.argv[1:])), sep='\\n')\n"
         good, bad = {"python3 show.py a": ["a"], "python3 show.py c b": ["b", "c"]}, {"python3 show.py a": ["a"], "python3 show.py c b": ["nothing"]}
+        odd = {"python3 show.py a": ["word a"], "python3 show.py c b": ["b", "c"]}     # real: "book ID 1" for "book 1", before the command that was wrong
+        fussy = "import sys\nif len(sys.argv) < 3 or sys.argv[1] == 'c':\n    sys.exit(1)\n" + plain      # refuses what the case asks, without a word
         # the program, the rule that is off, what is said of the task alone, what is said of the one command, how the run ends
         for program, off, unseen, last, code in ((plain, "", good, [["b", "c"]] * 2, 4), (plain, "unseen-program", good, [["b", "c"]] * 2, 0), (right, "", good, [["c", "b"]] * 2, 0),
-                                                 (right, "", bad, [["b", "c"]] * 2, 0), (right, "", bad, [["nothing"], ["b", "c"]], 0)):
+                                                 (right, "", bad, [["b", "c"]] * 2, 0), (right, "", bad, [["nothing"], ["b", "c"]], 0),
+                                                 (plain, "", odd, [["b", "c"]] * 2, 4), (plain, "all-commands", odd, [["b", "c"]] * 2, 0),
+                                                 (fussy, "", {"python3 show.py a": [], "python3 show.py c b": ["b", "c"]}, [["b", "c"]] * 2, 0),
+                                                 (fussy, "silent-refusal", {"python3 show.py a": [], "python3 show.py c b": ["b", "c"]}, [["b", "c"]] * 2, 4)):
             with self.subTest(off=off, code=code, right=program == right, last=last):
                 self.tearDown()
                 self.setUp()
@@ -891,6 +909,8 @@ class Tasks(Case):
                         seen.append("import sys" in text)
                         shape = body["response_format"]["json_schema"]["schema"]["properties"]
                         return {k: {"command": v["properties"]["command"]["const"], "because": "of the rule", "prints": unseen[v["properties"]["command"]["const"]]} for k, v in shape.items()}
+                    if "What must command 1 print by the TASK?" in text:
+                        return {"because": "of the example", "prints": ["a"]}
                     if "What must command 2 print by the TASK?" in text:
                         decided.append("import sys" in text)
                         return {"because": "of the rule", "prints": last[(len(decided) - 1) % 2]}
@@ -901,10 +921,10 @@ class Tasks(Case):
                     return {"command": "none"}
                 self.assertEqual(self.run_task(script, "--ctx", "16384", "--rework", "0", "--effort", "3", "--hours", "0.1", task=task, check=""), code, self.out)
                 self.assertFalse(any(seen + decided))                                  # neither of the two has the program in sight
-                self.assertEqual(len(seen), 0 if off else 9)
+                self.assertEqual(len(seen), 0 if off == "unseen-program" else 9)
                 self.assertEqual(self.there("rule-1.sh"), [code == 4])
                 if code == 4:
-                    self.assertEqual((self.root / "rule-1.out").read_text(), "a\nb\nc\n")
+                    self.assertEqual((self.root / "rule-1.out").read_text(), "b\nc\n" if program == fussy else "a\nb\nc\n")
 
     @proves("P200")
     def test_data_that_nobody_asked_for_is_no_step(self):

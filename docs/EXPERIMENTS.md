@@ -2823,6 +2823,23 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The two tasks now name the file that is written, and the script runs these tests too.
 - **Lesson:** Read the red run on GitHub at once; do not explain it by a slow machine.
 
+### The library in nine steps comes to its end: a false `SUCCESS`
+
+- **Question:** Does the library project work when it is cut into nine steps, each with an example of its own?
+- **Setup:** `bench/cases-parts/library`, Flint 1.1, one run on `8567048`, limit 1 hour (`runs/parts-8567048.jsonl`).
+- **Result:** All nine steps done after 35 minutes and 43 turns, exit 0. Two of the hidden checks fail: `return` by somebody who is no member prints `error: no member NAME` where the task wants `error: not lent`, and `history` sorts by id and not by the day of lending. No example shows either.
+- **Verdict:** failed: a false `SUCCESS`, the third for this project. The first run in small steps that reached the end, and every example holds.
+- **Lesson:** Small steps make the model finish. They do not make an example say more than it shows.
+
+### The last looks were not made for a check that a person wrote
+
+- **Question:** Why were the rules of the task not tried in that run?
+- **Setup:** The finished program, copied, and only the end of the run repeated with Flint, four times, each time with one more fix (`runs/plain-diff-try-1-stopped` to `-4`). A replay of one question, 4 answers each way (`words.py`).
+- **Result:** Only the long form of a comparison was known, the one that the harness writes, and not `bash add.sh | diff - add.out`. Once the rules were tried: a case was ended at the first command where the program turned out to be right, before the command that was wrong; the line with which a case repeats its command was taken for output of the program; a call without its quotes, which the program refuses, was taken for a mistake of the program. The last two made a right program look broken. To say into how many words the shell splits the call changed nothing: "book 1" 4 of 4 times with it and 4 of 4 without.
+- **Verdict:** worked in part. With all four fixes seven rules were tried without a false alarm. The mistake in `return` was still not found: the model that had seen the program named it rightly, and of the three answers without the program only one agreed.
+- **What it changed:** The rules `plain-diff` (P218), `all-commands` (P219), `case-echo` (P220) and `silent-refusal` (P221). The short form counts only in a check of the person: a contract test showed that a file which the model saved is no example.
+- **Lesson:** What is tested only with checks that the harness wrote is not tested for people.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

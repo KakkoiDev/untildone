@@ -18,10 +18,13 @@ import (
 // with thinking, twice, with both outputs in sight, the other way round the second time. The case stands when both answers are the same
 // lines and not those of the program.
 
-const answersUnseen = 3
+const (
+	answersUnseen = 3
+	mostDecided   = 3 // commands of one case that are asked about with thinking
+)
 
 // firstWrong gives the number of the first command that prints something wrong, and what it must print. 0: none was found.
-func (w *Worker) firstWrong(about string, steps, printed []string) (int, string) {
+func (w *Worker) firstWrong(about string, steps, printed []string, fails func(int) bool) (int, string) {
 	run := func(many int) string {
 		out := "These commands are run one after the other in a copy of the project folder:\n"
 		for i, command := range steps[:many] {
@@ -47,10 +50,36 @@ func (w *Worker) firstWrong(about string, steps, printed []string) (int, string)
 			}
 		}
 	}
+	asked := 0
 	for i, votes := range said {
+		shown, own := echoed(steps[i], printed[i])
+		if shown != "" { // what is expected may have the line of the case in it, or not
+			fair := map[string]int{}
+			for expected, many := range votes {
+				_, rest := echoed(steps[i], expected)
+				fair[rest] += many
+			}
+			votes = fair
+		}
 		for expected, many := range votes {
-			if many*2 > answersUnseen && expected != printed[i] {
-				return w.decided(about+run(i+1), steps[i], i+1, expected, printed[i])
+			if many*2 > answersUnseen && expected != own {
+				// The rule silent-refusal: `add-book Dune Frank Herbert 1` without quotes has four values, and the program that wants three ended
+				// without a word. Told of the four, a 40B model still said four times of four that it must print "book 1". What crashes says so.
+				if own == "" && !ruleOff("silent-refusal") && fails(i+1) {
+					return 0, ""
+				}
+				// The rule all-commands: a 40B model expected "book ID 1" of the second command, and was talked out of it. That was the end of the case,
+				// and the fifth command, of which it had said rightly what the program does wrong, was never looked at.
+				at, right := w.decided(about+run(i+1), steps[i], i+1, expected, own)
+				if _, right = echoed(steps[i], right); at > 0 && right != own {
+					return at, shown + right
+				}
+				if ruleOff("all-commands") {
+					return 0, ""
+				}
+				if asked++; asked >= mostDecided || w.cfg.Over(0) {
+					return 0, ""
+				}
 			}
 		}
 	}
@@ -93,4 +122,26 @@ func eachPrints(many int, so func(n int) (string, bool)) ([]string, bool) {
 		out, before = append(out, strings.Join(rows[len(before):], "\n")), rows
 	}
 	return out, true
+}
+
+// echoed takes the first line off when it is only the command itself, printed by the case and not by the program: a 40B model began its case with
+// `lib() { echo "> $*"; python3 library.py db "$@"; }`. The line that it had not expected made a program that was right look broken, with a test that
+// no program can pass (the rule case-echo).
+func echoed(command, printed string) (line, rest string) {
+	first, rest, more := strings.Cut(printed, "\n")
+	said, marked := strings.CutPrefix(first, "> ")
+	if !marked {
+		if said, marked = strings.CutPrefix(first, "$ "); !marked {
+			said, marked = strings.CutPrefix(first, "+ ")
+		}
+	}
+	plain := func(s string) string { return flat(strings.NewReplacer(`"`, "", "'", "", `\\`, "").Replace(s)) }
+	_, arguments, _ := strings.Cut(plain(command), " ")
+	if said = plain(said); !marked || said == "" || said != plain(command) && said != arguments || ruleOff("case-echo") {
+		return "", printed
+	}
+	if more {
+		first += "\n"
+	}
+	return first, rest
 }

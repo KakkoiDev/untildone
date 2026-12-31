@@ -750,3 +750,22 @@ func TestWhereANearlyRightLineDiffers(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestTheShortFormCountsInACheckOfThePerson(t *testing.T) {
+	for check, want := range map[string][]compared{
+		"bash add.sh | diff - add.out":                          {{"bash add.sh", "add.out"}}, // as a person writes it
+		"python3 x.py a.in | diff -u - 'my a.out' && test -s y": {{"python3 x.py a.in", "'my a.out'"}},
+		"bash a.sh | diff - a.out; bash b.sh | diff - b.out":    {{"bash a.sh", "a.out"}, {"bash b.sh", "b.out"}},
+		"python3 x.py a.in | diff -wB - a.out":                  {{"python3 x.py a.in", "a.out"}},
+		sameAs("python3 x.py a.in", "a.out"):                    {{"python3 x.py a.in", "a.out"}},
+		"python3 x.py | sort | diff - a.out":                    nil,
+		"python3 x.py | diff - <(sort a.out)":                   nil,
+	} {
+		if got := comparedIn(&task.Step{Check: check, CheckFrom: "user"}); !slices.Equal(got, want) {
+			t.Errorf("%s\n%+v, want %+v", check, got, want)
+		}
+	}
+	if got := comparedIn(&task.Step{Check: "python3 x.py | diff - saved.txt", CheckFrom: "model"}); len(got) > 0 {
+		t.Errorf("a file that the model wrote is no example: %+v", got)
+	}
+}
