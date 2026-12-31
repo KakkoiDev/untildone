@@ -2737,10 +2737,10 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **Setup:** The same 12 moments and seeds as in "A thought that ran out of time is handed on to the next turn"; the only tools were `write_file` and `edit_lines` (`goonwrite.py`, `runs/doubt/goon-write-1.jsonl`). Every answer was read: does it name a file of the project that has to change?
 - **Result:** Only writing: 5 of 12 (one of them with a broken file name). Thought handed on, only writing: 5 of 12, one of them an edit of exactly the 12 lines that the thought had decided on. The other 7 on each side are a way around the ban: `/dev/null`, `placeholder`, `x`, or a script that would show a file. The thinking is the same as with all tools, because the form binds only the answer and not the thought.
 
-  Then the saved prompts were asked why Flint wants to look. Up to `377313f` 118 looks were for a program of the project that the prompt did not show. `sources` leaves a file out when it does not fit, and says nothing. Since `54fdc13` it was 0 of 68: `parts-in-sight` (`1559d01`) and what followed had repaired it.
+  Then the saved prompts were asked why Flint wants to look. Up to `377313f` 160 looks were for a program of the project that the prompt did not show. `sources` leaves a file out when it does not fit, and says nothing. Since `54fdc13` it was 0 of 68: `parts-in-sight` (`1559d01`) and what followed had repaired it.
 - **Verdict:** failed. A ban on looking gives writes for show.
 - **What it changed:** Nothing. Neither the ban nor the handed-on thought is built in.
-- **Lesson:** Ask first what the model is missing, then whether it hesitates. And moments from old versions test old faults: at least some of the moments used for the doubt words, the direction and the handed-on thought come from versions that did not show the program. Such replays must use moments of the present version.
+- **Lesson:** Ask first what the model is missing, then whether it hesitates. And moments from old versions test old faults: 9 of the 12 moments used here, and all 8 used for the doubt words and the direction, come from versions up to `377313f`, which could leave the program out. Such replays must use moments of the present version.
 
 ## What is still open at the end of this part
 
