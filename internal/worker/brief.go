@@ -138,6 +138,9 @@ func (w *Worker) brief(step *task.Step, way string) briefing {
 			out = append(out, "NOTES\n"+clip(bullets(lastOf(w.state.Notes, 15)), part(0.08)))
 		}
 		out = append(out, "FILES\n"+clipMostHead(w.space.Listing(30), part(0.07)))
+		if later := w.laterExamples(step); len(later) > 0 {
+			out = append(out, "Only for later steps, not needed now: "+strings.Join(firstOf(later, 12), ", "))
+		}
 		shown := 0.26
 		if len(w.partFiles(step)) > 0 {
 			shown = 0.42
@@ -226,7 +229,7 @@ func (w *Worker) sources(step *task.Step, room int) []string {
 	}
 	// The examples were shown first and left no room: a 40B model opened seven of ten conversations without one line of the program that
 	// it was to repair, read it in pages, and had no turn left when it had found the mistake (the rule parts-in-sight).
-	words, parts := map[string]bool{}, w.partFiles(step)
+	words, parts, later := map[string]bool{}, w.partFiles(step), w.laterExamples(step)
 	inParts := len(parts) > 0
 	for _, word := range pathWord.FindAll(step.Text + " " + step.Check) {
 		words[word] = true
@@ -237,7 +240,7 @@ func (w *Worker) sources(step *task.Step, room int) []string {
 		if info, err := os.Stat(path); err == nil {
 			size = int(info.Size())
 		}
-		if size <= 0 || size > room || slices.Contains(w.state.Protect, rel) || rel == w.unseen {
+		if size <= 0 || size > room || slices.Contains(w.state.Protect, rel) || rel == w.unseen || slices.Contains(later, rel) {
 			continue
 		}
 		row := source{2, size, rel, path}

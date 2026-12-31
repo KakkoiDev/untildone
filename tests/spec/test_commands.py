@@ -774,6 +774,28 @@ class Tasks(Case):
                 if not off:
                     self.assertEqual((self.text("go.out"), self.text("go.sh")), ("a\nb\n", "python3 show.py b a\n"))
 
+    @proves("P213")
+    def test_the_examples_of_later_steps_wait_for_their_step(self):
+        """Real: in the first of nine steps the examples of all nine were shown, and the model planned the whole program for 9 minutes."""
+        for off in ("", "later-examples"):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                for name, word in (("one", "ALPHA"), ("two", "BETA"), ("all", "GAMMA")):
+                    self.put(name + ".out", word + "\n")
+                steps = "".join(f"- [ ] Write {n}.txt\n  check: `cat {n}.txt | diff - {n}.out`\n" for n in ("one", "two", "all"))
+                self.put("TASK.md", "# Three files. all.out is what is in the last one.\n## Steps\n" + steps)
+                texts = {}
+
+                def script(n, body):
+                    step = step_of(body)
+                    texts.setdefault(step, body["messages"][-1]["content"])
+                    return {**WRITE, "path": ("one", "two", "all")[step - 1] + ".txt", "content": ("ALPHA", "BETA", "GAMMA")[step - 1] + "\n"}
+                self.assertEqual(self.run_task(script, task="TASK.md"), 0, self.out)
+                self.assertEqual([("ALPHA" in texts[1], "BETA" in texts[1], "GAMMA" in texts[1]), "BETA" in texts[2]], [(True, bool(off), True), True])
+                self.assertEqual("Only for later steps, not needed now: two.out\n" in texts[1], not off)
+
     @proves("P212")
     def test_who_says_what_a_case_must_print_has_not_seen_the_program(self):
         """Real: the model named a mistake in words, and copied it from the program into what must be printed. The run was a false SUCCESS."""

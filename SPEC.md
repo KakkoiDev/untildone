@@ -876,6 +876,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P212** What a case of P201 must print is not taken from the model that saw the program. The task, the example and the commands alone are given to the model three times without thinking, and it says for each command what it prints. At the first command where two of the three expect something else than the program printed, that command is asked about twice more, with both outputs in sight. The case stands, up to that command, when both answers are the same lines and not those of the program (the rule `unseen-program`; without it, and when the commands print something else each time, P201 and P211 hold).
 
+**P213** A file of the user that the check of a later step names, and neither the task nor this step or its check, is not shown with its content in the prompt of this step. One line names such files as not needed now (the rule `later-examples`).
+
 **P214** What a check of the user compares with (`diff`, `cmp`) is protected from the first turn on like a test of the user, and so is the script that the check runs when it starts a program of the task. A run whose program prints something else does not end with 0 because the model changed one of them. A file that the task orders to be written is not protected, nor a script that is itself the work (the rule `own-answers`).
 
 ## Appendix: the texts of the prompts
