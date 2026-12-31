@@ -173,14 +173,26 @@ func TestUntildoneIsKilledUnderTheBench(t *testing.T) {
 	cmd.Start()
 	done, kills := make(chan struct{}), 0
 	go func() { cmd.Wait(); close(done) }()
+	// The bench rightly gives up after five starts in a row without a new turn. On a busy machine no turn fits between two kills, so
+	// after two kills for nothing the next one waits until something was asked for the second time, which is after a turn.
+	asked := func() int { b.mu.Lock(); defer b.mu.Unlock(); return b.asked }
+	before, barren := 0, 0
 	for ended := false; !ended; {
 		select {
 		case <-done:
 			ended = true
 		case <-time.After(1700 * time.Millisecond):
+			went := asked() >= before+2
+			if !went && barren >= 2 {
+				continue
+			}
 			for _, pid := range b.left() {
 				if kills < 60 && syscall.Kill(pid, syscall.SIGKILL) == nil {
 					kills++
+					if barren++; went {
+						barren = 0
+					}
+					before = asked()
 				}
 			}
 		}

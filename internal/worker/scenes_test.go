@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -185,6 +186,10 @@ func play(t *testing.T, s scene, seed int) played {
 			return true
 		}
 		worker.Process.Kill()
+		// Only when it is gone is the connection closed: one that lived a moment longer still wrote the lost server into its journal.
+		for wait := time.Now(); worker.Process.Signal(syscall.Signal(0)) == nil && time.Since(wait) < 10*time.Second; {
+			time.Sleep(time.Millisecond)
+		}
 		return false
 	}
 	var out strings.Builder

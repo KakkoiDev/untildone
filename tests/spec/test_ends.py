@@ -335,9 +335,15 @@ class Ends(Case):
     def test_strict_never_settles_but_lets_the_others_have_their_turn(self):
         self.asks_first()
         self.steps("Write one.txt | grep -q perfect one.txt\nWrite two.txt | grep -q ok two.txt")
-        script = lambda n, body: {**WRITE, "path": "two.txt"} if step_of(body) == 2 else shell(f"echo {n} > one.txt")
-        self.assertEqual(self.run_task(script, "--strict", "--effort", "2", "--hours", "0.004", task="TASK.md"), 2, self.out)
-        self.assertEqual((self.journal("settled"), [s["status"] for s in self.state()["steps"]][1]), ([], "done"))
+        after = []                                                                 # the first step ends by turns and not by time: 14 s were too few on a busy machine
+
+        def script(n, body):
+            if step_of(body) == 2:
+                return {**WRITE, "path": "two.txt"}
+            after.extend([n] if self.there("two.txt")[0] else [])
+            return shell(f"echo {'perfect' if len(after) > 6 else n} > one.txt")
+        self.assertEqual(self.run_task(script, "--strict", "--effort", "2", "--hours", "0.05", task="TASK.md"), 0, self.out)
+        self.assertEqual((self.journal("settled"), [s["status"] for s in self.state()["steps"]]), ([], ["done", "done"]))
         self.assertGreater(self.state()["steps"][0]["turns"], 32)                  # it goes on with the first one afterwards
         self.assertGreaterEqual([r["step"] for r in self.journal("turn")].index(2), 30)
 
