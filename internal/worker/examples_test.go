@@ -752,20 +752,22 @@ func TestTheExamplesOfAPlanAreKnownAndGuarded(t *testing.T) {
 func TestWhereANearlyRightLineDiffers(t *testing.T) {
 	colon := "1,5c1,5\n< the: 4\n< cat: 2\n< and: 2\n< dog: 1\n< bird: 1\n---\n> the 4\n> cat 2\n> and 2\n> dog 1\n> bird 1\n"
 	for output, want := range map[string]string{
-		colon:                                         "`:` after `the` is too much: take it out. Look for the same in the other 4 wrong lines.",
-		"1c1\n< total 12\n---\n> Total: 12\n":         "", // more than a few letters
-		"2c2\n< Hello, ana\n---\n> Hello, Ana\n":      "after `Hello, ` it has `a` where `A` must be",
-		"1c1\n< Hello Ana\n---\n> Hello Ana!\n":       "`!` is missing after `Hello Ana`",
-		"1c1\n< - 12\n---\n> 12\n":                    "`- ` at the start of the line is too much",
-		"1c1\n< a  b\n---\n> a b\n":                   "", // only white space: said elsewhere
-		"1,2c1\n< the: 4\n< cat: 2\n---\n> the 4\n":   "", // a line too much
-		"1c1\n< the: 4\n---\n> the 4\n3d2\n< more\n":  "", // a line too much, further down
-		"1c1\n< the: 4\n---\n> the 4\n2a3\n> more\n":  "", // a line is missing
-		"0a1,2\n> the 4\n> cat 2\n":                   "", // nothing was printed
-		"1c1\n< zebra crossing\n---\n> the quick fox": "", // two other lines
+		colon:                       "`:` after `the` is too much: take it out. Look for the same in the other 4 wrong lines.",
+		"1c1\n< a: 4\n---\n> a 4\n": "take it out.$",
+		"1,2c1,2\n< a: 4\n< b: 2\n---\n> a 4\n> b 2\n": "take it out. Look for the same in the other wrong line.$",
+		"1c1\n< total 12\n---\n> Total: 12\n":          "", // more than a few letters
+		"2c2\n< Hello, ana\n---\n> Hello, Ana\n":       "after `Hello, ` it has `a` where `A` must be",
+		"1c1\n< Hello Ana\n---\n> Hello Ana!\n":        "`!` is missing after `Hello Ana`",
+		"1c1\n< - 12\n---\n> 12\n":                     "`- ` at the start of the line is too much",
+		"1c1\n< a  b\n---\n> a b\n":                    "", // only white space: said elsewhere
+		"1,2c1\n< the: 4\n< cat: 2\n---\n> the 4\n":    "", // a line too much
+		"1c1\n< the: 4\n---\n> the 4\n3d2\n< more\n":   "", // a line too much, further down
+		"1c1\n< the: 4\n---\n> the 4\n2a3\n> more\n":   "", // a line is missing
+		"0a1,2\n> the 4\n> cat 2\n":                    "", // nothing was printed
+		"1c1\n< zebra crossing\n---\n> the quick fox":  "", // two other lines
 	} {
 		got := whereItDiffers(output)
-		if want == "" && got != "" || want != "" && !strings.Contains(got, want) {
+		if want == "" && got != "" || want != "" && !strings.Contains(got+"$", want) {
 			t.Errorf("%q:\n%s\nwant: %s", output, got, want)
 		}
 	}

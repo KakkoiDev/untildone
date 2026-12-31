@@ -494,8 +494,15 @@ func whereItDiffers(output string) string {
 	if wrong == 1 {
 		lines = "The one wrong line"
 	}
-	return fmt.Sprintf("\nNearly right. %s: the program printed\n%s\nand it must be\n%s\nThe difference: %s. Look for the same in the other %d wrong lines.",
-		lines, got[first], want[first], what, wrong-1)
+	others := ""
+	switch wrong {
+	case 1:
+	case 2:
+		others = " Look for the same in the other wrong line."
+	default:
+		others = fmt.Sprintf(" Look for the same in the other %d wrong lines.", wrong-1)
+	}
+	return fmt.Sprintf("\nNearly right. %s: the program printed\n%s\nand it must be\n%s\nThe difference: %s.%s", lines, got[first], want[first], what, others)
 }
 
 // counted says in words what white space is: "1 space", "3 spaces", "a carriage return (\\r)".
