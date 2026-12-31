@@ -136,6 +136,7 @@ type Config struct {
 	Effort       int     `json:"effort"`
 	Rework       int     `json:"rework,omitempty"` // rounds in which it takes up again what did not end well
 	Ctx          int     `json:"ctx"`
+	CtxGiven     int     `json:"ctx_given,omitempty"` // as a person said it; Ctx is what the server turned out to have
 	ShellPrefix  string  `json:"shell_prefix"`
 	AttemptTurns int     `json:"attempt_turns"`
 	StallTurns   int     `json:"stall_turns"`

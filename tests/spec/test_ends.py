@@ -598,6 +598,7 @@ class Ends(Case):
         self.assertEqual(self.cli("run", "TASK.md", "--url", url, "--model", "mine", "--ctx", "9000", "--think", "500", "--hours", "0.03", "--effort", "2", "--rework", "0")[0], 5, self.out)
         shown = self.cli("run", "--dry-run")[1]                                 # before anything that would ask the default server
         self.assertIn(f"server  {url}\nmodel   mine\n", shown)
+        self.assertEqual(self.state()["config"]["ctx_given"], 9000)
         self.assertIn(f"server  {url}\nmodel   mine\n", self.cli("run", "something else", "--fresh", "--dry-run")[1])
         self.env["UNTILDONE_URL"] = "http://127.0.0.1:9/v1"                     # the environment comes before the last run
         self.assertIn("server  http://127.0.0.1:9/v1\nmodel   the first one of the server\n", self.cli("run", "--dry-run")[1])
@@ -607,6 +608,9 @@ class Ends(Case):
         config = self.state()["config"]
         self.assertEqual((config["url"], config["model"], config["ctx"], config["think"]), (url, "mine", 9000, 500), out)
         self.assertRegex(out, r"(?m)^  To have it repaired: +untildone rework$")
+        self.again()                                                            # the window that the server turned out to have is not one that was given
+        self.run_task(lambda n, body: WRITE, task="TASK.md")
+        self.assertNotIn("--ctx", self.cli("rework", "more", *self.options("--effort", "2", "--rework", "0"))[1].split("\n")[0])
 
     @proves("P128")
     def test_a_repair_that_got_no_farther_is_not_offered_again(self):

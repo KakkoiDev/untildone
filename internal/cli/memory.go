@@ -55,7 +55,7 @@ func recall(a *Args, last *task.State) (taken []string) {
 		if then.Think == llm.ThinkOn {
 			thought = "on"
 		}
-		number("--ctx", &a.Ctx, then.Ctx, strconv.Itoa(then.Ctx))
+		number("--ctx", &a.Ctx, then.CtxGiven, strconv.Itoa(then.CtxGiven))
 		number("--think", &a.Think, then.Think, thought)
 	}
 	return taken
