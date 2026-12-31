@@ -237,7 +237,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `agreed` | `parts`, `text` | the model was asked how the parts of the program fit together, and this is what it said; an empty text when it did not say it for every part |
 | `rule_tried` | `rule`, `case`, `commands`, `must`, `got`, `stands`, `why` | a case that the model thought up for a rule of the task was run; `stands` when the program breaks the rule by it, else `why` not |
 | `rules_tried` | `rules`, `tried`, `broken` | after the last checks passed, the rules of the task were tried |
-| `scratch_removed` | `name` | the file for trying things out was removed when the work on the step ended |
+| `scratch_removed` | `name` `kept_in` | the file for trying things out was moved out of the project when the work on the step ended; `kept_in` is its place in `set-aside/` |
 | `not_asked` | `name` | the plan had a step for a database that the task does not name; the program makes it |
 | `renamed` | `from`, `to` | a planned file had the name of a module of Python and got another one |
 | `not_a_file` | `name` | the plan had a step for something that is no file to write: words and no name, or the file that holds the task |
@@ -860,7 +860,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P204** When a Python program of the project ends itself with `sys.exit` and an error code while it handles an error, a failing check tells the error (with Python 3.12 or later also the last error that the project caught before that, and says so), the lines of the project on the way to it and what the names held in the last two (the rule `hidden-error`). An object without a text of its own is shown with what it holds.
 
-**P205** While the parts of a program are put together, the model may also write `debug.py` (or the ending of the program's language) to try things out, unless the person has a file of that name; it is removed when the work on the step ends (the rule `scratch-file`).
+**P205** While the parts of a program are put together, the model may also write `debug.py` (or the ending of the program's language) to try things out, unless the person has a file of that name; it is moved to `set-aside/` when the work on the step ends, so a file added by the person during the run is not lost (the rule `scratch-file`).
 
 **P206** After 6 turns in a row that wrote no file and changed none, whatever they ran or read, a step that names files is offered only the tools that write, until a file has changed (the rule `still-then-write`).
 

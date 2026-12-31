@@ -173,8 +173,13 @@ func (w *Worker) scratch(files []string) string {
 
 func (w *Worker) clearScratch(step *task.Step) {
 	if name := w.scratch(w.partFiles(step)); name != "" && w.exists(name) {
-		os.Remove(under(w.space.Root, name))
-		w.log("scratch_removed", "name", name)
+		base := filepath.Join(w.store.Dir, "set-aside")
+		must(os.MkdirAll(base, 0o777))
+		folder, err := os.MkdirTemp(base, fmt.Sprintf("step%d-scratch-turn%d-", step.ID, step.Turns))
+		must(err)
+		kept := filepath.Join(folder, name)
+		must(os.Rename(under(w.space.Root, name), kept))
+		w.log("scratch_removed", "name", name, "kept_in", kept)
 	}
 }
 

@@ -588,6 +588,10 @@ class Tasks(Case):
                 self.assertEqual(self.run_task(script, "--rework", "0", "--ctx", "16384", task=goal, check=""), 0, self.out)
                 self.assertEqual("debug.py" in names[0], not own, names)
                 self.assertEqual(self.there("debug.py"), [own])
+                if not own:
+                    saved = list((self.root / ".untildone/set-aside").glob("step*-scratch-*/debug.py"))
+                    self.assertEqual(len(saved), 1, saved)
+                    self.assertIn("import words", saved[0].read_text("utf-8"))
 
     @proves("P203")
     def test_what_is_not_there_is_said_before_the_program_comes_to_it(self):

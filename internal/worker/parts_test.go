@@ -1,11 +1,35 @@
 package worker
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/KakkoiDev/untildone/internal/task"
 )
+
+func TestScratchFileIsKeptAfterCleanup(t *testing.T) {
+	w, _ := idle(t, []task.Item{{Text: "Write part.py"}, {Text: "Write main.py"}}, func(int, *asked) answer { return answer{} })
+	parts := w.state.Steps
+	parts[0].PartOf, parts[0].Creates = "main.py", []string{"part.py"}
+	parts[1].Creates = []string{"main.py"}
+	putFiles(t, w, map[string]string{"part.py": "x = 1\n", "main.py": "import part\n"})
+	must(w.space.SaveOriginal(filepath.Join(w.store.Dir, "original")))
+	putFiles(t, w, map[string]string{"debug.py": "my notes\n"})
+	w.clearScratch(parts[1])
+	if w.exists("debug.py") {
+		t.Error("scratch file stayed in the project")
+	}
+	paths, err := filepath.Glob(filepath.Join(w.store.Dir, "set-aside", "step*-scratch-*", "debug.py"))
+	if err != nil || len(paths) != 1 {
+		t.Fatalf("scratch file in set-aside: %v, %v", paths, err)
+	}
+	body, err := os.ReadFile(paths[0])
+	if err != nil || string(body) != "my notes\n" {
+		t.Fatalf("saved scratch content: %q, %v", body, err)
+	}
+}
 
 func TestThePartsComeBeforeTheirProgram(t *testing.T) {
 	const goal = "Build an interpreter. `python3 mini.py FILE` runs FILE. Give each part a file of its own."
