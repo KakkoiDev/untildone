@@ -85,6 +85,8 @@ class File:
                 self.has.add(s.get_name())
         for t in tables(top):
             self.has.update(s.get_name() for s in t.get_symbols() if s.is_declared_global() and s.is_assigned())
+        # [last := x for x in y] sets `last` outside of the brackets, and symtable tells it only inside
+        self.has.update(n.target.id for n in ast.walk(self.tree) if isinstance(n, ast.NamedExpr))
         self.table = top
         bound = [n.name for n in ast.walk(self.tree) if isinstance(n, functions + (ast.ClassDef,))]
         stored = {n.id for n in ast.walk(self.tree) if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load)} | {n.arg for n in ast.walk(self.tree) if isinstance(n, ast.arg)}
@@ -138,6 +140,21 @@ def guarded(tree, error):
     return {id(m) for n in ast.walk(tree) if isinstance(n, ast.Try) and any(h.type is None or error in ast.unparse(h.type) or ast.unparse(h.type) in ("Exception", "BaseException") for h in n.handlers) for b in n.body for m in ast.walk(b)}
 
 
+def unread(tree):
+    """{id of each node in an annotation that Python never looks at while the program runs}: those of the variables in a function, and all of them
+    after `from __future__ import annotations`. Python 3.14 looks at none."""
+    later = any(isinstance(n, ast.ImportFrom) and n.module == "__future__" and any(a.name == "annotations" for a in n.names) for n in tree.body)
+    out, todo = set(), [(tree, later)]
+    while todo:
+        node, never = todo.pop()
+        notes = [node.annotation] if isinstance(node, (ast.AnnAssign, ast.arg)) else [node.returns] if isinstance(node, functions) else []
+        if never and (later or isinstance(node, ast.AnnAssign)):
+            out.update(id(m) for n in notes if n for m in ast.walk(n))
+        never = later or isinstance(node, functions) or never and not isinstance(node, ast.ClassDef)
+        todo += [(child, never) for child in ast.iter_child_nodes(node)]
+    return out
+
+
 for f in files.values():
     alias, taken, may_fail = {}, {}, guarded(f.tree, "ImportError")
     for n in ast.walk(f.tree):
@@ -183,7 +200,7 @@ for f in files.values():
         key = ("top", 0) if t.get_type() == "module" else (t.get_name(), t.get_lineno())
         lost[key] = lost[key] & here if key in lost else here
     scope = owners(f.tree, lost)
-    looked_for = guarded(f.tree, "NameError")
+    looked_for = guarded(f.tree, "NameError") | unread(f.tree)
     for n in ast.walk(f.tree):
         if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and id(n) not in looked_for and n.id in lost.get(scope.get(id(n), ("top", 0)), ()):
             f.say(n, f"{n.id} is not defined")

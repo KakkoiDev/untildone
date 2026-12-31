@@ -1,6 +1,8 @@
 package worker
 
 import (
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -48,6 +50,36 @@ func TestWhatIsThereIsNotSaidToBeMissing(t *testing.T) {
 		putFiles(t, w, files)
 		if said := w.missingNames(); said != "" {
 			t.Errorf("%s: %s", name, said)
+		}
+	}
+}
+
+// The same on the oldest Python that a Mac has and on the newest: a right program is not said to stop, and a wrong one still is.
+func TestWhatIsNotThereOnEachPython(t *testing.T) {
+	for _, python := range []string{"python3", "/usr/bin/python3"} {
+		path, err := exec.LookPath(python)
+		if err != nil {
+			continue
+		}
+		bin := t.TempDir()
+		if err := os.Symlink(path, bin+"/python3"); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+		for text, want := range map[string]string{
+			"print([last := x for x in [1, 2]], last)\n":                                                                                            "",
+			"def f(rows):\n    if any((hit := r) > 1 for r in rows):\n        print(hit)\nf([2])\n":                                                 "",
+			"def f():\n    n: Number = 1\n    return n\nprint(f())\n":                                                                               "",
+			"from __future__ import annotations\nclass A:\n    b: B = None\n    def f(self, x: C) -> D:\n        return x\nprint(A().f(1))\n":       "",
+			"def f():\n    n: int = number\n    return n\nprint(f())\n":                                                                             "line 2: number is not defined",
+			"from __future__ import annotations\ndef f(x: C):\n    return D\nprint(f(1))\n":                                                         "line 3: D is not defined",
+			"class A:\n    def join(self, other):\n        return other\ndef f():\n    class B:\n        x = lost\n    return B\nprint(f(), A())\n": "line 6: lost is not defined",
+		} {
+			w, _ := idle(t, nil, func(int, *asked) answer { return answer{} })
+			putFiles(t, w, map[string]string{"main.py": text})
+			if said := w.missingNames(); (said == "") != (want == "") || !strings.Contains(said, want) {
+				t.Errorf("%s: %q: got %q, want %q", python, text, said, want)
+			}
 		}
 	}
 }
