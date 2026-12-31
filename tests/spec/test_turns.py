@@ -445,6 +445,21 @@ class Conversations(Case):
         self.assertIn("EARLIER ATTEMPTS THAT DID NOT WORK\n", told[2])
         self.assertNotIn("later.txt", json.dumps([r["messages"] for r in self.requests if step_of(r) == 1]))
 
+    @proves("P400")
+    def test_a_file_that_the_step_changes_is_not_to_be_left_as_it_is(self):
+        self.steps("Write a.txt with one | grep -q one a.txt\nWrite b.txt with ok | grep -q ok b.txt\nAdd the word two to a.txt | grep -q two a.txt")
+
+        says = iter(["one", "ok", "one\ntwo"])
+
+        def script(n, body):
+            if kind(body) == "action":
+                return name("b.txt" if step_of(body) == 2 else "a.txt")
+            return "```\n" + next(says) + "\n```"
+        self.assertEqual(self.run_task(script, task="TASK.md"), 0, self.out)
+        said = {step_of(r): head(r) for r in self.requests if step_of(r)}
+        self.assertIn("ALREADY FINISHED (leave it as it is)", said[2])
+        self.assertIn("ALREADY FINISHED (it has to stay right: change it only as far as YOUR STEP says)", said[3])
+
     @proves("P34")
     def test_results_and_wishes_of_the_other_steps_are_known(self):
         self.asks_first()

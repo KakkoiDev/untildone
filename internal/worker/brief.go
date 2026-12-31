@@ -105,6 +105,9 @@ func (w *Worker) brief(step *task.Step, way string) briefing {
 			}
 		}
 		finished, known := "ALREADY FINISHED (leave it as it is)", w.forTests(step)
+		if !ruleOff("not-as-it-is") && w.worksOnFinished(step) {
+			finished = "ALREADY FINISHED (it has to stay right: change it only as far as YOUR STEP says)"
+		}
 		if _, program := w.partsOf(step); program == step && program != nil {
 			finished = "ALREADY FINISHED (change it only where the check shows a mistake in it)"
 		}
@@ -165,6 +168,18 @@ func (w *Worker) brief(step *task.Step, way string) briefing {
 		}
 		return strings.Join(append(out, "Reply with your next action."), "\n\n")
 	}
+}
+
+// worksOnFinished, the rule not-as-it-is: the step names a file, or is to repair one, that a finished step made. "Add the command `late` to
+// reports.py and library.py" stood below "ALREADY FINISHED (leave it as it is): Write library.py", in 54 of 195 briefs of a 40B model. Told
+// so of mentions.py, which it was to repair, it wrote that file again as it was, and then its repair into debug.py.
+func (w *Worker) worksOnFinished(step *task.Step) bool {
+	files := append(w.spoken(step.Text), w.partFiles(step)...)
+	return slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool {
+		return s != step && ended(s) && s.NoWork == "" && slices.ContainsFunc(slices.Concat(s.Creates, s.Touched, w.spoken(s.Text)), func(name string) bool {
+			return slices.Contains(files, name) && w.exists(name)
+		})
+	})
 }
 
 func bullets(rows []string) string { return "- " + strings.Join(rows, "\n- ") }

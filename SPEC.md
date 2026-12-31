@@ -993,6 +993,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P498** When a talk of `plan` ends, it says that nothing is built yet, which command starts the work, and that the queue is the list of projects that wait.
 
+**P400** When the step names a file that a finished step made, or is to repair one, the brief does not say of the finished steps "leave it as it is", but that they have to stay right and that the file may be changed as far as the step says (the rule `not-as-it-is`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
@@ -1034,7 +1036,7 @@ done(): say the step is finished; the check decides
 TASK
 <goal, 18%>
 
-ALREADY FINISHED (leave it as it is)
+ALREADY FINISHED (leave it as it is | it has to stay right: change it only as far as YOUR STEP says, when the step names or repairs a file of a finished one)
 [x] <id>. <first line>
     `<command piped into grep>` prints: <output>
 
