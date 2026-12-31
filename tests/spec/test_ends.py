@@ -638,6 +638,15 @@ class Ends(Case):
         self.assertIn("say which step your check is for", self.cli("rework", "--check", "false")[1])
         self.assertIn('What is wrong needs quotes: untildone rework "', self.cli("rework", "it", "is", "wrong")[1])
 
+    @proves("P160")
+    def test_a_run_that_was_cut_off_is_gone_on_with(self):
+        """Under "Nobody worked on it" stood "To have it repaired: untildone rework"."""
+        self.steps("make x.txt | test -s x.txt\nmake y.txt | test -s y.txt")
+        self.assertEqual(self.run_task(lambda n, body: shell(f"echo {n}"), "--attempts", "1", "--turns", "1", task="TASK.md"), 2, self.out)
+        what = self.out.split("WHAT YOU CAN DO\n")[1]
+        self.assertRegex(what, r"^  To go on with it: +untildone run\b")
+        self.assertNotIn("To have it repaired", what)
+
 
 class CannotRun(Case):
     @proves("P9")
