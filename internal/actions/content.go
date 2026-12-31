@@ -62,7 +62,7 @@ func Body(text string, cut bool, started string) (string, bool) {
 			text = started + text
 		}
 	}
-	if isAction(FirstObject(text)) {
+	if value, at := firstObject(text); isAction(value) && !inside(text[:at], value) {
 		return "", false // another action instead of the file: never save that as the file
 	}
 	content := text
@@ -87,9 +87,16 @@ func Body(text string, cut bool, started string) (string, bool) {
 	return content, cut
 }
 
+// inside: the object that begins here is a value in a program (`TOOLS = [{"name": "run", ...`), not a reply of its own. A list that
+// is all there is, with a "tool" in it, is a list of actions.
+func inside(before string, value *py.Object) bool {
+	before = strings.TrimSpace(fence.ReplaceAllLiteralString(before, ""))
+	return before != "" && strings.ContainsRune("[(,=", rune(before[len(before)-1])) && !(before == "[" && value.Has("tool"))
+}
+
 func isAction(value *py.Object) bool {
 	for _, key := range []string{"tool", "name"} {
-		if _, good := Args(value.String(key)); good && (key == "tool" || !Carries(value.String(key))) { // {"name": "copy"} is a package.json
+		if _, good := Args(value.String(key)); good && (key == "tool" || !Carries(value.String(key)) && !value.Has("version")) { // {"name": "copy"} is a package.json
 			return true
 		}
 	}

@@ -39,9 +39,15 @@ func withoutThought(text string, begins *regexp.Regexp) string {
 
 // FirstObject is the first JSON object anywhere in the text, nil if there is none.
 func FirstObject(text string) *py.Object {
+	value, _ := firstObject(text)
+	return value
+}
+
+// firstObject says also where it begins.
+func firstObject(text string) (*py.Object, int) {
 	for at := strings.IndexByte(text, '{'); at >= 0; {
 		if value, _, err := py.RawDecode(text[at:]); err == nil {
-			return value.(*py.Object)
+			return value.(*py.Object), at
 		}
 		next := strings.IndexByte(text[at+1:], '{')
 		if next < 0 {
@@ -49,7 +55,7 @@ func FirstObject(text string) *py.Object {
 		}
 		at += 1 + next
 	}
-	return nil
+	return nil, 0
 }
 
 // closed makes a reply that was cut in the middle of an object usable: it closes the open string and brackets.

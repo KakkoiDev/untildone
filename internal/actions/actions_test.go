@@ -149,6 +149,25 @@ func TestMoveAndCopyHoweverTheyAreCalled(t *testing.T) {
 	}
 }
 
+// The program was thrown away as "no usable content", each time that it was written.
+func TestAToolNameInsideAProgram(t *testing.T) {
+	for _, file := range []string{
+		"COMMANDS = [{\"name\": \"done\", \"help\": \"mark a task as done\"}]\nprint(COMMANDS)\n",
+		"COMMANDS = [\n    {\"name\": \"delete\", \"help\": \"take a task out\"},\n]\n",
+		"add({\"tool\": \"run\"})\n",
+		"{\"name\": \"run\", \"version\": \"1.0.0\"}\n",
+	} {
+		if text, _ := Body(file+"```", false, "```python\n"); text != file {
+			t.Errorf("%q became %q", file, text)
+		}
+	}
+	for _, action := range []string{`{"name": "run", "arguments": {"command": "ls"}}`, "I look first:\n" + `{"tool": "run", "command": "ls"}`, "<tool_call>" + `{"name": "done"}`, `[{"tool": "run", "command": "ls"}]`, "```json\n" + `{"tool": "done"}`} {
+		if text, _ := Body(action+"\n```", false, "```python\n"); text != "" {
+			t.Errorf("the action %q was taken for a file", action)
+		}
+	}
+}
+
 func TestCutBehindAnEscapedBackslash(t *testing.T) {
 	// "C:\\u" is a whole escape and a letter, not the beginning of \u00e9; Python lost the file here
 	for _, end := range []string{`C:\\u`, `C:\\u12`, `C:\\\\u1`, `\u00`, `\\\u1`} {
