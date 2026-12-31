@@ -156,6 +156,16 @@ func (s *Space) ProtectAlso(kept string, names []string) error {
 	return writeWhole(filepath.Join(kept, "list.json"), []byte(namesToJSON(s.Protected())))
 }
 
+// Correct writes a protected file anew, and protects it as it is then.
+func (s *Space) Correct(kept, rel, text string) error {
+	was := s.IsProtected(rel)
+	delete(s.protected, rel)
+	if err := writeWhole(s.at(rel), []byte(text)); err != nil || !was {
+		return err
+	}
+	return s.ProtectAlso(kept, []string{rel})
+}
+
 // Protected is the names, sorted.
 func (s *Space) Protected() []string {
 	names := []string{}

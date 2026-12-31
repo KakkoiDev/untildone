@@ -721,6 +721,44 @@ class Tasks(Case):
                 self.assertEqual(self.there("rule-1.sh"), [votes == "AB"])
                 self.assertEqual("rule-1.sh" in self.out.split("\n")[0] + self.out[self.out.index(word):].split("\n")[0], code == 4, self.out)
 
+    @proves("P232", "P233")
+    def test_a_case_that_is_wrong_in_something_else_is_judged_again(self):
+        """Real: a case found a wrong count, but had its lines in the wrong order; the repaired program was right and failed it for twenty turns."""
+        task = "`python3 show.py WORDS` shows words. example.out is what is printed for `bash example.sh`.\n\n- It prints each word once.\n- The words are sorted.\n- Each word is on a line of its own."
+        first, right = "import sys\nprint(*sorted(sys.argv[1:]), sep='\\n')\n", "import sys\nprint(*sorted(set(sys.argv[1:])), sep='\\n')\n"
+        for off, fair, code, must in (("", True, 0, "a\nb\n"), ("", False, 4, "b\na\n"), ("case-again", True, 4, "b\na\n")):
+            with self.subTest(off=off, fair=fair):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = "unseen-program," + off
+                self.put("example.sh", "python3 show.py a b\n")
+                self.put("example.out", "a\nb\n")
+                asked = []
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if "It may still break this rule of the task:\n" in text:
+                        asked.append(n)
+                        if len(asked) == 1:
+                            return {"case": "a word twice", "commands": ["python3 show.py b a a"], "must_print": ["b", "a"]}
+                        return {"case": "one word", "commands": ["python3 show.py a"], "must_print": ["a"]}
+                    if "Two programs were written for this task" in text:
+                        one = text.split("A printed:\n")[1].split("\n\nB printed:\n")[0]
+                        other, question = text.split("\n\nB printed:\n")[1].split("\n\n")
+                        if "a\na\nb" in (one, other):         # the count is wrong, and nobody looks at the order
+                            return {"because": "each word once", "right": "B" if one == "a\na\nb" else "A"}
+                        self.assertIn("only in another order", question)
+                        return {"because": "they are sorted", "right": ("A" if one == "a\nb" else "B") if fair else "A"}
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "shows words", "file": "show.py", "do": "Show the words", "contains": ["print"]}]}
+                    if kind(body) == "action" or wants_file(body):
+                        return {**WRITE, "path": "show.py", "content": right if asked else first}
+                    return {"command": "none"}
+                self.assertEqual(self.run_task(script, "--ctx", "16384", "--rework", "0", "--hours", "0.1", task=task, check=""), code, self.out)
+                self.assertEqual([e["right"] for e in self.journal("case_again")], [] if off == "case-again" else [fair])        # not again for the same output
+                self.assertEqual(self.text("rule-1.out"), must)
+                self.assertEqual(self.text("show.py"), right)
+
     @proves("P231")
     def test_a_program_that_waits_for_the_keyboard_is_repaired(self):
         """Real: a program read all of its standard input before its file; right in every check, and in the terminal of a person it stood still."""

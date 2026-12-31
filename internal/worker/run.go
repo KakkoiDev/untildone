@@ -280,6 +280,10 @@ func (w *Worker) workOn(step *task.Step) {
 	w.learnFrom(step, outcome)
 	w.repair(step)
 	w.log("attempt_over", "step", step.ID, "n", step.Attempts, "why", outcome)
+	if w.casesAgain(step) && w.check(step) && len(w.brokenBy(step)) == 0 {
+		w.finish(step, "check")
+		return
+	}
 	if doubtOver(step) && !w.check(step) {
 		w.letStand(step)
 		return

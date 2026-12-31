@@ -95,3 +95,22 @@ func TestTheRepairOfAGuessEnds(t *testing.T) {
 		}
 	}
 }
+
+func TestARepairIsNotAskedForAsNewCode(t *testing.T) {
+	w, _ := idle(t, nil, func(int, *asked) answer { return answer{} })
+	write(under(w.space.Root, "show.py"), "print(1)\n")
+	made := &task.Step{ID: 1, Text: "Write show.py.", Check: "bash example.sh | diff - example.out", Status: "done"}
+	step := &task.Step{ID: 2, Text: "Repair show.py.", Check: "bash rule-1.sh | diff - rule-1.out", Creates: []string{"show.py"}, Status: "active", Saved: 2}
+	w.state.Steps = []*task.Step{made, step}
+	must(w.space.Save(w.snapshot(step, "")))
+	if !w.notYet(step, "show.py") {
+		t.Fatal("a step that adds something finds the file as it was")
+	}
+	for _, mark := range []*bool{&step.Suspected, &step.Waits} {
+		*mark = true
+		if w.notYet(step, "show.py") {
+			t.Error("a repair is told that every line is right and only something new is missing")
+		}
+		*mark = false
+	}
+}

@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**252 experiments:** 101 worked, 65 failed or were refuted, 49 mixed, 29 inconclusive, 8 other.
+**253 experiments:** 101 worked, 65 failed or were refuted, 49 mixed, 29 inconclusive, 9 other.
 
 ## What failed or was refuted
 
@@ -425,3 +425,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [The sentences of a task are its rules, and a case is files and words](EXPERIMENTS.md#the-sentences-of-a-task-are-its-rules-and-a-case-is-files-and-words) | **worked** On three apps, of which two are the ones that it was made from. The round of 50 has to show the false alarms. | The model was right and the harness threw its answer away without a word in the log. What is dropped must be logged. |
 | [A guess of the model must not cost a program that is right](EXPERIMENTS.md#a-guess-of-the-model-must-not-cost-a-program-that-is-right) | **other** A fault of the harness, repaired; how often it happens is counted in the next round. | What the person has shown and what the model thinks are not equal proofs. When they contradict each other, the guess goes. |
 | [A program that is right in every check and stands still in a terminal](EXPERIMENTS.md#a-program-that-is-right-in-every-check-and-stands-still-in-a-terminal) | **other** Two false `SUCCESS` that the bench does not count. They are counted here. | A check has to run the program as a person would. Read the runs that passed as well. |
+| [A repair is not an addition, and a case can be wrong too](EXPERIMENTS.md#a-repair-is-not-an-addition-and-a-case-can-be-wrong-too) | **other** Two faults of the harness, repaired; the next round shows what it does to the time. | Two answers that agree can share a mistake about what nobody asked. A question that names the difference is answered better than one that lets the model look for it. |

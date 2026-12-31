@@ -239,6 +239,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `case_refused` | `rule`, `command` | the program ended with an error and printed nothing for a command of such a case; the model writes the case once more |
 | `unrun` | `places` | everything passed, and so many places where a Python program says something were run by no check; the report names them |
 | `hands_free` | `step`, `waits` | the program was checked with an open and silent standard input; `waits` when it is only right after that has ended (P231) |
+| `case_again` | `step`, `script`, `must`, `got`, `right` | the program prints something new for a case and still fails it, so the case was judged again; `right` when the program is, and the case was corrected (P233) |
 | `rules_tried` | `rules`, `tried`, `broken` | after the last checks passed, the rules of the task were tried |
 | `scratch_removed` | `name` `kept_in` | the file for trying things out was moved out of the project when the work on the step ended; `kept_in` is its place in `set-aside/` |
 | `not_asked` | `name` | the plan had a step for a database that the task does not name; the program makes it |
@@ -916,6 +917,10 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P230** The repair of cases that the model thought up (P201, P227) gets two attempts, and one more for each further case; it ends sooner when three times the cases passed and a check of another step did not. A repair with which such a check fails is never kept. Then the program that passes the checks of the other steps stays, `--rework` does not take the repair up again, and the run ends as `UNPROVEN` with the scripts of the cases. It ends so as well when the time or the attempts are over during the repair and every other check passes (the rule `doubt-ends`).
 
 **P231** Before the end, each finished step whose program is compared with an example is checked once more with a standard input that is open and silent. When it is only right after that input has ended, there is one step more, which repairs it: in a terminal the program would stand still. This is left out when the task speaks of the standard input, the keyboard or typing (the rule `hands-free`).
+
+**P232** A step that repairs cases of the model, or a program that waits for typing, asks for the whole program with the mistake taken out, not for the new code only (the rule `mend-not-add`).
+
+**P233** When a repair has changed what the program prints for a case of the model, and the case still fails, the model is asked which of the two outputs the TASK says, twice and with the two the other way round; when only the order of the lines is not the same, the question says so. When both times it is that of the program, this is from then on what the case must print (the rule `case-again`).
 
 ## Appendix: the texts of the prompts
 

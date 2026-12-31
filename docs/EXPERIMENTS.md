@@ -2955,6 +2955,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The rule `hands-free` (P231): the example once more with an open and silent standard input. By hand the check caught the program of the round, and passed it without the loop.
 - **Lesson:** A check has to run the program as a person would. Read the runs that passed as well.
 
+### A repair is not an addition, and a case can be wrong too
+
+- **Question:** Why did `36-mentions` end as `UNPROVEN` after 16 minutes, although the model named the right change in its first thought?
+- **Setup:** The saved run of the round on `6f3527c`; the questions for "only the NEW code" counted over all repairs of thought-up cases so far; then one question of the harness asked again of Flint 1.1, both ways round.
+- **Result:** The case was right about the task: the program counted `@bob!`, which the hidden check does not notice. The repair began with "Write only the NEW code" and "Keep what it does now", because the file was as it was and its step was proven; the model gave the old file back four times. Of 16 such questions in repairs, 6 brought nothing. The program was put right in turn 9, and failed the case from then on, because the lines that the case wanted were in the wrong order; both blind answers had made the same mistake. Asked which of the two outputs is right, the model said it once and once "neither"; told that only the order is not the same, it was right 4 times of 4.
+- **Verdict:** two faults of the harness, repaired; the next round shows what it does to the time.
+- **What it changed:** The rules `mend-not-add` (P232) and `case-again` (P233).
+- **Lesson:** Two answers that agree can share a mistake about what nobody asked. A question that names the difference is answered better than one that lets the model look for it.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

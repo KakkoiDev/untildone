@@ -323,6 +323,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 			return "", ""
 		}
 		w.guardCase(script, answer)
+		w.firstPrinted(script, strings.TrimRight(printed, "\n"))
 		return check, fmt.Sprintf("%s (%s): %v", py.Head(rule, 200), script, found.Get("case"))
 	}
 	return "", ""
@@ -367,6 +368,11 @@ func stringsOf(value any) (out []string) {
 
 // wants asks twice which of the two outputs the task wants, without saying where they come from.
 func (w *Worker) wants(commands, must, got string) bool {
+	return w.votes(commands, must, got, "Which output is what the TASK says?") > 0
+}
+
+// votes counts how often, of two times, must was called right; 0 when got was once.
+func (w *Worker) votes(commands, must, got, question string) int {
 	shape := object(py.NewObject("because", text(5, 300), "right", oneOf("A", "B", "neither")))
 	votes := 0
 	for _, mine := range []string{"A", "B"} {
@@ -374,20 +380,20 @@ func (w *Worker) wants(commands, must, got string) bool {
 		if mine == "B" {
 			a, b = got, must
 		}
-		prompt := fmt.Sprintf("TASK\n%s\n\nTwo programs were written for this task. These commands were run with each:\n%s\n\nA printed:\n%s\n\nB printed:\n%s\n\nWhich output is what the "+
-			"TASK says? Work out each line that is not the same from the words of the task, step by step. `neither` when both are wrong or the task does not decide it.",
-			clipHead(w.state.Goal, 6000), commands, clip(a, 2500), clip(b, 2500))
+		prompt := fmt.Sprintf("TASK\n%s\n\nTwo programs were written for this task. These commands were run with each:\n%s\n\nA printed:\n%s\n\nB printed:\n%s\n\n%s "+
+			"Work out each line that is not the same from the words of the task, step by step. `neither` when both are wrong or the task does not decide it.",
+			clipHead(w.state.Goal, 6000), commands, clip(a, 2500), clip(b, 2500), question)
 		for said := range w.forms(request{}, prompt, shape, 1) {
 			switch said.Get("right") {
 			case mine:
 				votes++
 			case "neither":
 			default:
-				return false
+				return 0
 			}
 		}
 	}
-	return votes > 0
+	return votes
 }
 
 // caseHead begins the script of a case.
@@ -444,4 +450,51 @@ func (w *Worker) letStand(step *task.Step) {
 	}
 	step.Final = true
 	w.settle(step, "the cases that the model thought up may be wrong")
+}
+
+// firstPrinted keeps what the program printed for a case when that was thought up.
+func (w *Worker) firstPrinted(script, printed string) {
+	if w.store != nil {
+		must(os.MkdirAll(filepath.Join(w.store.Dir, "cases"), 0o777))
+		write(filepath.Join(w.store.Dir, "cases", script), printed)
+	}
+}
+
+// casesAgain looks once more at the cases that the program does not pass although it prints something else than at first (the rule case-again).
+// It says whether an answer was corrected.
+//
+// Of a wrong count in a list, a 40B model said twice what the count must be, and both times gave the lines in the wrong order. The program was
+// repaired, printed the right count in the right order, and failed the case for twenty turns. Beside what the program prints now, the two
+// answers differ in what was not looked at before. Both ways round it must say that the program is right.
+func (w *Worker) casesAgain(step *task.Step) (corrected bool) {
+	if !guess(step) || ruleOff("case-again") || w.cfg.Over(0) {
+		return false
+	}
+	for _, script := range unique(ruleCase.FindAllString(step.Check, -1)) {
+		answer, kept := strings.TrimSuffix(script, ".sh")+".out", filepath.Join(w.store.Dir, "cases", script)
+		wanted, known := readStrict(under(w.space.Root, answer))
+		first, seen := readStrict(kept)
+		text, there := readStrict(under(w.space.Root, script))
+		if !known || !seen || !there {
+			continue
+		}
+		code, printed := w.space.Prove("bash "+script, min(caseSeconds, w.cfg.CheckTimeout), false)
+		wanted, printed = strings.TrimRight(wanted, "\n"), strings.TrimRight(printed, "\n")
+		if code != 0 || py.Strip(printed) == "" || printed == wanted || printed == first || crashes.MatchString(printed) {
+			continue
+		}
+		w.firstPrinted(script, printed) // asked once for each output
+		_, commands, _ := strings.Cut(text, "|| exit 1\n\n")
+		question := "Which output is what the TASK says?"
+		if a, b := py.Splitlines(printed), py.Splitlines(wanted); slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b))) {
+			question = "Both print the same lines, only in another order. Which order does the TASK say?" // told so it was right 4 times of 4, else once of 2
+		}
+		right := w.votes(strings.TrimSuffix(strings.TrimRight(commands, "\n"), "\ntrue"), printed, wanted, question) == 2
+		w.log("case_again", "step", step.ID, "script", script, "must", wanted, "got", py.Head(printed, 1500), "right", right)
+		if right {
+			must(w.space.Correct(filepath.Join(w.store.Dir, "protected"), answer, printed+"\n"))
+			corrected = true
+		}
+	}
+	return corrected
 }
