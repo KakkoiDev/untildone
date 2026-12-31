@@ -236,8 +236,21 @@ func rehearse(a *Args, root string) int {
 	if a.Hours != 0 {
 		limit = fmt.Sprintf("%v hours", a.Hours)
 	}
-	out := []string{"Nothing was done. Without --dry-run it " + how + ".", "", "folder  " + root, "server  " + a.URL,
+	folder := root
+	if !exists(root) {
+		folder += " (not there yet; the run makes it)"
+	}
+	out := []string{"Nothing was done. Without --dry-run it " + how + ".", "", "folder  " + folder, "server  " + a.URL,
 		"model   " + cmp.Or(a.Model, "the first one of the server"), "time    " + limit, "goal    " + py.Head(oneLine(goal), 160)}
+	if a.Effort != 30 && !a.Strict {
+		out = append(out, fmt.Sprintf("tries   %d for one step", a.Effort))
+	}
+	if a.Strict {
+		out = append(out, "tries   until the check passes (--strict)")
+	}
+	if a.Attempts > 0 {
+		out = append(out, fmt.Sprintf("        at most %d attempts for each open step", a.Attempts))
+	}
 	if note := emptyChecks(steps); note != "" {
 		out = append(out, note)
 	}

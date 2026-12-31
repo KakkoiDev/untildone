@@ -233,7 +233,13 @@ func commands(a *Args) *command {
 		return []option{{name: "--url", set: text(&a.URL)}, {name: "--model", set: text(&a.Model)}, {name: "--api-key-file", full: true, set: text(&a.KeyFile)}}
 	}
 	dir := option{name: "--dir", set: text(&a.Dir)}
-	check := option{name: "--check", set: text(&a.Check)}
+	check := option{name: "--check", set: func(value string) error {
+		if a.Check != "" && a.Check != value { // the first one would be dropped without a word
+			return errors.New("is given twice, and one check is taken. To require both: --check 'ONE && TWO'")
+		}
+		a.Check = value
+		return nil
+	}}
 	force := option{name: "--force", also: "-f", flag: &a.Force}
 	dry := option{name: "--dry-run", also: "-n", full: true, flag: &a.DryRun}
 	asJSON := option{name: "--json", full: true, flag: &a.JSON}
@@ -266,7 +272,13 @@ func commands(a *Args) *command {
 		options: append(slices.DeleteFunc(slices.Clone(run.options), func(o option) bool {
 			return o.name == "--fresh" || o.name == "--dry-run" || o.name == "--protect"
 		}), option{name: "--step", full: true, set: number(&a.Step)})}
-	draft := &command{name: "draft", words: []option{{name: "goal", set: text(&a.Goal)}}, optional: true,
+	draft := &command{name: "draft", words: []option{{name: "goal", set: func(value string) error {
+		if strings.TrimSpace(value) == "" {
+			return errors.New(`is empty. Say what you want, in quotes; for a sample TASK.md to fill in: untildone draft`)
+		}
+		a.Goal = value
+		return nil
+	}}}, optional: true,
 		options: append([]option{{name: "--out", set: text(&a.Out)}, force, dir}, server()...)}
 	a.Search, a.SearchURL = env("UNTILDONE_SEARCH", "auto"), env("UNTILDONE_SEARCH_URL", "")
 	plan := &command{name: "plan", options: append([]option{dir, {name: "--answers", set: text(&a.Answers)}}, append(server(),

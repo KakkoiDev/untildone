@@ -745,3 +745,23 @@ func TestAFolderCalledTaskFile(t *testing.T) {
 		}
 	}
 }
+
+// What would be dropped without a word is refused.
+func TestAWordThatWouldBeDropped(t *testing.T) {
+	p := newProject(t)
+	for want, args := range map[string][]string{
+		"--check is given twice": {"run", "x", "--check", "true", "--check", "false", "--dry-run"},
+		"GOAL is empty":          {"draft", ""},
+	} {
+		if out := p.says(2, args...); !strings.Contains(out, want) {
+			t.Errorf("%q: %q", args, out)
+		}
+	}
+	p.says(0, "run", "x", "--check", "false", "--check", "false", "--dry-run")
+	out := p.says(0, "run", "x", "--dir", "new", "--effort", "3", "--attempts", "2", "--dry-run")
+	for _, want := range []string{"not there yet", "tries   3 for one step", "at most 2 attempts"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("%q lacks %q", out, want)
+		}
+	}
+}
