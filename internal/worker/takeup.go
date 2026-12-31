@@ -22,6 +22,7 @@ func TakeUp(step *task.Step, said, check string) {
 	case check != "":
 		step.Check, step.CheckFrom, step.LastCheck = check, "user", ""
 		step.OwnCheck = true
+		step.Best, step.Record, step.Far = nil, nil, "" // how far another check came says nothing about this one
 	case !known:
 		if step.Check != "" && !slices.Contains(step.RejectedChecks, step.Check) {
 			step.RejectedChecks = append(step.RejectedChecks, step.Check)

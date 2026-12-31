@@ -106,3 +106,16 @@ func TestWhatAnotherStepMadeStays(t *testing.T) {
 		}
 	}
 }
+
+// TestAnotherCheckHasABestOfItsOwn: how far a check came says nothing about the one that takes its place.
+func TestAnotherCheckHasABestOfItsOwn(t *testing.T) {
+	w := loop(t, task.Item{Text: "Write a.txt", Check: "grep -q 1 a.txt && grep -q 2 a.txt && grep -q 3 a.txt"})
+	step := w.state.Steps[0]
+	began(w, step).writes("a.txt", "1 2\n")
+	w.settleCheck(step, "grep -q x a.txt && grep -q y a.txt", "model")
+	began(w, step).writes("a.txt", "x\n") // farther with the new check, and not as far as the old one had come
+	w.repair(step)
+	if text := whatIsIn(w, "a.txt"); text != "x\n" {
+		t.Errorf("a.txt is %q: the version for the old check came back", text)
+	}
+}
