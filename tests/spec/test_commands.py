@@ -466,6 +466,30 @@ class Tasks(Case):
         self.assertEqual(code, 0, self.out)
         self.assertEqual(self.journal("agreed")[0]["parts"], ["words.py"])
 
+    @proves("P206")
+    def test_after_six_turns_without_a_change_it_must_write(self):
+        """Real: a model read one test in 15 ways, each a new command with a new answer, for 9 minutes; none of them changed a file."""
+        for off in ("", "still-then-write"):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                tools = []
+
+                def script(n, body):
+                    if wants_file(body):
+                        return {**WRITE, "path": "out.py", "content": "print('ok')\n" if tools else "print('no')\n"}
+                    if kind(body) != "action":
+                        return {"command": "none"}
+                    tools.append(sorted(offered(body)))
+                    if "run" in tools[-1] and len(tools) < 9:
+                        return {"thought": "What is in it?", "tool": "run", "command": f"python3 -c 'print({len(tools)}, open(\"out.py\").read())'"}
+                    return {**WRITE, "path": "out.py", "content": "print('ok')\n"}
+                self.env["UNTILDONE_WITHOUT"] = off
+                code = self.run_task(script, "--turns", "12", "--stall-turns", "12", "--effort", "20", task="write out.py", check="python3 out.py | grep -q ok")
+                self.assertEqual(code, 0, self.out)
+                self.assertEqual(["run" in t for t in tools], [True] * 6 + [False] if not off else [True] * 9, tools)
+                self.assertIn("write_file", tools[-1])
+
     @proves("P204")
     def test_the_error_that_a_program_hides_is_shown(self):
         """Real: "cannot read line 1" for each mistake in a parser; what the parser had said was seen by nobody for 66 turns."""
@@ -479,6 +503,10 @@ class Tasks(Case):
         self.assertEqual(self.run_task(script, task="write out.py", check="python3 out.py | grep -q ok"), 0, self.out)
         for line in ("which it caught and did not show: ValueError: expected ;", "parse.py line 7, in want: raise ValueError('expected ' + kind)", "token = Token(kind='number')"):
             self.assertIn(line, seen[1])
+        if sys.version_info >= (3, 12):                     # given back as a value, and the program ends itself later
+            self.put("later.py", "import sys, parse\ndef read():\n    try:\n        parse.want(parse.Token('number'), ';')\n    except Exception as error:\n        return error\nif read():\n    print('no')\n    sys.exit(1)\n")
+            self.assertNotEqual(self.run_task(lambda n, body: {**LOOK}, "--effort", "2", "--rework", "0", task="repair later.py", check="python3 later.py | grep -q ok"), 0)
+            self.assertIn("The last error that it caught before that: ValueError: expected ;", json.dumps([r["messages"] for r in self.requests]))
 
     @proves("P205")
     def test_there_is_a_file_for_trying_things_out(self):

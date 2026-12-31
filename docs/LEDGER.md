@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**218 experiments:** 89 worked, 54 failed or were refuted, 47 mixed, 28 inconclusive.
+**220 experiments:** 90 worked, 54 failed or were refuted, 47 mixed, 29 inconclusive.
 
 ## What failed or was refuted
 
@@ -380,3 +380,5 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [What a compiler would say of a Python program](EXPERIMENTS.md#what-a-compiler-would-say-of-a-python-program) | **worked** As a tool. What it does for a whole run is not measured yet. | Programs that are right cannot show a false alarm that needs a real mistake beside it. Test a checker on broken programs, against another checker. |
 | [The error that a program hides](EXPERIMENTS.md#the-error-that-a-program-hides) | **failed**  | A limit on what may be written needs a place for trying things out, or the work itself becomes that place. |
 | [The rules of a task tried in a whole run for the first time](EXPERIMENTS.md#the-rules-of-a-task-tried-in-a-whole-run-for-the-first-time) | **mixed**  | One wrong demand in a test spoils the right one before it. A test should ask for one thing. |
+| [Doubt words held back in Flint (from agentbench, 2026-12-09)](EXPERIMENTS.md#doubt-words-held-back-in-flint-from-agentbench-2026-12-09) | **worked** On short questions; not tried in untildone. | Look in the other repositories of the owner before you say that something was never done. |
+| [A direction against deliberating (from agentbench, Inkling 2 Mini, 2026-12-04)](EXPERIMENTS.md#a-direction-against-deliberating-from-agentbench-inkling-2-mini-2026-12-04) | **inconclusive**  | A direction belongs to one model. |

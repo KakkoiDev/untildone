@@ -94,6 +94,19 @@ A last step that packs a Python program that ended with `SUCCESS`, so that it is
 Python and makes one small file that needs Python on the other machine (tried: 3 KB, ran). PyInstaller makes a program that needs no
 Python, one for each system, and must be installed first. What was packed is run against the example again before the report names it.
 
+### 5d. A setting against doubt (asked for by the owner twice, never built)
+
+A direction in the model's inner state, from 256 pairs of its own thoughts (deciding and doubting), added while it runs: no training, and it
+can be switched off. The pairs and the tool are ready. In the runs of the project `library`, 42 of 110 turns only looked after a thought that
+ran to the limit of 2,000 tokens: 32 of 70 minutes. To be measured on the same tasks with and without it, at two or three strengths: minutes,
+thoughts that run to the limit, finished work, and above all false `SUCCESS`. A strength that brings one more of those is refused.
+
+What was done before (repository colibri-poc, which is agentbench): for Inkling 2 Mini a direction was built from 23,600 deliberating and 9,700 acting
+sentences and taken out of layer 18, with a strength that can be set (`benches/general/variants/steer.py`, `results/steer/direction.npz`); it passed a
+quick check of 12 questions. It fits only that model. For Flint, holding back doubt words was measured (`profiles/llamacpp-flint-1.1-q3.json`): 21 of
+22 as without it, 15% less thinking; the cap of 2,000 tokens, which is in use, gave 71% less at the same 21 of 22. One run each. `benches/doubt_meter.py`
+counts needless doubts and useful ones. Planned on 2026-12-28 as `doubt-low` and `doubt-high` for Flint; not built.
+
 ### 6. After that
 
 - The web front end: htmx 4 and Basecoat CSS, served by the same binary. Not before the CLI and TUI are released and steady.

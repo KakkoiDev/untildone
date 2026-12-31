@@ -2639,6 +2639,24 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** A case ends with the first command that prints something else (part of `tried-rules`).
 - **Lesson:** One wrong demand in a test spoils the right one before it. A test should ask for one thing.
 
+### Doubt words held back in Flint (from agentbench, 2026-12-09)
+
+- **Question:** Does Flint 1.1 think less, and answer as well, when "Wait", "Hmm" and "Alternatively" are made less likely?
+- **Setup:** 22 short questions, one run, llama.cpp, a bias of -3 on four tokens (`results/think-less-v1/llamacpp-flint-1.1-q3` in colibri-poc).
+- **Result:** 21 of 22 right, as without it; 15% less thinking and 15% less time. Closing the thought at 2,000 tokens gave 71% less, also with 21 of 22. The two together were not measured. In TwIL-8B and LFM2.5-8B it did not make the thinking shorter.
+- **Verdict:** worked, on short questions; not tried in untildone.
+- **What it changed:** Nothing yet. The recipe is in [DOUBT.md](DOUBT.md).
+- **Lesson:** Look in the other repositories of the owner before you say that something was never done.
+
+### A direction against deliberating (from agentbench, Inkling 2 Mini, 2026-12-04)
+
+- **Question:** Can the habit of deliberating be taken out of a model without training?
+- **Setup:** A direction from 23,600 deliberating and 9,700 acting sentences of its own, taken out of layer 18 with a strength that can be set.
+- **Result:** 12 of 12 in a quick check, where the model as it is had 11, at the same speed. No larger test was found.
+- **Verdict:** inconclusive
+- **What it changed:** The same is prepared for Flint 1.1 and not built ([DOUBT.md](DOUBT.md)).
+- **Lesson:** A direction belongs to one model.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

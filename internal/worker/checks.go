@@ -435,6 +435,9 @@ func overheard(path string) string {
 // each mistake in its parser, and looked for the one that made it so for 66 turns; Python had known the line all the time.
 func hiddenError(hidden *py.Object) string {
 	out := "\nIt ended because of this error, which it caught and did not show: " + hidden.String("error")
+	if before, _ := hidden.Get("before").(bool); before { // it may have been meant to be caught: only what is known is said
+		out = "\nThe last error that it caught before that: " + hidden.String("error")
+	}
 	way, _ := hidden.Get("way").([]any)
 	for n, value := range way {
 		at, is := value.(*py.Object)

@@ -858,9 +858,11 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P203** When a check fails, the Python files of the project are read without running them, and the model is told what is certainly not there: a name that is not defined, a function or class that another file of the project does not have, a method that a class without a base does not have, and a call with too many, too few or unknown values; each with its line and with what is there, at most 5 (the rule `missing-names`).
 
-**P204** When a Python program of the project catches an error and then ends itself with `sys.exit`, a failing check tells the error, the lines of the project on the way to it and what the names held in the last two (the rule `hidden-error`). An object without a text of its own is shown with what it holds.
+**P204** When a Python program of the project ends itself with `sys.exit` and an error code while it handles an error, a failing check tells the error (with Python 3.12 or later also the last error that the project caught before that, and says so), the lines of the project on the way to it and what the names held in the last two (the rule `hidden-error`). An object without a text of its own is shown with what it holds.
 
 **P205** While the parts of a program are put together, the model may also write `debug.py` (or the ending of the program's language) to try things out, unless the person has a file of that name; it is removed when the work on the step ends (the rule `scratch-file`).
+
+**P206** After 6 turns in a row that wrote no file and changed none, whatever they ran or read, a step that names files is offered only the tools that write, until a file has changed (the rule `still-then-write`).
 
 ## Appendix: the texts of the prompts
 

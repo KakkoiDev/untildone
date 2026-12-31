@@ -103,18 +103,41 @@ def _show(value, deep=True):
     return re.sub(r"<([\w.]+) object at 0x[0-9a-fA-F]+>", r"\1(...)", repr(value))
 
 
+_caught = []                                   # the last error that the project itself caught
+
+
+def _remember():
+    """Python 3.12 and later tell each error that is caught. A program may give it back as a value and end itself much later."""
+    import os
+    here, watch = os.getcwd() + os.sep, sys.monitoring
+    watch.use_tool_id(4, "untildone")
+
+    def note(code, offset, error):
+        path = os.path.abspath(code.co_filename)
+        if code.co_filename[:1] != "<" and path.startswith(here) and os.sep + ".untildone" + os.sep not in path and "site-packages" not in path:
+            _caught[:] = [error]
+
+    watch.register_callback(4, watch.events.EXCEPTION_HANDLED, note)
+    watch.set_events(4, watch.events.EXCEPTION_HANDLED)
+
+
 def _hidden():
-    """The error that is being handled while the program ends itself: `except Exception: print("cannot read line 1"); sys.exit(1)`."""
+    """The error that is being handled while the program ends itself: `except Exception: print("cannot read line 1"); sys.exit(1)`, or the last
+    one that it caught before."""
     import linecache
     import os
     kind, error, trace = sys.exc_info()
+    before = error is None
+    if before and _caught:
+        error = _caught[0]
+        kind, trace = type(error), error.__traceback__
     if error is None or issubclass(kind, SystemExit):
         return None
     here, rows = os.getcwd() + os.sep, []
     while trace:
         frame, number = trace.tb_frame, trace.tb_lineno
         path = os.path.abspath(frame.f_code.co_filename)
-        if path.startswith(here) and os.sep + ".untildone" + os.sep not in path and "site-packages" not in path:
+        if frame.f_code.co_filename[:1] != "<" and path.startswith(here) and os.sep + ".untildone" + os.sep not in path and "site-packages" not in path:
             import types
             own = {name: value for name, value in list(frame.f_locals.items())[:8] if name != "self"}
             if "self" in frame.f_locals:       # all that it holds would hide the rest
@@ -123,7 +146,7 @@ def _hidden():
                     if not name.startswith("_") and not isinstance(value, (types.ModuleType, types.FunctionType, type))}
             rows.append({"file": os.path.relpath(path), "line": number, "in": frame.f_code.co_name, "text": linecache.getline(path, number).strip()[:160], "values": held})
         trace = trace.tb_next
-    return {"error": f"{kind.__name__}: {error}"[:300], "way": rows[-4:]}
+    return {"error": f"{kind.__name__}: {error}"[:300], "way": rows[-4:], "before": before}
 
 
 def _values(trace):
@@ -244,6 +267,10 @@ def _leaves():
     if not path:
         return
     leave = sys.exit
+    try:
+        _remember()
+    except Exception:
+        pass                                   # an older Python, or a debugger has the place
 
     def exit(code=None):
         try:

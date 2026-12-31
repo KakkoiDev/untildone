@@ -36,6 +36,9 @@ func (a *attempt) act(c *call) string {
 	if a.looks++; c.changed || c.Tool == "done" || c.Tool == "note" {
 		a.looks = 0
 	}
+	if a.still++; c.changed || actions.Writes(c.Tool) { // to write what is there already is a mistake, not hesitation
+		a.still = 0
+	}
 	if a.onlyLooked++; c.changed || !looksOnly(c.Action) {
 		a.onlyLooked = 0
 	}

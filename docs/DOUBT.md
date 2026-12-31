@@ -1,0 +1,110 @@
+# Less doubt: the recipe
+
+A thinking model can go round in circles: "wait", "hmm", "let me check again", and then no action. This page says what can be done about it
+in the model itself, what was measured, and how to do it again. **The aim is less useless doubt, not short thinking.** A doubt that finds
+a mistake is worth its time.
+
+## What it costs
+
+In four runs of the project `library` with Flint 1.1, in 42 of 110 turns the model only looked at something after a thought that ran to the limit of
+2,000 tokens. That took 32 of 70 minutes. In one of them it read the same test again for 9 minutes; the test contradicted itself.
+**So first look whether the doubt is right.** That time it was, and the fix was in the harness.
+
+## Four ways, from the easiest to the deepest
+
+| | Way | Changes | State for Flint 1.1 |
+|---|---|---|---|
+| 1 | Close the thought after N tokens | nothing in the model | in use |
+| 2 | Make doubt words less likely | the choice of the next word | measured once, not in use yet |
+| 3 | Take the direction of doubt out of the inner state | the state while it runs | prepared, not built |
+| 4 | Write that direction into the weights | the weights | not tried |
+
+### What was measured for Flint 1.1
+
+22 short questions (sums, code, knowledge, instructions), one run each, on 2026-12-08 and 09, llama.cpp:
+
+| | Right | Thinking, characters | Less thinking | Seconds for one |
+|---|---|---|---|---|
+| As it is | 21 of 22 | 299,895 | | 63.6 |
+| Doubt words 3 lower | 21 of 22 | 253,563 | 15% | 53.9 |
+| Closed at 4,000 tokens | 22 of 22 | 146,858 | 51% | 31.8 |
+| Closed at 2,000 tokens | 21 of 22 | 87,456 | 71% | 20.3 |
+| Closed at 1,000 tokens | 20 of 22 | 51,593 | 83% | 27.3 |
+| Asked to be concise | 19 of 22 | 256,310 | 15% | 56.4 |
+| No thinking | 19 of 22 | 682 | 100% | 15.3 |
+
+One run of 22 questions cannot tell 21 from 20 or 22. Ways 1 and 2 together have not been measured. In two other models the doubt words did not
+help: TwIL-8B thought 5% more and LFM2.5-8B 56% more, with as many right answers.
+
+## Recipe 1: close the thought
+
+```bash
+llama-server ... --reasoning-budget 2000 --reasoning-budget-message $'\n\nI have thought enough; time to act.\n'
+```
+
+## Recipe 2: doubt words 3 lower
+
+The numbers are those of Flint 1.1. Ask the server for those of another model: `curl URL/tokenize -d '{"content": " Hmm"}'`. A word with a space
+before it is another token than one without.
+
+| Word | Token |
+|---|---|
+| `Wait` | 16963 |
+| ` Wait` | 19914 |
+| ` Hmm` | 77976 |
+| ` Alternatively` | 28127 |
+
+```bash
+llama-server ... --logit-bias 16963-3 --logit-bias 19914-3 --logit-bias 77976-3 --logit-bias 28127-3
+```
+
+It was measured with `logit_bias` in each request, which does the same; the form for the command line is from the help of the server and has not been
+run yet. It also holds these words back in what the model writes into files.
+
+## Recipe 3: the direction of doubt
+
+The idea: a model's inner state while it doubts differs from the state while it decides. The mean difference is a direction. Weakening it makes
+the model decide sooner. It has a strength, so there can be several settings of it.
+
+**Done for Inkling 2 Mini** (repository colibri-poc, which is agentbench, 2026-12-04):
+
+1. Its own thoughts from bench runs were cut into sentences and sorted by how they begin: deliberating ("Hmm", "Wait", "Actually", "Let me check", a
+   question) and acting ("Now", "Next", "I'll", "Let me write"). 23,600 against 9,700.
+2. They were run through the model, and the state after layer 18 was kept for each word of them.
+3. The direction is the mean of the first kind less the mean of the second, made one long (`benches/general/steer_build.py`).
+4. While the model runs, what points in that direction is taken out of the state, times a strength (`STEER_ALPHA`, 1 as it is); what points
+   the other way stays (`benches/general/variants/steer.py`).
+
+It passed a quick check, 12 of 12 questions where the model as it is had 11. No larger test was found. **It fits only that model.**
+
+**Prepared for Flint 1.1** (2026-12-29, in `~/.local/share/untildone-bench/steer` on the owner's Mac; none of these steps has been run):
+
+1. `mine.py` collected its paragraphs of doubt and of decision, without those about the bench tasks. `pairs.py` made 256 pairs of equal length, and 60 more to test with.
+2. Build the direction. It needs the whole model in memory, so no other model may run:
+
+   ```bash
+   llama-cvector-generator -m flint-1.1.gguf --positive-file positive.txt --negative-file negative.txt --method mean -ngl 99 -o doubt.gguf
+   ```
+
+   `positive.txt` holds the decisions, so adding the direction means more decision.
+3. Host it with a strength, in the middle layers:
+
+   ```bash
+   llama-server ... --control-vector-scaled doubt.gguf:0.5 --control-vector-layer-range FIRST LAST
+   ```
+
+   This adds the same amount for each word. The way of Inkling takes out only what is there, which is gentler.
+4. Name the strengths that pass: `doubt-low`, `doubt-high`.
+
+## Recipe 4: into the weights
+
+The direction can be taken out of the matrices that write into the state. Then every server can host the model, without an option. Not tried, and
+only worth it when a strength of recipe 3 has passed.
+
+## How a setting is judged
+
+- The same tasks with it and without it, more than one run.
+- **Finished, working programs come first.** Then minutes, and thoughts that ran to the limit.
+- False `SUCCESS` is counted. A setting that brings one more is refused: with too little doubt a model says "done" sooner.
+- `benches/doubt_meter.py` in colibri-poc tells useless doubts (guessing, checking again what is settled) from useful ones.
+- The tasks of the test are not among the thoughts that the direction was made from.
