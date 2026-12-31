@@ -158,6 +158,34 @@ func (w *Worker) partFiles(step *task.Step) (files []string) {
 	return unique(append(files, parts[0].PartOf))
 }
 
+// madeEarlier, the rule mend-earlier, is the same for the steps of a person. "Try the whole program site.py, and repair what is not right" and
+// "Add the page of each tag to pages.py" name one file, and the mistake or the call that is missing can be in another one that a step before
+// made. Only that one name was offered: a model that knew what is wrong in blocks.py had three attempts of four in which it could not write it.
+//
+// These are the programs in the same language that finished steps of this run made or changed, for a step that makes nothing new. A step that
+// makes a file has enough to do with it, and what the person had before is not offered.
+func (w *Worker) madeEarlier(step *task.Step, focus []string) (files []string) {
+	if ruleOff("mend-earlier") || step.Check == "" || len(step.Creates) > 0 {
+		return nil
+	}
+	endings := map[string]bool{}
+	for _, name := range focus {
+		if !w.exists(name) {
+			return nil
+		}
+		endings[filepath.Ext(name)] = isProgramName(name)
+	}
+	for _, s := range w.state.Steps {
+		if s == step || !ended(s) {
+			continue
+		}
+		files = append(files, keepIf(append(slices.Clone(s.Creates), s.Touched...), func(name string) bool {
+			return endings[filepath.Ext(name)] && !isTest(name) && w.exists(name) && !w.unwritable(name) && !slices.Contains(focus, name)
+		})...)
+	}
+	return unique(files)
+}
+
 // scratch is a file for trying things out while the parts are put together, "" when the person has one of that name. Allowed to write only
 // the files of the program, a 40B model wrote its debug.py into tokens.py, twice, and the tokenizer was gone.
 func (w *Worker) scratch(files []string) string {

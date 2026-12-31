@@ -108,6 +108,9 @@ func (w *Worker) brief(step *task.Step, way string) briefing {
 		if _, program := w.partsOf(step); program == step && program != nil {
 			finished = "ALREADY FINISHED (change it only where the check shows a mistake in it)"
 		}
+		if len(w.madeEarlier(step, w.named(step))) > 0 {
+			finished = "ALREADY FINISHED (change it only where the check shows a mistake in it)"
+		}
 		if runsPython.Search(step.Check) != nil { // the tests are there to find its mistakes
 			finished = "ALREADY FINISHED (change it only where a test shows a mistake in it)"
 		}

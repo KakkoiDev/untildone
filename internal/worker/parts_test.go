@@ -187,3 +187,27 @@ func TestTheProgramIsShownBeforeTheExamples(t *testing.T) {
 		t.Errorf("after a traceback: %q", got)
 	}
 }
+
+func TestARepairMayWriteWhatEarlierStepsMade(t *testing.T) {
+	w, _ := idle(t, []task.Item{{Text: "Write blocks.py and site.py", Check: "true"}, {Text: "Try the whole program site.py, and repair what is not right", Check: "python3 site.py"},
+		{Text: "Write pages.py", Check: "true"}, {Text: "Correct the words in notes.md", Check: "grep -q x notes.md"}}, func(int, *asked) answer { return answer{} })
+	s := w.state.Steps
+	s[0].Status, s[0].Creates, s[0].Touched = "done", []string{"blocks.py", "site.py", "test_blocks.py"}, []string{"site.py", "readme.md"}
+	s[2].Creates = []string{"pages.py"}
+	putFiles(t, w, map[string]string{"blocks.py": "a = 1\n", "site.py": "import blocks\n", "mine.py": "b = 1\n", "test_blocks.py": "c = 1\n", "readme.md": "d\n", "notes.md": "e\n"})
+	may := func(step *task.Step) string {
+		return strings.Join((&attempt{Worker: w, step: step, way: "named"}).mayWrite(), " ")
+	}
+	for n, want := range map[int]string{1: "site.py blocks.py", 2: "pages.py", 3: "notes.md"} {
+		if got := may(s[n]); got != want {
+			t.Errorf("step %d: %q", n+1, got)
+		}
+	}
+	if said := w.brief(s[1], "named")(nil, 9000); !strings.Contains(said, "change it only where the check shows a mistake in it") {
+		t.Errorf("it is told to leave it:\n%s", said)
+	}
+	t.Setenv("UNTILDONE_WITHOUT", "mend-earlier")
+	if got := may(s[1]); got != "site.py" {
+		t.Errorf("without the rule: %q", got)
+	}
+}

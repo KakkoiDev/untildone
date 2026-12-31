@@ -937,6 +937,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P253** What stands in the place of a protected file when it is put back during a run is kept in `set-aside/` (the same content once), and the report names the files that were changed and put back: it may have been the person, who added a step to TASK.md.
 
+**P300** A step with a check that makes no new file may also write the programs in the language of the files it names that finished steps of this run made or changed ("Try the whole program site.py, and repair what is not right"), besides the files that it names (the rule `mend-earlier`). They come behind the files of the step, tests and files that the person had before are not among them, and what a finished step needs is watched as ever (P216).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

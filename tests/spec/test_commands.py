@@ -572,6 +572,33 @@ class Tasks(Case):
         self.assertEqual([(s.get("part_of", ""), s["status"]) for s in steps], [("count.py", "done"), ("", "done"), ("", "settled")], self.out)
         self.assertNotEqual(code, 0, self.out)
 
+    @proves("P300")
+    def test_the_last_step_may_repair_what_an_earlier_one_made(self):
+        """A step of a person names the program, and the mistake is in a part that a finished step made: nothing but the program could be written."""
+        for off, code in (("", 0), ("mend-earlier", 5)):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.put("TASK.md", "A counter of words.\n\n## Steps\n\n1. Write words.py and count.py: `python3 count.py FILE` prints how many words FILE has.\n   check: `python3 count.py story.txt | grep -qx 3`\n"
+                         "2. Try the whole program count.py, and repair what is not right.\n   check: `python3 count.py more.txt | grep -qx 2`\n")
+                self.put("story.txt", "red fox runs\n")
+                self.put("more.txt", "red  fox\n")
+                main = "import sys\nfrom words import words\nprint(len(words(open(sys.argv[1]).read())))\n"
+
+                def script(n, body):
+                    if kind(body) != "action" and not wants_file(body):
+                        return {"command": "none", "file": "none", "line": 1}
+                    tools = offered(body) if kind(body) == "action" else {}
+                    if kind(body) == "action" and "write_file" not in tools:
+                        return {**LOOK}
+                    path = "words.py" if "words.py" in tools.get("write_file", {}).get("path", {}).get("enum", []) or "content of words.py" in json.dumps(body["messages"][-1]) else "count.py"
+                    if tools and (self.root / "words.py").exists() and not (self.root / "count.py").exists():
+                        path = "count.py"
+                    right = (self.root / "count.py").exists()
+                    return {**WRITE, "path": path, "content": main if path == "count.py" else "def words(text):\n    return text.split()\n" if right else "def words(text):\n    return text.strip().split(' ')\n"}
+                self.assertEqual(self.run_task(script, "--rework", "0", "--effort", "6", task="TASK.md"), code, self.out)
+
     @proves("P207", "P208", "P209")
     def test_a_program_of_parts_keeps_its_repairs(self):
         """Real: with two of three examples right, all repairs of three parts were taken away after 16 turns, and the tries ran out one line before the end."""
