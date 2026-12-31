@@ -188,3 +188,23 @@ func TestWhatThePersonSaysAboutAProtectedFileCounts(t *testing.T) {
 		t.Error("the person ordered it")
 	}
 }
+
+// TestAnUnsteadyStepIsLookedAtAgainWhenSomethingChanged: a person can have repaired it, or knows a better check.
+func TestAnUnsteadyStepIsLookedAtAgainWhenSomethingChanged(t *testing.T) {
+	w := loop(t, task.Item{Text: "Write a.py", Check: "grep -q 1 a.py"})
+	putFiles(t, w, map[string]string{"a.py": "1\n"})
+	step := w.state.Steps[0]
+	for _, seen := range []string{"", w.programsNow(), w.space.Fingerprint()} {
+		if step.Unsteady, step.WrongWith = true, seen; !w.unsteady(step) {
+			t.Errorf("nothing was changed since %q", seen)
+		}
+	}
+	putFiles(t, w, map[string]string{"a.py": "1 2\n"})
+	if w.unsteady(step) {
+		t.Error("the file is another one")
+	}
+	step.Unsteady, step.WrongWith = true, w.programsNow()
+	if TakeUp(step, "", "grep -q 2 a.py"); w.unsteady(step) {
+		t.Error("the check is another one")
+	}
+}

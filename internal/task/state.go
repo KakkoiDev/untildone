@@ -78,13 +78,14 @@ type Step struct {
 	Line           *int     `json:"line,omitempty"`
 	Fails          int      `json:"fails,omitempty"`
 	Regressed      int      `json:"regressed,omitempty"`
-	Unsteady       bool     `json:"unsteady,omitempty"` // its program was right, and then wrong for the same input: a check that passes once proves nothing until there was work on it
-	Rounds         int      `json:"rounds,omitempty"`   // how often it was taken up again after it was given up
-	Reached        []int    `json:"reached,omitempty"`  // how far its check had come when it was last taken up again
-	Final          bool     `json:"final,omitempty"`    // given up for a reason that more tries do not change
-	Before         float64  `json:"before,omitempty"`   // the tries it had when it was taken up again
-	Farthest       float64  `json:"farthest,omitempty"` // the tries when its check last got farther than its record
-	Record         []int    `json:"record,omitempty"`   // the farthest its check ever got, also before it began again
+	Unsteady       bool     `json:"unsteady,omitempty"`   // its program was right, and then wrong for the same input: a check that passes once proves nothing until there was work on it
+	WrongWith      string   `json:"wrong_with,omitempty"` // the programs, or all files, as they were then
+	Rounds         int      `json:"rounds,omitempty"`     // how often it was taken up again after it was given up
+	Reached        []int    `json:"reached,omitempty"`    // how far its check had come when it was last taken up again
+	Final          bool     `json:"final,omitempty"`      // given up for a reason that more tries do not change
+	Before         float64  `json:"before,omitempty"`     // the tries it had when it was taken up again
+	Farthest       float64  `json:"farthest,omitempty"`   // the tries when its check last got farther than its record
+	Record         []int    `json:"record,omitempty"`     // the farthest its check ever got, also before it began again
 	Cost           float64  `json:"cost,omitempty"`
 	Prints         []string `json:"prints,omitempty"`
 	Owed           []Owed   `json:"owed,omitempty"`     // files that the model replaced by something of its own; they were put back

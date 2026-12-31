@@ -105,7 +105,7 @@ func (w *Worker) open() []*task.Step {
 
 // finishPassing: the clock ran out between the work and its check.
 func (w *Worker) finishPassing(open []*task.Step) bool {
-	passing := slices.DeleteFunc(slices.Clone(open), func(s *task.Step) bool { return s.Check == "" || s.Unsteady || !w.check(s) })
+	passing := slices.DeleteFunc(slices.Clone(open), func(s *task.Step) bool { return s.Check == "" || w.unsteady(s) || !w.check(s) })
 	for _, step := range passing {
 		w.finish(step, "check")
 	}
@@ -173,11 +173,12 @@ func (w *Worker) lastLook() string {
 			passes := s.Check == "" || w.check(s)
 			switch {
 			case s.Status == "settled": // it had its chance; later work may have repaired it
-				if passes && s.Check != "" && !s.Unsteady {
+				if passes && s.Check != "" && !w.unsteady(s) {
 					s.Status = "done"
 				}
 			case !passes && w.cfg.Effort > 0 && s.Regressed >= 3:
 				s.Final = true
+				s.Unsteady, s.WrongWith = true, w.space.Fingerprint() // when it passes later with the same files, nobody has repaired it
 				w.settle(s, "other steps keep breaking it")
 			case !passes:
 				broken = append(broken, s)
@@ -191,11 +192,14 @@ func (w *Worker) lastLook() string {
 		return ""
 	}
 	if len(broken) == 0 && !slices.ContainsFunc(state.Steps, func(s *task.Step) bool { return s.Status == "settled" }) {
-		if step := w.finalLook(); step != nil && w.cfg.Effort > 0 && step.Regressed >= 3 { // its check passes, so the count above never sees it
+		step := w.finalLook()
+		if step != nil {
+			step.Unsteady, step.WrongWith = true, w.programsNow()
+		}
+		if step != nil && w.cfg.Effort > 0 && step.Regressed >= 3 { // its check passes, so the count above never sees it
 			step.Final = true
 			w.settle(step, "its program does not always give the same answer")
 		} else if step != nil {
-			step.Unsteady = true
 			step.LastCheck += "\n(note: with the same files and the same input the check passed before. The program is right in one run and wrong in another run: " +
 				"find what is not the same each time)"
 			broken = append(broken, step)
@@ -236,6 +240,27 @@ func (w *Worker) lastLook() string {
 	return ""
 }
 
+// unsteady: the last look saw this step right and then wrong, and nothing has changed since: no program, or no file at all, where that is what
+// was noted. A person can have repaired it between two runs, or the work on another step.
+func (w *Worker) unsteady(step *task.Step) bool {
+	if step.Unsteady && step.WrongWith != "" && step.WrongWith != w.programsNow() && step.WrongWith != w.space.Fingerprint() {
+		step.Unsteady = false
+	}
+	return step.Unsteady
+}
+
+// programsNow stands for the programs of the project as they are.
+func (w *Worker) programsNow() string {
+	var all []any
+	for _, name := range w.programs() {
+		if !w.space.IsProtected(name) {
+			text, _ := readStrict(under(w.space.Root, name))
+			all = append(all, name, text)
+		}
+	}
+	return digest(all...)
+}
+
 // workOn gives a step one attempt, or ends it.
 func (w *Worker) workOn(step *task.Step) {
 	if step.Prove { // it was finished, and a test for it is wanted: without one it stays what it was, and nothing is changed
@@ -255,7 +280,7 @@ func (w *Worker) workOn(step *task.Step) {
 			return
 		}
 	}
-	if step.Check != "" && !step.Unsteady && w.check(step) {
+	if step.Check != "" && !w.unsteady(step) && w.check(step) {
 		how := "check"
 		if step.Turns == 0 {
 			how = "already passing"

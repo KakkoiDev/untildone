@@ -434,6 +434,35 @@ class Tasks(Case):
         self.assertEqual(self.run_task(script, "--hours", "0.2", "--effort", "1", "--rework", "0", task=goal, check=""), 5, self.out)
         self.assertEqual([e["steady"] for e in self.journal("final_look")], [False])
 
+    @proves("P190")
+    def test_a_program_that_is_not_steady_is_no_success_in_the_next_run_either(self):
+        """It was wrong now and then, three times, and was given up. Going on with the task looked at the same program again, in a lucky moment, and said
+        SUCCESS. When a person has put the program right in between, it is one."""
+        goal = "Write top.py: `python3 top.py FILE` prints the largest number in FILE. n.txt is an example, and n.out is what is printed for it."
+        count, right = self.base / "count", "import sys\nprint(max([int(l) for l in open(sys.argv[1]) if l.strip()], default=0))\n"
+
+        def shaky(n):
+            return (f"import sys, pathlib  # {n}\nseen = pathlib.Path({str(count)!r})\nn = len(seen.read_text()) if seen.exists() else 0\n"
+                    "seen.write_text('x' * (n + 1))\nprint(max([int(l) for l in open(sys.argv[1]) if l.strip()], default=0) if n > 500 or n % 4 != 3 else 'oops')\n")
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "program", "file": "top.py", "do": "Print the largest number", "contains": ["max"]}]}
+            if "belong together" in head(body):
+                return {"command": "python3 top.py n.txt"}
+            if "Which of these two files" in head(body):
+                return {"file": "n.txt"}
+            return {**WRITE, "path": "top.py", "content": shaky(n)}
+        self.put("n.txt", "4\n9\n2\n")
+        self.put("n.out", "9\n")
+        self.assertEqual(self.run_task(script, "--hours", "0.2", "--rework", "0", task=goal, check="", limit=100), 5, self.out)
+        self.assertEqual(len(self.journal("regressed")), 3)
+        count.write_text("x" * 600)
+        self.assertEqual(self.run_task(script, "--hours", "0.2", "--rework", "0", task=None, check=None, limit=100), 5, self.out)
+        self.put("top.py", right)
+        self.assertEqual(self.run_task(script, "--hours", "0.2", "--rework", "0", task=None, check=None, limit=100), 0, self.out)
+        self.assertEqual(self.text("top.py"), right)
+
     @proves("P191")
     def test_an_answer_that_is_typed_in_is_no_program(self):
         """Real: Flint wrote the four lines of answers.txt into the program, and the run ended with SUCCESS."""
