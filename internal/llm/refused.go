@@ -20,13 +20,16 @@ func (e refused) Error() string { return e.reason }
 var (
 	tooLong = regexp.MustCompile(`(?i)context (length|size|window)|context_length|maximum model length|(prompt|input)\w*\b.{0,60}(too (long|large)|exceed)|must (have less than|be <=) \d{3}`)
 	form    = regexp.MustCompile(`(?i)grammar|schema|format|template|jinja|\broles?\b`)
-	fits    = py.Compile(`"n_ctx":\s*(\d+)|(?:context|model) (?:length|size|window)(?! by)\D{0,20}(\d{3,})|must (?:have less than|be <=) (\d{3,})`, py.I)
+	named   = regexp.MustCompile(`\bn_ctx"?:\s*(\d+)`)
+	fits    = py.Compile(`(?:context|model) (?:length|size|window)(?! by)\D{0,20}(\d{3,})|must (?:have less than|be <=) (\d{3,})`, py.I)
 )
 
 func overflow(text string) ContextOverflow {
 	window := 0
-	if found := fits.Search(text); found != nil {
-		window, _ = strconv.Atoi(found.Group(1) + found.Group(2) + found.Group(3))
+	if found := named.FindStringSubmatch(text); found != nil { // LM Studio names the size of the prompt before it: "context length (n_keep: 5173>= n_ctx: 4096)"
+		window, _ = strconv.Atoi(found[1])
+	} else if found := fits.Search(text); found != nil {
+		window, _ = strconv.Atoi(found.Group(1) + found.Group(2))
 	}
 	return ContextOverflow{text, window}
 }
