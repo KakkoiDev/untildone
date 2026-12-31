@@ -53,6 +53,17 @@ print("fine")
 			t.Errorf("%s: nothing is known, but it said %+v", name, places)
 		}
 	}
+	// What one check runs is known, and what the other runs is not: it was said that nothing makes the program say "error: no x", and that check does.
+	for _, check := range []string{"! PYTHONPATH=. python3 main.py x", "! python3 -I main.py x"} {
+		w.state.Steps = []*task.Step{{ID: 1, Status: "done", Check: "python3 main.py a"}, {ID: 2, Status: "done", Check: check}}
+		if places, known := w.notRun(); known || len(places) > 0 {
+			t.Errorf("%s: it said %+v", check, places)
+		}
+	}
+	w.state.Steps[1].Check = "python3 -m py_compile main.py && grep -q fine main.py" // it runs nothing of the project
+	if _, known := w.notRun(); !known {
+		t.Error("a check that only looks hides nothing")
+	}
 }
 
 func TestACaseIsFilesAndListsOfWords(t *testing.T) {

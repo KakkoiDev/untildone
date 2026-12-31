@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"os/exec"
+	"regexp"
 	"strings"
 	"time"
 
@@ -18,6 +19,9 @@ import (
 
 //go:embed python/unrun.py
 var findUnrun string
+
+// startsPython: the check starts a program of the project with some Python, or a script that may do so.
+var startsPython = regexp.MustCompile(`\bpython[\d.]*["']?\s+(?:-[a-zA-Z]+\s+)*(?:["']?[\w./-]+\.py\b|(?:pytest|unittest)\b)|\bpytest\b|\b(?:ba|z)?sh\s+["']?[\w./-]+\.sh\b`)
 
 const unrunSeconds = 60.0 // for all checks together
 
@@ -39,8 +43,8 @@ func (w *Worker) notRun() (places []task.Place, known bool) {
 			return nil, false // what the other checks run is not known
 		}
 		code, lines := w.space.Lines(s.Check, min(left, w.cfg.CheckTimeout))
-		if code != 0 {
-			return nil, false
+		if code != 0 || lines == "" && startsPython.MatchString(s.Check) {
+			return nil, false // it ran the program where nobody could look: with a PYTHONPATH of its own, or a Python that notes nothing
 		}
 		ran += lines
 	}
