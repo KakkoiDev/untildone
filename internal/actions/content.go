@@ -28,10 +28,30 @@ func Unescaped(path, text string) string {
 		}
 		return text
 	}
-	if !strings.Contains(strings.Trim(text, "\n"), "\n") && strings.Count(text, `\n`) >= 2 {
+	if !strings.Contains(strings.Trim(text, "\n"), "\n") && strings.Count(text, `\n`) >= 2 && !quoted(text) {
 		return fixed
 	}
 	return text
+}
+
+// quoted: each \n stands in a string of the text, and each string ends: `puts("one\ntwo\n");` is as it must be. Text that was escaped
+// twice has its line breaks between the strings too.
+func quoted(text string) bool {
+	quote := byte(0)
+	for i := 0; i < len(text); i++ {
+		switch c := text[i]; {
+		case c == '\\':
+			i++
+			if quote == 0 {
+				return false
+			}
+		case quote == c:
+			quote = 0
+		case quote == 0 && (c == '"' || c == '\'' || c == '`'):
+			quote = c
+		}
+	}
+	return quote == 0
 }
 
 // Opening is the code block the model's reply is started with, so the only way to go on is the file itself.

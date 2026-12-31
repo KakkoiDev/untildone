@@ -32,7 +32,7 @@ func TestSameAsPython(t *testing.T) {
 		flag := func(name string) bool { return row.Get(name) == true }
 		var got, want any = "", row.String("content")
 		partial := false
-		text := row.String("text")
+		text, inStrings := row.String("text"), ""
 		switch row.String("kind") {
 		case "parse":
 			action, problem := Parse(text)
@@ -42,13 +42,13 @@ func TestSameAsPython(t *testing.T) {
 				for _, key := range action.fields.Keys() {
 					list = append(list, []any{key, action.Get(key)})
 				}
-				fields, partial = list, action.Partial
+				fields, partial, inStrings = list, action.Partial, action.Get("content")
 			}
 			got, want = py.Dumps([]any{fields, problem}, false), py.Dumps([]any{row.Get("action"), row.Get("problem")}, false)
 		case "body":
 			got, partial = Body(text, flag("cut"), row.String("started"))
 		case "unescaped":
-			got = Unescaped(row.String("path"), text)
+			got, inStrings = Unescaped(row.String("path"), text), text
 		case "object":
 			got = "null"
 			if object := FirstObject(text); object != nil {
@@ -74,12 +74,16 @@ func TestSameAsPython(t *testing.T) {
 			count["thought inside"]++ // the first version took <think> out of the middle of commands and files too, see TestThoughtInsideAnAnswer
 			continue
 		}
+		if got != want && strings.Contains(inStrings, `\n`) && quoted(inStrings) {
+			count["breaks in strings"]++ // the first version put line breaks into the strings of a right line, see TestLineBreaksInStringsStay
+			continue
+		}
 		if got != want || partial != flag("partial") {
 			t.Errorf("%s of %q\n got %q %v\nwant %q %v", row.String("kind"), text, got, partial, want, flag("partial"))
 		}
 	}
 	t.Log(count)
-	if count["thought inside"] != 84 {
+	if count["thought inside"] != 84 || count["breaks in strings"] != 17 {
 		t.Error("another number of replies than the known ones differs from the first version")
 	}
 	if count["parse"] < 1000 || count["body"] < 1000 {
@@ -164,6 +168,29 @@ func TestAToolNameInsideAProgram(t *testing.T) {
 	for _, action := range []string{`{"name": "run", "arguments": {"command": "ls"}}`, "I look first:\n" + `{"tool": "run", "command": "ls"}`, "<tool_call>" + `{"name": "done"}`, `[{"tool": "run", "command": "ls"}]`, "```json\n" + `{"tool": "done"}`} {
 		if text, _ := Body(action+"\n```", false, "```python\n"); text != "" {
 			t.Errorf("the action %q was taken for a file", action)
+		}
+	}
+}
+
+// The line breaks went into the strings of a right line, and the file could not be read by its language.
+func TestLineBreaksInStringsStay(t *testing.T) {
+	for path, text := range map[string]string{
+		"data.json": `{"text": "one\ntwo\nthree"}`,
+		"menu.c":    `    printf("1 add\n2 list\n");`,
+		"app.js":    `console.log('one\ntwo\n' + "it's \"three\"\n")`,
+	} {
+		if got := Unescaped(path, text+"\n"); got != text+"\n" {
+			t.Errorf("%s: %q became %q", path, text, got)
+		}
+	}
+	for text, want := range map[string]string{
+		`const a = 1;\nconsole.log(\"x\");\n`: "const a = 1;\nconsole.log(\"x\");\n",
+		`{\n  \"a\": 1\n}`:                    "{\n  \"a\": 1\n}",
+		`I don't\nknow\nthat`:                 "I don't\nknow\nthat",
+		`a = "x"\nb = "y"\n`:                  "a = \"x\"\nb = \"y\"\n",
+	} {
+		if got := Unescaped("a.js", text); got != want {
+			t.Errorf("%q became %q", text, got)
 		}
 	}
 }
