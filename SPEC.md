@@ -241,7 +241,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `hands_free` | `step`, `waits` | the program was checked with an open and silent standard input; `waits` when it is only right after that has ended (P231) |
 | `case_again` | `step`, `script`, `must`, `got`, `right` | the program prints something new for a case and still fails it, so the case was judged again; `right` when the program is, and the case was corrected (P233) |
 | `case_again_written` | `rule`, `case`, `commands`, `why` | a case showed nothing, or could not be run, so the model writes another (P234) |
-| `rules_tried` | `rules`, `tried`, `broken` | after the last checks passed, the rules of the task were tried |
+| `rules_tried` | `rules`, `tried`, `broken`, `untried` | after the last checks passed, the rules of the task were tried; `untried`: how many of them had no case that could be run |
 | `scratch_removed` | `name` `kept_in` | the file for trying things out was moved out of the project when the work on the step ended; `kept_in` is its place in `set-aside/` |
 | `not_asked` | `name` | the plan had a step for a database that the task does not name; the program makes it |
 | `renamed` | `from`, `to` | a planned file had the name of a module of Python and got another one |
@@ -944,6 +944,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P270** Lines that stand below each other and are the same, such as the cells of a board or the rows of a grid of zeros, are taken for a loop (P23) only after 20 copies, or when they fill the last 1600 characters (the rule `same-rows`; without it after 5 copies and 240 characters).
 
 **P320** When all that is open are cases that the model thought up (P230), the words of `rework` are no part of their repair, whose check knows nothing of them: they become a step of their own, as when nothing failed (P161). `rework` without words, or with `--step`, has the cases repaired.
+
+**P330** A rule of the task counts as tried in the report only when a case for it was run (P201). When the model wrote no case for a rule, or one that could not be run, the report says `NOT TRIED: no case could be run for N of the M rules in the task`, with the words of these rules. The verdict stays what it is.
 
 ## Appendix: the texts of the prompts
 

@@ -1389,7 +1389,7 @@ class Tasks(Case):
                 self.assertEqual((bool(judged), "not lent" in self.text("back.py")), (tried, repaired), self.out)
                 self.assertEqual("NOT TESTED, no check makes the program say this" in self.out, not repaired, self.out)
 
-    @proves("P228", "P229")
+    @proves("P228", "P229", "P330")
     def test_a_task_without_a_list_has_its_sentences_tried(self):
         """Real: both false SUCCESS of 50 small apps broke a sentence that the example does not reach, and nothing was tried."""
         for off, repaired in (("", True), ("prose-rules", False), ("plain-cases", True), ("nothing", False)):
@@ -1425,6 +1425,9 @@ class Tasks(Case):
                 self.assertFalse((self.root / "new").exists())           # what a case brings is only in the copy
                 self.assertEqual([e["stands"] for e in self.journal("rule_tried")] == [False, False], off == "nothing", self.journal("rule_tried"))
                 self.assertEqual("replace" not in self.text("swap.py"), repaired, self.out)
+                self.assertEqual("none was found broken" in self.out, False, self.out)      # nobody looked, or one was
+                self.assertEqual("NOT TRIED: no case could be run for 2 of the 2 rules in the task: `python3 swap.py FILE` prints FILE with some lines changed.; Each line that is exactly one becomes 1." in self.out,
+                                 off == "nothing", self.out)
 
     @proves("P200")
     def test_data_that_nobody_asked_for_is_no_step(self):

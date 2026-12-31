@@ -127,6 +127,7 @@ func (w *Worker) tryRules() bool {
 	checks, told := w.tryPlaces(about, blind, until)
 	var waiting []caseLater
 	tried := 0
+	w.untried = nil
 	for _, rule := range firstOf(rules, mostRules) {
 		if len(checks) >= mostCases || time.Now().After(until) || w.cfg.Over(0) {
 			break
@@ -149,11 +150,15 @@ func (w *Worker) tryRules() bool {
 			checks, told = append(checks, check), append(told, tale)
 		}
 	}
-	if len(rules) > 0 {
+	// In 36 of 62 runs with a real model a case was empty or could not be run, and the report said that its rule had been tried.
+	if tried -= len(w.untried); len(rules) > 0 && (tried > 0 || len(told) > 0) {
 		w.state.Looked = append(w.state.Looked, fmt.Sprintf("%d of the %d rules in the task, each with a case that the model thought up: %s", tried, len(rules),
 			cmp.Or(strings.Join(told, "; "), "none was found broken")))
 	}
-	w.log("rules_tried", "rules", len(rules), "tried", tried, "broken", len(checks))
+	if len(w.untried) > 0 {
+		w.state.Looked = append(w.state.Looked, fmt.Sprintf("NOT TRIED: no case could be run for %d of the %d rules in the task: %s", len(w.untried), len(rules), strings.Join(w.untried, "; ")))
+	}
+	w.log("rules_tried", "rules", len(rules), "tried", tried, "broken", len(checks), "untried", len(w.untried))
 	if len(checks) == 0 {
 		w.save()
 		return false
@@ -209,6 +214,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		script, answer := fmt.Sprintf("rule-%d.sh", number), fmt.Sprintf("rule-%d.out", number)
 		if w.exists(script) || w.exists(answer) || py.Strip(must) == "" || len(steps) == 0 {
 			w.log("rule_tried", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "must", must, "got", "", "stands", false, "why", "cannot be tried")
+			w.untried = append(w.untried, py.Head(rule, 120))
 			return "", ""
 		}
 		head := caseHead(rule, answer)
@@ -336,6 +342,9 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		}
 		kept = why == ""
 		w.log("rule_tried", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "must", must, "got", py.Head(printed, 1500), "stands", kept, "why", why)
+		if why == "cannot be tried" {
+			w.untried = append(w.untried, py.Head(rule, 120))
+		}
 		if !kept {
 			return "", ""
 		}
@@ -343,6 +352,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		w.firstPrinted(script, strings.TrimRight(printed, "\n"))
 		return check, fmt.Sprintf("%s (%s): %v", py.Head(rule, 200), script, found.Get("case"))
 	}
+	w.untried = append(w.untried, py.Head(rule, 120)) // no case came
 	return "", ""
 }
 
