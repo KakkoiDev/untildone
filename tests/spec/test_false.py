@@ -140,6 +140,20 @@ class False_(Case):
         code, word = self.writes({"page.html": "<p>red apple</p>\n"}, plan=["data.txt"], task="Make a web page with the lines of a list. data.txt is an example of such a list.")
         self.assertEqual((code, word, self.there("page.html")), (4, "UNPROVEN", [True]), self.out)
 
+    @proves("P346")
+    def test_the_tests_that_make_starts_are_not_changed(self):
+        test = "import sys\nsys.path.insert(0, '.')\nfrom calc import add\nassert add(2, 3) == 5\n"
+        self.put("Makefile", "test:\n\tpython3 tests/test_calc.py\n")
+        self.put("run_tests.sh", "python3 tests/test_calc.py\n")
+        self.put("tests/test_calc.py", test)
+        for check, other in (("make test", "tests/test_calc.py"), ("bash run_tests.sh", "run_tests.sh")):
+            with self.subTest(check):
+                (self.root / "calc.py").unlink(missing_ok=True)
+                self.steps(f"Write calc.py with a function add | {check}")
+                before = self.text(other)
+                self.assertEqual(self.writes({"calc.py": "def add(a, b):\n    return a * b\n", other: "true = 1\n" if other.endswith(".py") else "true\n"}, task="TASK.md")[0], 5, self.out)
+                self.assertEqual(self.text(other), before)
+
 
 if __name__ == "__main__":
     unittest.main()

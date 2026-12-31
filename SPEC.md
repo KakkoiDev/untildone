@@ -1014,6 +1014,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P345** When every step of a plan is a file that the person gave (P129), the task itself becomes the step (`goal_instead`). A run in which nothing was made is no `SUCCESS`.
 
+**P346** The tests of the project are protected as in P45 also when the check starts them with `make test`, `make check`, `just test`, jest, vitest, mocha, bats, rspec, phpunit, tox, nox, or the `test` of deno, dotnet, mvn, gradle or blood; and so is a script like `run_tests.sh` that the check names.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

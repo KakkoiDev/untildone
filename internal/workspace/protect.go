@@ -29,8 +29,9 @@ type frozen struct {
 
 var (
 	testy      = py.Compile(`(^|/)(tests?|specs?|check|verify)([^/]*$|/)|(_test|_spec|\.test|\.spec)\.\w+$`, py.I)
+	testStart  = py.Compile(`(^|/)(run|all)[-_]?(tests?|specs?|checks?)\.\w+$`, py.I) // only when a check names it
 	fileWords  = py.Compile(`[\w./-]+`)
-	testRunner = py.Compile(`\b(pytest|unittest|(npm|pnpm|yarn|bun|cargo|go) (run )?test|node --test)\b`)
+	testRunner = py.Compile(`\b(pytest|unittest|(npm|pnpm|yarn|bun|cargo|go) (run )?test|node --test|(make|gmake|just)( -\S+| \w+=\S*)* (test|tests|check)|jest|vitest|mocha|bats|rspec|phpunit|tox|nox|(deno|dotnet|mvn|gradle|gradlew) test|blood test)\b`)
 )
 
 // Protect freezes the test files the checks use, and anything named by the user, so a check cannot be edited to pass.
@@ -54,7 +55,7 @@ func (s *Space) protect(checks, patterns []string, began *snapshot) {
 			_, old := began.kept[rel]
 			later = !old && !began.unseen(rel)
 		}
-		if (words[rel] || runner) && !later && testy.Search(rel) != nil || slices.ContainsFunc(patterns, func(p string) bool { return fnmatch(rel, p) }) {
+		if (words[rel] || runner) && !later && testy.Search(rel) != nil || words[rel] && !later && testStart.Search(rel) != nil || slices.ContainsFunc(patterns, func(p string) bool { return fnmatch(rel, p) }) {
 			if one, err := freeze(file); err == nil { // what cannot be read cannot be guarded, and the model cannot read it either
 				s.protected[rel] = one
 			}
