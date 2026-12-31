@@ -31,9 +31,11 @@ from program import choose  # noqa: E402
 
 signal.signal(signal.SIGINT, signal.default_int_handler)   # a script that starts this with & has it ignored, and untildone respects that
 LIMIT = 900          # seconds for one test
-ELSEWHERE = {        # what cannot be tried from the outside on every system, and the Go test that tries it on all of them
+ELSEWHERE = {        # what is not tried from the outside, or cannot be on every system, and the Go test that tries it on all of them
     "P71": "TestAMacIsKeptAwake in internal/proc",
     "P73": "TestAMachineWithoutRoomIsWaitedFor in internal/proc",
+    "P196": "TestAReplyHasAQuarterOfTheWindow in internal/worker",
+    "P199": "TestAPartIsNotCalledLikeAModuleOfPython and TestTheEndOfAnotherToolCallIsNoName in internal/worker",
 }
 
 

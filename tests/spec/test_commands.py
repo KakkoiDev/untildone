@@ -542,7 +542,14 @@ class Tasks(Case):
         self.put("try.sh", "python3 count.py story.txt\n")
         self.put("try.out", "3\n")
         self.put("story.txt", "red fox runs\n")
-        code = self.run_task(script, "--rework", "0", "--ctx", "16384", task=goal, check="")
+        for off, budget in (("thought-plan", 0), ("", 256)):       # the questions for the plan: at once, or with a short thought
+            self.again()
+            for name in files:
+                (self.root / name).unlink(missing_ok=True)
+            seen.clear()
+            self.env["UNTILDONE_WITHOUT"] = off
+            code = self.run_task(script, "--rework", "0", "--ctx", "16384", "--think", "on", task=goal, check="")
+            self.assertEqual({body.get("reasoning_budget_tokens") for body in self.requests if kind(body) == "plan"}, {budget}, off)
         first, second = self.state()["steps"][:2]
         self.assertIn("|class) words", seen[0])  # the check of the part, while it is made
         self.assertNotIn("|class) words", first["check"])  # and not once the program is
@@ -631,10 +638,11 @@ class Tasks(Case):
         """Real: with two of three examples right, all repairs of three parts were taken away after 16 turns, and the tries ran out one line before the end."""
         goal = "Build a counter. `python3 count.py FILE` prints how many words FILE has. Give reading a file of its own.\n\ntry.out is what is printed for `bash try.sh`."
         wanted = "red\nfox\nruns\nfar\n"
-        for off, code in (("", 0), ("right-lines", 5), ("progress-earns", 5)):
+        for off, code in (("", 0), ("right-lines", 5), ("progress-earns", 5), ("parts-stay", None)):
             with self.subTest(off=off):
                 self.tearDown()
                 self.setUp()
+                self.settings(clean_turns=1)         # an attempt ends one turn after a repair that got farther; with 16 the point never came
                 self.env["UNTILDONE_WITHOUT"] = off
                 writes = []
 
@@ -656,8 +664,10 @@ class Tasks(Case):
                 self.put("try.sh", "python3 count.py story.txt\n")
                 self.put("try.out", wanted)
                 self.put("story.txt", "red fox runs far\n")
-                self.assertEqual(self.run_task(script, "--rework", "0", "--ctx", "16384", "--effort", "7", "--hours", "0.1", task=goal, check=""), code, self.out)
-                self.assertEqual(self.journal("start_clean"), [])
+                ended = self.run_task(script, "--rework", "0", "--ctx", "16384", "--effort", "7", "--hours", "0.1", task=goal, check="")
+                if code is not None:
+                    self.assertEqual(ended, code, self.out)
+                self.assertEqual(bool(self.journal("start_clean")), off == "parts-stay", self.out)
 
     @proves("P206")
     def test_after_six_turns_without_a_change_it_must_write(self):
@@ -1382,20 +1392,23 @@ class Tasks(Case):
     @proves("P228", "P229")
     def test_a_task_without_a_list_has_its_sentences_tried(self):
         """Real: both false SUCCESS of 50 small apps broke a sentence that the example does not reach, and nothing was tried."""
-        for off, repaired in (("", True), ("prose-rules", False)):
+        for off, repaired in (("", True), ("prose-rules", False), ("plain-cases", True), ("nothing", False)):
             with self.subTest(off=off):
                 self.tearDown()
                 self.setUp()
-                self.env["UNTILDONE_WITHOUT"] = off
+                self.env["UNTILDONE_WITHOUT"] = off.replace("nothing", "")
                 self.put("try.sh", "python3 swap.py in.txt\n")
                 self.put("in.txt", "one\ntwo\n")
                 self.put("try.out", "1\ntwo\n")
-                rules = []
+                rules, forms = [], set()
 
                 def script(n, body):
                     text = body["messages"][-1]["content"]
                     if "It may still break this rule of the task:\n" in text:
                         rules.append(text.split("It may still break this rule of the task:\n")[1].split("\n")[0])
+                        forms.add("files" in body["response_format"]["json_schema"]["schema"]["properties"])
+                        if off == "nothing":           # a case of which nothing must be printed: it does not stand
+                            return {"case": "an empty file", "files": [{"name": "new/new.txt", "content": "one"}], "commands": [["python3", "swap.py", "new/new.txt"]], "must_print": []}
                         return {"case": "a part of a line", "files": [{"name": "new/new.txt", "content": "one\nno one"}], "commands": [["python3", "swap.py", "new/new.txt"]], "must_print": ["1", "no one"]}
                     if "must print, exactly, and an empty list" in text:
                         return {"because": "only a whole line", "prints": ["1", "no one"]}
@@ -1407,7 +1420,10 @@ class Tasks(Case):
                     return {"command": "none"}
                 task = "`python3 swap.py FILE` prints FILE with some lines changed. Each line that is exactly one becomes 1. try.out is what is printed for `bash try.sh`."
                 self.assertEqual(self.run_task(script, "--ctx", "16384", "--rework", "0", "--hours", "0.1", task=task, check=""), 0, self.out)
-                self.assertEqual(rules[:2], ["`python3 swap.py FILE` prints FILE with some lines changed.", "Each line that is exactly one becomes 1."] if repaired else [])
+                self.assertEqual(rules[:2], [] if off == "prose-rules" else ["`python3 swap.py FILE` prints FILE with some lines changed.", "Each line that is exactly one becomes 1."])
+                self.assertEqual(forms, set() if off == "prose-rules" else {off != "plain-cases"})
+                self.assertFalse((self.root / "new").exists())           # what a case brings is only in the copy
+                self.assertEqual([e["stands"] for e in self.journal("rule_tried")] == [False, False], off == "nothing", self.journal("rule_tried"))
                 self.assertEqual("replace" not in self.text("swap.py"), repaired, self.out)
 
     @proves("P200")
