@@ -792,7 +792,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P170** In a check of the model `test $?` looks at the command before it only: `a && b; test $? -eq 1` is taken as `a && { b; test $? -eq 1; }`, so that it does not pass because `a` failed (the rule `own-status`).
 
-**P171** When a sentence of the task names two files of the person with the same name but for the ending and says that they are an example or show something (the rule `shown-pair`): both are protected; a command in the task that starts a program with a file of the kind of one of them, and none with the other's, says which one goes in, and the model is not asked for it a second time; and a run whose checks all pass, but none of which compares with them, is `UNPROVEN` (4).
+**P171** When a sentence of the task names two files of the person with the same name but for the ending and says that they are an example or show something (the rule `shown-pair`): both are protected; a command in the task that starts a program with a file of the kind of one of them, and none with the other's, says which one goes in, and the model is not asked for it a second time; and a run whose checks all pass, but none compares that particular input and answer pair, is `UNPROVEN` (4). Each example pair is accounted for separately, even when another pair was compared or the person supplied an unrelated check.
 
 **P172** A check of the model is refused when it looks (`ls`, `cat`, `test -e` and their like) at a file, or starts a script, that is not there and that neither the task nor a step names (the rule `known-files`).
 

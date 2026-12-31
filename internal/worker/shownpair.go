@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/KakkoiDev/untildone/internal/py"
 )
 
 // The rule shown-pair: "page.md and page.html are an example" is a fact about two files of the person, and the task often says in the
@@ -59,17 +61,33 @@ func (w *Worker) keepExamples(found []example) {
 	}
 }
 
-// notCompared are the examples of the person that no check looked at.
-func (w *Worker) notCompared() []string {
+// notCompared are the examples of the person that no passing check compared.
+func (w *Worker) notCompared() (missing []string) {
+	var checked []compared
 	for _, s := range w.state.Steps {
-		if len(comparisons(s.Check)) > 0 || s.CheckFrom == "user" {
-			return nil
+		if s.Status == "done" {
+			checked = append(checked, comparisons(s.Check)...)
 		}
+	}
+	matches := func(input, answer string) bool {
+		return slices.ContainsFunc(checked, func(c compared) bool {
+			if strings.Trim(c.answer, "'\"") != answer {
+				return false
+			}
+			words, err := py.ShlexSplit(c.command)
+			if err != nil {
+				return false
+			}
+			return slices.ContainsFunc(words, func(word string) bool {
+				return strings.TrimPrefix(word, "file://$PWD/") == input
+			})
+		})
 	}
 	for _, e := range w.pairs() {
-		if w.calledExample(e.input, e.answer) {
-			return []string{e.input, e.answer}
+		if !w.calledExample(e.input, e.answer) || matches(e.input, e.answer) || e.either && matches(e.answer, e.input) {
+			continue
 		}
+		missing = append(missing, e.input, e.answer)
 	}
-	return nil
+	return missing
 }

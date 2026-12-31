@@ -277,6 +277,18 @@ class Tasks(Case):
                 self.assertEqual(step.get("dropped", "") == "", not off, (step, self.out))
 
     @proves("P171")
+    def test_an_unchecked_person_example_cannot_be_success(self):
+        self.put("sample.in", "tea\n")
+        self.put("sample.out", "TEA\n")
+        self.put("app.py", "print('WRONG')\n")
+        self.steps("Write app.py to print the upper case of its input | test -s app.py",
+                   goal="Write app.py. sample.in and sample.out are an example.")
+        code = self.run_task(lambda n, body: WRITE, task="TASK.md")
+        self.assertEqual(code, 4, self.out)
+        self.assertIn("UNPROVEN", self.out)
+        self.assertIn("sample.in and sample.out", self.out)
+
+    @proves("P171")
     def test_what_the_person_calls_an_example_is_kept_and_compared_with(self):
         """Real: page.md was "written" by a step of the plan, nothing was compared with page.html, and the report said SUCCESS."""
         page, html = "# Tea\n", "<h1>Tea</h1>\n"
