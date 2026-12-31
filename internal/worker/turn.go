@@ -83,11 +83,12 @@ func (a *attempt) act(c *call) string {
 		if c.changed {
 			step.Clashes++
 		}
+		c.own = true
 		enough := step.Clashes > 4 && !guess(step) // what the person has shown is never given up for a guess
 		passed = &enough
 	}
 	better := fails(passed) && len(broken) == 0 && c.changed && farther(step.Score, step.Best)
-	worse := fails(passed) && c.changed && farther(step.Best, step.Score)
+	worse := fails(passed) && !c.own && c.changed && farther(step.Best, step.Score)
 	if better {
 		step.Best, step.Cleaned = step.Score, step.Turns
 		if !ruleOff("progress-earns") && farther(step.Score, step.Record) {
@@ -267,7 +268,9 @@ func (a *attempt) noteProgress(c *call, passed verdict) {
 func (a *attempt) message(c *call, passed verdict, broken []*task.Step, better, worse bool) string {
 	budget := a.talk.budget()
 	out := "RESULT: " + clip(c.result, share(budget, 0.2))
-	if fails(passed) {
+	if c.own {
+		out += fmt.Sprintf("\n\nThe check of this step PASSES now: %s", a.step.Check)
+	} else if fails(passed) {
 		out += fmt.Sprintf("\n\nCHECK STILL FAILS (%s):\n%s", cmp.Or(a.step.Check, "none"), clip(a.step.LastCheck, share(budget, 0.1)))
 		if known := a.library(a.step.LastCheck); known != "" {
 			out += "\n\n" + known

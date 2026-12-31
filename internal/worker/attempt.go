@@ -394,6 +394,7 @@ type call struct {
 	changed  bool
 	result   string
 	beside   string     // what to say of a file that the check does not look into
+	own      bool       // the check of the step passes, and the turn is not taken because something finished is broken
 	row      *py.Object // for the journal
 }
 

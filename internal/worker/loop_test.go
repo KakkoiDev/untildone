@@ -2,6 +2,7 @@ package worker
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/KakkoiDev/untildone/internal/actions"
@@ -64,5 +65,17 @@ func TestAPassThatWasNotTakenIsForgotten(t *testing.T) {
 	}
 	if over, _ := a.writes("x.txt", "one three\n"); over != "" {
 		t.Errorf("the check fails, and the step is over as %q", over)
+	}
+}
+
+// TestAStepThatPassesAndBreaksAnotherIsToldSo, and not that its own check fails, with "exit 0" below it. A 40B model called that
+// confusing, and spent its turns on finding out which of the two is true.
+func TestAStepThatPassesAndBreaksAnotherIsToldSo(t *testing.T) {
+	w := loop(t, task.Item{Text: "one", Check: "grep -q one x.txt"}, task.Item{Text: "two", Check: "test -e x.txt && grep two x.txt"})
+	putFiles(t, w, map[string]string{"x.txt": "one\n"})
+	w.state.Steps[0].Status = "done"
+	_, told := began(w, w.state.Steps[1]).writes("x.txt", "two\n")
+	if strings.Contains(told, "CHECK STILL FAILS") || strings.Contains(told, "WORSE") || !strings.Contains(told, "BROKE finished work") {
+		t.Errorf("%s", told)
 	}
 }

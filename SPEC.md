@@ -385,7 +385,7 @@ again, for the 4th time it is given up instead; one that was given up and passes
 8.3 **An attempt** begins a new conversation: the system message and the *brief* (appendix), which is built from facts: goal, finished steps with what they
 printed, the step, its check and output now, missing files, notes, the list of files, their contents as far as there is room, the last 4 attempts.
 From the second attempt on, the model is first asked in plain text what is wrong (not when the check says so itself, nor after a crash). Up to `--turns` turns follow. After each action that changed files, a `run` that succeeded or `done`,
-the check runs. The message after an action begins with `RESULT: `, and with a failing check goes on with `CHECK STILL FAILS (`. The attempt ends when the check passes; after `--stall-turns`
+the check runs. The message after an action begins with `RESULT: `, and with a failing check goes on with `CHECK STILL FAILS (`; when the check passes and finished work is broken, with `The check of this step PASSES now`. The attempt ends when the check passes; after `--stall-turns`
 turns in a row without a state of the files or an output of the check that is new (numbers of time aside); after 4 useless replies in a row; at the 4th refusal; or after 6 prompts that did not fit.
 
 - *Tools offered*: all, except `done` with a check or before anything was done; `note` unless the last turn brought something new; `edit_lines` unless there is a file of more than 5000 bytes; `delete`
