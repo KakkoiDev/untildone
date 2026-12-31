@@ -103,6 +103,9 @@ func goalOf(words, dir string) (file bool, problem string) {
 		if there := filepath.Join(dir, words); !filepath.IsAbs(words) && isFile(there) {
 			return false, fmt.Sprintf("%s is not in this folder, but there is one in %s. Name it with its folder: %s", words, dir, py.Quote(there))
 		}
+		if home, err := os.UserHomeDir(); err == nil && strings.HasPrefix(words, "~/") && isFile(filepath.Join(home, words[2:])) {
+			return false, fmt.Sprintf("%s: between quotes the shell does not replace the ~. Write the whole path: %s", words, py.Quote(filepath.Join(home, words[2:])))
+		}
 		return false, fmt.Sprintf("%s does not exist. Write one with: untildone draft \"what you want\"%s", words, outAs(words))
 	}
 	if isDir(words) {
@@ -115,7 +118,7 @@ func goalOf(words, dir string) (file bool, problem string) {
 // line a file has its full path; when it was gone, its name was taken for the goal, and the model worked on that for hours.
 func namesAPlace(words string) bool {
 	folder := filepath.Dir(words)
-	return filepath.IsAbs(words) || folder != "." && isDir(folder)
+	return filepath.IsAbs(words) || strings.HasPrefix(words, "~/") || folder != "." && isDir(folder)
 }
 
 // outAs is the option of `draft` for a file that is not called TASK.md.

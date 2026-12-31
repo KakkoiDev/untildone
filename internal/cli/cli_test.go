@@ -597,3 +597,20 @@ func TestTheLinksOfTheHelpLeadSomewhere(t *testing.T) {
 		}
 	}
 }
+
+// "~/my shop/TASK.md" has to stand between quotes for its space, and then the shell leaves the ~ there.
+func TestATaskInTheHomeFolderBetweenQuotesIsNoGoal(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	if _, wrong := goalOf("~/my shop/TASK.md", ""); !strings.Contains(wrong, "does not exist") {
+		t.Error(wrong)
+	}
+	os.Mkdir(filepath.Join(home, "my shop"), 0o777)
+	os.WriteFile(filepath.Join(home, "my shop", "TASK.md"), []byte("x"), 0o666)
+	if _, wrong := goalOf("~/my shop/TASK.md", ""); !strings.HasSuffix(wrong, "'"+home+"/my shop/TASK.md'") {
+		t.Error(wrong)
+	}
+	if file, wrong := goalOf("write what ~/notes has to say into a.md", ""); file || wrong != "" {
+		t.Error(wrong)
+	}
+}
