@@ -927,6 +927,7 @@ class Tasks(Case):
                 self.assertEqual(self.text("show.py"), left, self.journal("rule_tried"))
                 self.assertEqual(len(asked), 3 if off else 6)      # once more for each rule, never twice
                 self.assertEqual(len(self.journal("case_again_written")), 0 if off else 3)
+                self.assertEqual(self.journal("protected_restored"), [])        # the case that stands stays where it was written
 
     @proves("P232", "P233")
     def test_a_case_that_is_wrong_in_something_else_is_judged_again(self):
