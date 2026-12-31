@@ -237,6 +237,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `agreed` | `parts`, `text` | the model was asked how the parts of the program fit together, and this is what it said; an empty text when it did not say it for every part |
 | `rule_tried` | `rule`, `case`, `commands`, `must`, `got`, `stands`, `why` | a case that the model thought up for a rule of the task was run; `stands` when the program breaks the rule by it, else `why` not |
 | `case_refused` | `rule`, `command` | the program ended with an error and printed nothing for a command of such a case; the model writes the case once more |
+| `unrun` | `places` | everything passed, and so many places where a Python program says something were run by no check; the report names them |
 | `rules_tried` | `rules`, `tried`, `broken` | after the last checks passed, the rules of the task were tried |
 | `scratch_removed` | `name` `kept_in` | the file for trying things out was moved out of the project when the work on the step ended; `kept_in` is its place in `set-aside/` |
 | `not_asked` | `name` | the plan had a step for a database that the task does not name; the program makes it |
@@ -902,6 +903,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P224** Every rule of the task gets its case of P201 before any time is spent on a case of which the program printed what the case expects. Those are asked about as in P212 afterwards, while there is time (the rule `suspects-first`).
 
 **P225** After each example in `plan` the model is asked which cases the person spoke of and no example of the step shows (the rule `plan-gaps`). At most three are shown, each with the words of the person; one whose words the person never said is left out. The person types its number to give an example for it, or goes on without. When the examples have an input, the model has written one for the case, and the person is asked only what must come out for it; `none` lets them give another input. What must come out is said or confirmed by the person, never taken from the model alone.
+
+**P226** When everything passes, the checks of the finished steps are run once more, and Python (3.12 or later) notes the lines that it runs. Each place where the program prints words of its own, directly or through a function of the project that hands them on, and that no check has run, is named in the report with file, line and text: `NOT TESTED, no check makes the program say this`, and the first line says how many there are. Tests and files that no check runs at all are left out. The verdict stays what it is. Where the lines cannot be noted, nothing is said (the rule `unrun-lines`).
 
 ## Appendix: the texts of the prompts
 

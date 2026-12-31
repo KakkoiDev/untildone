@@ -296,7 +296,36 @@ def _leaves():
     sys.exit = exit
 
 
+def _lines():
+    """Notes each line of the project the first time that it is run, for the harness only. From Python 3.12 on; an older one notes nothing."""
+    import os
+    path = os.environ.get("UNTILDONE_LINES")
+    if not path or not hasattr(sys, "monitoring"):
+        return
+    watch, homes = sys.monitoring, tuple({os.path.realpath(p) + os.sep for p in (sys.prefix, sys.base_prefix, os.path.dirname(os.__file__))})
+    out = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)      # written at once: a program may be killed or leave with os._exit
+    watch.use_tool_id(3, "untildone lines")
+
+    def note(code, line):
+        name = code.co_filename
+        if name[:1] != "<":
+            name = os.path.realpath(name)
+            if not name.startswith(homes) and "site-packages" not in name and name != __file__:
+                try:
+                    os.write(out, f"{name}\t{line}\n".encode("utf-8", "surrogateescape"))
+                except OSError:
+                    pass                       # the program closed it
+        return watch.DISABLE
+
+    watch.register_callback(3, watch.events.LINE, note)
+    watch.set_events(3, watch.events.LINE)
+
+
 sys.excepthook = _explain
+try:
+    _lines()
+except Exception:
+    pass
 try:
     _overhear()
     _leaves()

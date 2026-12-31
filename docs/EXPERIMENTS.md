@@ -2911,6 +2911,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **Verdict:** worked. In one real talk after that, one case was named and another one that was missing too was not.
 - **What it changed:** The person picks a case, sees its input, and types only what must come out (P225).
 
+### The report names the messages that no check has seen
+
+- **Question:** Four runs of the library project ended with a false `SUCCESS`. Can the place be named without asking the model?
+- **Setup:** Python notes each line that the checks run (`sys.monitoring`, 3.12 or later). Each place where the program prints words of its own and that was never run is listed. Tried on the two finished library programs that were kept.
+- **Result:** 3 and 5 places, all of them real messages. The message of the known mistake (`error: no member`) is in both lists. A finished run taken up again showed its 3 places in the report.
+- **Verdict:** worked, for what it is. The verdict stays `SUCCESS`, the mistake is not repaired, and a wrong result on a line that was run is not seen.
+- **What it changed:** The rule `unrun-lines` (P226).
+- **Lesson:** The first version could not write its list into `state.json` and crashed the worker each time. The Go test had not saved the state; the contract test found it.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

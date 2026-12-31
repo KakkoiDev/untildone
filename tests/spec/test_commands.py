@@ -993,6 +993,30 @@ class Tasks(Case):
                 self.assertEqual(seen, order)
                 self.assertEqual((len(self.journal("rule_tried")), self.journal("rules_tried")[0]["tried"]), (3, 3))
 
+    @proves("P226")
+    @unittest.skipUnless(hasattr(sys, "monitoring"), "this Python cannot note lines")
+    def test_the_report_names_what_no_check_made_the_program_say(self):
+        """Real: four false SUCCESS for one project, each over a message that no example shows."""
+        for off in ("", "unrun-lines"):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.put("try.sh", "python3 show.py a\n")
+                self.put("try.out", "a\n")
+
+                def script(n, body):
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "shows a word", "file": "show.py", "do": "Show the word", "contains": ["print"]}]}
+                    if kind(body) == "action" or wants_file(body):
+                        return {**WRITE, "path": "show.py", "content": "import sys\nif len(sys.argv) < 2:\n    sys.exit('error: no word')\nprint(sys.argv[1])\n"}
+                    return {"command": "none"}
+                task = "`python3 show.py WORD` shows the word. try.out is what is printed for `bash try.sh`."
+                self.assertEqual(self.run_task(script, "--rework", "0", "--hours", "0.1", task=task, check=""), 0, self.out)
+                said = "NOT TESTED, no check makes the program say this: show.py line 3: sys.exit('error: no word')"
+                self.assertEqual("SUCCESS: every check passes. 1 message of the program never came up in a check, see below.\n" in self.out, not off, self.out)
+                self.assertEqual((said in self.out, [e["places"] for e in self.journal("unrun")]), (False, []) if off else (True, [1]), self.out)
+
     @proves("P200")
     def test_data_that_nobody_asked_for_is_no_step(self):
         """Real: a step "Write library.db" made a run unproven whose program was right."""

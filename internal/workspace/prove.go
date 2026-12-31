@@ -51,3 +51,18 @@ func (s *Space) Traced(command string, timeout float64) (code int, output, trace
 	}
 	return code, strings.TrimLeft(traced.ReplaceAllString(output, ""), "\n"), trace
 }
+
+// Lines runs a check and gives the lines of Python that it ran, as PATH<tab>LINE; "" when nothing was noted: another language, or a Python before 3.12.
+func (s *Space) Lines(command string, timeout float64) (code int, ran string) {
+	file, err := os.CreateTemp("", "ran-")
+	if err != nil {
+		return NotStarted, ""
+	}
+	file.Close()
+	defer os.Remove(file.Name())
+	s.lines = file.Name()
+	defer func() { s.lines = "" }()
+	code, _ = s.Prove(command, timeout, true)
+	noted, _ := os.ReadFile(file.Name())
+	return code, string(noted)
+}

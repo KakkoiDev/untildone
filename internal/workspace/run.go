@@ -72,6 +72,9 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 			env = append(env, "PYTHONPATH="+folder)
 		}
 		env = append(env, "UNTILDONE_REACHED="+s.at(".untildone/reached"), "UNTILDONE_SAID="+s.at(".untildone/said"))
+		if s.lines != "" {
+			env = append(env, "UNTILDONE_LINES="+s.lines)
+		}
 		if os.Getenv("PYTEST_ADDOPTS") == "" { // the long form shows pages of the standard library, and the line that matters was cut out
 			env = append(env, "PYTEST_ADDOPTS=--tb=short")
 		}

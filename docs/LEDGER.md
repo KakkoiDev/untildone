@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**247 experiments:** 99 worked, 65 failed or were refuted, 48 mixed, 29 inconclusive, 6 other.
+**248 experiments:** 100 worked, 65 failed or were refuted, 48 mixed, 29 inconclusive, 6 other.
 
 ## What failed or was refuted
 
@@ -420,3 +420,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [The library in nine steps, once more: 10 minutes for the steps, and a false `SUCCESS`](EXPERIMENTS.md#the-library-in-nine-steps-once-more-10-minutes-for-the-steps-and-a-false-success) | **failed** A false `SUCCESS`, the fourth for this project. One run; how much of the speed is luck is not known. |  |
 | [A case for each sentence finds no more than a case for each rule](EXPERIMENTS.md#a-case-for-each-sentence-finds-no-more-than-a-case-for-each-rule) | **failed** Not built. The looks at the end stay as they are. | To find a mistake in a finished program by thinking up cases is luck for this model. An example that the person gives before the work is none. |
 | [The person only says what comes out: a case with its input](EXPERIMENTS.md#the-person-only-says-what-comes-out-a-case-with-its-input) | **worked** In one real talk after that, one case was named and another one that was missing too was not. |  |
+| [The report names the messages that no check has seen](EXPERIMENTS.md#the-report-names-the-messages-that-no-check-has-seen) | **worked** For what it is. The verdict stays `SUCCESS`, the mistake is not repaired, and a wrong result on a line that was run is not seen. | The first version could not write its list into `state.json` and crashed the worker each time. The Go test had not saved the state; the contract test found it. |

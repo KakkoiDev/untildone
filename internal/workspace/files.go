@@ -40,6 +40,7 @@ type Space struct {
 	noSettings bool     // the run began without untildone.conf
 	wanted     []string // see LookAt
 	probe      string
+	lines      string // where Python notes the lines that it runs; "" when nobody asks
 }
 
 // New prepares the folder root for work. Beat and OnChild may be set afterwards.

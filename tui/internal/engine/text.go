@@ -296,6 +296,11 @@ func sentence(r row) (string, bool) {
 		return fmt.Sprintf("The program refused `%s` without a word, so the model writes that case again.", r.str("command")), false
 	case "rules_tried":
 		return fmt.Sprintf("Everything passes, so the rules of the task were tried one by one, each with a case that the model thought up: %.0f broken.", r.num("broken")), false
+	case "unrun":
+		if r.num("places") == 0 {
+			return "Every message that the program can print was printed in a check.", false
+		}
+		return fmt.Sprintf("No check makes the program print %.0f of its messages; the report names them.", r.num("places")), false
 	case "scratch_removed":
 		return fmt.Sprintf("%s was for trying things out, so it was removed.", r.str("name")), false
 	case "not_asked":

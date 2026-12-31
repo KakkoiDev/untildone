@@ -34,6 +34,7 @@ type State struct {
 	Looked      []string `json:"looked,omitempty"`       // what the last look at the finished program saw
 	LookSkipped bool     `json:"look_skipped,omitempty"` // a compared program could not be tried on other input before the run ended
 	Agreed      string   `json:"agreed,omitempty"`       // what the parts of the program have for each other
+	Unrun       []Place  `json:"unrun,omitempty"`        // where the finished program says something that no check made it say
 	RulesTried  bool     `json:"rules_tried,omitempty"`  // the rules of the task were tried once
 	Reworks     int      `json:"reworks,omitempty"`      // rounds of --rework so far
 	Spoiled     int      `json:"spoiled,omitempty"`      // how often the search for weak checks was begun and not ended
@@ -280,3 +281,12 @@ func put(field reflect.Value, value any) {
 		}
 	}
 }
+
+// Place is a line of a program.
+type Place struct {
+	File string `json:"file"`
+	Line string `json:"line"`
+	Text string `json:"text"`
+}
+
+func (p Place) JSONValue() any { return object(reflect.ValueOf(p), nil) }

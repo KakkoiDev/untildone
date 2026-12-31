@@ -188,6 +188,8 @@ func (w *Worker) lastLook() string {
 			broken = append(broken, step)
 		} else if w.tryRules() {
 			return ""
+		} else {
+			w.noteUnrun()
 		}
 	}
 	if len(broken) == 0 {

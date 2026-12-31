@@ -49,10 +49,14 @@ func verdict(state *task.State) (word, why string) {
 		if state.LookSkipped {
 			return "UNPROVEN", "every check passes, but there was not enough time to try the finished program on other input. Run it again or inspect it yourself"
 		}
+		why := "every check passes"
 		if len(read) > 0 {
-			return "SUCCESS", "every check passes. Not tested: " + strings.Join(read, " and ") + ", please read it yourself"
+			why += ". Not tested: " + strings.Join(read, " and ") + ", please read it yourself"
 		}
-		return "SUCCESS", "every check passes"
+		if n := len(state.Unrun); n > 0 {
+			why += fmt.Sprintf(". %d %s of the program never came up in a check, see below", n, map[bool]string{true: "message", false: "messages"}[n == 1])
+		}
+		return "SUCCESS", why
 	}
 	return "", "" // it works, was stopped, or never began
 }
@@ -146,11 +150,20 @@ func whatWasTested(root string, state *task.State) (out []string) {
 	for _, s := range untested {
 		out = append(out, fmt.Sprintf("  Step %d: NOT TESTED", s.ID))
 	}
+	for i, p := range state.Unrun {
+		if i == mostUnrun {
+			out = append(out, fmt.Sprintf("  NOT TESTED: %d more such messages", len(state.Unrun)-i))
+			break
+		}
+		out = append(out, fmt.Sprintf("  NOT TESTED, no check makes the program say this: %s line %s: %s", p.File, p.Line, py.Head(oneLine(p.Text), 160)))
+	}
 	if len(read) > 0 {
 		out = append(out, "  NOT TESTED, please read it yourself: "+strings.Join(read, ", "))
 	}
 	return append(out, "  Nothing else was tried. If something that matters to you is missing here, say it: untildone rework \"...\"")
 }
+
+const mostUnrun = 6 // messages of the program that no check has seen
 
 const mostSaid = 10 // lines of what a check printed
 
