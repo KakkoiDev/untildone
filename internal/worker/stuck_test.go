@@ -231,6 +231,9 @@ func TestADiffInWords(t *testing.T) {
 	for _, c := range [][3]string{
 		{"p | diff - a", "1c1\n< \n---\n> hello", "NOTHING was printed"},
 		{"p | diff - a", "0a1\n> hello", "NOTHING was printed"},
+		{"p | diff - a", "20a21,22\n> hello\n> you", "lines are missing"}, // twenty were printed, and are right
+		{"p | diff - a", "0a1\n> hello\n3a5\n> you", "lines are missing"},
+		{"p | diff - a", "2c2\n< \n---\n> hello", "lines are missing"},
 		{"p | diff - a", "1c1\n< hi\n---\n> hello", "are wrong"},
 		{"p | diff - a", "2d1\n< more", "are too much"},
 		{"p | diff - a", "Traceback", ""},

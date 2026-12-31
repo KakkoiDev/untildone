@@ -413,22 +413,29 @@ func unknownArguments(output string) (string, string) {
 		"Everything else a test makes itself, inside the function.", strings.Join(firstOf(names, 4), ", "))
 }
 
+// aHunk is the line of a diff that says where: the lines of what was printed, and those of the answer.
+var aHunk = regexp.MustCompile(`^(\d+)(?:,(\d+))?[acd]\d+(?:,\d+)?$`)
+
 func inWords(check, output string) string {
 	if !strings.Contains(check, "| diff ") || strings.Contains(output, "Traceback (most recent call last)") {
 		return "" // with a traceback, that nothing was printed is not the news
 	}
-	printed, wanted, something := 0, 0, false
+	printed, wanted, something, last := 0, 0, false, 0
 	for _, line := range py.Splitlines(output) {
 		if rest, is := strings.CutPrefix(line, "<"); is {
 			printed++
 			something = something || py.Strip(rest) != ""
 		} else if strings.HasPrefix(line, ">") {
 			wanted++
+		} else if at := aHunk.FindStringSubmatch(line); at != nil {
+			last, _ = strconv.Atoi(cmp.Or(at[2], at[1]))
 		}
 	}
 	switch {
 	case wanted == 0 && printed == 0:
 		return ""
+	case !something && last > printed: // the lines before are right, and diff does not show them
+		return "\nIn words: lines are missing. The lines marked > must be printed too."
 	case !something:
 		return "\nIn words: NOTHING was printed. The lines marked > must be printed."
 	case wanted == 0:
