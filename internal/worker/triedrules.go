@@ -95,7 +95,14 @@ func (w *Worker) tryRules() bool {
 	if ruleOff("tried-rules") || w.state.RulesTried || w.cfg.Ctx < roomToAgree || len(rules) == 0 && (len(w.state.Unrun) == 0 || ruleOff("unrun-cases")) || step == nil || w.cfg.Left() < 120 {
 		return false
 	}
-	w.state.RulesTried = true // once: a worker that is killed here must not ask for ever
+	// Once more when the worker was killed in the middle, and not for ever. Without that a case that stood was forgotten: SUCCESS.
+	w.forgetCases()
+	if w.state.RulesBegan++; w.state.RulesBegan > 2 {
+		w.state.RulesTried = true
+		w.state.Looked = append(w.state.Looked, "The rules of the task were NOT tried: the run was interrupted there twice")
+		w.save()
+		return false
+	}
 	w.save()
 	programs := keepIf(w.programs(), func(name string) bool { return !isTest(name) && !w.space.IsProtected(name) })
 	room := int(float64(w.cfg.Ctx-w.cfg.ReplyTokens-1024)*2.5) - 9000
@@ -105,6 +112,8 @@ func (w *Worker) tryRules() bool {
 		code += fmt.Sprintf("--- %s\n%s\n", name, strings.TrimRight(source, "\n"))
 	}
 	if len(programs) == 0 || py.Len(code) > room { // half a program cannot be judged
+		w.state.RulesTried = true
+		w.save()
 		return false
 	}
 	used := command
@@ -158,10 +167,14 @@ func (w *Worker) tryRules() bool {
 	if len(w.untried) > 0 {
 		w.state.Looked = append(w.state.Looked, fmt.Sprintf("NOT TRIED: no case could be run for %d of the %d rules in the task: %s", len(w.untried), len(rules), strings.Join(w.untried, "; ")))
 	}
+	w.state.RulesTried = true
 	w.log("rules_tried", "rules", len(rules), "tried", tried, "broken", len(checks), "untried", len(w.untried))
 	if len(checks) == 0 {
 		w.save()
 		return false
+	}
+	for _, script := range ruleCase.FindAllString(strings.Join(checks, " "), -1) { // only now: what a killed worker leaves is no part of a check
+		w.guardCase(script, strings.TrimSuffix(script, ".sh")+".out")
 	}
 	last := 0
 	for _, s := range w.state.Steps {
@@ -173,6 +186,23 @@ func (w *Worker) tryRules() bool {
 	added.Added, added.Suspected, added.Creates = true, true, programs
 	w.save()
 	return true
+}
+
+var caseFile = regexp.MustCompile(`^rule-\d+\.(?:sh|out)$`)
+
+// forgetCases takes away the files of cases that a worker was killed over: no check uses them, and they were not there when the task began.
+func (w *Worker) forgetCases() {
+	began := w.space.Began(filepath.Join(w.store.Dir, "original"))
+	if w.state.RulesBegan == 0 || began == nil {
+		return
+	}
+	for _, path := range w.space.Files() {
+		name := w.space.Rel(path)
+		if caseFile.MatchString(name) && !began.File(name) && !w.space.IsProtected(name) &&
+			!slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool { return strings.Contains(s.Check, name) }) {
+			os.Remove(path)
+		}
+	}
 }
 
 // freeCase is the first number without files. A task before this one may have left rule-1.sh and rule-1.out in the folder: no case could be
@@ -360,7 +390,6 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		if !kept {
 			return "", ""
 		}
-		w.guardCase(script, answer)
 		w.firstPrinted(script, strings.TrimRight(printed, "\n"))
 		return check, fmt.Sprintf("%s (%s): %v", py.Head(rule, 200), script, found.Get("case"))
 	}

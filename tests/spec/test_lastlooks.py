@@ -1,5 +1,6 @@
 """What happens after the last check has passed, and the way from there to SUCCESS."""
 import os
+import signal
 
 from harness import WRITE, Case, kind, proves, wants_file
 
@@ -45,7 +46,9 @@ class LastLooks(Case):
         """Its step was open again, passed its check once by luck, and was done without a turn: nobody ever told the model."""
         goal = "Write top.py: `python3 top.py FILE` prints the largest number in FILE. n.out is what is printed for `python3 top.py n.txt`."
         right = "import sys\nprint(max([int(l) for l in open(sys.argv[1]) if l.strip()], default=0))\n"
-        shaky = "import os, sys\nwith open(os.environ['HOME'] + '/count', 'a') as f:\n    f.write('x')\n    n = f.tell()\nprint('oops' if n % 5 == 0 else max([int(l) for l in open(sys.argv[1]) if l.strip()], default=0))\n"
+        # in one line: this model answers nonsense when it is asked for a line, and that must not repair the program by chance
+        shaky = ("import os, sys\nf = open(os.environ['HOME'] + '/count', 'a'); f.write('x'); n = f.tell(); "
+                 "print('oops' if n % 5 == 0 else max([int(l) for l in open(sys.argv[1]) if l.strip()], default=0))\n")
         for repairs, code in ((True, 0), (False, 5)):
             with self.subTest(repairs=repairs):
                 self.tearDown()
@@ -65,6 +68,28 @@ class LastLooks(Case):
         self.assertEqual(self.run_task(self.show(), *LOOKS, task=SHOW, check=""), 0, self.out)
         self.assertEqual(self.text("show.py"), ONCE, self.out)
         self.assertEqual((self.text("rule-1.sh"), self.text("rule-1.out")), ("echo old\n", "old\n"))
+
+    @proves("P291")
+    def test_a_run_that_is_killed_while_it_tries_the_rules_tries_them_again(self):
+        """The case that stood was forgotten, its files were left, and the run ended with a false SUCCESS."""
+        killed = []
+
+        def kills(n, body):
+            if RULE in body["messages"][-1]["content"] and self.journal("rule_tried") and len(killed) < times and self.worker_pid() not in killed:
+                killed.append(self.worker_pid())
+                os.kill(killed[-1], signal.SIGKILL)
+            return script(n, body)
+        for times, left, there in ((1, ONCE, True), (2, DOUBLE, False)):
+            with self.subTest(times=times):
+                self.tearDown()
+                self.setUp()
+                script = self.show()
+                killed.clear()
+                self.assertEqual(self.run_task(kills, *LOOKS, task=SHOW, check=""), 0, self.out)
+                self.assertEqual(len(killed), times)
+                self.assertEqual(self.text("show.py"), left, self.out)
+                self.assertEqual(self.there("rule-1.sh", "rule-1.out", "rule-2.sh", "rule-2.out"), [there, there, False, False])
+                self.assertEqual("rules of the task were NOT tried" in self.out, times == 2, self.out)
 
     @proves("P201")
     def test_rules_for_which_no_case_could_be_tried_are_not_said_to_hold(self):

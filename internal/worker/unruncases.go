@@ -152,7 +152,6 @@ func (w *Worker) tryPlace(about, blind string, place task.Place, number int) (ch
 	put(steps, must)
 	kept = true
 	note(words, "", steps, must, own, true)
-	w.guardCase(script, answer)
 	w.firstPrinted(script, strings.TrimRight(strings.Join(keepIf(slices.Clone(each), func(s string) bool { return s != "" }), "\n"), "\n"))
 	return sameAs("bash "+script, answer), fmt.Sprintf("%s (%s): `%s` prints `%s`, and must print `%s`", py.Head(words, 200), script, py.Head(steps[last-1], 160), py.Head(own, 160), py.Head(said[0], 160))
 }

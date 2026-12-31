@@ -949,6 +949,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P330** A rule of the task counts as tried in the report only when a case for it was run (P201). When the model wrote no case for a rule, or one that could not be run, the report says `NOT TRIED: no case could be run for N of the M rules in the task`, with the words of these rules. The verdict stays what it is.
 
+**P291** A worker that is killed while the rules of the task are tried (P201, P227) does not end the look at them: the files of cases that no check uses yet are taken away, and all rules are tried again, once. When that is interrupted too, the report says that the rules were not tried.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
