@@ -107,6 +107,9 @@ func (e *Engine) askUnderstanding() Question {
 	return Question{Show: show, Ask: "Did I understand correctly? yes / or tell me what is wrong"}
 }
 
+// word is an answer of one short word or number, which tells the model nothing about what is wrong.
+var word = regexp.MustCompile(`^([A-Za-z]{2,10}|[0-9]{1,3})[.!?]*$`)
+
 func (e *Engine) takeUnderstanding(text string) {
 	s := &e.State
 	if s.Ask == "question" {
@@ -128,6 +131,8 @@ func (e *Engine) takeUnderstanding(text string) {
 			s.On = e.Now().Format("2006-01-02")
 		}
 		e.afterQuestions()
+	case word.MatchString(text): // "yess" or "nope" is no correction, and one that is taken stays in PLAN.md and TASK.md
+		e.note("%q is neither yes nor what is wrong. Type yes, or say in a few words what is wrong.", text)
 	default:
 		s.Wrong = append(s.Wrong, text)
 		e.forgetUnderstanding()

@@ -807,3 +807,15 @@ func TestAPlanThatWasWorkedOnKeepsItsExamples(t *testing.T) {
 		t.Fatalf("%+v", q)
 	}
 }
+
+func TestAWordThatIsNoAnswerIsNoCorrection(t *testing.T) {
+	k := begin(t)
+	k.say("problem: x")
+	for _, typed := range []string{"yess", "nope", "Yes!", "1"} {
+		q := k.say("confirm: " + typed)
+		if q.Name != "confirm" || len(k.State.Wrong) != 0 || len(k.prompts) != 1 {
+			t.Errorf("%s: %q, %d prompts", typed, k.State.Wrong, len(k.prompts))
+		}
+		k.has(notes(q), "Type yes, or say in a few words what is wrong")
+	}
+}

@@ -154,6 +154,13 @@ class Plan(Case):
         self.plan("change\nquit\n", code=130)
         self.assertEqual([self.text(f"examples/step1-{n}") for n in ("1.in", "1.out", "2.in", "2.out")], ["1\n2\n", "3\n", "10\n20\n", "30\n"])
 
+    @proves("P490")
+    def test_a_word_that_is_no_answer_is_no_correction(self):
+        """`yess` was taken for what is wrong, and stood in PLAN.md and TASK.md as a correction of the person."""
+        out = self.plan(self.pick(2).replace("\n\nyes\n", "\n\nyess\nyes\n", 1) + "n\n")
+        self.assertIn('"yess" is neither yes nor what is wrong.', out)
+        self.assertNotIn("yess", self.text("PLAN.md") + self.text("TASK.md"))
+
     @proves("P133")
     def test_it_goes_on_where_it_was(self):
         self.assertIn("Your answers are kept", self.plan("I have files with numbers\nand want their sum\n\nquit\n", code=130))

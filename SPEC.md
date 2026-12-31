@@ -975,6 +975,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P515** At a terminal the first run of a task in a folder that has files says that they are copied to `.untildone/original/files`.
 
+**P490** In `plan`, an answer of one short word or number to "Did I understand correctly?" that is neither yes nor no (`yess`, `Yes!`, `1`) is not taken as what is wrong: it is said so, and the question stays. The model is not asked again, and nothing of it is in PLAN.md or TASK.md.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
