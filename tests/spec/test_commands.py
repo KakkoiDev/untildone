@@ -599,6 +599,28 @@ class Tasks(Case):
                     return {**WRITE, "path": path, "content": main if path == "count.py" else "def words(text):\n    return text.split()\n" if right else "def words(text):\n    return text.strip().split(' ')\n"}
                 self.assertEqual(self.run_task(script, "--rework", "0", "--effort", "6", task="TASK.md"), code, self.out)
 
+    @proves("P301")
+    def test_every_file_of_a_step_can_be_written(self):
+        """"Write a.py, which reads ..., b.py, which ..., and c.py": once a.py was there, only a.py could be written, and the check needs all three."""
+        self.put("story.txt", "red fox runs\n")
+        self.put("TASK.md", "A counter of words.\n\n## Steps\n\n1. Write reading.py, which reads the file, words.py, which cuts its text into words, and count.py: `python3 count.py FILE` prints how many words FILE has.\n"
+                 "   check: `python3 count.py story.txt | grep -qx 3`\n")
+        files = {"reading.py": "def read(name):\n    return open(name).read()\n", "words.py": "def words(text):\n    return text.split()\n",
+                 "count.py": "import sys\nfrom reading import read\nfrom words import words\nprint(len(words(read(sys.argv[1]))))\n"}
+
+        def script(n, body):
+            if kind(body) != "action" and not wants_file(body):
+                return {"command": "none", "file": "none", "line": 1}
+            tools = offered(body) if kind(body) == "action" else {}
+            if tools and "write_file" not in tools:
+                return {**LOOK}
+            absent = [name for name in files if not (self.root / name).exists()]
+            may = tools["write_file"]["path"].get("enum", list(files)) if tools else absent
+            path = next((name for name in absent if name in may), may[0] if may else "reading.py")
+            return {**WRITE, "path": path, "content": files.get(path, "")}
+        self.assertEqual(self.run_task(script, "--rework", "0", "--attempts", "1", task="TASK.md"), 0, self.out)
+        self.assertLessEqual(self.state()["steps"][0]["turns"], 4)
+
     @proves("P207", "P208", "P209")
     def test_a_program_of_parts_keeps_its_repairs(self):
         """Real: with two of three examples right, all repairs of three parts were taken away after 16 turns, and the tries ran out one line before the end."""

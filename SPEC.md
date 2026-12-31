@@ -939,6 +939,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P300** A step with a check that makes no new file may also write the programs in the language of the files it names that finished steps of this run made or changed ("Try the whole program site.py, and repair what is not right"), besides the files that it names (the rule `mend-earlier`). They come behind the files of the step, tests and files that the person had before are not among them, and what a finished step needs is watched as ever (P216).
 
+**P301** Every program that a step names and that is not there may be written in it, also when the step plainly orders only the first ("Write posts.py, which reads the posts, blocks.py, which turns text into HTML, and site.py"), unless another step makes it or the step deletes or moves something.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

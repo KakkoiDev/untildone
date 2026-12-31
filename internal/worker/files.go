@@ -31,6 +31,18 @@ func (w *Worker) named(step *task.Step) []string {
 	return names
 }
 
+// stillToCome are the programs that the step names and that are not there. "Write posts.py, which reads the posts, blocks.py, which turns text
+// into HTML, and site.py" plainly orders the first one only (toMake). When that was there, the two others could not be written, for as long as
+// the step lasted. Nothing asks for them here: they may be written. Not when another step makes them, or when this one takes something away.
+func (w *Worker) stillToCome(step *task.Step) []string {
+	if takesAway.Search(step.Text) != nil {
+		return nil
+	}
+	return keepIf(w.absent(w.spoken(step.Text)), func(name string) bool {
+		return isProgramName(name) && !slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool { return s != step && slices.Contains(asksFor(s.Text), name) })
+	})
+}
+
 // usedThere, the rule used-there: "Write rules.py and use it in library.py" names two files to change. Once rules.py was there, only that one
 // counted: a 40B model was told that nothing calls it, and was asked nine times which line of rules.py is wrong. As long as nothing calls
 // what the step made, the programs that it names and that are there are to be changed too, and they come first; what was changed so stays.

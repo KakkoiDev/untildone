@@ -360,7 +360,9 @@ func (w *Worker) prepare(step *task.Step) {
 		step.Began = w.space.Fingerprint()
 	}
 	if step.Creates == nil {
-		step.Creates = w.missing(step)
+		if step.Creates = w.missing(step); len(step.Creates) > 0 {
+			step.Creates = unique(append(step.Creates, w.stillToCome(step)...))
+		}
 	}
 }
 
