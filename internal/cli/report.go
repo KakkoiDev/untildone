@@ -1,17 +1,23 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
 	"github.com/KakkoiDev/untildone/internal/worker"
 	"github.com/KakkoiDev/untildone/internal/workspace"
 )
+
+var namedFiles = regexp.MustCompile(`[\w./-]+`)
 
 var trust = map[string]string{"model": " (the model wrote this check)", "file": " (checked only that the file or folder is there, or gone)",
 	"none": " (no check: only the model's word)"}
@@ -131,6 +137,9 @@ func report(store *task.Store, active bool) string {
 	if state.Trouble != "" {
 		out = append(out, "  WAITING: "+state.Trouble)
 	}
+	if closed := readOnly(filepath.Dir(store.Dir), state); len(closed) > 0 {
+		out = append(out, fmt.Sprintf("  WARNING, read-only, so nothing could be written there: %s. If it has to be changed, give yourself the right (chmod u+w NAME), then: untildone rework%s", some(closed), at(filepath.Dir(store.Dir))))
+	}
 	space := workspace.New(filepath.Dir(store.Dir), nil, 120)
 	changed, lost := space.ChangedSince(filepath.Join(store.Dir, "original"))
 	if made := space.NewSince(filepath.Join(store.Dir, "original")); len(made) > 0 {
@@ -181,6 +190,36 @@ func report(store *task.Store, active bool) string {
 		out = append(append(out, "", "WHAT YOU CAN DO"), now...)
 	}
 	return strings.Join(out, "\n")
+}
+
+// readOnly are the files and folders that an unfinished step names and that nobody can write. The report said that the model had made nothing.
+func readOnly(root string, state *task.State) (names []string) {
+	closed := func(path string) bool { return errors.Is(syscall.Access(path, 2), fs.ErrPermission) } // 2: W_OK
+	for _, s := range state.Steps {
+		if s.Status == "done" {
+			continue
+		}
+		for _, name := range namedFiles.FindAllString(s.Text+" "+s.Check, -1) {
+			name = filepath.Clean(strings.TrimRight(name, "."))
+			if !filepath.IsLocal(name) {
+				continue
+			}
+			info, err := os.Stat(filepath.Join(root, name))
+			switch {
+			case err == nil && info.Mode().IsRegular() && closed(filepath.Join(root, name)):
+			case errors.Is(err, fs.ErrNotExist) && filepath.Ext(name) != "" && closed(filepath.Join(root, filepath.Dir(name))):
+				if name = filepath.Dir(name) + "/"; name == "./" {
+					name = "the project folder"
+				}
+			default:
+				continue
+			}
+			if !slices.Contains(names, name) {
+				names = append(names, name)
+			}
+		}
+	}
+	return names
 }
 
 func comparing() string { return "comparing the files with those of before" }

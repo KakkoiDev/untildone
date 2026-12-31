@@ -221,6 +221,9 @@ func TestWhatCannotRunIsSaidAtOnce(t *testing.T) {
 
 // The folder was made writable and the model worked in it.
 func TestAFolderThatThePersonMadeReadOnlyStaysSo(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root may write everywhere")
+	}
 	p := newProject(t)
 	if err := os.Chmod(p.root, 0o555); err != nil {
 		t.Fatal(err)
@@ -231,6 +234,29 @@ func TestAFolderThatThePersonMadeReadOnlyStaysSo(t *testing.T) {
 	}
 	if info, err := os.Stat(p.root); err != nil || info.Mode().Perm() != 0o555 {
 		t.Error("the rights of the folder have changed:", info.Mode(), err)
+	}
+}
+
+// The report said "the model made nothing" when the file could not be written.
+func TestTheReportNamesAReadOnlyFile(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root may write everywhere")
+	}
+	p := newProject(t)
+	p.put("out.txt", "old\n")
+	p.put("made/x", "")
+	for name, mode := range map[string]os.FileMode{"out.txt": 0o444, "made": 0o555} {
+		if err := os.Chmod(filepath.Join(p.root, name), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer os.Chmod(filepath.Join(p.root, "made"), 0o755)
+	store, _ := task.Open(p.root)
+	if err := store.Create("g", []task.Item{{Text: "Change out.txt and write made/new.txt.", Check: "grep -q ok out.txt"}}, []string{}, task.Config{}); err != nil {
+		t.Fatal(err)
+	}
+	if out := report(store, false); !strings.Contains(out, "read-only, so nothing could be written there: out.txt, made/.") {
+		t.Error(out)
 	}
 }
 
