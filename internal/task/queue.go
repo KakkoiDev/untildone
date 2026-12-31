@@ -135,7 +135,10 @@ func (q *Queue) Rows() ([]*Row, error) {
 	return rows, err
 }
 
-func (q *Queue) lock() (*os.File, error) { return Lock(WithSuffix(q.Path, ".lock"), true) }
+func (q *Queue) lock() (*os.File, error) {
+	os.MkdirAll(filepath.Dir(q.Path), 0o777) // somebody can delete the folder while the queue runs
+	return Lock(WithSuffix(q.Path, ".lock"), true)
+}
 
 // write keeps a second copy for settled. That one goes first: it is never older than the file.
 func (q *Queue) write(rows []*Row) error {

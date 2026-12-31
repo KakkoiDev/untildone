@@ -42,6 +42,17 @@ class Morning(Case):
             self.assertEqual(self.cli("queue", "add", goal)[0], 3, self.out)
         self.assertEqual(self.cli("queue", "add", "Read a.txt and write notes/b.md")[0], 0, self.out)
 
+    @proves("P59")
+    def test_the_folder_of_the_line_is_deleted_while_it_runs(self):
+        def script(n, body):
+            if n == 0:
+                shutil.rmtree(self.base / "line")
+            return WRITE
+        self.model(script)
+        for name in "one", "two":
+            self.cli("queue", "add", "make out.txt", "--check", "grep -q ok out.txt", "--dir", name)
+        self.assertEqual((self.cli("queue", "run", *self.options())[0], [r["status"] for r in self.rows()]), (0, ["finished"] * 2), self.out)
+
     @proves("P253")
     def test_the_report_says_that_a_change_of_the_task_was_undone(self):
         task = "# One\n## Steps\n- write out.txt\n  check: `grep -q ok out.txt`\n"
