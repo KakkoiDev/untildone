@@ -56,6 +56,8 @@ type Args struct {
 	ID, Other    int
 	Place        string
 
+	said map[string]bool // the server options that were given, on the command line, by the environment or in a file (memory.go)
+
 	Said string // rework
 	Step int
 
@@ -230,7 +232,12 @@ func tooSmall(a *Args) string {
 func commands(a *Args) *command {
 	server := func() []option {
 		a.URL, a.Model = env("UNTILDONE_URL", "http://127.0.0.1:11434/v1"), env("UNTILDONE_MODEL", "")
-		return []option{{name: "--url", set: text(&a.URL)}, {name: "--model", set: text(&a.Model)}, {name: "--api-key-file", full: true, set: text(&a.KeyFile)}}
+		for name, variable := range map[string]string{"--url": "UNTILDONE_URL", "--model": "UNTILDONE_MODEL"} {
+			if os.Getenv(variable) != "" {
+				a.gave(name)
+			}
+		}
+		return []option{{name: "--url", set: a.marks("--url", text(&a.URL))}, {name: "--model", set: a.marks("--model", text(&a.Model))}, {name: "--api-key-file", full: true, set: text(&a.KeyFile)}}
 	}
 	dir := option{name: "--dir", set: text(&a.Dir)}
 	check := option{name: "--check", set: func(value string) error {
@@ -249,14 +256,14 @@ func commands(a *Args) *command {
 	a.Out, a.Slice = "TASK.md", 1
 
 	run := &command{name: "run", words: task, optional: true, options: append([]option{check, dir}, append(server(),
-		option{name: "--server-cmd", set: text(&a.ServerCmd)},
+		option{name: "--server-cmd", set: a.marks("--server-cmd", text(&a.ServerCmd))},
 		option{name: "--hours", set: decimal(&a.Hours)},
 		option{name: "--attempts", set: number(&a.Attempts)},
 		option{name: "--effort", set: number(&a.Effort)},
 		option{name: "--rework", set: number(&a.Rework)},
 		option{name: "--strict", flag: &a.Strict},
 		option{name: "--protect", set: func(value string) error { a.Protect = append(a.Protect, value); return nil }},
-		option{name: "--ctx", set: number(&a.Ctx)},
+		option{name: "--ctx", set: a.marks("--ctx", number(&a.Ctx))},
 		option{name: "--shell-prefix", set: text(&a.ShellPrefix)},
 		option{name: "--turns", set: number(&a.Turns)},
 		option{name: "--stall-turns", set: number(&a.StallTurns)},
@@ -265,7 +272,7 @@ func commands(a *Args) *command {
 		option{name: "--first-token-seconds", set: decimal(&a.FirstToken)},
 		option{name: "--idle-seconds", set: decimal(&a.IdleSeconds)},
 		option{name: "--turn-seconds", set: decimal(&a.TurnSecond)},
-		option{name: "--think", set: thinking(&a.Think)},
+		option{name: "--think", set: a.marks("--think", thinking(&a.Think))},
 		option{name: "--no-constrain", flag: &a.NoConstrain},
 		option{name: "--quiet", also: "-q", flag: &a.Quiet}, option{name: "--fresh", full: true, flag: &a.Fresh}, dry)...)}
 	again := &command{name: "rework", optional: true, words: []option{{name: "what is wrong", set: text(&a.Said)}},

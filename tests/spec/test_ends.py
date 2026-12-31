@@ -306,11 +306,11 @@ class Ends(Case):
         report, url = self.out, self.models[-1].url
         for text in (report, (project / ".untildone/report.txt").read_text(), self.cli("status", project)[1]):
             command = re.search(r"To have it repaired: +(untildone rework.*)", text).group(1)
-            self.assertEqual(shlex.split(command), ["untildone", "rework", "--dir", str(project), "--model", "mine", "--url", url])
+            self.assertEqual(shlex.split(command), ["untildone", "rework", "--dir", str(project)])
         self.model(lambda n, body: WRITE)
         self.env["UNTILDONE_URL"], self.env["UNTILDONE_MODEL"] = url, "mine"              # what is so anyway is not said
         self.assertRegex(self.cli("status", cwd=project)[1], r"(?m)To have it repaired: +untildone rework$")
-        self.assertEqual(self.cli(*shlex.split(command)[1:-1], self.models[-1].url, "--hours", "0.03")[0], 0, self.out)
+        self.assertEqual(self.cli(*shlex.split(command)[1:], "--url", self.models[-1].url, "--hours", "0.03")[0], 0, self.out)
         self.assertEqual((project / "out.txt").read_text(), "ok\n")
 
     @proves("P74")
@@ -588,6 +588,25 @@ class Ends(Case):
         self.assertIn("broke step 1, which had passed, and was taken back", out)
         self.assertNotIn("made nothing for it", out)
         self.assertNotIn("produced nothing", out)
+
+    @proves("P462")
+    def test_what_was_said_about_the_server_counts_again(self):
+        """`rework` without --url went to the default server with its first model, and a 19 GB one was loaded. --dry-run asks no server."""
+        self.steps("make out.txt | grep -q ok out.txt")
+        self.model(lambda n, body: {**WRITE, "content": "no\n"}, models=("mine",))
+        url = self.models[-1].url
+        self.assertEqual(self.cli("run", "TASK.md", "--url", url, "--model", "mine", "--ctx", "9000", "--think", "500", "--hours", "0.03", "--effort", "2", "--rework", "0")[0], 5, self.out)
+        shown = self.cli("run", "--dry-run")[1]                                 # before anything that would ask the default server
+        self.assertIn(f"server  {url}\nmodel   mine\n", shown)
+        self.assertIn(f"server  {url}\nmodel   mine\n", self.cli("run", "something else", "--fresh", "--dry-run")[1])
+        self.env["UNTILDONE_URL"] = "http://127.0.0.1:9/v1"                     # the environment comes before the last run
+        self.assertIn("server  http://127.0.0.1:9/v1\nmodel   the first one of the server\n", self.cli("run", "--dry-run")[1])
+        del self.env["UNTILDONE_URL"]
+        code, out = self.cli("rework", "--hours", "0.03", "--effort", "2", "--rework", "0")
+        self.assertIn(f"as in the last run here: --url {url} --model mine --ctx 9000 --think 500\n", out)
+        config = self.state()["config"]
+        self.assertEqual((config["url"], config["model"], config["ctx"], config["think"]), (url, "mine", 9000, 500), out)
+        self.assertRegex(out, r"(?m)^  To have it repaired: +untildone rework$")
 
 
 class CannotRun(Case):

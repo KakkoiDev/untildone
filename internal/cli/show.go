@@ -111,13 +111,14 @@ func at(root string) string {
 	return " --dir " + py.Quote(root)
 }
 
-// server are the options about the model of the last run that would not be the same again if nobody gave them: another model would go on
-// with the work, the first one of the server, or a server that is not there would be waited for.
+// server are the options about the model of the last run that would not be the same again if nobody gave them, because the environment or a
+// settings file says something else.
 func server(state *task.State, root string) (options string) {
 	now := &Args{Cmd: "rework", Dir: root}
 	if a, err := withSettings([]string{"rework"}, now); err == nil {
 		now = a
 	}
+	recall(now, state) // what is not given is as in the last run: only what the environment or a file would change has to be named
 	for _, o := range []struct{ name, then, now string }{{"--model", state.Config.Model, now.Model}, {"--url", state.Config.URL, now.URL},
 		{"--server-cmd", state.Config.ServerCmd, now.ServerCmd}} {
 		if o.then != "" && o.then != o.now {
@@ -214,6 +215,7 @@ func rehearse(a *Args, root string) int {
 		return problem("already running in this folder. See how far it is: untildone status %s", py.Quote(root))
 	}
 	state := task.ReadState(filepath.Join(root, ".untildone", "state.json"))
+	recall(a, state)
 	how, goal, steps := "", "", []task.Item(nil)
 	if a.Task != "" {
 		var wrong string

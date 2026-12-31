@@ -46,6 +46,10 @@ OPTIONS
                         a sandbox
 
   The model server
+  What you gave the last run in this folder of --url, --model, --server-cmd,
+  --ctx and --think counts again when nothing else says otherwise: not the
+  command line, the environment or a settings file. Never the key.
+
   --api-key-file FILE   the key is in this file; - reads it from stdin
   --server-cmd COMMAND  start this model server, and again when it dies or gets
                         sick

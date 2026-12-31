@@ -437,6 +437,10 @@ func run(a *Args, root string) int {
 		again.APIKey, again.Text = a.APIKey, a.Text
 		a, cfg = again, configuration(again)
 	}
+	recalled := recall(a, store.State)
+	if len(recalled) > 0 {
+		cfg = configuration(a)
+	}
 	say, tell, hint, live := say, tell, hint, live
 	queued := os.Getenv(inLine) != ""
 	os.Unsetenv(inLine) // the commands of the model may run untildone, too
@@ -467,6 +471,9 @@ func run(a *Args, root string) int {
 		}
 		say, hint = func(string) {}, func(string, ...any) {}
 		live = func(func() string) func() { return func() {} }
+	}
+	if len(recalled) > 0 && !a.Quiet {
+		tell("as in the last run here: " + strings.Join(recalled, " "))
 	}
 	store.Key = cfg.APIKey
 	if a.Task != "" {

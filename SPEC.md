@@ -1020,6 +1020,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P461** When what was made for a step was taken back because it broke a finished one, the report names that step under `WHAT WENT WRONG` and says so. Such a step is not reported as one that the model made nothing for, and its check not as one that never passed.
 
+**P462** What was given for the last run in a folder of `--url`, `--model`, `--server-cmd`, `--ctx` and `--think` counts again for `run` and `rework` there, also for another task and with `--fresh`. The command line comes first, then the environment and the settings files, then the last run, then the default. Model, server command, window and thinking belong to their server: with another address they are not taken over. One line says what was taken from the last run. The API key is never kept, and `--hours` is the limit of one run.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
