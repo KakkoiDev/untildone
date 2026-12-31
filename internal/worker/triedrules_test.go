@@ -52,3 +52,12 @@ func TestACaseEndsWithItsFirstDifference(t *testing.T) {
 		t.Error("cut although it is not known which line belongs to which command")
 	}
 }
+
+func TestACaseCannotCompareTheLastCommandWithAllCommandOutput(t *testing.T) {
+	if sameOutputLines("alpha\nbeta\n", "book 1\nerror: 1 has it\nerror: no book 3\nZeta\nAlpha\n") {
+		t.Fatal("accepted expected output from only the last command against output from every command")
+	}
+	if !sameOutputLines("alpha\nbeta\n", "alpha\nbeta\n") {
+		t.Fatal("rejected outputs with matching command line counts")
+	}
+}

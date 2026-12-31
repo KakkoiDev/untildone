@@ -174,6 +174,9 @@ func (w *Worker) tryRule(about, rule string, number int) (check, tale string) {
 			why = "holds"
 		case ended != 0:
 			why = "cannot be tried"
+		case !sameOutputLines(must, printed):
+			// A model sometimes gives only the last command's expected output. Never judge that against the output of all commands.
+			why = "cannot be tried"
 		case missesFile.MatchString(printed) && !missesFile.MatchString(must): // it forgot to make a file
 			why = "cannot be tried"
 		case !w.wants(commands, must, strings.TrimRight(printed, "\n")):
@@ -190,6 +193,10 @@ func (w *Worker) tryRule(about, rule string, number int) (check, tale string) {
 		return check, fmt.Sprintf("%s (%s): %v", py.Head(rule, 200), script, found.Get("case"))
 	}
 	return "", ""
+}
+
+func sameOutputLines(must, printed string) bool {
+	return len(py.Splitlines(strings.TrimRight(must, "\n"))) == len(py.Splitlines(strings.TrimRight(printed, "\n")))
 }
 
 // upToHere cuts what must be printed after the first command that prints something else, when some is what the commands up to it print. A
