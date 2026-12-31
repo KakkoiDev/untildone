@@ -2840,6 +2840,30 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The rules `plain-diff` (P218), `all-commands` (P219), `case-echo` (P220) and `silent-refusal` (P221). The short form counts only in a check of the person: a contract test showed that a file which the model saved is no example.
 - **Lesson:** What is tested only with checks that the harness wrote is not tested for people.
 
+### What the case itself names is judged, and not what is guessed without the program
+
+- **Question:** The model that sees the program names a mistake rightly, and the answers without the program do not agree. Can the place that it names be judged alone?
+- **Setup:** 48 saved cases of the library project; in 20 of them the case expects something else than the program prints, and the reference program says who is right: the program is wrong in 7. Flint 1.1 was asked twice about that one command, without the program, with both outputs shown in both orders. The script stopped with an error before the last of the 20, in which the program is right.
+- **Result:** In the 19 that were judged, 6 of 7 mistakes were found and none of 12 right outputs was called wrong. One sentence more in the old question ("print the value itself") changed nothing: 43 placeholders with it and 42 without, in 36 answers each.
+- **Verdict:** worked in the replay. All cases are of one project.
+- **What it changed:** The rule `hinted` (P222).
+
+### Two whole trials after that found neither mistake
+
+- **Question:** Does the finished library program, with its two known mistakes, still end as `SUCCESS`?
+- **Setup:** Copies of the finished program, only the end of the run repeated (`runs/plain-diff-try-5-stopped`, stopped after two rules, and `-6-done`).
+- **Result:** Yes. Trial 5: the right case for `return`, but the book before it was added without quotes around its author, so nothing was there to return. Trial 6: 9 of 12 rules in 24 minutes, no false alarm; for `return` another case was chosen, which the program gets right, and `history`, the tenth rule, had no turn.
+- **Verdict:** failed.
+- **What it changed:** A call that the program refuses without a word is told to the model once, and the case is written again (P223).
+
+### Three cases for each rule find less than one
+
+- **Question:** Would up to three cases for a rule find what one case misses?
+- **Setup:** The two rules that the program breaks, 3 answers each way, 12 in all (`manycases.py`). A case counts when the program and the reference program print something else for it.
+- **Result:** One case: 5 of 6. Up to three: 3 of 6. Both took about 48 seconds. With three, the model spreads over harmless variants.
+- **Verdict:** failed, not built. Few answers.
+- **What it changed:** The time was the fault and not the number of cases: to think up a case takes 50 seconds, and a rule took 2 to 5 minutes. Now each rule gets its case first, and what looks right is asked about afterwards (the rule `suspects-first`, P224).
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

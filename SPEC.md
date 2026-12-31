@@ -899,6 +899,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P223** When the program ends with an error and prints nothing for a command of a case of P201, the model is told so once, with the command, and writes the case again before anything is judged (the rule `silent-refusal`).
 
+**P224** Every rule of the task gets its case of P201 before any time is spent on a case of which the program printed what the case expects. Those are asked about as in P212 afterwards, while there is time (the rule `suspects-first`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

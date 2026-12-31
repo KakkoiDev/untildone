@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**238 experiments:** 96 worked, 60 failed or were refuted, 48 mixed, 29 inconclusive, 5 other.
+**241 experiments:** 97 worked, 62 failed or were refuted, 48 mixed, 29 inconclusive, 5 other.
 
 ## What failed or was refuted
 
@@ -71,6 +71,8 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [The thought handed on, and only writing allowed](EXPERIMENTS.md#the-thought-handed-on-and-only-writing-allowed) | A ban on looking gives writes for show. | Ask first what the model is missing, then whether it hesitates. And moments from old versions test old faults: 9 of the 12 moments used here, and all 8 used for the doubt words and the direction, come from versions up to `377313f`, which could leave the program out. Such replays must use moments of the present version. |
 | [Finished work opened for repair](EXPERIMENTS.md#finished-work-opened-for-repair) | On very few answers. Not built in. | The first cause that fits is not always the one that costs the time. Read the thoughts before writing the rule. |
 | [The library in nine steps comes to its end: a false `SUCCESS`](EXPERIMENTS.md#the-library-in-nine-steps-comes-to-its-end-a-false-success) | A false `SUCCESS`, the third for this project. The first run in small steps that reached the end, and every example holds. | Small steps make the model finish. They do not make an example say more than it shows. |
+| [Two whole trials after that found neither mistake](EXPERIMENTS.md#two-whole-trials-after-that-found-neither-mistake) |  |  |
+| [Three cases for each rule find less than one](EXPERIMENTS.md#three-cases-for-each-rule-find-less-than-one) | Not built. Few answers. |  |
 
 ## Everything, in the order it happened
 
@@ -406,3 +408,6 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Two tests that had failed on GitHub for several versions](EXPERIMENTS.md#two-tests-that-had-failed-on-github-for-several-versions) | **other** The tests contradicted themselves. "All suites pass" in the entries since then was said without these tests. | Read the red run on GitHub at once; do not explain it by a slow machine. |
 | [The library in nine steps comes to its end: a false `SUCCESS`](EXPERIMENTS.md#the-library-in-nine-steps-comes-to-its-end-a-false-success) | **failed** A false `SUCCESS`, the third for this project. The first run in small steps that reached the end, and every example holds. | Small steps make the model finish. They do not make an example say more than it shows. |
 | [The last looks were not made for a check that a person wrote](EXPERIMENTS.md#the-last-looks-were-not-made-for-a-check-that-a-person-wrote) | **worked** In part. With all four fixes seven rules were tried without a false alarm. The mistake in `return` was still not found: the model that had seen the program named it rightly, and of the three answers without the program only one agreed. | What is tested only with checks that the harness wrote is not tested for people. |
+| [What the case itself names is judged, and not what is guessed without the program](EXPERIMENTS.md#what-the-case-itself-names-is-judged-and-not-what-is-guessed-without-the-program) | **worked** In the replay. All cases are of one project. |  |
+| [Two whole trials after that found neither mistake](EXPERIMENTS.md#two-whole-trials-after-that-found-neither-mistake) | **failed**  |  |
+| [Three cases for each rule find less than one](EXPERIMENTS.md#three-cases-for-each-rule-find-less-than-one) | **failed** Not built. Few answers. |  |

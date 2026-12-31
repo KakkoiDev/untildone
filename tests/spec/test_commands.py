@@ -963,6 +963,36 @@ class Tasks(Case):
                 self.assertEqual(len(self.journal("case_refused")), 0 if off else 3)     # once for each rule
                 self.assertEqual(asked, [False] * 3 if off else [False, True] * 3)
 
+    @proves("P224")
+    def test_every_rule_has_its_case_before_one_that_looks_right_is_judged(self):
+        """Real: the time was over after 9 of 12 rules, and the program broke the tenth."""
+        for off, order in (("", ["case"] * 3 + ["judge"] * 9), ("suspects-first", (["case"] + ["judge"] * 3) * 3)):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.put("example.sh", "python3 show.py a b\n")
+                self.put("example.out", "a b\n")
+                seen = []
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if "It may still break this rule of the task:\n" in text:
+                        seen.append("case")
+                        return {"case": "two others", "commands": ["python3 show.py c d"], "must_print": ["c d"]}
+                    if "What does each command print?" in text:
+                        seen.append("judge")
+                        return {"1": {"command": "python3 show.py c d", "because": "of the rule", "prints": ["c d"]}}
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "shows words", "file": "show.py", "do": "Show the words", "contains": ["print"]}]}
+                    if kind(body) == "action" or wants_file(body):
+                        return {**WRITE, "path": "show.py", "content": "import sys\nprint(*sys.argv[1:])\n"}
+                    return {"command": "none"}
+                task = "`python3 show.py ONE TWO` shows two values. example.out is what is printed for `bash example.sh`.\n\n- The first comes first.\n- They stand on one line.\n- A space is between them."
+                self.assertEqual(self.run_task(script, "--ctx", "16384", "--rework", "0", "--hours", "0.1", task=task, check=""), 0, self.out)
+                self.assertEqual(seen, order)
+                self.assertEqual((len(self.journal("rule_tried")), self.journal("rules_tried")[0]["tried"]), (3, 3))
+
     @proves("P200")
     def test_data_that_nobody_asked_for_is_no_step(self):
         """Real: a step "Write library.db" made a run unproven whose program was right."""
