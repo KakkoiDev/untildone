@@ -424,7 +424,7 @@ func TestTheCommandOfTheCheckThatFailed(t *testing.T) {
 			t.Errorf("no %q in\n%s", want, got.state)
 		}
 	}
-	if got := failedCommand("only output\n+ one command\n"); got != "" {
+	if got := failedCommand("one command", "only output\n+ one command\n"); got != "" {
 		t.Errorf("one command: %q", got)
 	}
 }

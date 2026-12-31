@@ -294,11 +294,38 @@ func TestTheLastCommandOfTheFirstLevel(t *testing.T) {
 // TestTheCommandThatFailedIsNoEcho: "the last one is the one that failed" pointed at `++ echo`, which cannot fail.
 func TestTheCommandThatFailedIsNoEcho(t *testing.T) {
 	realTraces(t, twoExamples(), map[string]string{"a.in": "one\n", "b.in": "wrong\n"}, func(trace string) {
-		lines := strings.Split(strings.TrimSpace(failedCommand(trace)), "\n")
+		lines := strings.Split(strings.TrimSpace(failedCommand(twoExamples(), trace)), "\n")
 		if last := lines[len(lines)-1]; len(lines) < 3 || !strings.HasPrefix(last, "+ ") {
 			t.Errorf("%q\nof the trace\n%s", lines, trace)
 		}
 	})
+}
+
+// TestTheComparisonThatFailedStandsLast, with the program that it is about: the parts of a pipe are traced in any order. `+ echo` stood last in
+// 469 of 1160 such messages to a real model, and the program was not among the five commands that were shown.
+func TestTheComparisonThatFailedStandsLast(t *testing.T) {
+	want := func(trace, got, program string) {
+		t.Helper()
+		lines := strings.Split(strings.TrimSpace(got), "\n")
+		if last := lines[len(lines)-1]; !strings.HasPrefix(last, "+ diff - ") || !slices.Contains(lines, program) || strings.Contains(got, "+ echo") {
+			t.Errorf("%s\nof the trace\n%s", got, trace)
+		}
+	}
+	realTraces(t, twoExamples(), map[string]string{"a.in": "one\n", "b.in": "wrong\n"}, func(trace string) {
+		want(trace, failedCommand(twoExamples(), trace), "+ bash x.sh b.in")
+	})
+	plain := "bash x.sh a.in | diff - a.out"
+	for _, trace := range []string{"+ bash x.sh a.in\n+ diff - a.out\n", "+ diff - a.out\n+ bash x.sh a.in\n"} {
+		want(trace, failedCommand(plain, trace), "+ bash x.sh a.in")
+	}
+	for check, trace := range map[string]string{ // what comes after a comparison that passed
+		twoExamples() + " && test -s y": "+ bash x.sh b.in\n+ diff - /dev/fd/63\n++ cat b.out\n+ echo\n+ test -s y\n",
+		plain + " && test -s y":         "+ bash x.sh a.in\n+ diff - a.out\n+ test -s y\n",
+	} {
+		if got := failedCommand(check, trace); !strings.HasSuffix(got, "\n+ test -s y") {
+			t.Errorf("%s: %s", check, got)
+		}
+	}
 }
 
 // TestAStrictComparisonInWords: "1c1" and "<" say nothing to a small model, in this form as little as in the older ones.

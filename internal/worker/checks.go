@@ -180,7 +180,7 @@ func (w *Worker) runCheck(step *task.Step) bool {
 	}
 	step.LastCheck = fmt.Sprintf("exit %d\n%s", code, clip(output, 1800))
 	if code != 0 && output != "" && !strings.HasPrefix(output, "the check printed nothing") {
-		step.LastCheck += w.whereItStopped(step.Check, output) + failedCommand(trace)
+		step.LastCheck += w.whereItStopped(step.Check, output) + failedCommand(step.Check, trace)
 	}
 	if code != 0 {
 		step.LastCheck += w.cameFurther(step, trace)
@@ -255,12 +255,44 @@ var (
 
 // failedCommand: the commands of a check with several that ran, the last of which failed. An 8B model's program said that a file
 // does not exist; that the check had given it a folder, which was the point of the step, only the commands show.
-func failedCommand(trace string) string {
-	ran := firstLevelLast(keepIf(py.Splitlines(trace), func(line string) bool { return strings.HasPrefix(line, "+") }))
+func failedCommand(check, trace string) string {
+	ran := inOrder(check, trace)
 	if len(ran) < 2 {
 		return ""
 	}
 	return "\nThe commands of the check that ran, with their values; the last one is the one that failed:\n" + clip(strings.Join(lastOf(ran, 5), "\n"), 700) + whatIs(strings.Join(lastOf(ran, 2), "\n"))
+}
+
+// ownHelpers are the commands that sameAs puts around a comparison, as bash traces them. None of them can be what failed.
+var ownHelpers = []string{"+ echo", "++ echo", `+ sed -e '/^[[:space:]]*$/d'`, `+ sed -e 's/[[:space:]]*$//' -e '/^$/d'`, `++ sed -e 's/[[:space:]]*$//' -e '/^$/d'`}
+
+var comparesInput = regexp.MustCompile(`^\+ diff (?:.* )?- \S`)
+
+// inOrder are the commands of a trace with the one that failed at the end. The parts of a pipe run side by side and are traced in any
+// order: of 1160 times that a model was told "the last one is the one that failed", the last one was `+ echo` 469 times, and the program
+// that printed the wrong lines was not among the five that were shown.
+func inOrder(check, trace string) []string {
+	ran := keepIf(py.Splitlines(trace), func(line string) bool { return strings.HasPrefix(line, "+") })
+	if slices.ContainsFunc(ran, func(line string) bool { return strings.HasPrefix(line, "+ diff - /dev/fd/") }) {
+		ran = keepIf(ran, func(line string) bool { return !slices.Contains(ownHelpers, line) })
+	}
+	at := -1
+	for n, line := range ran {
+		if comparesInput.MatchString(line) {
+			at = n
+		}
+	}
+	if at < 0 {
+		return firstLevelLast(ran)
+	}
+	beside := func(line string) bool { // the program whose output it compares
+		return strings.Contains(unquoted(check), unquoted(strings.TrimPrefix(line, "+ "))+" | diff ")
+	}
+	after := keepIf(ran[at+1:], func(line string) bool { return strings.HasPrefix(line, "+ ") })
+	if len(failedExamples(check, trace, "")) > 0 || len(after) == 1 && beside(after[0]) {
+		ran = append(slices.Delete(slices.Clone(ran), at, at+1), ran[at])
+	}
+	return firstLevelLast(ran)
 }
 
 // firstLevelLast is a trace without the lines of a `<( )` that come after the last command of the first level. Such a part runs
@@ -345,7 +377,7 @@ func (w *Worker) neverCalled(step *task.Step) string {
 // had to work for a file and for a folder was rewritten for the folder and failed for the file, then back: each failure named
 // one of the two, and nothing said that both are asked.
 func (w *Worker) cameFurther(step *task.Step, trace string) string {
-	ran := firstLevelLast(keepIf(py.Splitlines(trace), func(line string) bool { return strings.HasPrefix(line, "+") }))
+	ran := inOrder(step.Check, trace)
 	if len(ran) < 2 {
 		return ""
 	}
