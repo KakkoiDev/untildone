@@ -108,7 +108,7 @@ class Kept(Case):
         self.assertIn("assert", self.text("test_out.py"))
         self.assertEqual([r["files"] for r in self.journal("protected_restored")], [["test_out.py"]])
         self.assertNotIn("test_out.py", self.requests[1]["response_format"]["json_schema"]["schema"]["anyOf"][2]["properties"]["path"]["enum"])
-        self.assertIn("check files restored", self.out)
+        self.assertIn("1 check file restored", self.out)
 
     @proves("P45")
     def test_the_task_file_and_what_the_user_protects(self):
