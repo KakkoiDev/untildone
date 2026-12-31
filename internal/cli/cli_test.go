@@ -678,3 +678,18 @@ func TestATaskInTheHomeFolderBetweenQuotesIsNoGoal(t *testing.T) {
 		t.Error(wrong)
 	}
 }
+
+
+// An empty task file is said to be empty by every command that reads one, with what to type next.
+func TestAnEmptyTaskFileIsNotTakenIn(t *testing.T) {
+	p := newProject(t)
+	p.put("empty.md", "\n")
+	for _, args := range [][]string{{"run", "empty.md"}, {"check", "empty.md"}, {"queue", "add", "empty.md"}} {
+		if out := p.says(3, args...); !strings.Contains(out, `empty.md is empty. Write into it what you want, or: untildone draft "what you want" --out empty.md --force`) {
+			t.Errorf("%q: %q", args, out)
+		}
+	}
+	if out := p.says(0, "queue"); !strings.Contains(out, "0/0") {
+		t.Error(out)
+	}
+}

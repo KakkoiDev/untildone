@@ -186,6 +186,9 @@ func prepare(a *Args, root string) int {
 		if err != nil {
 			return problem("%s", proc.Error(err))
 		}
+		if goal, steps := task.ParseMarkdown(text); goal == "" && len(steps) == 0 {
+			return problem("%s", emptyFile(a.Task))
+		}
 		if tryChecks(root, text, 60) > 0 {
 			return 1
 		}

@@ -114,6 +114,11 @@ func goalOf(words, dir string) (file bool, problem string) {
 	return false, ""
 }
 
+// emptyFile says what to do about a task file with nothing in it.
+func emptyFile(name string) string {
+	return name + ` is empty. Write into it what you want, or: untildone draft "what you want"` + outAs(name) + " --force"
+}
+
 // namesAPlace: "/home/me/my shop/TASK.md" is the name of a file although there are spaces in it, and "write notes/a.md" is a goal. In the
 // line a file has its full path; when it was gone, its name was taken for the goal, and the model worked on that for hours.
 func namesAPlace(words string) bool {
@@ -229,7 +234,10 @@ func assignment(a *Args, root string) (goal string, steps []task.Item, protect [
 			last.Check = a.Check
 		}
 	} else if isFile && len(steps) == 0 && goal == "" {
-		return "", nil, nil, a.Task + " is empty"
+		if a.Task == "-" {
+			return "", nil, nil, "nothing came through stdin: untildone run - < TASK.md"
+		}
+		return "", nil, nil, emptyFile(a.Task)
 	}
 	return goal, steps, protect, ""
 }
