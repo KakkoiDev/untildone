@@ -931,6 +931,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P251** The items of a list right below a line `check:` are checks of that step, each without the mark of its item, and all of them must pass.
 
+**P253** The report names the files that were changed during a run and put back (P260 keeps what stood in them): it may have been the person, who added a step to TASK.md. The cases that untildone wrote itself are not named.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

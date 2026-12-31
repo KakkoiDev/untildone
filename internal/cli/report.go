@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -14,6 +15,9 @@ import (
 var trust = map[string]string{"model": " (the model wrote this check)", "file": " (checked only that the file or folder is there, or gone)",
 	"none": " (no check: only the model's word)"}
 
+// the cases that a model thought up: untildone itself writes them anew and takes them away
+var ownCase = regexp.MustCompile(`^rule-\d+\.(sh|out)$`)
+
 // report is what `status` and the end of a run show. active: a run works on it now.
 func report(store *task.Store, active bool) string {
 	state := store.State
@@ -21,12 +25,18 @@ func report(store *task.Store, active bool) string {
 	if status == "running" && !active {
 		status = "stopped"
 	}
-	count, cuts, cut, servers, settings := map[string]int{}, []string{}, 0, 0, false
+	count, cuts, cut, servers, settings, undone := map[string]int{}, []string{}, 0, 0, false, []string{}
 	for _, row := range store.Journal() {
 		event := row.String("event")
 		count[event]++
-		if files, _ := row.Get("files").([]any); event == "protected_restored" && slices.Contains(files, any(workspace.Settings)) {
-			settings = true
+		if files, _ := row.Get("files").([]any); event == "protected_restored" {
+			for _, file := range files {
+				if name := py.Str(file); name == workspace.Settings {
+					settings = true
+				} else if !slices.Contains(undone, name) && !ownCase.MatchString(name) {
+					undone = append(undone, name)
+				}
+			}
 		}
 		if why := row.String("cut"); why != "" {
 			cut++
@@ -134,6 +144,9 @@ func report(store *task.Store, active bool) string {
 	}
 	if settings {
 		out = append(out, fmt.Sprintf("  %s was changed or made during the run. It is for your settings, so that was undone (kept in .untildone/set-aside)", workspace.Settings))
+	}
+	if len(undone) > 0 { // nobody can tell whether a command of the model or a person did it
+		out = append(out, fmt.Sprintf("  changed during the run and put back: %s (the changed ones are in .untildone/set-aside). If that was you, this run did not see it: change it again now, and run it again", some(undone)))
 	}
 	var saves []string
 	for _, row := range []struct {
