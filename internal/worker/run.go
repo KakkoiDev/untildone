@@ -452,10 +452,20 @@ func (w *Worker) learnFrom(step *task.Step, outcome string) {
 	step.Status = "todo"
 }
 
+// noteBroken keeps for the report which finished steps a step broke.
+func noteBroken(step *task.Step, broken []*task.Step) {
+	for _, other := range broken {
+		if !slices.Contains(step.Broke, other.ID) {
+			step.Broke = append(step.Broke, other.ID)
+		}
+	}
+}
+
 // repair brings back finished work that the attempt broke, and the best version of this step.
 func (w *Worker) repair(step *task.Step) {
 	task.ClearWay(w.store.Dir)
-	if len(w.brokenBy(step)) > 0 { // what was finished comes back; new files of this step stay
+	if broken := w.brokenBy(step); len(broken) > 0 { // what was finished comes back; new files of this step stay
+		noteBroken(step, broken)
 		aside := w.setAside(step, "-broke")
 		files := w.backTo(w.snapshot(step, ""), aside, false)
 		w.log("finished_work_restored", "step", step.ID, "files", firstOf(files, 20), "kept_in", aside)

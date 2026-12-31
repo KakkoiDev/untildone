@@ -1018,6 +1018,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P460** A step that was made of the words of an earlier `rework`, and is not done, has a test of those words only, or none. New words that `rework` is given for it (without `--check`) also become a step of their own at the end, with its own test, so that a run cannot end as `SUCCESS` with them left undone.
 
+**P461** When what was made for a step was taken back because it broke a finished one, the report names that step under `WHAT WENT WRONG` and says so. Such a step is not reported as one that the model made nothing for, and its check not as one that never passed.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

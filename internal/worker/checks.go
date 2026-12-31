@@ -658,8 +658,8 @@ func earned(step *task.Step) bool {
 
 // settle: enough. Keep the best version and move on. It is reported as not passing, never as done.
 func (w *Worker) settle(step *task.Step, why string) {
-	some := slices.ContainsFunc(step.Creates, w.exists) // one file of two is not "nothing"
-	step.Status, step.Empty = "settled", !some && !w.produced(step)
+	some := slices.ContainsFunc(step.Creates, w.exists)                                     // one file of two is not "nothing"
+	step.Status, step.Empty = "settled", !some && !w.produced(step) && len(step.Broke) == 0 // what was taken back was made
 	w.forgetSnapshots(step)
 	w.log("settled", "step", step.ID, "why", why, "empty", step.Empty)
 	w.save()

@@ -90,6 +90,7 @@ func (a *attempt) act(c *call) string {
 		// let it through, so that Run sees it and can say so.
 		if c.changed {
 			step.Clashes++
+			noteBroken(step, broken)
 		}
 		c.own = true
 		enough := step.Clashes > 4 && !guess(step) // what the person has shown is never given up for a guess

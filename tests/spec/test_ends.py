@@ -571,6 +571,24 @@ class Ends(Case):
         self.assertEqual([s["text"] for s in self.state()["steps"]][1:], ["add in calc.py must add, not subtract", "and calc.py has to have a mul"], out)
 
 
+    @proves("P461")
+    def test_what_was_taken_back_for_a_finished_step_is_not_said_to_be_nothing(self):
+        """The words were against the example. The report said "the model made nothing for it" and not why."""
+        def script(n, body):
+            want = "no" if step_of(body) == 2 or "it must say no" in json.dumps(body) else "ok"
+            if kind(body) == "action":
+                return {**WRITE, "content": want + "\n"}
+            return "```\n" + want + "\n```" if kind(body) == "text" else {"file": "out.txt", "contains": ["no"], "check": "grep -qx no out.txt"}
+        self.put("out.example", "ok\n")
+        self.steps("make out.txt say ok | diff out.txt out.example")
+        self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
+        self.model(script)
+        code, out = self.cli("rework", "it must say no, not ok", *self.options("--effort", "4", "--rework", "0"))
+        self.assertEqual((code, self.text("out.txt")), (5, "ok\n"), out)
+        self.assertIn("broke step 1, which had passed, and was taken back", out)
+        self.assertNotIn("made nothing for it", out)
+        self.assertNotIn("produced nothing", out)
+
 
 class CannotRun(Case):
     @proves("P9")
