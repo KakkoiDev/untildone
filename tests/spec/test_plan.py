@@ -185,6 +185,14 @@ class Plan(Case):
         self.assertEqual((code, self.web.paths), (0, []), self.out)
 
     @proves("P134")
+    def test_the_command_to_go_on_keeps_the_choice_of_the_search(self):
+        """The person had said --no-search, copied the command that was shown, and their words went to a search engine."""
+        self.assertRegex(self.plan("x\n\nquit\n", "--no-search", code=130), r"untildone plan .*--no-search\n")
+        out = self.plan("x\n\nquit\n", "--dir", "other", code=130)
+        self.assertIn(f"--search test --search-url {self.web.url}\n", out)
+        self.assertNotIn("--no-search", out)
+
+    @proves("P134")
     def test_a_search_that_fails_is_said_and_the_talk_goes_on(self):
         self.web = self.serve(fails=True)
         out = self.plan(self.pick(2) + "n\n")

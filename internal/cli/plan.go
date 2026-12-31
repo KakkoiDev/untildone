@@ -108,7 +108,7 @@ func talk(a *Args, root string) int {
 	if root != resolve(".") {
 		again += " --dir " + py.Quote(a.Dir)
 	}
-	again += saidHere(a)
+	again += saidHere(a) + searchSaidHere(a)
 	tidy.last = "\nstopped. Your answers are kept; go on with:\n  " + again
 	endAtOnce()
 	client, code := connected(a, "")
@@ -261,6 +261,23 @@ func connected(a *Args, otherwise string) (client *llm.Client, code int) {
 	}
 	client.Model = cmp.Or(client.Model, client.FirstModel())
 	return client, 0
+}
+
+// searchSaidHere is the choice of the search, when it was made on this command line: whoever said --no-search and copies the command to go on
+// must not have their words sent to somebody then.
+func searchSaidHere(a *Args) string {
+	given := func(option string) bool {
+		return slices.ContainsFunc(os.Args[1:], func(arg string) bool { return strings.HasPrefix(arg, option) })
+	}
+	switch {
+	case !given("--se") && !given("--no-s"):
+		return ""
+	case a.Search == "none":
+		return " --no-search"
+	case a.SearchURL != "" && given("--search-"):
+		return " --search " + py.Quote(a.Search) + " --search-url " + py.Quote(a.SearchURL)
+	}
+	return " --search " + py.Quote(a.Search)
 }
 
 // saidHere are the options about the server that were only given on this command line, so they have to be given again.
