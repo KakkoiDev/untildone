@@ -983,6 +983,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P493** In `plan`, an answer that says only that the person does not know (`I do not know`, `no idea`, `not sure` and a few more) is not kept: not as what goes in or comes out of an example, not as words of a file, not as a correction. It is answered with what is asked and how to go on. An example that really holds such words is given as a file.
 
+**P494** In `plan`, a new sentence for a step of the checklist that names no file is refused at once, with the form to write it. The step, and its examples, stay as they were.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

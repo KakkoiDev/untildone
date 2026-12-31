@@ -185,6 +185,13 @@ class Plan(Case):
         self.assertIn("Nothing was taken.", out)
         self.assertEqual(self.text("examples/step1-1.out"), "3\n")
 
+    @proves("P494")
+    def test_a_step_without_a_file_is_refused_at_once(self):
+        """It was taken, the examples of the step were put away, and only the `ok` for the list said what was missing."""
+        out = self.plan("x\n\nyes\n\n2\nedit 1 make it better\n\nquit\n", code=130)
+        self.assertIn("Step 1 is not changed: your sentence names no file. Write it as: Write sum.py: and then what it does.", out)
+        self.assertNotIn("DOES NOT SAY WHICH FILE", out)
+
     @proves("P133")
     def test_it_goes_on_where_it_was(self):
         self.assertIn("Your answers are kept", self.plan("I have files with numbers\nand want their sum\n\nquit\n", code=130))

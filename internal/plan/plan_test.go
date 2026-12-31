@@ -855,3 +855,16 @@ func TestADoubtIsAnsweredWithHelpAndNotKept(t *testing.T) {
 		t.Errorf("%+v", q)
 	}
 }
+
+func TestASentenceThatNamesNoFileIsRefusedAtOnce(t *testing.T) {
+	k := begin(t)
+	k.say(append(slices.Clone(toTests), "kind: 1", "input: 1\n2", "output: 3", "command: yes", "another: ", "kind: back")...)
+	for _, typed := range [][]string{{"list: edit 1 make it better"}, {"list: edit 1", "edit: make it better"}} {
+		q := k.say(typed...)
+		k.has(notes(q), "Step 1 is not changed: your sentence names no file", "Write sum.py:")
+		if q.Name != "edit" || k.State.Steps[0].File != "sum.py" || len(k.State.Steps[0].Tests) != 1 || k.text("examples/step1-1.in") == "" {
+			t.Fatalf("%+v %+v", q, k.State.Steps[0])
+		}
+		k.say("edit: ")
+	}
+}

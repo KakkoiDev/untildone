@@ -373,8 +373,8 @@ func (e *Engine) takeChecklist(text string) error {
 	case "edit":
 		if text == "" {
 			e.note("Step %d stays as it is.", s.Place)
-		} else {
-			e.edit(s.Place, text)
+		} else if !e.edit(s.Place, text) {
+			return nil // asked again
 		}
 		s.Ask = "list"
 		return nil
@@ -429,8 +429,9 @@ func (e *Engine) takeChecklist(text string) error {
 	case "edit", "change":
 		s.Place, s.Ask = number, "edit"
 		if said := strings.SplitN(text, m[2], 2)[1]; py.Strip(said) != "" { // "edit 2 Write sum.py: ..." in one go
-			e.edit(number, py.Strip(said))
-			s.Ask = "list"
+			if e.edit(number, py.Strip(said)) {
+				s.Ask = "list"
+			}
 		}
 	case "delete", "remove":
 		e.dropTests(&s.Steps[number-1])
@@ -447,14 +448,25 @@ func (e *Engine) takeChecklist(text string) error {
 	return nil
 }
 
-// edit gives a step other words. Its tests stay when it still makes the same file.
-func (e *Engine) edit(number int, words string) {
+// edit gives a step other words. Its tests stay when it still makes the same file. Words that name no file are not taken: false.
+func (e *Engine) edit(number int, words string) bool {
 	step := &e.State.Steps[number-1]
-	step.Text = oneLine(words)
-	if file := e.fileIn(step.Text, step.File); file != step.File {
+	words = oneLine(words)
+	file := e.fileIn(words, step.File)
+	if file == "" {
+		name := step.File
+		if name == "" {
+			name = "sum.py"
+		}
+		e.note("Step %d is not changed: your sentence names no file. Write it as: Write %s: and then what it does. An empty line leaves the step as it was.", number, name)
+		return false
+	}
+	step.Text = words
+	if file != step.File {
 		e.dropTests(step)
 		step.File = file
 	}
+	return true
 }
 
 func indented(text string) string { return "  " + strings.ReplaceAll(text, "\n", "\n  ") }
