@@ -2702,6 +2702,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** Nothing yet. Open, in `tryRule` (`internal/worker/triedrules.go`): when the expected lines are as many as the last command prints alone, and fewer than all, put what the earlier commands printed before them, and judge then. The test to write first: a model that gives only the lines of the last command, for a program with the wrong order, must not end in SUCCESS.
 - **Lesson:** Before the model judges two outputs, the harness must make sure that they are outputs of the same commands. A rejected case is evidence too: read the rejected ones after each false SUCCESS.
 
+### A thought that ran out of time is handed on to the next turn
+
+- **Question:** An idea of the owner: after a thought that ran to its limit, does Flint act sooner when it is told what it was working on, which files it has written, and to go on and put it into the files now?
+- **Setup:** In 711 saved thoughts of the bigger projects 223 ran to the limit, 116 of them ended in a mere look, and 75 of the 113 thoughts after those ran to the limit again. untildone hands a thought on only when it stopped the thought itself, not when the model server closed it. The turn after such a thought was asked again for 12 moments of 12 runs, same prompt and seed, as it is and with the last 1,500 characters of the thought and that message (`goon.py`, `runs/doubt/goon-1.jsonl`). No summary by the model was tried. One seed; the commands had the old limit of 1,000 characters.
+- **Result:** As it is: 17,954 tokens of thinking, 8 of 12 at the limit, 2 actions that write, 403 s. Handed on: 14,737 tokens (18 percent less), 6 at the limit, 3 actions that write, 322 s. Three of these five writes were commands cut off at 1,000 characters. The script counted 2 and 2 at first; the commands were then read one by one. On one moment the thought grew from 22 to 1,980 tokens.
+- **Verdict:** undecided. The direction is right, the difference is no larger than chance could make it. Most answers still look at files first.
+- **What it changed:** Nothing.
+- **Lesson:** Losing the thought is not the only reason why Flint does not act: with the thought in front of it, it still asks to see the files. Next: the thought handed on together with a turn in which only writing is allowed, and more moments.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

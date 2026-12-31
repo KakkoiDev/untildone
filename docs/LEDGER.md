@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**225 experiments:** 92 worked, 56 failed or were refuted, 48 mixed, 29 inconclusive.
+**226 experiments:** 92 worked, 56 failed or were refuted, 48 mixed, 29 inconclusive, 1 other.
 
 ## What failed or was refuted
 
@@ -389,3 +389,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Repair scripts thrown away at 1,000 characters](EXPERIMENTS.md#repair-scripts-thrown-away-at-1000-characters) | **worked** As a diagnosis; the rule made from it is not measured with a model yet. | A limit made for a small model is a fault for a bigger one. Look for the others. |
 | [A direction from doubt to decision for Flint 1.1](EXPERIMENTS.md#a-direction-from-doubt-to-decision-for-flint-11) | **worked** As far as this shows: a third less thinking for as many actions. One seed, 8 moments, and whether the actions are right is not known. | The strength is a matter of hundredths; a vector that is added at 1 destroys the model. Write down which moments were compared. |
 | [A false SUCCESS in the library project (`e31205c`)](EXPERIMENTS.md#a-false-success-in-the-library-project-e31205c) | **failed** A false SUCCESS. | Before the model judges two outputs, the harness must make sure that they are outputs of the same commands. A rejected case is evidence too: read the rejected ones after each false SUCCESS. |
+| [A thought that ran out of time is handed on to the next turn](EXPERIMENTS.md#a-thought-that-ran-out-of-time-is-handed-on-to-the-next-turn) | **other** Undecided. The direction is right, the difference is no larger than chance could make it. Most answers still look at files first. | Losing the thought is not the only reason why Flint does not act: with the thought in front of it, it still asks to see the files. Next: the thought handed on together with a turn in which only writing is allowed, and more moments. |
