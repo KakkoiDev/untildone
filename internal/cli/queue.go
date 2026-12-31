@@ -180,7 +180,7 @@ func running(line *task.Queue) bool {
 }
 
 func add(line *task.Queue, a *Args) int {
-	isFile, wrong := goalOf(a.Task)
+	isFile, wrong := goalOf(a.Task, a.Folder)
 	if a.Task == "-" && !isFile {
 		wrong = "the queue takes the name of a file or a goal, not stdin"
 	}

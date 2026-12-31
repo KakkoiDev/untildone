@@ -92,13 +92,17 @@ func window(client *llm.Client) (ctx, reply int) {
 }
 
 // goalOf tells whether what the user gave is a file, or the goal itself.
-func goalOf(words string) (file bool, problem string) {
+func goalOf(words, dir string) (file bool, problem string) {
 	file = !strings.Contains(words, "\n") && isFile(words)
 	if file || strings.Contains(py.Strip(words), "\n") || strings.Contains(py.Strip(words), " ") && !namesAPlace(words) {
 		return file, ""
 	}
 	switch strings.ToLower(filepath.Ext(words)) { // else the name itself would become the goal
 	case ".md", ".markdown", ".txt":
+		// A file is looked for from here, not from --dir: somebody who wrote it into the project is told its name from here.
+		if there := filepath.Join(dir, words); !filepath.IsAbs(words) && isFile(there) {
+			return false, fmt.Sprintf("%s is not in this folder, but there is one in %s. Name it with its folder: %s", words, dir, py.Quote(there))
+		}
 		return false, fmt.Sprintf("%s does not exist. Write one with: untildone draft \"what you want\"%s", words, outAs(words))
 	}
 	if isDir(words) {
@@ -183,7 +187,7 @@ func unusable(client *llm.Client, a *Args) (problem string, wait bool) {
 
 // assignment is what the user wants: the goal, the steps, and the files the model may not change.
 func assignment(a *Args, root string) (goal string, steps []task.Item, protect []string, problem string) {
-	isFile, problem := goalOf(a.Task)
+	isFile, problem := goalOf(a.Task, a.Dir)
 	if problem != "" {
 		return "", nil, nil, problem
 	}

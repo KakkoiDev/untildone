@@ -13,6 +13,7 @@ For an AI agent (or a person) that hands work to untildone and must report truth
 
 Without the talk: `untildone draft "GOAL"` writes a TASK.md to edit, `untildone check` tries its checks without working, and
 `untildone run TASK.md --dry-run` shows what a run would do.
+The name of the task file is looked for from the folder you are in, not from `--dir`: from outside of `P` it is `P/TASK.md`.
 
 ## Write a task that can be proven
 
@@ -29,13 +30,13 @@ Without the talk: `untildone draft "GOAL"` writes a TASK.md to edit, `untildone 
 ## Run it
 
 ```bash
-untildone run TASK.md --dir P --model flint-1.1 --url http://127.0.0.1:8099/v1 --ctx 16384 --think on --hours 1
+untildone run P/TASK.md --dir P --model flint-1.1 --url http://127.0.0.1:8099/v1 --ctx 16384 --think on --hours 1
 ```
 
 - `--think on` is for Flint, whose server ends long thoughts itself. The default is off, and FrogNano needs it off.
 - Always give `--hours` when nobody watches. Without it the run works until it is done.
 - The same command goes on after a stop. `--fresh` begins anew. `--rework N` is how often it takes up failures by itself (default 2).
-- One model server and one run at a time on one machine. For several projects: `untildone queue add TASK.md --dir P`, then `queue run`.
+- One model server and one run at a time on one machine. For several projects: `untildone queue add P/TASK.md --dir P`, then `queue run`.
 - `untildone ui` is the screen for people. An agent uses `status --json` and `log --json`.
 
 ## Read the result
@@ -45,7 +46,8 @@ untildone run TASK.md --dir P --model flint-1.1 --url http://127.0.0.1:8099/v1 -
 | 0 | `SUCCESS` | it passes; name what was tested, and every line with `NOT TESTED`, from `WHAT WAS TESTED` in the report |
 | 4 | `UNPROVEN` | it is finished, but nobody checked the content of some step |
 | 5 | `FAILED` | some check does not pass; the best version was kept |
-| 2 | `FAILED` | out of time, or a mistake in the command line |
+| 2 | `FAILED` | the limit of `--hours` or `--attempts` was reached |
+| 2 | none | a mistake in the command line: nothing was done |
 | 3 | none | it could not run: model server, folder, options |
 | 130 | none | stopped; the same command goes on |
 

@@ -85,6 +85,14 @@ class First(Case):
             self.assertEqual(self.left(), ["a.txt", "empty.md", "sub"], words)
 
     @proves("P121")
+    def test_a_task_that_lies_in_the_project_folder_is_named(self):
+        (self.root / "new").mkdir()
+        self.two("draft", "--dir", "new")
+        for words in (["run"], ["queue", "add"]):
+            err = self.two(*words, "TASK.md", "--dir", "new", code=3)[1]
+            self.assertIn("there is one in new. Name it with its folder: new/TASK.md", err)
+
+    @proves("P121")
     def test_the_commands_that_draft_names_work(self):
         said = self.two("draft")[1]
         self.assertIn("wrote TASK.md. ", said)
