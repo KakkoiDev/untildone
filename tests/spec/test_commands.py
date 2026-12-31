@@ -720,6 +720,40 @@ class Tasks(Case):
                 self.assertEqual(self.there("rule-1.sh"), [votes == "AB"])
                 self.assertEqual("rule-1.sh" in self.out.split("\n")[0] + self.out[self.out.index(word):].split("\n")[0], code == 4, self.out)
 
+    @proves("P211")
+    def test_a_case_that_says_only_what_the_last_command_prints(self):
+        """Real: the mistake was found, but two lines were judged beside the seven of all commands; the case was dropped and the run was a false SUCCESS."""
+        task = ("`python3 show.py WORDS` shows words. example.out is what is printed for `bash example.sh`.\n\n- It prints each word on a line.\n- The words are sorted.\n"
+                "- Words that come again are left out.")
+        plain, right = "import sys\nprint(*sys.argv[1:], sep='\\n')\n", "import sys\nprint(*sorted(set(sys.argv[1:])), sep='\\n')\n"
+        # what the program is, the rule that is off, how the run ends, what the case must print in the end
+        for program, off, code, must in ((plain, "", 4, "a\nb\nc"), (plain, "whole-output", 0, "b\nc"), (right, "", 0, "a\nb\nc")):
+            with self.subTest(off=off, code=code, right=program == right):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.put("example.sh", "python3 show.py a b\n")
+                self.put("example.out", "a\nb\n")
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if "It may still break this rule of the task:\n" in text:
+                        if "sorted" in text.split("It may still break this rule of the task:\n")[1].split("\n")[0]:
+                            return {"case": "not in order", "commands": ["python3 show.py a", "python3 show.py c b"], "must_print": ["b", "c"]}
+                        return {"case": "one word", "commands": ["python3 show.py a"], "must_print": ["a"]}
+                    if "Two programs were written for this task" in text:       # it is for the whole right output, and else for the longer one
+                        first, second = text.split("A printed:\n")[1].split("\n\nWhich output")[0].split("\n\nB printed:\n")
+                        return {"because": "of the words", "right": "A" if first == "a\nb\nc" or second != "a\nb\nc" and len(first) > len(second) else "B"}
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "shows words", "file": "show.py", "do": "Show the words", "contains": ["print"]}]}
+                    if kind(body) == "action" or wants_file(body):
+                        return {**WRITE, "path": "show.py", "content": program}
+                    return {"command": "none"}
+                self.assertEqual(self.run_task(script, "--ctx", "16384", "--rework", "0", "--effort", "3", "--hours", "0.1", task=task, check=""), code, self.out)
+                tried = self.journal("rule_tried")[1]
+                self.assertEqual((tried["must"], tried["stands"]), (must, code == 4))
+                self.assertEqual(self.there("rule-1.sh"), [code == 4])
+
     @proves("P200")
     def test_data_that_nobody_asked_for_is_no_step(self):
         """Real: a step "Write library.db" made a run unproven whose program was right."""

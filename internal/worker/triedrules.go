@@ -154,6 +154,17 @@ func (w *Worker) tryRule(about, rule string, number int) (check, tale string) {
 		limit := min(caseSeconds, w.cfg.CheckTimeout)
 		code, _ := w.space.Prove(check, limit, false)
 		ended, printed := w.space.Prove("bash "+script, limit, false)
+		if whole := commands; code != 0 && ended == 0 && len(steps) > 1 && !ruleOff("whole-output") && !w.cfg.Over(0) {
+			commands = strings.Join(steps[:len(steps)-1], "\n")
+			put()
+			done, earlier := w.space.Prove("bash "+script, limit, false)
+			commands = whole
+			if full, is := withEarlier(must, printed, earlier); is && done == 0 {
+				must = full
+			}
+			put()
+			code, _ = w.space.Prove(check, limit, false)
+		}
 		if code != 0 && ended == 0 {
 			whole := commands
 			for n := 1; n < len(steps) && !w.cfg.Over(0); n++ {
@@ -174,9 +185,6 @@ func (w *Worker) tryRule(about, rule string, number int) (check, tale string) {
 			why = "holds"
 		case ended != 0:
 			why = "cannot be tried"
-		case !sameOutputLines(must, printed):
-			// A model sometimes gives only the last command's expected output. Never judge that against the output of all commands.
-			why = "cannot be tried"
 		case missesFile.MatchString(printed) && !missesFile.MatchString(must): // it forgot to make a file
 			why = "cannot be tried"
 		case !w.wants(commands, must, strings.TrimRight(printed, "\n")):
@@ -195,8 +203,16 @@ func (w *Worker) tryRule(about, rule string, number int) (check, tale string) {
 	return "", ""
 }
 
-func sameOutputLines(must, printed string) bool {
-	return len(py.Splitlines(strings.TrimRight(must, "\n"))) == len(py.Splitlines(strings.TrimRight(printed, "\n")))
+// withEarlier puts what the commands before the last one print in front of what must be printed, when that is only for the last command. A
+// 40B model asked for `1 Alpha`, `1 Zeta` from the last of seven commands, and the program printed them the wrong way round. Next to the
+// output of all seven both looked wrong, the case was dropped, and the run ended with a SUCCESS that was false (the rule whole-output).
+// It is only done when must has as many lines as the last command prints, and does not begin like the output of all of them.
+func withEarlier(must, printed, earlier string) (string, bool) {
+	wanted, got, before := py.Splitlines(must), py.Splitlines(strings.TrimRight(printed, "\n")), py.Splitlines(strings.TrimRight(earlier, "\n"))
+	if len(wanted) == 0 || len(before) == 0 || len(before)+len(wanted) != len(got) || !slices.Equal(before, got[:len(before)]) || wanted[0] == before[0] {
+		return "", false
+	}
+	return strings.Join(append(slices.Clone(before), wanted...), "\n"), true
 }
 
 // upToHere cuts what must be printed after the first command that prints something else, when some is what the commands up to it print. A

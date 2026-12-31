@@ -872,6 +872,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P210** With a context window of at least 16384 tokens a command may have 4000 characters instead of 1000, and the reply 4640 instead of 1640 (the rule `room-to-run`; P137 for the rest).
 
+**P211** When what a case of P201 must print has as many lines as its last command prints alone, and does not begin like the output of all its commands, it is taken for the output of the last command: what the earlier commands print is put in front of it before the outputs are compared and judged (the rule `whole-output`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

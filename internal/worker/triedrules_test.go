@@ -53,11 +53,18 @@ func TestACaseEndsWithItsFirstDifference(t *testing.T) {
 	}
 }
 
-func TestACaseCannotCompareTheLastCommandWithAllCommandOutput(t *testing.T) {
-	if sameOutputLines("alpha\nbeta\n", "book 1\nerror: 1 has it\nerror: no book 3\nZeta\nAlpha\n") {
-		t.Fatal("accepted expected output from only the last command against output from every command")
-	}
-	if !sameOutputLines("alpha\nbeta\n", "alpha\nbeta\n") {
-		t.Fatal("rejected outputs with matching command line counts")
+func TestWhatTheLastCommandMustPrintIsPutAfterTheRest(t *testing.T) {
+	printed := "book 1\nbook 2\n1 Zeta\n1 Alpha\n"
+	for _, c := range []struct{ must, printed, earlier, want string }{
+		{"1 Alpha\n1 Zeta", printed, "book 1\nbook 2\n", "book 1\nbook 2\n1 Alpha\n1 Zeta"},
+		{"1 Alpha", printed, "book 1\nbook 2\n", ""},                         // a line too few: not known where it belongs
+		{"book 1", "book 1\n1 A B by C D\n", "book 1\n", ""},                 // the search must find nothing, and it found one
+		{"1 Alpha\n1 Zeta", printed, "book 7\nbook 2\n", ""},                 // not the same when started again
+		{"1 Alpha\n1 Zeta", "1 Zeta\n1 Alpha\n", "", ""},                     // the others print nothing
+		{"book 1\nbook 2\n1 Alpha\n1 Zeta", printed, "book 1\nbook 2\n", ""}, // it is all there
+	} {
+		if got, is := withEarlier(c.must, c.printed, c.earlier); got != c.want || is != (c.want != "") {
+			t.Errorf("%q: %q", c.must, got)
+		}
 	}
 }
