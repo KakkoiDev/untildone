@@ -61,6 +61,29 @@ class Programs(Case):
         self.assertNotIn("did not end", self.out)
 
 
+class VeryLong(Case):
+    """"No limit" is said with a very large number, or with inf."""
+
+    def test_a_very_long_wait_for_the_first_word_does_not_make_a_slow_load_a_frozen_worker(self):
+        """The sign of life promised the next one after more seconds than a duration holds, which made the promise one of long ago:
+        the worker was killed again and again while the model was loading."""
+        self.asks_first()
+        for seconds in ("inf", "10000000000"):
+            with self.subTest(seconds):
+                self.again()
+                self.settings(poll=0.2, grace=1)
+                handler = self.model(lambda n, body: WRITE, props=False, loaded=[{"name": "bad", "context_length": 8192}]).server.RequestHandlerClass
+                answer = handler.do_POST
+
+                def loads(request, answer=answer):
+                    if request.path == "/api/generate":                          # as Ollama loads a model
+                        time.sleep(2.5)
+                    answer(request)
+                handler.do_POST = loads
+                code, _ = self.cli("run", "make out.txt say ok", "--check", "grep -q ok out.txt", *self.options("--first-token-seconds", seconds), limit=40)
+                self.assertEqual((code, self.journal("worker_restart")), (0, []), self.out)
+
+
 class Limits(Case):
     HANG = "test -f out.txt && python3 -c 'import time; time.sleep(999)'"
 

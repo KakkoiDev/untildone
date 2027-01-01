@@ -67,6 +67,8 @@ func (h *Heart) beat(due float64, note string) error {
 		return nil
 	}
 	h.last, h.note = time.Now(), note
+	// A promise of more seconds than a duration holds was read as one of long ago, and "inf" for a wait is such a number. 30 years do.
+	due = min(due, 1e9)
 	var child any
 	if h.child != 0 {
 		child = h.child
