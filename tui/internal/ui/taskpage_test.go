@@ -122,3 +122,38 @@ func TestARepairThatCouldNotStartIsNotShownAsDone(t *testing.T) {
 	s.see("could not start: the key is missing or wrong", "press r")
 	s.not("every check passed", "done: 2/2 steps")
 }
+
+// late gives back what was read only when the test says so.
+type late struct {
+	engine.Engine
+	asked, free chan struct{}
+}
+
+func (l *late) Events(dir string, after int64) ([]engine.Event, int64, error) {
+	select {
+	case l.asked <- struct{}{}:
+		<-l.free
+	default:
+	}
+	return l.Engine.Events(dir, after)
+}
+
+// The next task began in the same folder just while the journal was read: that of the new one appeared, and stayed, on the page of the old.
+func TestTheJournalOfTheNextTaskIsNotShownForTheOneBefore(t *testing.T) {
+	f := fakeAt()
+	e := &late{Engine: f, asked: make(chan struct{}), free: make(chan struct{})}
+	s := newSim(t, e, 80, 24)
+	s.openTask("hello")
+	s.press("2")
+	<-e.asked
+	f.Update(func(f *engine.Fake) { // its record was moved away
+		f.EventLog[engine.FakeDone] = []engine.Event{{Time: noon, Text: "The model wrote other.py."}}
+		delete(f.Projects, engine.FakeDone)
+	})
+	s.run(s.a.read(true))
+	s.see("There is no record of this task in its folder")
+	e.free <- struct{}{}
+	s.settle(200 * time.Millisecond)
+	s.not("other.py")
+	s.see("There is no record of this task in its folder")
+}

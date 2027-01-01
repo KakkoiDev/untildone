@@ -139,7 +139,7 @@ func (f *feed[T]) update(msg tea.Msg) tea.Cmd {
 	case readMsg[T]:
 		f.reading.done(f.now())
 		if msg.epoch != f.epoch {
-			return f.read()
+			return f.page.tick() // and not read(): the record of this task may be gone, and what is there now is of another one
 		}
 		f.err = ""
 		if msg.err != nil {
