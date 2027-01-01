@@ -1147,6 +1147,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P691** The request for the whole content of a file shows that file, also when it takes more than the share of the other files (up to 0.7 of the room of the job).
 
+**P645** Wherever a run is stopped or killed (while it plans, writes, draws another version, checks or looks at the finished program, by Ctrl-C, `kill`, `kill -9` of the worker, the supervisor or both, or a closed terminal), the same command goes on, and a right program and a wrong one end as they would have without that. The files of the person stay, and no process of the run is left.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
