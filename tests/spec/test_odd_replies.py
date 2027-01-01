@@ -145,6 +145,16 @@ class BrokenAndBare(Case):
         code = self.run_task(file_is("I write the word.\n</think>\n\n```text\nok\n```"), check="grep -qx ok out.txt")
         self.assertEqual((code, self.text("out.txt")), (0, RIGHT), self.out)
 
+    @proves("P766")
+    def test_the_end_of_a_thought_inside_a_file_is_a_line_of_the_file(self):
+        """A sample of what a model says was saved without its first half, with SUCCESS."""
+        sample = "Question\n\nI think.\n</think>\n\nAnswer\n"
+        for reply in (sample + "```", f"```text\n{sample}```", f"```text\n{sample}```\nDone."):
+            with self.subTest(reply=reply):
+                code = self.run_task(file_is(reply), check="grep -q Answer out.txt")
+                self.assertEqual((code, self.text("out.txt")), (0, sample), self.out)
+                self.again()
+
     @proves("P695")
     def test_a_program_that_returns_a_call_is_a_program(self):
         program = 'def last():\n    return {"name": "done", "left": 0}\n'

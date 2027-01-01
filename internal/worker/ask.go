@@ -148,7 +148,7 @@ func (w *Worker) ask(q request) (llm.Reply, error) {
 			}
 		}
 		if !ruleOff("closing-thought") {
-			reply.Text = afterThought(reply.Text)
+			reply.Text = afterThought(reply)
 		}
 		w.kept.Complete(key, reply)
 		return reply, nil
@@ -161,12 +161,23 @@ var thoughtEnds = regexp.MustCompile(`(?m)^[ \t]*</think>[ \t\r]*\n[ \t\r]*\n`)
 
 // afterThought is the reply without what stands before such an end: a command that was only thought about was run, and the
 // thought was saved as the beginning of the file.
-func afterThought(text string) string {
-	if at := thoughtEnds.FindStringIndex(text); at != nil && !strings.Contains(text[:at[0]], "<think>") {
-		return text[at[1]:]
+func afterThought(reply llm.Reply) string {
+	text := reply.Text
+	at := thoughtEnds.FindStringIndex(text)
+	if at == nil || strings.Contains(text[:at[0]], "<think>") {
+		return text
 	}
-	return text
+	// A block that ends after the tag and did not begin after it was open before: the tag is a line of the file, which lost all above it.
+	if rows := fenceRow.FindAllStringSubmatchIndex(text[at[1]:], -1); reply.Cut == "" && len(rows)%2 == 1 {
+		if last := rows[len(rows)-1]; last[2] == last[3] && strings.TrimSpace(text[at[1]:at[1]+last[0]]) != "" {
+			return text
+		}
+	}
+	return text[at[1]:]
 }
+
+// fenceRow is a line that begins or ends a code block, and what it says behind the marks.
+var fenceRow = regexp.MustCompile("(?m)^[ \t]*(?:`{3,}|~{3,})[ \t]*([^\n]*?)[ \t\r]*$")
 
 // continued is the same question with the beginning of its answer.
 func continued(messages []llm.Message, half string) []llm.Message {
