@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
 )
 
 // The rule shown-refusal. "It prints `not JSON` to standard error and ends with 1", and the example is a file that is no JSON. A comparison looks at
@@ -124,4 +126,16 @@ func (w *Worker) sameAsShown(command, answer string) string {
 // CompareShown is Compare for an answer that is known, in a task that is known.
 func CompareShown(task, command, answer, text string) string {
 	return sameAs(asShown(task, command, text), py.Quote(answer))
+}
+
+// shownRefusal: this example shows how the program refuses its input. It says the same of every other broken input, and that is right when
+// another example shows an answer (showsAnswer); else the program may refuse everything.
+func shownRefusal(check string, c compared) bool {
+	return strings.Contains(check, c.command+" 2>&1 || [ $? ") || strings.Contains(check, c.command+" || [ $? ")
+}
+
+func (w *Worker) showsAnswer() bool {
+	return slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool {
+		return s.Status == "done" && slices.ContainsFunc(comparedIn(s), func(c compared) bool { return !shownRefusal(s.Check, c) })
+	})
 }

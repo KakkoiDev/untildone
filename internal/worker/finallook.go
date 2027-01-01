@@ -117,7 +117,8 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 	names, texts := w.goesInto(c.command)
 	tried, same, whole, guarded, firstOnly := 0, 0, true, false, false
 	ended, usual := twin.Run(c.shows(check), lookSeconds, false)
-	if ended != 0 && len(names) > 0 { // what it needs is not in the copy, or it is slow: nothing that it does there says anything
+	refuses := shownRefusal(check, c)
+	if ended != 0 && !refuses && len(names) > 0 { // what it needs is not in the copy, or it is slow: nothing that it does there says anything
 		return []string{fmt.Sprintf("Step %d: it could not be tried on other input: with the example itself it does not come to its end in a copy of the project in %d s", id, lookSeconds)}
 	}
 	for _, name := range texts {
@@ -158,7 +159,7 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 	if guarded && firstOnly {
 		same++
 	}
-	if tried > 1 && same >= tried && (whole || len(texts) == len(names)) && !ruleOff("uses-input") { // "ok" for all of them may be right; that it is, the example does not show
+	if tried > 1 && same >= tried && !(refuses && w.showsAnswer()) && (whole || len(texts) == len(names)) && !ruleOff("uses-input") { // "ok" for all of them may be right; that it is, the example does not show
 		w.state.SameAlways = names
 		saw = append(saw, fmt.Sprintf("Step %d: whatever is in %s, the program prints the same", id, strings.Join(names, " and ")))
 	}

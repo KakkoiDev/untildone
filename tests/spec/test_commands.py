@@ -448,6 +448,16 @@ class Tasks(Case):
                                      {**WRITE, "path": "valid.py", "content": program} if kind(body) == "action" or wants_file(body) else {"command": "python3 valid.py in.json"},
                                      "--rework", "0", "--effort", "1", "--hours", "0.1", task=task, check="")
                 self.assertEqual(code, end, self.out)
+        for name, text in (("in.json", "{}\n"), ("in.out", "ok\n"), ("bad.json", "{a\n"), ("bad.out", "not JSON\n")):        # two examples: an answer and a refusal
+            self.put(name, text)
+        (self.root / "valid.py").unlink()
+        self.again()
+        code = self.run_task(lambda n, body: {"steps": [{"asked": "valid", "file": "valid.py", "do": "Say whether it is JSON", "contains": ["json"]}]} if kind(body) == "plan" else
+                             {**WRITE, "path": "valid.py", "content": right} if kind(body) == "action" or wants_file(body) else {"command": "none"}, "--rework", "0", "--hours", "0.1",
+                             task=task.split(" in.json is")[0] + " in.out is what is printed for `python3 valid.py in.json` and bad.out for `python3 valid.py bad.json`.", check="")
+        self.assertEqual(code, 0, self.out)
+        for name in ("in.json", "in.out", "bad.out"):
+            (self.root / name).unlink()
         for name, text in (("good.json", "{}\n"), ("bad.json", "{a\n"), ("try.sh", "python3 valid.py good.json\npython3 valid.py bad.json\n"), ("try.out", "ok\nnot JSON\n")):
             self.put(name, text)
         (self.root / "valid.py").unlink()
