@@ -112,9 +112,9 @@ func (s *Space) read(a *actions.Action, path string) (bool, string, error) {
 		return true, "a folder with: " + strings.Join(names, ", "), nil
 	}
 	text, err := py.ReadText(path)
-	whole, page := Long, 4000
+	whole, most := Long, 4000
 	if s.Page > 0 { // what is over the room is cut out of the middle, and those lines the model can never read
-		whole, page = min(whole, s.Page), min(page, s.Page-100) // 100: the line under the page
+		whole, most = min(whole, s.Page), min(most, s.Page-100) // 100: the line under the page
 	}
 	switch {
 	case err != nil:
@@ -134,7 +134,7 @@ func (s *Space) read(a *actions.Action, path string) (bool, string, error) {
 			from = n
 		}
 	}
-	return true, numberedUpTo(text, from, page), nil
+	return true, page(text, from, most, s.MarkCuts), nil
 }
 
 // remove moves, it does not destroy: a small model may be wrong.
@@ -257,9 +257,11 @@ func partial(a *actions.Action) string {
 }
 
 // numbered is a page of a long file with line numbers, for edit_lines.
-func numbered(text string, start int) string { return numberedUpTo(text, start, 4000) }
+func numbered(text string, start int) string { return page(text, start, 4000, false) }
 
-func numberedUpTo(text string, start, most int) string {
+// page shows the lines from start on, as many as fit in most characters. marked says of a line that is cut how much of it is missing
+// (the rule long-line-marked): unsaid, the model took the beginning for the line, and edit_lines would have put that in its place.
+func page(text string, start, most int, marked bool) string {
 	lines, out, size := py.Splitlines(text), []string{}, 0
 	start = min(max(1, start), len(lines))
 	for n := start; n <= len(lines); n++ {
@@ -267,7 +269,11 @@ func numberedUpTo(text string, start, most int) string {
 		if size > most && len(out) > 0 {
 			return strings.Join(out, "\n") + fmt.Sprintf("\n[%d lines in all; continue with from_line=%d]", len(lines), n)
 		}
-		out = append(out, fmt.Sprintf("%d| %s", n, py.Head(lines[n-1], 400)))
+		row := fmt.Sprintf("%d| %s", n, py.Head(lines[n-1], 400))
+		if rest := py.Len(lines[n-1]) - 400; rest > 0 && marked {
+			row += fmt.Sprintf(" ... [%d more characters of this line are not shown]", rest)
+		}
+		out = append(out, row)
 	}
 	return strings.Join(out, "\n")
 }

@@ -1203,6 +1203,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P743** "OTHER WISHES FOR" a file shows six wishes of other steps; when there are more, it says how many are not listed (the rule `wishes-counted`).
 
+**P744** A line that a page of a long file (`read_file`) shows only the first 400 characters of says how many more it has (the rule `long-line-marked`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

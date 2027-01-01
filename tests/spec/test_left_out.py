@@ -40,6 +40,11 @@ class LeftOut(Case):
         self.assertTrue(asked)
         self.assertIn("- and 2 more that are not listed here", asked[0])
 
+    @proves("P744")
+    def test_a_long_line_of_a_page_says_that_it_is_cut(self):
+        self.put("big.txt", "x" * 1000 + "\n" + "a line of the file\n" * 500)
+        self.run_task(lambda n, body: {"thought": "", "tool": "read_file", "path": "big.txt"}, "--turns", "2", task="read big.txt", check="test -e out.txt")
+        self.assertIn("[600 more characters of this line are not shown]", self.requests[1]["messages"][-1]["content"])
 
 
 if __name__ == "__main__":

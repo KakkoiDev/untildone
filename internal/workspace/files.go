@@ -26,18 +26,19 @@ const (
 )
 
 type Space struct {
-	Root    string // absolute, without symbolic links
-	Prefix  []string
-	Timeout float64        // seconds of one command
-	Page    int            // characters of a file that the model can be shown at once; 0: Long
-	Left    func() float64 // seconds until the run has to end: no command goes on after that
-	Beat    func(due float64, note string)
-	Running func(command string) // told before OnChild
-	OnChild func(pid int) error  // 0: none any more; a command only begins when this gave no error
-	OnTrial func(*Trial)         // a command is about to be tried, see Try
-	OwnSed  bool                 // `sed -i` stays as the sed of this system has it, see withSed
-	NoVenv  bool                 // commands do not get the .venv of the project, see venv
-	Named   string               // what the person wrote: a secret of the environment that is named there is given to commands
+	Root     string // absolute, without symbolic links
+	Prefix   []string
+	Timeout  float64        // seconds of one command
+	Page     int            // characters of a file that the model can be shown at once; 0: Long
+	Left     func() float64 // seconds until the run has to end: no command goes on after that
+	Beat     func(due float64, note string)
+	Running  func(command string) // told before OnChild
+	OnChild  func(pid int) error  // 0: none any more; a command only begins when this gave no error
+	OnTrial  func(*Trial)         // a command is about to be tried, see Try
+	OwnSed   bool                 // `sed -i` stays as the sed of this system has it, see withSed
+	NoVenv   bool                 // commands do not get the .venv of the project, see venv
+	Named    string               // what the person wrote: a secret of the environment that is named there is given to commands
+	MarkCuts bool                 // a line that a page of a long file shows only in part says so (the rule long-line-marked)
 
 	protected map[string]frozen
 
