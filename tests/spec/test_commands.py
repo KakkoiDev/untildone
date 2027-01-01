@@ -330,6 +330,22 @@ class Tasks(Case):
         self.assertEqual(code, 4, self.out)
         self.assertIn("s.in and s.out", self.out)
 
+    @proves("P170")
+    def test_an_exit_code_asked_with_an_equals_sign_looks_at_the_command_before(self):
+        """`a && b; [ $? = 1 ]` passed when `a` failed with 1: the program never refused anything, and the step was done."""
+        check = "python3 say.py | grep -q hello && python3 say.py bad; [ $? = 1 ]"
+
+        def script(n, body):
+            if kind(body) == "command":
+                return {"file": "say.py", "check": check}
+            if kind(body) == "action" or wants_file(body):
+                return {**WRITE, "path": "say.py", "content": "print('goodbye')\n"}
+            return "```\nprint('goodbye')\n```"
+        self.steps("Write say.py: it prints hello, and ends with 1 for `bad`")
+        code = self.run_task(script, "--rework", "0", "--effort", "1", task="TASK.md")
+        self.assertEqual(code, 5, self.out)
+        self.assertIn("{ python3 say.py bad; [ $? = 1 ]; }", self.state()["steps"][0]["check"])
+
     @proves("P171")
     def test_an_unchecked_person_example_cannot_be_success(self):
         self.put("sample.in", "tea\n")

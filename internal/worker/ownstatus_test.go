@@ -50,3 +50,21 @@ func TestAKillInBracketsDoesNotDecideACheck(t *testing.T) {
 		}
 	}
 }
+
+// `test $? = 1` asks what `test $? -eq 1` asks, and so do the other ways to write it: each passed when the command before it did not run.
+func TestEveryFormOfAnExitCodeLooksAtTheCommandBefore(t *testing.T) {
+	for _, ask := range []string{
+		"[ $? = 1 ]", `[ "$?" == 1 ]`, "test $? = 1", "test $? != 0", "[[ $? -eq 1 ]]", `[[ "$?" == "1" ]]`, "(( $? == 1 ))", "test 1 -eq $?", `[ 0 != "$?" ]`,
+	} {
+		for _, between := range []string{"; ", "\n"} {
+			check := "false && false" + between + ask // what comes before fails with 1, so the second command never ran
+			if err := exec.Command("bash", "-c", ownStatus(check)).Run(); err == nil {
+				t.Errorf("%q became %q and passes", check, ownStatus(check))
+			}
+			right := "true && false" + between + ask
+			if err := exec.Command("bash", "-c", ownStatus(right)).Run(); err != nil {
+				t.Errorf("%q became %q: %v", right, ownStatus(right), err)
+			}
+		}
+	}
+}

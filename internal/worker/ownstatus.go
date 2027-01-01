@@ -9,8 +9,16 @@ import (
 
 const aKill = `kill\s+(?:-\w+\s+)?"?[$%][^;&|\n(){}]*(?:2>&1)?`
 
+// The ways to ask for an exit code: `test $? -eq 1`, `[ "$?" = 1 ]`, `[[ $? != 0 ]]`, `(( $? == 1 ))`, and with the number first.
+const (
+	theStatus = `"?\$\?"?`
+	aNumber   = `"?\d+"?`
+	isEqual   = `\s+(?:-(?:eq|ne|gt|ge|lt|le)|==?|!=)\s+`
+	askedFor  = `(?:` + theStatus + isEqual + aNumber + `|` + aNumber + isEqual + theStatus + `)`
+)
+
 var (
-	asksStatus = regexp.MustCompile(`;\s*(?:test\s+"?\$\?"?\s+-(?:eq|ne|gt|ge|lt|le)\s+\d+|\[\s+"?\$\?"?\s+-(?:eq|ne|gt|ge|lt|le)\s+\d+\s+\])`)
+	asksStatus = regexp.MustCompile(`[;\n]\s*(?:test\s+` + askedFor + `|\[\s+` + askedFor + `\s+\]|\[\[\s+` + askedFor + `\s+\]\]|\(\(\s*\$\?\s*(?:==|!=|<=?|>=?)\s*\d+\s*\)\))`)
 	runsAll    = regexp.MustCompile(`\bblood run(?:\s+--(?:\s|$)|\s*(?:$|[|<>;&)]))`)
 	beginsIt   = regexp.MustCompile(`(?m)^\s*(?:pub )?fn main\(`)
 	// The kill may stand in brackets, and a group may end behind it: `(server & curl URL | grep -q hello; kill $!)`.
@@ -40,7 +48,7 @@ func ownStatus(check string) string {
 		}
 		semicolon, end := from+at[0], from+at[1]
 		start, plain := lastCommand(check[:semicolon])
-		if !plain || start <= 0 {
+		if !plain || start <= 0 || start >= semicolon {
 			from = end
 			continue
 		}
@@ -52,7 +60,7 @@ func ownStatus(check string) string {
 // lastCommand is where the command after the last && begins. plain is false when that cannot be told: in quotes, in brackets, after
 // an || or a second semicolon.
 func lastCommand(text string) (start int, plain bool) {
-	quote, plain := byte(0), true
+	quote, plain, inTest := byte(0), true, false
 	for i := 0; i < len(text); i++ {
 		c := text[i]
 		switch {
@@ -66,6 +74,10 @@ func lastCommand(text string) (start int, plain bool) {
 			i++
 		case c == '\'' || c == '"':
 			quote = c
+		case strings.HasPrefix(text[i:], "[["), strings.HasPrefix(text[i:], "]]"): // `[[ a && b ]]` is one command
+			inTest = c == '['
+			i++
+		case inTest:
 		case strings.HasPrefix(text[i:], "&&"):
 			start, plain = i+2, true
 			for start < len(text) && text[start] == ' ' {
