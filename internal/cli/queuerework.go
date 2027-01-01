@@ -112,7 +112,11 @@ func reopened(row *task.Row, a *Args, words bool) string {
 		}
 		return "" // it begins anew
 	}
-	if !words && row.Status == "failed" { // it could not run: it goes on where it was
+	if !words && row.Status == "failed" { // it could not run, or had used its --attempts: it goes on where it was
+		sparing(state)
+		if err := store.Save(); err != nil {
+			return proc.Error(err)
+		}
 		return ""
 	}
 	if a.Accept {
@@ -166,6 +170,7 @@ func accept(store *task.Store, row *task.Row) string {
 		state.Drafted = false
 	}
 	state.Reworks = 0
+	sparing(state)
 	store.Log("rework", "steps", ids, "said", "", "accepted", true)
 	return ""
 }

@@ -146,7 +146,7 @@ func (w *Worker) rework() bool {
 	unproven, _ := Untested(w.state)
 	for _, s := range w.state.Steps {
 		switch {
-		case s.Status == "settled" && !s.Final && s.Check != "" && (!s.Suspected || ruleOff("doubt-ends")) && (w.cfg.MaxAttempts <= 0 || s.Attempts < w.cfg.MaxAttempts):
+		case s.Status == "settled" && !s.Final && s.Check != "" && (!s.Suspected || ruleOff("doubt-ends")) && (w.cfg.MaxAttempts <= 0 || s.Attempts-s.Spared < w.cfg.MaxAttempts):
 			if s.Rounds > 0 && !farther(s.Best, s.Reached) {
 				continue
 			}
@@ -154,7 +154,7 @@ func (w *Worker) rework() bool {
 			s.Reached = slices.Clone(s.Best)
 			s.Rounds++
 			again = append(again, s.ID)
-		case givenUpForItsCheck(s) && (w.cfg.MaxAttempts <= 0 || s.Attempts < w.cfg.MaxAttempts):
+		case givenUpForItsCheck(s) && (w.cfg.MaxAttempts <= 0 || s.Attempts-s.Spared < w.cfg.MaxAttempts):
 			dropped, said, best := s.Dropped, s.DroppedSaid, slices.Clone(s.Best)
 			TakeUp(s, "", "")
 			s.Dropped, s.DroppedSaid, s.Reached, s.Rounds = dropped, said, best, 1
@@ -178,7 +178,7 @@ func (w *Worker) rework() bool {
 // its step is done again, so that counts too.
 func (w *Worker) withAttempts(open []*task.Step) []*task.Step {
 	most := w.cfg.MaxAttempts
-	return slices.DeleteFunc(slices.Clone(open), func(s *task.Step) bool { return most > 0 && (s.Attempts >= most || s.Regressed > most) })
+	return slices.DeleteFunc(slices.Clone(open), func(s *task.Step) bool { return most > 0 && (s.Attempts-s.Spared >= most || s.Regressed > most) })
 }
 
 // lastLook runs every check again. It returns the final status, "" when a step has to be done again.

@@ -33,8 +33,12 @@ func rework(store *task.Store, a *Args) (problem string) {
 	}
 	state.Reworks = 0 // a person asks: it has all its rounds again
 	defer func() {    // also the steps that nothing was said about: the work goes on with every step that is open
+		if problem != "" {
+			return
+		}
+		sparing(state)
 		for _, s := range state.Steps {
-			if problem == "" && s.Status != "done" {
+			if s.Status != "done" {
 				worker.AsItIs(s)
 			}
 		}
@@ -202,6 +206,14 @@ func copied(said, check string) string {
 			"--check \"grep -q hello hello.txt\""
 	}
 	return ""
+}
+
+// sparing: the attempts of before do not count against the --attempts of the runs to come. It is kept in the record: a run that the queue starts,
+// or one that goes on after a stop, knows nothing of the rework, and ended at once without a look at what the person had said.
+func sparing(state *task.State) {
+	for _, s := range state.Steps {
+		s.Spared = s.Attempts
+	}
 }
 
 var (

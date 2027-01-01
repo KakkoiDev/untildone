@@ -1769,7 +1769,7 @@ class Tasks(Case):
         right = "print('error: no')\nraise SystemExit(1)\n"
         compared, looked = "bash go.sh | diff - go.out", "python3 say.py | grep -q error"
         for off, check, program, said in (("", compared, right, True), ("", looked, right, True), ("", compared, right.replace("no", "yes"), False),
-                                          ("", looked, right.replace("error", "x"), False), ("", "python3 say.py | tail -1", right, False), ("only-exit", compared, right, False)):
+                                          ("", looked, right.replace("error", "x"), False), ("", "python3 say.py | tail -1", right, False), ("only-exit,earlier-part", compared, right, False)):
             with self.subTest(off=off, check=check, program=program):
                 self.tearDown()
                 self.setUp()

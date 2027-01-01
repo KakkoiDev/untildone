@@ -110,6 +110,7 @@ type Step struct {
 	Said           string   `json:"said,omitempty"`      // what the person said about the result when they asked for more work
 	Suspected      bool     `json:"suspected,omitempty"` // repairs cases that the model thought up, after everything had passed
 	Earlier        int      `json:"earlier,omitempty"`   // the attempts it had when a person asked for more work
+	Spared         int      `json:"spared,omitempty"`    // so many of its attempts do not count against --attempts: a person asked for more work after them
 	Waits          bool     `json:"waits,omitempty"`     // repairs a program that waits for somebody to type something
 	Prove          bool     `json:"prove,omitempty"`     // it was finished and nothing tested it: a test for it is to be written
 	Trying         string   `json:"trying,omitempty"`    // the file of that test, while it is being written
@@ -145,7 +146,7 @@ type Config struct {
 	ServerCmd    string  `json:"server_cmd"`
 	Deadline     float64 `json:"deadline"`
 	MaxAttempts  int     `json:"max_attempts"`
-	Typed        int     `json:"typed_attempts,omitempty"` // --attempts as a person said it, when a rework raised MaxAttempts by those of before
+	Typed        int     `json:"typed_attempts,omitempty"` // --attempts as a person said it: an older version raised MaxAttempts for a rework
 	Effort       int     `json:"effort"`
 	Rework       int     `json:"rework,omitempty"` // rounds in which it takes up again what did not end well
 	Ctx          int     `json:"ctx"`

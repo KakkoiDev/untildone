@@ -434,7 +434,7 @@ func carryOver(state, old *task.State, kept, asked []*task.Step) {
 			continue
 		}
 		now := &task.Step{ID: n + 1, Text: s.Text, Check: s.Check, CheckFrom: s.CheckFrom, Status: "done", Attempts: s.Attempts, Turns: s.Turns, Draws: s.Draws,
-			Creates: s.Creates, Touched: s.Touched, Prints: s.Prints, Weak: s.Weak, Given: s.Given, Ticked: s.Ticked, NoWork: s.NoWork, PartOf: s.PartOf,
+			Creates: s.Creates, Touched: s.Touched, Prints: s.Prints, Weak: s.Weak, Given: s.Given, Ticked: s.Ticked, NoWork: s.NoWork, PartOf: s.PartOf, Spared: s.Spared,
 			Added: s.Added, OwnCheck: s.OwnCheck, Replaced: s.Replaced, Said: s.Said, Earlier: s.Attempts, Before: max(float64(s.Turns)+s.Draws, float64(s.Attempts))}
 		if n < len(state.Steps) {
 			state.Steps[n] = now
@@ -785,14 +785,6 @@ func run(a *Args, root string) int {
 		}
 		if a.Check != "" { // whoever wrote it: this is what the person wants to see pass
 			store.State.Theirs = union(store.State.Theirs, inFolder(root, store.State).NamedTests(a.Check))
-		}
-		if cfg.MaxAttempts > 0 { // the tries of before do not count against those of now
-			cfg.Typed = a.Attempts
-			for _, s := range store.State.Steps {
-				if s.Status != "done" {
-					cfg.MaxAttempts = max(cfg.MaxAttempts, a.Attempts+s.Attempts)
-				}
-			}
 		}
 	}
 	if err == nil { // --protect counts also when the task goes on, and not only where it began
