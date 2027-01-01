@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -87,4 +88,20 @@ func TestTheListOfFilesFollowsTheRun(t *testing.T) {
 	s.settle(200 * time.Millisecond)
 	s.tick()
 	s.see("README.md")
+}
+
+// With more files than are shown, those were left out that come late in the alphabet: the newest one could be missing.
+func TestTheNewestFileIsAmongThoseShown(t *testing.T) {
+	dir := t.TempDir()
+	os.Mkdir(filepath.Join(dir, "data"), 0o755)
+	for i := range mostFiles + 10 {
+		path := filepath.Join(dir, "data", fmt.Sprintf("%04d.csv", i))
+		os.WriteFile(path, []byte("1\n"), 0o644)
+		os.Chtimes(path, noon.Add(-time.Hour), noon.Add(-time.Hour))
+	}
+	os.WriteFile(filepath.Join(dir, "main.py"), []byte("print(1)\n"), 0o644)
+	got := filesIn(dir)
+	if len(got.rows) != mostFiles || !got.more || got.rows[0].name != "main.py" {
+		t.Fatalf("%d rows, more: %v, first: %s", len(got.rows), got.more, got.rows[0].name)
+	}
 }

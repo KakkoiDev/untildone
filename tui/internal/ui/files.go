@@ -130,7 +130,7 @@ func filesIn(dir string) filesMsg {
 			}
 			return nil
 		}
-		if seen++; seen > 20*mostFiles || len(out.rows) >= mostFiles {
+		if seen++; seen > 20*mostFiles {
 			out.more = true
 			return fs.SkipAll
 		}
@@ -141,6 +141,9 @@ func filesIn(dir string) filesMsg {
 		return nil
 	})
 	slices.SortStableFunc(out.rows, func(a, b fileRow) int { return b.time.Compare(a.time) })
+	if len(out.rows) > mostFiles { // cut after sorting: the newest are the ones to show, wherever they stand in the alphabet
+		out.rows, out.more = out.rows[:mostFiles], true
+	}
 	out.err = err
 	return out
 }
