@@ -969,6 +969,21 @@ class Tasks(Case):
         for line in ("out.py line 2: two is not in a.py\n  2 | print(a.two(1))\n  a.py has: one(x)", "out.py line 3: three is not defined", "out.py line 4: one is called without x\n  4 | a.one()\n  it is: one(x)"):
             self.assertIn(line, said)
 
+    @proves("P730")
+    def test_a_name_that_has_the_value_of_an_earlier_loop_is_said(self):
+        """Real: every book was printed with the author of the last one, and it took six turns to find out why."""
+        wrong = ("rows = [(1, 'ant', 'Ann'), (2, 'bee', 'Bob')]\nfound = []\nfor id, title, author in rows:\n    found.append((title, id))\n"
+                 "for title, id in found:\n    print(id, title, author)\n")
+        right = "for id, title, author in [(1, 'ant', 'Ann'), (2, 'bee', 'Bob')]:\n    print(id, title, author)\n"
+        seen = []
+
+        def script(n, body):
+            seen.append(body["messages"][-1]["content"])
+            return {**WRITE, "path": "out.py", "content": right if len(seen) > 1 else wrong}
+        self.assertEqual(self.run_task(script, task="write out.py", check="python3 out.py | grep -q '1 ant Ann'"), 0, self.out)
+        self.assertIn("OLD VALUE", seen[1])
+        self.assertIn("out.py line 6: author still has the value of the last round of the loop of line 3\n  6 | print(id, title, author)\n  3 | for id, title, author in rows:", seen[1])
+
     @proves("P202")
     def test_the_program_is_shown_before_the_examples(self):
         """Real: seven of ten conversations began with the examples and without one line of the program that was to be repaired."""

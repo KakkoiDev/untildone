@@ -213,7 +213,7 @@ func (w *Worker) runCheck(step *task.Step) bool {
 		}
 		step.LastCheck += w.appeared(before)
 		step.LastCheck += w.neverCalled(step) + unknown
-		step.LastCheck += w.missingNames()
+		step.LastCheck += w.missingNames() + w.staleNames()
 	}
 	if lines := failedExamples(step.Check, trace); code != 0 && len(lines) > 0 {
 		step.LastCheck += "\nIn words: it is right when " + strings.Join(lines, ", and ") + ". Above, < is what the program printed, > is what is missing." + onlySpaces(output) + whereItDiffers(output)

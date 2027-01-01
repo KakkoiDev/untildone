@@ -20,6 +20,12 @@ import (
 //go:embed python/missing.py
 var findMissing string
 
+// The rule stale-name. A program printed the author of the last book for every book: a later loop read `author`, which only the loop
+// before it set. Nothing stops such a program, and a 40B model that was told that the output differs needed six turns to find it.
+//
+//go:embed python/stale.py
+var findStale string
+
 const (
 	mostToRead   = 60
 	missingChars = 1200
@@ -30,6 +36,19 @@ func (w *Worker) missingNames() string {
 	if ruleOff("missing-names") {
 		return ""
 	}
+	return w.seenInPython("NOT THERE (seen without running the program; it stops wherever it comes to one of these)", findMissing)
+}
+
+// staleNames are the names that a later loop reads and only an earlier, finished loop set.
+func (w *Worker) staleNames() string {
+	if ruleOff("stale-name") {
+		return ""
+	}
+	return w.seenInPython("OLD VALUE (seen without running the program; nothing sets these again after that loop)", findStale)
+}
+
+// seenInPython is what a script that reads the Python files of the project says about them, under its title.
+func (w *Worker) seenInPython(title, script string) string {
 	files := keepIf(w.programs(), func(name string) bool {
 		return strings.HasSuffix(name, ".py") && !strings.HasPrefix(name, "-") && name != "debug.py"
 	})
@@ -38,12 +57,12 @@ func (w *Worker) missingNames() string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	command := exec.CommandContext(ctx, "python3", append([]string{"-I", "-S", "-W", "ignore", "-c", findMissing}, files...)...)
+	command := exec.CommandContext(ctx, "python3", append([]string{"-I", "-S", "-W", "ignore", "-c", script}, files...)...)
 	command.Dir = w.space.Root
 	printed, err := command.Output() // a Python that is too old for this says nothing, and the run goes on as before
 	said := strings.TrimRight(string(printed), "\n")
 	if err != nil || said == "" {
 		return ""
 	}
-	return "\nNOT THERE (seen without running the program; it stops wherever it comes to one of these):\n" + py.Head(said, missingChars)
+	return "\n" + title + ":\n" + py.Head(said, missingChars)
 }
