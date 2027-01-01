@@ -513,7 +513,17 @@ func (p *taskPage) resultLines(w int) []line {
 	if p.report != "" {
 		b.gap()
 		b.add("   ", plain, "Report", bold)
-		b.add("   ", plain, p.report, plain)
+		for _, l := range strings.Split(p.report, "\n") {
+			// A command is there to be copied: ~ keeps it short, and it leaves its label when both do not fit on one line.
+			if home != "" && home != "/" {
+				l = strings.ReplaceAll(l, " --dir "+home+"/", " --dir ~/")
+			}
+			if at := strings.Index(l, "untildone r"); at > 0 && width(l) > b.w-4 {
+				b.add("   ", plain, strings.TrimRight(l[:at], " "), plain)
+				l = l[at:]
+			}
+			b.add("   ", plain, l, plain)
+		}
 	}
 	return b.out
 }
