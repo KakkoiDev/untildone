@@ -8,7 +8,7 @@ For an AI agent (or a person) that hands work to untildone and must report truth
 | Phase | Command | What comes out |
 |---|---|---|
 | Plan | `untildone plan --dir P` | `PLAN.md` and `TASK.md` with tests that the person confirmed |
-| Implement | `untildone run TASK.md --dir P` | files, and a verdict |
+| Implement | `untildone run P/TASK.md --dir P` | files, and a verdict |
 | Verify | part of `run`: when every check passes, it repeats them and tries the rules of the task | the lines under `WHAT WAS TESTED` |
 
 Without the talk: `untildone draft "GOAL"` writes a TASK.md to edit, `untildone check` tries its checks without working, and
@@ -69,8 +69,8 @@ untildone run P/TASK.md --dir P --model flint-1.1 --url http://127.0.0.1:8099/v1
 3. Decide whose fault it is: **the check** (could a right program pass it?), **the task** (is a rule missing?), or **the program**.
 4. Give it back with words: `untildone rework "the seconds must have two digits" --dir P`. Better, with proof:
    `untildone rework --step 1 --check "COMMAND" --dir P`.
-   Give it the options of the run again (`--model`, `--url`, `--ctx`, `--think`, `--hours`): they are not remembered, and without them it asks
-   the first model of Ollama and has no time limit.
+   Give it `--hours` again: it is not remembered, and without it there is no time limit. `--model`, `--url` (on this machine), `--ctx` and
+   `--think` are those of the last run in that folder, unless the command line, the environment or a settings file says otherwise.
 5. Do not edit the program yourself and then report that untildone did it.
 
 ## Verify and bench
@@ -85,8 +85,8 @@ untildone run P/TASK.md --dir P --model flint-1.1 --url http://127.0.0.1:8099/v1
 
 ```bash
 untildone bench check CASES
-untildone bench run CASES --model flint-1.1 --url URL --runs 3 --hours 0.17 --out runs/NAME.jsonl -- --ctx 16384 --think on
-untildone bench show runs/NAME.jsonl
+untildone bench run CASES --model flint-1.1 --url URL --runs 3 --hours 0.17 --out NAME.jsonl -- --ctx 16384 --think on
+untildone bench show NAME.jsonl
 ```
 
 One run for each case finds faults. It does not measure reliability: for that use `--runs 3` or more, and `bench compare`.

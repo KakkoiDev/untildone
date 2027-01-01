@@ -225,7 +225,7 @@ untildone bench run bench --model qwen3:1.7b
 ```
 
 Each rule with which untildone corrects a model has a switch, so that its effect can be measured alone
-(`UNTILDONE_WITHOUT=both-ways untildone bench run …`, then `untildone bench compare`). [docs/BENCH.md](docs/BENCH.md) lists them.
+(`UNTILDONE_WITHOUT=both-ways untildone bench run …`, then `untildone bench compare without.jsonl with.jsonl`). [docs/BENCH.md](docs/BENCH.md) lists them.
 
 ## Settings
 
@@ -234,12 +234,16 @@ Options that you always give can stand in `~/.config/untildone/config`: the opti
 
 ```
 model = qwen3:1.7b
+url = http://127.0.0.1:8080/v1
 hours = 8
 ```
 
+To set the address of your model server once, put the `url` line into that file of yours (this one is llama-server's; leave it out with Ollama).
+`run`, `rework`, `draft`, `plan`, `queue run`, `bench` and `ui` then use it, unless `--url` or `UNTILDONE_URL` says otherwise.
+
 - `untildone.conf` in a project folder does the same for that project, except for the address, the key, programs to start and the web search of `plan`: a project may come from
   somebody else. An option on the command line comes before the environment (`UNTILDONE_URL`, `UNTILDONE_MODEL`, `UNTILDONE_SEARCH`, `UNTILDONE_SEARCH_URL`), that before both files.
-- The address is Ollama's unless you give `--url` (llama-server: `http://127.0.0.1:8080/v1`).
+- Without an address from you, it is Ollama's.
 - A server that wants a key: `--api-key-file key.txt` (or `-` for stdin). `UNTILDONE_API_KEY` works too, but every program you start can read it.
 - With llama-server, add `--cache-ram 0` to the server. Its prompt cache (8 GB by default) grew one 0.8B server to 9 GB until the system killed it.
 - On a Mac it keeps the machine awake while it works. The lid of a laptop must stay open.

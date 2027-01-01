@@ -1113,6 +1113,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P676** Every option that the help of a command names under its options is one of that command, and every option that a help mentions exists.
 
+**P700** Every command that `README.md`, `docs/AGENT-GUIDE.md`, `docs/BENCH.md` and the examples of the help show works as it is written there, with only the words that stand for something of the reader's own filled in.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
