@@ -69,6 +69,24 @@ class False_(Case):
         code, out = self.cli("rework", "a line with three words must be an error", *self.options("--hours", "0.2", "--effort", "4", "--rework", "0"))
         self.assertEqual((code, out.partition(":")[0]), (4, "UNPROVEN"), out)
 
+    @proves("P347")
+    def test_a_program_that_ends_while_it_is_imported_does_not_end_the_test_with_it(self):
+        """`sys.exit(0)` outside of any function: the test of the person ended there, with 0, and the wrong sum below it was never looked at."""
+        wrong = "import sys\ndef add(a, b):\n    return a - b\nif len(sys.argv) < 3:\n    print('usage')\n    sys.exit(0)\n"
+        start = "if __name__ == '__main__':\n    print(add(1, 2))\n    sys.exit(0)\n"
+        self.put("test_add.py", "from add import add\nassert add(2, 3) == 5\n")
+        for check in ("python3 test_add.py", 'python3 -c "import add; assert add.add(2, 3) == 5"'):
+            for program, end in ((wrong, 5), (wrong.split("if len")[0].replace("a - b", "a + b") + start, 0)):
+                with self.subTest(check=check, end=end):
+                    (self.root / "add.py").unlink(missing_ok=True)
+                    self.steps("Write add.py with add(a, b), the sum of two numbers | " + check)
+                    self.assertEqual(self.writes({"add.py": program}, "--effort", "1", "--rework", "0", task="TASK.md")[0], end, self.out)
+                    self.assertEqual("ended everything while it was only imported" in self.out, end != 0, self.out)
+        self.put("main.py", "import add\n")                     # this one only starts the program
+        self.steps("Write add.py that says how it is used | python3 main.py | grep -qx usage")
+        (self.root / "add.py").unlink()
+        self.assertEqual(self.writes({"add.py": wrong}, task="TASK.md")[0], 0, self.out)
+
     @proves("P340", "P161")
     def test_a_better_check_of_the_person_stays_with_the_task(self):
         self.steps("Write a.py that prints 1 | test -s a.py")

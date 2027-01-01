@@ -387,6 +387,56 @@ def _leaves():
     sys.exit = exit
 
 
+def _imported():
+    """A program that ends itself with 0 while a test only imports it ends the test too, before it has tested anything: that passed."""
+    import builtins
+    import os
+
+    class Ended(SystemExit):
+        said = ""
+
+        @property
+        def code(self):
+            try:
+                sys._getframe(1)               # a test that catches it gets what it was
+            except ValueError:                 # Python itself asks, at the very end: nobody caught it
+                return self.said
+            return self.args[0] if self.args else None
+
+    def more(frame):
+        """Something comes after the import: `import app` alone, in a main.py, starts a program."""
+        import dis
+        return any(i.offset > frame.f_lasti and i.opname.startswith(("CALL", "RAISE", "COMPARE", "POP_JUMP", "IMPORT_NAME", "LOAD_ASSERTION"))
+                   for i in dis.get_instructions(frame.f_code))
+
+    def ends(leave):
+        def exit(code=None):
+            try:
+                frame = sys._getframe(1)
+                if frame.f_code.co_name == "exit" and frame.f_code.co_filename == __file__:
+                    frame = frame.f_back       # the one of _leaves
+                file, inside = os.path.abspath(frame.f_code.co_filename), os.getcwd() + os.sep
+                while frame and "importlib" not in frame.f_code.co_filename:
+                    frame = frame.f_back
+                while frame and frame.f_globals.get("__name__") != "__main__":
+                    frame = frame.f_back
+                if code in (None, 0, False) and frame and file.startswith(inside) and file != os.path.abspath(frame.f_code.co_filename) and more(frame):
+                    out = Ended(code)
+                    name = os.path.relpath(file)
+                    out.said = (f"{name} ended everything while it was only imported, so nothing after the import was tested. "
+                                f"Put what starts the program in {name} under: if __name__ == \"__main__\":")
+                    raise out
+            except (AttributeError, OSError, ValueError):
+                pass
+            leave(code)
+        return exit
+
+    sys.exit = ends(sys.exit)
+    for name in ("exit", "quit"):
+        if hasattr(builtins, name):
+            setattr(builtins, name, ends(getattr(builtins, name)))
+
+
 def _lines():
     """Notes each line of the project the first time that it is run, for the harness only. From Python 3.12 on; an older one notes nothing."""
     import os
@@ -436,6 +486,10 @@ _print_error = sys.excepthook                   # of Python, or of the sitecusto
 sys.excepthook = _explain
 try:
     _lines()
+except Exception:
+    pass
+try:
+    _imported()
 except Exception:
     pass
 try:
