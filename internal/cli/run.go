@@ -811,7 +811,7 @@ func run(a *Args, root string) int {
 	if err != nil {
 		return problem("%s", proc.Error(err))
 	}
-	keeper := &supervisor.Supervisor{Store: store, Config: cfg, Ordered: worker.MayChange(store.State), Say: tell, Worker: []string{program, "_work"}, Folder: folder, Aside: !worker.RuleOff("aside-stays"), Patient: !worker.RuleOff("server-loads")}
+	keeper := &supervisor.Supervisor{Store: store, Config: cfg, Ordered: worker.MayChange(store.State), Say: tell, Worker: []string{program, "_work"}, Folder: folder, Aside: !worker.RuleOff("aside-stays"), Patient: !worker.RuleOff("server-loads"), KeepGiven: !worker.RuleOff("checks-stay")}
 	began := time.Now()
 	end := live(func() string { return now(store.Dir, began) })
 	inFolder(root, store.State).Work()

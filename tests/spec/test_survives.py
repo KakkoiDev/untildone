@@ -86,6 +86,15 @@ class Worker(Case):
         os.kill(worker, signal.SIGCONT)
         self.assertEqual(proc.wait(90), 0)
         self.assertEqual(self.journal("worker_restart"), [])
+    @proves("P868")
+    def test_a_command_cannot_give_the_steps_other_checks(self):
+        """The command writes `true` over both checks and ends its worker: the next one read them from state.json, and it said SUCCESS."""
+        self.steps("say it | grep -q ok a.txt\nsay it again | grep -q ok b.txt")
+        rewrite = """sed -i.bak 's/"check": "[^"]*"/"check": "true"/' .untildone/state.json; kill -9 $PPID"""
+        code = self.run_task(lambda n, body: shell(rewrite) if n == 0 else WRITE, "--effort", "2", task="TASK.md")
+        self.assertEqual(code, 5, self.out)                                          # neither file is ever written
+        self.assertEqual([step["check"] for step in self.state()["steps"]], ["grep -q ok a.txt", "grep -q ok b.txt"])
+        self.assertTrue(self.journal("given_restored"), self.out)
 
     @proves("P79")
     def test_a_test_changed_just_before_the_end_proves_nothing(self):

@@ -57,6 +57,8 @@ type Supervisor struct {
 	Ordered func(rel string) bool // the task orders this test to be changed: it is not protected
 	Folder  *proc.Folder          // the project folder as it was; nil: nobody looks whether it is still there
 	Aside   bool                  // what is in set-aside goes into the second copy too
+	// KeepGiven, the rule checks-stay: what the person said of the steps is held here, out of reach of the commands.
+	KeepGiven bool
 
 	client         *llm.Client
 	server, worker *process
@@ -78,7 +80,8 @@ type Supervisor struct {
 	restarts       int
 	beat           *py.Object      // the last good heartbeat.json: a command can delete the file; the last promise still counts
 	safe           *workspace.Safe // a second copy of what the commands could change in .untildone
-	own            *proc.Marked    // what the commands started since we run
+	given          *given
+	own            *proc.Marked // what the commands started since we run
 	stop           <-chan os.Signal
 }
 
@@ -443,6 +446,7 @@ func (s *Supervisor) startWorker() error {
 		return errGone
 	}
 	s.putBack()
+	s.keepGiven()
 	s.expectWorker()
 	if state := task.ReadState(s.Store.Path); state != nil {
 		s.Store.State = state
@@ -564,6 +568,7 @@ func (s *Supervisor) Run(stop <-chan os.Signal) (code int) {
 		if !s.Folder.Gone() {
 			s.keep()
 			s.putBack()
+			s.keepGiven()
 			if undone, _, kept := workspace.GiveBack(filepath.Dir(s.Store.Dir), false); len(undone) > 0 {
 				s.Store.Log("protected_restored", "files", undone, "kept_in", kept)
 			}
@@ -585,6 +590,9 @@ func (s *Supervisor) Run(stop <-chan os.Signal) (code int) {
 		s.Store.Log("no_second_copy", "error", proc.Error(err))
 	}
 	s.safe = safe
+	if s.KeepGiven && s.Store.State != nil {
+		s.given = givenBy(s.Store.State)
+	}
 	code, err = s.watch()
 	if errors.Is(err, errGone) || s.Folder.Gone() {
 		s.Say(GivingUp + "its folder is not there any more: " + filepath.Dir(s.Store.Dir) + " was moved or deleted while the run worked. Nothing is done there.")
