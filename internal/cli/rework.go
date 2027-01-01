@@ -145,7 +145,13 @@ func rework(store *task.Store, a *Args) (problem string) {
 	})
 	ids := []int{}
 	for _, s := range again {
+		heard, check := s.Earlier, s.Check
 		worker.TakeUp(s, said, a.Check)
+		// Without new words, and with the same check, it still counts that the last words were tried (P635): else a file that the person then
+		// repaired by hand passed, and those words were made a second step, which failed.
+		if said == "" && s.Said != "" && !s.Suspected && check != "" && s.Check == check {
+			s.Earlier = heard
+		}
 		ids = append(ids, s.ID)
 	}
 	if more {

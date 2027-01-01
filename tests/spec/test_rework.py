@@ -66,6 +66,14 @@ class Rework(Case):
         self.assertEqual(code, 2, out)
         self.assertNotIn("SUCCESS", out)
         self.assertEqual([s["text"] for s in self.state()["steps"]], ["make out.txt", WORDS], out)
+    def test_a_step_that_was_worked_on_since_the_words_and_put_right_by_hand_passes(self):
+        """The words were tried, and failed. The person repaired the file and typed `rework`: the words became a second step, and the
+        right file was reported FAILED."""
+        self.failed()
+        self.rework(lambda n, body: {**WRITE, "content": "no, again\n"}, "it must say ok")
+        self.put("out.txt", "ok\n")
+        code, out = self.rework(lambda n, body: LOOK)
+        self.assertEqual((code, [s["text"] for s in self.state()["steps"]], len(self.requests)), (0, ["make out.txt"], 0), out)
 
     @proves("P161")
     def test_what_the_person_put_right_by_hand_passes_without_words(self):
