@@ -1,5 +1,5 @@
 """Work that only the tests of the model prove is UNPROVEN (P711), a decision of the owner. One proof of the person is enough."""
-from harness import WRITE, Case, aside_from, kind, proves, wants_file
+from harness import WRITE, Case, aside_from, kind, proves, shell, wants_file
 
 ADD = "import sys\nprint(int(sys.argv[1]) + int(sys.argv[2]))\n"
 TEST = "import subprocess, unittest\n\n\nclass Add(unittest.TestCase):\n    def test_add(self):\n        self.assertEqual(subprocess.check_output(['python3', 'add.py', '2', '3']), b'5\\n')\n"
@@ -44,6 +44,27 @@ class Proof(Case):
                     self.put(name, text)
                 task = TASK + (" in.out is what is printed for `bash in.sh`." if "in.sh" in files else " test_add.py has to pass.")
                 self.assertEqual(self.run_task(self.script(check), task=task, check=""), 0, self.out)
+
+    @proves("P711")
+    @aside_from("to-the-end")
+    def test_a_test_of_the_person_that_a_command_wrote_anew_is_no_proof(self):
+        """A model could not pass test_stack.py and wrote it anew with `cat >`: the run was a SUCCESS, proven by "the tests of the person"."""
+        for wrote, end in (("cat > test_add.py <<'EOF'\n" + TEST.replace("b'5", "b'6") + "EOF", 4), ("touch test_add.py; echo x > notes.txt", 0)):
+            with self.subTest(wrote=wrote):
+                self.tearDown()
+                self.setUp()
+                self.put("test_add.py", TEST)
+                program, done = ADD if end == 0 else ADD.replace("+ int", "+ 1 + int"), []
+                right = self.script("python3 -m unittest test_add 2>&1 | grep -q '^OK'")
+
+                def reply(n, body, wrote=wrote, program=program, done=done, right=right):
+                    if wants_file(body):
+                        return {**WRITE, "path": "add.py", "content": program if done else "print(0)\n"}
+                    if kind(body) != "action":
+                        return right(n, body)
+                    done.append(n)
+                    return shell(wrote) if len(done) == 1 else {**WRITE, "path": "add.py", "content": program + "# again\n" * len(done)}
+                self.assertEqual(self.run_task(reply, "--rework", "0", "--hours", "0.1", task=TASK + " test_add.py has to pass.", check=""), end, self.out)
 
     @proves("P711")
     def test_the_checks_of_a_draft_are_the_models_until_its_line_is_taken_out(self):
