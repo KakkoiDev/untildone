@@ -716,7 +716,7 @@ func (w *Worker) votes(commands, must, got, question string) int {
 		prompt := fmt.Sprintf("TASK\n%s\n\nTwo programs were written for this task. These commands were run with each:\n%s\n\nA printed:\n%s\n\nB printed:\n%s\n\n%s "+
 			"Work out each line that is not the same from the words of the task, step by step. `neither` when both are wrong or the task does not decide it.",
 			clipHead(w.state.Goal, 6000), commands, clip(a, 2500), clip(b, 2500), question)
-		for said := range w.forms(request{}, prompt, shape, 1) {
+		for said := range w.judged(request{}, prompt, shape, 1) {
 			switch said.Get("right") {
 			case mine:
 				votes++

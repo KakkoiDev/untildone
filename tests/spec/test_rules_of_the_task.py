@@ -160,6 +160,27 @@ class Rules(Case):
                 self.assertEqual(self.text("show.py"), left, self.out)
                 self.assertEqual(bool(self.journal("case_doubted")), bool(off))
 
+    @proves("P913")
+    def test_what_cannot_be_seen_is_not_lost_when_a_case_is_judged(self):
+        """Real: a form feed in a line. Who judged the case did not see it, said that `ab` must be printed, and the right program was changed until
+        it deleted every form feed. The run ended as SUCCESS."""
+        task = ("`python3 show.py FILE` shows the lines of FILE. example.out is what is printed for `bash example.sh`.\n\n"
+                "- It prints each line once.\n- The lines are sorted.\n- Each line is printed as it is.")
+        right = "import sys\nprint(*sorted(set(open(sys.argv[1], newline='').read().strip('\\n').split('\\n'))), sep='\\n')\n"
+        splits, drops = right.replace("split('\\n')", "splitlines()"), right.replace(".strip(", ".replace('\\f', '').replace('\\u2028', '').strip(")
+        for sign in ("\f", "\u2028"):
+            case = {"case": "a sign in a line", "files": [{"name": "in.txt", "content": f"a{sign}b\nc\n"}], "commands": [["python3", "show.py", "in.txt"]], "must_print": [f"a{sign}b", "c"]}
+            judge = lambda text: [f"a\\u{ord(sign):04x}b" if f"a\\u{ord(sign):04x}b" in text else "ab", "c"]
+            for name, off, first, repair, left in (("a mistake is found", "", splits, right, right), ("what is right stays", "", right, drops, right),
+                                                   ("without the rule", "unseen-signs", right, drops, drops)):
+                with self.subTest(name, sign=sign):
+                    self.tearDown()
+                    self.setUp()
+                    self.env["UNTILDONE_WITHOUT"] = off
+                    script = self.doubting(lambda rule, text: case, first, repair, "nothing like it", prints=judge)
+                    self.assertEqual(self.run_task(script, *OPTIONS, "--effort", "3", task=task, check=""), 0, self.out)
+                    self.assertEqual(self.text("show.py"), left, self.out)
+
     @proves("P755")
     def test_a_text_that_is_called_a_database_changes_no_program(self):
         """Real: after such a case the program deleted every file that was no database."""

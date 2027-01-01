@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**271 experiments:** 109 worked, 67 failed or were refuted, 51 mixed, 30 inconclusive, 14 other.
+**272 experiments:** 110 worked, 67 failed or were refuted, 51 mixed, 30 inconclusive, 14 other.
 
 ## What failed or was refuted
 
@@ -446,3 +446,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [The book-lending project without a time limit: an honest UNPROVEN, and the real mistake found and left alone](EXPERIMENTS.md#the-book-lending-project-without-a-time-limit-an-honest-unproven-and-the-real-mistake-found-and-left-alone) | **other** Partly worked. The run ended by itself and said the truth, but the harness refused a right repair, made a wrong one, and stopped looking too early. | A made-up case can do harm: look at what a repair for it does to files of a person. And a doubt needs a second witness; here the program itself was one. |
 | [A file written whole, with the request to change little, or only the places](EXPERIMENTS.md#a-file-written-whole-with-the-request-to-change-little-or-only-the-places) | **inconclusive** Blocks leave more of a file alone, as wanted, but they cost almost twice the tokens: these files are short, and a block has its lines twice. A request alone hardly changes anything. All 25 are moments in which the real run failed as well, so what passes tells little. | Take moments in which the real reply was right as well, or the trial cannot tell harm from help. |
 | [The book-lending project with edits in places (`1efd18d`)](EXPERIMENTS.md#the-book-lending-project-with-edits-in-places-1efd18d) | **other** Partly worked. The steps were done quickly and the edits helped; the look at the rules cost most of the time and found no mistake that had to be repaired. | a case of the model needs the same suspicion as its program. What can be settled by running (leave the file out, run the lines one by one) needs no model. |
+| [A character that cannot be seen, in a case that the model thought up](EXPERIMENTS.md#a-character-that-cannot-be-seen-in-a-case-that-the-model-thought-up) | **worked** On four questions of one run. | what the harness shows to a model as raw text, the model may not see. A hidden check that passes says nothing about this: the case `05-patch` was counted as right. |

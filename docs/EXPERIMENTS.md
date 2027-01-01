@@ -3138,6 +3138,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** rules `case-script` and `self-made` (P757, P758), and the answer after an edit says that its marks are not in the file.
 - **Lesson:** a case of the model needs the same suspicion as its program. What can be settled by running (leave the file out, run the lines one by one) needs no model.
 
+### A character that cannot be seen, in a case that the model thought up
+
+- **Question:** why did a right `patch.py` (`bench/haiku/cases/05-patch`) end as a program that deletes form feeds and turns U+2028 into a space, with the verdict `SUCCESS`?
+- **Setup:** Claude Haiku at low effort, one run of 3 minutes. Then the four questions of that run on what a command must print, asked again: as they were, and with the character written as `\u000c` or `\u2028` and a sentence that says so (the rule `unseen-signs`).
+- **Result:** the case of the model was right (`a\fb` goes in and must come out). Who judged it got the raw character and answered `ab`, so a right program could not pass, and the model changed it until it did. As they were: 0 of 4 answers kept the character. Written out: 4 of 4. The rule has not been measured over whole runs, and with no other model.
+- **Verdict:** worked, on four questions of one run.
+- **What it changed:** rule `unseen-signs` (P913). What a program printed is also no longer cut into lines at a form feed.
+- **Lesson:** what the harness shows to a model as raw text, the model may not see. A hidden check that passes says nothing about this: the case `05-patch` was counted as right.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

@@ -84,7 +84,7 @@ func (w *Worker) firstWrong(about string, steps, printed, hint []string, fails f
 	for i := range said {
 		said[i] = map[string]int{}
 	}
-	for answer := range w.forms(request{quiet: true}, prompt, object(shape), answersUnseen) {
+	for answer := range w.judged(request{quiet: true}, prompt, object(shape), answersUnseen) {
 		for i := range steps {
 			if entry, ok := answer.Get(strconv.Itoa(i + 1)).(*py.Object); ok {
 				said[i][withoutEmpty(strings.Join(stringsOf(entry.Get("prints")), "\n"))]++
@@ -145,7 +145,7 @@ func (w *Worker) decided(about, command string, number int, expected, printed st
 			"One of them may be right, or none. What must command %d print by the TASK? First say in `because` what the commands before it have done to what this one works with, "+
 			"and which rule of the TASK decides it. `prints` are the lines that command %d must print, exactly, and an empty list for nothing.",
 			number, number, command, show(pair[0]), show(pair[1]), number, number)
-		for answer := range w.forms(request{}, prompt, object(py.NewObject("because", text(5, 400), "prints", lines(0, longest, 0, many))), 1) {
+		for answer := range w.judged(request{}, prompt, object(py.NewObject("because", text(5, 400), "prints", lines(0, longest, 0, many))), 1) {
 			said := stringsOf(answer.Get("prints"))
 			if !wholeAnswer(said, many, longest, expected, printed) {
 				return 0, ""
@@ -211,7 +211,7 @@ func eachPrints(many int, so func(n int) (string, bool)) ([]string, bool) {
 	var out, before []string
 	for n := 1; n <= many; n++ {
 		text, good := so(n)
-		rows := py.Splitlines(strings.TrimRight(text, "\n"))
+		rows := rowsOf(strings.TrimRight(text, "\n"))
 		if !good || len(rows) < len(before) || !slices.Equal(rows[:len(before)], before) {
 			return nil, false
 		}

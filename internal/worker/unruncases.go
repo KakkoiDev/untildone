@@ -139,7 +139,7 @@ func (w *Worker) tryPlace(about, blind string, place task.Place, number int) (ch
 		"lines that command %d must print, exactly, and an empty list for nothing.", commands, last, steps[last-1], clip(own, mostPrinted), last)
 	many, longest := answerRoom(own)
 	var said []string
-	for found := range w.forms(request{}, question, object(py.NewObject("because", text(5, 400), "prints", lines(0, longest, 0, many))), 2) {
+	for found := range w.judged(request{}, question, object(py.NewObject("because", text(5, 400), "prints", lines(0, longest, 0, many))), 2) {
 		answer := stringsOf(found.Get("prints"))
 		if !wholeAnswer(answer, many, longest, own) {
 			break
