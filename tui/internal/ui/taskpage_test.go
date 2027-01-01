@@ -1,7 +1,10 @@
 package ui
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/KakkoiDev/untildone/tui/internal/engine"
 )
@@ -43,4 +46,45 @@ func TestAWaitingTaskDoesNotSayHowLongItHasWaited(t *testing.T) {
 	s.openTask("hello")
 	s.see("waiting, goes on where it was")
 	s.not("for 7 min", "took 7 min")
+}
+
+// The list of files was read once: what the run wrote while one looked never appeared, also not after its end.
+func TestTheListOfFilesFollowsTheRun(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, ago time.Duration) {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("x\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		os.Chtimes(path, noon.Add(-ago), noon.Add(-ago))
+	}
+	f := fakeAt()
+	f.Update(func(f *engine.Fake) { f.TaskList[2].Dir, f.Projects[dir] = dir, f.Projects[engine.FakeWorking] })
+	s := newSim(t, f, 80, 24)
+	s.openTask("counts", "f")
+	s.see("There are no files yet")
+	write("wc.py", time.Hour)
+	s.tick()
+	s.see("wc.py")
+	write("zz.txt", 2*time.Hour)
+	s.tick()
+	s.see("zz.txt")
+	s.press("down") // to zz.txt; a newer file then comes first, and the cursor stays on its file
+	write("notes.txt", time.Minute)
+	s.tick()
+	s.see("notes.txt")
+	if r, _ := s.a.current.(*files).list.SelectedItem().(fileRow); r.name != "zz.txt" {
+		t.Fatalf("the cursor is on %q", r.name)
+	}
+	f.Update(func(f *engine.Fake) { // the run ends, and its last file comes with it
+		f.TaskList[2].Status = engine.Finished
+		p := f.Projects[dir]
+		p.Alive, p.Status, p.Ended = false, "done", noon
+		f.Projects[dir] = p
+	})
+	write("README.md", 0)
+	s.tick()
+	s.settle(200 * time.Millisecond)
+	s.tick()
+	s.see("README.md")
 }

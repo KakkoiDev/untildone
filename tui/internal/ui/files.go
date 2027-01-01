@@ -14,21 +14,27 @@ import (
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
+	"github.com/KakkoiDev/untildone/tui/internal/engine"
 )
 
 // files shows what is in the folder of a task, the newest first, and the text of one of them.
 type files struct {
-	app   *App
-	page  *taskPage // esc leads there
-	back  screen
-	list  list.Model
-	more  bool
-	err   string
-	busy  bool
-	w     int
-	shown string // the file that is shown
-	text  string
-	pager pager
+	app  *App
+	page *taskPage // esc leads there
+	back screen
+	list list.Model
+	more bool
+	err  string // of the file that was to be read
+	lost string // why the folder cannot be listed
+	busy bool
+
+	looking bool   // the folder is being listed
+	status  string // of the task, and the end of its run, when that began
+	ended   time.Time
+	w       int
+	shown   string // the file that is shown
+	text    string
+	pager   pager
 }
 
 type fileRow struct {
@@ -41,9 +47,10 @@ func (f fileRow) FilterValue() string { return f.name }
 
 type (
 	filesMsg struct {
-		rows []fileRow
-		more bool
-		err  error
+		rows  []fileRow
+		more  bool
+		err   error
+		again bool // a look that nobody asked for
 	}
 	textMsg struct {
 		name, text string
@@ -73,14 +80,37 @@ func newFiles(a *App, page *taskPage) *files {
 }
 
 func (f *files) title() string { return fmt.Sprintf("Task %d  Files", f.page.task.ID) }
-func (f *files) tick() tea.Cmd { return nil }
+
+// tick looks again while the task is worked on, and once more when that is over: what the run writes has to appear here too.
+func (f *files) tick() tea.Cmd {
+	t := f.app.find(f.page.task.ID)
+	if t == nil || f.looking || f.busy || f.shown != "" {
+		return nil
+	}
+	if t.Status != engine.Running && !t.Project.Alive && string(t.Status) == f.status && t.Project.Ended.Equal(f.ended) {
+		return nil
+	}
+	return f.look(true)
+}
 func (f *files) typing() bool  { return false }
 func (f *files) working() bool { return f.busy }
 
 func (f *files) open() tea.Cmd {
 	f.busy = true
+	return f.look(false)
+}
+
+func (f *files) look(again bool) tea.Cmd {
+	f.looking, f.status, f.ended = true, "", time.Time{}
+	if t := f.app.find(f.page.task.ID); t != nil {
+		f.status, f.ended = string(t.Status), t.Project.Ended
+	}
 	dir := f.page.task.Dir
-	return to(f, func() tea.Msg { return filesIn(dir) })
+	return to(f, func() tea.Msg {
+		m := filesIn(dir)
+		m.again = again
+		return m
+	})
 }
 
 func filesIn(dir string) filesMsg {
@@ -137,15 +167,23 @@ func textOf(dir, name string) textMsg {
 func (f *files) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case filesMsg:
-		f.busy, f.err, f.more = false, "", msg.more
-		if msg.err != nil {
-			f.err = sentence(msg.err)
+		f.looking, f.more, f.lost = false, msg.more, ""
+		if !msg.again {
+			f.busy, f.err = false, ""
 		}
+		if msg.err != nil {
+			f.lost = sentence(msg.err)
+		}
+		was, _ := f.list.SelectedItem().(fileRow)
+		top := f.list.Index() == 0 // who is at the newest stays there
 		items := make([]list.Item, len(msg.rows))
 		for i, r := range msg.rows {
 			items[i] = r
 		}
 		f.list.SetItems(items)
+		if at := slices.IndexFunc(msg.rows, func(r fileRow) bool { return r.name == was.name }); at >= 0 && !top {
+			f.list.Select(at)
+		}
 		return nil
 	case textMsg:
 		f.busy, f.err = false, ""
@@ -210,7 +248,7 @@ func (f *files) view() string {
 	}
 	head := " " + f.app.theme.bold.Render(shortPath(f.page.task.Dir, home, f.w-2)) + "\n\n"
 	if len(f.list.Items()) == 0 {
-		if f.busy || f.err != "" {
+		if f.busy || f.err != "" || f.lost != "" {
 			return head
 		}
 		return head + " " + f.app.theme.dim.Render("There are no files yet.")
@@ -223,6 +261,8 @@ func (f *files) note() note {
 	switch {
 	case f.err != "":
 		return note{bad, f.err}
+	case f.lost != "":
+		return note{bad, f.lost}
 	case f.shown != "" && len(f.pager.lines) > f.pager.h:
 		return note{dim, fmt.Sprintf("Line %d of %d.", min(len(f.pager.lines), f.pager.top+f.pager.h), len(f.pager.lines))}
 	case f.shown != "":
