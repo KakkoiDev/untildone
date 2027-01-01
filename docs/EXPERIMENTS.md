@@ -3126,6 +3126,7 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **Result:** Whole file, whole file with the request, blocks: checks that passed 0, 1 and 1; tokens 18,543, 19,155 and 34,251; seconds 501, 390 and 825 (the second way reuses what the server had read for the first, so its time says little); lines changed 681, 557 and 250. In 8 of 25 the blocks could not be used: 7 times the old lines were not in the file, once no block came. Four times they filled all of their 4,000 tokens.
 - **Verdict:** inconclusive. Blocks leave more of a file alone, as wanted, but they cost almost twice the tokens: these files are short, and a block has its lines twice. A request alone hardly changes anything. All 25 are moments in which the real run failed as well, so what passes tells little.
 - **What it changed:** nothing yet. `small-edits` (P753) is in, as the owner wants the tool to be shown, and falls back to the whole file when the blocks do not fit. Whole projects with and without it decide.
+- **Seen in its first real run:** the first edit was right (3 places of `library.py`), but the answer said "wrote library.py (46 lines)" below the blocks. Flint took the marks for lines of the file ("I made a mess with merge markers") and wrote all of it again. The answer now says how many places were changed and that the marks are not in the file.
 - **Lesson:** Take moments in which the real reply was right as well, or the trial cannot tell harm from help.
 
 ## What is still open at the end of this part

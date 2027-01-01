@@ -206,6 +206,11 @@ func (a *attempt) run(c *call) string {
 		before := a.changedNow(c)
 		a.space.Page = share(a.talk.budget(), 0.2) // what message() shows of a result
 		c.ok, c.result = a.space.Act(c.Action)
+		// Told "wrote library.py (46 lines)" right under its own places, a 40B model took their marks for lines of the file, and began again from nothing.
+		if at := strings.IndexByte(c.result, '\n'); c.ok && c.places > 0 && at > 0 {
+			c.result = fmt.Sprintf("changed %d %s of %s, which has %d lines now; <<<<<<<, ======= and >>>>>>> were only marks of your reply and are not in the file",
+				c.places, map[bool]string{true: "place", false: "places"}[c.places == 1], c.Get("path"), len(py.Splitlines(c.Get("content")))) + c.result[at:]
+		}
 		a.spoiled(c, before)
 		if first := a.comesFrom(a.step, c.Get("path")); first != "" && !c.ok && c.Tool == "read_file" {
 			c.result = "error: " + first

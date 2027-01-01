@@ -35,6 +35,14 @@ class SmallEdits(Case):
         self.assertEqual([e["problem"] for e in self.journal("small_edit")], [""])
 
     @proves("P753")
+    def test_the_model_is_told_that_the_marks_are_not_in_the_file(self):
+        """Real: the answer was "wrote library.py (46 lines)", and the model wrote everything again: "I made a mess with merge markers"."""
+        self.edits("<<<<<<< OLD\nimport sys\n=======\nimport sys\nimport os\n>>>>>>> NEW\n", "--turns", "2")
+        told = [said(r) for r in self.requests if "changed 1 place of calc.py" in said(r)]
+        self.assertTrue(told, self.out)
+        self.assertIn("are not in the file\nLines removed (-) and added (+):\n+import os", told[0])
+
+    @proves("P753")
     def test_places_that_do_not_fit_change_nothing_and_the_file_is_written_whole(self):
         for reply in ("<<<<<<< OLD\n    return x\n=======\n    return 0\n>>>>>>> NEW\n", "I would change the last line.",
                       "<<<<<<< OLD\nimport sys\n=======\nimport os\n>>>>>>> NEW\n<<<<<<< OLD\nnot there\n=======\nx\n>>>>>>> NEW\n",

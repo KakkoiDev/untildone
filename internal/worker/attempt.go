@@ -409,6 +409,7 @@ type call struct {
 	straight bool     // the harness chose the file, the model was not asked
 	unshown  bool     // a file too long to be shown to who writes it whole: it is not written
 	again    bool     // the same content was written again
+	places   int      // so many places of a file were changed, and the rest of it stayed
 	closed   []string // lines of a Python file as they are after a bracket, a quote or a colon was added
 	ok       bool
 	changed  bool

@@ -160,6 +160,6 @@ func (a *attempt) change(c *call) (bool, string) {
 		return whole()
 	}
 	c.said = append(c.said, fmt.Sprintf("Now write only what changes in %s.", path), strings.TrimSpace(reply.Text))
-	c.Action = actions.New("write_file", thought, "path", path, "content", after)
+	c.Action, c.places = actions.New("write_file", thought, "path", path, "content", after), places
 	return true, ""
 }
