@@ -1047,6 +1047,14 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P600** What the verdict is for. For a task with an example or a test of the person, and for every kind of program in `tests/spec/test_verdicts.py` (a file, two files, standard input, a folder, a name with a space, lines of Windows, other letters, JSON, a shell script, data that is kept, a refusal, a test of the person): a program that is right ends as `SUCCESS`, and one that is wrong there, breaks off, or has the answer typed in never does. `rework` of a wrong one, with a model that now writes the right one, ends as `SUCCESS`.
 
+**P660** Every example that the person confirmed in `plan` is in the check of its step, and `run` works with that check: a program that is wrong for one of them does not end as `SUCCESS`. What was typed is in the files of the example as it was typed, also spaces, tabs, other letters and signs of a shell.
+
+**P661** Leaving a talk of `plan` after any answer, going back to an earlier stage and saying yes again, an empty line where something is needed, and answers that end too soon lose nothing that was said or confirmed: the same PLAN.md, TASK.md and files come out.
+
+**P662** What nobody confirmed is no test: a refused example, and whatever a model says that cannot be used, are in no check. A step without a test is named in PLAN.md as not checked.
+
+**P663** Whatever the person writes, long or looking like a TASK.md, TASK.md has the steps and checks of the talk and no others.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
