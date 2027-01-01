@@ -66,7 +66,7 @@ func verdict(state *task.State) (word, why string) {
 		if state.OnlyOwn {
 			by := "the model thought them up itself, so a mistake in what it understood would not show"
 			if state.Drafted {
-				by = "they are from `untildone draft`, and TASK.md still has the line that says so"
+				by = "the model thought them up itself (`untildone draft`), and TASK.md still has the line that says so"
 			}
 			return "UNPROVEN", "every check passes, but " + by + ". Look at the result yourself"
 		}

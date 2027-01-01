@@ -23,7 +23,7 @@ func rework(store *task.Store, a *Args) (problem string) {
 	// The rule fine-is-fine. "that is fine" asks for nothing, but as a step of its own it made a finished task FAILED, after all the tries
 	// of one step, and every later rework worked on that step again.
 	if a.Check == "" && onlyApproves(said) && !worker.RuleOff("fine-is-fine") {
-		return nothingAsked(state)
+		return nothingAsked(state, a.ID > 0)
 	}
 	if len(state.Steps) == 0 { // the words would become the only step, and when it passes nobody misses the task
 		return "nothing was made here yet, not even a plan, so there is nothing to repair. Go on with the task: untildone run"
@@ -212,14 +212,38 @@ func onlyApproves(said string) bool {
 	return good
 }
 
+// onlyYesMissing: the work is UNPROVEN because only the model stands behind its checks, and for no other reason.
+func onlyYesMissing(state *task.State) bool {
+	untested, _ := worker.Untested(state)
+	return state.Status == "done" && state.OnlyOwn && state.Unsure == "" && len(state.NotCompared)+len(state.SameAlways)+len(state.EmptyBreaks)+len(untested) == 0
+}
+
+// sayYes is how a person takes over the checks of the model, or "" when the command is too long to be typed.
+func sayYes(state *task.State, queued bool) string {
+	if queued {
+		return ": untildone rework --accept" // ofTheLine puts the number in
+	}
+	if state.Drafted {
+		return ", take the line of `untildone draft` out of TASK.md, then: untildone run"
+	}
+	if s := lastTested(state); s != nil && !strings.ContainsAny(s.Check, "\n") && len(s.Check) <= 200 {
+		return fmt.Sprintf(": untildone rework --step %d --check %s", s.ID, py.Quote(s.Check))
+	}
+	return ""
+}
+
 // nothingAsked says what was done with words that only approve, and what may be typed next.
-func nothingAsked(state *task.State) string {
+func nothingAsked(state *task.State, queued bool) string {
 	next := "If something is wrong, say what: untildone rework \"what should be different\""
 	switch {
 	case len(worker.OnlySuspected(state)) > 0:
 		next = "If the cases that the report lists are right, and the program has to do them: untildone rework. If they are wrong, there is nothing to do"
 	case slices.ContainsFunc(state.Steps, func(s *task.Step) bool { return s.Status != "done" }):
 		next = "Some steps are not done. To have them worked on: untildone rework"
+	case onlyYesMissing(state): // this person has just said that it is right, and nobody told them how that is made to count
+		if yes := sayYes(state, queued); yes != "" {
+			next = "To say that it is right" + yes + ". " + next
+		}
 	}
 	return "your words ask for no change, so nothing was changed. " + next
 }

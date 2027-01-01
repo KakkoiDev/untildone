@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -122,6 +123,26 @@ func TestAYesThatChangesNothingIsNotAskedFor(t *testing.T) {
 	}
 	x.press("a")
 	x.see("Your yes would not prove this one")
+}
+
+// "Looks good" is not a repair. The page answered with a command of the shell, and did not say which key a yes has.
+func TestAYesOnTheRepairPageNamesItsKey(t *testing.T) {
+	f := fakeAt()
+	f.Update(func(f *engine.Fake) {
+		p := f.Projects[engine.FakeDone]
+		p.Verdict, p.Why = "UNPROVEN", "only a test of the model"
+		f.Projects[engine.FakeDone] = p
+	})
+	f.SetError("Rework", errors.New("your words ask for no change, so nothing was changed. If something is wrong, say what: untildone queue rework 1 \"...\""))
+	s := newSim(t, f, 100, 34)
+	s.see("UNPROVEN")
+	s.press("j", "j", "j", "j", "r")
+	s.write("Looks good")
+	s.press("enter", "enter", "enter")
+	s.see("press a")
+	if strings.Contains(s.text(), "untildone queue rework") {
+		t.Error("a command of the shell stands on the screen")
+	}
 }
 
 // Whoever only presses enter says nothing: the checks that the model thought up stay the model's.

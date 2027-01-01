@@ -98,6 +98,23 @@ class Morning(Case):
         self.assertEqual((self.root / "c/TASK.md").read_text(), "# G\n\n## Steps\n- write out.txt\n  check: `grep -q ok out.txt`\n")
         self.assertEqual(self.cli("queue", "rework", "1", "--accept")[0], 3, self.out)              # nothing waits for a yes any more
 
+    @proves("P749")
+    def test_a_person_who_says_that_it_is_good_is_told_how_to_say_yes(self):
+        """`rework "looks good"` on work that only the model had tested said what to type when something is wrong, and not how a yes counts."""
+        note = "<!-- untildone draft: the model thought up these checks. Read them, and take this line out when they are right. -->"
+        self.put("c/TASK.md", f"# G\n\n{note}\n\n## Steps\n- write out.txt\n  check: `grep -q ok out.txt`\n")
+        self.model(lambda n, body: WRITE)
+        self.cli("queue", "add", "c/TASK.md")
+        self.assertEqual(self.cli("queue", "run", *self.options("--rework", "0"))[0], 0, self.out)
+        self.assertEqual(self.cli("rework", "looks good", "--dir", "c", *self.options())[0], 3, self.out)
+        self.assertIn("take the line of `untildone draft` out of TASK.md, then: untildone run", self.out)
+        self.assertEqual(self.cli("queue", "rework", "1", "looks good, thanks")[0], 3, self.out)
+        said = re.search(r"To say that it is right: untildone (queue rework 1 --accept)\.", self.out)
+        self.assertTrue(said, self.out)
+        self.assertEqual(self.cli(*said[1].split())[0], 0, self.out)
+        self.assertEqual(self.cli("queue", "run", *self.options("--rework", "0"))[0], 0, self.out)
+        self.assertEqual(self.rows()[0]["result"], "done, every check passed")
+
     @proves("P713")
     def test_a_task_that_could_not_run_is_tried_again(self):
         self.put("b/TASK.md", "# G\n## Steps\n- write out.txt\n  check: `grep -q ok out.txt`\n")

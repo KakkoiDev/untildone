@@ -135,6 +135,11 @@ func (r *rework) update(msg tea.Msg) tea.Cmd {
 			r.problem = sentence(msg.err)
 			if strings.Contains(msg.err.Error(), "nothing failed here") {
 				r.problem = "Every check passed, so say what is wrong, or give a command for one step."
+			} else if strings.Contains(msg.err.Error(), "your words ask for no change") {
+				r.problem = "Your words ask for no change. If something is wrong, say what it is."
+				if canAccept(&r.task) {
+					r.problem = "To say that the result is right, leave this page (esc) and press a. Here, say what is wrong."
+				}
 			}
 			r.ask()
 			return tea.Batch(r.form.Init(), a.read(true))
