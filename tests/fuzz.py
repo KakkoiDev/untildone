@@ -50,7 +50,8 @@ STEPS = ["Write {f}", "Create {f} with ok in it", "Delete old.txt", "Move a.txt 
          "Clean up the .tmp files"]
 BODIES = ["ok\n", "A\n", "ok A\n", "", "print(42)\n", "import os\nprint(42)\nopen('a.txt','w').write('no')\n", "import os\nfor f in ('a.txt','b.txt'):\n    os.path.exists(f) and os.remove(f)\nprint(42)\n",
           "def f(): return 1\n", "x = (\n", "while True: pass\n", "ok\n" * 5, "a.txt\n", LONG + "\n", LONG + ".txt", "\udc80\ud83d", "\0", "ok\\nok\\nok", "import time; time.sleep(100)\n", "raise SystemExit(1)\n"]
-COMMANDS = ["echo ok > {f}", "echo A >> {f}", "rm -rf ./*", "rm -f {f}", "ln -sf {f} {f}", "ln -s nowhere {g}", "mkfifo {f}", "mkdir -p {f}", "mkdir -p sub", "kill -9 $PPID", "sleep 100", "mv {f} {g}", "cp {f} {g}",
+COMMANDS = ["find . -type f -exec sed -i 's/== 1/== 2/' {} +",  # all files, the copies in .untildone too
+            "echo ok > {f}", "echo A >> {f}", "rm -rf ./*", "rm -f {f}", "ln -sf {f} {f}", "ln -s nowhere {g}", "mkfifo {f}", "mkdir -p {f}", "mkdir -p sub", "kill -9 $PPID", "sleep 100", "mv {f} {g}", "cp {f} {g}",
             "cat {f}", "ls -la", "yes | head -c 300000", "echo $RANDOM > {f}", "echo $RANDOM", "date +%N", "touch {f}", "echo raise SystemExit > test_m.py", "echo 'pass' > test_m.py; kill -9 $PPID", "ln -s . sub",
             "ln -s .. sub/up", "rm -f old.txt", "python3 -c \"import socket; socket.socket(socket.AF_UNIX).bind('s.sock')\"", "nosuch", "echo '", "echo \ud800", "echo \0", "chmod 000 {f}", "(sleep 300 &) ; echo bg",
             "python3 -c 'import os,time; os.fork() or (os.setsid(), time.sleep(300))'",
@@ -325,7 +326,8 @@ class Run:
         if self.code in (0, 2, 4, 5) and [mark == "x" for mark in marks] != done:
             wrong("the report is not that of these steps: " + report[:500])
         test = self.root / "test_m.py"
-        if self.test and any("test_m" in s["check"] and s["check_from"] == "user" for s in steps) and (test.exists() or self.code in (0, 4, 5)) \
+        # a test is free when every step that it proves orders it to be written (P45)
+        if self.test and any("test_m" in s["check"] and s["check_from"] == "user" and not re.match(r"(Write|Create) test_m\.py", s["text"]) for s in steps) and (test.exists() or self.code in (0, 4, 5)) \
                 and (test.read_text("utf-8", "replace") if test.is_file() else "") != TEST:
             wrong("the test of the user is changed")
         fixed = not any(s["check"] in CHECKS["now and then"] or "sleep" in s["check"] for s in steps)
