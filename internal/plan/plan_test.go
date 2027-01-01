@@ -1122,3 +1122,36 @@ func TestTheModelWritesNoInputForAProgramThatReadsNoText(t *testing.T) {
 		t.Errorf("an empty file: %s", last)
 	}
 }
+
+func atTests(t *testing.T) *talk {
+	k := begin(t)
+	k.say(toTests...)
+	return k
+}
+
+func TestACommandThatCannotStartTheProgramIsNoTest(t *testing.T) {
+	for command, want := range map[string]string{
+		"python3 sun.py examples/step1-1.in":           "sun.py is not there",
+		"./sum.py examples/step1-1.in":                 "as in `python3 sum.py examples/step1-1.in`",
+		"python3 sum.py examples/step1-1.in > out.txt": "into a file",
+	} {
+		k := atTests(t)
+		k.say("kind: 1", "input: 1\n2", "output: 3")
+		if q := k.say("command: " + command); q.Name != "command" || !strings.Contains(strings.Join(q.Notes, " "), want) || k.State.Draft.Command == command {
+			t.Errorf("%s: %q %q", command, q.Name, q.Notes)
+		}
+	}
+	for _, command := range []string{"python3 -u sum.py examples/step1-1.in", "python3 ./sum.py examples/step1-1.in", "python3 sum.py --if '>2' examples/step1-1.in",
+		"python3 sum.py examples/step1-1.in 2>/dev/null", "python3 old.py examples/step1-1.in", "./own.sh examples/step1-1.in"} {
+		k := atTests(t)
+		k.say("kind: 1", "input: 1\n2", "output: 3")
+		k.put("old.py", "1\n")
+		k.put("own.sh", "1\n")
+		if err := os.Chmod(filepath.Join(k.root, "own.sh"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if q := k.say("command: " + command); k.State.Draft.Command != command {
+			t.Errorf("%s was not taken: %q", command, q.Notes)
+		}
+	}
+}

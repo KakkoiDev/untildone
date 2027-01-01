@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -382,26 +383,6 @@ func gives(command, file string) bool {
 	return err == nil && slices.ContainsFunc(words, func(word string) bool { return strings.Contains(word, file) })
 }
 
-// unknownProgram is the program that a command starts, when it is not there and no step makes it: a slip in its name, and the example would
-// fail for ever. "" when it is known, or when the command does not name a file.
-func (e *Engine) unknownProgram(command string) string {
-	words, _ := py.ShlexSplit(command)
-	for _, word := range words {
-		if word == "-m" || word == "-c" {
-			return ""
-		}
-		if worker.Runner(word) == "" {
-			continue
-		}
-		made := slices.ContainsFunc(e.State.Steps, func(s Step) bool { return filepath.Clean(s.File) == filepath.Clean(word) })
-		if made || !filepath.IsLocal(word) || e.there(word) {
-			return ""
-		}
-		return word
-	}
-	return ""
-}
-
 // again is the command of an earlier example with another input; "" when the input is no word of its own in it.
 func again(command, input, other string) string {
 	all := regexp.MustCompile(`(?:^|[\s=<]|\./)(`+regexp.QuoteMeta(py.Quote(input))+`)(?:$|\s)`).FindAllStringSubmatchIndex(command, -1)
@@ -410,6 +391,54 @@ func again(command, input, other string) string {
 	}
 	at := all[len(all)-1]
 	return command[:at[2]] + py.Quote(other) + command[at[3]:]
+}
+
+var (
+	quotedPart = regexp.MustCompile(`'[^']*'|"(?:\\.|[^"\\])*"|\\.`)
+	intoFile   = regexp.MustCompile(`(?:^|[^0-9>])1?>`) // 2> is only what goes wrong
+)
+
+// cannotStart says why no finished program could pass a test with this command: it fails before the work, as it must, and ever after.
+func (e *Engine) cannotStart(command string) string {
+	if intoFile.MatchString(quotedPart.ReplaceAllString(command, "x")) {
+		return "with > the answer goes into a file, and only what is printed is compared"
+	}
+	words, err := py.ShlexSplit(command)
+	if err != nil || len(words) == 0 {
+		return ""
+	}
+	info := func(name string) (os.FileInfo, error) {
+		if !filepath.IsAbs(name) {
+			name = filepath.Join(e.root, name)
+		}
+		return os.Stat(name)
+	}
+	if strings.HasPrefix(words[0], "./") {
+		if file, err := info(words[0]); err != nil || file.Mode()&0o111 == 0 {
+			return words[0] + " is no file that can be started by its name alone"
+		}
+		return ""
+	}
+	if words = words[1:]; len(words) > 0 && words[0] == "run" { // blood run
+		words = words[1:]
+	}
+	for n, word := range words {
+		if word == "-m" || word == "-c" || word == "-e" {
+			return ""
+		}
+		// what stands behind an option may be its value
+		if strings.HasPrefix(word, "-") || n > 0 && worker.Runner(word) == "" {
+			continue
+		}
+		program := filepath.Clean(word)
+		if _, err := info(program); err == nil || slices.ContainsFunc(e.State.Steps, func(s Step) bool {
+			return filepath.Clean(s.File) == program || strings.HasPrefix(filepath.Clean(s.File), program+"/")
+		}) {
+			return ""
+		}
+		return program + " is not there, and no step makes it"
+	}
+	return ""
 }
 
 func (e *Engine) proposeCommand(ctx context.Context, step Step) error {
@@ -435,7 +464,7 @@ func (e *Engine) proposeCommand(ctx context.Context, step Step) error {
 		}
 		_, known := worker.Compare(command, "x.out")
 		if !known || !plainCommand.MatchString(command) || !strings.HasPrefix(command, worker.Runner(step.File)+" ") || !strings.Contains(command, step.File) ||
-			!gives(command, d.InputFile) || e.unknownProgram(command) != "" || strings.Count(command, "<") > 1 {
+			!gives(command, d.InputFile) || e.cannotStart(command) != "" || strings.Count(command, "<") > 1 {
 			return false
 		}
 		d.Command = command
