@@ -1148,7 +1148,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P703** The hidden check of a bench case works on a copy: the folder of the run that is kept is as the run left it.
 
-**P655** What the report says of the rules of the task (P201, P330) stays in it when the last look is taken again: after the repair of a case, and when the finished task is run again. Words given with `rework` take it away, because the program that they change is another one.
+**P655** What the report says of the rules of the task (P201, P330) stays in it when the last look is taken again: after the repair of a case, and when the finished task is run again. Words given with `rework` take it away, because the program that they change is another one. A case that comes out right since then is said to be repaired.
 
 **P710** Where the task calculates something (it has a formula, or speaks of an average, a median or a percentage) and is one program, a case of the model (P201) that the program does not pass stands only when other programs do not agree with the program (the rule `second-programs`): the model writes the program three times more from the task alone, and when two of them print what the program printed, the expected output was wrong, and the case is dropped.
 

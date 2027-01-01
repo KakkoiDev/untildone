@@ -281,7 +281,7 @@ func whatWasTested(root string, state *task.State, same string) (out []string) {
 		return nil
 	}
 	for _, line := range state.Looked {
-		out = append(out, "  "+line)
+		out = append(out, "  "+line+repaired(state, line))
 	}
 	for _, s := range untested {
 		out = append(out, fmt.Sprintf("  Step %d: NOT TESTED", s.ID)+onlyLooked(s))
@@ -297,6 +297,22 @@ func whatWasTested(root string, state *task.State, same string) (out []string) {
 		out = append(out, "  NOT TESTED, please read it yourself: "+strings.Join(read, ", "))
 	}
 	return append(out, "  Nothing else was tried. If something that matters to you is missing here, say it: untildone rework \"...\""+same)
+}
+
+// repaired names the cases of this line that come out right by now. The line was written when they did not, and tells what the program did then.
+func repaired(state *task.State, line string) string {
+	var names []string
+	for _, s := range state.Steps {
+		for _, name := range ruleScript.FindAllString(s.Check, -1) {
+			if s.Suspected && s.Status == "done" && strings.Contains(line, "("+name+")") && !slices.Contains(names, name) {
+				names = append(names, name)
+			}
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return ". Repaired since, and right now: " + strings.Join(names, ", ")
 }
 
 // onlyLooked says what the check of an unproven step did, when it has one of its own.

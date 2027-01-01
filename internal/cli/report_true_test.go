@@ -75,3 +75,17 @@ func TestAServerThatAnsweredIsNotSaidNotToHaveAnswered(t *testing.T) {
 		}
 	}
 }
+
+// Real: a SUCCESS that still said "but the program replaces sequentially", which was so until the repair.
+func TestACaseThatWasRepairedIsSaidToBeRepaired(t *testing.T) {
+	saw := "2 of the 2 rules in the task, each with a case that the model thought up: each once (rule-1.sh): but the program prints it twice; sorted (rule-2.sh): but it is not"
+	for status, want := range map[string]string{"done": "but it is not. Repaired since, and right now: rule-1.sh", "settled": "but it is not\n"} {
+		text := reportOf(t, func(s *task.State) {
+			s.Status, s.Looked = "finished", []string{saw}
+			s.Steps = []*task.Step{{ID: 1, Text: "make", Check: "bash try.sh | grep a", CheckFrom: "user", Status: "done", Turns: 1, Attempts: 1},
+				{ID: 2, Text: "repair", Check: "bash rule-1.sh | diff - rule-1.out", CheckFrom: "model", Status: status, Suspected: true, Turns: 1, Attempts: 1},
+				{ID: 3, Text: "repair", Check: "bash rule-2.sh | diff - rule-2.out", CheckFrom: "model", Status: "settled", Suspected: true, Turns: 1, Attempts: 1}}
+		})
+		says(t, text, []string{want}, nil)
+	}
+}
