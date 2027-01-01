@@ -10,8 +10,10 @@ import time
 
 from harness import WRITE, Case, head, kind, proves, shell, wants_file
 
+# HTTPServer asks for the name of the machine before it listens: on the Macs of GitHub that seems to last longer than a check may.
 SERVER = """import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from socketserver import TCPServer
 class Answer(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
@@ -19,6 +21,7 @@ class Answer(BaseHTTPRequestHandler):
         self.wfile.write(b'hello, world\\n')
     def log_message(self, *words):
         pass
+HTTPServer.server_bind = TCPServer.server_bind
 HTTPServer(('127.0.0.1', int(sys.argv[1])), Answer).serve_forever()
 """
 WRONG = SERVER.replace("hello, world", "bye")

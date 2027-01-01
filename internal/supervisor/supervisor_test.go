@@ -376,11 +376,11 @@ func TestItsOwnServerIsStartedAndRestartedAndStopped(t *testing.T) {
 // who looks at it meanwhile. And what it had said before the server was there again began the next restart.
 func TestAServerThatLoadsForLongIsNotStartedAgain(t *testing.T) {
 	defer func(was time.Duration) { oneStart = was }(oneStart)
-	oneStart = 2 * time.Second
+	oneStart = 4 * time.Second // the server is there after 5 s, and has 3 more on a slow machine
 	r := prepare(t, "waits")
 	port, starts := freePort(t), filepath.Join(t.TempDir(), "server")
 	r.keeper.Config.URL = "http://127.0.0.1:" + port + "/v1"
-	r.keeper.Config.ServerCmd = "bash -c " + py.Quote("sleep 3.5; exec "+py.Quote(os.Args[0])+" serve "+port+" "+py.Quote(starts))
+	r.keeper.Config.ServerCmd = "bash -c " + py.Quote("sleep 5; exec "+py.Quote(os.Args[0])+" serve "+port+" "+py.Quote(starts))
 	r.ends(Done)
 	if starts, again := len(r.events("server_start")), r.events("worker_restart"); starts != 2 || len(again) != 0 {
 		t.Errorf("%d starts of the server, restarts of the worker: %v", starts, again)
