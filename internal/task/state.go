@@ -111,6 +111,7 @@ type Step struct {
 	Earlier        int      `json:"earlier,omitempty"`   // the attempts it had when a person asked for more work
 	Waits          bool     `json:"waits,omitempty"`     // repairs a program that waits for somebody to type something
 	Prove          bool     `json:"prove,omitempty"`     // it was finished and nothing tested it: a test for it is to be written
+	Trying         string   `json:"trying,omitempty"`    // the file of that test, while it is being written
 	Heard          int      `json:"heard,omitempty"`     // so many of the files that this is about were asked for
 	Added          bool     `json:"added,omitempty"`     // a step that came with it: it is not in the TASK.md
 	OwnCheck       bool     `json:"own_check,omitempty"` // so is its check

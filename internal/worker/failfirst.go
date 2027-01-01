@@ -113,6 +113,9 @@ func (w *Worker) failFirst(step *task.Step) string {
 	if first, _, _ := strings.Cut(source, "\n"); isBlood(name) && strings.HasPrefix(first, "namespace ") {
 		about += " The first line is: " + py.Strip(first)
 	}
+	step.Trying = name
+	w.save()
+	defer func() { step.Trying = "" }() // saved with the check that the step gets now
 	file, last := under(w.space.Root, name), ""
 	for n := range failTries {
 		if w.cfg.Over(0) {
@@ -174,21 +177,33 @@ func missesPoint(program, test string) string {
 // shownMistake: the check of the step is a test that was written for it here, and that was seen to run. It is not given up as an idea of
 // the model that may be impossible: a right test was, after ten tries, and the four minutes that were left went into nothing.
 func (w *Worker) shownMistake(step *task.Step) bool {
-	return !ruleOff("fail-first") && slices.ContainsFunc([]string{fmt.Sprintf("test_rework_%d.py", step.ID), fmt.Sprintf("rework_%d_tests.blood", step.ID)}, func(name string) bool {
-		return strings.Contains(step.Check, name)
-	})
+	return !ruleOff("fail-first") && testOfWords.MatchString(step.Check)
 }
 
-// newTest is the name of the file, "" when a test of this step is there and protected: that one was given up, another is not made.
+var testOfWords = regexp.MustCompile(`\b(?:test_rework_\d+(?:_\d+)?\.py|rework_\d+(?:_\d+)?_tests\.blood)\b`)
+
+// newTest is the name of the file, "" when a test of this step was given up: another is not made.
+//
+// A file of that name can be there already: of the person, or of a step of an earlier task, or from before the steps of TASK.md were changed,
+// when this number was another step's. It was written over, and deleted when no test came. So the next free name is taken; only what a stopped
+// run began to write for this step is written again.
 func (w *Worker) newTest(step *task.Step, program string) string {
-	name := fmt.Sprintf("test_rework_%d.py", step.ID)
+	form := "test_rework_%d%s.py"
 	if isBlood(program) {
-		name = fmt.Sprintf("rework_%d_tests.blood", step.ID)
+		form = "rework_%d%s_tests.blood"
 	}
-	if name = filepath.Join(filepath.Dir(program), name); w.space.IsProtected(name) {
-		return ""
+	for n, again := 1, ""; ; n++ {
+		if n > 1 {
+			again = fmt.Sprintf("_%d", n)
+		}
+		name := filepath.Join(filepath.Dir(program), fmt.Sprintf(form, step.ID, again))
+		if slices.Contains(step.RejectedChecks, runsTests(name)) {
+			return ""
+		}
+		if _, err := os.Lstat(under(w.space.Root, name)); err != nil || name == step.Trying && !w.space.IsProtected(name) {
+			return name
+		}
 	}
-	return name
 }
 
 func (w *Worker) programs() (names []string) {

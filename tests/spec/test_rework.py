@@ -106,6 +106,68 @@ class Rework(Case):
         code, out = self.rework(lambda n, body: LOOK, "it must say yes", "--step", "1", "--check", "grep -q yes out.txt")
         self.assertEqual((code, len(self.state()["steps"]), len(self.requests)), (0, 1, 0), out)
 
+    @proves("P635")
+    def test_words_that_one_step_was_worked_on_with_are_not_asked_for_again(self):
+        """Two steps were not done, and the words were about one of them. It was repaired; the other passed by itself, and the words became a
+        third step, which nothing could show as missing: FAILED, and everything was right."""
+        rows = "make a.txt | grep -qx one a.txt\nmake b.txt | grep -qx two b.txt\nmake c.txt | cat a.txt b.txt | grep -qx two"
+        said = "b.txt has to say two"
+        for by_hand in (False, True):       # the steps that pass by themselves come before the repaired one, or behind it
+            with self.subTest(by_hand=by_hand):
+                self.anew()
+                self.failed(rows, lambda n, body: {**WRITE, "path": f"{'abc'[step_of(body) - 1]}.txt", "content": "no\n"})
+                self.put("c.txt", "c\n")
+                self.put("a.txt", "one\n" if by_hand else "no\n")
+                code, out = self.rework(writes([("a.txt", "one\n"), ("b.txt", "two\n"), ("c.txt", "c\n")]), said)
+                self.assertEqual((code, self.done()), (0, {1: True, 2: True, 3: True}), out)
+
+    @proves("P635")
+    def test_words_that_no_step_was_worked_on_with_become_one_step(self):
+        self.put("calc.py", WRONG)
+        self.failed("make a.txt | grep -qx one a.txt\nmake b.txt | grep -qx two b.txt", lambda n, body: {**WRITE, "path": f"{'ab'[step_of(body) == 2]}.txt", "content": "no\n"})
+        self.put("a.txt", "one\n")
+        self.put("b.txt", "two\n")
+        code, out = self.rework(writes([("a.txt", "one\n"), ("b.txt", "two\n"), ("calc.py", RIGHT)]), WORDS)
+        self.assertEqual((code, [s["text"] for s in self.state()["steps"]], self.text("calc.py")), (0, ["make a.txt", "make b.txt", WORDS], RIGHT), out)
+
+    @proves("P165", "P166")
+    def test_a_test_file_that_is_there_already_is_not_written_over_or_deleted(self):
+        """test_rework_2.py was there, of the person or of an earlier task: the test of the new words took its place, and when none came it was gone."""
+        mine = "# mine\n" + SHOWS.replace("add(2, 3), 5", "add(0, 0), 0")
+        for answer, code, check in (("no test", (4, 5), None), ("```\n" + SHOWS + "```", (0, 4), "test_rework_2_2.py")):
+            with self.subTest(answer):
+                self.anew()
+                self.put("calc.py", WRONG)
+                self.put("test_rework_2.py", mine)
+                self.steps("make out.txt | grep -q ok out.txt")
+                self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
+                right = writes([("calc.py", RIGHT)])
+                got, out = self.rework(lambda n, body: answer if "with ONE test that shows" in body["messages"][-1]["content"] else right(n, body), WORDS)
+                self.assertEqual(self.text("test_rework_2.py"), mine, out)
+                self.assertIn(got, code, out)
+                if check:
+                    self.assertIn(check, self.state()["steps"][1]["check"], out)
+                    self.assertEqual(self.text(check), SHOWS.strip() + "\n", out)
+
+    @proves("P165")
+    def test_a_test_that_a_stopped_run_began_is_written_again_under_its_name(self):
+        self.put("calc.py", WRONG)
+        self.steps("make out.txt | grep -q ok out.txt")
+        self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
+        passes, asked = "```\n" + SHOWS.replace("add(2, 3), 5", "add(0, 0), 0") + "```", []
+
+        def first(n, body):         # a test that shows nothing, and then it hangs, with that test still in the folder
+            asked.append(1)
+            return passes if len(asked) == 1 else ("hang",)
+        self.model(first)
+        proc = self.start("rework", WORDS, *self.options("--first-token-seconds", "60", "--idle-seconds", "60", "--turn-seconds", "90"))
+        self.wait_for(lambda: len(asked) > 1)
+        proc.send_signal(signal.SIGKILL)
+        proc.wait(timeout=30)
+        self.assertEqual(self.there("test_rework_2.py"), [True])
+        code, out = self.rework(writes([("calc.py", RIGHT)]), WORDS)
+        self.assertEqual((code, self.text("test_rework_2.py"), (self.root / "test_rework_2_2.py").exists()), (0, SHOWS.strip() + "\n", False), out)
+
     def stopped(self, *args):
         """`rework`, and Ctrl-C while the model thinks about its first action."""
         self.model(lambda n, body: ("hang",))
