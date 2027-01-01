@@ -3074,6 +3074,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** `task.Dated`, `tests/gotest.sh`.
 - **Lesson:** A test that fails only on a fast machine can be right.
 
+### `sed -i` as on Linux, on a Mac
+
+- **Question:** Flint wrote `sed -i 's/a/b/' FILE` in the library project and the file did not change. How often does that happen?
+- **Setup:** 1 January 2027. All commands in the journals of 583 saved runs on the Mac mini, and 12 forms of the command in new folders.
+- **Result:** 34 uses in 30 runs, and not one changed a file: the sed of a Mac takes the word after `-i` for the ending of a copy. With the new rule all 12 forms do what they do on Linux, and the forms of a Mac still work.
+- **Verdict:** worked. What it saves in whole runs was not measured alone; it is at most a turn or two in one run of twenty.
+- **What it changed:** the rule `linux-sed` (P716), only for commands that the model types, not inside scripts that it writes.
+- **Lesson:** Count a fault over all saved runs before repairing it. In the same step a second suspect, the markup of another tool format at the end of a command, turned out to be cut off already.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

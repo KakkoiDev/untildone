@@ -1102,6 +1102,18 @@ class Tasks(Case):
                 self.assertEqual(len(self.journal("case_again_written")), 0 if off else 3)
                 self.assertEqual(self.journal("protected_restored"), [])        # the case that stands stays where it was written
 
+    @proves("P716")
+    def test_sed_changes_a_file_as_on_linux(self):
+        """Real: 34 times in 583 runs on a Mac, and it never changed a file."""
+        script = lambda n, body: {"thought": "x", "tool": "run", "command": "sed -i 's/wrong/right/' a.txt"}
+        for off, code in (("", 0), ("linux-sed", 5 if sys.platform == "darwin" else 0)):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.put("a.txt", "wrong\n")
+                self.assertEqual(self.run_task(script, "--effort", "1", "--rework", "0", "--hours", "0.05", task="Put right into a.txt", check="grep -qx right a.txt"), code, self.out)
+
     @proves("P715")
     def test_a_case_with_what_the_task_rules_out_stays_and_is_not_repaired(self):
         """Real: "all is in small letters without punctuation", and a right program was repaired for a question with a full stop. The owner: to remove a useful test is terrible."""

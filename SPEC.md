@@ -1142,6 +1142,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P715** A case that the model thinks up for a rule (P201) and that stands against the program is doubted when the task seems to rule out what goes in, such as a line with a part too many (the rule `unasked-input`). It is never thrown away: its files stay, the program is not changed for it, and while it does not pass the run ends as `UNPROVEN`, names it and says why. `rework` takes it up when the person finds it right. The model is asked only when it may think, and its answer counts only when the sentence that it quotes is in the task and the value that it names is in the case.
 
+**P716** On a Mac, `sed -i 's/a/b/' FILE` changes the file also when the model writes it as on Linux, without the empty word that the sed of a Mac wants after `-i` (the rule `linux-sed`). This holds for a command that the model gives, not inside a script that it writes: there the person would not have it.
+
 **P640** A project whose folder is not there when its turn comes is not done in a new, empty one: `queue add` makes a folder that is not there yet and says so, and a task whose folder is gone later is tried three times and failed with that reason.
 
 **P641** The line says which project a task is: before the name of a task file in its project folder stands the first line of the goal in it.
