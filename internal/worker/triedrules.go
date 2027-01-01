@@ -84,7 +84,40 @@ func (w *Worker) provenRun() (*task.Step, string) {
 }
 
 // tryRules adds a step for the cases that stand. It says whether there is one.
+//
+// The rule to-the-end: the look at the rules ended after 20 minutes and after 12 rules, and what was left was only named: a SUCCESS that nobody
+// could be sure of. Correct comes before fast, so it goes on, round after round, as long as each round leaves fewer rules than the one before.
+// What is left even then, or could not be looked at, makes the verdict UNPROVEN (state: `unsure`).
 func (w *Worker) tryRules() bool {
+	if ruleOff("to-the-end") || ruleOff("rest-of-rules") {
+		return w.tryRound()
+	}
+	for {
+		before, began := len(w.state.RulesLeft), w.state.RulesTried
+		if w.tryRound() {
+			return true // the repair comes first; then the look goes on
+		}
+		if left := len(w.state.RulesLeft); left == 0 || began && left >= before || w.cfg.Over(0) || w.cfg.Left() < 120 {
+			break
+		}
+	}
+	if n := len(w.state.RulesLeft); n > 0 {
+		w.state.Unsure = fmt.Sprintf("%d %s of the task %s not tried to the end", n, map[bool]string{true: "rule", false: "rules"}[n == 1], map[bool]string{true: "was", false: "were"}[n == 1])
+	} else if slices.ContainsFunc(w.state.Looked, func(line string) bool { return strings.HasPrefix(line, notTried) }) {
+		w.state.Unsure = "the rules of the task were not tried"
+	} else {
+		w.state.Unsure = ""
+	}
+	w.save()
+	return false
+}
+
+// RoomForRules is the smallest context window in which the rules of a task are tried.
+const RoomForRules = roomToAgree
+
+const notTried = "The rules of the task were NOT tried: "
+
+func (w *Worker) tryRound() bool {
 	rules := rulesOf(w.state.Goal)
 	if len(rules) < fewestRules && !ruleOff("prose-rules") {
 		rules = sentencesOf(w.state.Goal)
@@ -102,7 +135,7 @@ func (w *Worker) tryRules() bool {
 	}
 	// A person who reads SUCCESS has to know that the best search for mistakes was not made.
 	untried := func(why string) bool {
-		if line := "The rules of the task were NOT tried: " + why; !again && !slices.Contains(w.state.Looked, line) && !ruleOff("says-untried") { // again: which ones is said already
+		if line := notTried + why; !again && !slices.Contains(w.state.Looked, line) && !ruleOff("says-untried") { // again: which ones is said already
 			w.state.Looked = append(w.state.Looked, line)
 			w.save()
 		}
@@ -134,7 +167,7 @@ func (w *Worker) tryRules() bool {
 		return false
 	} else if w.state.RulesBegan > 2 {
 		w.state.RulesTried = true
-		w.state.Looked = append(w.state.Looked, "The rules of the task were NOT tried: the run was interrupted there twice")
+		w.state.Looked = append(w.state.Looked, notTried+"the run was interrupted there twice")
 		w.save()
 		return false
 	}
@@ -353,6 +386,13 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		steps := w.caseSteps(found, startOf(blind))
 		commands, must := strings.Join(steps, "\n"), strings.TrimRight(strings.Join(stringsOf(found.Get("must_print")), "\n"), "\n")
 		script, answer := fmt.Sprintf("rule-%d.sh", number), fmt.Sprintf("rule-%d.out", number)
+		// The rule asks-for-answer: a case without what must be printed was given up at once. That was so for most of the rules that stayed untried:
+		// in 34 of 47 small apps that were right, at least one.
+		if (py.Strip(must) == "" || len(steps) == 0) && refused == "" && given == nil && !ruleOff("asks-for-answer") && !w.cfg.Over(0) && time.Now().Before(w.casesUntil) {
+			w.log("case_again_written", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "why", "nothing must be printed")
+			return w.tryCase(about, blind, rule, fmt.Sprintf("\n\nYou wrote this case before: %s\nIts commands were:\n%s\n\nBut its `must_print` was empty, so nobody could see whether the "+
+				"program is right. Write a case in which the program must print something, and give in `must_print` every line of it.", found.Get("case"), commands), nil, later, number)
+		}
 		if w.exists(script) || w.exists(answer) || py.Strip(must) == "" || len(steps) == 0 {
 			w.log("rule_tried", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "must", must, "got", "", "stands", false, "why", "cannot be tried")
 			w.untried = append(w.untried, py.Head(rule, 120))

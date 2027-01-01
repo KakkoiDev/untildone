@@ -798,8 +798,8 @@ func run(a *Args, root string) int {
 		store.State.Trouble = last.Trouble
 	}
 	inFolder(root, store.State).Leave() // before the report: from here on a person may change files
-	if untested, _ := worker.Untested(store.State); code == 0 && (len(untested) > 0 || len(store.State.NotCompared) > 0 || len(store.State.SameAlways)+len(store.State.EmptyBreaks) > 0 || store.State.LookSkipped || store.State.OnlyOwn) ||
-		code == supervisor.Finished && len(worker.OnlySuspected(store.State)) > 0 {
+	// The word is what decides: with a list of the reasons of its own, this said 0 for a run whose report said UNPROVEN.
+	if word, _ := verdict(store.State); word == "UNPROVEN" && (code == 0 || code == supervisor.Finished) {
 		code = 4
 	}
 	if end = func() {}; !a.Quiet {

@@ -70,6 +70,9 @@ func verdict(state *task.State) (word, why string) {
 			}
 			return "UNPROVEN", "every check passes, but " + by + ". Look at the result yourself"
 		}
+		if state.Unsure != "" {
+			return "UNPROVEN", "every check passes, but " + state.Unsure + ", see below. Look at the result yourself"
+		}
 		why := "every check passes"
 		if len(read) > 0 {
 			why += ". Not tested: " + strings.Join(read, " and ") + ", please read it yourself"
@@ -352,6 +355,14 @@ func whatNow(word string, state *task.State, same string) (out []string) {
 		}
 		return append(out, "  If something in it is wrong:    untildone rework \"what should be different\"",
 			"  Or say what proves it:          untildone rework --step N --check \"COMMAND\"")
+	}
+	if untested, _ := worker.Untested(state); word == "UNPROVEN" && state.Unsure != "" && !state.LookSkipped && len(untested) == 0 && len(worker.OnlySuspected(state)) == 0 {
+		try := "untildone run"
+		if state.Config.Ctx < worker.RoomForRules {
+			try += fmt.Sprintf(" --ctx %d", worker.RoomForRules)
+		}
+		return []string{"  To have the rules tried:        " + try,
+			"  If something in it is wrong:    untildone rework \"what should be different\""}
 	}
 	if untested, _ := worker.Untested(state); word == "UNPROVEN" && state.LookSkipped && len(untested) == 0 {
 		return []string{"  To have it tried:               untildone run",

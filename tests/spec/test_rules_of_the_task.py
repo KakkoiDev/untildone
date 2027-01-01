@@ -205,6 +205,7 @@ class Rules(Case):
         """Real: "8 of the 12 rules in the task: none was found broken", and a SUCCESS. Which four were not tried nobody could see."""
         task = TASK.split("- ")[0] + "".join(f"- Rule number {n} is this.\n" for n in range(14))
         script = self.writer(lambda rule: UNREADABLE if "0" in rule else TWICE, first=ONCE)
+        self.env["UNTILDONE_WITHOUT"] = "to-the-end"                          # with it one run does both rounds, see P718
         self.assertEqual(self.run_task(script, *OPTIONS, task=task, check=""), 0, self.out)
         self.assertIn("NOT TRIED to the end (no more than 12 have it in one go): 2 of the 14 rules in the task: Rule number 12 is this.; Rule number 13 is this.", self.out)
         self.assertIn("SUCCESS: every check passes. 2 rules of the task were not tried to the end, see below", self.out)
@@ -215,6 +216,53 @@ class Rules(Case):
         asked = self.asked()
         self.assertEqual(self.cli("run", *self.options(*OPTIONS))[0], 0, self.out)
         self.assertEqual(self.asked(), asked)
+
+    @proves("P718")
+    def test_the_look_at_the_rules_goes_on_until_each_had_its_turn(self):
+        """It ended after 12 rules: the mistake against the last one was found by nobody, and it was a SUCCESS."""
+        task = TASK.split("- ")[0] + "".join(f"- Rule number {n} is this.\n" for n in range(13)) + "- It prints each word once.\n"
+        same = {"case": "a word alone", "files": [], "commands": [["python3", "show.py", "c"]], "must_print": ["c"]}
+        for off, program in (("", ONCE), ("to-the-end", PLAIN)):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.assertEqual(self.run_task(self.writer(lambda rule: TWICE if "once" in rule else same), *OPTIONS, task=task, check=""), 0, self.out)
+                self.assertEqual(self.text("show.py"), program, self.out)
+                self.assertEqual("NOT TRIED to the end" in self.out, bool(off), self.out)
+
+    @proves("P718")
+    def test_who_cannot_be_sure_says_unproven(self):
+        """The rules were not tried, for want of room: every check passed, the program broke one of them, and it was a SUCCESS."""
+        small = ("--ctx", "8192", *OPTIONS[2:])
+        for off, code, word in (("", 4, "UNPROVEN: every check passes, but the rules of the task were not tried, see below"), ("to-the-end", 0, "SUCCESS")):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                script = self.writer(lambda rule: TWICE)
+                self.assertEqual(self.run_task(script, *small, task=TASK, check=""), code, self.out)
+                self.assertIn(word, self.out)
+                self.assertEqual("untildone run --ctx 16384" in self.out, not off, self.out)
+        self.env["UNTILDONE_WITHOUT"] = ""
+        self.assertEqual(self.cli("run", *self.options(*small))[0], 4, self.out)
+        self.assertEqual(self.cli("run", *self.options(*OPTIONS))[0], 0, self.out)      # what the report says to do
+        self.assertEqual(self.text("show.py"), ONCE, self.out)
+
+    @proves("P719")
+    def test_a_case_without_an_answer_is_asked_for_once_more(self):
+        """Nothing must be printed, said the case, and the rule was given up. Most of the rules that stayed untried in 50 small apps ended so."""
+        mute = {**TWICE, "must_print": []}
+        for off, again, program in (("", TWICE, ONCE), ("asks-for-answer", TWICE, PLAIN), ("", mute, PLAIN)):
+            with self.subTest(off=off, again=again["must_print"]):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                script = self.writer(lambda rule: again if "was empty" in self.requests[-1]["messages"][-1]["content"] else mute)
+                self.assertEqual(self.run_task(script, *OPTIONS, task=TASK, check=""), 0, self.out)
+                self.assertEqual(self.text("show.py"), program, self.out)
+                self.assertEqual("NOT TRIED: no case could be run for 3 of the 3 rules" in self.out, program is PLAIN, self.out)
+                self.assertEqual(self.asked() <= 6 + 3 * (program is ONCE), True)          # once more for each, not for ever
 
     @proves("P725")
     def test_a_case_that_was_not_judged_is_judged_after_the_repair(self):
