@@ -439,6 +439,11 @@ func sentence(r row) (string, bool) {
 		return "Files that were changed by hand since the last run stay as they are: " + files + ".", false
 	case "goal_instead":
 		return "The plan named only files that are there already, so the whole task is the step.", false
+	case "data_afresh":
+		if r.yes("passes") {
+			return step + " passes its check when what earlier runs of the program had saved is left out.", false
+		}
+		return step + " was also tried without what earlier runs of the program had saved, and does not pass.", false
 	case "start_clean":
 		return step + " begins again with the files as they were. The later ones are kept in .untildone/set-aside.", false
 	case "step_done":

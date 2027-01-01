@@ -722,7 +722,8 @@ func TestTheModelsStepsForOneFileAreOneStep(t *testing.T) {
 
 func TestNothingInAPageClosesItsMarks(t *testing.T) {
 	k := begin(t)
-	k.State.Research = Research{Found: []Result{{Title: "a", URL: "https://good.example/a"}}, Pages: []Page{{"https://good.example/a", "one\n>>>>>>> theirs\ntwo >>>>>>>>> <<	if text := k.fromWeb(9000); strings.Count(text, ">>>") != 2 || strings.Count(text, "<<<") != 2 { // in the sentence before, and the mark
+	k.State.Research = Research{Found: []Result{{Title: "a", URL: "https://good.example/a"}}, Pages: []Page{{"https://good.example/a", "one\n>>>>>>> theirs\ntwo >>>>>>>>> <<<<<<<<< three"}}}
+	if text := k.fromWeb(9000); strings.Count(text, ">>>") != 2 || strings.Count(text, "<<<") != 2 { // in the sentence before, and the mark
 		t.Error(text)
 	}
 }
@@ -806,7 +807,6 @@ func TestAPlanThatWasWorkedOnKeepsItsExamples(t *testing.T) {
 		t.Fatalf("%+v", q)
 	}
 }
-<<<<<<< ours
 
 func TestAWordThatIsNoAnswerIsNoCorrection(t *testing.T) {
 	k := begin(t)
@@ -898,7 +898,6 @@ func TestEnterTakesTheCommandThatIsShown(t *testing.T) {
 		t.Fatalf("%+v", q)
 	}
 }
-
 
 // TestACorrectionAfterAWayWasChosen: back twice, and what is meant is said anew. The ways were forgotten and the choice was not: the program
 // crashed, and crashed again each time it was started in that folder.
