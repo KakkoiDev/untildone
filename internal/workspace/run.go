@@ -35,11 +35,14 @@ const KeyName = "UNTILDONE_API_KEY"
 // secret are the names that programs give to variables with a key or a password in them.
 var secret = regexp.MustCompile(`(?i)(?:^|_)(?:[A-Z0-9]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|PASS|CREDENTIALS?)|PAT)(?:_ID|_VALUE|_BASE|_?\d+)?$|_PWD$`)
 
+// gitSetting holds the name of a setting, as `user.name`, and no key. GIT_CONFIG_COUNT says how many there are, and without one of them git ends at once.
+var gitSetting = regexp.MustCompile(`^GIT_CONFIG_KEY_\d+$`)
+
 // hides: a command does not get the keys that happen to be set in the terminal of the person, because what it prints goes into prompts and
 // transcripts, and the model may write any command. One that the task names is meant for it.
 func (s *Space) hides(pair string) bool {
 	name, _, _ := strings.Cut(pair, "=")
-	return name == KeyName || secret.MatchString(name) && !regexp.MustCompile(`\b`+py.Literal(name)+`\b`).MatchString(s.Named)
+	return name == KeyName || secret.MatchString(name) && !gitSetting.MatchString(name) && !regexp.MustCompile(`\b`+py.Literal(name)+`\b`).MatchString(s.Named)
 }
 
 const mostOutput = 50_000_000 // bytes a command may print
