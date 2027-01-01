@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -52,5 +54,23 @@ func TestAFingerprintGivesSignsOfLife(t *testing.T) {
 	s.Beat = func(float64, string) { signs++ }
 	if s.Fingerprint(); signs != 3 {
 		t.Error(signs)
+	}
+}
+
+func TestAChangeAfterThousandsOfFilesIsSeen(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "assets"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	for n := range mostFiles {
+		os.WriteFile(filepath.Join(root, "assets", strconv.Itoa(n)), nil, 0o666)
+	}
+	os.MkdirAll(filepath.Join(root, "src"), 0o777)
+	os.WriteFile(filepath.Join(root, "src", "app.py"), []byte("print(1)\n"), 0o666)
+	space := New(root, nil, 10)
+	before := space.Fingerprint()
+	os.WriteFile(filepath.Join(root, "src", "app.py"), []byte("print(22)\n"), 0o666)
+	if space.Fingerprint() == before {
+		t.Error("the change was not seen")
 	}
 }

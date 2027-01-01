@@ -188,13 +188,14 @@ func (s *Space) emptyFolders() []string {
 func (s *Space) Fingerprint() string {
 	digest, unsaid := sha256.New(), int64(0)
 	digest.Write([]byte(strings.Join(s.Folders(), "\x00")))
-	for _, path := range s.Files() {
+	// Also of the files after the first 4000, by size and time: a change there counted as none, and the check was not run after it.
+	for n, path := range s.FilesN(knownMany) {
 		info, err := os.Stat(path)
 		if err != nil {
 			continue
 		}
 		digest.Write([]byte(s.Rel(path) + "\x00"))
-		if info.Size() < 1_000_000 {
+		if n < mostFiles && info.Size() < 1_000_000 {
 			data, _ := os.ReadFile(path)
 			digest.Write(data)
 			if unsaid += info.Size(); unsaid > 20_000_000 { // up to 4 GB, which takes longer than a worker may be silent
