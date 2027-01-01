@@ -150,6 +150,15 @@ func (b *bench) one(j job) (row Row, err error) {
 			return row, err
 		}
 	}
+	if v.problem != "" && isDir(filepath.Join(j.c.Dir, solution)) { // does the solution pass? Then it is this run that failed, not the case
+		problem, err := j.c.tryOut(place+".solution", b.checkSeconds, b.stop)
+		if err != nil {
+			return row, err
+		}
+		if problem == "" {
+			v.problem = ""
+		}
+	}
 	row.Broken = v.problem
 	row.Passed = len(v.failed) == 0
 	row.HiddenFailed = append(row.HiddenFailed, v.failed...)

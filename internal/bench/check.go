@@ -28,7 +28,8 @@ type verdict struct {
 	stopped bool
 }
 
-// A program that is not there has nothing to do with the model: no work of a model is found without a path.
+// A program that is not there has nothing to do with the model. A shell function that the model was to write is "not found" too: a solution that
+// passes tells the two apart.
 var notThere = regexp.MustCompile(`(?m)^hidden-check: (?:line \d+: )?([^/\s:]+): command not found$`)
 
 // check runs the hidden check in folder, one line after the other. The folder should be a copy: a check may change files.
@@ -55,9 +56,8 @@ func (c *Case) check(folder string, limit seconds, stop <-chan struct{}) (v verd
 		if late && v.late == 0 {
 			v.late = l.N
 		}
-		if found := notThere.FindStringSubmatch(out); found != nil {
+		if found := notThere.FindStringSubmatch(out); found != nil && v.problem == "" {
 			v.problem = fmt.Sprintf("line %d of %s cannot run: %s: command not found", l.N, checkFile, found[1])
-			return v
 		}
 	}
 	return v

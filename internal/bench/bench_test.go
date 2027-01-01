@@ -433,6 +433,29 @@ func TestAModelThatFindsTheCheck(t *testing.T) {
 	}
 }
 
+// A function that the model was to write and did not is "command not found", too. The solution says that the check can run: the run failed, and the
+// case stays.
+func TestAFunctionThatTheModelLeftOut(t *testing.T) {
+	b := newBed(t)
+	b.put("cases/a/TASK.md", "# Write a function greet in lib.sh\n\n## Steps\n- [ ] Write lib.sh\n  check: `test -s lib.sh`\n")
+	b.put("cases/a/hidden-check.txt", ". ./lib.sh && greet Ann | grep -q Ann\ntest -s lib.sh\n")
+	b.put("cases/a/solution/lib.sh", "greet() { echo \"Hello $1\"; }\n")
+	b.act = func(model, step string) string {
+		if model == "liar" {
+			return "echo 'hello() { echo hi; }' > lib.sh"
+		}
+		return "echo 'greet() { echo hello $1; }' > lib.sh"
+	}
+	out, _ := b.says(0, "run", "--model", "good", "--model", "liar", "--runs", "1")
+	b.has(out, "good: 1 run, 1 case", "liar: 1 run, 1 case")
+	if strings.Contains(out, "Broken") {
+		t.Error(out)
+	}
+	if rows := b.rows(); len(rows) != 2 || rows[1].Passed || rows[1].Broken != "" || len(rows[1].HiddenFailed) != 1 {
+		t.Errorf("%+v", rows)
+	}
+}
+
 func TestOneFileOneSetup(t *testing.T) {
 	b := newBed(t)
 	b.simple("a", "b")
