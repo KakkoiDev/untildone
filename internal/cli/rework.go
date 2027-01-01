@@ -65,7 +65,10 @@ func rework(store *task.Store, a *Args) (problem string) {
 		// nothing of it. It gets a step and a test of its own, as when everything passed; without words the cases are repaired.
 		guesses := []int{}
 		if said != "" {
-			guesses = worker.OnlySuspected(state)
+			// Steps made of words do not count: the same words typed again must not find the cases accepted because the first time added one.
+			guesses = worker.OnlySuspected(&task.State{Steps: slices.DeleteFunc(slices.Clone(state.Steps), func(s *task.Step) bool {
+				return s.Added && !s.Suspected && !s.Waits
+			})})
 		}
 		for _, s := range state.Steps {
 			if !finished(s) && !slices.Contains(guesses, s.ID) {

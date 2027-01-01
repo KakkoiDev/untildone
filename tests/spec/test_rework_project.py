@@ -193,6 +193,22 @@ class ReworkDoubtedCase(Case):
         self.assertEqual((code, self.text("order.py")), (0, ANY_CASE), out)
         self.assertIn("SUCCESS", out)
 
+    @proves("P320", "P715")
+    def test_words_typed_again_do_not_take_the_doubted_case_as_right(self):
+        """No server answered the first time. Typed again, the same words were put on the case that the model thought up, as if the
+        person had said that it is right."""
+        self.put("words.txt", "b\na\n")
+        self.put("example.sh", "python3 show.py words.txt\n")
+        self.put("example.out", "a\nb\n")
+        self.put("TASK.md", "# Words\n\n" + RULES)
+        more = ["--ctx", "16384", "--rework", "0", "--effort", "4", "--hours", "0.1", "--think", "on"]
+        self.assertEqual(self.run_task(self.model_of(WORDFILES), *more, task="TASK.md"), 4, self.out)
+        for words in ("add a header line", "add a header line", "and a footer"):
+            self.model(self.model_of(WORDFILES))
+            self.cli("rework", words, *self.options(*more, "--url", "http://127.0.0.1:9/v1", "--first-token-seconds", "1", "--hours", "0.0015"))
+            case = [s for s in self.state()["steps"] if s.get("suspected")]
+            self.assertEqual([(s["status"], s.get("said", "")) for s in case], [("settled", "")], self.out)
+
 
 if __name__ == "__main__":
     import unittest
