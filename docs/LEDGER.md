@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**277 experiments:** 113 worked, 67 failed or were refuted, 52 mixed, 30 inconclusive, 15 other.
+**279 experiments:** 114 worked, 67 failed or were refuted, 52 mixed, 30 inconclusive, 16 other.
 
 ## What failed or was refuted
 
@@ -452,3 +452,5 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [The book-lending project with cases judged command by command](EXPERIMENTS.md#the-book-lending-project-with-cases-judged-command-by-command) | **other** Partly worked. No wrong case stood this time (at least 3 of 5 in the run before), and two real mistakes were found and repaired; still no `SUCCESS`. | a task that says what happens with bad input describes that input, and does not rule it out. |
 | [`rework` on the unproven book-lending project](EXPERIMENTS.md#rework-on-the-unproven-book-lending-project) | **worked** The first bigger project that ends as `SUCCESS` and is right by the words of its task. One run. | a case that is kept and named, and not thrown away, can be taken up later. |
 | [One hundred agents with a small model of the cloud](EXPERIMENTS.md#one-hundred-agents-with-a-small-model-of-the-cloud) | **worked** The interpreter's checks pass with the repair (`piped-refusal`); the made-up cases get the rule `plain-input`. | a check that no right program can pass looks like a weak model; only many runs of the same project show that it is the harness. |
+| [The books of the shop, in steps](EXPERIMENTS.md#the-books-of-the-shop-in-steps) | **other** Partly worked. The run ended by itself and the first version was right, but the repair for wrong cases made the program worse, and the report says `SUCCESS`. | a passed hidden check is not the end of the look: what a repair changed has to be read, above all when the case was wrong. |
+| [Made-up cases with what a person would type](EXPERIMENTS.md#made-up-cases-with-what-a-person-would-type) | **worked** One run per app, and with another model than Flint; whether it hides mistakes cannot be seen here, because every program was right. | the question had asked for "the hardest case of the rule", and got what it asked for. |

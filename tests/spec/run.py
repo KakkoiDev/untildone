@@ -9,6 +9,7 @@ or UNTILDONE_BIN if it is one. It is made with
     go build -ldflags "-X github.com/KakkoiDev/untildone/internal/cli.forTests=yes" -o untildone-test ./cmd/untildone
 
 JOBS=2 tests at a time. --slow: with the real waiting times, where they are part of the promise; that takes minutes for each of these tests.
+PART=1/2: only the first half of the tests, PART=2/2 the other one; both together are all of them, for machines with a time limit.
 At the end: the promises that no test proves.
 """
 import importlib
@@ -103,6 +104,11 @@ def main(words):
     wanted = {n: p for n, p in all_tests.items() if not words or any(w in p or not re.fullmatch(r"P\d+", w) and w.lower() in n.lower() for w in words)}
     if not wanted:
         sys.exit("no such test")
+    if os.environ.get("PART"):
+        part, parts = map(int, os.environ["PART"].split("/"))
+        if not 1 <= part <= parts:
+            sys.exit(f"PART={part}/{parts}: there is no such part")
+        wanted = dict(list(wanted.items())[part - 1::parts])
     count, proven, skipped, failed = {"ok": 0, "skip": 0, "FAIL": 0}, set(), set(), []
     with ThreadPoolExecutor(int(os.environ.get("JOBS", 0)) or 2) as pool:
         for name, how, out, seconds in pool.map(run, wanted):

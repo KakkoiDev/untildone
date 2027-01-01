@@ -3189,6 +3189,23 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **Verdict:** worked. The interpreter's checks pass with the repair (`piped-refusal`); the made-up cases get the rule `plain-input`.
 - **What it changed:** some 190 repairs, each with a test.
 - **Lesson:** a check that no right program can pass looks like a weak model; only many runs of the same project show that it is the harness.
+### The books of the shop, in steps
+
+- **Question:** does `bench/cases-parts/shop` end as a correct `SUCCESS` with Flint?
+- **Setup:** Flint 1.1, `d20d579`, context 32768, thinking on, no time limit, one run (`runs/shop-d20d579.jsonl`).
+- **Result:** `SUCCESS` after 37 minutes and 28 turns, all 9 hidden lines pass. The seven steps of the task were done after 8 minutes with 11 turns. Then four of eight made-up cases, three of which went into the repair, had their files beside the folder `data` and ran the program on `data`. No right program passes them. Flint made them pass in 17 turns: the program now takes files of the same names from the folder in which it is started, before those of the folder that it is given. The hidden checks do not see that.
+- **Verdict:** partly worked. The run ended by itself and the first version was right, but the repair for wrong cases made the program worse, and the report says `SUCCESS`.
+- **What it changed:** the repairs of two agents of the swarm for exactly this cause (P1054 and P1087) come in with the merge; then the same project again.
+- **Lesson:** a passed hidden check is not the end of the look: what a repair changed has to be read, above all when the case was wrong.
+
+### Made-up cases with what a person would type
+
+- **Question:** does the rule `plain-input` (P1100) keep out cases that nobody asked for, without hiding mistakes?
+- **Setup:** `56195d9`; eight small apps whose earlier cases had odd input; Claude Haiku at low effort without thinking in place of Flint; one run each with the rule and with `UNTILDONE_WITHOUT=plain-input`, at the same time (`runs/plain-input-56195d9`).
+- **Result:** standing cases 4 with the rule, 15 without. Turns 11 against 19. All 16 programs are right by the hidden checks and all runs ended as `SUCCESS`. Six of the 15 had a carriage return, a form feed or a byte order mark in them; none of the 4 did. Twice a case was asked for again, three times a second case with such a sign was dropped and its rule named as not tried. The time was about the same (15 minutes for each app; six runs shared one computer).
+- **Verdict:** worked. One run per app, and with another model than Flint; whether it hides mistakes cannot be seen here, because every program was right.
+- **What it changed:** the rule stays on.
+- **Lesson:** the question had asked for "the hardest case of the rule", and got what it asked for.
 
 ## What is still open at the end of this part
 
