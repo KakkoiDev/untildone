@@ -154,12 +154,12 @@ func CompareShown(task, command, answer, text string) string {
 // another example shows an answer (showsAnswer); else the program may refuse everything.
 func shownRefusal(check string, c compared) bool {
 	check = strings.ReplaceAll(check, " && echo '"+endedWell, " || [ $? ")
-	return strings.Contains(check, c.command+" 2>&1 || [ $? ") || strings.Contains(check, c.command+" || [ $? ")
+	return strings.Contains(check, c.command+" 2>&1 || [ $? ") || strings.Contains(check, c.command+" || [ $? ") || strings.Contains(check, c.command+endsAsSaid)
 }
 
 func (w *Worker) showsAnswer() bool {
 	return slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool {
-		return s.Status == "done" && slices.ContainsFunc(comparedIn(s), func(c compared) bool { return !shownRefusal(s.Check, c) })
+		return s.Status == "done" && slices.ContainsFunc(comparedIn(s), func(c compared) bool { return !shownRefusal(w.asRun(s), c) })
 	})
 }
 

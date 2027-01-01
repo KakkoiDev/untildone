@@ -110,7 +110,7 @@ func (w *Worker) afresh(step *task.Step, said string, limit float64) (code int, 
 	if twin == nil {
 		return 0, "", false
 	}
-	code, output = twin.Prove(step.Check, limit, true)
+	code, output = twin.Prove(w.asRun(step), limit, true)
 	w.log("data_afresh", "step", step.ID, "without", firstOf(made, 20), "as_before", firstOf(changed, 20), "passes", code == 0)
 	return code, output, true
 }
@@ -136,7 +136,7 @@ func (w *Worker) asItBegan(folder string, made, changed []string) *workspace.Spa
 
 // passesNow runs the check of a step and changes nothing in it.
 func (w *Worker) passesNow(step *task.Step) bool {
-	code, said := w.space.Prove(step.Check, w.cfg.CheckTimeout, false)
+	code, said := w.space.Prove(w.asRun(step), w.cfg.CheckTimeout, false)
 	if code != 0 {
 		if now, _, tried := w.afresh(step, said, w.cfg.CheckTimeout); tried {
 			code = now

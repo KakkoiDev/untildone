@@ -112,7 +112,7 @@ func (w *Worker) typedIn(step *task.Step) string {
 	}
 	said := ""
 	for _, c := range found {
-		if names, texts := w.goesInto(c.command); len(names) > 0 && !shownRefusal(step.Check, c) && w.printsWithout(c.shows(step.Check), texts) {
+		if names, texts := w.goesInto(c.command); len(names) > 0 && !shownRefusal(w.asRun(step), c) && w.printsWithout(c.shows(step.Check), texts) {
 			said = "The program does not use what goes in: with nothing in " + strings.Join(names, " and ") + " it still prints the same answer. " +
 				"The answer of the example is typed into the program, and it will be wrong for every other input. " +
 				"Take the typed answer out. Work the answer out from what is in " + strings.Join(names, " and ") + "."

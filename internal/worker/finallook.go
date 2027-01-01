@@ -234,7 +234,7 @@ func (w *Worker) finalLook() (unsteady *task.Step, why string) {
 				w.state.Looked = append(w.state.Looked, line)
 			}
 			for _, c := range found {
-				for _, line := range w.vary(step.ID, step.Check, c, until) {
+				for _, line := range w.vary(step.ID, w.asRun(step), c, until) {
 					if !slices.Contains(w.state.Looked, line) {
 						w.state.Looked = append(w.state.Looked, line)
 					}

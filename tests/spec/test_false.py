@@ -186,6 +186,25 @@ class False_(Case):
                 self.steps(f"Write swap.py that swaps the two words of each line | python3 swap.py in.txt | diff - {answer}")
                 self.assertEqual(self.writes({"swap.py": SWAP}, task="TASK.md"), (0, "SUCCESS"), self.out)
 
+    @proves("P930")
+    def test_a_refusal_behind_the_pipe_of_a_person(self):
+        """The last program of bad.sh has to end with 1, and with pipefail no right program passed."""
+        right = ("import sys\ntotal = 0\nfor line in open(sys.argv[1]):\n    if not line.strip().isdigit():\n        print('not a number:', line.strip())\n"
+                 "        sys.exit(1)\n    total += int(line)\nprint(total)\n")
+        for name, text in {"good.txt": "3\n4\n", "good.out": "7\n", "bad.txt": "3\nx\n", "bad.out": "not a number: x\n",
+                           "bad.sh": "python3 total.py good.txt\npython3 total.py bad.txt\n", "all.out": "7\nnot a number: x\n"}.items():
+            self.put(name, text)
+        script, loop = "bash bad.sh | diff - all.out", "for f in good bad; do python3 total.py $f.txt | diff - $f.out || exit 1; done"
+        for check, program, off, end in ((script, right, "", 0), (loop, right, "", 0), ("python3 total.py bad.txt | diff bad.out -", right, "", 0), (script, right, "piped-refusal", 5),
+                                         (script, right.replace("exit(1)", "exit(3)"), "", 5), (loop, right + "sys.exit(1)\n", "", 5), (script, right.replace("+=", "-="), "", 5)):
+            with self.subTest(check, off=off, end=end):
+                self.env["UNTILDONE_WITHOUT"] = off
+                (self.root / "total.py").unlink(missing_ok=True)
+                self.steps("Write total.py that prints the sum of the numbers in a file. For a line that is none, `not a number: LINE` is printed on the normal output, "
+                           f"and it ends with exit code 1 | {check}")
+                self.assertEqual(self.writes({"total.py": program}, "--effort", "1", task="TASK.md")[0], end, self.out)
+        self.env["UNTILDONE_WITHOUT"] = ""
+
     @proves("P342", "P191")
     def test_a_typed_answer_in_whatever_way_the_check_is_written(self):
         self.put("in.txt", IN)

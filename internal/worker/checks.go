@@ -153,10 +153,11 @@ func (w *Worker) runCheck(step *task.Step) bool {
 	os.Remove(said)
 	before := w.space.Files()
 	started := time.Now()
-	code, output := w.space.Prove(step.Check, w.cfg.CheckTimeout, true)
+	check := w.asRun(step)
+	code, output := w.space.Prove(check, w.cfg.CheckTimeout, true)
 	// The limit of the run cut it off, not its own time: now it is a look after the limit, which has its 10 seconds (P4).
 	if stoppedLate(code, output) && w.cfg.Over(0) && time.Since(started) < workspace.AfterTheLimit*time.Second {
-		code, output = w.space.Prove(step.Check, w.cfg.CheckTimeout, true)
+		code, output = w.space.Prove(check, w.cfg.CheckTimeout, true)
 	}
 	w.recheckCost = time.Since(started).Seconds()
 	wroteOver := false
@@ -182,7 +183,10 @@ func (w *Worker) runCheck(step *task.Step) bool {
 		// "File /tmp/tmp.K5c does not exist" above "/tmp/tmp.BAK is a FOLDER" and could not know that they were the same thing.
 		os.Remove(reached)
 		os.Remove(said)
-		again, printed, ran := w.space.Traced(step.Check, w.cfg.CheckTimeout)
+		again, printed, ran := w.space.Traced(check, w.cfg.CheckTimeout)
+		if check != step.Check {
+			ran = withoutCase(ran)
+		}
 		if trace = ran; again == code && !fresh && output != "" && py.Strip(printed) != "" && !strings.Contains(output, "The program wrote over ") {
 			output = printed
 		}
@@ -638,7 +642,7 @@ func (w *Worker) brokenBy(step *task.Step) []*task.Step {
 	}
 	for _, other := range w.state.Steps {
 		if other.Status == "done" && other.Check != "" && (other.Cost < 3 || all) && other != step {
-			code, said := w.space.Prove(other.Check, limit, false)
+			code, said := w.space.Prove(w.asRun(other), limit, false)
 			if code != 0 {
 				if now, _, tried := w.afresh(other, said, limit); tried && now == 0 {
 					code = 0
