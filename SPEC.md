@@ -1286,6 +1286,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P930** A check of the person in the form `COMMAND | diff - FILE` passes when the lines are the same and the command ends with the exit code that the task ties to the last line of FILE, as in P411 (the rule `piped-refusal`): `bash wrong.sh | diff - wrong.out`, where wrong.out ends with `error on line 3: no variable x` and the task says that the program prints "`error on line N: MESSAGE`" and ends with exit code 1. In a loop that holds for the files that end so. Any other exit code than that one and 0 fails as before, and so does every one but 0 when the last line is no such message.
 **P868** The checks of the person stay theirs. `state.json` is within reach of every command, so the supervisor holds the text, the check and the tick of every step as the run got them, and writes them back before each new worker and at the end, when the file says otherwise (`given_restored`); a step whose check was changed is not done any more, and no other check becomes one of the person (the rule `checks-stay`).
 
+**P1009** The programs that commands and checks start give their messages in English (`LC_MESSAGES=C`, the rule `plain-messages`) when the person has another language set: `No such file or directory` is read to tell a case that forgot its file from a program that is wrong. Letters and numbers stay those of the person. Not when the task, a step or a check of the person names `LANG`, `LANGUAGE` or an `LC_` variable.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

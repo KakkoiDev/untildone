@@ -1288,6 +1288,43 @@ class Tasks(Case):
                 self.assertEqual(len(self.journal("case_again_written")), 0 if off else 3)
                 self.assertEqual(self.journal("protected_restored"), [])        # the case that stands stays where it was written
 
+    @proves("P1009")
+    def test_a_case_that_forgot_its_file_is_no_mistake_of_the_program_in_any_language(self):
+        """On Linux `cat` says it in the language of the person. Then the case stood, and a right program was to be repaired for it."""
+        task = "`python3 show.py` reads words and shows them. example.out is what is printed for `bash example.sh`.\n\n- It prints each word once."
+        right = "import sys\nprint(*sorted(set(sys.stdin.read().split())), sep='\\n')\n"
+
+        def script(n, body):
+            text = body["messages"][-1]["content"]
+            if "It may still break this rule of the task:\n" in text:
+                return {"case": "some words", "files": [], "commands": [["sh", "-c", "cat words.txt | python3 show.py"]], "must_print": ["a"]}
+            if "What must command" in text:
+                return {"because": "each word once", "prints": ["a"]}
+            if "What does each command print" in text:
+                return {"1": {"command": "x", "because": "it is so", "prints": ["a"]}}
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "shows words", "file": "show.py", "do": "Show the words", "contains": ["print"]}]}
+            if kind(body) == "action" or wants_file(body):
+                return {**WRITE, "path": "show.py", "content": right}
+            return {"command": "none"}
+        for off, code in (("", 0), ("plain-messages", 4)):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env = {k: v for k, v in self.env.items() if k != "LANGUAGE" and not k.startswith("LC_")}
+                # a cat that speaks German, as where the German messages are installed
+                tools = self.base / "tools"
+                tools.mkdir()
+                (tools / "cat").write_text('#!/bin/sh\ncase "${LC_ALL:-${LC_MESSAGES:-$LANG}}" in de*) [ $# = 1 ] && [ ! -e "$1" ] && '
+                                           '{ echo "cat: $1: Datei oder Verzeichnis nicht gefunden" >&2; exit 1; };; esac\nexec /bin/cat "$@"\n')
+                (tools / "cat").chmod(0o755)
+                self.env.update(UNTILDONE_WITHOUT=off, LANG="de_DE.UTF-8", PATH=f"{tools}:{self.env['PATH']}")
+                self.put("example.sh", "echo a b | python3 show.py\n")
+                self.put("example.out", "a\nb\n")
+                self.assertEqual(self.run_task(script, "--ctx", "16384", "--rework", "0", "--effort", "3", "--hours", "0.1", task=task, check=""), code, self.out)
+                self.assertEqual([r["stands"] for r in self.journal("rule_tried")], [bool(off)] * 2)
+                self.assertEqual(self.text("show.py"), right)
+
     @proves("P717")
     def test_a_case_without_its_file_is_written_once_more(self):
         """Real: `import bad.csv`, and no file of the case had that name. The program said so, and was to be repaired for it."""

@@ -37,6 +37,7 @@ type Space struct {
 	OnTrial  func(*Trial)          // a command is about to be tried, see Try
 	OwnSed   bool                  // `sed -i` stays as the sed of this system has it, see withSed
 	NoVenv   bool                  // commands do not get the .venv of the project, see venv
+	OwnWords bool                  // programs speak the language of the person, see inEnglish
 	Ordered  func(rel string) bool // the task orders this test to be changed: it is not protected for being named by a check
 	Named    string                // what the person wrote: a secret of the environment that is named there is given to commands
 	MarkCuts bool                  // a line that a page of a long file shows only in part says so (the rule long-line-marked)

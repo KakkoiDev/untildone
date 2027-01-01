@@ -82,6 +82,7 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 	if locale := utf8Locale(runtime.GOOS); locale != "" {
 		env = append(env, "LC_CTYPE="+locale)
 	}
+	env = append(env, s.inEnglish()...)
 	if venv := s.venv(); venv != "" {
 		env = append(env, "VIRTUAL_ENV="+venv, "PATH="+venv+"/bin:"+os.Getenv("PATH"))
 	}
@@ -187,6 +188,24 @@ func utf8Locale(platform string) string {
 		return "UTF-8"
 	}
 	return "C.UTF-8"
+}
+
+var ofLanguage = regexp.MustCompile(`\b(?:LANG|LANGUAGE|LC_[A-Z]+)\b`)
+
+// inEnglish: on Linux cat and bash speak the language of the person, and "No such file or directory" is read here to tell a case that forgot its
+// file from a program that is wrong. With LANG=de_DE.UTF-8 a right program was to be repaired for such a case. Only the messages change; letters and
+// numbers stay those of the person. Not for a task that speaks of the language itself.
+func (s *Space) inEnglish() []string {
+	all := os.Getenv("LC_ALL")
+	chosen := cmp.Or(all, os.Getenv("LC_MESSAGES"), os.Getenv("LANG"))
+	if s.OwnWords || chosen == "" || chosen == "C" || strings.HasPrefix(chosen, "C.") || chosen == "POSIX" || strings.HasPrefix(chosen, "en") || ofLanguage.MatchString(s.Named) {
+		return nil
+	}
+	env := []string{"LC_MESSAGES=C", "LANGUAGE="}
+	if all != "" { // it stands above LC_MESSAGES
+		env = append(env, "LC_ALL=", "LANG="+all, "LC_CTYPE="+all)
+	}
+	return env
 }
 
 // watch waits for the command and ends it when it takes too long, prints too much or multiplies.

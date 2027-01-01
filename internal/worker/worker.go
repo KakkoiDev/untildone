@@ -67,7 +67,7 @@ func New(store *task.Store, space *workspace.Space, client *llm.Client, cfg *tas
 		client.Rows = llm.SameRows
 	}
 	if space != nil {
-		space.Left, space.OwnSed, space.NoVenv = cfg.Left, ruleOff("linux-sed"), ruleOff("own-venv")
+		space.Left, space.OwnSed, space.NoVenv, space.OwnWords = cfg.Left, ruleOff("linux-sed"), ruleOff("own-venv"), ruleOff("plain-messages")
 		space.MarkCuts = !ruleOff("long-line-marked")
 	}
 	kept := llm.NewKept(filepath.Join(store.Dir, "replies.json"))
