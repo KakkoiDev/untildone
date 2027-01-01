@@ -51,6 +51,16 @@ func TestFilesThatOneStepNamesGetNoStepOfTheirOwn(t *testing.T) {
 	}
 }
 
+// TestATestIsNotTheProgramThatHasParts: with only the command of the tests in the task, the program was made a part of its tests,
+// and so it was done when it could be compiled.
+func TestATestIsNotTheProgramThatHasParts(t *testing.T) {
+	_, _, partOf := planned2(t, "Write calc.py, which adds two numbers, and tests for it in test_calc.py. `python3 -m pytest test_calc.py` must pass.",
+		[]row{{"x", "calc.py", "adds two numbers"}, {"x", "test_calc.py", "tests the sum"}})
+	if slices.ContainsFunc(partOf, func(s string) bool { return s != "" }) {
+		t.Errorf("%q", partOf)
+	}
+}
+
 func planAnswer(rows []row) answer {
 	var out []any
 	for _, r := range rows {

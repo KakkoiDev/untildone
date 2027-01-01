@@ -18,10 +18,10 @@ import (
 // behind its parts. A part is done when its language can read it. The step of the program proves them all: it is compared with the
 // examples, and a part may be changed in it. In each of these steps the model sees what the parts are, and which of them are there.
 
-// startedBy: the task shows a command that starts this program.
+// startedBy: the task shows a command that starts this program. A file of tests is none: it does not put parts together.
 func (w *Worker) startedBy(name string) bool {
 	runner := runnerOf(name)
-	if runner == "" {
+	if runner == "" || isTest(name) {
 		return false
 	}
 	for _, m := range inBackticks.FindAllStringSubmatch(w.state.Goal, -1) {
