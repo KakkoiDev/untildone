@@ -181,5 +181,40 @@ class Files(Case):
         self.assertEqual(sorted(json.loads(self.cli("status", "--json")[1])["changed"]), sorted(changed))
 
 
+class Words(Case):
+    @proves("P673", "P22")
+    def test_a_reply_that_was_cut_is_told_in_words(self):
+        self.asks_first()
+        self.assertEqual(self.run_task(lambda n, body: ("ponder",) if n < 1 else WRITE, "--think", "on", "--turn-seconds", "3"), 0, self.out)
+        self.assertEqual([r["cut"] for r in self.journal("no_action")], ["turn-time"], self.out)
+        self.assertIn("1 reply cut (took too long)", self.out)
+        self.assertNotIn("turn-time", self.out)
+
+    @proves("P673", "P160")
+    def test_a_weak_check_alone_is_not_called_these(self):
+        self.assertEqual(self.run_task(right, check="test -f out.txt"), 0, self.out)
+        self.assertIn("(1). Look", self.out)
+        self.assertNotIn("Look at these", self.out)
+
+    @proves("P673", "P226")
+    @unittest.skipIf(sys.version_info < (3, 12), "the lines that a check runs are noted with Python 3.12 or later")
+    def test_one_message_more_than_are_shown_is_not_called_messages(self):
+        self.put("try.sh", "python3 show.py a\n")
+        self.put("try.out", "a\n")
+        program = "import sys\n" + "".join(f"if len(sys.argv) > {n + 1}:\n    sys.exit('error: number {n}')\n" for n in range(1, 8)) + "print(sys.argv[1])\n"
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "shows a word", "file": "show.py", "do": "Show the word", "contains": ["print"]}]}
+            if kind(body) == "action" or wants_file(body):
+                return {**WRITE, "path": "show.py", "content": program}
+            return {"command": "none"}
+        task = "`python3 show.py WORD` shows the word. try.out is what is printed for `bash try.sh`."
+        self.assertEqual(self.run_task(script, "--rework", "0", "--hours", "0.1", task=task, check=""), 0, self.out)
+        self.assertEqual(self.out.count("no check makes the program say this"), 6, self.out)
+        self.assertNotRegex(self.out, r"\b1 more such messages")
+        self.assertRegex(self.out, r"NOT TESTED, more such messages: 1\b")
+
+
 if __name__ == "__main__":
     unittest.main()

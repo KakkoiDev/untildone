@@ -1063,6 +1063,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P672** The line of the queue says of a finished task what its report says: a step whose check tests nothing is called not tested, not one without a check.
 
+**P673** The report has no internal names and no wrong plurals: a reply that took too long is said so in words.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

@@ -58,6 +58,7 @@ func report(store *task.Store, active bool) string {
 		}
 		if why := row.String("cut"); why != "" {
 			cut++
+			why = cmp.Or(map[string]string{"turn-time": "took too long", "over": "the time ran out"}[why], why) // names that nobody knows
 			if !slices.Contains(cuts, why) {
 				cuts = append(cuts, why)
 			}
@@ -133,7 +134,7 @@ func report(store *task.Store, active bool) string {
 		}
 	}
 	if weak > 0 {
-		out = append(out, fmt.Sprintf("  WEAK CHECK = a wrong result could pass it too (%d). Look at these yourself, or make the check stricter: let it try a second input, or look for more than one word", weak))
+		out = append(out, fmt.Sprintf("  WEAK CHECK = a wrong result could pass it too (%d). Look at each marked step yourself, or make the check stricter: let it try a second input, or look for more than one word", weak))
 	}
 	if empty > 0 {
 		out = append(out, "  [!] = given up: the model produced nothing for it")

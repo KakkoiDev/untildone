@@ -35,7 +35,7 @@ func verdict(state *task.State) (word, why string) {
 		return "FAILED", limit(state, steps(failed)+" "+isOrAre(failed)+" done")
 	case "finished":
 		if len(worker.OnlySuspected(state)) > 0 {
-			return "UNPROVEN", "your example comes out right, but the model thought up cases for the rules of the task, and they do not: " + strings.Join(suspects(state), ", ") + ". Look at them yourself"
+			return "UNPROVEN", "your example comes out right, but the model thought up cases for the rules of the task, and they do not come out right: " + strings.Join(suspects(state), ", ") + ". Look at them yourself"
 		}
 		return "FAILED", steps(failed) + " " + doesOrDo(failed) + " not pass " + itsOrTheir(failed)
 	case "done":
@@ -227,7 +227,7 @@ func whatWasTested(root string, state *task.State, same string) (out []string) {
 	}
 	for i, p := range state.Unrun {
 		if i == mostUnrun {
-			out = append(out, fmt.Sprintf("  NOT TESTED: %d more such messages", len(state.Unrun)-i))
+			out = append(out, fmt.Sprintf("  NOT TESTED, more such messages: %d", len(state.Unrun)-i))
 			break
 		}
 		out = append(out, fmt.Sprintf("  NOT TESTED, no check makes the program say this: %s line %s: %s", p.File, p.Line, py.Head(oneLine(p.Text), 160)))
