@@ -22,14 +22,14 @@ class DesignReview(Case):
 
     @proves("P705")
     def test_a_key_of_the_terminal_reaches_a_command_only_when_the_task_names_it(self):
-        keys = {"GITHUB_TOKEN": "tok-1", "AWS_SECRET_ACCESS_KEY": "sec-2", "MY_PASSWORD": "pw-3", "KEYBOARD_LAYOUT": "fine-4", "WEATHER_API_KEY": "wea-5"}
+        keys = {"GITHUB_TOKEN": "tok-1", "AWS_SECRET_ACCESS_KEY": "sec-2", "MY_PASSWORD": "pw-3", "KEYBOARD_LAYOUT": "fine-4", "WEATHER_API_KEY": "wea-5", "PGPASSWORD": "pw-6", "NPM_CONFIG__AUTHTOKEN": "tok-7"}
         show = "import os\nprint(sorted(os.environ.items()), file=open('seen.txt', 'w'))\n"
         self.env.update(keys)
         code = self.run_task(self.writes("show.py", show), "--rework", "0", "--effort", "1", "--hours", "0.1",
                              task="Write show.py, which uses the variable WEATHER_API_KEY.", check="python3 show.py && test -s seen.txt")
         self.assertEqual(code, 0, self.out)
         seen = self.text("seen.txt")
-        for hidden in ("tok-1", "sec-2", "pw-3"):
+        for hidden in ("tok-1", "sec-2", "pw-3", "pw-6", "tok-7"):
             self.assertNotIn(hidden, seen)
         self.assertIn("fine-4", seen)
         self.assertIn("wea-5", seen)
