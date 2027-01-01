@@ -13,8 +13,14 @@ import (
 // IsSpace is str.isspace for one character.
 func IsSpace(c rune) bool { return unicode.IsSpace(c) || c >= 0x1c && c <= 0x1f }
 
-// IsWord is \w: str.isalnum or the underscore.
-func IsWord(c rune) bool { return c == '_' || unicode.IsLetter(c) || unicode.IsNumber(c) }
+// IsWord is \w: str.isalnum or the underscore. Unlike in Python the marks that stand on or beside a letter count too (the vowels of Hindi and
+// Thai, an accent that is a character of its own), and the two joiners that are written within words of Persian and Hindi: `हिन्दी.py` was
+// taken for a file `दी.py`, which nobody ever makes, and every right program of that name was FAILED. What makes a sign colourful (⚙️main.py) does not.
+func IsWord(c rune) bool {
+	return isWordInPython(c) || unicode.In(c, unicode.Mn, unicode.Mc) && !unicode.Is(unicode.Variation_Selector, c) || c == '\u200c' || c == '\u200d'
+}
+
+func isWordInPython(c rune) bool { return c == '_' || unicode.IsLetter(c) || unicode.IsNumber(c) }
 
 // Len counts characters, not bytes.
 func Len(s string) int { return utf8.RuneCountInString(s) }

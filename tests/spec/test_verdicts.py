@@ -66,6 +66,14 @@ KINDS = {
                                "try.out is what is printed for `bash try.sh 2>&1`.",
                                "age.py", "import sys\nfor year in sys.argv[1:]:\n    if not year.isdigit():\n        print('no year:', year, file=sys.stderr)\n        sys.exit(2)\nprint(int(sys.argv[2]) - int(sys.argv[1]))\n",
                                [("sys.exit(2)", "sys.exit(1)"), ("no year:", "what is"), (") - int", ") + int")]),
+    # names in letters that are not ASCII: in one piece, with the accent as a character of its own, and with the vowel signs of Hindi
+    "names_with_other_letters": ({"größe.txt": "a 3\nb 4\n", "größe.out": "7\n"}, "`python3 summe.py FILE` prints the sum of the numbers. größe.out is what is printed for `python3 summe.py größe.txt`.",
+                                 "summe.py", READ + "print(sum(int(line.split()[1]) for line in lines))\n", [("[1])", "[1]) + 1")]),
+    "names_with_marks": ({"gro\u0308ße.txt": "a 3\nb 4\n", "gro\u0308ße.out": "7\n"}, "`python3 हिन्दी.py FILE` prints the sum of the numbers. gro\u0308ße.out is what is printed for `python3 हिन्दी.py gro\u0308ße.txt`.",
+                         "हिन्दी.py", READ + "print(sum(int(line.split()[1]) for line in lines))\n", [("[1])", "[1]) + 1")]),
+    "data_that_is_kept_by_a_script_with_other_letters": ({"größe.sh": "python3 box.py put tea\npython3 box.py put milk\npython3 box.py list\n", "größe.out": "2 milk tea\n"},
+                          "`python3 box.py put WORD` keeps a word in box.txt, `python3 box.py list` prints how many there are and the words, sorted. größe.out is what is printed for `bash größe.sh`.",
+                          "box.py", KEEP, [("' '.join(old + sys.argv[2:])", "' '.join(sys.argv[2:])"), ("old = open('box.txt').read().split()", "old = 1 / 0")]),
 }
 SAID = ["a_pipe", "a_module", "python_without_a_3", "signs_in_quotes", "messages_in_the_answer"]       # the command of the person, in the forms of P782
 

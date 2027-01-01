@@ -44,7 +44,7 @@ func TestRegexpAsInPython(t *testing.T) {
 	flags := map[rune]int{'I': I, 'M': M, 'S': S}
 	bad := 0
 	for _, c := range load(t).Regex {
-		all := 0
+		all := asPython
 		for _, f := range c.Flags {
 			all |= flags[f]
 		}
@@ -60,6 +60,24 @@ func TestRegexpAsInPython(t *testing.T) {
 				t.FailNow()
 			}
 		}
+	}
+}
+
+// A name ended at the first vowel sign of Hindi, and at an accent that is a character of its own.
+func TestAWordHasItsMarks(t *testing.T) {
+	for _, name := range []string{"हिन्दी.py", "gro\u0308ße.txt", "می\u200cخواهم.txt", "ผู้ใช้.csv"} {
+		if got := Compile(`[\w./-]+`).FindAll("make " + name + " now"); !reflect.DeepEqual(got, []string{"make", name, "now"}) {
+			t.Errorf("%q: %q", name, got)
+		}
+		if Compile(`\b`+Escape(name)+`\b`).Search("make "+name+" now") == nil {
+			t.Errorf("%q has no end or no beginning", name)
+		}
+	}
+}
+
+func TestASignBeforeANameIsNoPartOfIt(t *testing.T) {
+	if got := Compile(`[\w./-]+`).FindAll("⚙\ufe0fmain.py 1\ufe0f\u20e3a.py"); !reflect.DeepEqual(got, []string{"main.py", "1", "a.py"}) {
+		t.Errorf("%q", got)
 	}
 }
 

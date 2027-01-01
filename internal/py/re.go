@@ -19,6 +19,8 @@ const (
 	I = 1 << iota // ignore case
 	M             // ^ and $ at every line
 	S             // . also matches a line break
+
+	asPython // \w and \b know no marks, see IsWord: for the tables that Python made
 )
 
 // Regexp is a compiled pattern, safe for use by several goroutines.
@@ -295,10 +297,11 @@ func (p *parser) item() (node, int) {
 	case '\\':
 		p.at++
 		if p.sees("b") {
+			word := p.word()
 			n = place(func(text string, at int) bool {
 				before, _ := utf8.DecodeLastRuneInString(text[:at])
 				after, _ := utf8.DecodeRuneInString(text[at:])
-				return (at > 0 && IsWord(before)) != (at < len(text) && IsWord(after))
+				return (at > 0 && word(before)) != (at < len(text) && word(after))
 			})
 		} else if p.sees("Z") {
 			n = place(func(text string, at int) bool { return at == len(text) })
@@ -521,12 +524,19 @@ func around(n node, width int, ahead, not bool) node {
 	}
 }
 
+func (p *parser) word() func(rune) bool {
+	if p.flags&asPython != 0 {
+		return isWordInPython
+	}
+	return IsWord
+}
+
 // class reads \w \d \s and their opposites, after the backslash.
 func (p *parser) class() func(rune) bool {
 	var in func(rune) bool
 	switch unicode.ToLower(p.in[p.at]) {
 	case 'w':
-		in = IsWord
+		in = p.word()
 	case 'd':
 		in = unicode.IsDigit
 	case 's':
