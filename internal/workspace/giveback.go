@@ -91,7 +91,7 @@ func UndoTrial(root string, later bool) {
 		s.Renew(where, s.Between(true))
 	}
 	if _, err := s.BackTo(where, s.at(aside("trial")), true); err == nil { // else there is a next time
-		removeAll(where)
+		RemoveAll(where)
 	}
 }
 
