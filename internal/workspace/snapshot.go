@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	copyFile  = 5_000_000 // bytes; a larger file is not copied, and never touched by BackTo
+	copyFile  = 5_000_000 // bytes; a larger file is not copied, and only comes back when it is as in the originals
 	copyAll   = 200_000_000
 	copyMany  = 20_000  // files, of the originals
 	knownMany = 200_000 // of which at least a change can be told
@@ -309,12 +309,18 @@ func (s *Space) BackTo(where, aside string, newFiles bool) ([]string, error) {
 		undone, problems = append(undone, moved...), append(problems, wrong...)
 	}
 	slices.Sort(names)
-	texts := []string{}
+	began, texts := Began{s: s, where: where, saved: saved}, []string{}
 	for _, rel := range names {
 		path, copied := s.at(rel), filepath.Join(where, "files", rel)
 		kept, old := saved.kept[rel]
-		if old && (!kept || !normal(copied)) {
-			continue // a command may have deleted the copy
+		if old && !kept {
+			if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() && slices.Equal(stamp(info), saved.without[rel]) {
+				continue
+			}
+			copied = began.Kept(rel)
+		}
+		if old && !normal(copied) {
+			continue // there is none, or a command deleted it
 		}
 		if old && normal(path) && same(path, copied) && s.block(rel) == "" {
 			if given, err := giveRights(path, copied); err != nil {

@@ -388,3 +388,25 @@ func TestWhatIsPutBackIsNewerThanWhatWasBuiltFromTheUndone(t *testing.T) {
 		t.Error("what is no text may have been built from a file that is newer")
 	}
 }
+
+// A file that is too large for the copy of a step is in the copy of the originals. Cut to one line by a command it stayed so for every later try.
+func TestALargeFileComesBackFromTheOriginals(t *testing.T) {
+	s := newSpace(t, "yes 1,2 | head -c 6000000 > big.csv; yes 3,4 | head -c 6000000 > mine.csv")
+	if err := s.SaveOriginal(s.at(".untildone/original")); err != nil {
+		t.Fatal(err)
+	}
+	bash(t, s.Root, "echo new >> mine.csv") // the work of a step that is done: the original is not what was there
+	snap := s.at(".untildone/s")
+	if err := s.Save(snap); err != nil {
+		t.Fatal(err)
+	}
+	bash(t, s.Root, "echo cut > big.csv; echo cut > mine.csv")
+	for _, want := range [][]string{{"big.csv"}, {}} {
+		if got := must(s.BackTo(snap, s.at(".untildone/aside"), true)); !reflect.DeepEqual(got, want) {
+			t.Fatal(got, want)
+		}
+	}
+	if must(os.Stat(s.at("big.csv"))).Size() != 6000000 || read(t, s.at("mine.csv")) != "cut\n" || read(t, s.at(".untildone/aside/big.csv")) != "cut\n" {
+		t.Error("not as it was")
+	}
+}
