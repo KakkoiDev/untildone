@@ -659,7 +659,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P71** On a Mac the machine is kept awake while it works (`caffeinate -i -s -w <pid>`).
 
-**P72** A command that uses more than half of the memory of the machine is stopped.
+**P72** A command that uses more than half of the memory of the machine is stopped. On Linux, memory that several of its programs share counts once.
 
 **P73** When the machine has no room to start a program, it waits 1, 2, 4 ... 30 s and tries again: for the worker without a limit, for a command 8 times.
 

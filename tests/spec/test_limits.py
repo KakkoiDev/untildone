@@ -51,6 +51,16 @@ class Memory(Case):
         self.assertEqual(self.run_task(lambda n, body: shell(f"{sys.executable} hold.py 45000000 b.txt 2 && echo ok > out.txt")), 0, self.out)
         self.assertEqual(len(self.requests), 1)
 
+    @unittest.skipUnless(sys.platform == "linux", "only Linux tells what programs share")
+    @proves("P72")
+    def test_memory_that_programs_share_counts_once(self):
+        """A pool of workers has the data of its parent, without a copy of its own. Counted for each of them, a right program was stopped."""
+        self.asks_first()
+        self.put("pool.py", "import os, time\ndata = b'x' * 45_000_000\nfor n in range(5):\n    if os.fork() == 0:\n        time.sleep(2)\n        os._exit(0)\n"
+                            "for n in range(5):\n    os.wait()\nopen('out.txt', 'w').write('ok\\n')\n")
+        self.assertEqual(self.run_task(lambda n, body: shell(f"{sys.executable} pool.py")), 0, self.out)
+        self.assertEqual(len(self.requests), 1, self.out)
+
 
 @unittest.skipUnless(prlimit, "only Linux can take the room from a program that runs; elsewhere TestAMachineWithoutRoomIsWaitedFor in internal/proc")
 class NoRoom(Case):
