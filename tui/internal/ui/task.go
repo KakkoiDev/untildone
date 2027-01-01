@@ -329,6 +329,9 @@ func (p *taskPage) empty() string {
 		if p.task.Project.Alive {
 			return "The model is being asked. Its first answer appears here."
 		}
+		if p.task.Project.Alive && onServer(p.task.Project.Now) {
+			return "The model has not answered yet: the task waits for the model server."
+		}
 		return "The model has not been asked anything yet."
 	case p.tab == activity && len(p.events.items) == 0:
 		return "Nothing has happened yet."
@@ -354,6 +357,9 @@ func (p *taskPage) note() note {
 	case p.task.Status == engine.Waiting && !p.app.running:
 		return note{plain, "The queue is stopped. Press s to start."}
 	case (p.tab == activity || p.tab == talk) && len(at.lines) > at.h:
+	case p.task.Project.Alive && onServer(p.task.Project.Now) && p.app.known() && !p.app.server.Up:
+		// the key for the settings works on the list of tasks, not here
+		return note{warn, strings.Replace(noServer(p.app.settings.URL, p.app.server), "(press o)", "(press esc, then o)", 1)}
 		if at.follow && p.task.Status == engine.Running {
 			return note{dim, "New lines appear by themselves."}
 		} else if !at.follow {

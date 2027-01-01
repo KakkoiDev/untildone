@@ -18,14 +18,11 @@ type state struct {
 func taskState(t *engine.Task) state {
 	p := &t.Project
 	if workedOnAlone(t) && p.Now != "" { // a run that the queue did not start: a rework, or `untildone run`
-		return state{"▶", good, "working: " + p.Now}
+		return atWork(p.Now)
 	}
 	switch t.Status {
 	case engine.Running:
-		if p.Now == "" {
-			return state{"▶", good, "working"}
-		}
-		return state{"▶", good, "working: " + p.Now}
+		return atWork(p.Now)
 	case engine.Waiting:
 		if p.Exists && p.Turns > 0 {
 			return state{"·", dim, "waiting, goes on where it was"}
@@ -84,6 +81,20 @@ func taskState(t *engine.Task) state {
 	}
 	return state{"~", warn, or(t.Result, "finished")}
 }
+
+// atWork is a task with a run on it. One that waits for the model server does not work, and that is not said of it.
+func atWork(now string) state {
+	switch {
+	case now == "":
+		return state{"▶", good, "working"}
+	case onServer(now):
+		return state{"▶", warn, now}
+	}
+	return state{"▶", good, "working: " + now}
+}
+
+// onServer: what goes on is that the model server is waited for.
+func onServer(now string) bool { return strings.Contains(now, "model server") }
 
 // workedOnAlone is a task that the queue is through with and that a run works on all the same.
 func workedOnAlone(t *engine.Task) bool {

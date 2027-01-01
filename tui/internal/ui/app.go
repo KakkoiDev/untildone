@@ -409,7 +409,7 @@ func (a *App) snapshot(m snapshotMsg) tea.Cmd {
 	if moved {
 		cmds = append(cmds, a.probe(true))
 	} else if early := a.now().Add(probeDown); a.server.Up && a.probeAt.After(early) && slices.ContainsFunc(a.tasks, func(t engine.Task) bool {
-		return t.Status == engine.Running && strings.Contains(t.Project.Now, "keeps failing")
+		return t.Status == engine.Running && onServer(t.Project.Now)
 	}) { // "Server up" stood in the head for half a minute after the server was gone
 		a.probeAt = early
 	}
