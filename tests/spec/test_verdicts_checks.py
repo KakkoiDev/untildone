@@ -46,6 +46,7 @@ IN_THE_FILE = {
     "on_the_next_line": "  check:\n  `python3 sum.py in.txt | grep -qx 6`\n",
     "two_lines": "  check: `python3 sum.py in.txt | grep -qx 6`\n  check: `python3 sum.py two.txt | grep -qx 3`\n",
     "a_list": "  check:\n  - `python3 sum.py in.txt | grep -qx 6`\n  - `python3 sum.py two.txt | grep -qx 3`\n",
+    "two_in_one_line": "  check: `python3 sum.py in.txt | grep -qx 6` and `python3 sum.py two.txt | grep -qx 3`.\n",
     "a_code_block": '  check:\n  ```sh\n  # both must pass\n  got=$(python3 sum.py in.txt)\n  [ "$got" = 6 ] || exit 1\n  python3 sum.py two.txt | grep -qx 3\n  ```\n',
     "a_quote_in_a_block": '  check:\n  ```sh\n  python3 sum.py two.txt | grep -qx 3  # it\'s the second file\n  test -f sum.py\n  ```\n',
 }

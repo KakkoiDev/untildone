@@ -42,3 +42,34 @@ func TestABlockOfOneScriptStaysOne(t *testing.T) {
 		}
 	}
 }
+
+func TestSeveralChecksInBackquotesOnOneLineAllCount(t *testing.T) {
+	folder := t.TempDir()
+	if err := os.WriteFile(filepath.Join(folder, "f"), []byte("a\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	passes := func(line string) bool {
+		_, steps := ParseMarkdown("## Steps\n- a\n  check: " + line + "\n")
+		run := exec.Command("bash", "-c", steps[0].Check)
+		run.Dir = folder
+		return run.Run() == nil
+	}
+	for _, join := range []string{", ", " and ", ", and ", " && ", "; ", " then ", " "} {
+		if !passes("`grep -q a f`" + join + "`test -f f`") {
+			t.Errorf("%q: both are so", join)
+		}
+		if passes("`grep -q a f`"+join+"`grep -q b f`") || passes("`grep -q b f`"+join+"`grep -q a f`") {
+			t.Errorf("%q: one is not so, and the check passed", join)
+		}
+	}
+	if !passes("`test -f f`.") || passes("`test -f g`.") {
+		t.Error("a full stop behind the command")
+	}
+	// these are the shell's own backquotes
+	for _, command := range []string{"test \"$(cat f)\" = `echo a`", "echo \"`date`\"", "x=`cat f`; test $x = a", "test a = `cat f` && true"} {
+		_, steps := ParseMarkdown("## Steps\n- a\n  check: `" + command + "`\n")
+		if steps[0].Check != command {
+			t.Errorf("%q became %q", command, steps[0].Check)
+		}
+	}
+}

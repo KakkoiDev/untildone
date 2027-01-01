@@ -30,8 +30,9 @@ var (
 	heading    = py.Compile(`^(#+)\s`)
 	hashes     = py.Compile(`^#+\s*`)
 	fence      = py.Compile("^(\\s*)(```+|~~~+)")
-	opens      = py.Compile("^(```+|~~~+)\\s*[\\w.+-]*$")                                   // "```bash" behind "check:" or a list mark
-	across     = py.Compile(`^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$`) // "- - -", a line across the page
+	opens      = py.Compile("^(```+|~~~+)\\s*[\\w.+-]*$")                                                    // "```bash" behind "check:" or a list mark
+	across     = py.Compile(`^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$`)                  // "- - -", a line across the page
+	joins      = regexp.MustCompile(`(?i)^\s*(?:,|;|&&|\+|、)?\s*(?:(?:and|then)\s+)?$|^\s*(?:and|then)\s*$`) // between two checks on one line
 	emptyBox   = regexp.MustCompile(`^\[[ xX]?\]$`)
 	needsRoom  = py.Compile(`\|\||;|\n|#|&\s*$`)
 	strictly   = py.Compile(`(?:^|[;&|({\n])[ \t]*set[ \t]+(?:-\w*e|-\w*o[ \t]+errexit)`) // a `set -e` anywhere in a check
@@ -110,13 +111,47 @@ func unquoted(text string) string {
 		return ""
 	}
 	around := text[:len(text)-len(strings.TrimLeft(text, "`"))]
+	if around != "" {
+		if end := strings.TrimRight(text, ".。"); strings.HasSuffix(end, around) { // "`test -f a`." is a sentence
+			text = end
+		}
+	}
 	if around != "" && strings.HasSuffix(text, around) && len(text) > 2*len(around) {
-		return py.Strip(text[len(around) : len(text)-len(around)])
+		inside := text[len(around) : len(text)-len(around)]
+		// Several commands in backquotes. Without the outer ones they are one garbled command, and "`grep -q a f`, `grep -q b f`"
+		// passed with b missing: a grep with -q does not mind that the other words are no files.
+		if all, several := spans(strings.Split(inside, around)); several {
+			return all
+		}
+		return py.Strip(inside)
 	}
 	if strings.Count(text, "`")%2 == 1 {
 		return py.Strip(strings.Trim(text, "`"))
 	}
 	return text
+}
+
+// spans joins the checks of a line, cut at the backquotes: command, what stands between, command, ... Not so when one of the pieces
+// is no whole command, or something else stands between: then the backquotes are the shell's own, as in "x=`cat f`; test $x".
+func spans(parts []string) (string, bool) {
+	if len(parts) < 3 || len(parts)%2 == 0 {
+		return "", false
+	}
+	all := ""
+	for n, part := range parts {
+		if n%2 == 1 {
+			if !joins.MatchString(part) {
+				return "", false
+			}
+			continue
+		}
+		code, open := bareWords(part)
+		if part == "" || part != py.Strip(part) || open || strings.Count(code, "(") != strings.Count(code, ")") {
+			return "", false
+		}
+		all = both(all, part)
+	}
+	return all, true
 }
 
 // both joins two checks of one step: both must pass.
