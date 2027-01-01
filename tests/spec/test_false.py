@@ -136,6 +136,23 @@ class False_(Case):
         code, word = self.writes({"swap.py": "import sys\nprint(open(sys.argv[1]).read(), end='')\n", "in.txt": OUT}, task="TASK.md")
         self.assertEqual((code, word, self.text("in.txt")), (5, "FAILED", IN), self.out)
 
+    @proves("P214", "P341")
+    def test_what_a_script_or_a_loop_of_the_person_compares_is_not_changed(self):
+        """Only the script was protected, and not the two files that it compares; of a loop only the answers."""
+        wrong = "import sys\nprint(open(sys.argv[1]).read(), end='')\n"
+        self.put("check.sh", "#!/bin/bash\npython3 swap.py in.txt | diff - want.txt\n")
+        self.put("in.txt", IN)
+        self.put("want.txt", OUT)
+        loop = "for f in in; do python3 swap.py $f.txt | diff - want.txt || exit 1; done"
+        for check, files, end in (("bash check.sh", {"swap.py": wrong, "in.txt": OUT}, 5), ("bash check.sh", {"swap.py": wrong, "want.txt": IN}, 5),
+                                  (loop, {"swap.py": wrong, "in.txt": OUT}, 5),
+                                  ("bash check.sh", {"swap.py": SWAP}, 0), (loop, {"swap.py": SWAP}, 0)):
+            with self.subTest(check=check, files=list(files), end=end):
+                (self.root / "swap.py").unlink(missing_ok=True)
+                self.steps(f"Write swap.py that swaps the two words of each line | {check}")
+                self.assertEqual(self.writes(files, "--effort", "1", task="TASK.md")[0], end, self.out)
+                self.assertEqual((self.text("in.txt"), self.text("want.txt")), (IN, OUT))
+
     @proves("P342", "P191")
     def test_a_typed_answer_in_whatever_way_the_check_is_written(self):
         self.put("in.txt", IN)

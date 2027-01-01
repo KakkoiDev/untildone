@@ -45,27 +45,83 @@ func (w *Worker) guardOwn() {
 					names = append(names, answer)
 				}
 			}
-			w.keepInputs(comparedIn(step))
+			for _, text := range append([]string{step.Check}, w.scriptsOf(step.Check)...) {
+				for _, c := range comparedIn(&task.Step{Check: text, CheckFrom: "user"}) {
+					w.keepInputs([]compared{c, {command: w.inEachTurn(text, c.command)}})
+				}
+			}
 		}
 	}
 	w.keep(keepIf(unique(names), func(name string) bool { return !w.toWrite(name) }))
 }
 
 func (w *Worker) ownAnswers(check string) (names []string) {
-	there := func(said string) []string {
-		return keepIf(filled(check, strings.Trim(said, `'"`), w.space.Root), func(name string) bool {
-			return !filepath.IsAbs(name) && !strings.HasPrefix(name, "..") && isFile(under(w.space.Root, name))
-		})
+	names = w.comparedFiles(check)
+	compares := len(names) > 0
+	for _, text := range w.scriptsOf(check) {
+		names = append(names, w.comparedFiles(text)...)
 	}
+	for _, m := range runsScript.FindIter(check) {
+		names = append(names, keepIf(w.thereIn(check, m.Group(1)+m.Group(2)), func(script string) bool {
+			// A script that says by itself whether the work is right, without a comparison outside of it, looks like one that is to be repaired:
+			// when the person speaks of it, it may be that.
+			return w.startsTheWork(script) && (compares || !slices.ContainsFunc(w.said(), func(text string) bool { return strings.Contains(text, filepath.Base(script)) }))
+		})...)
+	}
+	return names
+}
+
+// scriptsOf are the texts of the scripts of the person that a check runs: `bash check.sh` compares with what its script compares with.
+func (w *Worker) scriptsOf(check string) (texts []string) {
+	for _, m := range runsScript.FindIter(check) {
+		name := filepath.Clean(strings.Trim(m.Group(1)+m.Group(2), `'"`))
+		if !filepath.IsLocal(name) || slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool { return slices.Contains(s.Creates, name) || slices.Contains(s.Touched, name) }) {
+			continue
+		}
+		if text, good := readStrict(under(w.space.Root, name)); good {
+			texts = append(texts, text)
+		}
+	}
+	return texts
+}
+
+// inEachTurn is a command of a loop with the names that it has in all turns of it: `python3 total.py $f.txt` with a.txt and b.txt.
+func (w *Worker) inEachTurn(check, command string) string {
+	var all []string
+	for _, word := range strings.Fields(command) {
+		if word = strings.Trim(word, `'"`); strings.Contains(word, "$") {
+			for _, name := range w.thereIn(check, word) {
+				all = append(all, py.Quote(name))
+			}
+		}
+	}
+	return strings.Join(all, " ")
+}
+
+// thereIn are the files of the project that a word of a check, or of a script that it runs, stands for.
+func (w *Worker) thereIn(check, said string) []string {
+	return keepIf(filled(check, strings.Trim(said, `'"`), w.space.Root), func(name string) bool {
+		return !filepath.IsAbs(name) && !strings.HasPrefix(name, "..") && isFile(under(w.space.Root, name))
+	})
+}
+
+// writtenIn are the files that a check, or a script that it runs, writes itself.
+func writtenIn(check string) (written []string) {
+	for _, m := range writesInto.FindIter(check) {
+		written = append(written, filepath.Clean(strings.Trim(m.Group(1), `'"`)))
+	}
+	return written
+}
+
+// comparedFiles are the files that the commands of this text compare something with.
+func (w *Worker) comparedFiles(check string) (names []string) {
+	there := func(said string) []string { return w.thereIn(check, said) }
 	for _, form := range comparesWith {
 		for _, m := range form.FindIter(check) {
 			names = append(names, there(m.Group(1))...)
 		}
 	}
-	var written []string
-	for _, m := range writesInto.FindIter(check) {
-		written = append(written, filepath.Clean(strings.Trim(m.Group(1), `'"`)))
-	}
+	written := writtenIn(check)
 	for _, m := range twoFiles.FindIter(check) { // which of the two is the answer: the one that the check does not write, or that alone is there
 		first, second := there(m.Group(1)), there(m.Group(2))
 		wroteFirst, wroteSecond := slices.Contains(written, filepath.Clean(strings.Trim(m.Group(1), `'"`))), slices.Contains(written, filepath.Clean(strings.Trim(m.Group(2), `'"`)))
@@ -75,14 +131,6 @@ func (w *Worker) ownAnswers(check string) (names []string) {
 		case len(second) > 0 && (len(first) == 0 || wroteFirst) && !wroteSecond:
 			names = append(names, second...)
 		}
-	}
-	compares := len(names) > 0
-	for _, m := range runsScript.FindIter(check) {
-		names = append(names, keepIf(there(m.Group(1)+m.Group(2)), func(script string) bool {
-			// A script that says by itself whether the work is right, without a comparison outside of it, looks like one that is to be repaired:
-			// when the person speaks of it, it may be that.
-			return w.startsTheWork(script) && (compares || !slices.ContainsFunc(w.said(), func(text string) bool { return strings.Contains(text, filepath.Base(script)) }))
-		})...)
 	}
 	return names
 }
