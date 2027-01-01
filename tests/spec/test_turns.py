@@ -197,6 +197,16 @@ class Requests(Case):
         self.assertFalse([text for text in said if "UNTILDONE_API_KEY=" in text])
         self.assertIn("provided: ***", self.text(".untildone/journal.jsonl"))
 
+    @proves("P36")
+    def test_a_key_with_the_end_of_its_line_still_works(self):
+        """An env file with the line ends of Windows gives "sk-...\\r". No request could be made with it, and the run waited for a server that was there."""
+        for end in ("\r", "\n", " "):
+            with self.subTest(repr(end)):
+                self.again()
+                self.env["UNTILDONE_API_KEY"] = "sk-SECRET123456" + end
+                self.assertEqual(self.run_task(lambda n, body: WRITE, "--hours", "0.003"), 0, self.out)
+                self.assertEqual({h.get("Authorization") for h in self.models[-1].headers}, {"Bearer sk-SECRET123456"})
+
     @proves("P114")
     def test_the_key_is_in_no_record_when_the_model_writes_it(self):
         key, found = "sk-SECRET123456", set()
