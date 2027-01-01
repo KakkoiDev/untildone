@@ -239,6 +239,18 @@ func TestBrokenCasesCountForNobody(t *testing.T) {
 	out, messages := b.says(1, args...)
 	b.has(out, append(why, "good: 2 runs, 1 case\n", "Hidden check passed                           2/2")...)
 	b.has(messages, "Broken case typo")
+	// In the order of the folders, on the screen and in the file: what the files show first, then what a try shows. The first were in the order
+	// of a map, another one each time.
+	var told []string
+	for _, line := range strings.Split(messages, "\n") {
+		if _, rest, found := strings.Cut(line, "Broken case "); found {
+			name, _, _ := strings.Cut(rest, ":")
+			told = append(told, name)
+		}
+	}
+	if got := strings.Join(told, " "); got != "empty leads-out nocheck notask syntax already hangs impossible typo" {
+		t.Errorf("broken cases told as %s", got)
+	}
 	before := b.text("bench-results.jsonl")
 	b.says(1, args...) // each is written down once
 	if now := b.text("bench-results.jsonl"); now != before || strings.Count(now, `"broken"`) != 9 {

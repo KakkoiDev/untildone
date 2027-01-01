@@ -68,7 +68,7 @@ func (b *bench) run() (code int, err error) {
 		b.say("From your settings file: %s", strings.Join(b.private.options(b.fromFile), " "))
 	}
 
-	cases, broken, err := b.readCases()
+	cases, bad, err := b.readCases()
 	if err != nil {
 		return 3, err
 	}
@@ -114,8 +114,8 @@ func (b *bench) run() (code int, err error) {
 		b.models = []string{llm.FirstOf(has)}
 		b.say("No --model given: taking %s, the first of the server.", b.models[0])
 	}
-	for c, why := range broken {
-		if err := b.breaks(c, why, ""); err != nil {
+	for _, one := range bad {
+		if err := b.breaks(one.c, one.why, ""); err != nil {
 			return 3, err
 		}
 	}
@@ -150,12 +150,19 @@ func (b *bench) counted() (n int) {
 	return n
 }
 
-func (b *bench) readCases() (cases []*Case, broken map[*Case]string, err error) {
+// broken is a case whose files show that it is broken, and why.
+type broken struct {
+	c   *Case
+	why string
+}
+
+// readCases: both lists are in the order of the folders.
+func (b *bench) readCases() (cases []*Case, bad []broken, err error) {
 	dirs, err := findCases(b.cases)
 	if err != nil {
 		return nil, nil, err
 	}
-	broken, seen := map[*Case]string{}, map[string]string{}
+	seen := map[string]string{}
 	for _, dir := range dirs {
 		c, problem, err := readCase(dir)
 		if err != nil {
@@ -169,13 +176,13 @@ func (b *bench) readCases() (cases []*Case, broken map[*Case]string, err error) 
 		}
 		seen[c.Name] = dir
 		if problem != "" {
-			broken[c] = problem
+			bad = append(bad, broken{c, problem})
 		} else {
 			cases = append(cases, c)
 		}
 	}
 	b.known = dirs
-	return cases, broken, nil
+	return cases, bad, nil
 }
 
 var versionLine = regexp.MustCompile(`^untildone (\d\S*)`)
