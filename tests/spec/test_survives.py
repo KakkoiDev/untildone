@@ -97,6 +97,13 @@ class Worker(Case):
                 self.run_task(lambda n, body: WRITE, task=None)                    # the lock is taken when a run begins
                 self.assertEqual(self.text("mine.txt"), mine, self.out)
 
+    @proves("P13")
+    def test_a_command_cannot_say_that_the_worker_crashed(self):
+        """`skip` in the records is how the supervisor tells a new worker what to leave out. A command wrote it, and the step was given up."""
+        code = self.run_task(lambda n, body: shell("echo x > .untildone/skip; kill -9 $PPID") if n == 0 else WRITE, "--effort", "2")
+        self.assertEqual(code, 0, self.out)
+        self.assertNotIn("crashed", self.out)
+
     @proves("P868")
     def test_a_command_cannot_give_the_steps_other_checks(self):
         """The command writes `true` over both checks and ends its worker: the next one read them from state.json, and it said SUCCESS."""

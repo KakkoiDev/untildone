@@ -81,6 +81,7 @@ type Supervisor struct {
 	beat           *py.Object      // the last good heartbeat.json: a command can delete the file; the last promise still counts
 	safe           *workspace.Safe // a second copy of what the commands could change in .untildone
 	given          *given
+	skip           bool         // we told the next worker to leave a step, and it has not done that yet
 	own            *proc.Marked // what the commands started since we run
 	stop           <-chan os.Signal
 }
@@ -447,6 +448,7 @@ func (s *Supervisor) startWorker() error {
 	}
 	s.putBack()
 	s.keepGiven()
+	s.onlyOurSkip()
 	s.expectWorker()
 	if state := task.ReadState(s.Store.Path); state != nil {
 		s.Store.State = state
@@ -465,6 +467,17 @@ func (s *Supervisor) startWorker() error {
 		s.worker, s.atWork, s.blamed = worker, true, false
 	}
 	return err
+}
+
+// onlyOurSkip takes away a `skip` that a command wrote: the worker left out a step, or the last look at the checks, and the report said
+// that it had crashed there again and again.
+func (s *Supervisor) onlyOurSkip() {
+	path := filepath.Join(s.Store.Dir, "skip")
+	if _, err := os.Lstat(path); err != nil {
+		s.skip = false // the worker has done it
+	} else if !s.skip {
+		os.Remove(path)
+	}
 }
 
 func (s *Supervisor) stopWorker() {
@@ -738,7 +751,7 @@ func (s *Supervisor) watch() (int, error) {
 			return CannotRun, nil
 		}
 		if crashes == s.Config.MaxCrashes && alive && !noDisk { // perhaps it is this step: leave it, go on with the next
-			os.WriteFile(filepath.Join(s.Store.Dir, "skip"), nil, 0o666)
+			s.skip = os.WriteFile(filepath.Join(s.Store.Dir, "skip"), nil, 0o666) == nil
 		}
 		if s.Config.Over(10) { // the worker keeps the time, unless it cannot start
 			s.outOfTime("while the worker kept crashing")
