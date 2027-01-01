@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -98,12 +99,37 @@ func changed(text, reply string) (now string, places int, problem string) {
 		if new != "" && !strings.HasSuffix(new, "\n") {
 			new += "\n"
 		}
-		if strings.Contains(now[at:end], "\r\n") { // the line ends of Windows stay, also those of the new lines
+		if fromWindows(now[at:end], now) { // the line ends of Windows stay, also those of the new lines
 			new = strings.ReplaceAll(new, "\n", "\r\n")
 		}
 		now = now[:at] + new + now[end:]
 	}
 	return now, len(found), ""
+}
+
+// fromWindows: all lines of this place end as on Windows; of a last line without an end, those of the whole text. Where both kinds stand in
+// one place nobody knows which new line is which, and they get the plain one.
+func fromWindows(place, text string) bool {
+	if !strings.Contains(place, "\n") {
+		place = text
+	}
+	lines := strings.Count(place, "\n")
+	return lines > 0 && strings.Count(place, "\r\n") == lines
+}
+
+// plainText is a file as the model is asked about it, without the byte order mark, which it cannot name and which hid the first line; asBefore
+// gives it back. The line ends stay as they are (see changed), but not in a shell script, which those of Windows break.
+func plainText(raw, ending string) (text string, asBefore func(string) string) {
+	text, mark := strings.CutPrefix(raw, "\ufeff")
+	if (ending == ".sh" || ending == ".bash") && fromWindows(text, text) {
+		text = py.Newlines(text)
+	}
+	return text, func(now string) string {
+		if mark {
+			now = "\ufeff" + now
+		}
+		return now
+	}
 }
 
 // whereIs finds whole lines that are in the text exactly once; white space at the end of a line does not count. -1: not once.
@@ -170,7 +196,7 @@ func (a *attempt) change(c *call) (bool, string) {
 		return whole()
 	}
 	raw, _ := os.ReadFile(full) // as it is: all other lines stay, with their ends
-	before := string(raw)
+	before, asBefore := plainText(string(raw), filepath.Ext(path))
 	heat, seed := min(1.2, a.heat+a.idleHeat()), a.seed(a.step.ID, a.step.Attempts, a.turn, "places")
 	reply := a.places(a.step, path, cmp.Or(py.Strip(thought), a.diagnosed), heat, seed)
 	if reply.Cut == "server" && a.cfg.Over(0) {
@@ -193,6 +219,6 @@ func (a *attempt) change(c *call) (bool, string) {
 		return whole()
 	}
 	c.said = append(c.said, fmt.Sprintf("Now write only what changes in %s.", path), strings.TrimSpace(reply.Text))
-	c.Action, c.places = actions.New("write_file", thought, "path", path, "content", after), places
+	c.Action, c.places = actions.New("write_file", thought, "path", path, "content", asBefore(after)), places
 	return true, ""
 }

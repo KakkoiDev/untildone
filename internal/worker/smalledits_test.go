@@ -134,3 +134,18 @@ func FuzzPlaces(f *testing.F) {
 		}
 	})
 }
+
+// A table of the person, saved on Windows: one place in it changed, and every line was another one.
+func TestAChangedPlaceLeavesTheLineEndsAndTheMark(t *testing.T) {
+	for _, c := range []struct{ raw, ending, now string }{
+		{"\ufeffname;n\r\nann;1\r\n", ".csv", "\ufeffname;n\r\nann;2\r\n"}, {"name;n\nann;1\n", ".csv", "name;n\nann;2\n"},
+		{"name;n\r\nann;1\n", ".csv", "name;n\nann;2\n"}, // both kinds: as it was
+		{"name;n\r\nann;1\r\n", ".sh", "name;n\nann;2\n"},
+	} {
+		text, asBefore := plainText(c.raw, c.ending)
+		after, _, problem := changed(text, "<<<<<<< OLD\nname;n\nann;1\n=======\nname;n\nann;2\n>>>>>>> NEW\n")
+		if got := asBefore(after); got != c.now || problem != "" {
+			t.Errorf("%q: %q %s", c.raw, got, problem)
+		}
+	}
+}

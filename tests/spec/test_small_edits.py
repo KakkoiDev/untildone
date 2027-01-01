@@ -35,6 +35,20 @@ class SmallEdits(Case):
         self.assertEqual([e["problem"] for e in self.journal("small_edit")], [""])
 
     @proves("P753")
+    def test_a_file_from_windows_keeps_its_line_ends_and_its_mark(self):
+        def script(n, body):
+            if kind(body) == "action":
+                return {"thought": "", "tool": "change_file", "path": "list.csv"}
+            return "<<<<<<< OLD\nname0;0\n=======\nname0;77\n>>>>>>> NEW\n"
+        for mark in ("", "\ufeff"):
+            with self.subTest(mark=mark):
+                self.again()
+                table = mark + "".join(f"name{n};{n}\r\n" for n in range(12))
+                (self.root / "list.csv").write_bytes(table.encode())
+                self.assertEqual(self.run_task(script, task="change list.csv: name0 has 77", check="grep -q 'name0;77' list.csv"), 0, self.out)
+                self.assertEqual((self.root / "list.csv").read_bytes(), table.replace("name0;0", "name0;77").encode())
+
+    @proves("P753")
     def test_the_model_is_told_that_the_marks_are_not_in_the_file(self):
         """Real: the answer was "wrote library.py (46 lines)", and the model wrote everything again: "I made a mess with merge markers"."""
         self.edits("<<<<<<< OLD\nimport sys\n=======\nimport sys\nimport os\n>>>>>>> NEW\n", "--turns", "2")
