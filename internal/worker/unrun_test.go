@@ -3,6 +3,7 @@ package worker
 import (
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 
@@ -146,5 +147,24 @@ func TestACaseIsFilesAndListsOfWords(t *testing.T) {
 		if got := give([]any{file(name, "x")}, run); got != "" {
 			t.Errorf("%q must not be written: %s", name, got)
 		}
+	}
+}
+
+// A file that Python runs is read as Python reads it: one saved with a BOM was left out without a word, and after a form feed the report
+// quoted another line than the one it named.
+func TestWhatNoCheckMadeTheProgramSayIsReadAsPythonReadsIt(t *testing.T) {
+	if exec.Command("python3", "-c", "import sys; sys.monitoring").Run() != nil {
+		t.Skip("this Python cannot note lines")
+	}
+	w, _ := idle(t, nil, func(int, *asked) answer { return answer{} })
+	putFiles(t, w, map[string]string{
+		"main.py": "import sys\nimport say\nX = \"\"\"\f\"\"\"\nif sys.argv[1:] == ['x']:\n    print('no x')\n",
+		"say.py":  "\ufeffimport sys\nif sys.argv[1:] == ['y']:\n    print('no y')\n",
+	})
+	w.state.Steps = []*task.Step{{ID: 1, Status: "done", Check: "python3 main.py"}}
+	places, known := w.notRun()
+	want := []task.Place{{File: "main.py", Line: "5", Text: "print('no x')"}, {File: "say.py", Line: "3", Text: "print('no y')"}}
+	if !known || !slices.Equal(places, want) {
+		t.Errorf("%v %+v", known, places)
 	}
 }

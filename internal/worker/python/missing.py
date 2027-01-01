@@ -6,12 +6,13 @@ import builtins
 import os
 import symtable
 import sys
+import tokenize
 
 MOST = 5
 sources, trees = {}, {}
 for name in sys.argv[1:]:
     try:
-        text = open(name, encoding="utf-8").read()
+        text = tokenize.open(name).read()
         tree = ast.parse(text)
         symtable.symtable(text, name, "exec")  # it refuses what the first one lets through
         trees[name], sources[name] = tree, text

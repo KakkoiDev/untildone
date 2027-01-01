@@ -4,6 +4,7 @@ command line and runs nothing. It says only what is certain: a name that is set 
 loops, or that a `break` may have stopped at, is left out."""
 import ast
 import sys
+import tokenize
 
 MOST = 5
 functions = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -132,7 +133,7 @@ def stale(tree):
 said = {}
 for path in sys.argv[1:]:
     try:
-        text = open(path, encoding="utf-8").read()
+        text = tokenize.open(path).read()
         lines = text.split("\n")
         for name, first, read in stale(ast.parse(text)):
             said.setdefault((path, read.lineno, name), f"{path} line {read.lineno}: {name} still has the value of the last round of the loop of line {first.lineno}\n"

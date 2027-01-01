@@ -2,6 +2,7 @@
 place that says something to the person who uses the program and that was never run."""
 import ast
 import sys
+import tokenize
 
 ran = {}
 for row in sys.stdin.read().splitlines():
@@ -12,9 +13,9 @@ for row in sys.stdin.read().splitlines():
 trees = {}
 for name in sys.argv[1:]:
     try:
-        with open(name, encoding="utf-8") as f:
+        with tokenize.open(name) as f:  # as Python reads it: a BOM and a `coding:` line are no mistake
             source = f.read()
-        trees[name] = (ast.parse(source), source.splitlines())
+        trees[name] = (ast.parse(source), source.split("\n"))
     except (OSError, SyntaxError, ValueError):
         pass
 
