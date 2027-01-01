@@ -502,27 +502,26 @@ func copy2(from, to string) error {
 	return put(to, in, info.Mode().Perm(), info.ModTime())
 }
 
-// put makes a new file: what had this name before may be a link, or have a second name.
+// put makes a new file: what had this name before may be a link, or have a second name. It is filled beside its place and then moved there, so
+// that a run that is killed here leaves what was there, and no half of a file.
 func put(path string, body io.Reader, mode fs.FileMode, when time.Time) error {
-	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	out, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	out, err := os.CreateTemp(filepath.Dir(path), ".untildone-")
 	if err != nil {
 		return err
 	}
+	defer os.Remove(out.Name()) // not there any more when all went well
 	_, err = io.Copy(out, body)
 	if closing := out.Close(); err == nil {
 		err = closing
 	}
 	if err == nil {
-		err = os.Chmod(path, mode)
+		err = os.Chmod(out.Name(), mode)
 	}
 	if err == nil {
-		err = os.Chtimes(path, when, when)
+		err = os.Chtimes(out.Name(), when, when)
 	}
-	if err != nil {
-		os.Remove(path)
+	if err == nil {
+		err = os.Rename(out.Name(), path)
 	}
 	return err
 }
