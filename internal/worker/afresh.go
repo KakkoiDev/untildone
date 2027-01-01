@@ -10,6 +10,7 @@ import (
 	"github.com/KakkoiDev/untildone/internal/actions"
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
+	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
 // The rule data-afresh. "try.out is what is printed for `bash try.sh`", and try.sh adds two notes and lists them: that is true once. The program
@@ -81,9 +82,20 @@ func (w *Worker) afresh(step *task.Step, said string, limit float64) (code int, 
 	}
 	folder := filepath.Join(w.store.Dir, "afresh")
 	defer os.RemoveAll(folder)
+	twin := w.asItBegan(folder, made, changed)
+	if twin == nil {
+		return 0, "", false
+	}
+	code, output = twin.Prove(step.Check, limit, true)
+	w.log("data_afresh", "step", step.ID, "without", firstOf(made, 20), "as_before", firstOf(changed, 20), "passes", code == 0)
+	return code, output, true
+}
+
+// asItBegan is a copy of the project with the data of the beginning: without what programs have made, and with what they changed as it was.
+func (w *Worker) asItBegan(folder string, made, changed []string) *workspace.Space {
 	twin, err := w.space.Twin(folder)
 	if err != nil {
-		return 0, "", false
+		return nil
 	}
 	began := w.space.Began(filepath.Join(w.store.Dir, "original"))
 	for _, name := range made {
@@ -92,12 +104,10 @@ func (w *Worker) afresh(step *task.Step, said string, limit float64) (code int, 
 	for _, name := range changed {
 		text, err := os.ReadFile(began.Kept(name))
 		if err != nil || os.WriteFile(under(twin.Root, name), text, 0o666) != nil {
-			return 0, "", false
+			return nil
 		}
 	}
-	code, output = twin.Prove(step.Check, limit, true)
-	w.log("data_afresh", "step", step.ID, "without", firstOf(made, 20), "as_before", firstOf(changed, 20), "passes", code == 0)
-	return code, output, true
+	return twin
 }
 
 // passesNow runs the check of a step and changes nothing in it.

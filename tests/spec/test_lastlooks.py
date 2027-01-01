@@ -213,6 +213,27 @@ class LastLooks(Case):
         goal = "Write todo.py: `python3 todo.py add TEXT` keeps TEXT in list.txt and `python3 todo.py list` prints all with a number. n.out is what is printed for `bash try.sh`."
         self.assertEqual(self.run_task(self.writer("todo.py", lambda text: program, what="Keep a list"), "--rework", "0", "--effort", "3", "--hours", "0.05", task=goal, check=""), 0, self.out)
 
+    @proves("P787")
+    def test_what_a_program_keeps_is_not_typed_in(self):
+        """The check itself had run the program before, so with an empty file it still had all entries: a right program was FAILED. One that keeps
+        its first answer and never looks again is no SUCCESS for that."""
+        bank = ("import json, os, sys\nkept = json.load(open('bank.json')) if os.path.exists('bank.json') else {}\nfor line in open(sys.argv[1]):\n"
+                "    key, _, rest = line.strip().partition(' ')\n    if key:\n        kept[key] = rest\njson.dump(kept, open('bank.json', 'w'))\n"
+                "for key in sorted(kept):\n    print(key, kept[key])\n")
+        stale = ("import os, sys\nif not os.path.exists('bank.json'):\n    open('bank.json', 'w').write(open(sys.argv[1]).read())\n"
+                 "print(open('bank.json').read(), end='')\n")
+        typed = "import sys\nopen('bank.json', 'w').write(sys.argv[1])\nprint('k1 rent')\nprint('k2 milk')\n"
+        goal = ("Write bank.py: `python3 bank.py FILE` takes the entries of FILE into bank.json, where those of all earlier runs are kept, and prints all entries, sorted. "
+                "n.out is what is printed for `python3 bank.py n.txt`.")
+        for program, without, code in ((bank, "", 0), (bank, "kept-not-typed", 5), (stale, "", 4), (typed, "", 5)):
+            with self.subTest(program=program, without=without):
+                self.tearDown()
+                self.setUp()
+                self.put("n.txt", "k1 rent\nk2 milk\n")
+                self.put("n.out", "k1 rent\nk2 milk\n")
+                self.env["UNTILDONE_WITHOUT"] = without
+                self.assertEqual(self.run_task(self.writer("bank.py", lambda text: program, what="Keep the entries"), "--rework", "0", "--effort", "1", "--hours", "0.1", task=goal, check=""), code, self.out)
+
     @proves("P230", "P292")
     def test_what_the_person_says_after_a_doubt_is_a_step_of_its_own(self):
         """`rework "..."` after UNPROVEN went to the step that repairs the cases of the model: one attempt, and what the person wanted was nowhere."""

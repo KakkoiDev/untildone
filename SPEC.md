@@ -1192,6 +1192,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P747** When the project folder has a virtual environment of Python in `.venv`, commands and checks get it as a person who has switched it on: `VIRTUAL_ENV`, and its `bin` first in `PATH` (the rule `own-venv`). So `python3` finds the packages of the project; without it a right program failed every check with `ModuleNotFoundError`. Not when `VIRTUAL_ENV` is set already: then the person has chosen one.
 
+**P787** A program that keeps what it was given is not taken for one with the answer typed in (the rule `kept-not-typed`). When the check of P191 sees that a program prints the same with empty files, and running programs have left or changed files since the task began, the program runs twice more, on the data of the beginning (P410): once with what is in the files, and once with them empty. When it prints the answer only the first time, it remembered, and the check has passed. A program that prints its first answer for ever is still seen by the last look (P190).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

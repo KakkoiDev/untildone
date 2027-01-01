@@ -158,5 +158,36 @@ func (w *Worker) printsWithout(command string, names []string) bool {
 		}
 	}
 	code, without := twin.Run(command, w.lookFor(), false)
-	return code == 0 && py.Strip(without) == printed && from(keepIf(names, func(name string) bool { return stillHas(under(twin.Root, name), "") }))
+	return code == 0 && py.Strip(without) == printed && from(keepIf(names, func(name string) bool { return stillHas(under(twin.Root, name), "") })) &&
+		!w.remembers(folder, command, names, printed)
+}
+
+// remembers is the rule kept-not-typed. A program that keeps what it was given, as the task wants, still has it when the files are empty: the check itself
+// had run it before. A right one was told to take out an answer that was not typed in, until the step was given up. So it is asked again on the data
+// of the beginning: it remembers when it prints this there with what is in the files, and something else without.
+func (w *Worker) remembers(folder, command string, names []string, printed string) bool {
+	if ruleOff("kept-not-typed") {
+		return false
+	}
+	made, changed := w.leftOver()
+	changed = keepIf(changed, func(name string) bool { return !slices.Contains(names, name) })
+	if len(made)+len(changed) == 0 {
+		return false
+	}
+	for _, full := range []bool{true, false} {
+		twin := w.asItBegan(folder, made, changed)
+		if twin == nil {
+			return false
+		}
+		for _, name := range names {
+			if !full && os.WriteFile(under(twin.Root, name), nil, 0o666) != nil {
+				return false
+			}
+		}
+		code, said := twin.Run(command, w.lookFor(), false)
+		if same := code == 0 && py.Strip(said) == printed; same != full {
+			return false
+		}
+	}
+	return true
 }
