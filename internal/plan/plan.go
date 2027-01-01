@@ -228,6 +228,9 @@ func Open(root string, tools Tools) (*Engine, error) {
 	if e.State.Chosen > len(e.State.Options) { // left by a version that forgot the ways and not the choice
 		e.State.Chosen = 0
 	}
+	if e.State.Stage == Approval && e.State.Ask == "approve" {
+		e.State.Ask = "" // the files may be others by now: the checks are tried once more before a yes counts
+	}
 	if e.State.Stage == written && e.State.Ask == "end" {
 		e.State.Ask = "again"
 	}

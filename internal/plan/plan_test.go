@@ -936,3 +936,15 @@ func TestAWordAtTheProblemThatIsThereChangesNothing(t *testing.T) {
 		t.Errorf("%+v", q)
 	}
 }
+
+// A talk that stopped at "Approve?" may go on days later, when the files are others.
+func TestTheChecksAreTriedAgainWhenTheTalkGoesOnAtTheApproval(t *testing.T) {
+	k := begin(t)
+	k.say(toApproval...)
+	k.next()
+	k.put("README.md", "by hand\n")
+	k.open()
+	if q := k.next(); q.Stage != Tests || !strings.Contains(notes(q), "README.md is there already") {
+		t.Errorf("%+v", q)
+	}
+}
