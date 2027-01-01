@@ -287,6 +287,21 @@ class OnATaskThatHasBegun(Case):
         self.assertEqual(self.text("out.txt"), "ok\n")
         self.assertIn("   PROBLEM: it changes files", self.cli("check", "next.md")[1])    # when nothing runs, they are tried
 
+    def test_a_folder_and_a_name_from_here_are_protected(self):
+        """The shell completes a name to `data/`, and with --dir to `ws/keep.txt`: both matched nothing, the files were free, and nothing said so."""
+        spoil = {"thought": "", "tool": "run", "command": "echo spoiled > data/in/rows.csv; echo spoiled > 'a[b]/x.csv'; echo spoiled > keep.txt; echo ok > out.txt"}
+        for cwd, names in ((self.root, ("data/", "a[b]", "keep.txt")), (self.base, ("ws/data", "ws/a[b]/", "ws/keep.txt")), (self.root / "data", ("../data", "../a[b]", "../keep.txt"))):
+            with self.subTest(names=names):
+                self.again()
+                for name in ("data/in/rows.csv", "a[b]/x.csv", "keep.txt"):
+                    self.put(name, "mine\n")
+                self.asks_first()
+                self.model(lambda n, body: spoil)
+                code, out = self.cli("run", "make out.txt say ok", "--check", "grep -q ok out.txt", "--dir", self.root, *[word for name in names for word in ("--protect", name)],
+                                     *self.options("--rework", "0"), cwd=cwd)
+                self.assertEqual(code, 0, out)
+                self.assertEqual([self.text(n) for n in ("data/in/rows.csv", "a[b]/x.csv", "keep.txt")], ["mine\n"] * 3, out)
+
 class WhatIsTypedOrSaved(Case):
     def setUp(self):
         super().setUp()

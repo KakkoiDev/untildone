@@ -56,7 +56,7 @@ result with the example, or the last look found a reason to doubt (`UNPROVEN` in
 | `--effort` | 30 | tries for one step |
 | `--rework` | 2 | rounds in which it takes up again by itself what did not end well (P128); 0: none |
 | `--strict` | off | the same as `--effort 0`: no step is given up for lack of success |
-| `--protect PATTERN` | | repeatable; `*` also matches `/`. Read only when the task is new |
+| `--protect PATTERN` | | repeatable; `*` also matches `/`; a folder means all that is in it. Seen from the project folder, or from the current one when it is there |
 | `--ctx` | the server's, at most 16384 | tokens |
 | `--shell-prefix` | | words put in front of `bash` for every command and check |
 | `--turns`, `--stall-turns` | 8, 4 | turns of one attempt; turns in a row without anything new |

@@ -44,7 +44,8 @@ OPTIONS
                         (default 4)
 
   Safety
-  --protect PATTERN     files the model may not change; can be given repeatedly
+  --protect PATTERN     files the model may not change, or a folder of them; can
+                        be given repeatedly
   --shell-prefix WORDS  run the commands of the model through this, for example
                         a sandbox
 

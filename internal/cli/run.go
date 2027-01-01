@@ -350,7 +350,15 @@ func inProject(patterns []string, root string) []string {
 		if pattern != "" {
 			pattern = filepath.Clean(pattern)
 		}
+		if !filepath.IsAbs(pattern) && !exists(filepath.Join(root, pattern)) && exists(pattern) { // a name from here, and the project is elsewhere (--dir)
+			if inside, err := filepath.Rel(root, resolve(pattern)); err == nil && filepath.IsLocal(inside) {
+				pattern = inside
+			}
+		}
 		out = append(out, pattern)
+		if pattern != "" && isDir(filepath.Join(root, pattern)) { // a folder means all that is in it
+			out = append(out, strings.TrimPrefix(strings.NewReplacer("[", "[[]", "*", "[*]", "?", "[?]").Replace(pattern)+"/*", "./"))
+		}
 	}
 	return out
 }
