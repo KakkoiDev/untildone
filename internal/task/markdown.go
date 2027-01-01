@@ -31,6 +31,7 @@ var (
 	fence      = py.Compile("^(\\s*)(```+|~~~+)")
 	emptyBox   = regexp.MustCompile(`^\[[ xX]?\]$`)
 	needsRoom  = py.Compile(`\|\||;|\n|#|&\s*$`)
+	strictly   = py.Compile(`(?:^|[;&|({\n])[ \t]*set[ \t]+(?:-\w*e|-\w*o[ \t]+errexit)`) // a `set -e` anywhere in a check
 )
 
 // ReadText reads a TASK.md as people save them: with a byte order mark, as UTF-16, or with a letter that is not UTF-8.
@@ -86,6 +87,10 @@ func command(text string) string {
 func both(first, second string) string {
 	if first == "" || second == "" {
 		return first + second
+	}
+	// Left of && bash forgets a `set -e`, also in brackets and in all that they hold. So the first is asked how it ended afterwards.
+	if strictly.Search(first) != nil || strictly.Search(second) != nil {
+		return "( " + first + "\n)\ngot=$?; [ $got = 0 ] || exit $got\n( " + second + "\n)"
 	}
 	alone := func(check string) string {
 		if needsRoom.Search(check) != nil {
