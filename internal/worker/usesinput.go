@@ -142,7 +142,7 @@ func (w *Worker) printsWithout(command string, names []string) bool {
 		}
 		held[name] = wordsOf.FindAllString(string(text), -1)
 	}
-	code, printed := twin.Run(command, lookSeconds, false)
+	code, printed := twin.Run(command, w.lookFor(), false)
 	printed = py.Strip(printed)
 	from := func(names []string) bool { // something in the answer is from these files: "ok" and "404" may be the words of the program
 		return slices.ContainsFunc(wordsOf.FindAllString(printed, -1), func(word string) bool {
@@ -157,6 +157,6 @@ func (w *Worker) printsWithout(command string, names []string) bool {
 			return false
 		}
 	}
-	code, without := twin.Run(command, lookSeconds, false)
+	code, without := twin.Run(command, w.lookFor(), false)
 	return code == 0 && py.Strip(without) == printed && from(keepIf(names, func(name string) bool { return stillHas(under(twin.Root, name), "") }))
 }

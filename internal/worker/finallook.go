@@ -25,10 +25,14 @@ const (
 	largestInput = 200_000
 )
 
-// crashes are the words with which a program dies, and not the message of a program that says what is wrong with its input.
 var allLooks = 90.0 // seconds for all runs of the program together
 
+// crashes are the words with which a program dies, and not the message of a program that says what is wrong with its input.
 var crashes = regexp.MustCompile(`(?m)^(?:blood trap: (.*)|(?:[\w.]*(?:Error|Exception)): .*|Segmentation fault.*|panic: .*)$`)
+
+// lookFor is the time for one run: of a slow program more than of the others. One that slept for eleven seconds and then printed a typed answer was
+// a SUCCESS, because it had no time to show that it never looks at its input.
+func (w *Worker) lookFor() float64 { return max(lookSeconds, min(2*w.recheckCost, 60)) }
 
 const onlyFirst = "with only its first line"
 
@@ -127,10 +131,11 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 	}
 	names, texts := w.goesInto(c.command)
 	tried, same, whole, guarded, firstOnly, late := 0, 0, true, false, false, false
-	ended, usual := twin.Run(c.shows(check), lookSeconds, false)
+	limit := w.lookFor()
+	ended, usual := twin.Run(c.shows(check), limit, false)
 	refuses := shownRefusal(check, c)
 	if ended != 0 && !refuses && len(names) > 0 { // what it needs is not in the copy, or it is slow: nothing that it does there says anything
-		return []string{fmt.Sprintf("Step %d: it could not be tried on other input: with the example itself it does not come to its end in a copy of the project in %d s", id, lookSeconds)}
+		return []string{fmt.Sprintf("Step %d: it could not be tried on other input: with the example itself it does not come to its end in a copy of the project in %.0f s", id, limit)}
 	}
 	for _, name := range texts {
 		was, err := os.ReadFile(under(twin.Root, name))
@@ -151,7 +156,7 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 			if os.WriteFile(under(twin.Root, name), []byte(v.text), 0o666) != nil {
 				break
 			}
-			code, said := twin.Run(c.shows(check), lookSeconds, false)
+			code, said := twin.Run(c.shows(check), limit, false)
 			if w.scriptOf(c.command) == "" || stillHas(under(twin.Root, name), v.text) {
 				tried++
 				switch alike := said == usual && py.Strip(said) != ""; {
@@ -168,7 +173,7 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 					w.state.EmptyBreaks = append(w.state.EmptyBreaks, name)
 				}
 			} else if stoppedLate(code, said) {
-				saw = append(saw, fmt.Sprintf("Step %d: %s %s: it did not end in %d s", id, name, v.name, lookSeconds))
+				saw = append(saw, fmt.Sprintf("Step %d: %s %s: it did not end in %.0f s", id, name, v.name, limit))
 			}
 		}
 		_ = os.WriteFile(under(twin.Root, name), was, 0o666)
@@ -179,7 +184,7 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 		if held := keepIf(texts, func(file string) bool { return strings.HasPrefix(file, name+"/") }); isFolder(at) && len(held) > 0 && !time.Now().After(until) {
 			more := under(twin.Root, filepath.Join(filepath.Dir(held[0]), "one-more"+filepath.Ext(held[0])))
 			if text, err := os.ReadFile(under(twin.Root, held[0])); err == nil && os.WriteFile(more, text, 0o666) == nil {
-				if _, said := twin.Run(c.shows(check), lookSeconds, false); said == usual && py.Strip(said) != "" {
+				if _, said := twin.Run(c.shows(check), limit, false); said == usual && py.Strip(said) != "" {
 					same++
 				}
 				tried++

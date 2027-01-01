@@ -38,3 +38,12 @@ func TestVariationsThatThereWasNoTimeForAreNamed(t *testing.T) {
 		t.Errorf("%q", said)
 	}
 }
+
+// A program that slept for eleven seconds and then printed a typed answer was a SUCCESS: the look that finds such an answer gave it ten.
+func TestASlowProgramHasTimeToShowWhetherItUsesItsInput(t *testing.T) {
+	for cost, want := range map[float64]float64{0.1: 10, 11: 22, 300: 60} {
+		if got := (&Worker{recheckCost: cost}).lookFor(); got != want {
+			t.Errorf("a check of %v s: %v s, want %v", cost, got, want)
+		}
+	}
+}
