@@ -63,6 +63,14 @@ class BadServer(Case):
         self.assertEqual(self.run_task(lambda n, body: ("http", 500) if n < 1 else shell("echo no > out.txt"), "--effort", "1", "--rework", "0"), 5, self.out)
         self.assertNotIn("server was not working", self.out)
 
+    @proves("P651")
+    def test_a_window_that_no_prompt_fits_in_is_named(self):
+        self.settings(second=0.02)
+        code = self.run_task(lambda n, body: ("http", 400, "the request exceeds the available context size"), "--effort", "1", "--rework", "0")
+        self.assertEqual(code, 5, self.out)
+        self.assertIn("the model server was not working", self.out)
+        self.assertIn("refuses every prompt as too long", self.out)
+
 
 if __name__ == "__main__":
     unittest.main()

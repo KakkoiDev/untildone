@@ -1103,6 +1103,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P650** A `FAILED` verdict says that the model server was not working whenever it was not when the run ended, also when every step had been given up by then.
 
+**P651** A server that refuses a prompt as too long although the window is taken as small as it gets (1024) is named as not working, with what it said.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
