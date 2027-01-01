@@ -108,10 +108,14 @@ func readBack(value any, back func(string) string) any {
 	return value
 }
 
-// rowsOf is py.Splitlines for what a program printed: only the end of a line ends one, not a form feed or U+2028 in the middle.
-func rowsOf(text string) []string {
-	if text == "" || ruleOff("unseen-signs") {
-		return py.Splitlines(text)
+// printedLines are the lines that a program printed, as the diff of a check sees them: only the end of a line ends one, not a form feed or U+2028 in
+// the middle, as with py.Splitlines.
+func printedLines(out string) []string {
+	if ruleOff("unseen-signs") {
+		return py.Splitlines(strings.TrimRight(out, "\n"))
 	}
-	return strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	if out = strings.TrimRight(strings.ReplaceAll(out, "\r\n", "\n"), "\n"); out == "" {
+		return nil
+	}
+	return strings.Split(out, "\n")
 }

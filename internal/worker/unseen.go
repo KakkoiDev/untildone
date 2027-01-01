@@ -217,7 +217,7 @@ func eachPrints(many int, so func(n int) (string, bool)) ([]string, bool) {
 	var out, before []string
 	for n := 1; n <= many; n++ {
 		text, good := so(n)
-		rows := rowsOf(strings.TrimRight(text, "\n"))
+		rows := printedLines(text)
 		if !good || len(rows) < len(before) || !slices.Equal(rows[:len(before)], before) {
 			return nil, false
 		}

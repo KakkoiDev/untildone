@@ -867,7 +867,7 @@ func (w *Worker) bringsOther(words []string, made map[string]string) bool {
 // output of all seven both looked wrong, the case was dropped, and the run ended with a SUCCESS that was false (the rule whole-output).
 // It is only done when must has as many lines as the last command prints, and does not begin like the output of all of them.
 func withEarlier(must, printed, earlier string) (string, bool) {
-	wanted, got, before := py.Splitlines(must), py.Splitlines(strings.TrimRight(printed, "\n")), py.Splitlines(strings.TrimRight(earlier, "\n"))
+	wanted, got, before := printedLines(must), printedLines(printed), printedLines(earlier)
 	if len(wanted) == 0 || len(before) == 0 || len(before)+len(wanted) != len(got) || !slices.Equal(before, got[:len(before)]) || wanted[0] == before[0] {
 		return "", false
 	}
@@ -878,7 +878,7 @@ func withEarlier(must, printed, earlier string) (string, bool) {
 // 40B model found a real mistake with its fifth command, and its ninth asked for what the task does not say: no program could pass both.
 // It is only cut when both print as many lines, so that it is known which line belongs to which command.
 func upToHere(must, printed, some string) (string, bool) {
-	wanted, got, part := py.Splitlines(must), py.Splitlines(strings.TrimRight(printed, "\n")), py.Splitlines(strings.TrimRight(some, "\n"))
+	wanted, got, part := printedLines(must), printedLines(printed), printedLines(some)
 	if len(wanted) != len(got) || len(part) >= len(got) || !slices.Equal(part, got[:len(part)]) || slices.Equal(part, wanted[:len(part)]) {
 		return "", false
 	}
@@ -1064,7 +1064,7 @@ func (w *Worker) casesAgain(step *task.Step) (corrected bool) {
 		}
 		_, commands, _ := strings.Cut(text, "|| exit 1\n\n")
 		question := "Which output is what the TASK says?"
-		if a, b := py.Splitlines(printed), py.Splitlines(wanted); slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b))) {
+		if a, b := printedLines(printed), printedLines(wanted); slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b))) {
 			question = "Both print the same lines, only in another order. Which order does the TASK say?" // told so it was right 4 times of 4, else once of 2
 		}
 		right := w.votes(strings.TrimSuffix(strings.TrimRight(commands, "\n"), "\ntrue"), printed, wanted, question) == 2

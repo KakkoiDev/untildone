@@ -1022,3 +1022,24 @@ class Rules(Case):
                 self.assertEqual(self.text("show.py"), mute if stands else first, self.out)
                 if stands:
                     self.assertNotIn("printed exactly what you say", str(self.requests))
+
+    @proves("P212")
+    def test_a_line_with_a_strange_space_in_it_is_one_line(self):
+        """Real: a name with U+2028 in it was printed as it is, on one line. untildone cut that line in two before it showed it, both judges called
+        the two lines wrong, and the right program was changed until it printed another name."""
+        for strange in "\u2028", "\x0c", "\x85":
+            with self.subTest(ascii(strange)):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = "plain-input"                  # with it nobody is asked about a sign that nobody types
+                word = f"c{strange}d"
+                case = {"case": "a word with a strange space", "files": [], "commands": [["python3", "show.py", word]], "must_print": [word]}
+                writer = self.writer(lambda rule: case, first=ONCE, repair="import sys\nprint(*sorted({' '.join(w.split()) for w in sys.argv[1:]}), sep='\\n')\n")
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if "What does each command print" in text:
+                        return {"1": {"command": "x", "because": "as it is", "prints": [word]}}
+                    return {"because": "it is one word", "prints": ["c d"]} if "What must command" in text else writer(n, body)
+                self.assertEqual(self.run_task(script, *OPTIONS, task=TASK, check=""), 0, self.out)
+                self.assertEqual((self.text("show.py"), self.there("rule-1.sh")), (ONCE, [False]), self.out)
