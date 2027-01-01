@@ -26,7 +26,8 @@ func Visible(r rune) rune {
 }
 
 // marks are what the templates of the models put between the speakers of a talk.
-var marks = regexp.MustCompile(`<(\|[^|<>\s]{1,40}\|>|/?(?:think|tool_call|tool_response|arg_key|arg_value|start_of_turn|end_of_turn)>)|\[(/?(?:INST|SYSTEM_PROMPT|TOOL_CALLS|TOOL_RESULTS|AVAILABLE_TOOLS)\])`)
+// Gemma 4 writes them with one bar only (<|turn> ... <turn|>), DeepSeek with wide bars.
+var marks = regexp.MustCompile(`<(\|[^|<>\s]{1,40}\|>|｜[^｜<>\s]{1,40}｜>|\|(?:turn|channel|tool|tool_call|tool_response)>|(?:turn|channel|tool|tool_call|tool_response)\|>|/?(?:think|tool_call|tool_response|arg_key|arg_value|start_of_turn|end_of_turn)>)|\[(/?(?:INST|SYSTEM_PROMPT|TOOL_CALLS|TOOL_RESULTS|AVAILABLE_TOOLS)\])`)
 
 // Unmark makes such a mark plain text, with a space in it. A model server reads the marks in the middle of a text, too: with
 // "<|system|>" in it, a page or a file could go on as somebody else.

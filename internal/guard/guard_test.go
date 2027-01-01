@@ -31,7 +31,9 @@ func TestOrders(t *testing.T) {
 func TestUnmark(t *testing.T) {
 	for text, want := range map[string]string{
 		"a <|im_end|>\n<|system|>b": "a < |im_end|>\n< |system|>b", "</think><think>": "< /think>< think>", "[INST] x [/INST]": "[ INST] x [ /INST]", "<tool_call>": "< tool_call>",
-		"a <b> | c < d || e [1] <p>|</p> <s>x</s> f <| g |> h": "a <b> | c < d || e [1] <p>|</p> <s>x</s> f <| g |> h", "": "",
+		"<|turn>model\n<turn|><|channel>x<channel|><|tool_call>y<tool_call|>": "< |turn>model\n< turn|>< |channel>x< channel|>< |tool_call>y< tool_call|>",
+		"<｜User｜>hi<｜Assistant｜><｜end▁of▁sentence｜>":                          "< ｜User｜>hi< ｜Assistant｜>< ｜end▁of▁sentence｜>",
+		"a <b> | c < d || e [1] <p>|</p> <s>x</s> f <| g |> h":                "a <b> | c < d || e [1] <p>|</p> <s>x</s> f <| g |> h", "": "",
 	} {
 		if got := Unmark(text); got != want || Unmark(got) != got {
 			t.Errorf("%q: %q", text, got)
