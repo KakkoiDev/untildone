@@ -220,7 +220,12 @@ func (w *Worker) finalLook() (unsteady *task.Step, why string) {
 		}
 		again, started := 0, time.Now()
 		for again < timesAgain && time.Now().Before(until) {
+			said := step.LastCheck
 			if !w.measure(step) {
+				if w.cfg.Over(0) && strings.HasPrefix(step.LastCheck, "exit 124\n") && strings.Contains(step.LastCheck, "[stopped after ") { // the limit of the run cut it off, which says nothing
+					step.LastCheck, until, w.state.LookSkipped = said, time.Now(), true
+					break
+				}
 				w.state.Looked = append(w.state.Looked, fmt.Sprintf("Step %d: the program does not always give the same answer: it was right %d times and then wrong", step.ID, again+1))
 				unsteady, why = step, "with the same files and the same input the check passed before. The program is right in one run and wrong in another run: "+
 					"find what is not the same each time"
@@ -319,6 +324,10 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 	command := begin + c.shows(check)
 	ended, usual := twin.Run(command, limit, false)
 	refuses := shownRefusal(check, c)
+	if stoppedLate(ended, usual) && w.cfg.Over(0) {
+		w.state.LookSkipped = true
+		return []string{fmt.Sprintf("Step %d: there was no time to try it on other input", id)}
+	}
 	if ended != 0 && !refuses && len(names) > 0 { // what it needs is not in the copy, or it is slow: nothing that it does there says anything
 		if !stoppedLate(ended, usual) {
 			return []string{fmt.Sprintf("Step %d: it could not be tried on other input: alone in a copy of the project, `%s` ends with exit code %d", id, c.command, ended)}
@@ -353,6 +362,10 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 				break
 			}
 			code, said := twin.Run(command, limit, false)
+			if stoppedLate(code, said) && w.cfg.Over(0) { // not by its own limit
+				whole, late = false, true
+				break
+			}
 			if w.scriptOf(c.command) == "" || stillHas(under(twin.Root, name), v.text) {
 				tried++
 				if v.probe {

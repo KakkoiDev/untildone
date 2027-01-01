@@ -1,6 +1,8 @@
 package worker
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -44,5 +46,35 @@ func TestARuleWhoseJudgeWasCutOffByTheLimitWasNotTried(t *testing.T) {
 	}
 	if len(w.state.RulesLeft) != 1 || w.state.Unsure == "" {
 		t.Errorf("left %q, unsure %q, %q", w.state.RulesLeft, w.state.Unsure, w.state.Looked)
+	}
+}
+
+// The example was run five times more, and the limit of the run came in the middle of one: "the program does not always give the same answer",
+// and a right program was FAILED.
+func TestARunOfTheExampleThatTheLimitCutOffDoesNotMakeAProgramUnsteady(t *testing.T) {
+	w, _ := idle(t, nil, func(int, *asked) answer { return answer{} })
+	over := jumps(t, w)
+	mark := filepath.Join(t.TempDir(), "ran")
+	write(under(w.space.Root, "p.py"), "import os, sys, time\nif os.path.exists('"+mark+"'):\n    time.sleep(40)\nopen('"+mark+"', 'w')\nprint(open(sys.argv[1]).read(), end='')\n")
+	write(under(w.space.Root, "in.txt"), "a\nb\n")
+	write(under(w.space.Root, "in.out"), "a\nb\n")
+	step := &task.Step{ID: 1, Status: "done", Check: "python3 p.py in.txt | diff - in.out", CheckFrom: "user", LastCheck: "exit 0\n"}
+	w.state.Steps = []*task.Step{step}
+	go func() {
+		for range 200 {
+			if _, err := os.Stat(mark); err == nil {
+				time.Sleep(time.Second)
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		over()
+	}()
+	unsteady, why := w.finalLook()
+	if !w.state.LookSkipped { // it was not tried on other input: no SUCCESS
+		t.Error("nothing says that the look was not finished")
+	}
+	if said := strings.Join(w.state.Looked, "\n"); unsteady != nil || strings.Contains(said, "not always") || !strings.Contains(said, "no time for the other 4") || step.LastCheck != "exit 0\n" {
+		t.Errorf("%q, %q, %q", why, said, step.LastCheck)
 	}
 }
