@@ -272,3 +272,77 @@ func TestAFileWithAnotherSpellingIsNotANewOne(t *testing.T) {
 		}
 	}
 }
+
+// A file too large for the snapshot of a step has no copy. A command moved it: going back set it aside as a new file, and it was gone from the
+// project, with every check that reads it failing from then on.
+func TestAMovedFileWithoutACopyIsMovedBack(t *testing.T) {
+	big := "head -c 6000000 /dev/urandom"
+	for how, command := range map[string]string{
+		"moved":                 "mkdir data; mv big.bin data/big.bin",
+		"renamed":               "mv big.bin other.bin",
+		"moved and written":     "mv big.bin big.bak; echo model > big.bin",
+		"copied with its time":  "cp -p big.bin big.bak; echo model > big.bin",
+		"its folder is renamed": "mv d e",
+	} {
+		t.Run(how, func(t *testing.T) {
+			name := "big.bin"
+			if strings.HasPrefix(command, "mv d ") {
+				name = "d/big.bin"
+			}
+			s := newSpace(t, "mkdir d; "+big+" > "+name)
+			was := read(t, s.at(name))
+			snap := s.at(".untildone/s")
+			if err := s.Save(snap); err != nil {
+				t.Fatal(err)
+			}
+			bash(t, s.Root, command)
+			undone := must(s.BackTo(snap, s.at(".untildone/aside"), true))
+			if got, err := os.ReadFile(s.at(name)); err != nil || string(got) != was {
+				t.Fatal("the file is not back:", err, undone)
+			}
+			if changed, lost := s.ChangedSince(snap); len(changed)+len(lost) > 0 {
+				t.Error(changed, lost)
+			}
+			if new := s.NewSince(snap); len(new) > 0 {
+				t.Error(new)
+			}
+			if strings.Contains(command, "echo model") && read(t, s.at(".untildone/aside/big.bin")) != "model\n" {
+				t.Error("what stood there is not kept")
+			}
+		})
+	}
+}
+
+// Finished work that a later step broke comes back while the new files stay: a file without a copy can only come back by being moved.
+func TestAMovedFileWithoutACopyIsMovedBackWhenNewFilesStay(t *testing.T) {
+	s := newSpace(t, "head -c 6000000 /dev/urandom > big.bin")
+	snap := s.at(".untildone/s")
+	if err := s.Save(snap); err != nil {
+		t.Fatal(err)
+	}
+	bash(t, s.Root, "mv big.bin other.bin; echo new > new")
+	must(s.BackTo(snap, s.at(".untildone/aside"), false))
+	if !exists(s.at("big.bin")) || !exists(s.at("new")) {
+		t.Error("not back")
+	}
+}
+
+// Two files of one size and time: which is which cannot be told by that, unless the name says it.
+func TestOfTwoAlikeTheNameDecides(t *testing.T) {
+	s := newSpace(t, "head -c 6000000 /dev/zero > a.bin; head -c 6000000 /dev/urandom > b.bin; touch -d @1000000000 a.bin b.bin")
+	a, b := read(t, s.at("a.bin")), read(t, s.at("b.bin"))
+	snap, aside := s.at(".untildone/s"), s.at(".untildone/aside")
+	if err := s.Save(snap); err != nil {
+		t.Fatal(err)
+	}
+	bash(t, s.Root, "mkdir d; mv a.bin b.bin d")
+	must(s.BackTo(snap, aside, true))
+	if read(t, s.at("a.bin")) != a || read(t, s.at("b.bin")) != b {
+		t.Error("not where they were")
+	}
+	bash(t, s.Root, "mv a.bin x; mv b.bin y")
+	must(s.BackTo(snap, aside, true))
+	if read(t, aside+"/x") == "" || read(t, aside+"/y") == "" || exists(s.at("a.bin")) {
+		t.Error("guessed")
+	}
+}

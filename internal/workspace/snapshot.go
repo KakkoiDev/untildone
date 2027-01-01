@@ -287,7 +287,8 @@ func (s *Space) BackTo(where, aside string, newFiles bool) ([]string, error) {
 		names = append(names, rel)
 	}
 	// When the snapshot or this list is cut short, a file that is missing in it may be an old one.
-	if newFiles && len(now) < mostFiles && len(saved.kept) < mostFiles {
+	whole := len(now) < mostFiles && len(saved.kept) < mostFiles
+	if newFiles && whole {
 		respelled := s.respelled(saved, now)
 		for _, path := range now {
 			if saved.has(s.Rel(path)) {
@@ -301,6 +302,11 @@ func (s *Space) BackTo(where, aside string, newFiles bool) ([]string, error) {
 				undone = append(undone, s.Rel(path))
 			}
 		}
+	}
+	// Also when the new files stay: what was there before comes back, and for these that is the only way.
+	if whole {
+		moved, wrong := s.movedBack(saved, now, aside)
+		undone, problems = append(undone, moved...), append(problems, wrong...)
 	}
 	slices.Sort(names)
 	for _, rel := range names {
@@ -362,6 +368,62 @@ func (s *Space) BackTo(where, aside string, newFiles bool) ([]string, error) {
 		}
 	}
 	return undone, errors.Join(problems...)
+}
+
+// movedBack brings a file without a copy back to its place, when a command moved it, or moved it away and wrote another there: it is the new
+// file with its size and time. To set that one aside as new would take the file out of the project. Of several such files the name decides.
+func (s *Space) movedBack(saved *snapshot, now []string, aside string) (undone []string, problems []error) {
+	at := func(path string, was []any) bool {
+		info, err := os.Lstat(path)
+		return err == nil && info.Mode().IsRegular() && slices.Equal(stamp(info), was)
+	}
+	var gone []string
+	for rel, was := range saved.without {
+		if !at(s.at(rel), was) || s.block(rel) != "" {
+			gone = append(gone, rel)
+		}
+	}
+	slices.Sort(gone)
+	for _, rel := range gone {
+		was, found, named := saved.without[rel], []string{}, []string{}
+		for _, path := range now {
+			if !saved.has(s.Rel(path)) && at(path, was) {
+				found = append(found, path)
+				if filepath.Base(path) == filepath.Base(rel) {
+					named = append(named, path)
+				}
+			}
+		}
+		alike := 0
+		for _, other := range gone {
+			if slices.Equal(saved.without[other], was) {
+				alike++
+			}
+		}
+		if len(named) == 1 {
+			found = named
+		} else if alike > 1 {
+			continue
+		}
+		if len(found) != 1 {
+			continue
+		}
+		err := s.makeWay(rel, aside)
+		if err == nil {
+			if _, there := os.Lstat(s.at(rel)); there == nil {
+				err = setAside(s.at(rel), aside, rel)
+			}
+		}
+		if err == nil {
+			err = move(found[0], s.at(rel))
+		}
+		if err != nil {
+			problems = append(problems, err)
+		} else {
+			undone = append(undone, rel)
+		}
+	}
+	return undone, problems
 }
 
 // respelled are the files of the snapshot that are there, but under another name: on a Mac README.md is the same file as readme.md, and é can
