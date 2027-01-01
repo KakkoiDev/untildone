@@ -67,7 +67,7 @@ func New(store *task.Store, space *workspace.Space, client *llm.Client, cfg *tas
 		client.Rows = llm.SameRows
 	}
 	if space != nil {
-		space.Left, space.OwnSed = cfg.Left, ruleOff("linux-sed")
+		space.Left, space.OwnSed, space.NoVenv = cfg.Left, ruleOff("linux-sed"), ruleOff("own-venv")
 	}
 	return &Worker{store: store, space: space, client: client, cfg: cfg, state: store.State,
 		kept: llm.NewKept(filepath.Join(store.Dir, "replies.json")), second: Second}

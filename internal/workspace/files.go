@@ -36,12 +36,14 @@ type Space struct {
 	OnChild func(pid int) error  // 0: none any more; a command only begins when this gave no error
 	OnTrial func(*Trial)         // a command is about to be tried, see Try
 	OwnSed  bool                 // `sed -i` stays as the sed of this system has it, see withSed
+	NoVenv  bool                 // commands do not get the .venv of the project, see venv
 	Named   string               // what the person wrote: a secret of the environment that is named there is given to commands
 
 	protected map[string]frozen
 
 	noSettings bool     // the run began without untildone.conf
 	wanted     []string // see LookAt
+	home       string   // of a Twin: the folder it is a copy of
 	probe      string
 	setAside   map[string]string    // see SetAside
 	lines      string               // where Python notes the lines that it runs; "" when nobody asks

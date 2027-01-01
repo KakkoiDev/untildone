@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"cmp"
 	"errors"
 	"os"
 	"path/filepath"
@@ -25,7 +26,7 @@ func (s *Space) Twin(where string) (*Space, error) {
 		return nil, err
 	}
 	twin := New(where, s.Prefix, s.Timeout)
-	twin.Named = s.Named
+	twin.Named, twin.NoVenv, twin.home = s.Named, s.NoVenv, cmp.Or(s.home, s.Root)
 	twin.Beat, twin.Running, twin.OnChild, twin.Left = s.Beat, s.Running, s.OnChild, s.Left
 	for _, folder := range s.Folders() {
 		if err := os.MkdirAll(twin.at(folder), 0o777); err != nil {

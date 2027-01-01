@@ -50,6 +50,14 @@ class Tasks(Case):
                 self.own_check("Write up.py that prints A", proposal, lambda n: {**WRITE, "path": "up.py", "content": "print('A')\n"})
                 self.assertEqual(any(refused in r["rejected"] for r in self.journal("check_proposed")), not off, self.journal("check_proposed"))
 
+    @proves("P747")
+    def test_the_virtual_environment_of_the_project_is_used(self):
+        self.env.pop("VIRTUAL_ENV", None)
+        self.put(".venv/pyvenv.cfg", "")
+        self.put(".venv/bin/python3", "#!/bin/sh\necho of the project\n")
+        (self.root / ".venv/bin/python3").chmod(0o755)
+        self.assertEqual(self.run_task(lambda n, body: WRITE, check="python3 -c 1 | grep -q project && grep -q ok out.txt"), 0, self.out)
+
     @proves("P51")
     def test_a_goal_becomes_steps_and_an_input_file_gets_none(self):
         """Only without the rule truth-stays, which does not ask the model what is only read."""

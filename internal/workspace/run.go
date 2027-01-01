@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -80,6 +81,9 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 	if locale := utf8Locale(runtime.GOOS); locale != "" {
 		env = append(env, "LC_CTYPE="+locale)
 	}
+	if venv := s.venv(); venv != "" {
+		env = append(env, "VIRTUAL_ENV="+venv, "PATH="+venv+"/bin:"+os.Getenv("PATH"))
+	}
 	if explain {
 		if folder := s.probeFolder(); folder != "" {
 			if old := os.Getenv("PYTHONPATH"); old != "" {
@@ -147,6 +151,22 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 		}
 	}
 	return code, text
+}
+
+// venv is the virtual environment of the project, which a person would switch on before running anything there: a .venv with the
+// packages that the program needs. "" when there is none, when the person has another one switched on, or with NoVenv.
+func (s *Space) venv() string {
+	if s.NoVenv || os.Getenv("VIRTUAL_ENV") != "" {
+		return ""
+	}
+	folder := filepath.Join(cmp.Or(s.home, s.Root), ".venv")
+	if _, err := os.Stat(filepath.Join(folder, "pyvenv.cfg")); err != nil {
+		return ""
+	}
+	if info, err := os.Stat(filepath.Join(folder, "bin", "python3")); err != nil || info.Mode()&0o111 == 0 { // copied from another machine
+		return ""
+	}
+	return folder
 }
 
 // utf8Locale is what commands get when nobody chose a locale (cron, containers): without one, grep -i and wc -m count bytes.
