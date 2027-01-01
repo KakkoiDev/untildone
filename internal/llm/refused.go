@@ -19,7 +19,7 @@ func (e refused) Error() string { return e.reason }
 // llama-cpp-python, TGI.
 var (
 	tooLong = regexp.MustCompile(`(?i)context (length|size|window)|context_length|maximum model length|(prompt|input)\w*\b.{0,60}(too (long|large)|exceed)|must (have less than|be <=) \d{3}`)
-	form    = regexp.MustCompile(`(?i)grammar|schema|format|template|jinja|\broles?\b`)
+	form    = regexp.MustCompile(`(?i)grammar|schema|format(?:[^i]|i[^ov]|i?$)|template|jinja|\broles?\b`) // not "for more information"
 	named   = regexp.MustCompile(`\bn_ctx"?:\s*(\d+)`)
 	fits    = py.Compile(`(?:context|model) (?:length|size|window)(?! by)\D{0,20}(\d{3,})|must (?:have less than|be <=) (\d{3,})`, py.I)
 )
@@ -34,6 +34,12 @@ func overflow(text string) ContextOverflow {
 	return ContextOverflow{text, window}
 }
 
+// away: the server was not there, or still loads the model. What stands before a server says it with a page of its own, whose words
+// are not about the request.
+func away(status int) bool {
+	return status == http.StatusBadGateway || status == http.StatusServiceUnavailable || status == http.StatusGatewayTimeout
+}
+
 // failed is the error for what a server sent, as an HTTP status or inside the stream (status 0).
 func failed(status int, text string) error {
 	other := slices.Contains([]int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests}, status)
@@ -44,7 +50,7 @@ func failed(status int, text string) error {
 	if status != 0 {
 		said = fmt.Sprintf("HTTP %d: %s", status, said)
 	}
-	if status == http.StatusBadRequest || status == http.StatusUnprocessableEntity || !other && form.MatchString(text) {
+	if status == http.StatusBadRequest || status == http.StatusUnprocessableEntity || !other && !away(status) && form.MatchString(text) {
 		return refused{said}
 	}
 	return ServerDown{said}

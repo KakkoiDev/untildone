@@ -384,3 +384,29 @@ func TestSlowIsGivenMoreTime(t *testing.T) {
 		}
 	}
 }
+
+// A server that is only out of order for a moment, with an error page that speaks of "more information", was taken for one that knows no
+// "format". The same request without the switches worked, so they were left out from then on, and the model was never again told not to think.
+func TestAnErrorThatPassesIsNoRefusalOfTheForm(t *testing.T) {
+	const page = `<html><body role="main"><h1>Error</h1>More information about this error may be available in the server error log.</body></html>`
+	for _, c := range []struct {
+		status  int
+		said    string
+		refused bool
+	}{{500, "More information about this error may be in the log.", false}, {502, page, false}, {503, page, false}, {504, page, false},
+		{500, "Invalid json_schema", true}, {500, "response_format is unknown", true}, {500, "ChatTemplate failed", true}, {500, "the role system", true}} {
+		asked := make(chan bool, 10)
+		client, _ := raw(t, func(conn net.Conn, _ <-chan struct{}) {
+			time.Sleep(20 * time.Millisecond)
+			if asked <- true; len(asked) == 1 {
+				fmt.Fprintf(conn, "HTTP/1.1 %d X\r\nContent-Length: %d\r\n\r\n%s", c.status, len(c.said), c.said)
+				return
+			}
+			io.WriteString(conn, headers+word("hello")+"data: [DONE]\n\n")
+		})
+		_, err := client.Chat([]Message{{"user", "x"}}, nil, 100, 0, 1, nil, "", nil)
+		if (err == nil) != c.refused || client.without["switches"] != c.refused {
+			t.Errorf("%d %s: error %v, left out from now on: %v", c.status, c.said, err, client.without)
+		}
+	}
+}
