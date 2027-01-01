@@ -12,6 +12,21 @@ class Protect(Case):
                 code = self.run_task(lambda n, body: shell("echo model > a.txt; echo ok > out.txt"), "--protect", pattern)
                 self.assertEqual((code, self.text("a.txt")), (0, "a\n"), self.out)
 
+    def test_it_is_not_forgotten_when_a_step_is_added(self):
+        """A command wrote over the file, and the run ended as SUCCESS."""
+        one = "make out.txt | grep -q ok out.txt"
+        spoil = shell("echo model > a.txt; echo ok > out.txt; echo ok > two.txt")
+        self.asks_first()
+        self.steps(one)
+        self.assertEqual(self.run_task(lambda n, body: shell("echo ok > out.txt"), "--protect", "a.txt", task="TASK.md"), 0, self.out)
+        self.steps(one + "\nmake two.txt | grep -q ok two.txt")
+        self.assertEqual((self.run_task(lambda n, body: spoil, task="TASK.md"), self.text("a.txt")), (0, "a\n"), self.out)
+        self.assertIn("still protected, as before: a.txt", self.out)
+        self.assertNotIn("TASK.md. With", self.out)
+        self.steps(one)
+        self.run_task(lambda n, body: spoil, "--fresh", task="TASK.md")
+        self.assertEqual(self.state()["protect"], ["TASK.md"])
+
 
 class Draft(Case):
     def test_a_check_of_several_lines_comes_back_whole(self):

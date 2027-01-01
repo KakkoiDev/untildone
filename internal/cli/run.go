@@ -483,6 +483,19 @@ func askedFor(old *task.State, goal string, steps []task.Item) (asked []*task.St
 	return asked
 }
 
+// stillProtected is what --protect named before the person changed the steps. They had no reason to say it again, and it was forgotten: a
+// command of the model wrote over the file, and the run ended as SUCCESS. What untildone protects by itself goes with the steps.
+func stillProtected(old *task.State, now []string) []string {
+	var items []task.Item
+	for _, s := range old.Steps {
+		if !s.Added {
+			items = append(items, task.Item{Text: s.Text, Check: checkInFile(s)})
+		}
+	}
+	own := append(worker.Examples(items), now...)
+	return slices.DeleteFunc(slices.Clone(old.Protect), func(name string) bool { return slices.Contains(own, name) })
+}
+
 // lateTicks: a tick counts when the task begins. Later nobody knows whether the user or a command of the model wrote it.
 func lateTicks(old *task.State, steps []task.Item) string {
 	var changed []string
@@ -736,6 +749,12 @@ func run(a *Args, root string) int {
 				for _, s := range asked {
 					if s.Status != "done" { // it is not in TASK.md, and somebody who has written it there in other words wants to know
 						tell("what you asked for with rework is still to be done: " + py.Head(firstLine(s.Text), 160))
+					}
+				}
+				if !a.Fresh && before.Goal == goal {
+					if still := stillProtected(before, protect); len(still) > 0 {
+						protect = append(protect, still...)
+						tell("still protected, as before: " + some(still) + ". With --fresh only what this command names is")
 					}
 				}
 				if store.State.Config.APIKey != "" { // from an older version, which kept it there
