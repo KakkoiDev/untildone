@@ -29,3 +29,14 @@ func TestATestBehindThousandsOfFilesIsProtected(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// Whether the task orders a file to be changed is read from each step. With 50,000 files and 100 steps it took the run 20 s to begin.
+func TestOnlyTestsAreLookedForInTheSteps(t *testing.T) {
+	s := newSpace(t, "mkdir tests; touch a.txt b.py tests/test_a.py tests/test_b.py")
+	asked := []string{}
+	s.Ordered = func(rel string) bool { asked = append(asked, rel); return rel == "tests/test_b.py" }
+	s.Protect([]string{"pytest"}, []string{"a.txt"})
+	if !slices.Equal(asked, []string{"tests/test_a.py", "tests/test_b.py"}) || !slices.Equal(s.Protected(), []string{"a.txt", "tests/test_a.py"}) {
+		t.Errorf("asked about %v, protected %v", asked, s.Protected())
+	}
+}

@@ -292,9 +292,11 @@ func (w *Worker) mayChange(name string) bool {
 	return proves > 0
 }
 
+var hasFile = regexp.MustCompile(`\w[\w-]*\.\w+`)
+
 // namesTest: the check has the name of this file in it, or none of a test at all, as `pytest` has, which runs every one.
 func namesTest(check, name string) bool {
-	return strings.Contains(check, filepath.Base(name)) || !regexp.MustCompile(`\w[\w-]*\.\w+`).MatchString(check) || regexp.MustCompile(`\*`).MatchString(check)
+	return strings.Contains(check, filepath.Base(name)) || !hasFile.MatchString(check) || strings.Contains(check, "*")
 }
 
 // MayChange is mayChange for the supervisor, which makes the protected copies before the first worker starts.

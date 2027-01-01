@@ -77,8 +77,9 @@ func (s *Space) protect(checks, patterns []string, began *snapshot) {
 			later = !old && !began.unseen(rel) && !slices.Contains(s.Theirs, rel)
 		}
 		link, behind := linked[rel]
-		free := later || s.Ordered != nil && (s.Ordered(rel) || behind && s.Ordered(link))
-		if !free && (behind || isTest(rel)) || slices.ContainsFunc(patterns, func(p string) bool { return fits(rel, p) }) {
+		ofCheck := !later && (behind || isTest(rel))
+		if slices.ContainsFunc(patterns, func(p string) bool { return fits(rel, p) }) ||
+			ofCheck && !(s.Ordered != nil && (s.Ordered(rel) || behind && s.Ordered(link))) { // asked last: it reads each step, and with 50,000 files and 100 steps that took 20 s
 			if one, err := s.freeze(file); err == nil { // what cannot be read cannot be guarded, and the model cannot read it either
 				s.protected[rel] = one
 			}

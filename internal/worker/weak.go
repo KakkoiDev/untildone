@@ -51,9 +51,10 @@ func (w *Worker) FindWeakChecks() {
 	w.state.Spoiled++
 	w.save()
 	until := time.Now().Add(min(weakTime, time.Duration(max(0, min(1e6, w.cfg.Left()))*float64(time.Second)))) // --hours holds here too
+	none := w.space.TooManyToCopy()                                                                            // asked once: what is looked up for each step before its copy took 35 s for 100 steps among 50,000 files
 	for _, step := range w.state.Steps {
 		step.Weak = nil
-		if left := time.Until(until).Seconds(); left > 0 && !w.cfg.Over(0) {
+		if left := time.Until(until).Seconds(); left > 0 && !w.cfg.Over(0) && !none {
 			step.Weak = w.weakness(step, where, until)
 		}
 		if len(step.Weak) > 0 {
