@@ -221,6 +221,9 @@ func (s *Supervisor) serverUp(restart bool) error {
 		return fmt.Errorf("--server-cmd: %w", err)
 	}
 	s.Store.Log("server_start", "again", restart || s.server != nil)
+	if s.server != nil { // a command that ended can have left the model server it started, with the model in memory
+		s.server.kill()
+	}
 	server, err := s.start("server.log", words, nil, func(pid int) error { return task.WriteJSON(s.serverPath(), [][]any{{pid, proc.Born(pid)}}) })
 	if err != nil {
 		return err

@@ -1107,6 +1107,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P652** When a reply comes after the server had failed, the window is asked for again (unless `--ctx` gave it). A smaller one counts from then on, and the prompt is made smaller and asked again.
 
+**P653** What a `--server-cmd` that ended has left running is ended before the command is started again.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

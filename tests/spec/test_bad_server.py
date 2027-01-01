@@ -1,8 +1,13 @@
 """A model server that misbehaves: the run ends within its limit, goes on when the server is back, costs no step of the work, and the report
 says that it was the server."""
+import os
+import shlex
+import signal
+import sys
 import unittest
 
-from harness import WRITE, Case, proves, shell
+from harness import HERE, WRITE, Case, alive, proves, shell
+from test_survives import free_port
 
 # What a server, or what stands before it, can send instead of an answer.
 NOT_AN_ANSWER = {
@@ -86,6 +91,21 @@ class BadServer(Case):
         self.assertEqual([r["ctx"] for r in self.journal("worker_start")], [12000])
         self.assertEqual(self.state()["config"]["ctx"], 5000, self.out)
         self.assertLessEqual(self.requests[-1]["max_tokens"], 5000 // 2)
+
+    @proves("P653")
+    def test_what_a_server_command_that_fails_leaves_behind_is_ended(self):
+        """A script that starts the server and breaks down: each start left one more process, with its model in memory."""
+        port, starts, pids = free_port(), self.base / "starts", self.base / "pids"
+        starts.write_text("once\n")
+        text = '{"thought": "", "tool": "write_file", "path": "out.txt", "content": "ok"}'
+        server = shlex.join([sys.executable, str(HERE / "fake_model.py"), str(port), str(starts), "fails", text])
+        script = f"sleep 300 >/dev/null 2>&1 & echo $! >> {pids}; [ $(wc -l < {pids}) -lt 3 ] && exit 1; exec {server}"
+        self.addCleanup(lambda: [os.kill(int(pid), signal.SIGKILL) for pid in pids.read_text().split() if alive(int(pid))] if pids.exists() else None)
+        code, out = self.cli(*CHECK, "--url", f"http://127.0.0.1:{port}/v1", "--hours", "0.02", "--server-cmd", shlex.join(["bash", "-c", script]))
+        left = [int(pid) for pid in pids.read_text().split()]
+        self.assertEqual((code, len(left)), (0, 3), out)
+        self.wait_for(lambda: not any(alive(pid) for pid in left), 5, f"of {left} some are still there")
+
 
 
 if __name__ == "__main__":
