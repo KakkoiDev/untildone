@@ -56,6 +56,35 @@ func refusesIt(printed, must, value string) bool {
 	})
 }
 
+var wholeWord = regexp.MustCompile(`[\pL\pN_]+`)
+
+// hasAnswer: the sentence that the input is said to break is the one that says what is printed for it, and the case expects that and does not
+// get it. So the task describes such a value, and does not rule it out. "When copies is no whole number above 0, it prints `error: line N`":
+// the case with the copies " 2" was doubted for this very sentence, and the mistake stayed.
+func (w *Worker) hasAnswer(sentence, printed, must string) bool {
+	if ruleOff("told-refusal") {
+		return false
+	}
+	got := strings.Split(printed, "\n")
+	for _, quoted := range inBackticks.FindAllStringSubmatch(w.state.Goal, -1) {
+		if !callsError.MatchString(quoted[1]) || !strings.Contains(bareWords(sentence), bareWords(quoted[1])) {
+			continue
+		}
+		// NAME and N stand for a value
+		form, at := "", 0
+		for _, word := range wholeWord.FindAllStringIndex(quoted[1], -1) {
+			if text := quoted[1][word[0]:word[1]]; text == strings.ToUpper(text) && text != strings.ToLower(text) {
+				form, at = form+py.Literal(quoted[1][at:word[0]])+`.+`, word[1]
+			}
+		}
+		said, err := regexp.Compile("^" + form + py.Literal(quoted[1][at:]) + "$")
+		if err == nil && slices.ContainsFunc(strings.Split(must, "\n"), func(line string) bool { return said.MatchString(line) && !slices.Contains(got, line) }) {
+			return true
+		}
+	}
+	return false
+}
+
 var (
 	callsError = regexp.MustCompile(`(?i)\b(?:error|invalid|bad|illegal|cannot|can't|not a|no such|wrong|unknown)\b`)
 	// What the libraries say of a file that is not what its name says. A case had typed "SQLite format 3" into setup.db, and the program was

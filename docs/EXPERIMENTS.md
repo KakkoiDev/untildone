@@ -3138,6 +3138,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** rules `case-script` and `self-made` (P757, P758), and the answer after an edit says that its marks are not in the file.
 - **Lesson:** a case of the model needs the same suspicion as its program. What can be settled by running (leave the file out, run the lines one by one) needs no model.
 
+### The book-lending project with cases judged command by command
+
+- **Question:** does `bench/cases-parts/library` end as a correct `SUCCESS` with the rules `case-script` and `self-made`?
+- **Setup:** Flint 1.1, `9d5531b`, context 32768, thinking on, no time limit, one run (`runs/library-9d5531b.jsonl`).
+- **Result:** 72 minutes, 52 turns, `UNPROVEN`. The nine steps passed after 29 minutes. Three cases stood, and all three were right by the reference program: `return` of a book that does not exist, a search for `é`, and copies written as ` 2`. The first two mistakes were repaired in 4 and 2 turns. The third was doubted ("the task seems to rule out what goes in there"), so the mistake stayed. Hidden checks: 3 of 4 lines. The fourth uses a database whose columns have no types, which the task does not mention; the check was left as it is.
+- **Verdict:** partly worked. No wrong case stood this time (at least 3 of 5 in the run before), and two real mistakes were found and repaired; still no `SUCCESS`.
+- **What it changed:** the sentence that the model quoted as broken was the one that says what to print for such a value. Such a case is not doubted any more (P759, the rule `told-refusal`); not yet measured with Flint.
+- **Lesson:** a task that says what happens with bad input describes that input, and does not rule it out.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
