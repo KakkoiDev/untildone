@@ -409,21 +409,36 @@ def _imported():
         return any(i.offset > frame.f_lasti and i.opname.startswith(("CALL", "RAISE", "COMPARE", "POP_JUMP", "IMPORT_NAME", "LOAD_ASSERTION"))
                    for i in dis.get_instructions(frame.f_code))
 
+    def looks(frame):
+        """A test called the program (the rule exit-in-test), and what it looks at comes after that: `assert add(2, 3) == 5`. A program of several
+        files ends itself like this as well, after it has printed how it is used: so only in what is called a test, or comes from the command line."""
+        import dis
+        import re
+        name = os.path.basename(frame.f_code.co_filename)
+        if not (name[:1] == "<" or re.search("test|spec|check|verif", name, re.I)) or "exit-in-test" in re.split("[, ]", os.environ.get("UNTILDONE_WITHOUT", "")):
+            return False
+        return any(i.offset > frame.f_lasti and i.opname in ("RAISE_VARARGS", "COMPARE_OP") for i in dis.get_instructions(frame.f_code))
+
     def refuse(code, frame, left):
-        """Raises Ended when the program left in the frame `left` while it was imported from `frame` or from what called that."""
+        """Raises Ended when the program left in the frame `left` while it was imported from `frame` or from what called that,
+        or while a test called it."""
         try:
-            file, inside, tested = os.path.abspath(left.f_code.co_filename), os.getcwd() + os.sep, False
+            file, inside, tested, called, loads = os.path.abspath(left.f_code.co_filename), os.getcwd() + os.sep, False, frame, True
             while frame and "importlib" not in frame.f_code.co_filename:
                 frame = frame.f_back
+            if not frame:                      # nothing is being imported: the program was called
+                frame, loads = called, False
             while frame and frame.f_globals.get("__name__") != "__main__":
                 # `python3 -m unittest` does nothing in its __main__ after it has called what loads and runs the tests
                 tested = tested or "importlib" not in frame.f_code.co_filename and not os.path.abspath(frame.f_code.co_filename).startswith(inside) and more(frame)
                 frame = frame.f_back
-            if code in (None, 0, False) and frame and file.startswith(inside) and file != os.path.abspath(frame.f_code.co_filename) and (tested or more(frame)):
+            if code in (None, 0, False) and frame and file.startswith(inside) and file != os.path.abspath(frame.f_code.co_filename) and ((tested or more(frame)) if loads else looks(frame)):
                 out = Ended(code)
                 name = os.path.relpath(file)
                 out.said = (f"{name} ended everything while it was only imported, so nothing after the import was tested. "
-                            f"Put what starts the program in {name} under: if __name__ == \"__main__\":")
+                            f"Put what starts the program in {name} under: if __name__ == \"__main__\":") if loads else (
+                            f"{name} ended everything in {called.f_code.co_name}, which the test had called, so the test saw no result. "
+                            f"Return the result there, and do not call exit.")
                 raise out
         except (AttributeError, OSError, ValueError):
             pass

@@ -1233,6 +1233,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P737** A run whose project folder is deleted or moved away while it works ends with 3 and says so. Nothing is made in that place again, and it is never done. In the line the task is tried again and then failed with that reason (P640) (the rule `same-folder`).
 
 **P738** What was put into `set-aside/` during a run is there at its end, also when a command deleted it (`git clean -fdx`): the supervisor takes it into the second copy (8) as it comes, up to 200 MB, and puts back what is gone, before a worker starts and at the end. What is there is not changed by this. A run that was killed with its supervisor has no second copy (the rule `aside-stays`).
+**P784** A program that ends everything with exit code 0 (`sys.exit(0)`, `exit()` or `quit()`) in a function that a Python test called, while the test still has something to compare or to raise, has failed the check, and its output says so (the rule `exit-in-test`): the test ended there with 0, and its `assert` was never reached. This holds for a test file (`test`, `spec`, `check` or `verif` in its name) and for `python3 -c`. Not when the exit is caught, when nothing is compared after it, or when what called the program is no test: a program of several files ends itself like this after it has said how it is used. `raise SystemExit` and `os._exit` are not seen.
 
 ## Appendix: the texts of the prompts
 
