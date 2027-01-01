@@ -103,6 +103,25 @@ class Shown(Case):
                     self.assertTrue(asked)
                     self.assertEqual(all(rule in asked[0] for rule in rules), not off or window > 8192, asked[0])
 
+    @proves("P1033", "P35")
+    def test_a_shortened_conversation_is_not_longer_than_the_window(self):
+        """The parts of the brief may take all of the room together, and the newest turns 30% more. Ollama cuts off the start of such a
+        prompt, which holds the task, and says nothing."""
+        for n in range(8):
+            self.put(f"mod{n}.py", "".join(f"value_{n}_{k} = {k}  # a line\n" for k in range(70)))
+        self.steps("Write out.txt with ok. " + "More words on it. " * 200 + "STEP-END | seq 3000; grep -q ok out.txt", goal="GOAL-BEGIN " + "Goal text here. " * 400)
+        for window in (4096, 8192):
+            with self.subTest(window=window):
+                self.run_in(window, lambda n, body: shell(f"echo {n} >> log.txt; seq {n}000 {n}400"), "--turns", "14", "--attempts", "1",
+                            "--effort", "14", "--rework", "0", task="TASK.md")
+                self.assertTrue(self.journal("compact"))
+                room = (window - window // 4 - 256) * 3              # characters, as long as the server has not counted any tokens
+                self.assertLessEqual(max(sum(len(m["content"]) for m in r["messages"]) for r in self.requests), room)
+                self.assertEqual([e["after"] for e in self.journal("compact") if e["after"] > room], [])
+                last = head(self.requests[-1])
+                for part in ("GOAL-BEGIN", "STEP-END", "CHECK: seq 3000; grep -q ok out.txt", "DONE SO FAR IN THIS ATTEMPT"):
+                    self.assertIn(part, last)
+
     @proves("P34")
     def test_the_old_output_of_a_check_is_not_shown_as_the_one_of_now(self):
         check = "cat out.txt; grep -q ok out.txt"

@@ -42,13 +42,38 @@ func (w *Worker) conversation(system string, brief briefing) *conversation {
 
 func (c *conversation) messages() []llm.Message {
 	if !c.built {
-		c.head, c.built = c.brief(c.ledger[:len(c.ledger)-len(c.turns)], c.budget()), true
+		c.head, c.built = c.fitting(c.ledger[:len(c.ledger)-len(c.turns)]), true
 	}
 	out := []llm.Message{{Role: "system", Content: c.system}, {Role: "user", Content: c.head}}
 	for _, turn := range c.turns {
 		out = append(out, alternate(turn)...)
 	}
 	return out
+}
+
+// fitting is the brief, shorter when it does not fit beside the system message and the turns that stay (the rule brief-fits): its parts may
+// take all of the room together. What it says in full always (the check, the words of the person) can be too much by itself: then
+// nothing is won by cutting the rest, and the server says how much it takes.
+func (c *conversation) fitting(ledger []string) string {
+	budget := c.budget()
+	full, room := c.brief(ledger, budget), budget-py.Len(c.system)-32
+	for _, turn := range c.turns {
+		for _, text := range turn {
+			room -= py.Len(text) + 16
+		}
+	}
+	if ruleOff("brief-fits") {
+		return full
+	}
+	head := full
+	for whole, least := budget, budget/4; py.Len(head) > room; {
+		if whole <= least {
+			return full
+		}
+		whole = max(least, whole-max(py.Len(head)-room, budget/20))
+		head = c.brief(ledger, whole)
+	}
+	return head
 }
 
 // alternate gives texts to the assistant and the user by turns.
