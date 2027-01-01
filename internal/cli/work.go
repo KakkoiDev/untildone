@@ -32,6 +32,7 @@ func work(folder string, supervisorPid int) int {
 	if !worker.RuleOff("same-folder") {
 		heart.Folder = proc.HoldFolder(folder)
 	}
+	heart.Write = store.WriteHidden
 	go heart.Watch()
 	client := llm.New(cfg.URL, cfg.Model, cfg.APIKey, cfg.Think)
 	client.Left = cfg.Left

@@ -149,6 +149,15 @@ class Requests(Case):
             seeds.append(self.requests[0]["seed"])
         self.assertNotEqual(*seeds)
 
+    @proves("P114")
+    def test_a_key_in_a_reply_of_the_model_is_in_no_record(self):
+        key = "sk-SECRET123456"
+        self.env["UNTILDONE_API_KEY"] = key
+        self.model(lambda n, body: {"thought": "the key is " + key, "tool": "run", "command": "true " + key} if n < 2 else WRITE)
+        code, out = self.cli("run", "make out.txt say ok", "--check", "grep -q ok out.txt", *self.options("--hours", "0.1"))
+        self.assertEqual(code, 0, out)
+        self.assertEqual([str(p) for p in self.root.rglob("*") if p.is_file() and key.encode() in p.read_bytes()], [])
+
     @proves("P36")
     def test_key_model_and_window(self):
         self.env["UNTILDONE_API_KEY"] = "secret"

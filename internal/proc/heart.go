@@ -14,6 +14,7 @@ import (
 // Heart is the worker's side of the promise to the supervisor. Beat(due, note): alive now, and will say so again within due seconds.
 type Heart struct {
 	path   string
+	Write  func(path string, value any) error // takes the API key out of the commands (P114)
 	parent int
 	exit   func(int)
 	Folder *Folder // the project; nil: nobody looks whether it is still there
@@ -27,7 +28,7 @@ type Heart struct {
 }
 
 func NewHeart(path string) *Heart {
-	return &Heart{path: path, parent: os.Getppid(), exit: os.Exit, commands: [][]any{}, alive: [][]any{{os.Getpid(), Born(os.Getpid())}}}
+	return &Heart{path: path, Write: task.WriteJSON, parent: os.Getppid(), exit: os.Exit, commands: [][]any{}, alive: [][]any{{os.Getpid(), Born(os.Getpid())}}}
 }
 
 // For is the heart of a worker that was told who its supervisor is: that one may be gone before the worker could ask.
@@ -73,7 +74,7 @@ func (h *Heart) beat(due float64, note string) error {
 	if h.child != 0 {
 		child = h.child
 	}
-	return task.WriteJSON(h.path, py.NewObject("due", task.Now()+due, "in", due, "note", note, "child", child, "commands", h.commands, "pid", os.Getpid(), "alive", h.alive))
+	return h.Write(h.path, py.NewObject("due", task.Now()+due, "in", due, "note", note, "child", child, "commands", h.commands, "pid", os.Getpid(), "alive", h.alive))
 }
 
 // JustNow is how many seconds after its end a command can still be the one that sent a signal: a busy machine is slow to tell.

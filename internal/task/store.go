@@ -131,6 +131,11 @@ func (s *Store) AddStep(number int, text, check, source string) {
 
 func (s *Store) Save() error { return writeText(s.Path, s.Hide(py.DumpsIndent(s.State, 1))) }
 
+// WriteHidden is WriteJSON with the key taken out, for the other files of the records.
+func (s *Store) WriteHidden(path string, value any) error {
+	return writeText(path, s.Hide(py.DumpsIndent(value, 1)))
+}
+
 // Hide is a text without the key. It leaves short keys alone: "ollama" and "none" are words that some servers want, and no secrets.
 func (s *Store) Hide(text string) string {
 	if len(s.Key) < 12 {
