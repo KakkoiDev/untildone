@@ -235,6 +235,28 @@ class Rules(Case):
         self.assertEqual((len(killed), row["status"]), (3, "finished"), row)
         self.assertEqual(self.text("show.py"), ONCE)                           # and the look came to its end
 
+    @proves("P1095")
+    def test_who_says_that_the_result_is_right_says_that_the_open_cases_are_wrong(self):
+        """The person had looked and said so with --accept: the run began again and ended with the same UNPROVEN, over the same case."""
+        for off, result in (("", "done, every check passed"), ("yes-counts", "finished, not proven")):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.model(self.writer(lambda rule: TWICE if "once" in rule else UNREADABLE, repair=PLAIN))
+                self.put("TASK.md", TASK)
+                self.cli("queue", "add", "TASK.md")
+                run = lambda: self.cli("queue", "run", *self.options(*OPTIONS, "--effort", "3"))[0]
+                row = lambda: json.loads((self.base / "line/queue.json").read_text())[0]
+                self.assertEqual(run(), 0, self.out)
+                self.assertIn("they do not come out right: rule-1.sh", row()["result"])
+                self.assertEqual(self.cli("queue", "rework", "1", "--accept")[0], 0, self.out)
+                self.assertEqual(run(), 0, self.out)
+                self.assertTrue(row()["result"].startswith(result), row())
+                self.assertEqual("You said that the result is right, so these cases do not count: rule-1.sh" in self.out, not off, self.out)
+                self.assertEqual(self.text("show.py"), PLAIN)
+                self.assertEqual(self.cli("queue", "rework", "1", "--accept")[0], 3, self.out)        # nothing waits for a yes any more
+
     @proves("P58")
     def test_a_share_of_the_time_that_is_always_too_short_for_the_rules_does_not_go_round_for_ever(self):
         self.model(self.writer(lambda rule: TWICE))

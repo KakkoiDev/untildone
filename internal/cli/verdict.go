@@ -377,7 +377,7 @@ func whatNow(word string, state *task.State, same string) (out []string) {
 	}()
 	if word == "UNPROVEN" && len(worker.OnlySuspected(state)) > 0 { // first, as in the verdict: what else the last look left open is said of a program that is done
 		return []string{"  If these cases are right:       untildone rework",
-			"  If they are wrong:              nothing, the program is finished as it is",
+			"  If they are wrong:              nothing, the program is finished as it is (to have it said for a task of the line: untildone queue rework ID --accept)",
 			"  If something else is wrong:     untildone rework \"what should be different\""}
 	}
 	if word == "UNPROVEN" && len(state.NotCompared)+len(state.SameAlways)+len(state.EmptyBreaks) > 0 && len(first(worker.Untested(state))) == 0 {
