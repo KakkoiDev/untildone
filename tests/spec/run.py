@@ -91,7 +91,7 @@ def run(name):
 
 def one(name):
     result = unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromName(name))
-    sys.exit(77 if result.skipped else 0 if result.wasSuccessful() else 1)
+    sys.exit(1 if not result.wasSuccessful() else 77 if result.skipped else 0)       # one part skipped does not hide another that failed
 
 
 def main(words):
