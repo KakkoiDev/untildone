@@ -190,6 +190,15 @@ class Night(Case):
         self.assertFalse(alive(pid), self.out)
         self.assertEqual([row["status"] for row in self.rows()], ["waiting"])
 
+    @proves("P501")
+    def test_remove_says_that_the_run_of_a_killed_runner_still_works(self):
+        pid, _ = self.kill_the_runner_of_a_task_at_work()
+        self.assertEqual(self.cli("queue", "remove", "1")[0], 0, self.out)
+        self.assertNotIn("as it was", self.out)
+        self.assertIn(f"kill {pid}", self.out)
+        os.kill(pid, signal.SIGTERM)                                                                # what is said there ends it
+        self.wait_for(lambda: not alive(pid))
+
     @proves("P640")
     def test_a_project_that_disappears_is_not_done_in_an_empty_folder(self):
         self.model_by_project()
