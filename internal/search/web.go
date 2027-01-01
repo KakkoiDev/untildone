@@ -243,7 +243,7 @@ func (w *web) Read(ctx context.Context, address string, maxChars int) (string, e
 	}
 	// Some servers call everything text, and some say nothing: look at the first bytes, too.
 	sniffed := http.DetectContentType(got.body)
-	if err := textual(sniffed, who); err != nil {
+	if err := textual(sniffed, who); err != nil && !(strings.HasPrefix(mediaType(got.kind), "text/") && letters(sniffed, got.body)) {
 		return "", err
 	}
 	page, err := decode(got.body, got.kind, who)
@@ -260,6 +260,13 @@ func (w *web) Read(ctx context.Context, address string, maxChars int) (string, e
 		return "", fmt.Errorf("%s has no text without its scripts, and scripts are not run. Use another page", who)
 	}
 	return cut(page, maxChars), nil
+}
+
+// letters: a picture or a sound is known by its first bytes, and some of these are words: BM, ID3, GIF89a. What goes on as text is
+// one. A PDF can be all letters and is none.
+func letters(sniffed string, body []byte) bool {
+	return sniffed != "application/pdf" && sniffed != "application/postscript" &&
+		!slices.ContainsFunc(body[:min(len(body), 512)], func(b byte) bool { return b < ' ' && !strings.ContainsRune("\t\n\f\r\x1b", rune(b)) })
 }
 
 func mediaType(header string) string {
