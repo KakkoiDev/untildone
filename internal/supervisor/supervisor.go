@@ -55,6 +55,7 @@ type Supervisor struct {
 	// Patient, the rule server-loads: a server that has not answered yet gets its time, twice as much after each start that got none.
 	Patient bool
 	Folder  *proc.Folder // the project folder as it was; nil: nobody looks whether it is still there
+	Aside   bool         // what is in set-aside goes into the second copy too
 
 	client         *llm.Client
 	server, worker *process
@@ -414,6 +415,14 @@ func (s *Supervisor) noDisk() string {
 // errGone: the project folder is not there any more. Nothing is written after that: it would be made again.
 var errGone = errors.New("the project folder is not there any more")
 
+func (s *Supervisor) keep() {
+	if s.Aside {
+		if err := s.safe.Keep(); err != nil {
+			s.Store.Log("copies_not_kept", "error", proc.Error(err))
+		}
+	}
+}
+
 func (s *Supervisor) startWorker() error {
 	if s.Folder.Gone() {
 		return errGone
@@ -538,6 +547,7 @@ func (s *Supervisor) Run(stop <-chan os.Signal) (code int) {
 			s.stopWorker()
 		}
 		if !s.Folder.Gone() {
+			s.keep()
 			s.putBack()
 			if undone, _, kept := workspace.GiveBack(filepath.Dir(s.Store.Dir), false); len(undone) > 0 {
 				s.Store.Log("protected_restored", "files", undone, "kept_in", kept)
@@ -618,6 +628,7 @@ func (s *Supervisor) watch() (int, error) {
 		if s.Folder.Gone() {
 			return 0, errGone
 		}
+		s.keep()
 		ended, why := !s.worker.running(), ""
 		if ended {
 			code := proc.Code(s.worker.cmd.ProcessState)

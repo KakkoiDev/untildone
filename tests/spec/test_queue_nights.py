@@ -8,7 +8,7 @@ import threading
 import time
 import unittest
 
-from harness import WRITE, Case, head, proves
+from harness import WRITE, Case, head, proves, shell
 
 OK, GOOD = "grep -q ok out.txt", "grep -q good out.txt"
 
@@ -183,6 +183,22 @@ class Night(Case):
         self.assertEqual(code, 3, self.out)
         self.assertIn("is not there any more", self.out)
         self.assertEqual(self.there("proj", "moved/out.txt"), [False, False], self.out)
+
+    @proves("P738")
+    def test_what_was_set_aside_outlasts_a_command_that_cleans(self):
+        def act(n, body):
+            if n == 0:
+                return {"thought": "", "tool": "delete", "path": "a.txt"}
+            if n == 1:
+                time.sleep(2.5)                                                # a real model takes that long for a reply
+                return shell("git init -q . && git clean -fdxq")
+            return WRITE
+        self.model(act)
+        self.put("a.txt", "mine\n")
+        code = self.cli("run", "delete a.txt, then make out.txt say ok", "--check", f"test ! -e a.txt && {OK}", *self.options())[0]
+        self.assertEqual(code, 0, self.out)
+        kept = [path.read_text() for path in (self.root / ".untildone/set-aside").rglob("a.txt")]
+        self.assertIn("mine\n", kept, self.out)
 
     @proves("P641")
     def test_the_line_says_which_project_a_task_is(self):

@@ -27,6 +27,7 @@ type stored struct {
 	at, size int64
 	mode     fs.FileMode
 	when     time.Time
+	gone     bool // of set-aside: put back only when it is not there, see Keep
 }
 
 // NewSafe makes both copies. Those in .untildone that are there already stay as they are.
@@ -125,7 +126,7 @@ func (safe *Safe) fill(folders ...string) error {
 				return err
 			}
 			size, err := io.Copy(file, in)
-			safe.rows = append(safe.rows, stored{safe.space.Rel(path), at, size, info.Mode().Perm(), info.ModTime()})
+			safe.rows = append(safe.rows, stored{rel: safe.space.Rel(path), at: at, size: size, mode: info.Mode().Perm(), when: info.ModTime()})
 			at += size
 			return err
 		})
@@ -148,6 +149,9 @@ func (safe *Safe) PutBack() ([]string, error) {
 	for _, row := range safe.rows {
 		path := safe.space.at(row.rel)
 		if row.rel == ".untildone/protected/list.json" && safe.longer(path, row) {
+			continue
+		}
+		if _, err := os.Lstat(path); row.gone && err == nil {
 			continue
 		}
 		body := func() io.Reader { return io.NewSectionReader(safe.file, row.at, row.size) }

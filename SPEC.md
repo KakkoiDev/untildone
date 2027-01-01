@@ -281,7 +281,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `data_afresh` | `step` `without` `as_before` `passes` | the check of an example failed and was run again on the data of the beginning, without these files and with those as they were (P410) |
 | `typed_in` | `step` `files` | the program prints the answer of the example without using what goes in (P191) |
 | `copies_restored` | `files` | a command had changed the records, and they were repaired from the second copy (8.5); `files`: how many |
-| `copies_not_restored`, `no_second_copy` | `error` | that failed; the work goes on |
+| `copies_not_restored`, `copies_not_kept`, `no_second_copy` | `error` | that failed; the work goes on |
 | `put_back` | `step` `files` `kept_in` | the model had put something else in the place of these files, or deleted them, where they were to be moved: 8.11 |
 | `content_may_change` | `step` `files` | the same, but the check wants another content than these files have: they are left as the model made them |
 | `farther` | `step` `score` | the check got farther than ever before |
@@ -1221,6 +1221,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P775** A check of the person that starts the same program at least twice (`python3 todo.py add milk && python3 todo.py count | grep -qx 1`) is looked at like a script (P410): when it fails without a crash, it is run once more in a copy of the project with the data of the beginning, and when it passes there, it has passed (the rule `kept-between`). Such a check is right once, and the harness runs it several times. A program that the check starts once has nothing to keep between two starts: when it prints something else the next time, it stays wrong.
 
 **P737** A run whose project folder is deleted or moved away while it works ends with 3 and says so. Nothing is made in that place again, and it is never done. In the line the task is tried again and then failed with that reason (P640) (the rule `same-folder`).
+
+**P738** What was put into `set-aside/` during a run is there at its end, also when a command deleted it (`git clean -fdx`): the supervisor takes it into the second copy (8) as it comes, up to 200 MB, and puts back what is gone, before a worker starts and at the end. What is there is not changed by this. A run that was killed with its supervisor has no second copy (the rule `aside-stays`).
 
 ## Appendix: the texts of the prompts
 
