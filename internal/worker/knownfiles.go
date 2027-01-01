@@ -11,10 +11,10 @@ import (
 const alreadyPasses = "it already passes, before any work"
 
 // looksAtFile: a command of a check that fails when this file is not there.
-var looksAtFile = regexp.MustCompile(`(?:^|[;&|({]\s*)(?:ls|cat|test\s+-[efsrx]|\[\s+-[efsrx])\s+["']?([\w./-]+\.\w{1,6})["']?(?:\s|$|[;&|)])`)
+var looksAtFile = regexp.MustCompile(`(?:^|[;&|({]\s*)(?:ls|cat|test\s+-[efsrx]|\[\s+-[efsrx])\s+["']?([` + letter + `./-]+\.\w{1,6})["']?(?:\s|$|[;&|)])`)
 
 // startsScript: a script that a check starts, by itself or with its language.
-var startsScript = regexp.MustCompile(`(?:^|[;&|({]\s*)(?:(?:bash|sh|python3?|blood run)\s+)?["']?((?:[\w.-]*/)*[\w.-]+\.(?:sh|bash|py|blood|js|rb|pl))["']?(?:\s|$|[;&|)])`)
+var startsScript = regexp.MustCompile(`(?:^|[;&|({]\s*)(?:(?:bash|sh|python3?|blood run)\s+)?["']?((?:[` + letter + `.-]*/)*[` + letter + `.-]+\.(?:sh|bash|py|blood|js|rb|pl))["']?(?:\s|$|[;&|)])`)
 
 // invented is the rule known-files: a file that a proposed check looks at, that is not there, and that neither the task nor a step
 // names. Nobody will make it. A 40B model proposed `ls step1.sh && cat step1.sh`, and then looked for that file on the whole disk until its

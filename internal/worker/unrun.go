@@ -21,7 +21,7 @@ import (
 var findUnrun string
 
 // startsPython: the check starts a program of the project with some Python, or a script that may do so.
-var startsPython = regexp.MustCompile(`\bpython[\d.]*["']?\s+(?:-[a-zA-Z]+\s+)*(?:["']?[\w./-]+\.py\b|(?:pytest|unittest)\b)|\bpytest\b|\b(?:ba|z)?sh\s+["']?[\w./-]+\.sh\b`)
+var startsPython = regexp.MustCompile(`\bpython[\d.]*["']?\s+(?:-[a-zA-Z]+\s+)*(?:["']?[` + letter + `./-]+\.py\b|(?:pytest|unittest)\b)|\bpytest\b|\b(?:ba|z)?sh\s+["']?[` + letter + `./-]+\.sh\b`)
 
 const unrunSeconds = 60.0 // for all checks together
 

@@ -303,7 +303,7 @@ func (w *Worker) canPrint(name string, seen map[string]bool) bool {
 var (
 	importLine = regexp.MustCompile(`(?m)^[ \t]*(?:from|import)[ \t]+(.+)$`)
 	moduleName = regexp.MustCompile(`\w+(?:\.\w+)*`)
-	ranProgram = regexp.MustCompile(`\bpython3?\s+([\w./-]+\.py)\b`)
+	ranProgram = regexp.MustCompile(`\bpython3?\s+([` + letter + `./-]+\.py)\b`)
 	printer    = regexp.MustCompile(`\bprint\s*\(|stdout|\bpprint\b|\blogging\b|\becho\b|\bwfile\b|serve_forever`)
 )
 

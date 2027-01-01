@@ -11,7 +11,7 @@ import (
 )
 
 // savesOutput: "Then save what it prints for access.log in stats.txt", "Write the output of total.py to total.txt".
-var savesOutput = regexp.MustCompile(`(?i)\b(?:save|write|store|put)\s+(?:what\s+\S+\s+prints|(?:the|its)\s+output)\b.*?\s(?:in|into|to)\s+["'` + "`" + `]?([\w./-]*\w\.\w{1,6})\b`)
+var savesOutput = regexp.MustCompile(`(?i)\b(?:save|write|store|put)\s+(?:what\s+\S+\s+prints|(?:the|its)\s+output)\b.*?\s(?:in|into|to)\s+["'` + "`" + `]?([` + letter + `./-]*[` + letter + `]\.\w{1,6})\b`)
 
 // savedCheck is the rule saved-output: a step that saves what a program prints is checked by running the program, when the task shows the
 // whole command. Asked for a check, a 40B model guessed the numbers, "404 2" where there are three; the right file failed it until the
@@ -55,7 +55,7 @@ func (w *Worker) shownCommand(sentence string) string {
 	return ""
 }
 
-var forFile = regexp.MustCompile(`\bfor\s+([\w./-]*\w\.\w{1,6})\b`)
+var forFile = regexp.MustCompile(`\bfor\s+([` + letter + `./-]*[` + letter + `]\.\w{1,6})\b`)
 
 // ownTests is the rule tests-stay: the check runs the tests that the step has to write. The harness made it, it can be passed, and it was
 // dropped after ten tries as "perhaps impossible", with 500 of 600 seconds left.

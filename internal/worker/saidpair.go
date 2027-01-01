@@ -50,18 +50,25 @@ func unwrapped(text string) string {
 	return strings.Join(out, "\n")
 }
 
+// In these patterns a name may have letters of every language: \w of Go's regexp is ASCII only, and no example was found in "größe.out is what is
+// printed for `python3 total.py größe.txt`". \p{M}: an accent that is a character of its own, and the vowels of Hindi and Thai.
+const (
+	letter   = `\p{L}\p{M}\p{N}\x{200c}\x{200d}_`
+	saidFile = `([` + letter + `./-]*[` + letter + `]\.\w{1,8})`
+)
+
 var (
-	saidFor         = regexp.MustCompile("([\\w./-]*\\w\\.\\w{1,8})(?: (?:is|has|holds|shows) (?:what|the)\\b[^`.,;:]{0,50})? for `([^`\n]+)`")
-	saidPrints      = regexp.MustCompile("`([^`\n]+)` (?:should |must |has to )?prints? (?:exactly )?(?:what is in |the text in |the content of )([\\w./-]*\\w\\.\\w{1,8})\\b")
-	saidForNamed    = regexp.MustCompile("[`\"']([\\w./-]*\\w\\.\\w{1,8})[`\"'](?: (?:is|has|holds|shows) (?:what|the)\\b[^`.,;:]{0,50})? for `([^`\n]+)`")
-	saidPrintsNamed = regexp.MustCompile("`([^`\n]+)` (?:should |must |has to )?prints? (?:exactly )?(?:what is in |the text in |the content of )[`\"']([\\w./-]*\\w\\.\\w{1,8})[`\"']")
-	pathWhole       = regexp.MustCompile(`^[\w./-]+$`)
+	saidFor         = regexp.MustCompile(saidFile + "(?: (?:is|has|holds|shows) (?:what|the)\\b[^`.,;:]{0,50})? for `([^`\n]+)`")
+	saidPrints      = regexp.MustCompile("`([^`\n]+)` (?:should |must |has to )?prints? (?:exactly )?(?:what is in |the text in |the content of )" + saidFile + "\\b")
+	saidForNamed    = regexp.MustCompile("[`\"']" + saidFile + "[`\"'](?: (?:is|has|holds|shows) (?:what|the)\\b[^`.,;:]{0,50})? for `([^`\n]+)`")
+	saidPrintsNamed = regexp.MustCompile("`([^`\n]+)` (?:should |must |has to )?prints? (?:exactly )?(?:what is in |the text in |the content of )[`\"']" + saidFile + "[`\"']")
+	pathWhole       = regexp.MustCompile(`^[` + letter + `./-]+$`)
 	isPrinted       = regexp.MustCompile(`(?i)\bprint(?:s|ed)?\b|\boutput\b`)
 	// what a program writes into a folder is compared with a folder of the person
 	folderRun = py.Compile(`rm -rf -- ('[^']*'|\S+) && (` + aStart + `) > /dev/null && diff -r ('[^']*'|\S+) \1(?= |$)`)
 	// and what it writes into a file: "FILE is what must be in OUT", "`COMMAND` writes what is in FILE into OUT"
-	saidInto = regexp.MustCompile(`([\w./-]*\w\.\w{1,8}) is what (?:(?:must|should) be |is (?:written )?)(?:in|into|to) ([\w./-]*\w\.\w{1,8})\b|` +
-		`\bwrites (?:exactly )?what is in ([\w./-]*\w\.\w{1,8}) (?:in)?to ([\w./-]*\w\.\w{1,8})\b`)
+	saidInto = regexp.MustCompile(saidFile + ` is what (?:(?:must|should) be |is (?:written )?)(?:in|into|to) ` + saidFile + `\b|` +
+		`\bwrites (?:exactly )?what is in ` + saidFile + ` (?:in)?to ` + saidFile + `\b`)
 	writtenRun = py.Compile(`rm -f -- ('[^']*'|\S+) && (` + aStart + `) > /dev/null && \{ cat \1 && echo; \} \| sed -e '[^']*' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \}`)
 )
 
@@ -130,7 +137,7 @@ func (w *Worker) saidCheck(program string) string {
 func saidAll(rest string) bool { return ruleOff("said-to-its-end") || saysNoMore.MatchString(rest) }
 
 var saysNoMore = regexp.MustCompile("^(?:\\s*$|\\s*[.;:!)](?:\\s|$)|\n|,? (?:and|but) (?:`|nothing (?:else|more)|(?:it )?(?:writes|ends|exits)\\b)|,? (?:when|if)\\b|" +
-	",? exactly\\b|,? for (?:the |this |that )?(?:example|input|`|[\\w./-]*\\w\\.\\w{1,8}\\b)|,? (?:on|to) (?:the )?(?:standard output|stdout|screen)\\b)")
+	",? exactly\\b|,? for (?:the |this |that )?(?:example|input|`|[" + letter + "./-]*[" + letter + "]\\.\\w{1,8}\\b)|,? (?:on|to) (?:the )?(?:standard output|stdout|screen)\\b)")
 
 // saidWritten: the task says what the command writes into a file. The file is taken away before each run, so that nothing old counts;
 // and for that reason it is never one that is there already, unless a check of this kind made it.
@@ -161,7 +168,7 @@ func (w *Worker) saidWritten(program string) (checks, kept []string) {
 // hold the content of in.txt in upper case" does not say that the file is in.txt.
 const (
 	quoted   = "[`\"']?"
-	saidName = quoted + `([\w./-]*\w\.\w{1,8})` + quoted
+	saidName = quoted + saidFile + quoted
 	saidEnd  = `(?:[.;!](?:\s|$)|\n|$)`
 )
 
@@ -271,7 +278,7 @@ func startsOtherwise(words []string, program string) int {
 // words that the model had thought them up, and no right program could be a SUCCESS.
 var (
 	asItStands = regexp.MustCompile("'[^'\n]*'|\"[^\"$`\\\\\n]*\"") // what the shell takes as it stands
-	fromCat    = regexp.MustCompile(`^cat ([\w./-]+) \| ([^|<>]+)$`)
+	fromCat    = regexp.MustCompile(`^cat ([` + letter + `./-]+) \| ([^|<>]+)$`)
 	pythonOnly = regexp.MustCompile(`^python `)
 )
 

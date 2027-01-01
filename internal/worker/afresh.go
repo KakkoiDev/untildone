@@ -64,10 +64,10 @@ func (w *Worker) leftFolders(made []string) (folders []string) {
 	return folders
 }
 
-var scriptIn = regexp.MustCompile(`\b(?:bash|sh) (?:'[^']+\.sh'|[\w./-]+\.sh)`)
+var scriptIn = regexp.MustCompile(`\b(?:bash|sh) (?:'[^']+\.sh'|[` + letter + `./-]+\.sh)`)
 
 // startsOne is a program that a check starts, with what runs it or by its own name.
-var startsOne = regexp.MustCompile(`(?:\b(?:python[\d.]*|bash|sh|zsh|node|ruby|perl|php)\s+(?:-[a-zA-Z]+\s+)*|(?:^|[\s;&|({!])(?:\./))["']?([\w./-]+)`)
+var startsOne = regexp.MustCompile(`(?:\b(?:python[\d.]*|bash|sh|zsh|node|ruby|perl|php)\s+(?:-[a-zA-Z]+\s+)*|(?:^|[\s;&|({!])(?:\./))["']?([` + letter + `./-]+)`)
 
 // keepsBetween: the check may be right only once, because the program keeps something. It starts a script, or (the rule kept-between) it is one
 // of the person and starts the same program at least twice: `python3 todo.py add milk && python3 todo.py count | grep -qx 1`. A right program

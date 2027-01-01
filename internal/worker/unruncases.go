@@ -334,7 +334,7 @@ func (w *Worker) caseSteps(found *py.Object, start []string) (steps []string) {
 	return steps
 }
 
-var startsWith = regexp.MustCompile(`\bpython3 +([\w./-]+\.py)\b`)
+var startsWith = regexp.MustCompile(`\bpython3 +([` + letter + `./-]+\.py)\b`)
 
 // startOf is how the program is started, from the example: python3 and its file. nil: not known.
 func startOf(used string) []string {

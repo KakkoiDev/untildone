@@ -18,7 +18,7 @@ import (
 	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
-var namedFiles = regexp.MustCompile(`[\w./-]+`)
+var namedFiles = regexp.MustCompile(`[\pL\pM\pN_./-]+`)
 
 var trust = map[string]string{"model": " (the model wrote this check)", "file": " (checked only that the file or folder is there, or gone)",
 	"none": " (no check: only the model's word)"}

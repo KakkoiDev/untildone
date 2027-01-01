@@ -15,7 +15,7 @@ import (
 
 var (
 	urlWord   = regexp.MustCompile(`(?i)^(?:[a-z]+[_-])?(?:url|uri)s?$`)
-	plainPath = regexp.MustCompile(`^[\w.-][\w./-]*$`)
+	plainPath = regexp.MustCompile(`^[` + letter + `.-][` + letter + `./-]*$`)
 	fileURL   = regexp.MustCompile(`file://\S.*/`)
 )
 

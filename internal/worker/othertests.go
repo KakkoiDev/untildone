@@ -31,7 +31,7 @@ var (
 		{regexp.MustCompile(`\bphpunit\b`), []string{".php"}},
 	}
 	byPackage  = regexp.MustCompile(`\b(?:npm|pnpm|yarn|bun)\s`) // what `npm test` starts stands in package.json
-	startsTest = regexp.MustCompile(`(?:^|[\s;&|(])(?:node|bash|sh|ruby|perl|php|lua|bun|ts-node|deno\s+run|npx\s+(?:tsx|ts-node))\s+(?:-\S+\s+)*([\w./-]+\.\w+)`)
+	startsTest = regexp.MustCompile(`(?:^|[\s;&|(])(?:node|bash|sh|ruby|perl|php|lua|bun|ts-node|deno\s+run|npx\s+(?:tsx|ts-node))\s+(?:-\S+\s+)*([` + letter + `./-]+\.\w+)`)
 )
 
 // testsOfLanguage are the files with tests, in other languages than Python and Blood, that a check starts.
