@@ -369,6 +369,16 @@ class Ends(Case):
         self.assertEqual(self.run_task(lambda n, body: WRITE, task="x", check=check), 5, self.out)
         self.assertEqual((len(self.journal("regressed")), [r["why"] for r in self.journal("settled")]), (3, ["other steps keep breaking it"]))
 
+    @proves("P3")
+    def test_a_step_given_up_as_unsteady_is_not_done_because_its_check_writes_a_file(self):
+        """The check passes two times of three and writes a file: after three times the step was given up, and the same last look
+        took the new file for a repair, asked the check once more and said SUCCESS."""
+        log = self.base / "asked"
+        check = f"echo x >> {log}; cp {log} notes.txt; test $(( $(wc -l < {log}) % 3 )) != 2"
+        self.assertEqual(self.run_task(lambda n, body: WRITE, task="x", check=check), 5, self.out)
+        self.assertEqual([s["status"] for s in self.state()["steps"]], ["settled"], self.out)
+        self.assertNotIn("SUCCESS", self.out)
+
     @proves("P178")
     def test_one_check_takes_only_a_share_of_the_run(self):
         """Real: a loop that never ended took 300 of 612 seconds in one check."""

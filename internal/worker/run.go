@@ -173,6 +173,10 @@ func (w *Worker) lastLook() string {
 	for range 2 { // again when the checks themselves changed files: the last one may have undone what the first one saw
 		before := w.space.Fingerprint()
 		for _, s := range state.Steps {
+			files := ""
+			if s.Regressed >= 3 {
+				files = w.space.Fingerprint()
+			}
 			passes := s.Check == "" || w.check(s)
 			switch {
 			case s.Status == "settled": // it had its chance; later work may have repaired it
@@ -182,6 +186,9 @@ func (w *Worker) lastLook() string {
 			case !passes && w.cfg.Effort > 0 && s.Regressed >= 3:
 				s.Final = true
 				s.Unsteady, s.WrongWith = true, w.space.Fingerprint() // when it passes later with the same files, nobody has repaired it
+				if s.WrongWith != files {                             // the check itself writes files: only the programs can tell of a repair
+					s.WrongWith = w.programsNow()
+				}
 				w.settle(s, "other steps keep breaking it")
 			case !passes:
 				broken = append(broken, s)
