@@ -86,6 +86,15 @@ class People(Case):
                 self.assertEqual(self.two(*same), (out, ""), same)
 
     @proves("P100")
+    def test_the_help_names_every_command_of_the_queue_and_every_mark_of_a_step(self):
+        line = next(line for line in self.two("--help")[0].splitlines() if line.startswith("  queue "))
+        for command in (c.split()[1] for c in COMMANDS if c.startswith("queue ")):
+            self.assertIn(command, line)
+        shown = self.two("status", "--help")[0]
+        for mark in ("[x]", "[~]", "[!]", "[-]", "[ ]"):
+            self.assertIn(mark, shown)
+
+    @proves("P100")
     def test_alone_it_says_briefly_what_to_do(self):
         out, err = self.two(code=2)
         self.assertEqual((out, "untildone draft" in err, "untildone --help" in err, len(err.splitlines()) < 15), ("", True, True, True), err)

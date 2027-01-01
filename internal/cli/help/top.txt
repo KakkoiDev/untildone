@@ -21,7 +21,7 @@ COMMANDS
   check     try the checks of a TASK.md without doing the work
   status    how far it is
   log       what happened, turn by turn; --full adds every word of the model
-  queue     many tasks, one after the other: queue add, run, stop, remove
+  queue     many tasks, in turn: queue add, run, stop, move, rework, remove
   ui        a screen to hand in tasks and watch them
   bench     how reliable a model is at tasks like yours
   help      the help of a command: untildone help run

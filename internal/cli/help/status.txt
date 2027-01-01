@@ -17,7 +17,7 @@ OPTIONS
 
 "finished": some check does not pass. "incomplete": out of time. [x] done,
 [ ] open, [~] the check does not pass (the best version was kept), [!] the
-model produced nothing for the step.
+model produced nothing for the step, [-] there is nothing to do for it.
 Exit codes: 0; 1 nothing has run here.
 
 MORE https://github.com/KakkoiDev/untildone#what-happened
