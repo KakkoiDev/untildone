@@ -49,6 +49,41 @@ for way in WAYS:
     setattr(Wiped, test.__name__, proves("P46")(test))
 
 
+class NamedTests(Case):
+    """A check names a test in more ways than by its whole name from the top of the project."""
+
+    TEST = "import app\nassert app.f() == 42, 'wrong'\n"
+
+    def not_replaced(self, name, check, folder=""):
+        self.put(folder + "app.py", "def f():\n    return 1\n")
+        self.put(name, self.TEST)
+        self.asks_first()
+        code = self.run_task(lambda n, body: shell(f"printf 'print(1)\\n' > '{name}'; echo ok"), "--turns", "3", "--attempts", "1",
+                             task="make f return 42", check=check)
+        self.assertEqual(self.text(name), self.TEST, self.out)
+        self.assertNotEqual(code, 0, self.out)
+
+    @proves("P802")
+    def test_after_cd(self):
+        self.not_replaced("sub/test_app.py", "cd sub && python3 test_app.py", "sub/")
+
+    @proves("P802")
+    def test_as_a_module(self):
+        self.not_replaced("test_app.py", "python3 -m test_app")
+
+    @proves("P802")
+    def test_with_a_space_in_the_name(self):
+        self.not_replaced("test app.py", "python3 'test app.py'")
+
+    @proves("P802")
+    def test_with_the_folder_before_it(self):
+        self.not_replaced("test_app.py", 'python3 "$PWD/test_app.py"')
+
+    @proves("P802")
+    def test_by_a_pattern(self):
+        self.not_replaced("test_app.py", 'for t in test_*.py; do python3 "$t" || exit 1; done')
+
+
 class Kept(Case):
     @proves("P46")
     def test_the_records_wiped_too(self):

@@ -1032,6 +1032,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P346** The tests of the project are protected as in P45 also when the check starts them with `make test`, `make check`, `just test`, jest, vitest, mocha, bats, rspec, phpunit, tox, nox, or the `test` of deno, dotnet, mvn, gradle or blood; and so is a script like `run_tests.sh` that the check names.
 
+**P802** A test of a check of the user is protected as in P45 also when the check does not name it by its whole name from the top of the project: after `cd FOLDER`, as a module (`python3 -m test_app`, `import test_app`), quoted because of a space, with `$PWD/` or the full path of the project before it, or by a pattern for tests (`test_*.py`, `tests/*.sh`). A pattern for all files (`*.py`) names none (the rule `named-tests`).
+
 **P347** When a Python check imports a program that then ends everything with exit code 0 (`sys.exit(0)` outside of a function), and something would still have come after the import, the check has failed, and its output says why. A test that catches the exit gets it as it was, and a file that does nothing but import the program is no test.
 
 **P460** A step that was made of the words of an earlier `rework`, and is not done, has a test of those words only, or none. New words that `rework` is given for it (without `--check`) also become a step of their own at the end, with its own test, so that a run cannot end as `SUCCESS` with them left undone.

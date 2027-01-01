@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -40,10 +39,7 @@ func (s *Space) Protect(checks, patterns []string) { s.protect(checks, patterns,
 // began: what the task began with; nil: not known. A test that came later is the work of the model, and perhaps not finished.
 func (s *Space) protect(checks, patterns []string, began *snapshot) {
 	all := strings.Join(checks, " ")
-	words := map[string]bool{}
-	for _, m := range fileWords.FindIter(all) {
-		words[path.Clean(m.Group(0))] = true
-	}
+	named := s.named(checks)
 	runner := testRunner.Search(all) != nil
 	if one, err := freeze(s.at(Settings)); err == nil && normal(s.at(Settings)) {
 		s.protected[Settings] = one
@@ -55,7 +51,7 @@ func (s *Space) protect(checks, patterns []string, began *snapshot) {
 			_, old := began.kept[rel]
 			later = !old && !began.unseen(rel)
 		}
-		if (words[rel] || runner) && !later && testy.Search(rel) != nil || words[rel] && !later && testStart.Search(rel) != nil || slices.ContainsFunc(patterns, func(p string) bool { return fnmatch(rel, p) }) {
+		if (named(rel) || runner) && !later && testy.Search(rel) != nil || named(rel) && !later && testStart.Search(rel) != nil || slices.ContainsFunc(patterns, func(p string) bool { return fnmatch(rel, p) }) {
 			if one, err := freeze(file); err == nil { // what cannot be read cannot be guarded, and the model cannot read it either
 				s.protected[rel] = one
 			}
