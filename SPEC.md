@@ -1334,6 +1334,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1088** What the person said of the finished work (`rework`) counts when the rules of the task are tried after it (P718): the task in these questions goes on with these words, and says that they count before what stands above (the rule `said-since`). Without them a case wants back what the person had changed.
 
+**P1089** When a passing check compares with a file in a folder of the project, every other file of the person in that folder with the same ending that the task names, and that no passing check names, is an example that nothing was compared with (the rule `left-example`; state: `not_compared`): the run is `UNPROVEN` and the report names it. A check that goes over the folder by itself (`expected/$c.txt`, `diff -r expected out`) looks at all of them, and a folder that also has what goes into a command is left alone.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

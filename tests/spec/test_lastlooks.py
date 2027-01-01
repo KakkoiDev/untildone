@@ -315,6 +315,29 @@ class LastLooks(Case):
                 self.assertEqual(self.there("rule-1.sh"), [program == wrong], self.out)
                 self.assertEqual("NOT TRIED: no case could be run" in self.out, not learns, self.out)
 
+    @proves("P1089")
+    def test_an_example_that_no_check_looked_at_is_named_and_not_passed_over(self):
+        """Seven files with what must be printed, four were compared. The program was wrong in a fifth one, the run a SUCCESS, and nothing was said."""
+        goal = ("`python3 calc.py FILE WORD` prints the sum or the largest of the numbers in FILE. The folder expected has what is printed for in.txt: expected/sum.txt is what is "
+                "printed for `python3 calc.py in.txt sum`, and for largest it is largest.txt.")
+        program = "import sys\nn = [int(l) for l in open(sys.argv[1]) if l.strip()]\nprint({'sum': sum(n), 'largest': min(n)}[sys.argv[2]])\n"
+        for without, code in (("", 4), ("left-example", 0)):
+            with self.subTest(without=without):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = ",".join(filter(None, ("tried-rules", without)))
+                self.put("in.txt", "4\n9\n")
+                self.put("expected/sum.txt", "13\n")
+                self.put("expected/largest.txt", "9\n")
+                self.put("expected/notes.txt", "mine, and the task does not speak of it\n")
+                script = self.writer("calc.py", lambda text: program, what="Print the sum")
+                self.assertEqual(self.run_task(script, *LOOKS, task=goal, check=""), code, self.out)
+                self.assertEqual("none compares the result with your example expected/largest.txt." in self.out, code == 4, self.out)
+        self.env["UNTILDONE_WITHOUT"] = "tried-rules"
+        both = "for w in sum largest; do python3 calc.py in.txt $w | diff - expected/$w.txt || exit 1; done"
+        self.assertEqual(self.cli("rework", "--step", "1", "--check", both, *self.options(*LOOKS, "--effort", "3"))[0], 5, self.out)     # a check of the person looks at all of them
+        self.assertNotIn("none compares", self.out)
+
     def show_second(self):
         script = self.show()
 
