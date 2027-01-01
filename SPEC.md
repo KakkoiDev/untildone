@@ -610,7 +610,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P57** `status` prints the same report as `run`; `log` prints one line per event, `log --full` every word.
 
-**P58** The queue works in the order of 4: urgent ones first, a task without an answer after `--slice` hours lets the others go first and continues later, tasks of one folder never overtake each other, unless a person moves them (P130).
+**P58** The queue works in the order of 4: urgent ones first, a task without an answer after `--slice` hours lets the others go first and continues later, one that is finished but had too little of its time left for the look at the finished program or at the rules of the task does so once, for that look, tasks of one folder never overtake each other, unless a person moves them (P130).
 
 **P59** Tasks can be added while the queue runs; `--watch` waits for more. There is one runner, and every change of the queue file waits for its lock. When the runner is stopped (SIGINT, SIGTERM, `queue stop`) its task waits and loses nothing.
 

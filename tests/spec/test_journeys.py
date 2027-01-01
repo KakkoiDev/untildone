@@ -4,9 +4,10 @@ import json
 import os
 import signal
 import threading
+import time
 import unittest
 
-from harness import WRITE, Case, alive, head, kind, proves, step_of
+from harness import WRITE, Case, alive, aside_from, head, kind, proves, step_of
 
 OK, GOOD = "grep -q ok out.txt", "grep -q good out.txt"
 TWO = {**WRITE, "path": "two.txt"}
@@ -199,6 +200,26 @@ class TriesOfTheLine(Journey):
         proc.send_signal(signal.SIGINT)
         self.assertEqual(self.ended(proc, 30), 130)
         self.assertEqual(self.run_task(lambda n, body: {**WRITE, "content": "ok good\n"}, "--attempts", "2", task=None), 0, self.out)
+
+
+class EndOfAShare(Journey):
+    @proves("P58")
+    @aside_from("to-the-end", "own-proof")
+    def test_a_task_that_is_finished_when_its_share_is_over_is_looked_at_in_the_next(self):
+        """A right program was UNPROVEN for good, "there was not enough time to try the finished program", with the whole night left."""
+        self.put("in.txt", "1\n2\n")
+        self.put("right.txt", "3\n")
+        self.steps("write sum.py that adds up the numbers in a file | python3 sum.py in.txt | diff - right.txt")
+
+        def script(n, body):
+            time.sleep(5)                                                                           # the look needs 90 s, and the share has 93
+            return {**WRITE, "path": "sum.py", "content": "import sys\nprint(sum(map(int, open(sys.argv[1]))))\n"}
+        self.model(script)
+        self.cli("queue", "add", "TASK.md")
+        code, out = self.cli("queue", "run", "--url", self.models[-1].url, "--slice", str(93 / 3600), "--first-token-seconds", "60", "--turn-seconds", "60")
+        row = json.loads(self.cli("queue", "--json")[1])[0]
+        self.assertIn("not enough time to try the finished program", out)
+        self.assertEqual((code, row["result"], row["rounds"]), (0, "done, every check passed", 1), out)
 
 
 class ByHand(Journey):

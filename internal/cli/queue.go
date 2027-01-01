@@ -507,6 +507,7 @@ func (r *runner) work() error {
 			}
 			continue
 		}
+		looked := cutInLook(row.Dir)   // it was finished before, and this whole share is for the look at it: enough or not, that is the end
 		watch, code := task.Since(), 3 // its folder is gone: a run would do the work in a new, empty one, and say done
 		if isDir(row.Dir) {
 			if code, err = r.one(row); err != nil {
@@ -527,6 +528,9 @@ func (r *runner) work() error {
 			}
 			_, good := results[code]
 			switch {
+			case code == 4 && limit > 0 && !looked && cutInLook(row.Dir): // only its share was over: once more, for the look
+				row.Back()
+				return
 			case good:
 				row.Status, row.Result = "finished", resultOf(row.Dir, code)
 				return
@@ -558,6 +562,13 @@ func (r *runner) work() error {
 			}
 		}
 	}
+}
+
+// cutInLook: everything passes, and the time was too short to try the finished program, or all rules of the task (that look ends 120 s before the
+// limit).
+func cutInLook(folder string) bool {
+	state := task.ReadState(filepath.Join(folder, ".untildone", "state.json"))
+	return state != nil && state.Status == "done" && (state.LookSkipped || state.Unsure != "" && len(state.RulesLeft) > 0 && state.Config.Deadline-state.Ended < 125)
 }
 
 // resultOf is what the line says of a task that is over. "Not proven" (4) has more reasons than a step without a check: then it is the one
