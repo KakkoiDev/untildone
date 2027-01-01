@@ -1,0 +1,88 @@
+package worker
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"time"
+
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
+)
+
+// The rule second-start. Before every look at an example the input of the person is put back and the old output is taken away. A program that
+// deletes what it reads, adds to its output in place of writing it, or crashes when the output is there already was right each of those times,
+// and was a SUCCESS. A person types the same command twice, and nobody puts anything back in between.
+
+var (
+	// what the task says when the input is to be gone afterwards, or the output is to grow
+	goesAway = regexp.MustCompile(`(?i)\b(?:delet|remov|mov(?:e|ing)|renam|clear|clean|empt|tak(?:e|ing)|pop|drop|eras|consum|archiv|trash|discard|purg|rid\b|in place|overwrit|rotat)|消|削除|移動|空に|上書き`)
+	growsOn  = regexp.MustCompile(`(?i)\b(?:append|add(?:s|ed|ing)?\b|log(?:s|ged|ging)?\b|histor|journal|collect|(?:each|every) (?:time|run|start)|keep)|追加|追記|履歴`)
+)
+
+// outputOf is the file that the check takes away before the command of an example writes it, as it stands in the check; "" when it prints.
+func (c compared) outputOf(check string) string {
+	for _, m := range writtenRun.FindIter(check) {
+		if m.Group(2) == c.command && m.Group(3) == c.answer {
+			return m.Group(1)
+		}
+	}
+	return ""
+}
+
+// secondStart runs the command of each example twice in one copy of the project and says what is wrong after that, "" when nothing is.
+func (w *Worker) secondStart(step *task.Step, found []compared, until time.Time) string {
+	if ruleOff("second-start") {
+		return ""
+	}
+	if _, err := w.space.RestoreProtected(); err != nil { // the last look may have left the input as the program left it
+		return ""
+	}
+	for _, c := range found {
+		if time.Now().After(until) {
+			return ""
+		}
+		if said := w.startedTwice(step, c); said != "" {
+			return said
+		}
+	}
+	return ""
+}
+
+func (w *Worker) startedTwice(step *task.Step, c compared) string {
+	folder := filepath.Join(w.store.Dir, "second-start")
+	defer os.RemoveAll(folder)
+	twin, err := w.space.Twin(folder)
+	if err != nil {
+		return ""
+	}
+	_, texts := w.goesInto(c.command)
+	texts = keepIf(texts, func(name string) bool { return !stillHas(under(twin.Root, name), "") })
+	code, first := twin.Run(c.shows(step.Check), w.lookFor(), false)
+	if code != 0 {
+		return ""
+	}
+	gone := keepIf(texts, func(name string) bool {
+		text, err := os.ReadFile(under(twin.Root, name))
+		return err != nil && os.IsNotExist(err) || err == nil && len(text) == 0
+	})
+	if len(gone) > 0 {
+		if goesAway.MatchString(w.state.Goal + "\n" + step.Text) {
+			return ""
+		}
+		return fmt.Sprintf("the program destroys what it reads: after one run of `%s`, %s is deleted or empty. It must leave that file as it is", c.command, gone[0])
+	}
+	again, output := c.command, c.outputOf(step.Check)
+	if output != "" {
+		again += " > /dev/null && cat " + output
+	}
+	code, second := twin.Run(again, w.lookFor(), false)
+	if m := crashes.FindString(second); code != 0 && m != "" {
+		return fmt.Sprintf("the second time that `%s` is run, with nothing changed in between, it crashes: %s", c.command, py.Head(m, 200))
+	}
+	if output != "" && code == 0 && second != first && !growsOn.MatchString(w.state.Goal+"\n"+step.Text) {
+		return fmt.Sprintf("the second time that `%s` is run, %s is not what it was after the first time. It must be written anew each time", c.command, output)
+	}
+	return ""
+}

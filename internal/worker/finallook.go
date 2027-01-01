@@ -185,9 +185,9 @@ var ofEmpty = regexp.MustCompile(`(?i)\bempty (?:[\w.]+ )?(?:files?|inputs?|docu
 
 // finalLook tries the finished program and writes down what it saw. It returns the step whose program does not always give the answer of
 // the example.
-func (w *Worker) finalLook() (unsteady *task.Step) {
+func (w *Worker) finalLook() (unsteady *task.Step, why string) {
 	if ruleOff("final-look") {
-		return nil
+		return nil, ""
 	}
 	// What was seen of the rules of the task is not seen again (they are tried once): it stays in the report.
 	w.state.Looked = keepIf(w.state.Looked, func(line string) bool { return w.state.RulesTried && !strings.HasPrefix(line, "Step ") })
@@ -196,7 +196,7 @@ func (w *Worker) finalLook() (unsteady *task.Step) {
 		w.state.LookSkipped = slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool {
 			return s.Status == "done" && len(comparedIn(s)) > 0
 		})
-		return nil
+		return nil, ""
 	}
 	until := time.Now().Add(time.Duration(allLooks * float64(time.Second)))
 	for _, step := range w.state.Steps {
@@ -208,7 +208,8 @@ func (w *Worker) finalLook() (unsteady *task.Step) {
 		for again < timesAgain && time.Now().Before(until) {
 			if !w.measure(step) {
 				w.state.Looked = append(w.state.Looked, fmt.Sprintf("Step %d: the program does not always give the same answer: it was right %d times and then wrong", step.ID, again+1))
-				unsteady = step
+				unsteady, why = step, "with the same files and the same input the check passed before. The program is right in one run and wrong in another run: "+
+					"find what is not the same each time"
 				break
 			}
 			again++
@@ -221,6 +222,12 @@ func (w *Worker) finalLook() (unsteady *task.Step) {
 				line += fmt.Sprintf("; there was no time for the other %d", timesAgain-again)
 			}
 			w.state.Looked = append(w.state.Looked, line)
+		}
+		if unsteady == nil {
+			if why = w.secondStart(step, found, until); why != "" {
+				w.state.Looked = append(w.state.Looked, fmt.Sprintf("Step %d: %s", step.ID, why))
+				unsteady = step
+			}
 		}
 		if unsteady == nil {
 			for _, c := range found {
@@ -236,7 +243,7 @@ func (w *Worker) finalLook() (unsteady *task.Step) {
 		w.log("final_look", "steady", unsteady == nil, "saw", w.state.Looked)
 		w.save()
 	}
-	return unsteady
+	return unsteady, why
 }
 
 // vary runs a command of an example on variations of each text that goes in, in a copy of the project: what the program writes there

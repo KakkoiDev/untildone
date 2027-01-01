@@ -61,6 +61,37 @@ class WrongPrograms(Case):
                 files = {"sum.py" if "sum.py" in check else "test_add.py": test}
                 self.assertEqual(self.ends("add.py", ends, "add(a, b) gives the sum, main() says how it is used and ends.", files, check), 0, self.out)
 
+    @proves("P785")
+    def test_a_program_that_is_right_only_the_first_time(self):
+        """The input was put back and the output taken away before every look, so each look was a first one."""
+        prints, writes = SORT + "print(*lines, sep='', end='')\n", SORT + "open(sys.argv[2], {}).writelines(lines)\n"
+        for name, program, task, said in (
+                ("deletes its input", prints + "os.remove(sys.argv[1])\n", PRINTS, "destroys what it reads"),
+                ("empties its input", prints + "open(sys.argv[1], 'w').close()\n", PRINTS, "destroys what it reads"),
+                ("deletes its input, writes", writes.format("'w'") + "os.remove(sys.argv[1])\n", WRITES, "destroys what it reads"),
+                ("crashes over its output", writes.format("'x'"), WRITES, "it crashes: FileExistsError"),
+                ("adds to its output", writes.format("'a'"), WRITES, "out.txt is not what it was after the first time")):
+            with self.subTest(name):
+                self.assertEqual(self.ends("order.py", program, task, LINES), 5, self.out)
+                self.assertIn(said, self.out)
+                self.assertEqual(self.text("in.txt"), LINES["in.txt"])
+                self.assertFalse((self.root / ".untildone/second-start").exists())
+                right = prints if task == PRINTS else writes.format("'w'")
+                self.assertEqual(self.ends("order.py", program, task, LINES, repaired=right), 0, self.out)
+                self.assertTrue(self.told)
+        self.assertEqual(self.ends("order.py", writes.format("'a'"), WRITES, LINES, without="second-start"), 0, self.out)
+
+    @proves("P785")
+    def test_a_second_start_that_may_be_another(self):
+        moves = "import os, sys\nos.makedirs('old', exist_ok=True)\nos.rename(sys.argv[1], 'old/' + sys.argv[1])\nprint('moved', sys.argv[1])\n"
+        for name, program, task, want in (
+                ("the task takes the input away", moves, "`python3 order.py FILE` moves FILE into the folder old. want.txt is what is printed for `python3 order.py in.txt`.", "moved in.txt\n"),
+                ("the task adds", SORT + "open(sys.argv[2], 'a').write(f'{len(lines)} lines\\n')\n",
+                 "`python3 order.py in.txt out.txt` adds a line with the number of lines to out.txt. want.txt is what must be in out.txt.", "2 lines\n"),
+                ("it refuses in words", SORT + "if os.path.exists(sys.argv[2]):\n    sys.exit('it is there')\nopen(sys.argv[2], 'w').writelines(lines)\n", WRITES, "a\nb\n")):
+            with self.subTest(name):
+                self.assertEqual(self.ends("order.py", program, task, {**LINES, "want.txt": want}), 0, self.out)
+
 
 
 if __name__ == "__main__":

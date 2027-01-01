@@ -177,7 +177,11 @@ func (w *Worker) lastLook() string {
 			if s.Regressed >= 3 {
 				files = w.space.Fingerprint()
 			}
+			said := s.LastCheck
 			passes := s.Check == "" && w.stillThere(s) || s.Check != "" && w.check(s)
+			if passes && s.Status == "settled" && w.unsteady(s) { // that it passes now is not why it was given up
+				s.LastCheck = said
+			}
 			switch {
 			case s.Status == "settled": // it had its chance; later work may have repaired it
 				if passes && s.Check != "" && !w.unsteady(s) {
@@ -202,16 +206,15 @@ func (w *Worker) lastLook() string {
 		return ""
 	}
 	if len(broken) == 0 && !slices.ContainsFunc(state.Steps, func(s *task.Step) bool { return s.Status == "settled" }) {
-		step := w.finalLook()
+		step, why := w.finalLook()
 		if step != nil {
 			step.Unsteady, step.WrongWith = true, w.programsNow()
+			step.LastCheck += "\n(note: " + why + ")"
 		}
 		if step != nil && w.cfg.Effort > 0 && step.Regressed >= 3 { // its check passes, so the count above never sees it
 			step.Final = true
-			w.settle(step, "its program does not always give the same answer")
+			w.settle(step, "its program is not right each time that it is run")
 		} else if step != nil {
-			step.LastCheck += "\n(note: with the same files and the same input the check passed before. The program is right in one run and wrong in another run: " +
-				"find what is not the same each time)"
 			broken = append(broken, step)
 		} else {
 			w.noteUnrun()
