@@ -264,7 +264,7 @@ class OnATaskThatHasBegun(Case):
                 self.model(lambda n, body: ("hang",))
                 self.assertEqual(self.cli("run", "TASK.md", *self.options("--hours", "0.001"))[0], 2, self.out)
                 self.model(lambda n, body: {"thought": "", "tool": "write_file", "path": "keep.txt", "content": "changed\n"})
-                code, out = self.cli("run", *task, *self.options("--protect", "keep.txt", "--effort", "2", "--rework", "0"))
+                code, out = self.cli("run", *task, *self.options("--protect", "./keep.txt" if task else "keep.txt", "--effort", "2", "--rework", "0"))
                 self.assertEqual(self.text("keep.txt"), "mine\n", out)
                 self.assertIn("keep.txt", self.state()["protect"])
                 self.assertNotEqual(code, 0, out)

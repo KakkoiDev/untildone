@@ -41,11 +41,24 @@ func markdown(goal string, steps []*task.Step, notes ...string) string {
 	rows = append(rows, "", "## Steps")
 	for _, step := range steps {
 		rows = append(rows, "- [ ] "+oneLine(step.Text))
-		if step.Check != "" {
+		if strings.Contains(step.Check, "\n") {
+			rows = append(rows, "  check:", block(step.Check))
+		} else if step.Check != "" {
 			rows = append(rows, "  check: `"+step.Check+"`")
 		}
 	}
 	return strings.Join(rows, "\n") + "\n"
+}
+
+// block is a check of several lines as a code block. Between backquotes on the line `check:` only its first line was read back, and the
+// other conditions were gone without a word.
+func block(check string) string {
+	lines := strings.Split(check, "\n")
+	fence := "```"
+	for slices.ContainsFunc(lines, func(line string) bool { return py.Strip(line) == fence }) {
+		fence += "`"
+	}
+	return "  " + fence + "\n  " + strings.Join(lines, "\n  ") + "\n  " + fence
 }
 
 // draftSteps lets the model split the goal into steps and propose a check for each. Nothing of the task itself is done.

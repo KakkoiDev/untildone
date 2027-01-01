@@ -257,7 +257,7 @@ func assignment(a *Args, root string) (goal string, steps []task.Item, protect [
 	if problem != "" {
 		return "", nil, nil, problem
 	}
-	goal, protect = a.Task, append([]string{}, a.Protect...)
+	goal, protect = a.Task, inProject(a.Protect, root)
 	if a.Task == "-" && !isFile {
 		goal, steps = task.ParseMarkdown(a.Text)
 		isFile = true
@@ -289,6 +289,24 @@ func assignment(a *Args, root string) (goal string, steps []task.Item, protect [
 		return "", nil, nil, emptyFile(a.Task)
 	}
 	return goal, steps, protect, ""
+}
+
+// inProject writes patterns of --protect as the names that they are compared with, which begin at the project folder. The shell completes a
+// name to "./keep.py" or to its whole path, and that matched nothing: the file was not protected, and nothing said so.
+func inProject(patterns []string, root string) []string {
+	out := []string{}
+	for _, pattern := range patterns {
+		if filepath.IsAbs(pattern) {
+			if inside, err := filepath.Rel(root, resolve(pattern)); err == nil && filepath.IsLocal(inside) {
+				pattern = inside
+			}
+		}
+		if pattern != "" {
+			pattern = filepath.Clean(pattern)
+		}
+		out = append(out, pattern)
+	}
+	return out
 }
 
 // same says whether this is the assignment the folder is working on already.
@@ -593,7 +611,7 @@ func run(a *Args, root string) int {
 		}
 	}
 	if err == nil { // --protect counts also when the task goes on, and not only where it began
-		for _, pattern := range a.Protect {
+		for _, pattern := range inProject(a.Protect, root) {
 			if !slices.Contains(store.State.Protect, pattern) {
 				store.State.Protect = append(store.State.Protect, pattern)
 			}
