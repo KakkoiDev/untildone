@@ -117,8 +117,12 @@ func (h *home) fill() {
 
 // set filters at once. The list would do it with a command: later, and for quick typing in any order.
 func (h *home) set(items []list.Item) {
+	at := h.list.Index()
 	if filter := h.list.SetItems(items); filter != nil {
 		h.list, _ = h.list.Update(filter())
+		// SetItems counted the pages while nothing matched yet: there was one, and the cursor stayed on the first for good
+		h.list.SetSize(h.list.Width(), h.list.Height())
+		h.list.Select(max(0, min(at, len(h.list.VisibleItems())-1)))
 	}
 }
 

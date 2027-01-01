@@ -1,0 +1,38 @@
+package ui
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/KakkoiDev/untildone/tui/internal/engine"
+)
+
+// manyTasks are more than one page of a window of 80x24 shows.
+func manyTasks() *engine.Fake {
+	f := emptyFake()
+	for i := 1; i <= 30; i++ {
+		f.TaskList = append(f.TaskList, engine.Task{ID: i, Goal: fmt.Sprintf("count words %02d", i), Dir: fmt.Sprintf("/home/ada/d%d", i), Status: engine.Waiting})
+	}
+	return f
+}
+
+// The queue is read every few seconds. A filtered list stayed on its first page from then on.
+func TestAFilteredListCanBeWalkedAfterTheQueueIsReadAgain(t *testing.T) {
+	s := newSim(t, manyTasks(), 80, 24)
+	s.see("count words 01")
+	s.press("/")
+	s.write("count")
+	s.press("enter")
+	s.press("down", "down")
+	s.tick()
+	s.settle(100 * time.Millisecond)
+	if at := s.a.home.selected(); at == nil || at.ID != 3 {
+		t.Fatalf("the cursor left its task: %+v\n%s", at, s.a.compose())
+	}
+	s.see("Tasks 3 of 30")
+	for range 27 {
+		s.press("down")
+	}
+	s.see("Tasks 30 of 30", "count words 30")
+}
