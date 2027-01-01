@@ -8,7 +8,7 @@ import select
 import subprocess
 import time
 
-from harness import BIN, WRITE, Case, proves
+from harness import BIN, WRITE, Case, proves, shell
 
 # The commands whose help is untildone's own (`ui` and `bench` read their words themselves).
 COMMANDS = ("run", "rework", "draft", "plan", "check", "status", "log", "queue", "queue add", "queue run", "queue stop", "queue move", "queue rework", "queue remove")
@@ -268,6 +268,24 @@ class OnATaskThatHasBegun(Case):
                 self.assertEqual(self.text("keep.txt"), "mine\n", out)
                 self.assertIn("keep.txt", self.state()["protect"])
                 self.assertNotEqual(code, 0, out)
+
+    def test_trying_checks_does_not_take_back_what_a_run_writes_meanwhile(self):
+        """What a check changes is undone by putting the folder back as it was before it: also the files that a run had written there since."""
+        self.put("next.md", "# G\n\n- [ ] one\n  check: `touch tried; sleep 3; false`\n")
+        self.asks_first()
+        self.model(lambda n, body: shell("while [ ! -e go ]; do sleep 0.1; done; echo ok > out.txt; sleep 4") if n < 1 else WRITE)
+        run = self.start("run", "make out.txt", "--check", "grep -q ok out.txt", *self.options("--command-seconds", "60"))
+        self.wait_for(lambda: self.requests and (self.root / ".untildone/heartbeat.json").exists() and '"tool"' in self.text(".untildone/heartbeat.json"))
+        for args in (("check", "next.md"), ("check", "-"), ("draft", "make b.txt", "--out", "b.md", "--url", self.models[-1].url)):
+            with self.subTest(args=args[:2]):
+                code, out = self.cli(*args, typed=self.text("next.md"))
+                self.assertEqual(code, 3, out)
+                self.assertIn("a run works in this folder now", out)
+        self.assertEqual(self.there("tried", "b.md"), [False, False])
+        self.put("go", "")
+        self.assertEqual(self.ended(run, 60), 0)
+        self.assertEqual(self.text("out.txt"), "ok\n")
+        self.assertIn("   PROBLEM: it changes files", self.cli("check", "next.md")[1])    # when nothing runs, they are tried
 
 class WhatIsTypedOrSaved(Case):
     def setUp(self):

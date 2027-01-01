@@ -18,7 +18,8 @@ OPTIONS
   --no-color    no colours
   --no-input    never ask a question (check never does)
 
-Exit codes: 0 ready to run; 1 some check has a problem; 3 there is no such file.
+Exit codes: 0 ready to run; 1 some check has a problem; 3 there is no such file,
+or a run works in the folder now.
 
 MORE
   https://github.com/KakkoiDev/untildone#first-steps

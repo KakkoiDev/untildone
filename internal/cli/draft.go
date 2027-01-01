@@ -184,6 +184,10 @@ func tryChecks(root, text string, seconds float64) int {
 // prepare is `draft` and `check`: the way to a TASK.md that the harness can use.
 func prepare(a *Args, root string) int {
 	endAtOnce()
+	// What a check changes is undone by putting the folder back as it was: what a run wrote there meanwhile would be gone.
+	if (a.Cmd == "check" || a.Goal != "") && !free(root) {
+		return problem("a run works in this folder now, and trying checks here would take back what it writes meanwhile. See how far it is: untildone status %s", py.Quote(root))
+	}
 	path := a.Task
 	if a.Cmd == "draft" {
 		path = a.Out
