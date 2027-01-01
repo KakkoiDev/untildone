@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -43,7 +44,7 @@ func (d *door) ask(ctx context.Context, path string, query url.Values, into any)
 	said := strings.ToLower(string(got.body[:min(len(got.body), 4096)]))
 	switch {
 	case got.status == http.StatusTooManyRequests, got.status != http.StatusOK && strings.Contains(said, "throttle"):
-		return &plain{fmt.Sprintf("%s takes no more questions for now. Try again later", d.name), ErrLimit}
+		return &plain{d.name + " takes no more questions for now. Try again later", ErrLimit}
 	case refused(got.status):
 		return &plain{fmt.Sprintf("%s does not answer us (HTTP %d)", d.name, got.status), ErrBlocked}
 	case got.status != http.StatusOK:
@@ -53,6 +54,58 @@ func (d *door) ask(ctx context.Context, path string, query url.Values, into any)
 		return &plain{d.name + " answered with something that untildone does not understand", errForm}
 	}
 	return nil
+}
+
+// context7 finds places in the documentation of programs and libraries. It is made for what we are: programs that ask for a model.
+type context7 struct{ *door }
+
+func newContext7(w *web, base *url.URL) *context7 {
+	return &context7{newDoor(w, base, "Context7", "ctx", "context7.com")}
+}
+
+func (c *context7) Search(ctx context.Context, query string, max int) ([]Result, error) {
+	query, max, err := prepare(query, max)
+	if err != nil {
+		return nil, err
+	}
+	type place struct {
+		rank   int
+		result Result
+	}
+	var said struct {
+		Code []struct {
+			Title string `json:"codeTitle"`
+			About string `json:"codeDescription"`
+			Page  string `json:"codeId"`
+			Rank  int
+		} `json:"codeSnippets"`
+		Text []struct {
+			Title string `json:"breadcrumb"`
+			About string `json:"content"`
+			Page  string `json:"pageId"`
+			Rank  int
+		} `json:"infoSnippets"`
+	}
+	if err := c.ask(ctx, "api/v3/search", url.Values{"query": {query}, "type": {"json"}}, &said); err != nil {
+		return nil, err
+	}
+	var places []place
+	for _, s := range said.Code {
+		places = append(places, place{s.Rank, Result{s.Title, s.Page, s.About}})
+	}
+	for _, s := range said.Text {
+		places = append(places, place{s.Rank, Result{s.Title, s.Page, s.About}})
+	}
+	slices.SortStableFunc(places, func(a, b place) int { return a.rank - b.rank })
+	var found []Result
+	seen := map[string]bool{} // one page is often there several times, with another part of it
+	for _, p := range places {
+		if key := same(p.result.URL); !seen[key] {
+			seen[key] = true
+			found = append(found, p.result)
+		}
+	}
+	return tidy(found, max), nil
 }
 
 // stackOverflow finds questions of programmers that were answered.

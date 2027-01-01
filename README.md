@@ -74,7 +74,7 @@ You need no technical words. It asks, the model proposes, and only what you conf
 | `examples/` | what goes in and what must come out |
 
 and the project waits in the [queue](#many-tasks-one-machine). Plan as many projects as you like, one folder each; the work begins with `untildone queue run`.
-The web search is part of the program and on by default: no account, nothing to install. It asks DuckDuckGo, GitHub, Stack Overflow, Hacker News and
+The web search is part of the program and on by default: no account, nothing to install. It asks Context7 (documentation), GitHub, Stack Overflow, Hacker News and
 Wikipedia at once and makes one list. The words of each search are shown as they are sent. `--no-search` switches it off, in the screen it is a question in the
 settings, and who runs a SearXNG can use that (`--search searxng --search-url ADDRESS`). What is sent, what is not, and how a page is read: [docs/SEARCH.md](docs/SEARCH.md).
 

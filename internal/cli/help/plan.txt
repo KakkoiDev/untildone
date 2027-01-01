@@ -30,7 +30,7 @@ OPTIONS
   --api-key-file FILE    the key is in this file; - reads it from stdin
   --no-search            do not search the web. It is on by default, and needs
                          no account and nothing installed
-  --search PROVIDER      auto (default): DuckDuckGo, GitHub, Stack Overflow,
+  --search PROVIDER      auto (default): Context7, GitHub, Stack Overflow,
                          Hacker News and Wikipedia, all at once. Or one:
                          duckduckgo, github, searxng; or none. Also:
                          UNTILDONE_SEARCH. A few words about your problem are

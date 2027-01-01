@@ -76,8 +76,8 @@ func says(t *testing.T, err error, words ...string) {
 
 func TestNewTakesTheProvidersAndExplainsTheRest(t *testing.T) {
 	for _, c := range []struct{ provider, address, name, wrong string }{
-		{"", "", "DuckDuckGo, GitHub, Stack Overflow, Hacker News and Wikipedia", ""}, // until one refuses
-		{"auto", "", "DuckDuckGo, GitHub, Stack Overflow, Hacker News and Wikipedia", ""},
+		{"", "", "Context7, GitHub, Stack Overflow, Hacker News and Wikipedia", ""}, // until one refuses
+		{"auto", "", "Context7, GitHub, Stack Overflow, Hacker News and Wikipedia", ""},
 		{"GitHub", "", "GitHub", ""},
 		{"github", "http://127.0.0.1:1", "GitHub at http://127.0.0.1:1", ""},
 		{" DuckDuckGo ", "", "DuckDuckGo", ""},

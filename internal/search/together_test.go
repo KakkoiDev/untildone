@@ -14,7 +14,7 @@ import (
 
 // engines are all of them in one server. What is not said answers with nothing found.
 type engines struct {
-	duck, hub, stack, hacker, wiki http.HandlerFunc
+	docs, hub, stack, hacker, wiki http.HandlerFunc
 	lock                           sync.Mutex
 	asked                          map[string]int
 }
@@ -25,8 +25,8 @@ func (e *engines) start(t *testing.T, options ...Option) Web {
 	server := serve(t, func(w http.ResponseWriter, r *http.Request) {
 		name, answer := "", http.HandlerFunc(nil)
 		switch p := r.URL.Path; {
-		case p == "/html/" || p == "/lite/":
-			name, answer = "duck", or(e.duck, say(200, "<p>No results."))
+		case p == "/ctx/api/v3/search":
+			name, answer = "docs", or(e.docs, say(200, `{"codeSnippets":[],"infoSnippets":[]}`))
 		case p == "/search/repositories":
 			name, answer = "hub", or(e.hub, say(200, `{"items":[]}`))
 		case strings.HasPrefix(p, "/stack/2.3/"):
@@ -82,6 +82,8 @@ func urls(found []Result) (out []string) {
 
 func TestSeveralEnginesMakeOneList(t *testing.T) {
 	e := &engines{
+		docs: say(200, `{"codeSnippets":[{"codeTitle":"Read rows","codeDescription":"csv in python","codeId":"https://docs.python.example/csv.html","rank":2},{"codeTitle":"No page","codeId":"","rank":4}],
+			"infoSnippets":[{"breadcrumb":"Overview","content":"What it is","pageId":"https://docs.python.example/csv.html#top","rank":3},{"breadcrumb":"csv > python","content":"first","pageId":"https://docs.python.example/first.html","rank":1}]}`),
 		hub: say(200, `{"items":[{"full_name":"a/csv","html_url":"https://github.com/a/csv","description":"csv python","stargazers_count":9},
 			{"full_name":"b/both","html_url":"https://github.com/b/both","description":"csv python"}]}`),
 		stack: say(200, `{"items":[{"title":"Read a csv in python &amp; more","link":"https://stackoverflow.com/questions/1/x","score":1200,"answer_count":1,"creation_date":1262304000,"tags":["python","csv"]},
@@ -96,7 +98,7 @@ func TestSeveralEnginesMakeOneList(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := strings.Join(urls(found), "\n")
-	for _, want := range []string{"https://github.com/b/both\n", "https://github.com/a/csv\n", "https://stackoverflow.com/questions/1/x", "https://news.ycombinator.com/item?id=8", "/wiki/Comma-separated_values"} {
+	for _, want := range []string{"https://github.com/b/both\n", "https://github.com/a/csv\n", "https://docs.python.example/first.html\n", "https://docs.python.example/csv.html\n", "https://stackoverflow.com/questions/1/x", "https://news.ycombinator.com/item?id=8", "/wiki/Comma-separated_values"} {
 		if !strings.Contains(got+"\n", want) {
 			t.Errorf("%q is missing in\n%s", want, got)
 		}
@@ -104,7 +106,7 @@ func TestSeveralEnginesMakeOneList(t *testing.T) {
 	if found[0].URL != "https://github.com/b/both" {
 		t.Error("two engines found b/both, so it is first:", got)
 	}
-	if strings.Contains(got, "heese") || strings.Contains(got, "questions/2") || len(found) != 5 {
+	if strings.Contains(got, "heese") || strings.Contains(got, "questions/2") || len(found) != 7 {
 		t.Error("something is there that has nothing to do with it, or twice:", got)
 	}
 	for _, r := range found {
@@ -115,7 +117,7 @@ func TestSeveralEnginesMakeOneList(t *testing.T) {
 			t.Errorf("%+v", r)
 		}
 	}
-	if e.times("duck") != 1 || w.(Noter).Note() != "" {
+	if e.times("docs") != 1 || w.(Noter).Note() != "" {
 		t.Error(w.(Noter).Note())
 	}
 }
@@ -124,16 +126,16 @@ func TestOneThatRefusesIsMissedAndNotAskedAgain(t *testing.T) {
 	list := file(t, "github.json")
 	for _, c := range []struct {
 		name string
-		duck http.HandlerFunc
+		docs http.HandlerFunc
 		why  string
 	}{
-		{"refused", say(202, file(t, "duckduckgo_blocked.html")), "refused this network (it does that for some). The others are asked"},
+		{"refused", say(403, ""), "refused this network (it does that for some). The others are asked"},
 		{"not understood", say(200, "<p>new!"), "gave an answer that untildone does not understand. The others are asked"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			e := &engines{duck: c.duck, hub: say(200, list)}
+			e := &engines{docs: c.docs, hub: say(200, list)}
 			w := e.start(t)
-			if w.(Noter).Note() != "" || !strings.HasPrefix(w.Name(), "DuckDuckGo") {
+			if w.(Noter).Note() != "" || !strings.HasPrefix(w.Name(), "Context7") {
 				t.Error("before the first search:", w.(Noter).Note(), w.Name())
 			}
 			for range 3 {
@@ -141,10 +143,10 @@ func TestOneThatRefusesIsMissedAndNotAskedAgain(t *testing.T) {
 					t.Fatal(got, err)
 				}
 			}
-			if most := map[string]int{"refused": 1, "not understood": 2}[c.name]; e.times("duck") != most || e.times("hub") != 3 {
-				t.Error("asked", e.times("duck"), e.times("hub"))
+			if e.times("docs") != 1 || e.times("hub") != 3 {
+				t.Error("asked", e.times("docs"), e.times("hub"))
 			}
-			if note := w.(Noter).Note(); !strings.HasPrefix(note, "DuckDuckGo at ") || !strings.HasSuffix(note, c.why) || !strings.HasPrefix(w.Name(), "GitHub") {
+			if note := w.(Noter).Note(); !strings.HasPrefix(note, "Context7 at ") || !strings.HasSuffix(note, c.why) || !strings.HasPrefix(w.Name(), "GitHub") {
 				t.Error(note, w.Name())
 			}
 		})
@@ -152,7 +154,7 @@ func TestOneThatRefusesIsMissedAndNotAskedAgain(t *testing.T) {
 }
 
 func TestABrokenNetworkIsNoRefusal(t *testing.T) {
-	e := &engines{duck: drop, hub: drop, stack: drop, hacker: drop, wiki: drop}
+	e := &engines{docs: drop, hub: drop, stack: drop, hacker: drop, wiki: drop}
 	w := e.start(t)
 	for range 2 {
 		_, err := w.Search(t.Context(), "x", 5)
@@ -161,14 +163,14 @@ func TestABrokenNetworkIsNoRefusal(t *testing.T) {
 	if e.times("hub") != 2 || w.(Noter).Note() != "" {
 		t.Error("the network may be back:", w.(Noter).Note())
 	}
-	e = &engines{duck: say(403, ""), hub: say(429, ""), stack: say(403, ""), hacker: say(403, ""), wiki: say(403, "")}
+	e = &engines{docs: say(403, ""), hub: say(429, ""), stack: say(403, ""), hacker: say(403, ""), wiki: say(403, "")}
 	w = e.start(t)
 	for range 2 {
 		if _, err := w.Search(t.Context(), "x", 5); !errors.Is(err, ErrLimit) { // it says when to come back
 			t.Error(err)
 		}
 	}
-	e = &engines{duck: say(403, ""), hub: say(403, ""), stack: say(403, ""), hacker: say(403, ""), wiki: say(403, "")}
+	e = &engines{docs: say(403, ""), hub: say(403, ""), stack: say(403, ""), hacker: say(403, ""), wiki: say(403, "")}
 	w = e.start(t)
 	for range 2 {
 		if _, err := w.Search(t.Context(), "x", 5); !errors.Is(err, ErrBlocked) {
@@ -220,7 +222,7 @@ func TestTheAnswersOfAQuestionAreRead(t *testing.T) {
 
 func TestNonsenseFromAnEngineIsNoCrash(t *testing.T) {
 	for _, body := range []string{"", "null", "[]", "{}", `{"items":null,"hits":null,"query":null}`, `{"items":[{}],"hits":[{}],"query":{"search":[{}]}}`, `{"items":"x","hits":3,"query":[]}`, "<html>"} {
-		e := &engines{stack: say(200, body), hacker: say(200, body), wiki: say(200, body), hub: say(200, file(t, "github.json"))}
+		e := &engines{docs: say(200, body), stack: say(200, body), hacker: say(200, body), wiki: say(200, body), hub: say(200, file(t, "github.json"))}
 		if got, err := e.start(t).Search(t.Context(), "ocr", 5); err != nil || len(got) != 3 {
 			t.Errorf("%q: %v %v", body, got, err)
 		}

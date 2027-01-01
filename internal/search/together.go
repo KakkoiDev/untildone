@@ -16,8 +16,8 @@ import (
 // for no change.
 type Noter interface{ Note() string }
 
-// source is one search engine among several. weight is how much a place in its list counts: what searches the whole web, or ready
-// projects, counts more than what knows questions or articles.
+// source is one search engine among several. weight is how much a place in its list counts: documentation and ready
+// projects count more than what knows questions or articles.
 type source struct {
 	Web
 	weight float64
@@ -44,7 +44,7 @@ func newTogether(w *web, base *url.URL) *together {
 	hub, stack := *t.hub, *t.stack
 	hub.web, stack.web = &half, &half
 	t.sources = []*source{
-		{newDuckDuckGo(&half, base), 1, false},
+		{newContext7(&half, base), 1, false},
 		{&hub, 1, false},
 		{&stack, 0.6, true},
 		{newHackerNews(&half, base), 0.6, true},

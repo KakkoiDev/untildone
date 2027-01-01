@@ -3029,6 +3029,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** `--search auto` asks five engines at once; one that refuses is missed and said. It is on by default, `--no-search` and a question in the settings of the screen switch it off.
 - **Lesson:** What is packed has to be kept up to date on every machine. For one narrow job a small part of our own can be less work than the big one that does everything.
 
+### Context7 in the place of DuckDuckGo
+
+- **Question:** DuckDuckGo wants a captcha from us. Is there a source of code and documentation that is made for programs, and do the others accept us?
+- **Setup:** 1 January 2027, this Mac, the honest name of untildone. 13 addresses were asked once, and the written rules of those in use were read. Then the same six searches as before.
+- **Result:** Context7 answers without an account and its robots.txt allows `/api/v3/search`. Six searches: six results each in 1.9 to 4.2 s, nobody refused, documentation in each of them. Before, with DuckDuckGo refusing: 0.8 to 1.6 s. DeepWiki answers too, but only about a repository that one names. grep.app refused. The policy of Stack Overflow forbids automated use for building or improving an AI tool without consent, although its API answers.
+- **Verdict:** worked. Slower by about two seconds, and there is documentation now. Whether plans get better was not measured.
+- **What it changed:** `auto` asks Context7, GitHub, Stack Overflow, Hacker News and Wikipedia. DuckDuckGo only when it is named.
+- **Lesson:** That an API answers does not say that its owner agrees. Read the rules, too.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

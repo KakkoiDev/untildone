@@ -10,7 +10,7 @@ found comes first, what has little to do with your words is dropped, and an engi
 
 | What | To whom |
 |---|---|
-| The search words, at most 400 characters | The search engines, all five: DuckDuckGo (`html.duckduckgo.com`, and `lite.duckduckgo.com` when the first one fails), GitHub (`api.github.com`), Stack Overflow (`api.stackexchange.com`), Hacker News (`hn.algolia.com`) and Wikipedia (`en.wikipedia.org`). Or only the one that you choose |
+| The search words, at most 400 characters | The search engines, all five: Context7 (`context7.com`), GitHub (`api.github.com`), Stack Overflow (`api.stackexchange.com`), Hacker News (`hn.algolia.com`) and Wikipedia (`en.wikipedia.org`). Or only the one that you choose |
 | The number of a question whose answers are read | Stack Overflow (`api.stackexchange.com`) |
 | The name of a project whose README is read | GitHub (`raw.githubusercontent.com`, and `api.github.com` when the README has another name) |
 | The address of a page that is read | The site that has the page, and those it sends us on to, five at most |
@@ -27,18 +27,27 @@ SearXNG is in your network, name its host in `NO_PROXY`.
 
 | Provider | What it finds | What leaves your machine | Key |
 |---|---|---|---|
-| `auto` | The default: web pages (DuckDuckGo), projects (GitHub), answered questions (Stack Overflow), what programmers talked about (Hacker News) and articles (Wikipedia) | The search words, to all five | none |
+| `auto` | The default: documentation with examples (Context7), projects (GitHub), answered questions (Stack Overflow), what programmers talked about (Hacker News) and articles (Wikipedia) | The search words, to all five | none |
 | `duckduckgo` | Web pages | The search words, to DuckDuckGo | none |
 | `github` | Projects, those with the most stars first: how many stars, when it last changed, the language, the licence, whether it is still maintained | The search words, to GitHub | none |
 | `searxng` | Web pages. Needs the address of a search engine that you run yourself, for example `http://127.0.0.1:8080` | The search words, to your SearXNG, which passes them on to the engines you choose in it | none |
 | `none` | Nothing. No page is read either | Nothing | |
 
-**DuckDuckGo refuses some networks**: it then wants a proof that a person is searching, always so for some data centres and company networks. untildone does not
-get around that. `auto` says so once, does not ask it again for this plan, and goes on with the others.
+**An engine can refuse a network.** untildone does not get around that. `auto` says so once, does not ask that one again for this plan, and goes on with the others.
 
-**Which engines, and why not more.** Tried on 1 January 2027 with our honest name: these five answer programs, four of them through a door that is made for
-programs. Left out: Google (not tried: its rules forbid it), Brave and Mojeek (their rules forbid it, and Mojeek refused), Startpage (wants a proof of a person), Bing (answers programs with pages
-that have nothing to do with the question). Stack Overflow allows 300 questions a day from one address.
+**Which engines, and do they want programs?** Asked on 1 January 2027 with our honest name, and their rules read:
+
+| Engine | Made for programs? | Limit without an account |
+|---|---|---|
+| Context7 | Yes, for AI agents. Its rules for robots allow the address that is used | "low"; the answer says 1,000 until the end of the month |
+| GitHub | Yes, its public API | 10 searches a minute |
+| Hacker News | Yes, its public API (by Algolia) | none is written on its page |
+| Wikipedia | Yes, its public API, for programs that say who they are | 200 a minute |
+| Stack Overflow | The API is public and answers. **But the rules of the site forbid automated use for "building" or "improving" an AI tool without written consent.** Whether a search by a person who plans with a local model is that, the rules do not say | 300 a day was seen |
+
+Left out of `auto`: DuckDuckGo (wants a captcha from us since 1 January 2027; `--search duckduckgo` still asks it), Google and Brave (their rules forbid it), Mojeek and
+grep.app (refuse programs), Startpage (wants a proof of a person), Bing (answers programs with pages that have nothing to do with the question). No engine in `auto`
+searches the whole web any more: who needs that can use an own SearXNG.
 
 GitHub allows about 10 searches a minute without a key. When they are used up, the message says at what time it works again. It finds nothing for a whole
 sentence, so a long question that finds nothing is asked once more with its three or four most telling words.
