@@ -112,12 +112,16 @@ func (s *Space) read(a *actions.Action, path string) (bool, string, error) {
 		return true, "a folder with: " + strings.Join(names, ", "), nil
 	}
 	text, err := py.ReadText(path)
+	whole, page := Long, 4000
+	if s.Page > 0 { // what is over the room is cut out of the middle, and those lines the model can never read
+		whole, page = min(whole, s.Page), min(page, s.Page-100) // 100: the line under the page
+	}
 	switch {
 	case err != nil:
 		return false, "", err
 	case text == "":
 		return true, "(the file is empty)", nil
-	case py.Len(text) <= Long:
+	case py.Len(text) <= whole:
 		return true, text, nil
 	}
 	from := 1
@@ -130,7 +134,7 @@ func (s *Space) read(a *actions.Action, path string) (bool, string, error) {
 			from = n
 		}
 	}
-	return true, numbered(text, from), nil
+	return true, numberedUpTo(text, from, page), nil
 }
 
 // remove moves, it does not destroy: a small model may be wrong.
@@ -253,12 +257,14 @@ func partial(a *actions.Action) string {
 }
 
 // numbered is a page of a long file with line numbers, for edit_lines.
-func numbered(text string, start int) string {
+func numbered(text string, start int) string { return numberedUpTo(text, start, 4000) }
+
+func numberedUpTo(text string, start, most int) string {
 	lines, out, size := py.Splitlines(text), []string{}, 0
 	start = min(max(1, start), len(lines))
 	for n := start; n <= len(lines); n++ {
 		size += py.Len(lines[n-1]) + 6
-		if size > 4000 && len(out) > 0 {
+		if size > most && len(out) > 0 {
 			return strings.Join(out, "\n") + fmt.Sprintf("\n[%d lines in all; continue with from_line=%d]", len(lines), n)
 		}
 		out = append(out, fmt.Sprintf("%d| %s", n, py.Head(lines[n-1], 400)))

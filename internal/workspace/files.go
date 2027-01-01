@@ -29,6 +29,7 @@ type Space struct {
 	Root    string // absolute, without symbolic links
 	Prefix  []string
 	Timeout float64        // seconds of one command
+	Page    int            // characters of a file that the model can be shown at once; 0: Long
 	Left    func() float64 // seconds until the run has to end: no command goes on after that
 	Beat    func(due float64, note string)
 	Running func(command string) // told before OnChild
