@@ -162,7 +162,7 @@ func (w *Worker) goesInto(command string) (names, texts []string) {
 		return names, texts
 	}
 	for _, name := range words {
-		if !w.isOfPerson(name) || filepath.IsAbs(name) || !filepath.IsLocal(name) || !isFolder(under(w.space.Root, name)) || slices.Contains(names, name) {
+		if !w.isOfPerson(name) || w.writtenByCheck(name) || filepath.IsAbs(name) || !filepath.IsLocal(name) || !isFolder(under(w.space.Root, name)) || slices.Contains(names, name) {
 			continue
 		}
 		held := keepIf(w.filesOf([]string{name}), func(file string) bool { return w.isText(file) && !isProgramName(file) })

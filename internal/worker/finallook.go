@@ -292,14 +292,12 @@ func inLoop(check, command string) (begin, missing string) {
 // wrote: of a program that writes its answer, whether it wrote one. What is heard else is `cat`, which does not find the file, and that was taken for
 // another answer: a typed one that is written only when a word of the example is there was a SUCCESS.
 func wrote(twin *workspace.Space, c compared, check string) bool {
-	for _, form := range []*py.Regexp{writtenRun, folderRun} {
-		for _, m := range form.FindIter(check) {
-			if _, err := os.Stat(under(twin.Root, fileOf(m.Group(1)))); m.Group(2) == c.command && m.Group(3) == c.answer && err != nil {
-				return false
-			}
-		}
+	to, _ := c.writes(check)
+	if to == "" {
+		return true
 	}
-	return true
+	_, err := os.Stat(under(twin.Root, fileOf(to)))
+	return err == nil
 }
 
 // vary runs a command of an example on variations of each text that goes in, in a copy of the project: what the program writes there

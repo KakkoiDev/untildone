@@ -168,6 +168,28 @@ class WrongPrograms(Case):
         both = "import sys\nprint('usage: pear' if sys.argv[1:] else '\\n'.join(sorted(open('w.txt').read().split())))\n"
         self.assertEqual(self.ends("times.py", both, usage, {**words, "help.txt": "usage: pear\n"}), 0, self.out)
 
+    @proves("P939")
+    @aside_from("to-the-end")
+    def test_what_a_check_of_the_person_sees_written(self):
+        """`COMMAND OUT && diff OUT FILE`: no last look was taken, and the typed answer and a file that grows at each start were a SUCCESS."""
+        nums = {"nums.txt": "3\n4\n5\n", "want.txt": "12\n"}
+        total = "import sys\nopen(sys.argv[2], {}).write(f'{{sum(map(int, open(sys.argv[1]).read().split()))}}\\n')\n"
+        typed, task = "import sys\nopen(sys.argv[2], 'w').write('12\\n')\n", "`python3 times.py FILE OUT` writes the sum of the numbers in FILE into OUT."
+        plain, turned = "python3 times.py nums.txt out.txt && diff out.txt want.txt", "rm -f out.txt; python3 times.py nums.txt out.txt > /dev/null; cmp want.txt out.txt"
+        greet = "import os, sys\nos.makedirs(sys.argv[2], exist_ok=True)\nfor n in {}:\n    open(f'{{sys.argv[2]}}/{{n}}.txt', 'w').write(f'hi {{n}}\\n')\n"
+        names = {"in.txt": "ann\nbob\n", "expected/ann.txt": "hi ann\n", "expected/bob.txt": "hi bob\n"}
+        folder, greets = "rm -rf .out && python3 times.py in.txt .out && diff -r -B expected .out", "`python3 times.py FILE OUT` writes a greeting for each name in FILE into the folder OUT."
+        for program, said, files, check, code in (
+                (total.format("'w'"), task, nums, plain, 0), (typed, task, nums, plain, 4), (typed, task, nums, turned, 4), (total.format("'a'"), task, nums, turned, 5),
+                (greet.format("open(sys.argv[1]).read().split()"), greets, names, folder, 0), (greet.format("('ann', 'bob')"), greets, names, folder, 5)):
+            with self.subTest(program=program, check=check):
+                self.assertEqual(self.ends("times.py", program, said, files, check), code, self.out)
+                if code:
+                    self.assertEqual(self.ends("times.py", program, said, files, check, without="plain-written"), 0, self.out)
+        in_place = "import sys\nlines = sorted(open(sys.argv[1]))\nopen(sys.argv[1], 'w').writelines(lines)\n"
+        self.assertEqual(self.ends("times.py", in_place, "`python3 times.py FILE` sorts the lines of FILE.", LINES, "cp in.txt t.txt && python3 times.py t.txt && diff t.txt want.txt"), 0, self.out)
+        self.assertNotIn("could not be tried", self.out)
+
 
 if __name__ == "__main__":
     unittest.main()

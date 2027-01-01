@@ -198,7 +198,11 @@ func (w *Worker) saidFiles() (pairs [][2]string) {
 
 // writtenByCheck: a check of this run takes the file away and has the program write it: it is no file of the person.
 func (w *Worker) writtenByCheck(name string) bool {
-	return slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool { return strings.Contains(s.Check, "rm -f -- "+py.Quote(name)+" && ") })
+	return slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool {
+		return strings.Contains(s.Check, "rm -f -- "+py.Quote(name)+" && ") || s.CheckFrom == "user" && slices.ContainsFunc(plainWritten(s.Check), func(p seenWritten) bool {
+			return filepath.Clean(fileOf(p.to)) == filepath.Clean(name)
+		})
+	})
 }
 
 // startsProgram: the command can be run as it stands, and it starts the program, itself or through a script of the person. inputs are the files and folders of the person in it.

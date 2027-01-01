@@ -25,10 +25,8 @@ var (
 
 // outputOf is the file that the check takes away before the command of an example writes it, as it stands in the check; "" when it prints.
 func (c compared) outputOf(check string) string {
-	for _, m := range writtenRun.FindIter(check) {
-		if m.Group(2) == c.command && m.Group(3) == c.answer {
-			return m.Group(1)
-		}
+	if to, folder := c.writes(check); !folder {
+		return to
 	}
 	return ""
 }

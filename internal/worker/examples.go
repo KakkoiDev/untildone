@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -88,25 +89,85 @@ type compared struct{ command, answer string }
 
 // shows is the command that prints what is compared: of a program that writes into a folder, what is in the folder then.
 func (c compared) shows(check string) string {
-	for _, m := range folderRun.FindIter(check) {
-		if to := m.Group(1); m.Group(2) == c.command && m.Group(3) == c.answer {
-			return "rm -rf -- " + to + " && " + c.command + " > /dev/null && find " + to + " -type f | LC_ALL=C sort | while IFS= read -r file; do echo \"$file\"; cat \"$file\"; done"
-		}
-	}
-	for _, m := range writtenRun.FindIter(check) {
-		if to := m.Group(1); m.Group(2) == c.command && m.Group(3) == c.answer {
-			return "rm -f -- " + to + " && " + c.command + " > /dev/null && cat " + to
-		}
+	switch to, folder := c.writes(check); {
+	case folder:
+		return "rm -rf -- " + to + " && " + c.command + " > /dev/null && find " + to + " -type f | LC_ALL=C sort | while IFS= read -r file; do echo \"$file\"; cat \"$file\"; done"
+	case to != "":
+		return "rm -f -- " + to + " && " + c.command + " > /dev/null && cat " + to
 	}
 	return c.command
 }
 
-// says is the comparison in words.
-func (c compared) says(check string) string {
+// writes is the file or the folder that the command writes and the check compares, as it stands in the check; "" when what it prints is compared.
+func (c compared) writes(check string) (to string, folder bool) {
+	for _, m := range folderRun.FindIter(check) {
+		if m.Group(2) == c.command && m.Group(3) == c.answer {
+			return m.Group(1), true
+		}
+	}
 	for _, m := range writtenRun.FindIter(check) {
 		if m.Group(2) == c.command && m.Group(3) == c.answer {
-			return fmt.Sprintf("`%s` writes into %s what is in %s", c.command, m.Group(1), c.answer)
+			return m.Group(1), false
 		}
+	}
+	for _, p := range plainWritten(check) {
+		if p.compared == c {
+			return p.to, p.folder
+		}
+	}
+	return "", false
+}
+
+// The rule plain-written: the same, the way a person writes it: `python3 conv.py in.csv out.json && diff out.json want.json`, `python3 site.py source
+// out && diff -r expected out`. Only what a program prints was known in that form, so for these there was no last look: a program that writes
+// the typed answer, or adds to its output at each start, was a SUCCESS.
+var (
+	writtenPlain = py.Compile(aRun + `(?:\s*>\s*/dev/null)?\s*(?:&&|;|\n)\s*(?:diff|cmp)\s+(` + flags + `)` + aFile + `\s+` + aFile + `(?=\s*(?:$|[;&|)\n]))`)
+	recursive    = regexp.MustCompile(`(?:^|\s)(?:-[a-zA-Z]*r|--recursive\b)`)
+	takenAway    = regexp.MustCompile(`\brm\s[^;&|\n]*`)
+)
+
+type seenWritten struct {
+	compared
+	to     string
+	folder bool
+}
+
+// plainWritten: one of the two files is named in the command, and it is the one that the command writes. Not so when something before it in the check
+// has made the file, unless it is taken away after that: then it goes in as well.
+func plainWritten(check string) (out []seenWritten) {
+	if ruleOff("plain-written") {
+		return nil
+	}
+	names := func(text, file string) bool {
+		words, err := py.ShlexSplit(text)
+		return err != nil || slices.ContainsFunc(words, func(word string) bool { return filepath.Clean(strings.Trim(word, ";")) == filepath.Clean(file) })
+	}
+	for _, m := range writtenPlain.FindIter(check) {
+		command, to, answer := py.Strip(m.Group(1)), m.Group(3), m.Group(4)
+		if !names(command, fileOf(to)) {
+			to, answer = answer, to
+		}
+		if !names(command, fileOf(to)) || names(command, fileOf(answer)) || isProgramName(fileOf(to)) {
+			continue
+		}
+		before, _, _ := strings.Cut(check, m.Group(0))
+		if at := takenAway.FindAllStringIndex(before, -1); len(at) > 0 {
+			if last := at[len(at)-1]; names(before[last[0]:last[1]], fileOf(to)) {
+				before = before[last[1]:]
+			}
+		}
+		if !names(before, fileOf(to)) {
+			out = append(out, seenWritten{compared{command, answer}, to, recursive.MatchString(m.Group(2))})
+		}
+	}
+	return out
+}
+
+// says is the comparison in words.
+func (c compared) says(check string) string {
+	if to, folder := c.writes(check); to != "" && !folder {
+		return fmt.Sprintf("`%s` writes into %s what is in %s", c.command, to, c.answer)
 	}
 	return fmt.Sprintf("`%s` prints what is in %s", c.command, c.answer)
 }
@@ -144,6 +205,9 @@ func comparedIn(step *task.Step) []compared {
 	}
 	for _, m := range textRun.FindIter(step.Check) {
 		add(m.Group(1), m.Group(2))
+	}
+	for _, p := range plainWritten(step.Check) {
+		add(p.command, p.answer)
 	}
 	return out
 }
