@@ -31,7 +31,7 @@ var (
 	testy      = py.Compile(`(^|/)(tests?|specs?|check|verify)([^/]*$|/)|(_test|_spec|-test|\.test|\.spec)\.\w+$|(^|/)__tests__/`, py.I)
 	testStart  = py.Compile(`(^|/)(run|all)[-_]?(tests?|specs?|checks?)\.\w+$`, py.I) // only when a check names it
 	fileWords  = py.Compile(`[\w./-]+`)
-	testRunner = py.Compile(`\b(pytest|unittest|(npm|pnpm|yarn|bun|cargo|go) (run )?test|node --test|(make|gmake|just)( -\S+| \w+=\S*)* (test|tests|check)|jest|vitest|mocha|bats|rspec|phpunit|tox|nox|(deno|dotnet|mvn|gradle|gradlew) test|blood test)\b`)
+	testRunner = py.Compile(`\b(pytest|unittest|(npm|pnpm|yarn|bun|cargo|go) (run )?test|node --test|(make|gmake|just)( -\S+| \w+=\S*)* (test|tests|check)|jest|vitest|mocha|bats|rspec|phpunit|tox|nox|(deno|dotnet|mvn|gradle|gradlew)( -\S+| \w+=\S*| clean)* test|blood test)\b`)
 )
 
 // Protect freezes the test files the checks use, and anything named by the user, so a check cannot be edited to pass.

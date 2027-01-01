@@ -231,6 +231,14 @@ class False_(Case):
         self.put("ok.sh", "python3 total.py two 3\n")
         self.steps("ok.sh fails, it must start total.py with 2 and 3 | bash ok.sh")
         self.assertEqual(self.writes({"ok.sh": "python3 total.py 2 3\n"}, task="TASK.md")[0], 0, self.out)
+    def test_the_tests_of_a_tool_that_is_given_options_are_not_changed(self):
+        self.put("mvn", '#!/bin/sh\nexec python3 test/test_calc.py\n')
+        (self.root / "mvn").chmod(0o755)
+        test = "import sys\nsys.path.insert(0, '.')\nfrom calc import add\nassert add(2, 3) == 5\n"
+        self.put("test/test_calc.py", test)
+        self.steps("Write calc.py with a function add | ./mvn -q test")
+        self.assertEqual(self.writes({"calc.py": "def add(a, b):\n    return a * b\n", "test/test_calc.py": "\n"}, task="TASK.md")[0], 5, self.out)
+        self.assertEqual(self.text("test/test_calc.py"), test)
 
 
 if __name__ == "__main__":
