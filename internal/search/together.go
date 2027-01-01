@@ -82,6 +82,7 @@ func (t *together) Name() string {
 }
 
 func (t *together) Note() string {
+	others := len(t.asked()) > 0
 	t.lock.Lock()
 	defer t.lock.Unlock()
 	var out []string
@@ -92,6 +93,9 @@ func (t *together) Note() string {
 	}
 	if len(out) == 0 {
 		return ""
+	}
+	if !others {
+		return strings.Join(out, "; ")
 	}
 	return strings.Join(out, "; ") + ". The others are asked"
 }

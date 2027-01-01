@@ -59,3 +59,13 @@ func TestATextThatBeginsAsAFileDoesIsRead(t *testing.T) {
 		}
 	}
 }
+
+func TestNoOthersAreSaidToBeAskedWhenAllRefused(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) }))
+	defer server.Close()
+	web, _ := New("auto", server.URL, AllowPrivate())
+	web.Search(context.Background(), "ocr python", 5)
+	if note := web.(Noter).Note(); note == "" || strings.Contains(note, "others are asked") {
+		t.Errorf("%q", note)
+	}
+}
