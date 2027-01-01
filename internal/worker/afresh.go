@@ -44,6 +44,30 @@ func (w *Worker) leftOver() (made, changed []string) {
 
 var scriptIn = regexp.MustCompile(`\b(?:bash|sh) (?:'[^']+\.sh'|[\w./-]+\.sh)`)
 
+// startsOne is a program that a check starts, with what runs it or by its own name.
+var startsOne = regexp.MustCompile(`(?:\b(?:python[\d.]*|bash|sh|zsh|node|ruby|perl|php)\s+(?:-[a-zA-Z]+\s+)*|(?:^|[\s;&|({!])(?:\./))["']?([\w./-]+)`)
+
+// keepsBetween: the check may be right only once, because the program keeps something. It starts a script, or (the rule kept-between) it is one
+// of the person and starts the same program at least twice: `python3 todo.py add milk && python3 todo.py count | grep -qx 1`. A right program
+// passed that once, and ended as FAILED with nine times milk in its list. One that is started once has nothing to keep: when it says something
+// else at the second start, that is a mistake, and it is not forgiven.
+func keepsBetween(step *task.Step) bool {
+	if scriptIn.MatchString(step.Check) {
+		return true
+	}
+	if step.CheckFrom != "user" || ruleOff("kept-between") {
+		return false
+	}
+	starts := map[string]int{}
+	for _, m := range startsOne.FindAllStringSubmatch(step.Check, -1) {
+		name := filepath.Clean(m[1])
+		if starts[name]++; starts[name] > 1 && (isProgramName(name) || strings.Contains(m[0], "./")) {
+			return true
+		}
+	}
+	return false
+}
+
 // spoiled notes which files of the person a command of the model has changed (before: those that were changed already). They are not the data that a
 // program keeps: with the files of the beginning the check of a finished step would pass, although its work is destroyed in the project.
 // A command that starts a program of the project may change its data.
@@ -57,7 +81,7 @@ func (w *Worker) spoiled(c *call, before []string) {
 
 func (w *Worker) changedNow(c *call) []string {
 	if c.Tool != "run" && !actions.Writes(c.Tool) || ruleOff("data-afresh") || w.store == nil ||
-		!slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool { return scriptIn.MatchString(s.Check) }) ||
+		!slices.ContainsFunc(w.state.Steps, keepsBetween) ||
 		c.Tool == "run" && slices.ContainsFunc(w.programs(), func(name string) bool { return strings.Contains(c.Get("command"), name) }) {
 		return nil
 	}
@@ -72,7 +96,7 @@ func (w *Worker) afresh(step *task.Step, said string, limit float64) (code int, 
 			return 0, "", true
 		}
 	}
-	if ruleOff("data-afresh") || w.store == nil || crashIn(said) != "" || !scriptIn.MatchString(step.Check) ||
+	if ruleOff("data-afresh") || w.store == nil || crashIn(said) != "" || !keepsBetween(step) ||
 		step.CheckFrom != "user" && len(comparedIn(step)) == 0 {
 		return 0, "", false
 	}

@@ -1214,6 +1214,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P794** Where a command of a case printed nothing, or nothing is expected of it, the question of P212 shows that as `(nothing)`. An answer of just these words then means that nothing must be printed, unless the TASK has them (the rule `nothing-said`).
 **P880** When the question what is wrong, which is asked before a retry, got nothing usable, the next conversation begins with the brief alone (the rule `answer-came`). The model is not shown a note of the harness in the place of the answer, nor told to act on it.
+**P775** A check of the person that starts the same program at least twice (`python3 todo.py add milk && python3 todo.py count | grep -qx 1`) is looked at like a script (P410): when it fails without a crash, it is run once more in a copy of the project with the data of the beginning, and when it passes there, it has passed (the rule `kept-between`). Such a check is right once, and the harness runs it several times. A program that the check starts once has nothing to keep between two starts: when it prints something else the next time, it stays wrong.
 
 ## Appendix: the texts of the prompts
 

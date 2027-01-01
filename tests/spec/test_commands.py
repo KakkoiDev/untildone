@@ -452,6 +452,24 @@ class Tasks(Case):
                 self.assertEqual(code, end, self.out)
                 self.assertEqual(any(r["passes"] for r in self.journal("data_afresh")), end == 0)
 
+    @proves("P775")
+    def test_a_check_that_starts_a_program_twice_is_right_once(self):
+        """`add milk`, then `count` prints 1: the right program passed that, and ended as FAILED when the list had nine times milk in it."""
+        keeps = ("import os, sys\nold = open('list.txt').read().split() if os.path.exists('list.txt') else []\n"
+                 "if sys.argv[1] == 'add':\n    open('list.txt', 'w').write(' '.join(old + sys.argv[2:]))\nelse:\n    print(len(old))\n")
+        two = "python3 todo.py add milk && python3 todo.py add tea && python3 todo.py count | grep -qx 2"
+        grows = "open('seen.txt', 'a').write('x')\nprint(len(open('seen.txt').read()))\n"      # prints 1 at the first start only, and nothing asks for that
+        for check, program, off, end in ((two, keeps, "", 0), ('python3 todo.py add tea && [ "$(python3 todo.py count)" = 1 ]', keeps, "", 0), (two, keeps, "kept-between", 5),
+                                         (two, keeps.replace("old + ", ""), "", 5), ("python3 todo.py | grep -qx 1", grows, "", 5)):
+            with self.subTest(check=check, off=off, program=program):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.steps("Write todo.py, which keeps a list | " + check)
+                code = self.run_task(lambda n, body: {**WRITE, "path": "todo.py", "content": program} if kind(body) == "action" or wants_file(body) else "?",  # noqa: B023
+                                     "--rework", "0", "--effort", "1", "--hours", "0.1", task="TASK.md")
+                self.assertEqual(code, end, self.out)
+
     @proves("P410")
     def test_a_case_of_the_model_begins_without_the_notes_of_the_example(self):
         """`add x` must print 1. The two notes of the example were in the copy, so it printed 3, and a right program was repaired and ended UNPROVEN."""
