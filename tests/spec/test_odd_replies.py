@@ -124,3 +124,15 @@ class BrokenAndBare(Case):
                 code = self.run_task(first(reply))
                 self.assertEqual((code, self.there("from_the_file"), len(self.journal("no_action"))), (0, [False], 1), self.out)
                 self.again()
+
+    @proves("P766")
+    def test_what_stands_before_the_end_of_a_thought_does_nothing(self):
+        self.asks_first()
+        reply = ("I could run " + json.dumps(shell("touch thought")) + " but I will not.\n</think>\n\n" + json.dumps(shell("echo ok > out.txt")))
+        code = self.run_task(first(reply))
+        self.assertEqual((code, self.there("thought")), (0, [False]), self.out)
+
+    @proves("P766")
+    def test_the_thought_before_its_end_is_not_in_the_file(self):
+        code = self.run_task(file_is("I write the word.\n</think>\n\n```text\nok\n```"), check="grep -qx ok out.txt")
+        self.assertEqual((code, self.text("out.txt")), (0, RIGHT), self.out)

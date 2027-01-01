@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"strings"
 	"time"
 
@@ -140,9 +141,25 @@ func (w *Worker) ask(q request) (llm.Reply, error) {
 				continue
 			}
 		}
+		if !ruleOff("closing-thought") {
+			reply.Text = afterThought(reply.Text)
+		}
 		w.kept.Complete(key, reply)
 		return reply, nil
 	}
+}
+
+// The end of a thought as a server sends it that does not separate the two, when the template opened the thought in the prompt: the
+// reply has only the closing tag, on a line of its own with an empty one behind it.
+var thoughtEnds = regexp.MustCompile(`(?m)^[ \t]*</think>[ \t\r]*\n[ \t\r]*\n`)
+
+// afterThought is the reply without what stands before such an end: a command that was only thought about was run, and the
+// thought was saved as the beginning of the file.
+func afterThought(text string) string {
+	if at := thoughtEnds.FindStringIndex(text); at != nil && !strings.Contains(text[:at[0]], "<think>") {
+		return text[at[1]:]
+	}
+	return text
 }
 
 // continued is the same question with the beginning of its answer.
