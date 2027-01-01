@@ -36,3 +36,16 @@ func TestAFilteredListCanBeWalkedAfterTheQueueIsReadAgain(t *testing.T) {
 	}
 	s.see("Tasks 30 of 30", "count words 30")
 }
+
+// A look at the filter that filters nothing leaves the cursor where it was. It went to the first task, and the next key was about that one.
+func TestAFilterThatIsGivenUpKeepsTheCursor(t *testing.T) {
+	s := newSim(t, manyTasks(), 80, 24)
+	s.see("count words 01")
+	s.press("down", "down", "down")
+	for _, keys := range [][]string{{"/", "esc"}, {"/", "c", "backspace", "esc"}, {"/", "c", "backspace", "esc", "/", "esc"}} {
+		s.press(keys...)
+		if at := s.a.home.selected(); at == nil || at.ID != 4 {
+			t.Fatalf("after %v the cursor is at %+v\n%s", keys, at, s.a.compose())
+		}
+	}
+}

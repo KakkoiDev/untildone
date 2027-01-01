@@ -187,7 +187,7 @@ func (h *home) update(msg tea.Msg) tea.Cmd {
 			return h.move("last")
 		}
 	}
-	before := h.list.FilterValue()
+	before, typing := h.list.FilterValue(), h.typing()
 	if t := h.selected(); t != nil && !h.typing() { // while one types, the list jumps to its first
 		h.last = t.ID
 	}
@@ -197,6 +197,9 @@ func (h *home) update(msg tea.Msg) tea.Cmd {
 		h.set(h.list.Items())
 		h.choose(h.last) // the task one was at, and not the first
 		return nil
+	}
+	if typing && !h.typing() && !h.list.IsFiltered() { // given up with nothing in it: the list had jumped to its first
+		h.choose(h.last)
 	}
 	return cmd
 }
