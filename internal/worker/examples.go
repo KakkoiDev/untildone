@@ -1,11 +1,14 @@
 package worker
 
 import (
+	"bufio"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
@@ -242,9 +245,21 @@ func (w *Worker) twins() (out [][]string) {
 	return out
 }
 
+// isText reads a piece at a time: a 1 GB input of an example, read whole to answer this, took 4 GB of memory.
 func (w *Worker) isText(name string) bool {
-	_, is := readStrict(under(w.space.Root, name))
-	return is
+	file, err := os.Open(under(w.space.Root, name))
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	for in := bufio.NewReader(file); ; {
+		switch c, size, err := in.ReadRune(); {
+		case err == io.EOF:
+			return true
+		case err != nil || c == utf8.RuneError && size == 1:
+			return false
+		}
+	}
 }
 
 // short: there is something in it, and not too much to compare with.
