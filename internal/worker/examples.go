@@ -277,7 +277,7 @@ func (w *Worker) exampleCheck(step *task.Step) string {
 	if len(found) == 0 && ruleOff("told-example") && ruleOff("said-pair") {
 		return ""
 	}
-	w.keepExamples(found)
+	w.keepExamples(w.allPairs())
 	for _, other := range w.state.Steps { // one program of a plan prints the answers; the first that says so
 		if other != step && len(comparisons(other.Check)) > 0 {
 			if w.scriptRuns(other.Check, name) { // `bash try.sh` puts something in with add.py and shows it with show.py: it proves both

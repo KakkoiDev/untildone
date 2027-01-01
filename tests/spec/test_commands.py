@@ -310,6 +310,27 @@ class Tasks(Case):
                 self.assertIn("total.out", self.state()["steps"][0]["check"])
 
     @proves("P171")
+    def test_a_fourth_example_that_nothing_compares_is_not_success(self):
+        """Three pairs go into a check (P127). A program that was wrong for the fourth was a SUCCESS."""
+        names = ("p", "q", "r", "s")
+        for name in names:
+            self.put(f"{name}.in", f"{name}\n")
+            self.put(f"{name}.out", f"{name.upper()}\n")
+        program = "import sys\nprint('?' if sys.argv[1] == 's.in' else open(sys.argv[1]).read().upper(), end='')\n"
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "capitals", "file": "up.py", "do": "Write it", "contains": ["print"]}]}
+            if kind(body) == "action" or wants_file(body):
+                return {**WRITE, "path": "up.py", "content": program}
+            asked = body["response_format"]["json_schema"]["schema"]["properties"]
+            return {"command": asked["command"]["enum"][0] if "enum" in asked.get("command", {}) else "none"}
+        task = "Write up.py: it prints the file it is given in capitals. " + " ".join(f"{n}.in and {n}.out are an example." for n in names)
+        code = self.run_task(script, "--rework", "0", "--effort", "1", task=task, check="")
+        self.assertEqual(code, 4, self.out)
+        self.assertIn("s.in and s.out", self.out)
+
+    @proves("P171")
     def test_an_unchecked_person_example_cannot_be_success(self):
         self.put("sample.in", "tea\n")
         self.put("sample.out", "TEA\n")

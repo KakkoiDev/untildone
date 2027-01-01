@@ -2,6 +2,7 @@ package worker
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/KakkoiDev/untildone/internal/task"
@@ -37,6 +38,26 @@ func TestAComparisonOfThePerson(t *testing.T) {
 		if ownComparison(check, "nums.txt", "nums.out") != want {
 			t.Errorf("%s: not %v", check, want)
 		}
+	}
+}
+
+// Only three pairs go into the check (P127). The fourth that the task calls an example was not counted, and the run said SUCCESS.
+func TestAFourthExampleNeedsAComparisonToo(t *testing.T) {
+	w, _ := idle(t, []task.Item{{Text: "Write app.py"}}, func(int, *asked) answer { return answer{} })
+	w.state.Goal = "Make app.py."
+	files, checks := map[string]string{}, []string{}
+	for _, n := range []string{"a", "b", "c", "d"} {
+		w.state.Goal += " " + n + ".in and " + n + ".out are an example."
+		files[n+".in"], files[n+".out"] = n+"\n", n+"!\n"
+		if n != "d" {
+			checks = append(checks, sameAs("python3 app.py "+n+".in", n+".out"))
+		}
+	}
+	fill(t, w, files)
+	step := w.state.Steps[0]
+	step.Status, step.Check, step.CheckFrom = "done", strings.Join(checks, " && "), "model"
+	if got := w.notCompared(); !slices.Equal(got, []string{"d.in", "d.out"}) {
+		t.Errorf("unchecked fourth example: %v", got)
 	}
 }
 

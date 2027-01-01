@@ -90,7 +90,7 @@ func (w *Worker) notCompared() (missing []string) {
 			})
 		})
 	}
-	for _, e := range w.pairs() {
+	for _, e := range w.allPairs() { // every pair, also those beyond the three that go into a check
 		if !w.calledExample(e.input, e.answer) || matches(e.input, e.answer) || e.either && matches(e.answer, e.input) {
 			continue
 		}
