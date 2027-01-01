@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"path/filepath"
 	"time"
 )
 
@@ -90,11 +89,6 @@ func NewFake() *Fake {
 					Reply: `{"thought":"I must add I must add I must add I must add`, Cut: "it repeated itself"},
 			},
 		},
-	}
-	for dir, list := range f.EventLog {
-		for i := range list {
-			list[i].Raw = `{"event":"` + list[i].Kind + `","dir":"` + filepath.Base(dir) + `"}`
-		}
 	}
 	return f
 }

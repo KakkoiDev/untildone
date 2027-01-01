@@ -69,7 +69,6 @@ type Event struct {
 	Text   string
 	Rescue bool
 	Bad    bool // an error or a failing check
-	Raw    string
 }
 
 // Exchange is one request to the model and its reply.

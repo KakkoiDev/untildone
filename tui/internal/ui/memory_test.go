@@ -49,7 +49,7 @@ type growing struct {
 func (g *growing) Events(dir string, after int64) ([]engine.Event, int64, error) {
 	var out []engine.Event
 	for ; after < g.turn*3; after++ {
-		out = append(out, engine.Event{Time: g.clock.now(), Text: fmt.Sprintf("The model wrote part%d.txt. The check passes.", after), Raw: strings.Repeat("r", 200)})
+		out = append(out, engine.Event{Time: g.clock.now(), Text: fmt.Sprintf("The model wrote part%d.txt. The check passes.", after)})
 	}
 	return out, after, nil
 }

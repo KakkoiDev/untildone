@@ -46,7 +46,7 @@ func FuzzJournal(f *testing.F) {
 		for line := range strings.Lines(string(data)) {
 			e := eventOf([]byte(line))
 			clean(t, e.Kind, e.Text)
-			if e.Text == "" || utf8.RuneCountInString(e.Text) > 400 || !utf8.ValidString(e.Raw) {
+			if e.Text == "" || utf8.RuneCountInString(e.Text) > 400 {
 				t.Fatalf("%q: %+v", line, e)
 			}
 			if r, ok := decodeRow([]byte(line)); ok && len(line) < 120 && rescuesIn([]byte(line)) != r.rescues() && strings.Count(line, `"event"`) < 2 && strings.Count(line, `"cut"`) < 2 {

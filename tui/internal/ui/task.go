@@ -50,11 +50,7 @@ func newTaskPage(a *App, t engine.Task) *taskPage {
 	p := &taskPage{app: a, task: t}
 	dir := t.Dir
 	p.events = feed[engine.Event]{page: p, now: a.now, paint: eventLines, size: eventSize, fetch: func(after int64) ([]engine.Event, int64, error) {
-		list, next, err := a.engine.Events(dir, after)
-		for i := range list {
-			list[i].Raw = "" // not shown, and there can be very many
-		}
-		return list, next, err
+		return a.engine.Events(dir, after)
 	}}
 	p.talk = feed[engine.Exchange]{page: p, now: a.now, paint: talkLines, size: talkSize, fetch: func(after int64) ([]engine.Exchange, int64, error) {
 		return a.engine.Exchanges(dir, after)

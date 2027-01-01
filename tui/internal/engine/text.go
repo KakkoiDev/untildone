@@ -210,12 +210,11 @@ func why(cut string) string {
 
 func eventOf(line []byte) Event {
 	r, ok := decodeRow(line)
-	raw := strings.ToValidUTF8(strings.TrimRight(string(line), "\r\n"), "\uFFFD")
 	if !ok {
-		return Event{Kind: "damaged", Text: "An entry that cannot be read; probably the program was stopped while it wrote.", Raw: raw}
+		return Event{Kind: "damaged", Text: "An entry that cannot be read; probably the program was stopped while it wrote."}
 	}
 	text, bad := sentence(r)
-	return Event{Time: r.time("t"), Kind: oneLine(r.str("event")), Step: r.count("step"), Text: clip(text, 400), Rescue: r.rescues() > 0, Bad: bad, Raw: raw}
+	return Event{Time: r.time("t"), Kind: oneLine(r.str("event")), Step: r.count("step"), Text: clip(text, 400), Rescue: r.rescues() > 0, Bad: bad}
 }
 
 // sentence says in plain words what one entry of the journal means, and whether it is bad news.

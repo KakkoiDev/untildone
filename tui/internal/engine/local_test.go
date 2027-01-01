@@ -123,7 +123,7 @@ func TestRealRecords(t *testing.T) {
 			if e.Rescue {
 				marked++
 			}
-			if e.Kind == "" || e.Text == "" || e.Time.IsZero() || !json.Valid([]byte(e.Raw)) || strings.ContainsAny(e.Text, "\n\x1b{") {
+			if e.Kind == "" || e.Text == "" || e.Time.IsZero() || strings.ContainsAny(e.Text, "\n\x1b{") {
 				t.Errorf("%s: %+v", name, e)
 			}
 			if testing.Verbose() {
@@ -604,7 +604,7 @@ func TestEventsFollowTheFile(t *testing.T) {
 	expect(two, 0, 0) // another file: start again
 	write(t, path, "\n\n{}\nnot json\n\xff\xfe\n")
 	list, _, _ := l.Events(dir, 0)
-	if len(list) != 3 || list[1].Kind != "damaged" || list[2].Raw != "\uFFFD" && list[2].Raw != "\uFFFD\uFFFD" {
+	if len(list) != 3 || list[1].Kind != "damaged" || list[2].Kind != "damaged" {
 		t.Fatalf("%+v", list)
 	}
 }
