@@ -23,3 +23,19 @@ func TestAReadmeMadeToKeepUsBusyDoesNot(t *testing.T) {
 		}
 	}
 }
+
+// A comment ends at its mark and nowhere else: a block of code in it does not show it (P714).
+func TestACommentOfAReadmeIsNotReadWhateverIsInIt(t *testing.T) {
+	for text, want := range map[string]string{
+		"a\n<!--\n```\nsecret\n```\n-->\nb":                                        "a\n\nb",
+		"a\n<!-- old:\n\n~~~sh\nsecret\n~~~\n--> b <!--\n```\nsecret\n```\n-->\nc": "a\n b\nc",
+		"a\n<!-- secret\n```\nsecret\n```\n":                                       "a",
+		"a\n```html\n<!-- shown\n```\nb\n-->":                                      "a\n```html\n<!-- shown\n```\nb\n-->",
+		"a `<!--` b\n```\nshown\n```\nc --> d":                                     "a `<!--` b\n```\nshown\n```\nc --> d",
+		"a <!-- secret --> b ![`x`](y) `![x](y)` ![c] [d][]":                       "a  b  `![x](y)` ![c] [d][]",
+	} {
+		if got := markdown(text); got != want {
+			t.Errorf("%q: %q, not %q", text, got, want)
+		}
+	}
+}

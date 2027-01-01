@@ -258,6 +258,7 @@ var (
 		`|&(?:[a-z][a-z0-9]*|#[0-9]+|#x[0-9a-f]+);`)
 	emptyLink = regexp.MustCompile(code + `|\[\s*\](?:\([^()]*\)|\[[^\]]*\])`)
 	fence     = regexp.MustCompile("^ {0,3}(```+|~~~+)")
+	remark    = regexp.MustCompile(`^ {0,3}<!--`) // at the start of a line: it ends at its mark and nowhere else, whatever is in it
 )
 
 // markdown leaves a README as it is, which models read well, without what is only for the eye: pictures, badges and HTML. Blocks of
@@ -274,8 +275,23 @@ func markdown(text string) string {
 		out.WriteString(without(emptyLink, s))
 		prose.Reset()
 	}
-	end := "" // of the block of code we are in
+	end := ""       // of the block of code we are in
+	unseen := false // are we in a comment that began with its line?
 	for line := range strings.Lines(strings.ReplaceAll(text, "\r\n", "\n")) {
+		if unseen || end == "" && remark.MatchString(line) {
+			for more := true; more; { // what is behind the comment can begin the next one
+				if unseen {
+					_, line, more = strings.Cut(line, "-->")
+					unseen = !more
+				} else {
+					var before string
+					before, line, more = strings.Cut(line, "<!--")
+					prose.WriteString(before)
+					unseen = more
+				}
+			}
+			continue
+		}
 		mark := fence.FindStringSubmatch(line)
 		switch {
 		case end == "" && mark == nil:
