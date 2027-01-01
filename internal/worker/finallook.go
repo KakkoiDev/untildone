@@ -31,6 +31,20 @@ var allLooks = 90.0 // seconds for all runs of the program together
 // crashes are the words with which a program dies, and not the message of a program that says what is wrong with its input.
 var crashes = regexp.MustCompile(`(?m)^(?:blood trap: (.*)|(?:[\w.]*(?:Error|Exception)): .*|Segmentation fault.*|panic: .*)$`)
 
+// A program in Python also dies of what has no message, as `next` of an empty file does: the last line is then `StopIteration` alone.
+var traceback = regexp.MustCompile(`(?m)^Traceback \(most recent call last\):\n(?:(?:[ \t].*)?\n)+(\S.*)$`)
+
+// crashIn is the line with which a program has died in what it printed, else "".
+func crashIn(said string) string {
+	if m := crashes.FindString(said); m != "" {
+		return m
+	}
+	if m := traceback.FindStringSubmatch(said); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
 // lookFor is the time for one run: of a slow program more than of the others. One that slept for eleven seconds and then printed a typed answer was
 // a SUCCESS, because it had no time to show that it never looks at its input.
 func (w *Worker) lookFor() float64 { return max(lookSeconds, min(2*w.recheckCost, 60)) }
@@ -285,7 +299,7 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 					guarded = true
 				}
 			}
-			if m := crashes.FindString(said); code != 0 && m != "" && !v.probe {
+			if m := crashIn(said); code != 0 && m != "" && !v.probe {
 				saw = append(saw, fmt.Sprintf("Step %d: %s %s: it crashes: %s", id, name, v.name, py.Head(m, 200)))
 				if v.text == "" && ofEmpty.MatchString(w.state.Goal) && !ruleOff("empty-said") {
 					w.state.EmptyBreaks = append(w.state.EmptyBreaks, name)

@@ -675,7 +675,7 @@ func (w *Worker) casesAgain(step *task.Step) (corrected bool) {
 		}
 		code, printed := w.space.Prove("bash "+script, min(caseSeconds, w.cfg.CheckTimeout), false)
 		wanted, printed = strings.TrimRight(wanted, "\n"), strings.TrimRight(printed, "\n")
-		if code != 0 || py.Strip(printed) == "" || printed == wanted || printed == first || crashes.MatchString(printed) {
+		if code != 0 || py.Strip(printed) == "" || printed == wanted || printed == first || crashIn(printed) != "" {
 			continue
 		}
 		w.firstPrinted(script, printed) // asked once for each output

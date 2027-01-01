@@ -55,7 +55,9 @@ class DesignReview(Case):
     @proves("P707")
     def test_an_empty_file_counts_when_the_task_speaks_of_one(self):
         said = " For an empty file it prints 0."
-        for more, program, code in ((said, FIRST, 4), (said, ALL, 0), ("", FIRST, 0)):
+        bare = ALL.replace("import sys\n", "import sys\nnext(open(sys.argv[1]))\n")       # it dies with `StopIteration`, a crash without a message
+        self.assertNotEqual(bare, ALL)
+        for more, program, code in ((said, FIRST, 4), (said, bare, 4), (said, ALL, 0), ("", FIRST, 0)):
             with self.subTest(more=more, code=code):
                 self.tearDown()
                 self.setUp()

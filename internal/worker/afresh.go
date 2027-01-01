@@ -71,7 +71,7 @@ func (w *Worker) afresh(step *task.Step, said string, limit float64) (code int, 
 			return 0, "", true
 		}
 	}
-	if ruleOff("data-afresh") || w.store == nil || crashes.MatchString(said) || !scriptIn.MatchString(step.Check) ||
+	if ruleOff("data-afresh") || w.store == nil || crashIn(said) != "" || !scriptIn.MatchString(step.Check) ||
 		step.CheckFrom != "user" && len(comparedIn(step)) == 0 {
 		return 0, "", false
 	}
