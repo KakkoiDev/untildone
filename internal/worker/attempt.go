@@ -297,6 +297,12 @@ func (a *attempt) toRework() string {
 		return ""
 	}
 	files := keepIf(unique(append(told, a.spoken(a.step.Text)...)), typed)
+	// The rule real-names. "For each post NAME.md the page NAME.html" names no file: both were asked for, two turns long, and stayed in a
+	// finished project. What is not there is asked for only when the step says to make it.
+	if !ruleOff("real-names") {
+		toCome := append(a.missing(a.step), a.step.Creates...)
+		files = keepIf(files, func(name string) bool { return a.exists(name) || slices.Contains(toCome, name) })
+	}
 	if a.step.Heard >= min(len(files), 4) {
 		return ""
 	}

@@ -204,6 +204,24 @@ class Ends(Case):
         self.model(lambda n, body: {**WRITE, "path": "lib.py"})
         self.assertEqual(self.cli("rework", "lib.py has to say ok", "--check", "grep -q ok lib.py", *self.options())[0], 0)
         self.assertEqual(self.journal("straight_to_file")[-1]["path"], "lib.py")
+
+    @proves("P1084")
+    def test_a_name_that_only_stands_for_others_becomes_no_file(self):
+        """Real: a repair quoted the rule "for each post NAME.md the page NAME.html", and both were asked for and lay in the finished project."""
+        def asked(words, *files):
+            self.again()
+            self.put("lib.py", "old\n")
+            self.steps("make out.txt | grep -q ok out.txt")
+            self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
+            self.model(lambda n, body: ("no\n" if n < 3 else "ok\n") if wants_file(body) else {**WRITE, "path": "lib.py"})
+            self.assertEqual(self.cli("rework", words, "--check", "grep -q ok lib.py", *self.options())[0], 0, self.out)
+            return list(dict.fromkeys(r["path"] for r in self.journal("straight_to_file") if r["path"] != "out.txt"))
+        words = "lib.py has to say ok. For each post NAME.md there is the page NAME.html."
+        self.assertEqual(asked(words), ["lib.py"])
+        self.assertEqual(self.there("NAME.md", "NAME.html"), [False, False])
+        self.assertEqual(asked("lib.py has to say ok. Write other.py for the rest."), ["lib.py", "other.py"])      # one that is to be made is
+        self.env["UNTILDONE_WITHOUT"] = "real-names"
+        self.assertEqual(asked(words), ["lib.py", "NAME.md", "NAME.html"])
         self.assertEqual(self.text("lib.py"), "ok\n")
 
     @proves("P161")
