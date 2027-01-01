@@ -57,7 +57,7 @@ type Supervisor struct {
 	Ordered func(rel string) bool // the task orders this test to be changed: it is not protected
 	Folder  *proc.Folder          // the project folder as it was; nil: nobody looks whether it is still there
 	Aside   bool                  // what is in set-aside goes into the second copy too
-	// KeepGiven, the rule checks-stay: what the person said of the steps is held here, out of reach of the commands.
+	// KeepGiven, the rule checks-stay: what the person said of the task is held here, out of reach of the commands.
 	KeepGiven bool
 
 	client         *llm.Client

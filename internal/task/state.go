@@ -172,6 +172,14 @@ type Config struct {
 	read *py.Object
 }
 
+// PutBack gives the settings of the run back, and says whether there were others. The size of the window stays: the worker finds it out.
+func (c *Config) PutBack(was Config) (changed bool) {
+	was.Ctx, was.ReplyTokens, was.APIKey, was.read = c.Ctx, c.ReplyTokens, c.APIKey, c.read
+	changed = *c != was
+	*c = was
+	return changed
+}
+
 func (s *State) JSONValue() any { return object(reflect.ValueOf(*s), s.read) }
 func (s *Step) JSONValue() any  { return object(reflect.ValueOf(*s), s.read) }
 func (c Config) JSONValue() any {

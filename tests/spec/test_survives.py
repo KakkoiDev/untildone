@@ -124,6 +124,17 @@ class Worker(Case):
         self.assertTrue(self.journal("given_restored"), self.out)
 
     @proves("P868")
+    def test_a_command_cannot_give_the_run_other_settings(self):
+        """With `true` before each command every check passed: SUCCESS, and nothing was made. Without the limit the run never ended."""
+        for field, other in (("shell_prefix", '"true"'), ("until", "1e12")):
+            with self.subTest(field):
+                self.again()
+                rewrite = f"""sed -i.bak 's/"{field}": [^,]*/"{field}": {other}/' .untildone/state.json; kill -9 $PPID"""
+                code = self.run_task(lambda n, body: shell(rewrite) if n == 0 else LOOK, "--hours", "0.004", "--effort", "0", limit=60)
+                self.assertEqual(code, 2, self.out)                                      # nothing was made when the time was over
+                self.assertTrue(self.journal("given_restored"), self.out)
+
+    @proves("P868")
     def test_a_step_with_the_key_or_another_byte_in_it_stays_done(self):
         """The file has *** for the key, and another sign for a byte that is not UTF-8. The step was taken for a changed one: SUCCESS, with 0 of 1 steps done."""
         for task in ("make out.txt say ok for my-secret-key-123", b"make out.txt say ok caf\xe9"):

@@ -6,18 +6,23 @@ import (
 	"github.com/KakkoiDev/untildone/internal/task"
 )
 
-// given is what the person said of the steps. state.json is within reach of every command: one that wrote `true` over the checks and
+// given is what the person said: the goal, the steps and the settings. state.json is within reach of every command: one that wrote `true` over the checks and
 // ended its worker had the next worker believe it, and the run ended SUCCESS with nothing made. So the supervisor, which never reads
 // these back from the file, holds them for as long as it lives (the rule `checks-stay`).
+//
+// The settings are in there, too: with another shell_prefix every check passed, and with another limit the run went on for ever.
 type given struct {
 	drafted bool
+	goal    string
+	protect []string
+	config  task.Config
 	steps   []task.Step
 }
 
 // givenBy takes the state as it was read from the file. What is in memory is not the same: the file has *** for the key of the server and
 // another sign for a byte that is not UTF-8, and a step with one of these was taken for a changed one and not done any more.
 func givenBy(state *task.State) *given {
-	g := &given{drafted: state.Drafted}
+	g := &given{drafted: state.Drafted, goal: state.Goal, protect: slices.Clone(state.Protect), config: state.Config}
 	for _, step := range state.Steps {
 		g.steps = append(g.steps, *step)
 	}
@@ -28,6 +33,12 @@ func givenBy(state *task.State) *given {
 func (g *given) putInto(state *task.State) (changed bool) {
 	if g.drafted && !state.Drafted {
 		state.Drafted, changed = true, true
+	}
+	if g.goal != state.Goal || !slices.Equal(g.protect, state.Protect) {
+		state.Goal, state.Protect, changed = g.goal, slices.Clone(g.protect), true
+	}
+	if state.Config.PutBack(g.config) {
+		changed = true
 	}
 	theirs := map[int]bool{} // the numbers of the steps that have a check or a tick of the person
 	for n, was := range g.steps {
