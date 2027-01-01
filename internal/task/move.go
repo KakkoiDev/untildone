@@ -168,5 +168,16 @@ func BehindBegun(rows []*Row, back *Row) []*Row {
 	return slices.Insert(out, to, back) // to is one less now: this is behind it
 }
 
+// AheadOfWaiting is rows with a task whose record is in its folder before those that wait for the same folder: the first of them to run would
+// put this record away, with what a person has just said about it.
+func AheadOfWaiting(rows []*Row, own *Row) []*Row {
+	from := slices.Index(rows, own)
+	to := slices.IndexFunc(rows, func(r *Row) bool { return r != own && r.Dir == own.Dir && r.Status == "waiting" })
+	if to < 0 || from < to {
+		return rows
+	}
+	return slices.Insert(slices.Delete(slices.Clone(rows), from, from+1), to, own)
+}
+
 // begun is also true for a task that an older version has worked on, as far as its row tells.
 func (r *Row) begun() bool { return r.Begun || r.Rounds > 0 || r.Status == "running" }

@@ -42,6 +42,21 @@ class Morning(Case):
         return json.loads((self.base / "line/queue.json").read_text())
 
     @proves("P713")
+    def test_words_for_a_task_outlast_an_earlier_one_of_its_folder(self):
+        """Both are over and wait again. The earlier one would begin anew and put the record of the later one away, with the words in it."""
+        seen = []
+        self.model(lambda n, body: seen.append(json.dumps(body)) or WRITE)
+        for goal in "first", "second":
+            self.assertEqual(self.cli("queue", "add", goal, "--check", "grep -q ok out.txt", "--dir", "a")[0], 0, self.out)
+        self.assertEqual(self.cli("queue", "run", *self.options("--quiet"))[0], 0, self.out)
+        self.assertEqual(self.cli("queue", "rework", "1")[0], 0, self.out)
+        self.assertEqual(self.cli("queue", "rework", "2", "it must greet the moon")[0], 0, self.out)
+        self.assertEqual([row["id"] for row in json.loads(self.cli("queue", "--json")[1])], [2, 1])
+        seen.clear()
+        self.cli("queue", "run", *self.options("--quiet"))
+        self.assertTrue(any("greet the moon" in body for body in seen), self.out)
+
+    @proves("P713")
     def test_a_task_that_is_over_goes_back_in_line_with_what_is_wrong(self):
         good = []
         self.model(lambda n, body: {**WRITE, "content": "ok fine\n" if good else "no\n"})

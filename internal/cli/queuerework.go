@@ -59,6 +59,9 @@ func putBack(line *task.Queue, a *Args) int {
 						*rows = task.BehindBegun(*rows, one)
 					}
 				}
+				if state != nil && !another {
+					*rows = task.AheadOfWaiting(*rows, one)
+				}
 				one.Result, one.Errors = "", 0
 			}
 		}
