@@ -25,3 +25,8 @@ func environment(pid string) ([]byte, error) {
 	}
 	return unix.SysctlRaw("kern.procargs2", number)
 }
+
+// Adopt and descends are for Linux: here nobody gets the program whose parent ended.
+func Adopt() {}
+
+func descends(string) bool { return false }

@@ -41,7 +41,7 @@ func (m *Marked) has(pid string) bool {
 	}
 	data, err := environment(pid)
 	if err != nil || !bytes.Contains(data, m.entry) {
-		return false
+		return descends(pid)
 	}
 	for row := range bytes.SplitSeq(data, []byte{0}) {
 		// Also those of a copy of the project that we tried something in (.untildone/final-look): the worker that ends them can be gone.
@@ -49,7 +49,7 @@ func (m *Marked) has(pid string) bool {
 			return true
 		}
 	}
-	return false
+	return descends(pid)
 }
 
 // stopsFor is how long End only stops them while new ones appear. Then it kills what it finds, again and again until nothing is left, for endsFor
@@ -63,11 +63,13 @@ func (m *Marked) End() {
 		found, news := []int{}, false
 		for _, name := range processes() {
 			if pid, _ := strconv.Atoi(name); pid > 1 && pid != own && m.has(name) {
-				found = append(found, pid)
 				if !stopped[pid] {
-					syscall.Kill(pid, syscall.SIGSTOP)
+					if syscall.Kill(pid, syscall.SIGSTOP) == syscall.EPERM { // of another user: waiting does not end it either
+						continue
+					}
 					stopped[pid], news = true, true
 				}
+				found = append(found, pid)
 			}
 		}
 		if !news || time.Now().After(until) {

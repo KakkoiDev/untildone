@@ -7,6 +7,7 @@ import socket
 import subprocess
 import sys
 import time
+import unittest
 
 from harness import WRITE, Case, head, kind, proves, shell, wants_file
 
@@ -221,6 +222,18 @@ class Kinds(Case):
     @proves("P42")
     def test_the_same_when_it_has_left_the_group_of_the_command(self):
         self.left_running("import os; os.setsid()\n")
+
+    @unittest.skipUnless(sys.platform == "linux", "only Linux gives a program whose parent has ended to the one that looks after it")
+    @proves("P42")
+    def test_the_same_when_it_wrote_its_title_over_its_environment(self):
+        """As redis, postgres and nginx do on Linux when they go into the background: then the mark in the environment is gone."""
+        self.left_running("""import ctypes, os
+if os.fork(): os._exit(0)
+os.setsid()
+if os.fork(): os._exit(0)
+at = open("/proc/self/stat").read().rsplit(")", 1)[1].split()
+ctypes.memset(int(at[47]), 0, int(at[48]) - int(at[47]))
+""")
 
     @proves("P160")
     def test_a_server_of_somebody_else_proves_nothing(self):

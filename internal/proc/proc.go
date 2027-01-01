@@ -118,7 +118,7 @@ func size(group int, left *Marked) (int, uint64) {
 // sizeProc with shared: memory that several of them share is counted once, and a file of the disk that is only mapped is not counted, because the
 // machine takes that memory back when it needs it. It takes longer.
 func sizeProc(group int, left *Marked, shared bool) (count int, used uint64) {
-	names := processes()
+	names, own := processes(), strconv.Itoa(os.Getpid())
 	wanted, page, data := strconv.Itoa(group), uint64(os.Getpagesize()), make([]byte, 1024) // it runs often: on a full machine it must not add to the trouble
 	for i := len(names) - 1; i >= 0 && count <= Most; i-- {                                 // the newest first
 		file, err := syscall.Open("/proc/"+names[i]+"/stat", syscall.O_RDONLY|syscall.O_CLOEXEC, 0)
@@ -128,8 +128,17 @@ func sizeProc(group int, left *Marked, shared bool) (count int, used uint64) {
 		n, _ := syscall.Read(file, data)
 		syscall.Close(file)
 		text := data[:max(n, 0)]
-		field := 0 // the name in front may hold spaces and brackets
+		field, dead := 0, false // the name in front may hold spaces and brackets
 		for value := range bytes.FieldsSeq(text[bytes.LastIndexByte(text, ')')+1:]) {
+			if field == 0 {
+				dead = string(value) == "Z"
+			}
+			if field == 1 && dead { // where nobody collects them they stay for ever. Those that Adopt gave us are ours to collect
+				if pid, _ := strconv.Atoi(names[i]); string(value) == own && pid != group {
+					syscall.Wait4(pid, nil, syscall.WNOHANG, nil)
+				}
+				break
+			}
 			if field == 2 && string(value) != wanted && !left.has(names[i]) {
 				break
 			}

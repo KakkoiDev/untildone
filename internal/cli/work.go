@@ -21,6 +21,7 @@ const quiet = 30 * time.Second // so long a server may need to come back before 
 func work(folder string, supervisorPid int) int {
 	keepWriting()
 	defaultSignals()
+	proc.Adopt()
 	store, err := task.Open(folder)
 	if err != nil || store.State == nil {
 		return problem("no task in %s", folder)
