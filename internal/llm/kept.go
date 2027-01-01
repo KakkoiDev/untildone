@@ -94,6 +94,22 @@ func (k *Kept) Half(key string) string {
 	return ""
 }
 
+// Untried takes back the try that Half counted: the server was away, so the half reply was not what stopped it.
+func (k *Kept) Untried(key string) {
+	if row := k.row(key); row.Has("half") {
+		row.Set("stuck", max(0, whole(row.Get("stuck"))-1))
+		k.save()
+	}
+}
+
+// Drop: a half reply that the server cannot go on from is not tried again.
+func (k *Kept) Drop(key string) {
+	if k.row(key).Has("half") {
+		k.now.Delete(key)
+		k.save()
+	}
+}
+
 // secret drops the reply to this question when it has the key in it: then the question is asked again.
 func (k *Kept) secret(key, text string) bool {
 	if k.Secret == nil || !k.Secret(text) {

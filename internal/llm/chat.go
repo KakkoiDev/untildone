@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -23,6 +24,7 @@ type row struct {
 	kind   byte // 'd': a "data:" line, 'h': an error the server sent (status 0: inside the stream), 'e': a failure, '.': the end
 	status int
 	text   []byte
+	away   bool // 'e': no connection was made
 }
 
 // plainText takes the power out of what looks like the mark of another speaker. The server reads such marks also in the middle of a text,
@@ -83,7 +85,8 @@ func (c *Client) read(ctx context.Context, body string, out chan<- row) {
 	}
 	res, err := c.request(ctx, "POST", c.api("/chat/completions"), body)
 	if err != nil {
-		say(row{kind: 'e', text: []byte(err.Error())})
+		var call *net.OpError
+		say(row{kind: 'e', text: []byte(err.Error()), away: errors.As(err, &call) && call.Op == "dial"})
 		return
 	}
 	defer res.Body.Close()
@@ -169,7 +172,7 @@ func (c *Client) Chat(messages []Message, schema any, maxTokens int, temperature
 		var no refused
 		if errors.As(err, &no) {
 			if first == nil {
-				first = ServerDown{no.reason}
+				first = ServerDown{Reason: no.reason}
 			}
 			continue
 		}
@@ -307,7 +310,7 @@ func (s *stream) limit() (time.Time, string) {
 	return silence, "stall"
 }
 
-func down(format string, args ...any) error { return ServerDown{fmt.Sprintf(format, args...)} }
+func down(format string, args ...any) error { return ServerDown{Reason: fmt.Sprintf(format, args...)} }
 
 func (s *stream) take(got row) error {
 	switch got.kind {
@@ -319,7 +322,7 @@ func (s *stream) take(got row) error {
 			return nil
 		}
 		if got.kind == 'e' {
-			return down("%s", got.text)
+			return ServerDown{string(got.text), got.away}
 		}
 		return down("the stream ended early")
 	}

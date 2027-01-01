@@ -46,8 +46,12 @@ type Stop struct {
 	Not       *regexp.Regexp // it does not count for a reply that has this anywhere; may be nil
 }
 
-// ServerDown: nothing usable came back. Connection refused or dropped, HTTP 5xx, model not loaded.
-type ServerDown struct{ Reason string }
+// ServerDown: nothing usable came back. Connection refused or dropped, HTTP 5xx, model not loaded. Away: it never took the request,
+// because nobody was there or the model was still loading.
+type ServerDown struct {
+	Reason string
+	Away   bool
+}
 
 func (e ServerDown) Error() string { return e.Reason }
 

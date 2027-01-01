@@ -525,7 +525,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P16** Tries are counted before the work: steps, plans and proposed checks end at their limits although the worker is killed in the middle of every attempt.
 
-**P17** A plain text reply is kept while it arrives. When the worker or the connection dies, the next request goes on after it, so a file is written although nothing lives long enough to write it at once.
+**P17** A plain text reply is kept while it arrives. When the worker or the connection dies, the next request goes on after it, so a file is written although nothing lives long enough to write it at once. Calls to a server that is not there or still loads (502, 503, 504) do not count as tries to go on.
 
 **P18** A server that is not there, drops the connection or answers with errors or nonsense is waited for: 2, 4, 8, 16, then 30 s.
 

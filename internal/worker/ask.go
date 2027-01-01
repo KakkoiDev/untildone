@@ -78,6 +78,9 @@ func (w *Worker) ask(q request) (llm.Reply, error) {
 			if goesOn && w.kept.Longer(key, half) {
 				w.failures = 1 // it does get somewhere
 			}
+			if down := (llm.ServerDown{}); half != "" && errors.As(err, &down) && down.Away {
+				w.kept.Untried(key)
+			}
 			w.log("server_error", "n", w.failures, "error", py.Head(err.Error(), 300))
 			if w.failures >= 3 && w.pauses == 0 {
 				w.tell("the model server does not answer: " + py.Head(flat(err.Error()), 200))
@@ -86,6 +89,9 @@ func (w *Worker) ask(q request) (llm.Reply, error) {
 				w.waitForServer()
 			}
 			if w.givenUp(err.Error()) {
+				if !w.cfg.Over(0) { // the next run goes on from it, but this server does not
+					w.kept.Drop(key)
+				}
 				return w.noReply(), nil
 			}
 			continue

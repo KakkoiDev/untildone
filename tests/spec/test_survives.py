@@ -283,6 +283,37 @@ class Worker(Case):
         self.assertEqual((self.text("out.txt"), self.journal("worker_restart")), (LONG, []))
 
     @proves("P17")
+    def test_a_reply_goes_on_when_the_server_is_back_after_many_tries(self):
+        """Three tries that add nothing drop the half reply. Each call to a server that was away, or still loading, counted as one."""
+        self.settings(second=0.1)
+        for how in ("gone", "loading"):
+            with self.subTest(how):
+                self.again()
+                had = []                                         # characters that each request for the file goes on from
+
+                def away():
+                    server, port = self.models[-1].server, int(self.models[-1].url.split(":")[2].split("/")[0])
+                    server.shutdown()
+                    server.server_close()
+
+                    def back():
+                        self.wait_for(lambda: len(self.journal("server_error")) > 5, 30)
+                        self.model(script, port=port)
+                    threading.Thread(target=back, daemon=True).start()
+
+                def script(n, body):
+                    if "response_format" in body:
+                        return {"thought": "", "tool": "write_file", "path": "out.txt"}
+                    last = body["messages"][-1]
+                    had.append(len(last["content"].split("```")[-1].partition("\n")[2]) if last["role"] == "assistant" else 0)
+                    if len(had) == 1:
+                        return "breaks", LONG[:300], away if how == "gone" else lambda: None
+                    return ("http", 503, "Loading model") if how == "loading" and len(had) < 7 else LONG[had[-1]:] + "```"
+                self.assertEqual(self.run_task(script, "--hours", "0.1", check=WHOLE), 0, self.out)
+                self.assertGreater(len(self.journal("server_error")), 5)
+                self.assertEqual((had[-1], self.text("out.txt")), (300, LONG), had)
+
+    @proves("P17")
     def test_a_server_that_starts_again_instead_of_going_on(self):
         self.assertEqual(self.run_task(self.piecemeal(lambda: None, goes_on=False), "--hours", "0.1", check=WHOLE, limit=300), 0, self.out)
         self.assertEqual(self.text("out.txt"), LONG)

@@ -53,7 +53,7 @@ func failed(status int, text string) error {
 	if status == http.StatusBadRequest || status == http.StatusUnprocessableEntity || !other && !away(status) && form.MatchString(text) {
 		return refused{said}
 	}
-	return ServerDown{said}
+	return ServerDown{said, away(status)}
 }
 
 // forms are tried in this order when the server refuses the request: which parts to leave out. A refusal comes at once, so it costs
