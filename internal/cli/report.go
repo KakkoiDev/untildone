@@ -35,11 +35,20 @@ func report(store *task.Store, active bool) string {
 	}
 	count, cuts, cut, servers, settings, undone, kept := map[string]int{}, []string{}, 0, 0, false, []string{}, map[string]string{}
 	ended := map[string]string{} // why the work on a step was given up
+	over := false                // the run that the rows are about has ended
 	for row := range task.Rows(filepath.Join(store.Dir, "journal.jsonl")) {
 		event := row.String("event")
 		count[event]++
 		if event == "settled" {
 			ended[py.Str(row.Get("step"))] = row.String("why")
+		}
+		switch event {
+		case "end", "interrupted":
+			over = true
+		case "worker_start":
+			if over { // what an earlier run put back stood in its own report. Said again it was not true: this run may have seen the change
+				over, settings, undone, kept = false, false, nil, map[string]string{}
+			}
 		}
 		if files, _ := row.Get("files").([]any); event == "protected_restored" {
 			for _, file := range files {

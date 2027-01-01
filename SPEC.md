@@ -962,7 +962,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P252** The full path of a `.md`, `.markdown` or `.txt` file that is not there is a mistake (3), not a goal, also when there are spaces in it; so is such a name in a folder that is there. A task in the line whose file is gone is left as in P60, and the model is not asked.
 
-**P253** What stands in the place of a protected file when it is put back during a run is kept in `set-aside/` (the same content once), and the report and the journal name the files that were changed and put back, each with its copy: it may have been the person, who added a step to TASK.md. What the person changed between two runs: P260. The cases that untildone wrote itself are not named.
+**P253** What stands in the place of a protected file when it is put back during a run is kept in `set-aside/` (the same content once), and the report and the journal name the files that were changed and put back, each with its copy: it may have been the person, who added a step to TASK.md. What the person changed between two runs: P260. The cases that untildone wrote itself are not named. What an earlier run put back, and that run ended, is not said again of a later one.
 
 **P300** A step with a check that makes no new file may also write the programs in the language of the files it names that finished steps of this run made or changed ("Try the whole program site.py, and repair what is not right"), besides the files that it names (the rule `mend-earlier`). They come behind the files of the step, tests and files that the person had before are not among them, and what a finished step needs is watched as ever (P216).
 

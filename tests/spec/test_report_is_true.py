@@ -180,6 +180,25 @@ class Files(Case):
         self.assertEqual((sorted(new), sorted(changed)), (["new/one.txt", "out.txt", "two.txt"], ["gone.txt", "keep.txt", "sub/deep.txt"]), self.out)
         self.assertEqual(sorted(json.loads(self.cli("status", "--json")[1])["changed"]), sorted(changed))
 
+    @proves("P671", "P253")
+    def test_what_an_earlier_run_put_back_is_not_said_of_this_one(self):
+        """The person changed the test again, as the report had told them to, and the next report told them so once more: "this run did not see it"."""
+        self.steps("write out.txt | bash tests/check.sh")
+        self.put("tests/check.sh", "grep -q ok out.txt\n")
+        other, done = "grep -q ok out.txt && test -f a.txt\n", []
+
+        def script(n, body):
+            if not done:
+                done.append(self.put("tests/check.sh", other))
+            return WRITE
+        self.model(script)
+        self.assertEqual(self.cli("run", "TASK.md", *self.options())[0], 0, self.out)
+        self.assertIn("changed during the run and put back: tests/check.sh", self.out)
+        self.put("tests/check.sh", other)
+        self.assertEqual(self.cli("run", *self.options())[0], 0, self.out)
+        self.assertEqual(self.text("tests/check.sh"), other)
+        self.assertNotIn("put back", self.out)
+
 
 class Words(Case):
     @proves("P673", "P22")
