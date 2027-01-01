@@ -15,7 +15,7 @@ import (
 // written over in two runs of three; and a page with two mistakes was a success.
 
 var (
-	callsExample = regexp.MustCompile(`(?i)\b(?:examples?|samples?|shows?)\b`)
+	callsExample = regexp.MustCompile(`(?i)\b(?:examples?|samples?|shows?|exemples?|exemplos?|ejemplos?|esempi[oi]?|beispiele?|voorbeeld(?:en)?)\b|例|見本|サンプル|示例|样例|예시|예제|пример`)
 	inBackticks  = regexp.MustCompile("`([^`\n]+)`")
 )
 

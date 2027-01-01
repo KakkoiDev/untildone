@@ -669,7 +669,7 @@ func run(a *Args, root string) int {
 		store.State.Trouble = last.Trouble
 	}
 	inFolder(root, store.State).Leave() // before the report: from here on a person may change files
-	if untested, _ := worker.Untested(store.State); code == 0 && (len(untested) > 0 || len(store.State.NotCompared) > 0 || len(store.State.SameAlways) > 0 || store.State.LookSkipped) ||
+	if untested, _ := worker.Untested(store.State); code == 0 && (len(untested) > 0 || len(store.State.NotCompared) > 0 || len(store.State.SameAlways)+len(store.State.EmptyBreaks) > 0 || store.State.LookSkipped) ||
 		code == supervisor.Finished && len(worker.OnlySuspected(store.State)) > 0 {
 		code = 4
 	}

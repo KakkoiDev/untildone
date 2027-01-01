@@ -34,6 +34,7 @@ type Space struct {
 	Running func(command string) // told before OnChild
 	OnChild func(pid int) error  // 0: none any more; a command only begins when this gave no error
 	OnTrial func(*Trial)         // a command is about to be tried, see Try
+	Named   string               // what the person wrote: a secret of the environment that is named there is given to commands
 
 	protected map[string]frozen
 

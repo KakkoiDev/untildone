@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -27,6 +28,16 @@ const (
 
 // KeyName is the variable with the key of the model server. Commands do not get it: what they print goes into prompts and logs.
 const KeyName = "UNTILDONE_API_KEY"
+
+// secret are the names that programs give to variables with a key or a password in them.
+var secret = regexp.MustCompile(`(?i)(?:^|_)(?:[A-Z0-9]*KEY|TOKEN|[A-Z0-9]*SECRET|PASSWORD|PASSWD|PASSPHRASE|CREDENTIALS?|PAT)(?:_ID|_VALUE)?$`)
+
+// hides: a command does not get the keys that happen to be set in the terminal of the person, because what it prints goes into prompts and
+// transcripts, and the model may write any command. One that the task names is meant for it.
+func (s *Space) hides(pair string) bool {
+	name, _, _ := strings.Cut(pair, "=")
+	return name == KeyName || secret.MatchString(name) && !regexp.MustCompile(`\b`+regexp.QuoteMeta(name)+`\b`).MatchString(s.Named)
+}
 
 const mostOutput = 50_000_000 // bytes a command may print
 
@@ -59,7 +70,7 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 		return NotStarted, "could not start: embedded null byte"
 	}
 	own := proc.FromNow(s.Root)
-	env := slices.DeleteFunc(os.Environ(), func(pair string) bool { return strings.HasPrefix(pair, KeyName+"=") })
+	env := slices.DeleteFunc(os.Environ(), s.hides)
 	env = append(env, own.Env(), "CI=1", "PAGER=cat", "GIT_PAGER=cat", "GIT_TERMINAL_PROMPT=0", "TERM=dumb",
 		"PYTHONDONTWRITEBYTECODE=1", "DEBIAN_FRONTEND=noninteractive")
 	if locale := utf8Locale(runtime.GOOS); locale != "" {

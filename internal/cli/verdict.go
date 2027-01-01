@@ -52,6 +52,9 @@ func verdict(state *task.State) (word, why string) {
 		if len(state.SameAlways) > 0 {
 			return "UNPROVEN", "your example comes out right, but the program prints the same whatever is in " + strings.Join(state.SameAlways, " and ") + ". Try it with another input"
 		}
+		if len(state.EmptyBreaks) > 0 {
+			return "UNPROVEN", "your example comes out right, but the task speaks of an empty file, and the program breaks off when " + strings.Join(state.EmptyBreaks, " and ") + " is empty"
+		}
 		if state.LookSkipped {
 			return "UNPROVEN", "every check passes, but there was not enough time to try the finished program on other input. Run it again or inspect it yourself"
 		}
@@ -278,7 +281,7 @@ func whatNow(word string, state *task.State, same string) (out []string) {
 			out = append(out, "  The model server did not answer: first see that it runs, or add to the command: --url ADDRESS")
 		}
 	}()
-	if word == "UNPROVEN" && len(state.NotCompared)+len(state.SameAlways) > 0 && len(first(worker.Untested(state))) == 0 {
+	if word == "UNPROVEN" && len(state.NotCompared)+len(state.SameAlways)+len(state.EmptyBreaks) > 0 && len(first(worker.Untested(state))) == 0 {
 		return []string{"  If something in it is wrong:    untildone rework \"what should be different\"",
 			"  Or say what proves it:          untildone rework --step N --check \"COMMAND\""}
 	}

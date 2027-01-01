@@ -171,8 +171,20 @@ class Case(unittest.TestCase):
         self.models.append(FakeModel(said, **options))
         return self.models[-1]
 
+    def safe(self, args, env):
+        """A command that needs a model and is told no server asks a port where nothing listens. Without this a test once used the real Ollama of
+        the person, and the second big model that it loaded broke a measurement."""
+        words = [str(a) for a in args]
+        told = "UNTILDONE_URL" in env or any(w.split("=")[0] in ("--url", "-n", "--dry-run", "-h", "--help") for w in words)
+        asks = words[:1] in (["run"], ["rework"], ["plan"], ["draft"], ["bench"]) or words[:2] == ["queue", "run"]
+        files = [self.home / ".config/untildone/config", *self.base.rglob("untildone.conf"), *self.base.rglob(".untildone/state.json")]
+        if told or not asks or any(f.is_file() and re.search(r"url\W+http", f.read_text(errors="replace")) for f in files):
+            return env
+        return {**env, "UNTILDONE_URL": "http://127.0.0.1:9/v1"}
+
     def start(self, *args, cwd=None, **options):
         options = {"stdout": subprocess.PIPE, "stderr": subprocess.STDOUT, "stdin": subprocess.DEVNULL, "env": self.env, **options}
+        options["env"] = self.safe(args, options["env"])
         self.started.append(subprocess.Popen([*self.bin, *map(str, args)], cwd=cwd or self.root, **options))
         return self.started[-1]
 

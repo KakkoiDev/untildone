@@ -57,13 +57,16 @@ func variations(text string) (out []variation) {
 	return out
 }
 
+// ofEmpty: the task says what is to happen with an empty file, so that is no case that nobody asked about.
+var ofEmpty = regexp.MustCompile(`(?i)\bempty (?:[\w.]+ )?(?:files?|inputs?|documents?|texts?)\b|\b(?:file|input|[\w-]+\.\w+) (?:is|are|may be|can be) empty\b|空の?(?:ファイル|入力)|(?:ファイル|入力)が空`)
+
 // finalLook tries the finished program and writes down what it saw. It returns the step whose program does not always give the answer of
 // the example.
 func (w *Worker) finalLook() (unsteady *task.Step) {
 	if ruleOff("final-look") {
 		return nil
 	}
-	w.state.Looked, w.state.SameAlways = nil, nil
+	w.state.Looked, w.state.SameAlways, w.state.EmptyBreaks = nil, nil, nil
 	if w.cfg.Left() < allLooks {
 		w.state.LookSkipped = slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool {
 			return s.Status == "done" && len(comparedIn(s)) > 0
@@ -153,6 +156,9 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 			}
 			if m := crashes.FindString(said); code != 0 && m != "" {
 				saw = append(saw, fmt.Sprintf("Step %d: %s %s: it crashes: %s", id, name, v.name, py.Head(m, 200)))
+				if v.text == "" && ofEmpty.MatchString(w.state.Goal) && !ruleOff("empty-said") {
+					w.state.EmptyBreaks = append(w.state.EmptyBreaks, name)
+				}
 			} else if code == workspace.TimedOut {
 				saw = append(saw, fmt.Sprintf("Step %d: %s %s: it did not end in %d s", id, name, v.name, lookSeconds))
 			}

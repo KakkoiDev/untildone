@@ -92,8 +92,35 @@ func (w *Worker) tryRules() bool {
 		rules = nil
 	}
 	step, command := w.provenRun()
-	if ruleOff("tried-rules") || w.state.RulesTried || w.cfg.Ctx < roomToAgree || len(rules) == 0 && (len(w.state.Unrun) == 0 || ruleOff("unrun-cases")) || step == nil || w.cfg.Left() < 120 {
+	if ruleOff("tried-rules") || w.state.RulesTried || len(rules) == 0 && (len(w.state.Unrun) == 0 || ruleOff("unrun-cases")) || step == nil {
 		return false
+	}
+	// A person who reads SUCCESS has to know that the best search for mistakes was not made.
+	untried := func(why string) bool {
+		if line := "The rules of the task were NOT tried: " + why; !slices.Contains(w.state.Looked, line) && !ruleOff("says-untried") {
+			w.state.Looked = append(w.state.Looked, line)
+			w.save()
+		}
+		return false
+	}
+	if w.cfg.Ctx < roomToAgree {
+		return untried(fmt.Sprintf("that needs a context window of %d, and the model had %d (--ctx)", roomToAgree, w.cfg.Ctx))
+	}
+	if w.cfg.Left() < 120 {
+		return untried("there was no time left for it (--hours)")
+	}
+	programs := keepIf(w.programs(), func(name string) bool { return !isTest(name) && !w.space.IsProtected(name) })
+	room := int(float64(w.cfg.Ctx-w.cfg.ReplyTokens-1024)*2.5) - 9000
+	code := ""
+	for _, name := range programs {
+		source, _ := readStrict(under(w.space.Root, name))
+		code += fmt.Sprintf("--- %s\n%s\n", name, strings.TrimRight(source, "\n"))
+	}
+	if len(programs) == 0 {
+		return false
+	}
+	if py.Len(code) > room { // half a program cannot be judged
+		return untried("the programs are too long for the context window of the model (--ctx)")
 	}
 	// Once more when the worker was killed in the middle, and not for ever. Without that a case that stood was forgotten: SUCCESS.
 	w.forgetCases()
@@ -104,18 +131,6 @@ func (w *Worker) tryRules() bool {
 		return false
 	}
 	w.save()
-	programs := keepIf(w.programs(), func(name string) bool { return !isTest(name) && !w.space.IsProtected(name) })
-	room := int(float64(w.cfg.Ctx-w.cfg.ReplyTokens-1024)*2.5) - 9000
-	code := ""
-	for _, name := range programs {
-		source, _ := readStrict(under(w.space.Root, name))
-		code += fmt.Sprintf("--- %s\n%s\n", name, strings.TrimRight(source, "\n"))
-	}
-	if len(programs) == 0 || py.Len(code) > room { // half a program cannot be judged
-		w.state.RulesTried = true
-		w.save()
-		return false
-	}
 	used := command
 	for _, word := range pathWord.FindAll(command) {
 		if text, ok := readStrict(under(w.space.Root, word)); ok && !slices.Contains(programs, word) {

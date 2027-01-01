@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/KakkoiDev/untildone/internal/llm"
@@ -73,6 +74,7 @@ func work(folder string, supervisorPid int) int {
 		return problem("--shell-prefix: %v", err)
 	}
 	space := workspace.New(folder, prefix, cfg.CommandS)
+	space.Named = ofPerson(store.State)
 	space.Beat, space.OnChild, space.Running = heart.Beat, heart.OnChild, heart.Running
 	w := worker.New(store, space, client, &store.State.Config)
 	w.Doubt = true
@@ -83,4 +85,16 @@ func work(folder string, supervisorPid int) int {
 		return supervisor.Finished
 	}
 	return supervisor.WorkerIncomplete
+}
+
+// ofPerson is what the person wrote for a task: the goal, the steps and their own checks.
+func ofPerson(state *task.State) string {
+	said := []string{state.Goal}
+	for _, s := range state.Steps {
+		said = append(said, s.Text, s.Said)
+		if s.CheckFrom == "user" {
+			said = append(said, s.Check)
+		}
+	}
+	return strings.Join(said, "\n")
 }

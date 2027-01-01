@@ -39,8 +39,8 @@ commit is `bfac128`); this describes the one in Go that took its place.
 | `ui` | The screen in the terminal | 0; 1: there is no terminal |
 | `bench init\|check\|run\|show\|compare` | Measures a model: `docs/BENCH.md` | named there |
 
-**Exit codes of `run`.** 0: every check passed, all together, at the end. 4: the same, but for some step only a file was looked for, or nothing at
-all. 5: finished, but some step was given up, or its check never passed and was dropped (P54). 2: the limit of `--hours` or `--attempts` was reached. 3: it could not run. 130: interrupted.
+**Exit codes of `run`.** 0: every check passed, all together, at the end. 4: it is there, but not proven: for some step only a file was looked for, or nothing at all, or no check compares the
+result with the example, or the last look found a reason to doubt (`UNPROVEN` in the report). 5: finished, but some step was given up, or its check never passed and was dropped (P54). 2: the limit of `--hours` or `--attempts` was reached. 3: it could not run. 130: interrupted.
 
 | Option of `run` | Default | |
 |---|---|---|
@@ -1082,6 +1082,14 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P699** A server that does not hold the model to the format still gets the action done: with words around it, in a code block, as `<tool_call>` with `name` and `arguments`, with the line ends of Windows, or as a `bash` block alone.
 
 **P630** The `__init__.py` of a package may be empty: where the check of a planned part is that its language can read it (P195), this file only has to be there and readable by Python.
+
+**P705** Commands do not get the keys that are set in the terminal of the person: what they print goes into prompts and transcripts, and the model may write any command. A variable whose name ends in `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD`, `PASSPHRASE`, `CREDENTIAL(S)` or `PAT` is left out of their environment, unless the task, a step or a check of the person names it.
+
+**P706** When the rules of the task are not tried (P201) because the context window is smaller than 16384, the programs are too long for it, or less than two minutes are left, the report says so and why, under `WHAT WAS TESTED` (the rule `says-untried`).
+
+**P707** When the task speaks of an empty file, and the last look (P190) sees the program break off on an empty one, the run ends as `UNPROVEN` with exit code 4 (the rule `empty-said`; state: `empty_breaks`). A task that says nothing about it has no such case, and its verdict stays.
+
+**P708** That the task calls two files an example is understood in other languages too, among them Japanese, Chinese, Korean, French, German and Spanish: an example that no check compares is `UNPROVEN` there as it is in English.
 
 ## Appendix: the texts of the prompts
 
