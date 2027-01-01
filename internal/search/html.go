@@ -230,20 +230,21 @@ func (s *scanner) inside(name string) string {
 	return oneLine(b.String())
 }
 
-// skip moves behind the end of the tag that has just begun; false if there is no such end.
-func (s *scanner) skip(name string) bool {
-	for depth := 1; depth > 0; {
+// ends is where each tag that is closed has its end: from the place behind the one tag to the place behind the other. One walk over
+// the page finds them all; to look for each end on its own, a page of tags that are never closed would be read again for every one.
+func ends(page string) map[int]int {
+	s, out, open := &scanner{page: page}, map[int]int{}, map[string][]int{}
+	for {
 		t, more := s.next()
 		if !more {
-			return false
+			return out
 		}
-		if t.name == name && t.kind == '<' && !t.closed {
-			depth++
-		} else if t.name == name && t.kind == '/' {
-			depth--
+		if t.kind == '<' && !t.closed {
+			open[t.name] = append(open[t.name], s.pos)
+		} else if stack := open[t.name]; t.kind == '/' && len(stack) > 0 {
+			out[stack[len(stack)-1]], open[t.name] = s.pos, stack[:len(stack)-1]
 		}
 	}
-	return true
 }
 
 func set(names string) map[string]bool {
@@ -273,6 +274,7 @@ func pageText(page string) string {
 	var b strings.Builder
 	var pre int
 	var bullet bool
+	var closed map[int]int    // see ends; made when the first tag is to be dropped
 	open := map[string]bool{} // tags of dropped that are never closed: they would take the rest of the page with them
 	for {
 		t, more := s.next()
@@ -295,8 +297,13 @@ func pageText(page string) string {
 				title = oneLine(html.UnescapeString(t.text))
 			}
 		case t.kind == '<' && (dropped[t.name] || t.hidden()) && !t.closed && !open[t.name]:
-			if here := s.pos; !s.skip(t.name) {
-				s.pos, open[t.name] = here, true
+			if closed == nil {
+				closed = ends(page)
+			}
+			if end, is := closed[s.pos]; is {
+				s.pos = end
+			} else {
+				open[t.name] = true
 			}
 			b.WriteByte('\n')
 		case lines[t.name]:
