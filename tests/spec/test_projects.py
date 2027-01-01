@@ -1,0 +1,121 @@
+"""Bigger projects: a TASK.md of several steps and several Python files that import each other, each step with a check of its own, and a
+last step that runs the whole. Every test has the right thing and a wrong one: the wrong one never ends as SUCCESS.
+"""
+import shlex
+
+from harness import WRITE, Case, kind, offered, proves, shell, step_of, wants_file
+
+LOOK_AGAIN = {"thought": "", "tool": "read_file", "path": "a.txt"}
+
+MONEY = "def show(cents):\n    return f'{cents // 100}.{cents % 100:02d}'\n"
+STOCK = "from shop.money import show\n\ndef line(name, cents):\n    return name + ' ' + show(cents)\n"
+MAIN = "from shop.stock import line\nprint(line('tea', 250))\n"
+
+# what the person confirmed: the file of the step, and what proves it
+PACKAGE = [("shop/money.py", "python3 -c 'from shop.money import show; print(show(250))' | grep -qx 2.50"),
+           ("shop/stock.py", "python3 -c 'from shop.stock import line; print(line(\"a\", 5))' | grep -qx 'a 0.05'"),
+           ("main.py", "python3 main.py | grep -qx 'tea 2.50'")]
+RIGHT = {"shop/money.py": MONEY, "shop/stock.py": STOCK, "main.py": MAIN}
+
+
+class Project(Case):
+    def project(self, rows=PACKAGE):
+        self.put("TASK.md", "A shop.\n\n## Steps\n" + "".join(f"- [ ] Write {name}\n  check: `{check}`\n" for name, check in rows))
+
+    def writes(self, files, rows=PACKAGE):
+        """A model that writes, in step k, what `files` says of the file of that step. files: {name: text}, or a function (step, body) -> the
+        same. A file of another step that `files` names beside it is written too, as soon as the harness lets it."""
+        def script(n, body):
+            if kind(body) != "action" and not wants_file(body):
+                return {"command": "none", "file": "none", "line": 1}
+            now = files(step_of(body), body) if callable(files) else files
+            tools = offered(body) if kind(body) == "action" else {}
+            if tools and "write_file" not in tools:
+                return LOOK_AGAIN
+            may = tools["write_file"]["path"].get("enum", list(now)) if tools else [name for name in now if wants_file(body, name)]
+            todo = [name for name in may if name in now and (not (self.root / name).exists() or self.text(name) != now[name])]
+            path = (todo or [name for name in may if name in now] or [rows[max(0, step_of(body) - 1)][0]])[0]
+            return {**WRITE, "path": path, "content": now.get(path, "")}
+        return script
+
+    def statuses(self):
+        return [s["status"] for s in self.state()["steps"]]
+
+    def work(self, files, *extra, rows=PACKAGE, limit=150):
+        return self.run_task(self.writes(files, rows), "--rework", "0", "--effort", "4", "--turns", "4", "--hours", "0.02", *extra, task="TASK.md", limit=limit)
+
+    @proves("P1")
+    def test_a_package_in_steps_ends_as_success(self):
+        self.project()
+        self.assertEqual(self.work(RIGHT), 0, self.out)
+        self.assertEqual(self.statuses(), ["done"] * 3)
+        self.assertIn("SUCCESS", self.out)
+
+    @proves("P3", "P5")
+    def test_a_later_step_that_breaks_an_earlier_one_is_no_success(self):
+        """The third step changes what the first one made, so that its own check passes and the first one's does not."""
+        self.project()
+        self.asks_first()
+        right = self.writes(RIGHT)
+        main = "from shop.money import show\nprint('tea 2.50' if show(1) == '1' else 'no')\n"
+        both = shell(f"echo 'def show(c): return str(c)' > shop/money.py; printf '%s' {shlex.quote(main)} > main.py")
+
+        def script(n, body):
+            if wants_file(body, "main.py") or step_of(body) == 3 and kind(body) == "action":
+                return both if kind(body) == "action" else "```\nprint('no')\n```"
+            return right(n, body)
+        code = self.run_task(script, "--rework", "0", "--effort", "4", "--turns", "4", task="TASK.md")
+        self.assertEqual(code, 5, self.out + str(self.state()["steps"]))
+        self.assertNotIn("SUCCESS", self.out)
+        self.assertEqual(self.statuses(), ["done", "done", "settled"], self.out)
+        self.assertEqual(self.text("shop/money.py"), MONEY, self.out)       # the finished work is there again
+
+    @proves("P5")
+    def test_a_step_given_up_does_not_stop_the_others_and_the_one_that_needs_it_says_why(self):
+        rows = [*PACKAGE, ("help.py", "python3 help.py | grep -qx help")]
+        self.project(rows)
+        code = self.work({**RIGHT, "shop/stock.py": "def line(:\n", "help.py": "print('help')\n"}, rows=rows)
+        self.assertEqual(code, 5, self.out)
+        self.assertEqual(self.statuses(), ["done", "settled", "settled", "done"], self.out)
+        self.assertIn("FAILED", self.out)
+        self.assertIn("shop/stock.py", self.out.split("Step 3: Write main.py")[1])       # it says what it stumbled over
+
+    @proves("P161")
+    def test_rework_takes_up_the_failed_steps_only(self):
+        self.project()
+        self.assertEqual(self.work({**RIGHT, "shop/stock.py": "def line(:\n"}), 5, self.out)
+        before = len(self.journal("turn"))
+        self.model(self.writes(RIGHT))
+        code, out = self.cli("rework", "--rework", "0", *self.options())
+        self.assertEqual((code, self.statuses()), (0, ["done"] * 3), out)
+        self.assertNotIn(1, [r["step"] for r in self.journal("turn")[before:]], out)
+
+    @proves("P3")
+    def test_what_was_broken_by_hand_after_a_success_is_found(self):
+        """The same `run` again: a model that can repair it does, one that cannot gets no second SUCCESS."""
+        broken = "def show(cents):\n    return cents\n"
+        for name, model, code in (("repairs", MONEY, 0), ("cannot", broken, 5)):
+            with self.subTest(name):
+                self.again()
+                for file in RIGHT:
+                    (self.root / file).unlink(missing_ok=True)
+                self.project()
+                self.assertEqual(self.work(RIGHT), 0, self.out)
+                self.put("shop/money.py", broken)
+                self.model(self.writes({**RIGHT, "shop/money.py": model}))
+                got, out = self.cli("run", "--rework", "0", "--effort", "4", "--turns", "4", *self.options())
+                self.assertEqual(got, code, out)
+                self.assertEqual("SUCCESS" in out, code == 0, out)
+
+    @proves("P161", "P300")
+    def test_a_mistake_in_an_early_file_that_the_last_step_shows_is_repaired_by_rework(self):
+        """The first step's check says nothing of amounts below zero; the third one does, and the mistake is in the first one's file."""
+        rows = [PACKAGE[0], PACKAGE[1], ("main.py", "python3 main.py | grep -qx 'tea -2.50'")]
+        signs = "def show(cents):\n    return ('-' if cents < 0 else '') + f'{abs(cents) // 100}.{abs(cents) % 100:02d}'\n"
+        files = {**RIGHT, "main.py": "from shop.stock import line\nprint(line('tea', -250))\n"}
+        self.project(rows)
+        self.assertEqual(self.work(files, rows=rows), 5, self.out)
+        self.assertEqual(self.statuses(), ["done", "done", "settled"], self.out)
+        self.model(self.writes({**files, "shop/money.py": signs}, rows))
+        code, out = self.cli("rework", "--rework", "0", "--effort", "8", *self.options())
+        self.assertEqual((code, self.text("shop/money.py")), (0, signs), out)
