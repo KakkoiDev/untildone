@@ -156,10 +156,10 @@ func (q *Queue) lock() (*os.File, error) {
 
 // write keeps a second copy for settled. That one goes first: it is never older than the file.
 func (q *Queue) write(rows []*Row) error {
-	if err := WriteJSON(WithSuffix(q.Path, ".last"), rows); err != nil {
+	if err := WriteRows(WithSuffix(q.Path, ".last"), rows); err != nil {
 		return err
 	}
-	return WriteJSON(q.Path, rows)
+	return WriteRows(q.Path, rows)
 }
 
 type damaged struct {

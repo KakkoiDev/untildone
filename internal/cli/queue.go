@@ -418,11 +418,32 @@ func (r *runner) sleep(d time.Duration) error {
 	}
 }
 
+// kept does what writes the file of the line, again and again while the disk has no room: the line ended there, and the tasks behind waited
+// until somebody looked in the morning.
+func (r *runner) kept(do func() error) error {
+	for wait, told := time.Second, false; ; wait = min(2*wait, 30*time.Second) {
+		err := do()
+		if !proc.Full(err) {
+			return err
+		}
+		if !told {
+			told = true
+			tell(fmt.Sprintf("the line cannot be saved: %s. Make some room, and the work goes on by itself; stop with Ctrl-C.", proc.Error(err)))
+		}
+		if err := r.sleep(wait); err != nil {
+			return err
+		}
+	}
+}
+
 func (r *runner) work() error {
 	waiting := false
 	for {
-		row, err := r.line.Take()
-		if err != nil {
+		var row *task.Row
+		if err := r.kept(func() (err error) {
+			row, err = r.line.Take()
+			return err
+		}); err != nil {
 			return err
 		}
 		if row == nil {
@@ -450,7 +471,7 @@ func (r *runner) work() error {
 			return err
 		}
 		if !alone {
-			if err := r.line.Update(row, (*task.Row).Back); err != nil {
+			if err := r.kept(func() error { return r.line.Update(row, (*task.Row).Back) }); err != nil {
 				return err
 			}
 			continue
@@ -469,7 +490,7 @@ func (r *runner) work() error {
 		if state := task.ReadState(filepath.Join(row.Dir, ".untildone", "state.json")); state != nil {
 			wrote = state.Created
 		}
-		err = r.line.Update(row, func(row *task.Row) {
+		edit := func(row *task.Row) {
 			if code != 3 && wrote != 0 { // 3: it did not run, so the record may be the one of another task
 				row.Record = wrote
 			}
@@ -496,8 +517,8 @@ func (r *runner) work() error {
 			if pause = 3 * time.Second; took > 30*time.Second {
 				pause = time.Second
 			}
-		})
-		if err != nil {
+		}
+		if err := r.kept(func() error { return r.line.Update(row, edit) }); err != nil {
 			return err
 		}
 		if pause > 0 {
