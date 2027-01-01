@@ -233,6 +233,16 @@ func (c *create) begin(s stage) (context.Context, int) {
 	return ctx, c.job
 }
 
+// work is a command that App.Close waits for.
+func (c *create) work(do func() tea.Msg) tea.Cmd {
+	jobs := &c.app.jobs
+	jobs.Add(1)
+	return to(c, func() tea.Msg {
+		defer jobs.Done()
+		return do()
+	})
+}
+
 func (c *create) cancel() {
 	if c.stop != nil {
 		c.stop()
@@ -244,7 +254,7 @@ func (c *create) cancel() {
 func (c *create) draft() tea.Cmd {
 	ctx, job := c.begin(drafting)
 	e, goal, dir := c.app.engine, strings.TrimSpace(c.goal), c.path()
-	return to(c, func() tea.Msg {
+	return c.work(func() tea.Msg {
 		text, err := e.Draft(ctx, goal, dir)
 		return draftMsg{job, clean(text), err}
 	})
@@ -269,7 +279,7 @@ func (c *create) check() tea.Cmd {
 	}
 	ctx, job := c.begin(checking)
 	e, text, dir := c.app.engine, c.task(), c.path()
-	return to(c, func() tea.Msg {
+	return c.work(func() tea.Msg {
 		results, err := e.Check(ctx, text, dir)
 		return checkMsg{job, results, err}
 	})

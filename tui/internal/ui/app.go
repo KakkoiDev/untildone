@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -69,7 +70,8 @@ type App struct {
 	w, h    int
 	home    *home
 	current screen
-	create  *create // kept when the person leaves it half written
+	create  *create        // kept when the person leaves it half written
+	jobs    sync.WaitGroup // drafts and checks, which are of no use without the screen
 
 	tasks    []engine.Task
 	settings engine.Settings
@@ -795,6 +797,20 @@ func sentence(err error) string {
 		s += "."
 	}
 	return s
+}
+
+// Close ends the draft or the check that the screen waited for, once the screen is gone: nobody will read it, and a draft went on
+// asking the model for minutes, beside the queue.
+func (a *App) Close() {
+	if a.create != nil {
+		a.create.cancel()
+	}
+	ended := make(chan struct{})
+	go func() { a.jobs.Wait(); close(ended) }()
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second): // it was asked to end, and is killed after 3 seconds
+	}
 }
 
 // Farewell is what stays on the terminal after the screen is closed.

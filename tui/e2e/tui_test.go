@@ -295,6 +295,38 @@ func TestScreenDies(t *testing.T) {
 	}
 }
 
+// The draft that the screen waited for ends with it: it went on asking the model, beside the queue, for an answer that nobody reads.
+func TestADraftEndsWithTheScreen(t *testing.T) {
+	for name, end := range map[string]func(*Term){
+		"ctrl+c":        func(p *Term) { p.Press("ctrl+c", "ctrl+c") },
+		"terminate":     func(p *Term) { p.Signal(syscall.SIGTERM) },
+		"window closed": func(p *Term) { p.Hangup() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := NewWorld(t)
+			w.Model.Set(fakemodel.Hold)
+			drafts := func() (n int) {
+				for _, line := range w.Processes() {
+					if strings.Contains(line, " draft ") {
+						n++
+					}
+				}
+				return n
+			}
+			p := w.Screen()
+			p.See("No tasks yet", "Server up")
+			p.fill("count the words", "~/count")
+			p.Press("enter")
+			p.See("The model writes the steps")
+			w.Wait("the draft", patience, func() bool { return drafts() > 0 })
+			end(p)
+			p.Exit(patience)
+			w.Wait("the end of the draft", 10*time.Second, func() bool { return drafts() == 0 })
+		})
+	}
+}
+
 func TestStopAndStart(t *testing.T) {
 	t.Parallel()
 	w := NewWorld(t)

@@ -2,9 +2,12 @@
 package tui
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/KakkoiDev/untildone/tui/internal/engine"
@@ -56,7 +59,11 @@ func Run(program string, args []string, user func() ([]string, error)) int {
 	home, _ := os.UserHomeDir()
 	here, _ := os.Getwd()
 	app := ui.New(engine.NewLocal(program, user), ui.Options{Home: home, Dir: here})
-	if _, err := tea.NewProgram(app).Run(); err != nil {
+	open, stop := signal.NotifyContext(context.Background(), syscall.SIGHUP) // the window is closed
+	defer stop()
+	_, err := tea.NewProgram(app, tea.WithContext(open)).Run()
+	app.Close()
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "untildone ui stopped:", err)
 		fmt.Fprintln(os.Stderr, "The work of the queue is not touched by this. Open the screen again with: untildone ui")
 		return 1
