@@ -251,8 +251,8 @@ func (g *gitHub) readme(ctx context.Context, owner, repo string) (string, error)
 const code = "`[^`\n]+`" // comes first below, so that what is in it stays
 
 var (
-	comment  = regexp.MustCompile(`(?s)` + code + `|<!--.*?-->`)
-	pictures = regexp.MustCompile(`(?i)` + code + `|!\[[^\]]*\](?:\([^()]*\)|\[[^\]]*\])` +
+	pictureEnd = regexp.MustCompile(`^(?:\([^()]*\)|\[[^\]]*\])`)
+	tags       = regexp.MustCompile(`(?i)` + code +
 		`|</?(?:a|abbr|b|big|blockquote|br|center|code|dd|del|details|div|dl|dt|em|figcaption|figure|font|h[1-6]|hr|i|iframe|img|ins|kbd|li|ol|p|picture|pre|q|s|small` +
 		`|source|span|strike|strong|sub|summary|sup|svg|table|tbody|td|tfoot|th|thead|tr|tt|u|ul|video)(?:[\s/][^<>]*)?>` +
 		`|&(?:[a-z][a-z0-9]*|#[0-9]+|#x[0-9a-f]+);`)
@@ -268,8 +268,9 @@ func markdown(text string) string {
 	}
 	var out, prose strings.Builder
 	flush := func() {
-		s := without(comment, prose.String())
-		s = without(pictures, s)
+		s := between(prose.String(), "<!--", "-->", nil)
+		s = between(s, "![", "]", pictureEnd)
+		s = without(tags, s)
 		out.WriteString(without(emptyLink, s))
 		prose.Reset()
 	}
@@ -308,6 +309,52 @@ func markdown(text string) string {
 		b.WriteString(line)
 	}
 	return strings.TrimSpace(b.String())
+}
+
+// between takes out what begins with open and ends with shut and, if given, with what follows that; what is in `code` stays. Where the
+// next shut is, is looked for once for all that begin before it: a regular expression reads the rest of the text again for each.
+func between(text, open, shut string, follows *regexp.Regexp) string {
+	var b strings.Builder
+	kept, mark, end := 0, -1, -1 // mark is the next shut, end where the part ends then, -1 for no such part
+	for i := 0; i < len(text); {
+		at := strings.IndexAny(text[i:], "`"+open[:1])
+		if at < 0 {
+			break
+		}
+		i += at
+		if text[i] == '`' {
+			if n := strings.IndexAny(text[i+1:], "`\n"); n > 0 && text[i+1+n] == '`' {
+				i += n + 1
+			}
+			i++
+			continue
+		}
+		if !strings.HasPrefix(text[i:], open) {
+			i++
+			continue
+		}
+		if from := i + len(open); mark < from {
+			mark, end = len(text), -1
+			if n := strings.Index(text[from:], shut); n >= 0 {
+				mark = from + n
+				end = mark + len(shut)
+				if follows != nil {
+					if found := follows.FindStringIndex(text[end:]); found != nil {
+						end += found[1]
+					} else {
+						end = -1
+					}
+				}
+			}
+		}
+		if end < 0 {
+			i++
+			continue
+		}
+		b.WriteString(text[kept:i])
+		i, kept = end, end
+	}
+	return b.String() + text[kept:]
 }
 
 func without(what *regexp.Regexp, text string) string {
