@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/KakkoiDev/untildone/internal/workspace"
 	"net/http"
 	"os"
 	"os/exec"
@@ -215,7 +216,7 @@ func (b *bench) badOptions() error {
 	if err := os.MkdirAll(empty, 0o777); err != nil {
 		return err
 	}
-	defer removeAll(empty)
+	defer workspace.RemoveAll(empty)
 	cmd := exec.Command(b.bin, b.command("", 0)...)
 	cmd.Dir, cmd.Env = empty, b.runEnv()
 	out, _ := cmd.CombinedOutput()
@@ -254,7 +255,7 @@ func (b *bench) tidy() error {
 	setup, _ := json.Marshal(b.setup)
 	for _, e := range entries {
 		if name := filepath.Join(b.work, e.Name()); !strings.HasPrefix(e.Name(), id(string(setup))[:6]+"-") {
-			if err := removeAll(name); err != nil {
+			if err := workspace.RemoveAll(name); err != nil {
 				return err
 			}
 		}

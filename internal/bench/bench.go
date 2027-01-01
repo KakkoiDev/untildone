@@ -11,6 +11,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/KakkoiDev/untildone/internal/workspace"
 	"io"
 	"math"
 	"os"
@@ -484,7 +485,7 @@ func checkCommand(argv []string) (int, error) {
 	if err != nil {
 		return 3, err
 	}
-	defer removeAll(temp)
+	defer workspace.RemoveAll(temp)
 	type result struct {
 		Case     string `json:"case"`
 		Broken   string `json:"broken"`

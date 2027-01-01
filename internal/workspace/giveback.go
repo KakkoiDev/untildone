@@ -20,7 +20,7 @@ func GiveBack(root string, later bool) (undone, users, kept []string) {
 	frozen := s.at(".untildone/protected")
 	names, ok := readNames(filepath.Join(frozen, "list.json"))
 	if !ok {
-		removeAll(frozen)
+		RemoveAll(frozen)
 		return nil, nil, nil
 	}
 	alive := int64(0) // without a sign of life nobody can say whose a change is. Then it is undone: nothing is lost
@@ -71,7 +71,7 @@ func GiveBack(root string, later bool) (undone, users, kept []string) {
 		}
 	}
 	if whole { // else there is a next time
-		removeAll(frozen)
+		RemoveAll(frozen)
 	}
 	return undone, users, s.in(folder, append(undone, Settings))
 }

@@ -82,7 +82,7 @@ func (t *Trial) End() {
 	t.lock.Lock()
 	defer t.lock.Unlock()
 	t.over = true
-	removeAll(t.where)
+	RemoveAll(t.where)
 }
 
 // leftOut: a folder that is no part of the work. That it is there counts, what is in it does not.

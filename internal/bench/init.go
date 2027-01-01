@@ -4,6 +4,7 @@ import (
 	"embed"
 	"flag"
 	"fmt"
+	"github.com/KakkoiDev/untildone/internal/workspace"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -29,7 +30,7 @@ func initCommand(argv []string) (int, error) {
 		return 3, err
 	}
 	half := filepath.Join(dir, ".cases.new")
-	if err := removeAll(half); err != nil {
+	if err := workspace.RemoveAll(half); err != nil {
 		return 3, err
 	}
 	from, _ := fs.Sub(examples, "examples")

@@ -240,7 +240,7 @@ func (p *setup) note() note {
 	case len(p.server.Models) == 0:
 		return note{warn, "! " + noModel}
 	}
-	return note{good, "✓ The server answers. It has " + plural(len(p.server.Models), "model") + "."}
+	return note{good, "✓ The server answers. It has " + engine.Plural(len(p.server.Models), "model") + "."}
 }
 
 func (p *setup) keys() []key.Binding {

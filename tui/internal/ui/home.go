@@ -266,7 +266,7 @@ func (h *home) note() note {
 	case !a.running && slices.ContainsFunc(a.tasks, func(t engine.Task) bool { return workedOnAlone(&t) }):
 		return note{dim, "A task is being worked on without the queue. You may close this screen (q): the work goes on."}
 	case !a.running && waiting > 0:
-		return note{plain, "The queue is stopped, and " + plural(waiting, "task") + " wait" + map[bool]string{true: "s"}[waiting == 1] + ". Press s to start."}
+		return note{plain, "The queue is stopped, and " + engine.Plural(waiting, "task") + " wait" + map[bool]string{true: "s"}[waiting == 1] + ". Press s to start."}
 	case a.running:
 		return note{dim, "You may close this screen (q): the work goes on without it."}
 	}

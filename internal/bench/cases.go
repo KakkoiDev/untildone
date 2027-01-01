@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"github.com/KakkoiDev/untildone/internal/workspace"
 	"io"
 	"io/fs"
 	"os"
@@ -184,8 +185,8 @@ func hashOf(dir string) (string, error) {
 // tryOut finds what is wrong with a case before a model works on it: the hidden check has to fail on the folder as it is at the start,
 // and to pass on the solution, if there is one.
 func (c *Case) tryOut(temp string, limit seconds, stop <-chan struct{}) (problem string, err error) {
-	defer removeAll(temp)
-	if err := removeAll(temp); err != nil { // half of it may be there, from a crash
+	defer workspace.RemoveAll(temp)
+	if err := workspace.RemoveAll(temp); err != nil { // half of it may be there, from a crash
 		return "", err
 	}
 	if err := c.lay(filepath.Join(temp, "start")); err != nil {

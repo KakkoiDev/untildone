@@ -435,7 +435,7 @@ func (p *taskPage) stepLines(w int) []line {
 		b.add(" "+st.mark+" ", st.tone, fmt.Sprintf("%d. %s", s.ID, strings.TrimSpace(clean(s.Text))), textTone)
 		words := st.words
 		if s.Attempts > 1 && s.Status != "todo" {
-			words += " (" + plural(s.Attempts, "attempt") + ", " + plural(s.Turns, "turn") + ")"
+			words += " (" + engine.Plural(s.Attempts, "attempt") + ", " + engine.Plural(s.Turns, "turn") + ")"
 		}
 		b.add("   ", plain, words, st.tone)
 		switch check := oneLine(s.Check); {
@@ -489,10 +489,10 @@ func (p *taskPage) resultLines(w int) []line {
 		facts = append(facts, "took "+d)
 	}
 	if pr.Turns > 0 {
-		facts = append(facts, plural(pr.Turns, "turn")+" of the model "+oneLine(pr.Model))
+		facts = append(facts, engine.Plural(pr.Turns, "turn")+" of the model "+oneLine(pr.Model))
 	}
 	if pr.Rescues > 0 {
-		facts = append(facts, "untildone stepped in "+plural(pr.Rescues, "time"))
+		facts = append(facts, "untildone stepped in "+engine.Plural(pr.Rescues, "time"))
 	}
 	if len(facts) > 0 {
 		b.add("   ", plain, strings.Join(facts, ", "), dim)

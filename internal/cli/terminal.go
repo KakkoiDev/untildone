@@ -77,14 +77,7 @@ func dressed(text string, file *os.File) string {
 
 // tell is for everything that is not the result: what goes on, what is wrong, what to do next. It goes to stderr.
 func tell(text string) {
-	drawing.Lock()
-	defer drawing.Unlock()
-	erase()
-	if _, err := os.Stderr.WriteString(dressed(text, os.Stderr) + "\n"); err != nil {
-		if nowhere, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0); err == nil {
-			os.Stderr = nowhere
-		}
-	}
+	printLine(&os.Stderr, text)
 }
 
 // hint is only for a person at a terminal.

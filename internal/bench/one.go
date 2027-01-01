@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/KakkoiDev/untildone/internal/workspace"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -50,7 +51,7 @@ func (b *bench) one(j job) (row Row, err error) {
 			s.Started, s.Tick = info.ModTime().Unix(), float64(info.ModTime().UnixMicro())/1e6
 		}
 	} else {
-		removeAll(place + ".new")
+		workspace.RemoveAll(place + ".new")
 		os.Remove(note)
 		if err := j.c.lay(filepath.Join(place+".new", "project")); err != nil {
 			return row, err
@@ -135,8 +136,8 @@ func (b *bench) one(j job) (row Row, err error) {
 
 	b.progress(fmt.Sprintf("[%d/%d] %s, %s, try %d: hidden check", b.number(), b.planned, j.model, j.c.Name, j.try))
 	copied := place + ".check"
-	defer removeAll(copied)
-	removeAll(copied)
+	defer workspace.RemoveAll(copied)
+	workspace.RemoveAll(copied)
 	if err := copyTree(project, copied, recordsDir); err != nil {
 		return row, err
 	}
@@ -325,5 +326,5 @@ func (b *bench) putAway(place, folder string) error {
 	}
 	os.Remove(place + ".json")
 	os.Remove(place + ".log")
-	return removeAll(place)
+	return workspace.RemoveAll(place)
 }

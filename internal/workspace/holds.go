@@ -18,19 +18,14 @@ func (b *Began) Holds(path, name string) bool {
 	old, known := textOf(b.Kept(name))
 	now, readable := textOf(b.s.at(path))
 	if !known || !readable {
-		return isRegular(b.s.at(path))
+		return normal(b.s.at(path))
 	}
 	return hasLines(old, now) || hasWords(old, now)
 }
 
-func isRegular(path string) bool {
-	info, err := os.Lstat(path)
-	return err == nil && info.Mode().IsRegular()
-}
-
 // textOf is the text of a file, false when it is none, or too much.
 func textOf(path string) (string, bool) {
-	if path == "" || !isRegular(path) {
+	if path == "" || !normal(path) {
 		return "", false
 	}
 	file, err := os.Open(path)

@@ -16,12 +16,17 @@ import (
 
 // say prints a line of the result. When the terminal is gone the work goes on, and what is still to be printed goes nowhere.
 func say(text string) {
+	printLine(&os.Stdout, text)
+}
+
+// printLine writes to a stream, and to nowhere from then on when that fails.
+func printLine(to **os.File, text string) {
 	drawing.Lock()
 	defer drawing.Unlock()
 	erase()
-	if _, err := os.Stdout.WriteString(dressed(text, os.Stdout) + "\n"); err != nil {
+	if _, err := (*to).WriteString(dressed(text, *to) + "\n"); err != nil {
 		if nowhere, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0); err == nil {
-			os.Stdout = nowhere
+			*to = nowhere
 		}
 	}
 }

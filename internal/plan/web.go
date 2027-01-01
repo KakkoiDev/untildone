@@ -16,11 +16,7 @@ import (
 type Result = search.Result
 
 // Web is a way to search the web and to read a page as text.
-type Web interface {
-	Search(ctx context.Context, query string, max int) ([]Result, error)
-	Read(ctx context.Context, url string, maxChars int) (string, error)
-	Name() string
-}
+type Web = search.Web
 
 const (
 	mostQueries = 3
@@ -76,7 +72,7 @@ func (e *Engine) research(ctx context.Context) error {
 		found, err := e.Web.Search(limited, query, mostResults)
 		end()
 		done := Done{Time: e.time(), With: e.Web.Name(), Query: query} // the name now: a refused search may have gone to another provider
-		if n, is := e.Web.(interface{ Note() string }); is {
+		if n, is := e.Web.(search.Noter); is {
 			if said := oneLine(n.Note()); said != "" && said != e.State.WebNote { // once is enough for one plan
 				e.State.WebNote = said
 				e.Say(said)

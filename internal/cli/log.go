@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"github.com/KakkoiDev/untildone/internal/supervisor"
 	"os"
 	"path/filepath"
 	"strings"
@@ -39,7 +40,7 @@ func story(a *Args, root string) int {
 			out = append(out, py.Dumps(row, false))
 			continue
 		}
-		when := clock(number64(row.Get("t")))
+		when := clock(supervisor.Float(row.Get("t")))
 		row.Delete("t")
 		if full {
 			out = append(out, words(when, row))
@@ -49,16 +50,6 @@ func story(a *Args, root string) int {
 	}
 	if len(out) > 0 {
 		page(a, strings.Join(out, "\n"))
-	}
-	return 0
-}
-
-func number64(value any) float64 {
-	switch n := value.(type) {
-	case int64:
-		return float64(n)
-	case float64:
-		return n
 	}
 	return 0
 }

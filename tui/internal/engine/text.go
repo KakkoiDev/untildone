@@ -267,7 +267,7 @@ func sentence(r row) (string, bool) {
 
 	case "plan":
 		if n := len(r.list("steps")); n > 0 && !r.yes("fallback") {
-			return fmt.Sprintf("The model planned %s: %s.", many(n, "step"), r.names("steps", 6)), false
+			return fmt.Sprintf("The model planned %s: %s.", Plural(n, "step"), r.names("steps", 6)), false
 		}
 		return "The model could not make a plan, so the whole task is one step.", false
 	case "input_file":
@@ -563,7 +563,8 @@ func unknown(r row) (string, bool) {
 	return text, strings.Contains(kind, "error") || strings.Contains(kind, "fail")
 }
 
-func many(n int, word string) string {
+// Plural is "1 step", "3 steps".
+func Plural(n int, word string) string {
 	if n == 1 {
 		return "1 " + word
 	}

@@ -92,7 +92,7 @@ func (s *Space) ProtectFrom(kept string, checks, patterns []string) error {
 			return nil
 		}
 	}
-	removeAll(kept)
+	RemoveAll(kept)
 	began, _ := readSnapshot(filepath.Join(filepath.Dir(kept), "original"))
 	s.protect(checks, patterns, began)
 	for _, rel := range s.Protected() {

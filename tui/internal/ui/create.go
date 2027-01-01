@@ -455,7 +455,7 @@ func (c *create) note() note {
 		return note{dim, "One “- [ ]” line per step. The command after “check:” decides whether a step is done, not the model."}
 	case placing:
 		if n := c.problems(); n > 0 {
-			return note{warn, plural(n, "check") + " with a problem. Better change the steps first: a bad check lets bad work through."}
+			return note{warn, engine.Plural(n, "check") + " with a problem. Better change the steps first: a bad check lets bad work through."}
 		}
 		if n := c.together(); n != "" {
 			return note{dim, "“" + n + "” works in the same folder. Tasks in one folder run one after the other."}

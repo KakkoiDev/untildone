@@ -65,10 +65,10 @@ func taskState(t *engine.Task) state {
 		if fails == 1 {
 			does = " does not pass"
 		}
-		parts = append(parts, plural(fails, "check")+does)
+		parts = append(parts, engine.Plural(fails, "check")+does)
 	}
 	if empty > 0 {
-		parts = append(parts, plural(empty, "step")+" given up")
+		parts = append(parts, engine.Plural(empty, "step")+" given up")
 	}
 	switch {
 	case empty > 0:

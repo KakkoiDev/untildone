@@ -125,13 +125,6 @@ func span(d time.Duration) string {
 	return fmt.Sprintf("%d days", int(d.Hours())/24)
 }
 
-func plural(n int, one string) string {
-	if n == 1 {
-		return "1 " + one
-	}
-	return fmt.Sprintf("%d %ss", n, one)
-}
-
 // shortPath writes the home folder as ~ and keeps the end of a path that is too long.
 func shortPath(path, home string, w int) string {
 	path = oneLine(path)

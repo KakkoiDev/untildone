@@ -74,7 +74,7 @@ func (b *Blame) On(folder string, beat *py.Object) bool {
 func running(beat *py.Object) (commands []string) {
 	rows, _ := beat.Get("commands").([]any)
 	for _, one := range rows {
-		if row, _ := one.([]any); len(row) == 2 && (row[1] == nil || math.Abs(task.Now()-decimal(row[1])) < proc.JustNow) {
+		if row, _ := one.([]any); len(row) == 2 && (row[1] == nil || math.Abs(task.Now()-Float(row[1])) < proc.JustNow) {
 			text, _ := row[0].(string)
 			commands = append(commands, text)
 		}

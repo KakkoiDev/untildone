@@ -14,7 +14,7 @@ const (
 
 // Twin copies the project to another folder, to try something there that must not happen to the files of the user.
 func (s *Space) Twin(where string) (*Space, error) {
-	if err := removeAll(where); err != nil && !os.IsNotExist(err) {
+	if err := RemoveAll(where); err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
 	files := s.FilesN(twinFiles + 1)

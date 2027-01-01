@@ -3,6 +3,7 @@ package bench
 import (
 	"errors"
 	"fmt"
+	"github.com/KakkoiDev/untildone/internal/workspace"
 	"io"
 	"io/fs"
 	"os"
@@ -94,29 +95,14 @@ func move(from, to string) error {
 	if err := os.Rename(from, to); err == nil || !errors.Is(err, syscall.EXDEV) {
 		return err
 	}
-	removeAll(to + ".new")
+	workspace.RemoveAll(to + ".new")
 	if err := copyTree(from, to+".new"); err != nil {
 		return err
 	}
 	if err := os.Rename(to+".new", to); err != nil {
 		return err
 	}
-	return removeAll(from)
-}
-
-// removeAll also removes folders that a model has locked.
-func removeAll(name string) error {
-	err := os.RemoveAll(name)
-	if err == nil {
-		return nil
-	}
-	filepath.WalkDir(name, func(path string, e fs.DirEntry, _ error) error {
-		if e != nil && e.IsDir() {
-			os.Chmod(path, 0o700)
-		}
-		return nil
-	})
-	return os.RemoveAll(name)
+	return workspace.RemoveAll(from)
 }
 
 // replace writes a file that is never seen half written.

@@ -723,7 +723,7 @@ func (a *App) Farewell() string {
 	case a.running:
 		return "The queue goes on working. Look again at any time with: untildone ui"
 	case waiting > 0:
-		return "The queue is stopped; " + plural(waiting, "task") + " in line. Open untildone ui and press s to go on."
+		return "The queue is stopped; " + engine.Plural(waiting, "task") + " in line. Open untildone ui and press s to go on."
 	}
 	return ""
 }

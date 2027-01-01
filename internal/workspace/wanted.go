@@ -140,8 +140,8 @@ func (s *Space) makeWay(rel, aside string) error {
 	return nil
 }
 
-// removeAll is os.RemoveAll, also for folders that somebody has made read-only.
-func removeAll(path string) error {
+// RemoveAll is os.RemoveAll, also for folders that somebody has made read-only.
+func RemoveAll(path string) error {
 	err := os.RemoveAll(path)
 	if err == nil {
 		return nil

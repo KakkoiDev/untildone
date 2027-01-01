@@ -422,7 +422,7 @@ func (s *Supervisor) look() {
 		return
 	}
 	if news := beat.Get("due") != s.beat.Get("due"); news && s.worker != nil && integer(beat.Get("pid")) == s.worker.cmd.Process.Pid {
-		s.promise = time.Now().Add(seconds(decimal(beat.Get("in"))))
+		s.promise = time.Now().Add(seconds(Float(beat.Get("in"))))
 	}
 	s.beat = beat
 }
@@ -665,9 +665,10 @@ func later(a, b time.Time) time.Time {
 	return b
 }
 
-func integer(value any) int { return int(decimal(value)) }
+func integer(value any) int { return int(Float(value)) }
 
-func decimal(value any) float64 {
+// Float is the number in a value read from JSON, 0 when there is none.
+func Float(value any) float64 {
 	switch n := value.(type) {
 	case int64:
 		return float64(n)

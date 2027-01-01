@@ -137,7 +137,7 @@ func (s *Space) place(tool, path, target string, keep bool) error {
 	}
 	if tool == "copy" { // ready beside it first: a full disk must not cost the old file
 		half := s.at(fmt.Sprintf(".untildone/copy-%d.tmp", time.Now().UnixNano()))
-		defer removeAll(half)
+		defer RemoveAll(half)
 		if err := copyTree(path, half); err != nil {
 			return err
 		}

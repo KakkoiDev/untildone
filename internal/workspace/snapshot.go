@@ -36,7 +36,7 @@ func (s *Space) save(where string, largest int64, many, known int) error {
 	if err := os.Remove(filepath.Join(where, "list.json")); err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission) {
 		return err
 	}
-	removeAll(where)
+	RemoveAll(where)
 	files, closed, err := s.files(known)
 	if err != nil && (!errors.Is(err, fs.ErrPermission) || slices.Contains(closed, ".")) {
 		return err // files that were not seen would later pass for new ones
