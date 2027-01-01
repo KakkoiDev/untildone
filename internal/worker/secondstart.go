@@ -34,10 +34,16 @@ func (c compared) outputOf(check string) string {
 // stackBelow: the lines that node prints under the message of an error that nothing caught.
 var stackBelow = regexp.MustCompile(`(?m)^[\w.]*(?:Error|Exception): .*\n\s+at `)
 
+// noProgram: what Python says of a file that is no program at all, without the line that a traceback begins with.
+var noProgram = regexp.MustCompile(`(?m)^[ \t]+File ".*", line \d+\n(?:[ \t].*\n)*((?:Syntax|Indentation|Tab)Error: .*)$`)
+
 // diedOf is the line with which a program broke down, else "". `Error: out.txt is there already` is what a program says that refuses in its own words, and a
 // right one was given up for it: a message alone is no crash, only one with the traceback that the language prints when nothing caught the error.
 func diedOf(said string) string {
 	if m := traceback.FindStringSubmatch(said); m != nil {
+		return m[1]
+	}
+	if m := noProgram.FindStringSubmatch(said); m != nil {
 		return m[1]
 	}
 	if m := stackBelow.FindString(said); m != "" {

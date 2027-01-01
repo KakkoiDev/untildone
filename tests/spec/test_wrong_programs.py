@@ -162,7 +162,7 @@ class WrongPrograms(Case):
             with self.subTest(task=task):
                 self.assertEqual(self.ends("times.py", right, task, files), 0, self.out)
                 self.assertEqual(self.ends("times.py", typed, task, files), code, self.out)
-                self.assertEqual(self.ends("times.py", typed, task, files, without="spoken-input"), 0, self.out)
+                self.assertEqual(self.ends("times.py", typed, task, files, without="spoken-input" if task != option else "uses-input"), 0, self.out)
         self.assertEqual(self.ends("times.py", "print('HELLO pear')\n", "`python3 times.py` prints the banner as told in w.txt." + says, {**words, "want.txt": "HELLO pear\n"}), 0, self.out)
         usage = sort + " `python3 times.py --help` prints how it is used. help.txt is what is printed for `python3 times.py --help`."
         both = "import sys\nprint('usage: pear' if sys.argv[1:] else '\\n'.join(sorted(open('w.txt').read().split())))\n"

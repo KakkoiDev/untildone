@@ -474,6 +474,9 @@ func sentence(r row) (string, bool) {
 	case "goal_instead":
 		return "The plan named only files that are there already, so the whole task is the step.", false
 	case "from_before":
+		if r.yes("once") {
+			return step + " is right only once: the second time the program dies" + because(clip(r.str("died"), 120)) + ".", false
+		}
 		return "The check of " + strings.ToLower(step[:1]) + step[1:] + " passed only because of files that an earlier run of the program had left (" + r.names("without", 4) + "). Now the program dies" + because(clip(r.str("died"), 120)) + ".", false
 	case "data_afresh":
 		if r.yes("passes") {

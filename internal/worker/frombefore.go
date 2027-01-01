@@ -1,8 +1,10 @@
 package worker
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/task"
@@ -17,7 +19,7 @@ import (
 
 // fromBefore says why a check that passed, and printed this, does not count: what it looked at is from an earlier run of a program that dies now. "" is fine.
 func (w *Worker) fromBefore(step *task.Step, printed string, limit float64) string {
-	died := crashIn(printed)
+	died := diedOf(printed) // a refusal in its own words is no crash, as at the second start
 	if died == "" || ruleOff("not-from-before") || w.store == nil || leavesFolder.MatchString(step.Check) || w.space.Leads(step.Check) {
 		return ""
 	}
@@ -38,8 +40,21 @@ func (w *Worker) fromBefore(step *task.Step, printed string, limit float64) stri
 		return ""
 	}
 	code, said := twin.Prove(step.Check, limit, true)
-	if code == 0 || stoppedLate(code, said) || crashIn(said) == "" {
+	if code == 0 || stoppedLate(code, said) || diedOf(said) == "" {
 		return ""
+	}
+	// Without the folders that programs have made as well it may be right: then it is no file that helped, the program dies of its own first run.
+	if folders := w.leftFolders(made); len(folders) > 0 {
+		if twin = w.asItBegan(folder, append(slices.Clone(made), folders...), nil); twin != nil {
+			if code, _ := twin.Prove(step.Check, limit, false); code == 0 {
+				command := step.Check
+				if found := comparedIn(step); len(found) == 1 {
+					command = found[0].command
+				}
+				w.log("from_before", "step", step.ID, "without", firstOf(made, 20), "died", died, "once", true)
+				return fmt.Sprintf("It is right only once: the second time that `%s` is run, with nothing changed in between, it crashes: %s", command, died)
+			}
+		}
 	}
 	w.log("from_before", "step", step.ID, "without", firstOf(made, 20), "died", died)
 	return "The program dies: " + died + "\nThe check passed only because of files that an earlier run had left: " + strings.Join(firstOf(made, 5), ", ") + ". Without them it says:\n" + said

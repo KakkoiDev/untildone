@@ -42,9 +42,6 @@ func handedTo(command string) (out []string) {
 func (w *Worker) inputs(command string) (names []string) {
 	for _, name := range handedTo(command) {
 		name = strings.TrimPrefix(name, "file://$PWD/")
-		if !ruleOff("spoken-input") {
-			name = ofOption.ReplaceAllString(name, "") // --file=nums.txt
-		}
 		if w.isOfPerson(name) && !w.writtenByCheck(name) && !filepath.IsAbs(name) && filepath.IsLocal(name) && w.isText(name) && !slices.Contains(names, name) {
 			names = append(names, name)
 		}
@@ -99,7 +96,6 @@ func stillHas(path, text string) bool {
 // a program that is only the typed answer was a SUCCESS. The task says where the numbers are. A file is taken only when the words say that
 // something is read from it: "as told in rules.txt" and "in the style of old.txt" do not.
 var (
-	ofOption = regexp.MustCompile(`^--?[A-Za-z][\w-]*=`)
 	readFrom = regexp.MustCompile("(?i)\\b(?:(?:reads?|opens?|loads?|parses) (?:the )?(?:\\w+ ){0,2}|(?:lines?|numbers?|words?|rows?|entries|names|values|records|amounts|prices|things|items|orders|columns?|letters|characters|data|text|content|contents) (?:of|in|from) (?:the )?(?:file )?)[`\"']?([\\w./-]*\\w\\.\\w{1,8})")
 )
 

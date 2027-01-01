@@ -18,3 +18,18 @@ func TestACrashWithoutAMessageIsACrash(t *testing.T) {
 		}
 	}
 }
+
+// A program that refuses in its own words has not died; one that is no program at all has, also without the first line of a traceback.
+func TestDiedOf(t *testing.T) {
+	for said, died := range map[string]string{
+		"Error: out is there already\n": "",
+		"hi\n  File \"up.py\", line 2\n    x = (\n        ^\nSyntaxError: '(' was never closed\n":                         "SyntaxError: '(' was never closed",
+		"  File \"up.py\", line 2\n    x\n    ^\nIndentationError: expected an indented block\nhi\n":                      "IndentationError: expected an indented block",
+		"Traceback (most recent call last):\n  File \"up.py\", line 1, in <module>\nNameError: name 'x' is not defined\n": "NameError: name 'x' is not defined",
+		"SyntaxError: line 2 of your file\n": "",
+	} {
+		if got := diedOf(said); got != died {
+			t.Errorf("%q: %q, want %q", said, got, died)
+		}
+	}
+}
