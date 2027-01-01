@@ -585,7 +585,7 @@ class Ends(Case):
         self.model(script)
         code, out = self.cli("rework", "it must say no, not ok", *self.options("--effort", "4", "--rework", "0"))
         self.assertEqual((code, self.text("out.txt")), (5, "ok\n"), out)
-        self.assertIn("broke step 1, which had passed, and was taken back", out)
+        self.assertIn("broke a step that had passed, and was taken back", out)
         self.assertNotIn("made nothing for it", out)
         self.assertNotIn("produced nothing", out)
 

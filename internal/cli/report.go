@@ -120,7 +120,7 @@ func report(store *task.Store, active bool) string {
 			out = append(out, "        last check: "+py.Head(oneLine(briefly(s.LastCheck)), 160))
 		}
 		// a check that broke a finished step did pass: "it never passed" is not said of it
-		if s.Dropped != "" && len(s.Broke) == 0 && (s.Status == "settled" || s.Status == "done" && s.Check != s.Dropped) {
+		if s.Dropped != "" && s.Clashes == 0 && (s.Status == "settled" || s.Status == "done" && s.Check != s.Dropped) {
 			out = append(out, "        DROPPED CHECK: it never passed, so perhaps nothing can pass it, or the result is wrong. Look at both: "+py.Head(oneLine(s.Dropped), 300))
 		}
 		if s.Status == "done" && len(s.Weak) > 0 {

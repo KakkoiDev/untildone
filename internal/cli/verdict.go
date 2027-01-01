@@ -155,13 +155,9 @@ func wentWrong(state *task.State, ended map[string]string) (out []string) { // e
 			}
 			out = append(out, "    Why the work on it ended: "+why+".")
 		}
-		if len(s.Broke) > 0 {
-			ids := []string{}
-			for _, id := range s.Broke {
-				ids = append(ids, fmt.Sprint(id))
-			}
-			out = append(out, fmt.Sprintf("    What the model made for it broke %s, which had passed, and was taken back. Perhaps the two ask for things "+
-				"that cannot both be true: look at them.", steps(ids)))
+		if s.Clashes > 0 {
+			out = append(out, "    What passed its check broke a step that had passed, and was taken back. Perhaps the two ask for things that cannot "+
+				"both be true: look at them.")
 		}
 		if s.Check != "" {
 			out = append(out, "    The check: "+py.Head(oneLine(s.Check), 300))

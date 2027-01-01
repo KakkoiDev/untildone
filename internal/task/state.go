@@ -74,7 +74,6 @@ type Step struct {
 	Touched        []string `json:"touched,omitempty"`
 	LastEdit       string   `json:"last_edit,omitempty"`
 	Cleaned        int      `json:"cleaned,omitempty"`
-	Broke          []int    `json:"broke,omitempty"` // finished steps that this one broke, so what it made was taken back
 	Clashes        int      `json:"clashes,omitempty"`
 	Draws          float64  `json:"draws,omitempty"`
 	Line           *int     `json:"line,omitempty"`
