@@ -374,11 +374,21 @@ func failedStill(row *task.Row) bool {
 		return false
 	}
 	state := task.ReadState(filepath.Join(row.Dir, ".untildone", "state.json"))
-	if state == nil {
+	if state == nil || !recordOf(row, state) { // the SUCCESS of a later task in the same folder is not one of this
 		return true
 	}
 	word, _ := verdict(state)
 	return word == "FAILED"
+}
+
+// recordOf says whether this record is the one of the task. Tasks may share a folder, and it holds the record of one of them. That of a task
+// whose steps the person changed and ran by hand began later than the line knows.
+func recordOf(row *task.Row, state *task.State) bool {
+	if row.Record != 0 && row.Record == state.Created {
+		return true
+	}
+	goal, steps, _, wrong := assignment(&Args{Task: row.Task, Check: row.Check, Dir: row.Dir}, row.Dir)
+	return wrong == "" && same(state, goal, steps)
 }
 
 // left is a task that says it runs, but nobody works in its folder. Only the runner may ask that, before its first task.

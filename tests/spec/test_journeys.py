@@ -85,5 +85,32 @@ class WordsStay(Journey):
         self.assertEqual(len(self.state()["steps"]), 2)
 
 
+class OneFolder(Journey):
+    """Two tasks of the line in the same folder: each has its own record, and only one of them is there."""
+
+    def line(self, *tasks):
+        for name, text in tasks:
+            self.put(f"p/{name}.md", f"# {name}\n## Steps\n" + "".join(f"- write {path}\n  check: `{check}`\n" for path, check in text))
+            self.assertEqual(self.cli("queue", "add", f"p/{name}.md")[0], 0, self.out)
+
+    def rows(self):
+        return json.loads((self.base / "line/queue.json").read_text())
+
+    def run_line(self):
+        return self.cli("queue", "run", *self.one_try("--quiet"))[0]
+
+    @proves("P712")
+    def test_a_later_task_does_not_hide_that_the_one_before_failed(self):
+        """Exit code 0, and "some checks do not pass" above it."""
+        self.model(lambda n, body: WRITE)
+        self.line(("one", [("out.txt", GOOD)]), ("two", [("out.txt", OK)]))
+        self.assertEqual(self.run_line(), 1, self.out)
+        self.assertEqual([r["result"] for r in self.rows()], ["finished, some checks do not pass", "done, every check passed"])
+        self.assertEqual(self.run_line(), 1, self.out)
+        self.model(lambda n, body: {**WRITE, "content": "ok good\n"})
+        self.assertEqual(self.cli("run", "p/one.md", "--dir", "p", *self.one_try())[0], 0, self.out)          # repaired by hand, outside of the line
+        self.assertEqual(self.run_line(), 0, self.out)
+
+
 if __name__ == "__main__":
     unittest.main()
