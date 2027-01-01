@@ -161,6 +161,9 @@ func (w *Worker) otherThan(step *task.Step, path, change string) string {
 	if change = py.Strip(flat(change)); change != "" && change != "(stopped)" && change != noAnswer {
 		out = "THE CHANGE TO MAKE: " + py.Head(change, 400) + "\n"
 	}
+	if w.brokeIt(step, 0) != "" {
+		return out + "With " + path + " as it is under FILES finished work is broken: your answer must differ from it.\n\n"
+	}
 	return out + "With " + path + " as it is under FILES the check fails: your answer must differ from it.\n\n"
 }
 

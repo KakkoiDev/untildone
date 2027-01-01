@@ -4,7 +4,7 @@ import os
 import time
 import unittest
 
-from harness import WRITE, Case, alive, head, kind, offered, proves, shell, step_of
+from harness import WRITE, Case, alive, head, kind, offered, proves, shell, step_of, wants_file
 
 
 class Paths(Case):
@@ -288,6 +288,26 @@ class Kept(Case):
                 heard = [m["content"] for r in self.requests for m in r["messages"] if "BROKE finished work" in m["content"]]
                 self.assertTrue(heard)
                 self.assertEqual("line 7 of a.txt is wrong" in heard[0], told, heard[0])
+
+    @proves("P1030")
+    def test_who_writes_the_next_version_reads_what_is_broken(self):
+        """It read "Now it fails: exit 0", and no word of the step that the last version had broken."""
+        for off, told in (("", True), ("broke-stays-said", False)):
+            with self.subTest(off=off):
+                self.again()
+                self.put("look.sh", "grep -q one x.txt || { echo line 7 is wrong; exit 1; }\n")
+                self.steps("x.txt says one | bash look.sh\nx.txt says two | grep two x.txt")
+                self.env["UNTILDONE_WITHOUT"] = off
+
+                def script(n, body):
+                    if kind(body) == "action":
+                        return {"thought": "", "tool": "write_file", "path": "x.txt"}
+                    return "```\none\n```" if step_of(body) == 1 or "x.txt says two" not in body["messages"][1]["content"].split("WHAT TO DO")[-1].split("OTHER WISHES")[0] else "```\ntwo\n```"
+                self.run_task(script, "--turns", "3", "--effort", "3", "--rework", "0", task="TASK.md")
+                asked = [head(r) for r in self.requests if wants_file(r, "x.txt") and "--- x.txt\ntwo\n" in head(r)]
+                self.assertTrue(asked)
+                self.assertEqual("Now the check of step 1 fails:\nline 7 is wrong" in asked[0], told, asked[0])
+                self.assertEqual("Now it fails:\nexit 0" in asked[0], not told, asked[0])
 
     @proves("P410", "P49")
     def test_what_the_model_ruined_is_no_data_of_a_program(self):

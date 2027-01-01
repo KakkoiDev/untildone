@@ -135,7 +135,9 @@ func (w *Worker) brief(step *task.Step, way string) briefing {
 		if known != "" {
 			out = append(out, known)
 		}
-		if step.LastCheck != "" {
+		if broke := w.brokeIt(step, part(0.12)); broke != "" {
+			out = append(out, "CHECK OUTPUT NOW\nexit 0\n\n"+broke)
+		} else if step.LastCheck != "" {
 			out = append(out, "CHECK OUTPUT NOW\n"+clip(step.LastCheck, part(0.12)))
 		}
 		if missing := w.missing(step); len(missing) > 0 {
@@ -169,6 +171,23 @@ func (w *Worker) brief(step *task.Step, way string) briefing {
 		}
 		return strings.Join(append(out, "Reply with your next action."), "\n\n")
 	}
+}
+
+// brokeIt, the rule broke-stays-said: the check of the step passes, and a finished step is broken by it. Only the answer to that turn said so. Who was then
+// asked for the file read "It is right when this command succeeds: ... Now it fails: exit 0", and no word of what was broken.
+// "" when it is not so.
+func (w *Worker) brokeIt(step *task.Step, room int) string {
+	if ruleOff("broke-stays-said") || step.Check == "" || !w.passesAndBreaks(step) {
+		return ""
+	}
+	out := "But the last change BROKE finished work. Repair that, and keep what is right now."
+	for _, b := range firstOf(w.broke, 3) {
+		out += fmt.Sprintf("\nStep %d (%s) is right when this command succeeds: %s", b.ID, clip(firstLine(b.Text), 80), clip(b.Check, 300))
+	}
+	if said := py.Strip(w.brokeSays[w.broke[0].ID]); said != "" {
+		out += fmt.Sprintf("\nNow the check of step %d fails:\n%s", w.broke[0].ID, clip(said, room))
+	}
+	return out
 }
 
 // worksOnFinished, the rule not-as-it-is: the step names a file, or is to repair one, that a finished step made. "Add the command `late` to
@@ -230,6 +249,8 @@ func (w *Worker) job(step *task.Step, last, path string) string {
 	}
 	if step.Check != "" && w.unseen != "" { // how the file that is not shown fails says nothing to who has not seen it
 		out = append(out, "It is right when this command succeeds: "+step.Check)
+	} else if broke := w.brokeIt(step, share(room, 0.1)); broke != "" {
+		out = append(out, "This command succeeds now, and has to go on doing so: "+step.Check+"\n"+broke)
 	} else if step.Check != "" {
 		out = append(out, fmt.Sprintf("It is right when this command succeeds: %s\nNow it fails:\n%s", step.Check, clip(step.LastCheck, share(room, 0.1))))
 		if known := w.library(step.LastCheck); known != "" {
