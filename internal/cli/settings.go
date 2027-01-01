@@ -45,10 +45,10 @@ func userFile() string {
 }
 
 // withSettings reads the command line of `run`, `draft` and `plan` again, on top of the two files. When the last run was killed, the file of the project may be
-// as the model left it: then `run` first gives back what the user had, and reads it after that.
+// as the model left it: then `run` and `rework` first give back what the user had, and read it after that.
 func withSettings(argv []string, first *Args) (*Args, error) {
-	files := []string{userFile(), filepath.Join(resolve(first.Dir), projectFile)}
-	if first.Cmd != "run" || first.DryRun || !exists(filepath.Join(resolve(first.Dir), ".untildone", "protected", "list.json")) {
+	files := settingsFiles(first.Dir)
+	if first.Cmd != "run" && first.Cmd != "rework" || first.DryRun || !exists(filepath.Join(resolve(first.Dir), ".untildone", "protected", "list.json")) {
 		return withFiles(argv, first, files)
 	}
 	a, err := withFiles(argv, first, files[:1])
@@ -56,6 +56,10 @@ func withSettings(argv []string, first *Args) (*Args, error) {
 		a.again = func() (*Args, error) { return withFiles(argv, first, files) }
 	}
 	return a, err
+}
+
+func settingsFiles(dir string) []string {
+	return []string{userFile(), filepath.Join(resolve(dir), projectFile)}
 }
 
 func withFiles(argv []string, first *Args, files []string) (*Args, error) {

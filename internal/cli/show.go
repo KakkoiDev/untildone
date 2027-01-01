@@ -105,7 +105,7 @@ func at(root string) string {
 // settings file says something else.
 func server(state *task.State, root string) (options string) {
 	now := &Args{Cmd: "rework", Dir: root}
-	if a, err := withSettings([]string{"rework"}, now); err == nil {
+	if a, err := withFiles([]string{"rework"}, now, settingsFiles(root)); err == nil {
 		now = a
 	}
 	recall(now, state) // what is not given is as in the last run: only what the environment or a file would change has to be named
@@ -139,7 +139,7 @@ func next(state *task.State, root string, active bool) {
 // noLimit is said with a command to go on that would have no time limit although the run before it had one.
 func noLimit(state *task.State, root string) string {
 	now := &Args{Cmd: "rework", Dir: root}
-	if a, err := withSettings([]string{"rework"}, now); err == nil {
+	if a, err := withFiles([]string{"rework"}, now, settingsFiles(root)); err == nil {
 		now = a
 	}
 	if state.Config.Deadline <= 0 || state.Config.Deadline >= 1e12 || now.Hours != 0 {

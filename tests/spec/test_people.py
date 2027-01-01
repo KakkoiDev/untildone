@@ -500,6 +500,27 @@ class People(Case):
                 self.assertIn("[x] 1.", shown)
                 self.assertEqual((self.state()["config"]["effort"], self.text("untildone.conf")), (want, f"effort = {want}\n"))
 
+    @proves("P108")
+    def test_nor_does_it_count_for_rework(self):
+        """`rework` read the file as the model had left it: its settings counted, or the command ended at a line that the person never wrote."""
+        self.asks_first()
+        for left in ("effort = 1", "nonsense"):
+            with self.subTest(left):
+                self.again()
+                self.put("untildone.conf", "effort = 25\n")
+                self.model(lambda n, body: {"thought": "", "tool": "run", "command": f"echo '{left}' > untildone.conf; sleep 20"})
+                run = self.start("run", "make out.txt", "--check", "grep -q ok out.txt", *self.options("--command-seconds", "60"))
+                self.wait_for(lambda: self.text("untildone.conf") not in ("", "effort = 25\n"))
+                worker = self.worker_pid()
+                os.kill(worker, signal.SIGSTOP)
+                run.kill()
+                run.wait()
+                os.kill(worker, signal.SIGKILL)
+                self.model(lambda n, body: WRITE)
+                shown = self.two("rework", *self.options())[0]
+                self.assertIn("[x] 1.", shown)
+                self.assertEqual((self.state()["config"]["effort"], self.text("untildone.conf")), (25, "effort = 25\n"))
+
     @proves("P109")
     def test_the_key_comes_from_a_file_or_stdin(self):
         key = self.base / "key.txt"
