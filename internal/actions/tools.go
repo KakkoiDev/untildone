@@ -27,6 +27,7 @@ var Tools = []Tool{
 	{"run", []string{"command"}, "run a shell command in the current folder"},
 	{"read_file", []string{"path"}, "read a file"},
 	{"write_file", []string{"path"}, "create a file, or replace the whole file"},
+	{"change_file", []string{"path"}, "change some lines of a file that is there; all its other lines stay. Quicker and safer than to write it again"},
 	{"edit_lines", []string{"path", "first", "last"}, "replace lines first..last of a long file (last = first - 1 inserts)"},
 	{"append_file", []string{"path"}, "add text to the end of a file"},
 	{"move", []string{"path", "to"}, "move or rename a file or folder; its content stays as it is"},
@@ -48,7 +49,7 @@ func Args(tool string) ([]string, bool) {
 
 // Writes says whether the content comes in a second reply.
 func Writes(tool string) bool {
-	return tool == "write_file" || tool == "edit_lines" || tool == "append_file"
+	return tool == "write_file" || tool == "change_file" || tool == "edit_lines" || tool == "append_file"
 }
 
 // Carries says whether it brings a file to another place, with the content that it has.
@@ -85,6 +86,18 @@ func Schema(allowed []string, thought int, longFiles bool, paths []string, gone 
 		options = append(options, py.NewObject("type", "object", "properties", props, "required", props.Keys(), "additionalProperties", false))
 	}
 	return py.NewObject("anyOf", options)
+}
+
+// Only narrows the files that one tool of a schema may name.
+func Only(schema *py.Object, tool string, paths []string) *py.Object {
+	options, _ := schema.Get("anyOf").([]any)
+	for _, option := range options {
+		props, _ := option.(*py.Object).Get("properties").(*py.Object)
+		if name, _ := props.Get("tool").(*py.Object); name != nil && name.Get("const") == tool {
+			props.Set("path", py.NewObject("type", "string", "enum", paths))
+		}
+	}
+	return schema
 }
 
 // MaxCommand and MaxNote are the most characters of a command and of a note in a Short schema. Of 124 commands that models
@@ -153,7 +166,7 @@ var aliases = map[string]string{
 
 // Writing finds a call that may bring the content of a file with it, in any of the shapes and names that Parse takes. A file can be long.
 var Writing = func() *regexp.Regexp {
-	names := []string{"write_file", "append_file", "edit_lines"}
+	names := []string{"write_file", "change_file", "append_file", "edit_lines"}
 	for other, name := range aliases {
 		if Writes(name) {
 			names = append(names, other)

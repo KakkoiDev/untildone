@@ -442,6 +442,10 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		if mayAgain && missesFile.MatchString(printed) && !missesFile.MatchString(must) {
 			return again("But a file or folder that they name is not there. The words in capitals in the TASK stand for real names: give every file of the case with its content, and use its name in the commands.")
 		}
+		if mayAgain && notItsKind.MatchString(printed) && !notItsKind.MatchString(must) && !ruleOff("real-data") {
+			return again("But a file that they write as text is no real file of its kind, such as a database or a picture: the program could not open it. " +
+				"Let the program itself make such a file, with commands of its own in front, and leave that file out.")
+		}
 		if name := w.neverMade(commands, printed, must); mayAgain && name != "" {
 			return again(fmt.Sprintf("But %s is not there: no file of the case has that name, and the program said so. Give every file of the case with its content. "+
 				"When the case is about a file that is not there, `must_print` is what the TASK says for that.", name))
@@ -538,11 +542,15 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		}
 		why := ""
 		switch {
+		case code == 0 && slices.ContainsFunc(each, notJudged):
+			why = "cannot be tried"
 		case code == 0:
 			why = "holds"
 		case ended != 0:
 			why = "cannot be tried"
 		case missesFile.MatchString(printed) && !missesFile.MatchString(must): // it forgot to make a file
+			why = "cannot be tried"
+		case notItsKind.MatchString(printed) && !notItsKind.MatchString(must) && !ruleOff("real-data"): // it typed a text and called it a database
 			why = "cannot be tried"
 		case !alone && !w.wants(commands, must, strings.TrimRight(printed, "\n")):
 			why = "is not what the task says"
@@ -550,7 +558,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 			why = "other programs for this task print the same"
 		}
 		if why == "" {
-			if sentence, value := w.ruledOut(commands); sentence != "" {
+			if sentence, value := w.ruledOut(commands); sentence != "" && !refusesIt(printed, must, value) {
 				w.doubted = append(w.doubted, check)
 				w.log("case_doubted", "rule", py.Head(rule, 120), "script", script, "value", value, "says", sentence)
 			}

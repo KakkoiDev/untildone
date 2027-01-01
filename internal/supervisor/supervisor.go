@@ -54,8 +54,9 @@ type Supervisor struct {
 	Worker []string // the command of the worker, without the folder
 	// Patient, the rule server-loads: a server that has not answered yet gets its time, twice as much after each start that got none.
 	Patient bool
-	Folder  *proc.Folder // the project folder as it was; nil: nobody looks whether it is still there
-	Aside   bool         // what is in set-aside goes into the second copy too
+	Ordered func(rel string) bool // the task orders this test to be changed: it is not protected
+	Folder  *proc.Folder          // the project folder as it was; nil: nobody looks whether it is still there
+	Aside   bool                  // what is in set-aside goes into the second copy too
 
 	client         *llm.Client
 	server, worker *process
@@ -423,8 +424,22 @@ func (s *Supervisor) keep() {
 	}
 }
 
+// gone: the project folder is not there any more, and the worker did not make it again after its own command had taken it away (proc.Heart).
+func (s *Supervisor) gone() bool {
+	for until := time.Now().Add(2 * time.Second); s.Folder.Gone(); time.Sleep(50 * time.Millisecond) {
+		if s.worker != nil && integer(task.ReadObject(s.beatPath()).Get("pid")) == s.worker.cmd.Process.Pid {
+			s.Folder = proc.HoldFolder(filepath.Dir(s.Store.Dir))
+			return false
+		}
+		if time.Now().After(until) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Supervisor) startWorker() error {
-	if s.Folder.Gone() {
+	if s.gone() {
 		return errGone
 	}
 	s.putBack()
@@ -565,7 +580,7 @@ func (s *Supervisor) Run(stop <-chan os.Signal) (code int) {
 	s.Clear()
 	os.Remove(filepath.Join(s.Store.Dir, "skip")) // of a run that was given up: perhaps the reason for its crashes is gone, and no step is to blame
 	s.own = proc.FromNow(filepath.Dir(s.Store.Dir))
-	safe, err := workspace.NewSafe(filepath.Dir(s.Store.Dir), s.Store.State)
+	safe, err := workspace.NewSafeBut(filepath.Dir(s.Store.Dir), s.Store.State, s.Ordered)
 	if err != nil { // then there is less to put back
 		s.Store.Log("no_second_copy", "error", proc.Error(err))
 	}
@@ -625,7 +640,7 @@ func (s *Supervisor) watch() (int, error) {
 		began := time.Now()
 		s.sleep(s.Config.Poll, s.worker)
 		stood := time.Since(began) - seconds(s.Config.Poll)
-		if s.Folder.Gone() {
+		if s.gone() {
 			return 0, errGone
 		}
 		s.keep()

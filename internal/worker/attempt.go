@@ -133,7 +133,7 @@ func lineOf(at *refusal) int {
 func (a *attempt) toolbox() string {
 	var rows []string
 	for _, tool := range actions.Tools {
-		if actions.Carries(tool.Name) && !a.carries(a.step, tool.Name) || tool.Name == "done" && a.step.Check != "" || tool.Name == "edit_lines" && !a.longFiles || tool.Name == "delete" && notThere.Search(a.step.Check) == nil {
+		if actions.Carries(tool.Name) && !a.carries(a.step, tool.Name) || tool.Name == "done" && a.step.Check != "" || tool.Name == "edit_lines" && !a.longFiles || tool.Name == "change_file" && ruleOff("small-edits") || tool.Name == "delete" && notThere.Search(a.step.Check) == nil {
 			continue
 		}
 		rows = append(rows, fmt.Sprintf("- %s(%s): %s", tool.Name, strings.Join(tool.Args, ", "), tool.What))
@@ -178,6 +178,9 @@ func (a *attempt) oneTurn() string {
 	} else {
 		var err error
 		schema, stops := actions.Schema(allowed, thought, a.longFiles, a.mayWrite(), a.step.Aim.Gone), []llm.Stop(nil)
+		if slices.Contains(allowed, "change_file") {
+			schema = actions.Only(schema, "change_file", a.changeable())
+		}
 		if !ruleOff("short-action") {
 			// the format ends a field that goes on and on; the stop is for a server that does not hold the model to the format
 			schema, stops = actions.Short(schema, a.longestCommand()), []llm.Stop{{Text: "", Cut: "long", Room: longestAction + a.longestCommand(), Not: actions.Writing}}
@@ -213,6 +216,10 @@ func (a *attempt) oneTurn() string {
 		switch {
 		case c.unshown:
 			c.Set("content", "")
+		case c.Tool == "change_file" && !a.offLimits:
+			if good, over := a.change(c); !good {
+				return over
+			}
 		case c.Has("content"): // it came along, from a server without schemas
 		case a.offLimits:
 			c.Set("content", "")
@@ -335,6 +342,7 @@ func (a *attempt) offered() []string {
 		switch {
 		case a.denied[name],
 			name == "edit_lines" && !a.longFiles,
+			name == "change_file" && len(a.changeable()) == 0,
 			actions.Carries(name) && !a.carries(a.step, name),
 			name == "done" && (a.step.Check != "" || !a.acted),
 			name == "note" && !a.progress,

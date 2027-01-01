@@ -31,8 +31,12 @@ type stored struct {
 }
 
 // NewSafe makes both copies. Those in .untildone that are there already stay as they are.
-func NewSafe(root string, state *task.State) (*Safe, error) {
+func NewSafe(root string, state *task.State) (*Safe, error) { return NewSafeBut(root, state, nil) }
+
+// NewSafeBut is NewSafe without the tests that the task orders to be changed, see Space.Ordered.
+func NewSafeBut(root string, state *task.State, ordered func(rel string) bool) (*Safe, error) {
 	safe := &Safe{space: New(root, nil, 0)}
+	safe.space.Ordered = ordered
 	texts, checks := []string{}, []string{}
 	for _, step := range state.Steps {
 		texts = append(texts, step.Text, step.Check)

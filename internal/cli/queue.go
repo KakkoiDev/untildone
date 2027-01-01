@@ -127,7 +127,7 @@ func remove(line *task.Queue, a *Args) int {
 			return problem("%s", proc.Error(err))
 		} else if gone > 0 {
 			if orphan > 1 {
-				tell(fmt.Sprintf("%s is out of the line, but a run whose queue was killed still works on it and goes on to its end. To end it now: kill %d", what, orphan))
+				tell(fmt.Sprintf("%s is out of the line, but a run whose queue was killed still works on it and goes on to its end. To end it now: kill -INT %d", what, orphan))
 			} else if worked {
 				tell(what + " is out of the line, but it is being worked on and that goes on to its end. To end it now: untildone queue stop, and then `untildone queue run` for the others")
 			} else if pid := runnerOf(row.Dir); row.Status == "running" && pid > 1 { // its queue was killed, and `queue stop` only knows what is in the line

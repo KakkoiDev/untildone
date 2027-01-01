@@ -3110,6 +3110,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** `rest-of-rules` (P725, made before this run ended) names such rules. The owner decided: what is unsure is UNPROVEN, and correct comes before fast. So the look goes on until each rule had its turn, and what is left makes the verdict UNPROVEN (`to-the-end`, P718); a case without an answer is asked for once more (`asks-for-answer`, P719). The runs of the bigger projects have no `--hours` from now on.
 - **Lesson:** One run says little of how often this happens. But a limit of time inside a proof has to show in the verdict, or the verdict is a guess. And the exit code had a list of reasons of its own: the first version of P718 said UNPROVEN and ended with 0. It now comes from the word.
 
+### The book-lending project without a time limit: an honest UNPROVEN, and the real mistake found and left alone
+
+- **Question:** Does the book-lending project (`bench/cases-parts/library`, nine steps) end as SUCCESS and right when it has no time limit and the look at the rules goes on (`to-the-end`)?
+- **Setup:** 1 January 2027, version `9a447a7`, Flint 1.1 (Q3), window 32768, thinking on, no `--hours`, one run. Its journal was read afterwards.
+- **Result:** All nine steps done after 30 minutes, the end after 51. Verdict UNPROVEN, and 3 of 4 hidden checks pass. The look at the rules found a real mistake twice: `return` with a bad date prints "error: bad date" and enters that date. Both cases were doubted ("the task rules out such a date"), so nothing was repaired. A third case had typed the text "SQLite format 3" into a file and called it a database; the program was changed for it, and from then on deleted every file of a person that is no database. Because cases stayed open, the other 7 rules were never tried. The hidden check failed in one of those 7: `late` gives two members who have the same book the same number of days.
+- **Verdict:** partly worked. The run ended by itself and said the truth, but the harness refused a right repair, made a wrong one, and stopped looking too early.
+- **What it changed:** the rules `own-refusal` (P754: what the program itself calls an error is not ruled out), `real-data` (P755: a typed text is no database) and `looks-on` (P756: open cases do not end the look at the other rules). Each has a test that fails without it. Not yet measured with a model.
+- **Lesson:** A made-up case can do harm: look at what a repair for it does to files of a person. And a doubt needs a second witness; here the program itself was one.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

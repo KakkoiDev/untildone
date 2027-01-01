@@ -52,7 +52,8 @@ func (s *Space) protect(checks, patterns []string, began *snapshot) {
 			_, old := began.kept[rel]
 			later = !old && !began.unseen(rel)
 		}
-		if (named(rel) || runner) && !later && testy.Search(rel) != nil || named(rel) && !later && testStart.Search(rel) != nil || slices.ContainsFunc(patterns, func(p string) bool { return fits(rel, p) }) {
+		free := later || s.Ordered != nil && s.Ordered(rel)
+		if (named(rel) || runner) && !free && testy.Search(rel) != nil || named(rel) && !free && testStart.Search(rel) != nil || slices.ContainsFunc(patterns, func(p string) bool { return fits(rel, p) }) {
 			if one, err := freeze(file); err == nil { // what cannot be read cannot be guarded, and the model cannot read it either
 				s.protected[rel] = one
 			}

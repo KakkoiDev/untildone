@@ -38,3 +38,11 @@ func (f *Folder) Gone() bool {
 	then, err := f.held.Stat()
 	return err == nil && !os.SameFile(now, then)
 }
+
+// Again makes the folder anew where it was, empty. nil when something else has its name now, or it cannot be made.
+func (f *Folder) Again() *Folder {
+	if _, err := os.Lstat(f.path); !errors.Is(err, fs.ErrNotExist) || os.Mkdir(f.path, 0o777) != nil {
+		return nil
+	}
+	return HoldFolder(f.path)
+}

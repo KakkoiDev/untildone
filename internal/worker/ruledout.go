@@ -43,6 +43,26 @@ func (w *Worker) ruledOut(commands string) (sentence, value string) {
 	return "", ""
 }
 
+// refusesIt: the program and the case agree that this value is an error, in a line that names it. Then it is no longer of interest whether the
+// task speaks of such values: the program does, and what else it does with them is its work. `return` said "error: bad date not-a-date" and
+// entered that date all the same. The case that showed it was doubted, and the program stayed as it was.
+func refusesIt(printed, must, value string) bool {
+	if ruleOff("own-refusal") || value == "" {
+		return false
+	}
+	right := strings.Split(must, "\n")
+	return slices.ContainsFunc(strings.Split(printed, "\n"), func(line string) bool {
+		return strings.Contains(line, value) && callsError.MatchString(line) && slices.Contains(right, line)
+	})
+}
+
+var (
+	callsError = regexp.MustCompile(`(?i)\b(?:error|invalid|bad|illegal|cannot|can't|not a|no such|wrong|unknown)\b`)
+	// What the libraries say of a file that is not what its name says. A case had typed "SQLite format 3" into setup.db, and the program was
+	// "repaired" for it: since then it deleted every file of a person that is no database.
+	notItsKind = regexp.MustCompile(`file is not a database|database disk image is malformed|BadZipFile|UnidentifiedImageError|PdfReadError|PdfStreamError|BadGzipFile|InvalidFileException|UnpicklingError`)
+)
+
 var (
 	caseTexts = regexp.MustCompile(`'[^']*'|"[^"]*"`)
 	writesTo  = regexp.MustCompile(`>>? *\S+`)

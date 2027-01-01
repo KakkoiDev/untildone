@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
 )
 
 // The rule own-answers. The answers of an example were guarded when the model proposed the check, and not when the person wrote it: with
@@ -183,3 +184,20 @@ func (w *Worker) toWrite(name string) bool {
 		return slices.ContainsFunc(order.FindAllStringIndex(text, -1), func(at []int) bool { return !forbids.MatchString(text[:at[0]]) })
 	})
 }
+
+// mayChange: the task orders something in this test of the person. "Make tests/check.sh pass" and "fix it until tests/check.sh is green" do not.
+func (w *Worker) mayChange(name string) bool {
+	file := regexp.QuoteMeta(filepath.Base(name))
+	pass := regexp.MustCompile(`(?i)\b(?:make|get)\s+(?:the\s+)?\S*` + file + `\W*\s+(?:to\s+)?(?:pass|succeed|work|run|green)\b`)
+	add := regexp.MustCompile(`(?i)\b(?:add|append|insert|put)\s[^;\n]*?\b(?:to|in|into|of)\s+(?:the\s+)?(?:file\s+)?\S*` + file + `(?:[^\w.-]|\.?$|\.\s)`)
+	texts := w.said()
+	if slices.ContainsFunc(texts, pass.MatchString) {
+		return false
+	}
+	return w.toWrite(name) || slices.ContainsFunc(texts, func(text string) bool {
+		return slices.ContainsFunc(add.FindAllStringIndex(text, -1), func(at []int) bool { return !forbids.MatchString(text[:at[0]]) })
+	})
+}
+
+// MayChange is mayChange for the supervisor, which makes the protected copies before the first worker starts.
+func MayChange(state *task.State) func(name string) bool { return (&Worker{state: state}).mayChange }

@@ -26,6 +26,7 @@ func (w *Worker) Run() string {
 	if original := filepath.Join(w.store.Dir, "original"); !exists(filepath.Join(original, "list.json")) {
 		must(w.space.SaveOriginal(original)) // stays: whatever the model does to a file of yours can be undone
 	}
+	w.space.Ordered = w.mayChange
 	must(w.space.ProtectFrom(filepath.Join(w.store.Dir, "protected"), checks, state.Protect))
 	w.yoursStays()
 	w.guardOwn()
@@ -205,7 +206,9 @@ func (w *Worker) lastLook() string {
 	if len(broken) == 0 && w.rework() {
 		return ""
 	}
-	if len(broken) == 0 && !slices.ContainsFunc(state.Steps, func(s *task.Step) bool { return s.Status == "settled" }) {
+	// A case that stays open is no reason to stop looking: seven rules were never tried for it, and the program was wrong in one of them.
+	givenUp := func(s *task.Step) bool { return s.Status == "settled" && (!s.Suspected || ruleOff("looks-on")) }
+	if len(broken) == 0 && !slices.ContainsFunc(state.Steps, givenUp) {
 		step, why := w.finalLook()
 		if step != nil {
 			step.Unsteady, step.WrongWith = true, w.programsNow()

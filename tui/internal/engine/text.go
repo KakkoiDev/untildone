@@ -319,6 +319,11 @@ func sentence(r row) (string, bool) {
 		return fmt.Sprintf("No check makes the program print %.0f of its messages; the report names them.", r.num("places")), false
 	case "scratch_removed":
 		return fmt.Sprintf("%s was for trying things out, so it was removed.", r.str("name")), false
+	case "small_edit":
+		if problem := r.str("problem"); problem != "" {
+			return fmt.Sprintf("The places to change in %s did not fit (%s): the file is written whole.", r.str("path"), problem), false
+		}
+		return fmt.Sprintf("Changed only some lines of %s.", r.str("path")), false
 	case "unplanned":
 		return fmt.Sprintf("The plan had no step for %s, which the task starts: one was added.", r.str("name")), false
 	case "copies_not_kept":
@@ -363,6 +368,8 @@ func sentence(r row) (string, bool) {
 			return "The language now reads the whole file. This turn is not taken from the try.", false
 		}
 		return fmt.Sprintf("The language got from line %d to line %d. This turn is not taken from the try.", r.count("from"), r.count("to")), false
+	case "unseen_write_refused":
+		return path + " is too long to be shown whole, so it was not written whole: what nobody saw would be lost.", false
 	case "other_language":
 		return "The model wanted to write " + path + ", a program in another language. Programs are written in Blood here: refused.", false
 	case "turn":
@@ -485,9 +492,9 @@ func sentence(r row) (string, bool) {
 func turn(r row) (string, bool) {
 	tool, call := r.str("tool"), clip(r.str("call"), 140)
 	what := strings.TrimSpace(strings.TrimPrefix(call, tool))
-	done := map[string]string{"write_file": "wrote " + what, "append_file": "added to the end of " + what, "edit_lines": "changed lines in " + what,
+	done := map[string]string{"write_file": "wrote " + what, "change_file": "changed lines in " + what, "append_file": "added to the end of " + what, "edit_lines": "changed lines in " + what,
 		"run": "ran: " + what, "read_file": "read " + what, "delete": "deleted " + what, "note": "made a note: " + what, "done": "says that the step is finished"}[tool]
-	tried := map[string]string{"write_file": "write " + what, "append_file": "add to " + what, "edit_lines": "change lines in " + what,
+	tried := map[string]string{"write_file": "write " + what, "change_file": "change lines in " + what, "append_file": "add to " + what, "edit_lines": "change lines in " + what,
 		"read_file": "read " + what, "delete": "delete " + what}[tool]
 	ok := r["ok"] != false
 	text := "The model " + done

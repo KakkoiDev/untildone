@@ -1,5 +1,7 @@
 """The look at the rules of the task after the example is right (P201): what a person takes for granted of it."""
 import hashlib
+import json
+import re
 
 from harness import WRITE, Case, kind, proves, wants_file
 
@@ -10,6 +12,8 @@ ONCE = "import sys\nprint(*sorted(set(sys.argv[1:])), sep='\\n')\n"
 BROKEN = "print('words')\n"
 UNREADABLE = {"case": "a file", "files": [], "commands": [["cat", "gone.txt"]], "must_print": ["c"]}
 TWICE = {"case": "a word twice", "files": [], "commands": [["python3", "show.py", "c", "c"]], "must_print": ["c"]}
+SMALL = ("`python3 show.py FILE` shows words. A line of FILE is one word in small letters. example.out is what is printed for `bash example.sh`.\n\n"
+         "- It prints each word once.\n- The words are sorted.\n- Each word is on a line of its own.")
 OPTIONS = ("--ctx", "16384", "--rework", "0", "--hours", "0.1")
 
 
@@ -62,7 +66,7 @@ class Rules(Case):
         """Half a program cannot be judged. The report said nothing of the rules, and read as if all had been done."""
         large = ONCE + "".join(f"# {hashlib.sha256(str(n).encode()).hexdigest()}\n" for n in range(300))
         script = self.writer(lambda rule: TWICE, first=large)
-        self.assertEqual(self.run_task(script, *OPTIONS, task=TASK, check=""), 0, self.out)
+        self.assertEqual(self.run_task(script, *OPTIONS, task=TASK, check=""), 4, self.out)        # nobody knows whether they hold (P718)
         self.assertEqual(self.asked(), 0)
         self.assertIn("The rules of the task were NOT tried", self.out)
 
@@ -70,7 +74,7 @@ class Rules(Case):
     def test_rules_that_are_not_tried_for_want_of_time_are_said_to_be_not_tried(self):
         """Between 90 and 120 seconds were left: the other input was tried, the rules were not, and the report did not say so."""
         script = self.writer(lambda rule: TWICE)
-        self.assertEqual(self.run_task(script, *OPTIONS, "--hours", "0.032", task=TASK, check=""), 0, self.out)
+        self.assertEqual(self.run_task(script, *OPTIONS, "--hours", "0.032", task=TASK, check=""), 4, self.out)
         self.assertEqual(self.asked(), 0)
         self.assertIn("The rules of the task were NOT tried: there was not enough time", self.out)
         self.assertEqual(self.cli("run", *self.options(*OPTIONS))[0], 0, self.out)       # with time for them they are tried
@@ -121,11 +125,85 @@ class Rules(Case):
             return said if "What must command" in body["messages"][-1]["content"] else {str(len(case["commands"])): {"command": "x", **said}}
         return script
 
+    def doubting(self, case, first, repair, value, sentence="A line of FILE is one word in small letters."):
+        """A model that thinks. It calls `value` something that the task rules out, and says what the last command must print as the case does."""
+        now = {}
+        plain = self.writer(None, first=first, repair=repair)
+        self.put("words.txt", "b\na\n")
+        self.put("example.sh", "python3 show.py words.txt\n")
+
+        def script(n, body):
+            text = body["messages"][-1]["content"]
+            if RULE in text:
+                now["case"] = case(text.split(RULE)[1].split("\n")[0], text)
+                return now["case"]
+            if "Does something go in here that the TASK rules out" in text:
+                return {"says": sentence, "has": value, "compare": "in small letters: no", "ruled_out": "yes" if value in text.split("A tester wrote")[1] else "no"}
+            if "What must command" in text or "What does each command print" in text:
+                said = {"because": "the task says so", "prints": now["case"]["must_print"]}
+                return said if "What must command" in text else {"1": {"command": "x", **said}}
+            return plain(n, body)
+        return script
+
+    @proves("P754")
+    def test_what_the_program_itself_calls_an_error_is_not_ruled_out(self):
+        """Real: `return` with a bad date said "error: bad date" and entered it. The case that found this was doubted, and the mistake stayed."""
+        refuses = "import sys\nwords = open(sys.argv[1]).read().split()\nfor w in words:\n    if w != w.lower():\n        print('error: bad word', w)\n"
+        wrong, right = refuses + "print(*sorted(set(words)), sep='\\n')\n", refuses + "print(*sorted({w for w in words if w == w.lower()}), sep='\\n')\n"
+        case = {"case": "a capital", "files": [{"name": "in.txt", "content": "B\na\n"}], "commands": [["python3", "show.py", "in.txt"]], "must_print": ["error: bad word B", "a"]}
+        for off, code, left in (("", 0, right), ("own-refusal", 4, wrong)):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.assertEqual(self.run_task(self.doubting(lambda rule, text: case, wrong, right, "B"), *OPTIONS, "--effort", "3", "--think", "on", task=SMALL, check=""), code, self.out)
+                self.assertEqual(self.text("show.py"), left, self.out)
+                self.assertEqual(bool(self.journal("case_doubted")), bool(off))
+
+    @proves("P755")
+    def test_a_text_that_is_called_a_database_changes_no_program(self):
+        """Real: after such a case the program deleted every file that was no database."""
+        right = "import sqlite3, sys\nif sys.argv[1].endswith('.db'):\n    print(len(sqlite3.connect(sys.argv[1]).execute('select * from sqlite_master').fetchall()))\n" \
+                "else:\n    print(*sorted(set(open(sys.argv[1]).read().split())), sep='\\n')\n"
+        deletes = right.replace("if sys", "import os\nif 'setup' in sys.argv[1]:\n    os.remove(sys.argv[1])\nif sys", 1)
+        case = {"case": "an old database", "files": [{"name": "setup.db", "content": "SQLite format 3, and here the database begins\n" * 5}], "commands": [["python3", "show.py", "setup.db"]], "must_print": ["0"]}
+        for off, left in (("", right), ("real-data", deletes)):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                told = []
+
+                def made(rule, text):
+                    told.append("no real file of its kind" in text)
+                    return case
+                self.assertEqual(self.run_task(self.doubting(made, right, deletes, "nothing like it"), *OPTIONS, "--effort", "3", "--think", "on", task=SMALL, check=""), 0, self.out)
+                self.assertEqual((self.text("show.py"), any(told)), (left, not off), self.out)
+
+    @proves("P756")
+    def test_the_look_goes_on_when_some_cases_stay_open(self):
+        """Real: three cases were found, two of them stayed open, and seven rules were never tried. The program was wrong in one of those."""
+        task = SMALL + "\n- No empty line is printed.\n- Nothing else is printed."
+        wrong, right = "import sys\nprint(*sorted(open(sys.argv[1]).read().split()), sep='\\n')\n", "import sys\nprint(*sorted(set(open(sys.argv[1]).read().split())), sep='\\n')\n"
+
+        def case(rule, text):
+            if "Nothing else" in rule:
+                return {"case": "twice", "files": [{"name": "in.txt", "content": "a\na\n"}], "commands": [["python3", "show.py", "in.txt"]], "must_print": ["a"]}
+            return {"case": "a capital", "files": [{"name": "in.txt", "content": "B\na\n"}], "commands": [["python3", "show.py", "in.txt"]], "must_print": ["a", "B"]}
+        for off, left in (("", right), ("looks-on", wrong)):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.assertEqual(self.run_task(self.doubting(case, wrong, right, "B"), *OPTIONS, "--effort", "3", "--think", "on", task=task, check=""), 4, self.out)
+                self.assertEqual(self.text("show.py"), left, self.out)
+                self.assertEqual(bool(self.state().get("rules_left")), bool(off))
+
     @proves("P790")
     def test_what_has_no_room_in_the_answer_is_no_mistake_of_the_program(self):
         """A right program printed 30 lines, the form for the answer had room for 20, and the run was UNPROVEN after twelve turns."""
         many, long, large = [f"w{n:02}" for n in range(30)], ["".join(f"{n}-" for n in range(90))], [f"word-{n:04}" for n in range(300)]
-        for words, off, code, untried in ((many, "", 0, False), (long, "", 0, False), (large, "", 0, True), (many, "room-to-answer", 4, False)):
+        for words, off, code, untried in ((many, "", 0, False), (long, "", 0, False), (large, "", 0, True), (many, "whole-answer", 4, False)):
             with self.subTest(words=len(words), off=off):
                 self.tearDown()
                 self.setUp()

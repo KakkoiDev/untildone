@@ -183,6 +183,11 @@ func answerRoom(shown ...string) (many, longest int) {
 	return many, longest
 }
 
+// notJudged: nobody can say whether this output is right, as the question does not show all of it, or a line is longer than an answer can be.
+func notJudged(printed string) bool {
+	return !ruleOff("whole-answer") && (py.Len(printed) > mostPrinted || slices.ContainsFunc(py.Splitlines(printed), func(row string) bool { return py.Len(row) > 1000 }))
+}
+
 func wholeAnswer(said []string, many, longest int, shown ...string) bool {
 	if ruleOff("whole-answer") || len(said) == 0 {
 		return true

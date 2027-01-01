@@ -252,6 +252,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `case_again_written` | `rule`, `case`, `commands`, `why` | a case showed nothing, or could not be run, so the model writes another (P234) |
 | `rules_tried` | `rules`, `tried`, `broken`, `untried` | after the last checks passed, the rules of the task were tried; `untried`: how many of them had no case that could be run; `left`: how many were not tried to the end (P725) |
 | `scratch_removed` | `name` `kept_in` | the file for trying things out was moved out of the project when the work on the step ended; `kept_in` is its place in `set-aside/` |
+| `small_edit` | `step` `attempt` `turn` `path` `places` `lines` `tokens` `s` `problem` | a file was changed in places (P753); `problem`: why the places could not be used, and the file was asked for whole |
 | `unplanned` | `name` | the plan had no step for a program that the task shows a command for; it got one (P772) |
 | `not_asked` | `name` | the plan had a step for a database that the task does not name; the program makes it |
 | `renamed` | `from`, `to` | a planned file had the name of a module of Python and got another one |
@@ -372,6 +373,7 @@ beginning instead is understood too.
 | `run` | `command` | a shell command | |
 | `read_file` | `path`, with long files `from_line` | shows a file; one above 5000 characters in numbered pages of 4000 | |
 | `write_file` | `path` | writes a whole file | `content` |
+| `change_file` | `path` | changes the named places of a file that is there (P753) | places |
 | `edit_lines` | `path` `first` `last` | replaces lines; `last` = `first` - 1 inserts | `content` |
 | `append_file` | `path` | adds at the end | `content` |
 | `move` `copy` | `path` `to` | brings a file or folder there as it is: makes the folders it needs; a folder as `to` (also one that ends in `/`, or the plain word `photos` for `a.jpg`) means into it; `*` in `path`, or several names with commas, means all of them; a file with other content in its place goes to `set-aside/`. Refused for files of the check, links, and places outside of the project | `rename` `mv` `cp`; `from` `source` `src`, `dest` `destination` `target` `new_name` |
@@ -402,7 +404,7 @@ From the second attempt on, the model is first asked in plain text what is wrong
 the check runs. The message after an action begins with `RESULT: `, and with a failing check goes on with `CHECK STILL FAILS (`; when the check passes and finished work is broken, with `The check of this step PASSES now`. The attempt ends when the check passes; after `--stall-turns`
 turns in a row without a state of the files or an output of the check that is new (numbers of time aside); after 4 useless replies in a row; at the 4th refusal; or after 6 prompts that did not fit.
 
-- *Tools offered*: all, except `done` with a check or before anything was done; `note` unless the last turn brought something new; `edit_lines` unless there is a file of more than 5000 bytes; `delete`
+- *Tools offered*: all, except `done` with a check or before anything was done; `note` unless the last turn brought something new; `edit_lines` unless there is a file of more than 5000 bytes; `change_file` unless there is a file that it can change (P753); `delete`
   unless the check wants a file gone that exists, and then only `run` and `delete`, next time only `delete`; `move` when the step says move, rename or tidy, or the check wants a file gone that the step does not say to delete, then also beside `delete` and, while a file has to be moved that did not arrive (8.11), instead of it; `copy` when it says copy or back up; no tool that writes while 8.11 waits for files and the step names no others; the tool of a refused action (`run` only from the second refusal). After 3 idle turns only the tools that change something; after 4 that only looked, no `read_file`.
   After 3 turns in a row that only looked (`read_file`, or a `run` of commands that can only look, such as `ls`, `cat`, `which`, `echo`, `blood guide`, without a `>` that writes a file; `2>&1` and `>/dev/null` write none): when the step names a file to create, only tools that write are offered until a file has changed; otherwise such an action is refused with `REFUSED: you have looked enough`.
 - *Straight to the file*: in the first turn of an attempt that may write only the files that the step names, when that is exactly one file, of a kind that people write by hand (P139), which was not there when the step began and does not have to be moved or copied there (8.11), the model is not asked for an action. The turn goes on as if it had answered `write_file` with that path and an empty thought: the first request is the one for the content (8.4), and the journal says `straight_to_file`. All other turns ask. Off with the rule `straight-to-file` switched off.
@@ -577,7 +579,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P44** A command has no input and the environment of 8.9; a failure anywhere in a pipe counts.
 
-**P45** The test files of the user's checks, TASK.md and what `--protect` names are put back before a check runs.
+**P45** The test files of the user's checks, TASK.md and what `--protect` names are put back before a check runs. A test that the task orders to be changed ("Add a case for zero to tests/check.sh") is free, unless `--protect` names it; "make tests/check.sh pass" orders no change of it.
 
 **P46** The files as they were before the task stay in `original/files/` (up to 200 MB in all), and the report names those that were changed, also those without a copy.
 
@@ -1156,7 +1158,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P835** What a model writes again comes back as it was (the rule `marks-back`): where a mark of P714 went to the model with a space (`< think>`) and the reply has it so, in an action, in the content of a file or in a line of a plan, it is read without the space (`<think>`). Without that a model that read a program with such a mark in it wrote the program with the space, and a run could end with `SUCCESS` over a program that was broken. A mark that stands with a space in a file or in the task stays as it is written. The marks still go to the model with the space.
 
 **P717** A case that the model thinks up for a rule (P201) is complete (the rule `case-complete`): it starts the program itself or through a file that it brings along, and it does not merely write the name of the program into a text; and a file that it gives to the program is there. Otherwise the model is told once what is missing and writes the case again. A case is not thrown away for a file that is not there: when the second one names such a file too, it is tried as it is.
-**P790** Who says what a command of a thought-up case must print (P201, P227) can write down all that the program printed for it, and some lines more (the rule `room-to-answer`; without it at most 20 lines of 200 characters). Output of more than 2500 characters, which the question does not show whole, or with a line of more than 1000, is not judged: the case does not stand, and when nothing else was found with it, its rule counts as not tried.
+**P790** Who says what a command of a thought-up case must print (P201, P227) can write down all that the program printed for it, and some lines more (the rule `whole-answer`; without it at most 20 lines of 200 characters). Output that the question does not show whole, or with a line of more than 1000, is not judged: the case does not stand, and when nothing else was found with it, its rule counts as not tried.
 
 **P791** What belongs to a shell in the commands of a thought-up case (P229) is not given to the program as its words (the rule `shell-words`): a whole command that starts the program, written as one word and without signs of a shell such as `;` or `>`, is run as it is written; `NAME=value` in front of the program sets that value; a sign such as `>` that is glued to the name of a file stands for itself; and `2>&1` at the end is left out, as every case has it. What stands after the program in any other form is a value.
 
@@ -1205,6 +1207,14 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P691** The request for the whole content of a file shows that file, also when it takes more than the share of the other files (up to 0.7 of the room of the job).
 
+**P753** A file that is there can be changed in places (the rule `small-edits`). `change_file` is offered when one of the files that may be written has 10 lines or more, is no protected one and can be shown whole to the one who changes it; it names only such files. Its request shows the file and asks for blocks: `<<<<<<< OLD`, the lines as they stand, `=======`, the lines that take their place, `>>>>>>> NEW`. The old lines must be whole lines that are in the file exactly once; white space at their ends does not count. Either all places are put in or none: when one does not fit, the reply was cut off or nothing would change, the whole file is asked for as with `write_file`. All that is done with a written file is done with the changed one.
+
+**P754** A case is not doubted for what goes in (P715) when the program itself calls that value an error, in a line that names it and that the case expects too: what else the program does with the value is its own work, and it is repaired (the rule `own-refusal`). "error: bad date not-a-date", and the date is entered all the same.
+
+**P755** A case that types a text and calls it a database, a picture or another file of a fixed kind is not tried: the library says that the file is not of its kind. The model is told so once and writes the case again; the program is never changed for it (the rule `real-data`).
+
+**P756** When cases that the model thought up stay open, the look at the other rules of the task goes on all the same, and what it finds is repaired (the rule `looks-on`). The run is then still not a `SUCCESS`.
+
 **P883** A file that was there when the step began, is longer than 5000 characters and does not fit in the request for its content is not written whole with `write_file`, and no content is asked for it: the model is told to change lines of it with `edit_lines` or to add to it with `append_file` (the rule `blind-write`).
 
 **P645** Wherever a run is stopped or killed (while it plans, writes, draws another version, checks or looks at the finished program, by Ctrl-C, `kill`, `kill -9` of the worker, the supervisor or both, or a closed terminal), the same command goes on, and a right program and a wrong one end as they would have without that. The files of the person stay, and no process of the run is left.
@@ -1231,7 +1241,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P880** When the question what is wrong, which is asked before a retry, got nothing usable, the next conversation begins with the brief alone (the rule `answer-came`). The model is not shown a note of the harness in the place of the answer, nor told to act on it.
 **P775** A check of the person that starts the same program at least twice (`python3 todo.py add milk && python3 todo.py count | grep -qx 1`) is looked at like a script (P410): when it fails without a crash, it is run once more in a copy of the project with the data of the beginning, and when it passes there, it has passed (the rule `kept-between`). Such a check is right once, and the harness runs it several times. A program that the check starts once has nothing to keep between two starts: when it prints something else the next time, it stays wrong.
 
-**P737** A run whose project folder is deleted or moved away while it works ends with 3 and says so. Nothing is made in that place again, and it is never done. In the line the task is tried again and then failed with that reason (P640) (the rule `same-folder`).
+**P737** A run whose project folder is deleted or moved away while it works ends with 3 and says so. Nothing is made in that place again, and it is never done. In the line the task is tried again and then failed with that reason (P640) (the rule `same-folder`). When a command of the model took it away (it ran at that moment and deletes or moves something), the folder is made again and its files are put back.
 
 **P738** What was put into `set-aside/` during a run is there at its end, also when a command deleted it (`git clean -fdx`): the supervisor takes it into the second copy (8) as it comes, up to 200 MB, and puts back what is gone, before a worker starts and at the end. What is there is not changed by this. A run that was killed with its supervisor has no second copy (the rule `aside-stays`).
 **P784** A program that ends everything with exit code 0 (`sys.exit(0)`, `exit()` or `quit()`) in a function that a Python test called, while the test still has something to compare or to raise, has failed the check, and its output says so (the rule `exit-in-test`): the test ended there with 0, and its `assert` was never reached. This holds for a test file (`test`, `spec`, `check` or `verif` in its name) and for `python3 -c`. Not when the exit is caught, when nothing is compared after it, or when what called the program is no test: a program of several files ends itself like this after it has said how it is used. `raise SystemExit` and `os._exit` are not seen.
@@ -1266,6 +1276,7 @@ What the tools do, in the same words:
 run(command): run a shell command in the current folder
 read_file(path): read a file
 write_file(path): create a file, or replace the whole file
+change_file(path): change some lines of a file that is there; all its other lines stay. Quicker and safer than to write it again
 edit_lines(path, first, last): replace lines first..last of a long file (last = first - 1 inserts)
 append_file(path): add text to the end of a file
 move(path, to): move or rename a file or folder; its content stays as it is
