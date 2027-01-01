@@ -149,6 +149,12 @@ class BrokenAndBare(Case):
         self.run_task(file_is("ok\r\n```\r\n\r\nIt says ok.\r\n```bash\r\ncat out.txt\r\n```\r\n"), check="grep -q ok out.txt")
         self.assertEqual(self.text("out.txt").split(), ["ok"], self.out)
 
+    @proves("P695")
+    def test_a_program_with_a_call_in_a_string_is_a_program(self):
+        program = "import json\n\nprint(json.loads('{\"name\": \"done\"}')[\"name\"])\n"
+        code = self.run_task(file_is(f"```python\n{program}```"), task="write out.py", check='test "$(python3 out.py)" = done')
+        self.assertEqual((code, self.text("out.py")), (0, program), self.out)
+
 
 class ALongFile(Case):
     @proves("P883")

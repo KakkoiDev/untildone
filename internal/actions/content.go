@@ -2,6 +2,7 @@ package actions
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/py"
@@ -128,6 +129,10 @@ func Body(text string, cut bool, started string) (string, bool) {
 // givesBack: what stands before it hands it to somebody in a program.
 var givesBack = regexp.MustCompile(`(?:\b(?:return|yield)|=>)\z`)
 
+// isValue: it is the value of a key, `{1: {"name": "run"}`, or stands in a string of a program, `load('{"name": "run"}')`. A reply that
+// is in quotes as a whole has nothing before them.
+var isValue = regexp.MustCompile(`(?:["']\s*:|[{,]\s*\d+\s*:|[^"'\s]\s*["']+)\z`)
+
 // inside: the object that begins here is a value in a program (`TOOLS = [{"name": "run", ...`, `return {"name": "done"}`), not a reply
 // of its own. A list that is all there is, with a "tool" in it, is a list of actions.
 func inside(before string, value *py.Object) bool {
@@ -135,12 +140,16 @@ func inside(before string, value *py.Object) bool {
 	if givesBack.MatchString(before) {
 		return true
 	}
+	// With a thought in it, or behind a call, it is what is left of a broken call.
+	if isValue.MatchString(before) && !value.Has("thought") && !aCall.MatchString(before) {
+		return true
+	}
 	return before != "" && strings.ContainsRune("[(,=", rune(before[len(before)-1])) && !(before == "[" && value.Has("tool"))
 }
 
 func isAction(value *py.Object) bool {
 	for _, key := range []string{"tool", "name"} {
-		if _, good := Args(value.String(key)); good && (key == "tool" || !Carries(value.String(key)) && !value.Has("version")) { // {"name": "copy"} is a package.json
+		if _, good := Args(value.String(key)); good && (key == "tool" || !Carries(value.String(key)) && !value.Has("version") && !data(value)) { // {"name": "copy"} is a package.json
 			return true
 		}
 	}
@@ -155,4 +164,17 @@ func isAction(value *py.Object) bool {
 		}
 	}
 	return true
+}
+
+// data: it has the name of a tool and something else, but nothing that the tool needs: `{"name": "run", "km": 5}` in a file of sports.
+func data(value *py.Object) bool {
+	if value.Len() < 2 || slices.ContainsFunc([]string{"thought", "arguments", "args", "parameters", "input"}, value.Has) {
+		return false
+	}
+	action := normal(value)
+	if action == nil || Writes(action.Tool) {
+		return false
+	}
+	want, _ := Args(action.Tool)
+	return len(want) > 0 && !slices.ContainsFunc(want, action.Has)
 }

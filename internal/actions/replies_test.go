@@ -66,3 +66,28 @@ func TestAFileEndsAlsoWhenLinesEndAsOnWindows(t *testing.T) {
 		}
 	}
 }
+
+// A file that holds the name of a tool as data was taken for another action, and thrown away: "the content was empty".
+func TestTheNameOfAToolInTheDataOfAFileIsNoAction(t *testing.T) {
+	for _, program := range []string{
+		"def test():\n    assert load('{\"name\": \"done\"}') == 1\n",
+		"#!/bin/sh\necho '{\"name\": \"done\"}' | ./tool\n",
+		"PAGE = \"\"\"\n{\"name\": \"done\"}\n\"\"\"\n",
+		"TASKS = {1: {\"name\": \"done\"}, 2: {\"name\": \"open\"}}\n",
+		"TASKS = {(1, 2): 0, \"a\": {\"name\": \"done\"}}\n",
+		"{\"name\": \"run\", \"km\": 5}\n{\"name\": \"swim\", \"km\": 1}\n",
+	} {
+		if got, _ := Body(program, false, "```python\n"); got != program {
+			t.Errorf("%q: got %q", program, got)
+		}
+		if got, _ := Body("```python\n"+program+"```\n", false, ""); got != program {
+			t.Errorf("in a block of its own, %q: got %q", program, got)
+		}
+	}
+	for _, action := range []string{`'{"tool": "run", "command": "ls"}'`, `I run it: {"tool": "run", "command": "ls"}`, `{"name": "done"}`,
+		`{"name": "run", "arguments": {"command": "ls"}}`, `{"name": "write_file", "arguments": {"path": "a.py"}}`} {
+		if got, _ := Body(action, false, "```python\n"); got != "" {
+			t.Errorf("another action was saved as the file: %q", got)
+		}
+	}
+}
