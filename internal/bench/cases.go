@@ -145,7 +145,11 @@ func linkOut(root string) (problem string) {
 // hashOf says whether two cases are the same. The solution does not count: no run sees it.
 func hashOf(dir string) (string, error) {
 	sum := sha256.New()
-	err := filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
+	dir, err := filepath.EvalSymlinks(dir) // a walk does not go into a link, and every case that is one would be the same
+	if err != nil {
+		return "", err
+	}
+	err = filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
