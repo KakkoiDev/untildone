@@ -21,12 +21,13 @@ import (
 
 const (
 	timesAgain   = 5
-	lookSeconds  = 10   // for one run of the program
-	allLooks     = 90.0 // for all of them together
+	lookSeconds  = 10 // for one run of the program
 	largestInput = 200_000
 )
 
 // crashes are the words with which a program dies, and not the message of a program that says what is wrong with its input.
+var allLooks = 90.0 // seconds for all runs of the program together
+
 var crashes = regexp.MustCompile(`(?m)^(?:blood trap: (.*)|(?:[\w.]*(?:Error|Exception)): .*|Segmentation fault.*|panic: .*)$`)
 
 const onlyFirst = "with only its first line"
@@ -89,8 +90,14 @@ func (w *Worker) finalLook() (unsteady *task.Step) {
 			}
 			again++
 		}
-		if again == timesAgain {
-			w.state.Looked = append(w.state.Looked, fmt.Sprintf("Step %d: the example %d times more: right each time, %.1f s for each", step.ID, again, time.Since(started).Seconds()/timesAgain))
+		if unsteady != step {
+			line := fmt.Sprintf("Step %d: the example %d times more: right each time, %.1f s for each", step.ID, again, time.Since(started).Seconds()/float64(max(again, 1)))
+			if again == 0 {
+				line = fmt.Sprintf("Step %d: there was no time to run the example again", step.ID)
+			} else if again < timesAgain {
+				line += fmt.Sprintf("; there was no time for the other %d", timesAgain-again)
+			}
+			w.state.Looked = append(w.state.Looked, line)
 		}
 		if unsteady == nil {
 			for _, c := range found {
@@ -119,7 +126,7 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 		return nil
 	}
 	names, texts := w.goesInto(c.command)
-	tried, same, whole, guarded, firstOnly := 0, 0, true, false, false
+	tried, same, whole, guarded, firstOnly, late := 0, 0, true, false, false, false
 	ended, usual := twin.Run(c.shows(check), lookSeconds, false)
 	refuses := shownRefusal(check, c)
 	if ended != 0 && !refuses && len(names) > 0 { // what it needs is not in the copy, or it is slow: nothing that it does there says anything
@@ -138,7 +145,7 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 		}
 		for _, v := range tries {
 			if time.Now().After(until) {
-				whole = false
+				whole, late = false, true
 				break
 			}
 			if os.WriteFile(under(twin.Root, name), []byte(v.text), 0o666) != nil {
@@ -191,6 +198,9 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 	}
 	if tried > 0 && len(saw) == 0 {
 		saw = append(saw, fmt.Sprintf("Step %d: %d variations of what goes in (empty, one line only, a line twice and the like): no crash", id, tried))
+	}
+	if late { // P687: a short list of variations looked like all of them
+		saw = append(saw, fmt.Sprintf("Step %d: not all variations of what goes in were tried: there was no time for the others", id))
 	}
 	return saw
 }
