@@ -3172,6 +3172,24 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** the sentence that the model quoted as broken was the one that says what to print for such a value. Such a case is not doubted any more (P759, the rule `told-refusal`); not yet measured with Flint.
 - **Lesson:** a task that says what happens with bad input describes that input, and does not rule it out.
 
+### `rework` on the unproven book-lending project
+
+- **Question:** does `untildone rework` without words repair a real failure of a bigger project with Flint?
+- **Setup:** the finished folder of `runs/library-9d5531b`, copied; `d20d579` with the rule `told-refusal`; `untildone rework`, Flint 1.1, context 32768, thinking on.
+- **Result:** `SUCCESS` after 2 minutes. `import` of a file with the copies ` 2` now prints `error: line 2`, as the reference program does; before it added the book. Hidden checks: 3 of 4 lines before and after; the fourth is the one about a database without column types, which the task does not mention.
+- **Verdict:** worked. The first bigger project that ends as `SUCCESS` and is right by the words of its task. One run.
+- **What it changed:** nothing more.
+- **Lesson:** a case that is kept and named, and not thrown away, can be taken up later.
+
+### One hundred agents with a small model of the cloud
+
+- **Question:** which bugs of untildone show when a weak model works on many small and big projects?
+- **Setup:** 50 agents ran the 50 small apps and the four projects in steps with Claude Haiku at low effort, without thinking, in place of Flint (`bench/haiku`, `618bfe3`); 50 agents (Opus) looked for bugs in the code.
+- **Result:** of the first 276 runs 254 ended as `SUCCESS` and were right, 8 `UNPROVEN` though right, 9 `FAILED` though right, 5 `SUCCESS` though the hidden check failed. All nine `FAILED` are the interpreter: its example shows refusals that end with exit code 1, and under `pipefail` no right program could pass the check; 210 turns each were lost. Of the five wrong ones, two kept the number of copies as text after a case with 9223372036854775808 copies, one printed the wrong message for a member who is not there, one was wrong in nested emphasis, one failed only on the database without column types. Of 592 standing cases 192 had input that nobody types.
+- **Verdict:** worked. The interpreter's checks pass with the repair (`piped-refusal`); the made-up cases get the rule `plain-input`.
+- **What it changed:** some 190 repairs, each with a test.
+- **Lesson:** a check that no right program can pass looks like a weak model; only many runs of the same project show that it is the harness.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
