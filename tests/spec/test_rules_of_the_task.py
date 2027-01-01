@@ -388,6 +388,42 @@ class Rules(Case):
         self.assertEqual(self.run_task(self.judges(PLAIN, wrong, many), *OPTIONS, "--effort", "3", task=TASK, check=""), 4, self.out)
         self.assertEqual(self.text("rule-1.out"), "\n".join(many) + "\n")
 
+    @proves("P913", "P212")
+    def test_a_carriage_return_is_shown_to_who_says_what_must_be_printed(self):
+        """Seen with a real model: it read `XB` where X, a carriage return and B stood. A right program was UNPROVEN, or deleted every carriage return."""
+        keeps = "import sys\nsys.stdout.write(open(sys.argv[1], newline='').read().upper())\n"
+        changes, deletes = keeps.replace(", newline=''", ""), keeps.replace(".upper()", ".upper().replace('\\r', '')")
+        task = "`python3 show.py FILE` prints FILE in capital letters. in.out is what is printed for `python3 show.py in.txt`.\n\n- It changes the letters.\n- All else stays.\n- FILE is a text."
+        case = {"case": "a carriage return", "files": [{"name": "c.txt", "content": "x\rb\n"}], "commands": [["python3", "show.py", "c.txt"]], "must_print": ["X\rB"]}
+
+        def reply(n, body):
+            text = body["messages"][-1]["content"]
+            if RULE in text:
+                return case
+            right = [r"X\u000dB" if r"X\u000dB" in text else "XB"]            # what it cannot see it does not write
+            if "What must command" in text:
+                return {"because": "all else stays", "prints": right}
+            if "What does each command print" in text:
+                return {"1": {"command": "x", "because": "all else stays", "prints": right}}
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "prints FILE", "file": "show.py", "do": "Print FILE", "contains": ["print"]}]}
+            if kind(body) == "action" or wants_file(body):
+                if "do not hold yet" in str(body["messages"]):
+                    return {**WRITE, "path": "show.py", "content": keeps if b"\r" in (self.root / "rule-1.out").read_bytes() else deletes}
+                return {**WRITE, "path": "show.py", "content": first}
+            return {"command": "none", "file": "none"}
+        for first, off, code, left in ((keeps, "", 0, keeps), (changes, "", 0, keeps), (changes, "unseen-signs", 0, deletes)):
+            with self.subTest(first=first, off=off):
+                self.tearDown()
+                self.setUp()
+                self.put("in.txt", "a b\n")
+                self.put("in.out", "A B\n")
+                self.env["UNTILDONE_WITHOUT"] = off + ",plain-input"            # with it nobody is asked about a sign that nobody types
+                self.assertEqual(self.run_task(reply, *OPTIONS, task="Write show.py. " + task, check=""), code, self.out)
+                self.assertEqual(self.text("show.py"), left, self.journal("rule_tried"))
+                if first == keeps:
+                    self.assertEqual([e["why"] for e in self.journal("rule_tried")], ["holds"] * 3)
+
     @proves("P791")
     def test_what_belongs_to_a_shell_is_no_word_for_the_program(self):
         """The program got its own start as one word, or `LANG=C`. The case tried something else, nothing was found, and a wrong program was a SUCCESS."""

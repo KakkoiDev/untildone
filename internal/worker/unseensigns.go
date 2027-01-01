@@ -11,12 +11,13 @@ import (
 
 // The rule unseen-signs. A case had a form feed in a line: what goes in is `a\fb`, and so is what must be printed. The model that judges the case got
 // the sign itself, which nobody can see in a text, and answered `ab`. Of a right program this made a wrong one: it was repaired until it deleted
-// every form feed, and the run ended as a SUCCESS. So such a sign is written down with its number for whoever judges, and read back in the answer.
+// every form feed, and the run ended as a SUCCESS. The same with a carriage return in the middle of a line: `x`, the sign and `Anna` were read as `xAnna`. So such a sign is written down with its number for whoever judges, and read back in the answer.
 
 // unseeable: a character that leaves no mark of its own. Not the tab and the end of a line, which every model knows, and not what joins emoji.
+// A carriage return is one where it does not stand before the end of a line (spelled).
 func unseeable(r rune) bool {
 	switch r {
-	case '\n', '\t', '\r', '\u200c', '\u200d':
+	case '\n', '\t', '\u200c', '\u200d':
 		return false
 	}
 	return unicode.IsControl(r) || r == '\u00a0' || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp)
@@ -24,9 +25,9 @@ func unseeable(r rune) bool {
 
 // spelled is the text with these characters as `\u000c`, and the way back. A text that has the same letters in it already keeps the character.
 func spelled(text string) (string, func(string) string) {
-	var there, back []string
+	there, back := []string{"\r\n", "\r\n"}, []string{}
 	seen := map[rune]bool{}
-	for _, r := range text {
+	for _, r := range strings.ReplaceAll(text, "\r\n", "\n") {
 		if !unseeable(r) || seen[r] {
 			continue
 		}
@@ -39,10 +40,10 @@ func spelled(text string) (string, func(string) string) {
 			there, back = append(there, string(r), name), append(back, name, string(r), name[:2]+strings.ToUpper(name[2:]), string(r))
 		}
 	}
-	if there == nil || ruleOff("unseen-signs") {
+	if len(there) == 2 || ruleOff("unseen-signs") {
 		return text, func(said string) string { return said }
 	}
-	return strings.NewReplacer(there...).Replace(text) + "\n\n`" + there[1] + "` in these texts stands for one character that cannot be seen, the one with this number. Where it belongs into your answer, write it in the same way.",
+	return strings.NewReplacer(there...).Replace(text) + "\n\n`" + there[3] + "` in these texts stands for one character that cannot be seen, the one with this number. Where it belongs into your answer, write it in the same way.",
 		strings.NewReplacer(back...).Replace
 }
 
