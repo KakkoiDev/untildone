@@ -38,7 +38,7 @@ func (e *Engine) step() *Step { return &e.State.Steps[e.State.At] }
 // thereAlready: that the file of the step is there proves nothing, because it is there now, or an earlier step makes it.
 func (e *Engine) thereAlready(at int) bool {
 	file := e.State.Steps[at].File
-	return e.there(file) || slices.ContainsFunc(e.State.Steps[:at], func(s Step) bool { return s.File == file })
+	return e.there(file) || slices.ContainsFunc(e.State.Steps[:at], func(s Step) bool { return filepath.Clean(s.File) == filepath.Clean(file) })
 }
 
 func (e *Engine) prepareTest(ctx context.Context) error {

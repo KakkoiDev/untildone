@@ -968,3 +968,12 @@ func TestAStepCannotMakeAFileThatTheTalkWrites(t *testing.T) {
 		t.Errorf("a file of that name in a folder is another file: %+v", q)
 	}
 }
+
+// ./sum.py is the sum.py that an earlier step makes: that it is there passes before this step has done anything.
+func TestAFileWrittenWithADotAndASlashIsTheSameFile(t *testing.T) {
+	k := begin(t)
+	q := k.say(append(slices.Clone(toChecklist), "list: add", "where: ", "new: Add the mean to ./sum.py", "list: ok", "kind: 3", "kind: 3", "kind: 3")...)
+	if q.Name != "words" || k.State.At != 2 {
+		t.Fatalf("%+v", q)
+	}
+}
