@@ -18,6 +18,7 @@ class Written(Case):
     def verdict(self, program, task, files=FILES, file="conv.py"):
         self.tearDown()
         self.setUp()
+        self.env["UNTILDONE_WITHOUT"] = getattr(self, "without", "")
         for path, text in files.items():
             self.put(path, text)
         self.program = program
@@ -116,6 +117,22 @@ class Written(Case):
     def test_more_than_the_file_is_not_taken_for_the_file(self):
         files = {**FILES, "count.txt": "wrote 2\n"}
         self.right(CONV, f"count.txt is what is printed for {START}. out.json must hold the content of people.csv as JSON.", files=files)
+
+    @proves("P937")
+    def test_a_sentence_that_goes_on_in_the_next_line(self):
+        """An editor breaks the line: the command was not seen, or the sentence was taken to end there, and the right program was FAILED."""
+        files = {"in.txt": "b\na\n", "want.txt": "a\nb\n"}
+        prints = "import sys\nprint(*sorted(open(sys.argv[1] if sys.argv[1:] else 'in.txt').read().split()), sep='\\n')\n"
+        writes = "import sys\nopen(sys.argv[2], 'w').writelines(sorted(open(sys.argv[1])))\n"
+        for program, task, code, before in (
+                (prints, "It sorts lines. want.txt is what is printed for\n`python3 conv.py in.txt`.", 0, 4),
+                (prints.replace("sorted", "list"), "It sorts lines. want.txt is what is printed for\n`python3 conv.py in.txt`.", 5, 4),
+                (writes, "`python3 conv.py in.txt out.txt` sorts lines. want.txt is what must\nbe in out.txt.", 0, 4),
+                (prints, "`python3 conv.py` prints what is in in.txt\nsorted by the alphabet.", 4, 5)):
+            for without, wanted in (("", code), ("wrapped-lines", before)):
+                with self.subTest(task=task, without=without):
+                    self.without = without
+                    self.assertEqual(self.verdict(program, task, files=files), wanted, self.out)
 
     @proves("P618", "P342")
     def test_a_program_that_writes_into_a_folder(self):

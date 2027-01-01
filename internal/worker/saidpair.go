@@ -18,6 +18,38 @@ import (
 
 const mostSaid = 8
 
+// The rule wrapped-lines: an editor breaks a long line in the middle of a sentence. "want.txt is what is printed for" with the command on the next line said
+// nothing, and a right program was UNPROVEN; "`python3 p.py` prints what is in notes.txt" with "sorted by name." on the next line was taken to its end
+// at the break, and a right program was FAILED. A line goes on in the next one when that begins with a small word, or when it ends with one
+// that ends no sentence, or within backticks.
+var (
+	goesOnWith = regexp.MustCompile(`^\s*[a-z]+(?:[\s,;:)]|\.?$|\.\s)`)
+	endsOpen   = regexp.MustCompile(`(?i)(?:^|\s)(?:for|in|into|to|of|by|from|with|and|or|the|a|an|is|are|be|what|which|that|must|should|has|have|holds?|contains?|gets?|prints?|writes?|printed|written|exactly)\s*$`)
+	notProse   = regexp.MustCompile("^\\s*(?:#|```)")
+	endsThere  = regexp.MustCompile(`[.;:!?]\s*$`)
+)
+
+func unwrapped(text string) string {
+	if ruleOff("wrapped-lines") {
+		return text
+	}
+	var out []string
+	fenced := false
+	for _, line := range strings.Split(text, "\n") {
+		fence := strings.HasPrefix(strings.TrimSpace(line), "```")
+		if n := len(out) - 1; n >= 0 && !fenced && !fence && !notProse.MatchString(out[n]) && strings.TrimSpace(line) != "" && !itemBegins.MatchString(strings.TrimSpace(line)) {
+			if last := out[n]; strings.Count(last, "`")%2 == 1 || endsOpen.MatchString(last) || strings.TrimSpace(last) != "" && !endsThere.MatchString(last) && goesOnWith.MatchString(line) {
+				out[n] = strings.TrimRight(last, " \t") + " " + strings.TrimSpace(line)
+				continue
+			}
+		}
+		if out = append(out, line); fence {
+			fenced = !fenced
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
 var (
 	saidFor         = regexp.MustCompile("([\\w./-]*\\w\\.\\w{1,8})(?: (?:is|has|holds|shows) (?:what|the)\\b[^`.,;:]{0,50})? for `([^`\n]+)`")
 	saidPrints      = regexp.MustCompile("`([^`\n]+)` (?:should |must |has to )?prints? (?:exactly )?(?:what is in |the text in |the content of )([\\w./-]*\\w\\.\\w{1,8})\\b")
@@ -60,7 +92,7 @@ func (w *Worker) saidCheck(program string) string {
 			checks, kept = append(checks, check), append(append(kept, answer), inputs...)
 		}
 	}
-	for _, paragraph := range strings.Split(w.state.Goal, "\n\n") {
+	for _, paragraph := range strings.Split(unwrapped(w.state.Goal), "\n\n") {
 		if isPrinted.MatchString(paragraph) {
 			for _, m := range saidFor.FindAllStringSubmatch(paragraph, -1) {
 				add(m[1], m[2])
@@ -103,10 +135,11 @@ var saysNoMore = regexp.MustCompile("^(?:\\s*$|\\s*[.;:!)](?:\\s|$)|\n|,? (?:and
 // saidWritten: the task says what the command writes into a file. The file is taken away before each run, so that nothing old counts;
 // and for that reason it is never one that is there already, unless a check of this kind made it.
 func (w *Worker) saidWritten(program string) (checks, kept []string) {
+	goal := unwrapped(w.state.Goal)
 	for _, said := range w.saidFiles() {
 		answer, out := said[0], said[1]
 		var commands, inputs []string
-		for _, shown := range inBackticks.FindAllStringSubmatch(w.state.Goal, -1) {
+		for _, shown := range inBackticks.FindAllStringSubmatch(goal, -1) {
 			words, err := py.ShlexSplit(shown[1])
 			command := inKnownForm(shown[1])
 			if in, good := w.startsProgram(command, program); err == nil && good && slices.Contains(words, out) && !slices.Contains(words, answer) {
@@ -146,15 +179,16 @@ const writesWhat = 1 // of saidOtherwise: "writes what is in FILE into OUT", whi
 
 // saidFiles are the pairs of a file of the person and the file that the task says gets the same.
 func (w *Worker) saidFiles() (pairs [][2]string) {
+	goal := unwrapped(w.state.Goal)
 	if ruleOff("said-otherwise") {
-		for _, m := range saidInto.FindAllStringSubmatch(w.state.Goal, -1) {
+		for _, m := range saidInto.FindAllStringSubmatch(goal, -1) {
 			pairs = append(pairs, [2]string{m[1] + m[3], m[2] + m[4]})
 		}
 		return pairs
 	}
 	for n, form := range saidOtherwise {
-		for _, at := range form.words.FindAllStringSubmatchIndex(w.state.Goal, -1) {
-			if m := func(n int) string { return w.state.Goal[at[2*n]:at[2*n+1]] }; n != writesWhat || saidAll(w.state.Goal[at[1]:]) {
+		for _, at := range form.words.FindAllStringSubmatchIndex(goal, -1) {
+			if m := func(n int) string { return goal[at[2*n]:at[2*n+1]] }; n != writesWhat || saidAll(goal[at[1]:]) {
 				pairs = append(pairs, [2]string{m(form.answer), m(form.out)})
 			}
 		}
@@ -244,7 +278,7 @@ func (w *Worker) saidProgram(step *task.Step) string {
 
 // saidFolder: one sentence calls a folder an example, and shows the command that writes such a folder.
 func (w *Worker) saidFolder(program string) (check string, kept []string) {
-	for _, sentence := range split(sentenceEnd, w.state.Goal) {
+	for _, sentence := range split(sentenceEnd, unwrapped(w.state.Goal)) {
 		shown := inBackticks.FindAllStringSubmatch(sentence, -1)
 		if len(shown) != 1 || !callsExample.MatchString(sentence) {
 			continue
