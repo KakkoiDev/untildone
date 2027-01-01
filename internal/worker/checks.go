@@ -137,7 +137,10 @@ func (w *Worker) measure(step *task.Step) bool {
 	if !w.runCheck(step) {
 		return false
 	}
-	said := w.typedIn(step)
+	said := w.oldOutput(step, w.cfg.CheckTimeout)
+	if said == "" {
+		said = w.typedIn(step)
+	}
 	if said != "" { // a program that prints nothing yet is nearer to the goal than this one
 		step.LastCheck, step.Score = "exit 1\n"+said, nil
 	}
@@ -159,7 +162,7 @@ func (w *Worker) runCheck(step *task.Step) bool {
 	reached, said := filepath.Join(w.store.Dir, "reached"), filepath.Join(w.store.Dir, "said")
 	os.Remove(reached)
 	os.Remove(said)
-	before := w.space.Files()
+	before, stamps := w.space.Files(), w.stamps()
 	started := time.Now()
 	check := w.asRun(step)
 	code, output := w.space.Prove(check, w.cfg.CheckTimeout, true)
@@ -168,6 +171,7 @@ func (w *Worker) runCheck(step *task.Step) bool {
 		code, output = w.space.Prove(check, w.cfg.CheckTimeout, true)
 	}
 	w.recheckCost = time.Since(started).Seconds()
+	w.noteWrote(step, stamps)
 	wroteOver := false
 	if truth := w.answersOf(step); len(truth) > 0 { // a program that writes over the answer while it is compared proves nothing
 		changed, err := w.space.RestoreProtected()
@@ -679,6 +683,11 @@ func (w *Worker) brokenBy(step *task.Step) []*task.Step {
 			}
 			if missing := unique(append(w.notMade(other), w.goneSince(other)...)); code == 0 && len(missing) > 0 { // as in the last look
 				code, said = 1, "Required file missing: "+strings.Join(missing, ", ")
+			}
+			if code == 0 && (other.Cost < 1 || all) {
+				if old := w.oldOutput(other, limit); old != "" {
+					code, said = 1, old
+				}
 			}
 			// after the limit of the run a command has little time: a slow check that was cut off says nothing
 			if code != 0 && !(step == nil && other.Cost >= 3 && w.cfg.Over(0) && stoppedLate(code, said)) {

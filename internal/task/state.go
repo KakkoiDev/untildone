@@ -124,6 +124,8 @@ type Step struct {
 	Away           bool     `json:"away,omitempty"`      // a step of a plan that only deletes a file: that it is gone proves it
 	NoWork         string   `json:"no_work,omitempty"`   // why there is nothing to do for it: the step is done, and nobody worked on it
 
+	Wrote map[string][]string `json:"wrote,omitempty"` // by its check: the files that the check has written
+
 	read *py.Object
 }
 

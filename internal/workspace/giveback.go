@@ -107,6 +107,9 @@ func (s *Space) in(folder string, names []string) []string {
 }
 
 // changed is when the file last changed, 0 if it is not there. Not the time that `touch` and `cp -p` can set.
+// Changed is the time of the last change of any kind to a file; no command can set it.
+func Changed(path string) int64 { return changed(path) }
+
 func changed(path string) int64 {
 	var stat unix.Stat_t
 	if unix.Lstat(path, &stat) != nil {
