@@ -4,7 +4,7 @@ Read from the requests that reach the fake server: what is there whole, what is 
 """
 import re
 
-from harness import WRITE, Case, kind, proves, wants_file
+from harness import WRITE, Case, head, kind, proves, shell, wants_file
 
 WINDOWS = (4096, 8192, 32768)
 CUT = re.compile(r"\.\.\. \[\d+ characters left out\] \.\.\.")
@@ -57,3 +57,67 @@ class Shown(Case):
                 asked = [said(r) for r in self.requests if wants_file(r, "values.py")]
                 self.assertTrue(asked)
                 self.assertEqual(asked[0].count("--- values.py\n" + program), 1, asked[0][:2000])
+
+    @proves("P35")
+    def test_a_long_check_output_is_cut_where_it_says_so_and_its_end_stays(self):
+        check = "echo FIRST-WORDS; seq 1000 1999; echo THE-REASON; grep -q ok out.txt"
+        for window in (2048, *WINDOWS):
+            with self.subTest(window=window):
+                self.run_in(window, lambda n, body: WRITE, check=check)
+                told = head(self.requests[0])
+                shown = told[told.index("CHECK OUTPUT NOW"):]
+                self.assertIn("FIRST-WORDS", shown)
+                self.assertIn("THE-REASON", shown)
+                self.assertRegex(shown, CUT)
+                self.assertIn("CHECK: " + check, told)
+
+    @proves("P35")
+    def test_everything_long_at_once_still_fits_and_keeps_the_task(self):
+        """A long task and step, many finished steps, a big file and a long output. The server refuses what does not fit."""
+        goal = "GOAL-BEGIN " + "many words about the goal " * 200 + "GOAL-END"
+        self.steps("\n".join(f"Write f{n}.txt with ok | grep -q ok f{n}.txt" for n in range(12))
+                   + "\nSTEP-BEGIN " + "and more about the step " * 100 + "in out.txt | seq 500; grep -q ok out.txt", goal=goal)
+        for n in range(12):
+            self.put(f"f{n}.txt", "ok\n")
+        self.put("big.txt", "a line of a big file\n" * 2000)
+        for window in (2048, 8192):
+            with self.subTest(window=window):
+                self.assertEqual(self.run_in(window, lambda n, body: WRITE, task="TASK.md"), 0, self.out)
+                told = head([r for r in self.requests if "YOUR STEP NOW (13)" in said(r)][0])
+                for part in ("GOAL-BEGIN", "GOAL-END", "STEP-BEGIN", "in out.txt", "CHECK: seq 500; grep -q ok out.txt"):
+                    self.assertIn(part, told)
+                self.assertRegex(told, CUT)
+
+    @proves("P34")
+    def test_the_old_output_of_a_check_is_not_shown_as_the_one_of_now(self):
+        check = "cat out.txt; grep -q ok out.txt"
+
+        def script(n, body):
+            return {**WRITE, "content": ["OLD-ERROR\n", "NEW-ERROR\n", "NEW-ERROR\n"][n] if n < 3 else "ok\n"}
+        self.assertEqual(self.run_in(8192, script, "--turns", "2", check=check), 0, self.out)
+        later = head(self.requests[2])
+        now = later[later.index("CHECK OUTPUT NOW"):later.index("\n\n", later.index("CHECK OUTPUT NOW"))]
+        self.assertIn("NEW-ERROR", now)
+        self.assertNotIn("OLD-ERROR", now)
+
+    @proves("P34")
+    def test_no_file_is_shown_twice_in_one_prompt(self):
+        self.put("b.txt", "bee\n")
+        self.run_in(8192, lambda n, body: {**WRITE, "content": f"no {n}\n"} if n < 5 else WRITE, task="make out.txt say ok, using a.txt and b.txt")
+        for request in self.requests:
+            names = re.findall(r"^--- (\S+)$", request["messages"][1]["content"], re.M)
+            self.assertEqual(len(names), len(set(names)), names)
+
+    @proves("P32")
+    def test_a_file_longer_than_one_reply_is_finished_in_parts(self):
+        first = "".join(f"row {n}\n" for n in range(100))
+
+        def script(n, body):
+            if kind(body) == "action":
+                more = "write_file" not in said(body) or "cut off" not in said(body)
+                return {"thought": "", "tool": "write_file" if more else "append_file", "path": "out.txt"}
+            return "```\nlast row\n```" if "add at the end" in said(body) else ("cut", "```\n" + first)
+        code = self.run_in(8192, script, task="write 101 rows into out.txt", check="grep -qx 'row 0' out.txt && grep -qx 'row 98' out.txt && grep -qx 'last row' out.txt")
+        self.assertEqual(code, 0, self.out)
+        self.assertIn("The last saved line is: 'row 98'", said(self.requests[2]))
+        self.assertEqual(self.text("out.txt"), first.removesuffix("row 99\n") + "last row\n")
