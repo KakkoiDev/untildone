@@ -1,7 +1,7 @@
 """Ways to a SUCCESS that was false: a check that says nothing of the program, an answer that is typed in, an input or a test that was changed."""
 import unittest
 
-from harness import WRITE, Case, kind, proves, wants_file
+from harness import WRITE, Case, kind, proves, step_of, wants_file
 
 HELLO = "print('hello wrld')\n"
 PRIMES = "Write {} that prints the first ten primes, one on each line."
@@ -336,6 +336,55 @@ class False_(Case):
         self.steps("Write calc.py with a function add | ./mvn -q test")
         self.assertEqual(self.writes({"calc.py": "def add(a, b):\n    return a * b\n", "test/test_calc.py": "\n"}, task="TASK.md")[0], 5, self.out)
         self.assertEqual(self.text("test/test_calc.py"), test)
+
+
+
+class FromBefore(Case):
+    """What a check looks at was written by a program that was right then, and dies now."""
+    not_about = ("to-the-end",)
+    GOOD = "import sys\ntext = open(sys.argv[1]).read().upper()\nopen(sys.argv[2], 'w').write(text)\n"
+    DIES = "import sys\nfrom page import up\ntext = up(open(sys.argv[1]).read())\nopen(sys.argv[2], 'w').write(text)\n"
+
+    def two_steps(self, check, page):
+        """Step 2 makes page.py, and then the program uses it."""
+        self.put("one.txt", "ab\n")
+        self.put("show.sh", "python3 up.py one.txt one.out\ncat one.out\n")
+        self.put("show.out", "AB\n")
+        self.steps(f"Write up.py, which writes FILE in capitals into OUT | {check}\n"
+                   "Write page.py with the function for it, and use it in up.py | python3 -c 'import page' && grep -q page up.py")
+
+        def script(n, body):
+            there = (self.root / "page.py").exists()
+            if wants_file(body, "page.py") or step_of(body) == 2 and not there:
+                return {**WRITE, "path": "page.py", "content": page}
+            return {**WRITE, "path": "up.py", "content": self.DIES if there else self.GOOD}
+        return self.run_task(script, "--rework", "0", "--effort", "3", task="TASK.md")
+
+    @proves("P973")
+    def test_a_file_of_an_earlier_run_does_not_hide_that_the_program_dies(self):
+        for check in ("python3 up.py one.txt one.out; grep -q AB one.out", "bash show.sh | diff - show.out"):
+            with self.subTest(check):
+                self.again()
+                for name in ("up.py", "page.py", "one.out"):
+                    (self.root / name).unlink(missing_ok=True)
+                code = self.two_steps(check, "def other(text):\n    return text\n")
+                self.assertNotIn("SUCCESS", self.out)
+                self.assertIn(code, (2, 5), self.out)
+                self.assertTrue(self.journal("from_before"))
+        self.again()
+        (self.root / "page.py").unlink()
+        self.env["UNTILDONE_WITHOUT"] = "not-from-before"
+        self.assertEqual(self.two_steps("python3 up.py one.txt one.out; grep -q AB one.out", "def other(text):\n    return text\n"), 0, self.out)
+
+    @proves("P973")
+    def test_a_program_that_is_right_and_a_check_that_wants_a_crash_stay_right(self):
+        for check in ("python3 up.py one.txt one.out; grep -q AB one.out", "python3 up.py one.txt one.out && ! python3 up.py no.txt no.out && grep -q AB one.out"):
+            with self.subTest(check):
+                self.again()
+                for name in ("up.py", "page.py", "one.out"):
+                    (self.root / name).unlink(missing_ok=True)
+                self.assertEqual(self.two_steps(check, "def up(text):\n    return text.upper()\n"), 0, self.out)
+                self.assertEqual(self.journal("from_before"), [])
 
 
 if __name__ == "__main__":

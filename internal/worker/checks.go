@@ -177,6 +177,11 @@ func (w *Worker) runCheck(step *task.Step) bool {
 			code, output, fresh = now, printed, true // else the model sees the notes of forty earlier looks
 		}
 	}
+	if code == 0 {
+		if died := w.fromBefore(step, output, w.cfg.CheckTimeout); died != "" {
+			code, output = 1, died
+		}
+	}
 	trace := ""
 	if code != 0 && w.recheckCost < 5 && (output == "" || strings.Contains(step.Check, "&&")) && !stoppedLate(code, output) { // a trace of one that hung only hangs again
 		// What is shown comes from ONE run. A check that makes a folder with mktemp gave another name in each run: an 8B model read
@@ -646,6 +651,11 @@ func (w *Worker) brokenBy(step *task.Step) []*task.Step {
 			if code != 0 {
 				if now, _, tried := w.afresh(other, said, limit); tried && now == 0 {
 					code = 0
+				}
+			}
+			if code == 0 {
+				if died := w.fromBefore(other, said, limit); died != "" {
+					code, said = 1, died
 				}
 			}
 			// after the limit of the run a command has little time: a slow check that was cut off says nothing
