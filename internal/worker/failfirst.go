@@ -26,6 +26,8 @@ import (
 
 const failTries = 4
 
+const mostTested = 6 // files of the program that the model sees when it writes the test of what a person says
+
 var (
 	bloodTests    = regexp.MustCompile(`failed=([0-9]+) skipped=[0-9]+ refused=([0-9]+)`)
 	defines       = regexp.MustCompile(`(?m)^\s*(?:pub\s+)?(?:async\s+)?(?:fn|def|class)\s+(?:\w+\.)*(\w+)`)
@@ -55,15 +57,22 @@ func (w *Worker) failFirst(step *task.Step) string {
 	if !step.Prove { // a test of another program would prove nothing about what this step made
 		names = append(names, w.programs()...)
 	}
+	// The rule test-of-all. A program of several files was shown by one of them, the first: of a shop whose amounts were wrong in money.py the
+	// model saw only main.py, and a test of money.py was refused for calling no function of it.
+	var shown []string
 	for _, name := range names {
-		if tested(name) && !isTest(name) && w.exists(name) && (isBlood(name) || strings.HasSuffix(name, ".py")) {
-			program = name
-			break
+		if tested(name) && !isTest(name) && w.exists(name) && (isBlood(name) || strings.HasSuffix(name, ".py")) && !slices.Contains(shown, name) {
+			shown = append(shown, name)
 		}
 	}
-	if program == "" {
+	if len(shown) == 0 {
 		return ""
 	}
+	program = shown[0]
+	if step.Prove || ruleOff("test-of-all") {
+		shown = shown[:1]
+	}
+	shown = firstOf(shown, mostTested)
 	name := w.newTest(step, program)
 	check := runsTests(name)
 	if name == "" || check == "" {
@@ -75,8 +84,22 @@ func (w *Worker) failFirst(step *task.Step) string {
 			return ""
 		}
 	}
-	source, _ := readStrict(under(w.space.Root, program))
-	about := fmt.Sprintf("TASK\n%s\n\nTHE PROGRAM %s\n%s\n\n", clipHead(w.state.Goal, 2000), program, clipHead(source, 6000))
+	source, left := "", 6000 // of all files: the share of one that is short goes to the others
+	about := fmt.Sprintf("TASK\n%s\n\n", clipHead(w.state.Goal, 2000))
+	for n, file := range shown {
+		text, _ := readStrict(under(w.space.Root, file))
+		head := "THE PROGRAM"
+		if n > 0 {
+			head = "ANOTHER FILE OF THE PROGRAM"
+		}
+		part := clipHead(text, left/(len(shown)-n))
+		about += fmt.Sprintf("%s %s\n%s\n\n", head, file, part)
+		source, left = source+text+"\n", left-len(part)
+	}
+	calls := program
+	if len(shown) > 1 {
+		calls = "the program"
+	}
 	if shown := w.testExample(check); shown != "" {
 		about += shown + "\n\n"
 	}
@@ -86,7 +109,7 @@ func (w *Worker) failFirst(step *task.Step) string {
 		about += fmt.Sprintf("THE PERSON LOOKED AT THE RESULT AND SAYS\n%s\n\nWrite %s with ONE test that shows this mistake. It must run, and FAIL with the program as it is now; "+
 			"it passes when the mistake is repaired. Do not repair the program.", step.Text, name)
 	}
-	about += fmt.Sprintf(" The test calls a function of %s with a small input and compares with the right result. The file holds the test only: nothing of the program is repeated in it.", program)
+	about += fmt.Sprintf(" The test calls a function of %s with a small input and compares with the right result. The file holds the test only: nothing of the program is repeated in it.", calls)
 	if first, _, _ := strings.Cut(source, "\n"); isBlood(name) && strings.HasPrefix(first, "namespace ") {
 		about += " The first line is: " + py.Strip(first)
 	}
