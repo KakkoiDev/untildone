@@ -48,6 +48,19 @@ class Paths(Case):
                     self.assertTrue(self.journal("end"))
 
     @proves("P41")
+    def test_a_list_in_the_records_names_no_file_outside(self):
+        file, kept = self.base / "of-the-person", '{"files": {"../of-the-person": true}, "folders": ["../new"], "without": {}}'
+        for name, text in (("protected/list.json", '["../of-the-person"]'), ("trying/list.json", kept), ("original/list.json", kept)):
+            with self.subTest(name=name):
+                self.again()
+                file.write_text("precious\n")
+                self.put(".untildone/" + name, text)
+                self.put(f".untildone/{name.split('/')[0]}/of-the-person", "other\n")        # where files/../of-the-person leads
+                self.put(f".untildone/{name.split('/')[0]}/files/x", "x\n")
+                self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
+                self.assertEqual((file.read_text(), (self.base / "new").exists()), ("precious\n", False))
+
+    @proves("P41")
     def test_workspace_means_this_folder(self):
         self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: [{**WRITE, "path": "/workspace/b/c.txt"}, shell("cd /workspace && cp /workspace/b/c.txt out.txt")][min(n, 1)]), 0, self.out)

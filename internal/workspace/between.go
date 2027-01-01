@@ -72,7 +72,7 @@ func (s *Space) Between(killed bool) []string {
 		}
 	}
 	for _, key := range rows.Keys() {
-		if rel := textToBytes(key); !there[rel] && !exists(s.at(rel)) {
+		if rel := textToBytes(key); filepath.IsLocal(rel) && !there[rel] && !exists(s.at(rel)) {
 			names = append(names, rel)
 		}
 	}

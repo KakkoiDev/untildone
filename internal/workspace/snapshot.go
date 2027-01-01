@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -116,7 +117,7 @@ func namesIn(data []byte) ([]string, bool) {
 	names := []string{}
 	for _, item := range list {
 		name, text := item.(string)
-		ok = ok && text
+		ok = ok && text && filepath.IsLocal(textToBytes(name))
 		names = append(names, textToBytes(name))
 	}
 	return names, ok && err == nil
@@ -150,6 +151,8 @@ type snapshot struct {
 	wanted  []string // see LookAt
 }
 
+// readSnapshot takes no list that names something outside of the project: we wrote no such list, the folder came from somebody else or a
+// command changed it, and what it names would be written or moved away.
 func readSnapshot(where string) (*snapshot, bool) {
 	data, err := os.ReadFile(filepath.Join(where, "list.json"))
 	if err != nil {
@@ -177,6 +180,11 @@ func readSnapshot(where string) (*snapshot, bool) {
 			if name, ok := value.(string); ok {
 				*names = append(*names, textToBytes(name))
 			}
+		}
+	}
+	for _, name := range slices.Concat(slices.Collect(maps.Keys(out.kept)), slices.Collect(maps.Keys(out.without)), out.folders, out.closed, out.wanted) {
+		if !filepath.IsLocal(name) {
+			return nil, false
 		}
 	}
 	return out, true

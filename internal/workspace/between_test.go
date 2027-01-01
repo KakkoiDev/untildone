@@ -79,3 +79,16 @@ func TestBetweenAfterAKill(t *testing.T) {
 		t.Fatalf("a command was still there, it may have been that one: %q", got)
 	}
 }
+
+func TestAListOfTheFilesNamesNothingOutside(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "a", "b", "project")
+	outside := filepath.Join(root, "..", "precious")
+	os.MkdirAll(filepath.Join(root, ".untildone/trying/files"), 0o777)
+	os.WriteFile(outside, []byte("precious"), 0o666)
+	os.WriteFile(filepath.Join(root, ".untildone/trying/list.json"), []byte(`{"files": {}, "folders": [], "without": {}}`), 0o666)
+	os.WriteFile(filepath.Join(root, ended), []byte(`{"../../../../precious": "x"}`), 0o666)
+	UndoTrial(root, true)
+	if _, err := os.Stat(outside); err != nil {
+		t.Error("a file outside of the project is gone:", err)
+	}
+}
