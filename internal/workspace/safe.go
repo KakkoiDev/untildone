@@ -27,7 +27,8 @@ type stored struct {
 	at, size int64
 	mode     fs.FileMode
 	when     time.Time
-	gone     bool // of set-aside: put back only when it is not there, see Keep
+	gone     bool      // of set-aside: put back only when it is not there, see Keep
+	seen     time.Time // when it was changed last, when PutBack found the right contents in it
 }
 
 // NewSafe makes both copies. Those in .untildone that are there already stay as they are.
@@ -150,7 +151,7 @@ func (safe *Safe) PutBack() ([]string, error) {
 		return repaired, nil
 	}
 	aside := safe.space.at(aside("in-the-way"))
-	for _, row := range safe.rows {
+	for i, row := range safe.rows {
 		path := safe.space.at(row.rel)
 		if row.rel == ".untildone/protected/list.json" && safe.longer(path, row) {
 			continue
@@ -160,6 +161,7 @@ func (safe *Safe) PutBack() ([]string, error) {
 		}
 		body := func() io.Reader { return io.NewSectionReader(safe.file, row.at, row.size) }
 		if info, err := os.Lstat(path); err == nil && info.Mode() == row.mode && safe.space.block(row.rel) == "" && sameAs(path, body()) {
+			safe.rows[i].seen = info.ModTime()
 			continue
 		}
 		err := safe.space.makeWay(row.rel, aside)
@@ -173,6 +175,21 @@ func (safe *Safe) PutBack() ([]string, error) {
 		repaired = append(repaired, row.rel)
 	}
 	return repaired, errors.Join(problems...)
+}
+
+// Touched says whether a copy in .untildone may need PutBack. It reads no contents, so it can be asked every second.
+func (safe *Safe) Touched() bool {
+	return safe != nil && safe.file != nil && slices.ContainsFunc(safe.rows, func(row stored) bool {
+		path := safe.space.at(row.rel)
+		info, err := os.Lstat(path)
+		if row.gone {
+			return os.IsNotExist(err)
+		}
+		if err == nil && info.Mode() == row.mode && info.Size() == row.size && (info.ModTime().Equal(row.when) || info.ModTime().Equal(row.seen)) {
+			return false
+		}
+		return row.rel != ".untildone/protected/list.json" || !safe.longer(path, row)
+	})
 }
 
 // longer: the list at path has all the names that we know, and more: a worker protects files also later, see ProtectAlso. Cut back to our

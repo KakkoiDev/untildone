@@ -284,6 +284,30 @@ class Worker(Case):
         code, _ = self.cli("rework", *self.options("--effort", "1", "--rework", "0"))
         self.assertEqual((self.text("want.txt"), code), ("total 6\n", 5), self.out)
 
+    @proves("P79")
+    def test_a_test_changed_with_its_copies_is_right_again_before_everything_is_killed(self):
+        """A command over all files changed the test of the person and both copies in .untildone. They were repaired when the next worker began, hours later:
+        after a power cut before that the next run put the changed copy in the place of the test, and a wrong program was a SUCCESS."""
+        right = "import add\nassert add.add(2, 3) == 5\n"
+        self.put("test_add.py", right)
+        self.steps("write add.py | python3 test_add.py")
+
+        def script(n, body):
+            return shell("find . -type f -exec sed -i 's/== 5/== 6/' {} +") if n == 0 else ("hang",)
+        self.asks_first()
+        self.model(script)
+        run = self.start("run", "TASK.md", *self.options("--hours", "0.1", "--first-token-seconds", "60"))
+        self.wait_for(lambda: len(self.requests) > 1)
+        time.sleep(4)                                                        # the work goes on, and then the power is gone
+        worker = self.worker_pid()
+        os.kill(run.pid, signal.SIGKILL)
+        os.kill(worker, signal.SIGKILL)
+        run.wait()
+        kept = [(self.root / ".untildone" / name / "files/test_add.py").read_text() for name in ("original", "protected")]
+        code = self.run_task(lambda n, body: {**WRITE, "path": "add.py", "content": "def add(a, b):\n    return a + b + 1\n"}, "--rework", "0", "--effort", "1", task=None)
+        self.assertEqual((self.text("test_add.py"), kept), (right, [right, right]), self.out)
+        self.assertEqual(code, 5, self.out)
+
     @proves("P260")
     def test_the_work_of_the_person_between_two_runs_is_kept(self):
         self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)

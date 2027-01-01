@@ -80,6 +80,7 @@ type Supervisor struct {
 	cut            time.Time // when we last ended a worker with a command that can send signals
 	restarts       int
 	beat           *py.Object      // the last good heartbeat.json: a command can delete the file; the last promise still counts
+	notPutBack     time.Time       // when its copies could not be put back
 	safe           *workspace.Safe // a second copy of what the commands could change in .untildone
 	given          *given
 	skip           bool         // we told the next worker to leave a step, and it has not done that yet
@@ -414,7 +415,7 @@ func (s *Supervisor) Clear() (found bool) {
 }
 
 // putBack repairs what a command did to the copies in .untildone.
-func (s *Supervisor) putBack() {
+func (s *Supervisor) putBack() bool {
 	task.OpenAll(s.Store.Dir)
 	names, err := s.safe.PutBack()
 	if len(names) > 0 {
@@ -422,6 +423,15 @@ func (s *Supervisor) putBack() {
 	}
 	if err != nil {
 		s.Store.Log("copies_not_restored", "error", proc.Error(err))
+	}
+	return err == nil
+}
+
+// putBackSoon does it while the worker lives, when no command is running. Everything can be killed before the next worker starts, and then
+// this copy is gone and the next run takes a changed test for the one of the person. What failed is tried again after a minute.
+func (s *Supervisor) putBackSoon() {
+	if s.beat.Get("child") == nil && time.Since(s.notPutBack) > time.Minute && s.safe.Touched() && !s.putBack() {
+		s.notPutBack = time.Now()
 	}
 }
 
@@ -701,6 +711,7 @@ func (s *Supervisor) watch() (int, error) {
 		s.lockAgain()
 		s.trimLog()
 		beat := s.beat
+		s.putBackSoon()
 		if s.blamed {
 			why = "a command that was running may have sent the signal to stop"
 			s.Say(s.blame.Words())
