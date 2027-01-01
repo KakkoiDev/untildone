@@ -1155,3 +1155,13 @@ func TestACommandThatCannotStartTheProgramIsNoTest(t *testing.T) {
 		}
 	}
 }
+
+func TestTheNextExampleIsStartedWithItsOwnFileAndTheSameProgram(t *testing.T) {
+	k := atTests(t)
+	k.put("sum", "1\n2\n")
+	k.put("old", "3\n")
+	k.say("kind: 1", "input: sum", "output: 3", "command: python3 sum.py --of sum", "command: ", "another: y", "kind: 1", "input: 4\n5", "output: 9")
+	if got := k.State.Draft.Command; got != "python3 sum.py --of examples/step1-2.in" {
+		t.Error(got)
+	}
+}
