@@ -148,3 +148,18 @@ class BrokenAndBare(Case):
     def test_words_after_a_file_whose_lines_end_as_on_windows(self):
         self.run_task(file_is("ok\r\n```\r\n\r\nIt says ok.\r\n```bash\r\ncat out.txt\r\n```\r\n"), check="grep -q ok out.txt")
         self.assertEqual(self.text("out.txt").split(), ["ok"], self.out)
+
+
+class ALongFile(Case):
+    @proves("P883")
+    def test_change_file_does_not_write_a_file_again_that_the_writer_is_not_shown(self):
+        """A server without a format lets the model name any file. One of 4500 lines became the two lines that the step asked to add: SUCCESS."""
+        long = "".join(f"def f{n}(x):\n    return x + {n}\n\n" for n in range(1500))
+        self.put("big.py", long)
+        self.put("small.py", "".join(f"a{n} = {n}\n" for n in range(20)))
+
+        def script(n, body):
+            return "```python\ndef g():\n    return 1\n```" if wants_file(body) else {"thought": "add g", "tool": "change_file", "path": "big.py"}
+        self.run_task(script, "--turns", "2", "--attempts", "1", task="add a function g to big.py, and use it in small.py", check="python3 -c 'import big; big.g()'")
+        self.assertEqual(self.text("big.py"), long, self.out)
+        self.assertTrue(self.journal("unseen_write_refused"), self.out)

@@ -212,7 +212,9 @@ func (a *attempt) oneTurn() string {
 	}
 	if actions.Writes(c.Tool) {
 		a.offLimits = a.unwritable(c.Get("path")) || a.notBlood(c.Get("path"))
-		c.unshown = c.Tool == "write_file" && !a.offLimits && a.blind(a.step, c.Get("path"))
+		// What change_file cannot change is written again whole: a long file whose writer is not shown it was lost that way too.
+		again := c.Tool == "write_file" || c.Tool == "change_file" && !a.canChange(c.Get("path"))
+		c.unshown = again && !a.offLimits && a.blind(a.step, c.Get("path"))
 		switch {
 		case c.unshown:
 			c.Set("content", "")
