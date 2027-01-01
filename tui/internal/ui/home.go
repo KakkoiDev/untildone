@@ -198,7 +198,7 @@ func (h *home) update(msg tea.Msg) tea.Cmd {
 		h.choose(h.last) // the task one was at, and not the first
 		return nil
 	}
-	if typing && !h.typing() && !h.list.IsFiltered() { // given up with nothing in it: the list had jumped to its first
+	if typing != h.typing() { // the list jumps to its first when the filter is opened, also when nothing is typed then
 		h.choose(h.last)
 	}
 	return cmd

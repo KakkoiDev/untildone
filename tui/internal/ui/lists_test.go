@@ -84,3 +84,20 @@ func TestFoldersWithoutAFolderStartWhereTheProgramDid(t *testing.T) {
 		t.Fatalf("the folders start nowhere\n%s", s.a.compose())
 	}
 }
+
+// "/" on a list that is filtered already goes on with the same words, and the cursor stays. It went to the first task, and J moved that one.
+func TestAFilterThatIsOpenedAgainKeepsTheCursor(t *testing.T) {
+	for _, accept := range []string{"enter", "down", "esc"} {
+		s := newSim(t, manyTasks(), 80, 24)
+		s.see("count words 01")
+		s.press("/")
+		s.write("count")
+		s.press("enter", "down", "down", "down", "/")
+		s.tick()
+		s.settle(50 * time.Millisecond)
+		s.press(accept)
+		if at := s.a.home.selected(); at == nil || at.ID != 4 {
+			t.Errorf("after / and %s the cursor is at %+v", accept, at)
+		}
+	}
+}
