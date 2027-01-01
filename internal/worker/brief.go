@@ -289,7 +289,15 @@ func (w *Worker) sourcesAndLeft(step *task.Step, room int, written ...string) (o
 		}
 	}
 	var rows []source
-	for _, path := range w.space.FilesN(300) {
+	// The files that matter here are looked at also when they stand behind 300 others: a writer that was not shown the file it was to
+	// write again replaced it with what was new.
+	paths := w.space.FilesN(300)
+	for _, name := range slices.Concat([]string{kept}, parts, step.Touched, w.spoken(step.Text+" "+step.Check)) {
+		if full, err := w.space.Resolve(name); name != "" && err == nil && isFile(full) && !slices.Contains(paths, full) {
+			paths = append(paths, full)
+		}
+	}
+	for _, path := range paths {
 		rel, size := w.space.Rel(path), 0
 		if info, err := os.Stat(path); err == nil {
 			size = int(info.Size())

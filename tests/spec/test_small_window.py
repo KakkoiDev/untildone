@@ -108,6 +108,17 @@ class Shown(Case):
             names = re.findall(r"^--- (\S+)$", request["messages"][1]["content"], re.M)
             self.assertEqual(len(names), len(set(names)), names)
 
+    @proves("P691")
+    def test_the_file_to_write_is_shown_also_when_300_others_stand_before_it(self):
+        for n in range(320):
+            self.put(f"a/x{n:04}.txt", f"{n}\n")
+        program = "".join(f"value_{n} = {n}\n" for n in range(50))
+        self.put("z/values.py", program)
+        self.run_in(8192, writes("z/values.py", program + "done = 1\n"), task="add `done = 1` to z/values.py", check="grep -q done z/values.py")
+        asked = [said(r) for r in self.requests if wants_file(r, "z/values.py")]
+        self.assertTrue(asked)
+        self.assertIn("--- z/values.py\n" + program, asked[0])
+
     @proves("P32")
     def test_a_file_longer_than_one_reply_is_finished_in_parts(self):
         first = "".join(f"row {n}\n" for n in range(100))
