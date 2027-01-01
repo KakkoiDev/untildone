@@ -505,6 +505,38 @@ class Tasks(Case):
                 code = self.run_task(script, "--rework", "0", "--effort", "1", "--hours", "0.1", task=f"Write {name}. {task}", check=check)
                 self.assertEqual(code, end, self.out)
 
+    @proves("P932")
+    def test_a_proposed_check_that_starts_a_script_of_the_person_is_taken(self):
+        """`bash t.sh | cmp -s - t.out` was refused because it "says nothing of age.py", which t.sh starts. What came after it could not be passed."""
+        right = "import sys\nprint(int(sys.argv[2]) - int(sys.argv[1]))\n"
+        script_of, tests = "bash t.sh 2>&1 | cmp -s - t.out", "python3 -m unittest"
+        for check, files, program, off, end in (
+                (script_of, {"t.sh": "python3 age.py 2000 2024\n", "t.out": "24\n"}, right, "", 4),                  # the model chose it: not proven (P711)
+                (script_of, {"t.sh": "python3 age.py 2000 2024\n", "t.out": "24\n"}, right, "their-script", 4),
+                (script_of, {"t.sh": "python3 age.py 2000 2024\n", "t.out": "24\n"}, right.replace(" - ", " + "), "", 5),
+                (script_of, {"t.sh": "echo 24\n", "t.out": "24\n"}, right, "", 4),                                 # says nothing of it
+                ("make test", {"Makefile": "test:\n\t@python3 age.py 2000 2024 | grep -qx 24\n"}, right, "", None),
+                (tests, {"test_all.py": "import subprocess, unittest\n\n\nclass All(unittest.TestCase):\n    def test_it(self):\n"
+                                        "        self.assertEqual(subprocess.check_output(['python3', 'age.py', '1', '3']), b'2\\n')\n"}, right, "", 0)):
+            with self.subTest(check=check, off=off, program=program, files=files):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                for name, text in files.items():
+                    self.put(name, text)
+
+                def script(n, body, check=check, program=program):
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "age.py", "file": "age.py", "do": "Do it", "contains": ["="]}]}
+                    if kind(body) == "action" or wants_file(body):
+                        return {**WRITE, "path": "age.py", "content": program}
+                    return {"file": "age.py", "check": check}
+                code = self.run_task(script, "--rework", "0", "--effort", "1", "--hours", "0.1", task="Write age.py. `python3 age.py BORN YEAR` prints how old somebody is.", check="")
+                said = [r["rejected"] for r in self.journal("check_proposed") if r["check"] == check]
+                self.assertEqual("it says nothing of age.py" in said, bool(off) or "echo" in files.get("t.sh", ""), said)
+                if end is not None:
+                    self.assertEqual(code, end, self.out)
+
     @proves("P410")
     def test_a_case_of_the_model_begins_without_the_notes_of_the_example(self):
         """`add x` must print 1. The two notes of the example were in the copy, so it printed 3, and a right program was repaired and ended UNPROVEN."""

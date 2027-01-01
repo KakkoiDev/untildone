@@ -576,7 +576,7 @@ func (w *Worker) useless(step *task.Step, check string) string {
 	if name := w.notYetThere(step, check); name != "" {
 		return fmt.Sprintf("%s is not there, and this step does not make it", name)
 	}
-	if name := w.programOf(step, ""); name != "" && !strings.Contains(check, strings.TrimSuffix(filepath.Base(name), filepath.Ext(name))) && !w.runsPackage(name, check) {
+	if name := w.programOf(step, ""); name != "" && !strings.Contains(check, strings.TrimSuffix(filepath.Base(name), filepath.Ext(name))) && !w.runsPackage(name, check) && !w.startsWhatStarts(name, check) {
 		return "it says nothing of " + name
 	}
 	if onlySearches.Fullmatch(check) != nil && w.programOf(step, "") != "" && !w.exists(w.programOf(step, "")) {
