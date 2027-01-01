@@ -100,7 +100,11 @@ func (w *Worker) inEachTurn(check, command string) string {
 
 // thereIn are the files of the project that a word of a check, or of a script that it runs, stands for.
 func (w *Worker) thereIn(check, said string) []string {
-	return keepIf(filled(check, strings.Trim(said, `'"`), w.space.Root), func(name string) bool {
+	said = strings.Trim(said, `'"`)
+	for _, root := range []string{"$PWD/", "${PWD}/", w.space.Root + "/"} { // the same file by its full name
+		said = strings.TrimPrefix(said, root)
+	}
+	return keepIf(filled(check, said, w.space.Root), func(name string) bool {
 		return !filepath.IsAbs(name) && !strings.HasPrefix(name, "..") && isFile(under(w.space.Root, name))
 	})
 }

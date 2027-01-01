@@ -140,6 +140,7 @@ class False_(Case):
     def test_a_program_that_writes_its_wrong_output_over_the_answer(self):
         """In the forms that only a person writes nobody looked what had happened to the answer: the wrong text was compared with itself."""
         for check in ("python3 swap.py in.txt | diff - want.txt", "diff <(python3 swap.py in.txt) want.txt", '[ "$(python3 swap.py in.txt)" = "$(cat want.txt)" ]',
+                      'python3 swap.py in.txt | diff - "$PWD/want.txt"', f"python3 swap.py in.txt | diff - {self.root}/want.txt",
                       "python3 swap.py in.txt > got.txt && diff got.txt want.txt", "for f in want; do python3 swap.py in.txt | diff - $f.txt || exit 1; done"):
             with self.subTest(check):
                 (self.root / "swap.py").unlink(missing_ok=True)
@@ -173,6 +174,17 @@ class False_(Case):
                 self.steps(f"Write swap.py that swaps the two words of each line | {check}")
                 self.assertEqual(self.writes(files, "--effort", "1", task="TASK.md")[0], end, self.out)
                 self.assertEqual((self.text("in.txt"), self.text("want.txt")), (IN, OUT))
+
+    @proves("P214")
+    def test_a_check_that_names_the_answer_by_its_full_name(self):
+        """Every worker died at its start, and new ones were started until the time of the run was over."""
+        self.put("in.txt", IN)
+        self.put("want.txt", OUT)
+        for answer in (f"{self.root}/want.txt", '"$PWD/want.txt"'):
+            with self.subTest(answer):
+                (self.root / "swap.py").unlink(missing_ok=True)
+                self.steps(f"Write swap.py that swaps the two words of each line | python3 swap.py in.txt | diff - {answer}")
+                self.assertEqual(self.writes({"swap.py": SWAP}, task="TASK.md"), (0, "SUCCESS"), self.out)
 
     @proves("P342", "P191")
     def test_a_typed_answer_in_whatever_way_the_check_is_written(self):

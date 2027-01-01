@@ -617,6 +617,16 @@ func (w *Worker) keepInputs(found []compared) {
 
 // keep protects files of the person from now on.
 func (w *Worker) keep(names []string) {
+	var here []string
+	for _, name := range names {
+		// A check may name a file of the project by its full name: `COMMAND | diff - /home/ann/work/want.txt`. Every worker died of that at once, and the
+		// run started workers until its time was over.
+		name = strings.TrimPrefix(name, strings.TrimSuffix(w.space.Root, "/")+"/")
+		if filepath.IsLocal(name) {
+			here = append(here, filepath.Clean(name))
+		}
+	}
+	names = here
 	names = w.filesOf(names)
 	if len(names) > 0 && w.store != nil && exists(filepath.Join(w.store.Dir, "protected", "list.json")) {
 		w.protectAlso(names)
