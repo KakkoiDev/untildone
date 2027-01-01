@@ -28,6 +28,8 @@ says truly that it did not, and why.**
 - **The error that a program hides.** With it `lang` had two of three examples right after 19 minutes. Before, none in 23. One run each.
 - **Trying each rule of the task** once the example is right. It found two real mistakes in `library` that would have been a false `SUCCESS`.
 
+- **Forty agents looking for bugs**, each at one part and with a test for each repair: about 200 commits, at least a dozen of them against a false `SUCCESS`.
+
 ## What failed, and what we learned
 
 | What failed | Lesson |
@@ -51,6 +53,8 @@ says truly that it did not, and why.**
 - **The setting against doubt was promised on 2026-12-28 and not built.** Nor did we look at first what agentbench had already measured about it.
 - **Many results are from one run.** One run says little. Where it matters, this page says so.
 - **Several rules went into one version of the bigger projects**, so nobody can say which of them helped.
+
+- **Two of the repairs made something worse**, one of them a false `SUCCESS`. Older tests caught both before they were used.
 
 ## Tried and put aside
 

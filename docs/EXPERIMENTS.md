@@ -583,7 +583,7 @@ Together these are the "20 tasks". Each has 2 to 4 steps, except `long`, which h
 | Go with the fix | 0 after 1,500 kills (1,800 were made; the agent saw the results of 1,500) |
 
 - **Verdict:** `worked` on Linux. The fix had not run on a Mac.
-- **What it changed:** A command waits until its ID has been written down, and only then starts (`internal/proc/held.go`). If the worker dies first, it never starts. Cost: about 3 ms per command. On Linux a second net (`strays.go`) finds programs that detach themselves with setsid. A Mac has no equal that we found.
+- **What it changed:** A command waits until its ID has been written down, and only then starts (`internal/proc/held.go`). If the worker dies first, it never starts. Cost: about 3 ms per command. On Linux a second net (`strays.go`) finds programs that detach themselves with setsid. A Mac had no equal when this was written; since January 2027 (`30c358e`) such programs are found there too, by the mark in their environment (`kern.procargs2`), except for those that belong to macOS itself.
 - **Lesson:** Record what you are going to start before you start it.
 
 ### Regression tests and the first Mac runs
@@ -2972,6 +2972,26 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **Verdict:** better, on one program and few tries. The next round has to show what it brings and what it costs in time.
 - **What it changed:** The rule `second-case` (P234), also for a case that names a file which is not there (`FOLDER`, 4 cases of 135).
 - **Lesson:** That a case agrees with the program proves something only when it was made to differ.
+
+### Forty agents look for bugs in the harness
+
+- **Question:** New bugs of the harness came up in every round. How many are there still, and of what kind, when many look at once, each at another part?
+- **Setup:** 1 January 2027, asked for by the owner. Ten agents, then ten each of three sizes of model, each in a copy of the repository of its own, without a real model: false `SUCCESS`, right programs called wrong, kills at every file change, a dead server, a full disk, the queue over a night, `rework`, the screen, `plan`, the report, the help, wrong input, a person without technical knowledge. Each repair needed a test that failed before. Every change was read before it was taken.
+- **Result:** About 200 commits from `4533881` to `5d9d77e`, with tests and texts among them. At least a dozen were ways to a false `SUCCESS`. The kinds:
+
+| Kind | Example |
+|---|---|
+| The proof could be changed by the model | answers named in a loop, or that the task says not to touch; `make test`; files that only went in |
+| The check proved nothing | only `test -s`, `import`, `py_compile`; the last command of a block; `sys.exit(0)` in a program that the test imports |
+| The look at the end was cut off | killed while it tried the rules; a case file of an earlier task in the way; the limit of the run |
+| What the person did in between was lost | files changed by hand, a better check, new words for `rework`, a step added to TASK.md |
+| A right program was called wrong | one that keeps data fails its second look; a refusal as an example; spaces that the example has too |
+| The report did not say what was so | why a step ended, which limit, that the server was down, which folder |
+
+  The small models found most of what is hard to read and to understand, and few mistakes in the logic; the biggest found those. Two repairs were made twice by two agents. Two made something worse and were caught by older tests: `chmod` no longer proved by `test -x`, and a file that the model had ruined counted as the data of a program, with a `SUCCESS` at the end.
+- **Verdict:** worked for finding bugs. Whether apps come out better is not measured here; that is what the next round of 50 is for. None of the new rules (`only-seen`, `data-afresh`, `shown-refusal`, `mend-earlier`, `mend-later`, `same-rows`, `not-as-it-is`, `script-input`) was measured alone with a real model.
+- **What it changed:** The promises from P280 on in SPEC.md, about 60 of them.
+- **Lesson:** One agent that looks for one kind of mistake finds what a round with a model shows only by chance. What a repair breaks is found by the whole suite, so it has to run after every merge, not only the tests of the repair.
 
 ## What is still open at the end of this part
 

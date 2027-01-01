@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**254 experiments:** 101 worked, 65 failed or were refuted, 49 mixed, 29 inconclusive, 10 other.
+**255 experiments:** 102 worked, 65 failed or were refuted, 49 mixed, 29 inconclusive, 10 other.
 
 ## What failed or was refuted
 
@@ -427,3 +427,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [A program that is right in every check and stands still in a terminal](EXPERIMENTS.md#a-program-that-is-right-in-every-check-and-stands-still-in-a-terminal) | **other** Two false `SUCCESS` that the bench does not count. They are counted here. | A check has to run the program as a person would. Read the runs that passed as well. |
 | [A repair is not an addition, and a case can be wrong too](EXPERIMENTS.md#a-repair-is-not-an-addition-and-a-case-can-be-wrong-too) | **other** Two faults of the harness, repaired; the next round shows what it does to the time. | Two answers that agree can share a mistake about what nobody asked. A question that names the difference is answered better than one that lets the model look for it. |
 | [The model knows the mistake and writes down a case that does not show it](EXPERIMENTS.md#the-model-knows-the-mistake-and-writes-down-a-case-that-does-not-show-it) | **other** Better, on one program and few tries. The next round has to show what it brings and what it costs in time. | That a case agrees with the program proves something only when it was made to differ. |
+| [Forty agents look for bugs in the harness](EXPERIMENTS.md#forty-agents-look-for-bugs-in-the-harness) | **worked** For finding bugs. Whether apps come out better is not measured here; that is what the next round of 50 is for. None of the new rules (`only-seen`, `data-afresh`, `shown-refusal`, `mend-earlier`, `mend-later`, `same-rows`, `not-as-it-is`, `script-input`) was measured alone with a real model. | One agent that looks for one kind of mistake finds what a round with a model shows only by chance. What a repair breaks is found by the whole suite, so it has to run after every merge, not only the tests of the repair. |
