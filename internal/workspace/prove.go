@@ -30,7 +30,7 @@ const Whole = `rest() { if [ -p /dev/stdin ]; then command head -c 50000000 <&0 
 
 // Prove is Run for a check.
 func (s *Space) Prove(command string, timeout float64, explain bool) (int, string) {
-	return s.Run(Whole+command, timeout, explain)
+	return s.Run(Whole+s.strictly(command), timeout, explain)
 }
 
 // oldBash makes Traced work as with a bash before 4.1, for the tests: the bash of a Mac is 3.2.
@@ -56,14 +56,14 @@ func (s *Space) Traced(command string, timeout float64) (code int, output, trace
 	if oldBash {
 		newer = "false"
 	}
-	code, output = s.Run("if "+newer+"; then exec 9>'"+strings.ReplaceAll(file.Name(), "'", `'\''`)+"'; BASH_XTRACEFD=9; else PS4=$'+\\036 '; fi; set -x; "+command, timeout, true)
+	code, output = s.Run("if "+newer+"; then exec 9>'"+strings.ReplaceAll(file.Name(), "'", `'\''`)+"'; BASH_XTRACEFD=9; else PS4=$'+\\036 '; fi; set -x; "+s.strictly(command), timeout, true)
 	if ran, _ := os.ReadFile(file.Name()); len(ran) > 0 {
-		return code, output, string(ran)
+		return code, output, ownTrace.ReplaceAllString(string(ran), "")
 	}
 	for _, line := range traced.FindAllStringSubmatch(output, -1) {
 		trace += line[1] + " " + line[2]
 	}
-	return code, strings.TrimLeft(traced.ReplaceAllString(output, ""), "\n"), trace
+	return code, strings.TrimLeft(traced.ReplaceAllString(output, ""), "\n"), ownTrace.ReplaceAllString(trace, "")
 }
 
 // Lines runs a check and gives the lines of Python that it ran, as PATH<tab>LINE; "" when nothing was noted: another language, or a Python before 3.12.

@@ -131,6 +131,18 @@ def failing_pipe(self):
 add("test_a_program_that_prints_the_answer_and_then_fails_does_not_pass_the_pipe", ["P600"], failing_pipe)
 
 
+
+def crashing_behind_a_not(self):
+    """grep found the traceback, but the program had ended with an error as well: with pipefail the pipe "failed", and `!` made a SUCCESS of that."""
+    for check in ("! python3 sum.py in.txt 2>&1 | grep -q Traceback", "test -s sum.py && ! python3 sum.py in.txt 2>&1 | grep -qi error"):
+        with self.subTest(check=check):
+            self.assertEqual(self.verdict(RIGHT, check=check), 0, self.out)
+            self.assertEqual(self.verdict(RIGHT + "print(1 / 0)\n", check=check), 5, self.out)
+
+
+add("test_a_program_that_crashes_does_not_pass_a_check_that_looks_for_the_crash", ["P600", "P1013"], crashing_behind_a_not)
+
+
 class Plans(Case):
     """A plan of two steps whose checks, the person's own, say nothing of the program that must be there at the end."""
     NOTES = {**WRITE, "path": "notes.txt", "content": "notes\n"}

@@ -35,6 +35,7 @@ type Space struct {
 	Running  func(command string)  // told before OnChild
 	OnChild  func(pid int) error   // 0: none any more; a command only begins when this gave no error
 	OnTrial  func(*Trial)          // a command is about to be tried, see Try
+	OldNot   bool                  // a pipe behind a `!` keeps pipefail, see notInPipe
 	OwnSed   bool                  // `sed -i` stays as the sed of this system has it, see withSed
 	NoVenv   bool                  // commands do not get the .venv of the project, see venv
 	OwnWords bool                  // programs speak the language of the person, see inEnglish
