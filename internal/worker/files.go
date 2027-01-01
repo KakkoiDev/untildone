@@ -185,6 +185,9 @@ func keepIf(names []string, good func(string) bool) []string {
 
 // readStrict reads a file that is text; false for any other.
 func readStrict(path string) (string, bool) {
+	if !isFile(path) { // a pipe that a command made is waited on for ever, by this worker and by every one after it
+		return "", false
+	}
 	raw, err := os.ReadFile(path)
 	if err != nil || !utf8.Valid(raw) {
 		return "", false

@@ -1,6 +1,7 @@
 package py
 
 import (
+	"errors"
 	"os"
 	"strconv"
 	"strings"
@@ -62,6 +63,9 @@ func Newlines(text string) string {
 
 // ReadText is Path(name).read_text("utf-8", "replace").
 func ReadText(name string) (string, error) {
+	if info, err := os.Stat(name); err == nil && !info.Mode().IsRegular() && !info.IsDir() { // opening a pipe waits for ever
+		return "", &os.PathError{Op: "read", Path: name, Err: errors.New("not a regular file")}
+	}
 	data, err := os.ReadFile(name)
 	if err != nil {
 		return "", err

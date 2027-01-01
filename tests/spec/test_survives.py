@@ -104,6 +104,15 @@ class Worker(Case):
         self.assertEqual(code, 0, self.out)
         self.assertNotIn("crashed", self.out)
 
+    @proves("P14")
+    def test_a_pipe_where_a_file_is_named(self):
+        """A pipe with the name of the file of a step, as a command can make it. Opening it waits for someone to write: every worker hung there."""
+        self.steps("write main.py with ok | grep -q ok out.txt")
+        os.mkfifo(self.root / "main.py")
+        code = self.run_task(lambda n, body: WRITE, "--effort", "2", task="TASK.md", limit=50)
+        self.assertIn(code, (0, 5), self.out)
+        self.assertEqual(self.journal("worker_restart"), [], self.out)
+
     @proves("P868")
     def test_a_command_cannot_give_the_steps_other_checks(self):
         """The command writes `true` over both checks and ends its worker: the next one read them from state.json, and it said SUCCESS."""
