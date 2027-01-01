@@ -112,7 +112,8 @@ func (c *Client) api(path string) string { return c.url.EscapedPath() + path }
 // ask is a small question: status and body within the time limit, or an error. Status 0 without an error: the server took the call
 // and said nothing.
 func (c *Client) ask(method, path, body string, limit time.Duration) (int, string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	// Not longer than the run has left: with a server that takes every call and says nothing, one of 18 seconds ended after 40.
+	ctx, cancel := context.WithTimeout(context.Background(), min(limit, max(time.Second, seconds(c.Left()))))
 	defer cancel()
 	var connected atomic.Bool
 	traced := httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { connected.Store(true) }})

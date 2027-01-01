@@ -1,4 +1,5 @@
 """Time. A run ends near its limit; a program that is slow and right is a success; one that hangs never is; nothing it started stays."""
+import socket
 import sys
 import time
 import unittest
@@ -105,6 +106,15 @@ class Limits(Case):
         self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: WRITE, "--hours", "0.0025", check="grep -q ok out.txt && sleep 6"), 0, self.out)
         self.assertEqual(self.journal("regressed"), [], self.out)
+
+    @proves("P4")
+    def test_a_server_that_takes_every_call_and_says_nothing_does_not_hold_the_run_up(self):
+        """18 seconds were 40: each small question about the server waited its five seconds, also when the run had less."""
+        with socket.create_server(("127.0.0.1", 0)) as silent:                     # the system takes the calls; nobody reads them
+            began = time.monotonic()
+            code, out = self.cli("run", "make out.txt", "--check", "grep -q ok out.txt", "--model", "x", "--hours", "0.0006", "--url", f"http://127.0.0.1:{silent.getsockname()[1]}/v1")
+        self.assertEqual(code, 2, out)
+        self.assertLess(time.monotonic() - began, 15, out)
 
     @proves("P685")
     def test_a_limit_of_nothing_is_refused_before_anything_begins(self):
