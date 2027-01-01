@@ -132,6 +132,17 @@ below |= {a.name for f in files.values() for n in ast.walk(f.tree) if isinstance
 given = set(dir(builtins)) | {"exit", "quit", "help", "copyright", "credits", "license"}  # Python adds the last ones when it starts, but not with -S, as here
 
 
+def found(f, name):
+    """The module of the project that `import name` brings into the file f; None when it is not certain which. A program in a folder looks beside
+    itself first, and a changed sys.path may put a file of the same name before this one."""
+    first, folder = name.split(".")[0], os.path.dirname(f.name)
+    if name not in module or folder and (os.path.isfile(f"{folder}/{first}.py") or os.path.isdir(f"{folder}/{first}")):
+        return None
+    if any("sys.path" in text for text in sources.values()) and any(other.endswith("/" + module[name]) for other in trees):
+        return None
+    return files[module[name]]
+
+
 def has(f):
     return f"{f.name} has: {', '.join(f.shown[:14])}"[:400] if f.shown else f"{f.name} has no function"
 
@@ -225,10 +236,9 @@ for f in files.values():
     for n in ast.walk(f.tree):
         if isinstance(n, ast.Import):
             for a in n.names:
-                if a.name in module and (a.asname or "." not in a.name):
-                    alias[a.asname or a.name] = files[module[a.name]]
-        elif isinstance(n, ast.ImportFrom) and not n.level and n.module in module:
-            other = files[module[n.module]]
+                if (other := found(f, a.name)) and (a.asname or "." not in a.name):
+                    alias[a.asname or a.name] = other
+        elif isinstance(n, ast.ImportFrom) and not n.level and (other := found(f, n.module)):
             for a in n.names:
                 if a.name == "*" or f"{n.module}.{a.name}" in module:
                     continue

@@ -57,3 +57,18 @@ func TestANameThatAFunctionMakesForAllIsThere(t *testing.T) {
 		"put into builtins": {"main.py": "import builtins\nimport gettext\ngettext.install('app')\nbuiltins.shout = lambda x: print(x.upper())\nshout(_('hi'))\n"},
 	})
 }
+
+func TestAFileOfTheSameNameInAnotherFolderIsNotTakenForTheImportedOne(t *testing.T) {
+	rightAndNotAccused(t, map[string]map[string]string{
+		"beside the program": {"utils.py": "def a():\n    return 1\n", "app/utils.py": "def b(x):\n    return x\n", "app/main.py": "import utils\nfrom utils import b\nprint(b(3), utils.b(4))\n"},
+		"in a folder that is put first": {"calc.py": "def old():\n    return 1\n", "src/calc.py": "def add(a, b):\n    return a + b\n",
+			"main.py": "import sys\nsys.path.insert(0, 'src')\nimport calc\nfrom calc import add\nprint(add(1, 2), calc.add(3, 4))\n"},
+	})
+	w, _ := idle(t, nil, func(int, *asked) answer { return answer{} })
+	putFiles(t, w, map[string]string{"utils.py": "def a():\n    return 1\n"})
+	putFiles(t, w, map[string]string{"app/utils.py": "def b():\n    return 1\n"})
+	putFiles(t, w, map[string]string{"main.py": "from utils import b\n"})
+	if said := w.missingNames(); !strings.Contains(said, "b is not in utils.py") {
+		t.Errorf("for a program beside it, the file is known: %q", said)
+	}
+}
