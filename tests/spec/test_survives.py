@@ -13,7 +13,7 @@ import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from harness import HERE, LOOK, SLOW, WRITE, Case, kind, proves, shell, step_of
+from harness import HERE, LOOK, SLOW, WRITE, Case, kind, proves, shell, step_of, wants_file
 
 LONG = "".join(hashlib.md5(b"%d" % n).hexdigest() + "\n" for n in range(60)) + "ok\n"
 WHOLE = "test $(wc -l < out.txt) -eq 61 && tail -1 out.txt | grep -q ok"
@@ -265,6 +265,24 @@ class Worker(Case):
                     os.kill(self.worker_pid(), signal.SIGKILL)
                 self.assertIn(self.ended(proc, 90), {130} if how == "Ctrl-C" else {2, 5}, self.journal())
                 self.assertEqual(self.text("go.out"), "a\nb\n")
+
+    @proves("P79")
+    def test_an_example_changed_with_its_copies_is_the_one_of_the_person_when_the_run_ends(self):
+        """A command over all files changed the answer of the example, and its copy in .untildone. The worker put the file right, and the end of
+        the run put the changed copy over it. The rework then said SUCCESS for a program that prints what the command had made of the answer."""
+        self.put("in.txt", "1\n2\n3\n")
+        self.put("want.txt", "total 6\n")
+        wrong = "print('total', sum(int(line) for line in open('in.txt')) + 1)\n"
+        def reply(n, body):
+            if wants_file(body): return "```\n" + wrong + "```\n"
+            if kind(body) == "plan": return {"steps": [{"asked": "the program", "file": "total.py", "do": "Do it", "contains": ["="]}]}
+            if kind(body) != "action": return {"check": "python3 total.py in.txt 2>&1 | diff - want.txt"}
+            return {"thought": "", "tool": "run", "command": "find . -type f -exec sed -i 's/total 6/total 7/' {} +"}
+        task = "Write total.py. `python3 total.py FILE` prints the sum of the numbers. want.txt is what is printed for `python3 total.py in.txt`."
+        code = self.run_task(reply, "--effort", "1", "--rework", "0", task=task, check=None)
+        self.assertEqual((self.text("want.txt"), code), ("total 6\n", 5), self.out)
+        code, _ = self.cli("rework", *self.options("--effort", "1", "--rework", "0"))
+        self.assertEqual((self.text("want.txt"), code), ("total 6\n", 5), self.out)
 
     @proves("P260")
     def test_the_work_of_the_person_between_two_runs_is_kept(self):

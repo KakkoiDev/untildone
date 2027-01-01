@@ -96,6 +96,7 @@ func freeze(file string) (frozen, error) {
 // ProtectFrom is Protect for a worker that may not be the first: when an earlier one died, the model may have changed the files already.
 // So they are kept in the folder kept, and taken from there the next time. What the task began with is in the folder original next to it.
 func (s *Space) ProtectFrom(kept string, checks, patterns []string) error {
+	s.keptIn = kept
 	list := filepath.Join(kept, "list.json")
 	if names, ok := readNames(list); ok {
 		all := map[string]frozen{}
@@ -227,7 +228,36 @@ func (s *Space) RestoreProtected() ([]string, error) {
 		}
 		changed = append(changed, Settings)
 	}
-	return changed, nil
+	return changed, s.mendKept()
+}
+
+// mendKept repairs the copies of the protected files in .untildone: what changed these files had them within reach too, and at the end of the
+// run GiveBack puts the copies over the files. The supervisor has no other copy of those that ProtectAlso added.
+func (s *Space) mendKept() error {
+	if s.keptIn == "" {
+		return nil
+	}
+	inTheWay := s.at(aside("in-the-way"))
+	for _, rel := range s.Protected() {
+		file, want := filepath.Join(s.keptIn, "files", rel), s.protected[rel]
+		if info, err := os.Lstat(file); err == nil && info.Mode() == want.mode && s.block(s.Rel(file)) == "" && sameAs(file, bytes.NewReader(want.body)) {
+			continue
+		}
+		if err := s.makeWay(s.Rel(file), inTheWay); err != nil {
+			return err
+		}
+		if err := put(file, bytes.NewReader(want.body), want.mode, time.Now()); err != nil {
+			return err
+		}
+	}
+	list := filepath.Join(s.keptIn, "list.json")
+	if names, ok := readNames(list); ok && normal(list) && slices.Equal(names, s.Protected()) {
+		return nil
+	}
+	if err := s.makeWay(s.Rel(list), inTheWay); err != nil {
+		return err
+	}
+	return writeWhole(list, []byte(namesToJSON(s.Protected())))
 }
 
 const mostChanged = 100 // versions of one file: a program can write another text at every check

@@ -46,6 +46,7 @@ type Space struct {
 	protected map[string]frozen
 
 	noSettings bool     // the run began without untildone.conf
+	keptIn     string   // the folder in .untildone with the copies of the protected files
 	wanted     []string // see LookAt
 	home       string   // of a Twin: the folder it is a copy of
 	probe      string
