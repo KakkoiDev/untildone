@@ -551,7 +551,11 @@ func (p *taskPage) resultLines(w int) []line {
 	if p.report != "" {
 		b.gap()
 		b.add("   ", plain, "Report", bold)
-		for _, l := range strings.Split(p.report, "\n") {
+		report := p.report
+		if first, rest, _ := strings.Cut(report, "\n"); pr.Verdict != "" && strings.HasPrefix(first, pr.Verdict+": ") {
+			report = strings.TrimLeft(rest, "\n") // the verdict stands above already
+		}
+		for _, l := range strings.Split(report, "\n") {
 			// A command is there to be copied: ~ keeps it short, and it leaves its label when both do not fit on one line.
 			if home != "" && home != "/" {
 				l = strings.ReplaceAll(l, " --dir "+home+"/", " --dir ~/")
