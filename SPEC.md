@@ -1330,6 +1330,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1084** A name that only stands for others becomes no file (the rule `real-names`). Of the files that P161 asks for at once, one that is not there is asked for only when the step says to make it: a repair that quotes "for each post NAME.md the page NAME.html" makes neither of them.
 
+**P1085** A check in which a command in front of a `|` ends with an error does not pass (8.9), also when what it compares is right. When nothing else is wrong and nothing was printed, more tries do not help: the step is given up after two attempts and is not taken up again by itself (the rule `only-the-end`). It is not done, the run ends as `FAILED`, and the report says that what the check compares comes out right, and how to write the check when the program is meant to end so.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
