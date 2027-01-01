@@ -66,3 +66,36 @@ class TheAction(Case):
                 code = self.run_task(first(reply))
                 self.assertEqual((code, self.there("null"), len(self.journal("no_action"))), (0, [False], 1), self.out)
                 self.again()
+
+    @proves("P699")
+    def test_the_call_in_the_shapes_that_models_use(self):
+        command = "echo ok > out.txt"
+        for reply in (f"I will do it.\n```json\n{json.dumps(shell(command))}\n```\nDone.",
+                      "<tool_call>\n" + json.dumps({"name": "bash", "arguments": {"cmd": command}}) + "\n</tool_call>",
+                      json.dumps(shell(command), indent=2).replace("\n", "\r\n"),
+                      f"ファイルを作ります。\n```bash\n{command}\n```"):
+            with self.subTest(reply=reply):
+                self.done_by(reply)
+                self.again()
+
+    @proves("P31")
+    def test_a_tool_that_does_not_exist_for_ever(self):
+        code = self.run_task(lambda n, body: {"tool": "browser", "url": "x"})
+        self.assertEqual(code, 5, self.out)
+        self.assertIn("Nothing ran", self.requests[1]["messages"][-1]["content"])
+
+    @proves("P29", "P30")
+    def test_the_same_command_for_ever(self):
+        code = self.run_task(lambda n, body: shell("true"))
+        self.assertEqual(code, 5, self.out)
+        self.assertTrue(self.journal("repeat_refused"))
+
+    @proves("P41")
+    def test_a_file_outside_is_refused_and_the_work_goes_on(self):
+        outside = self.base / "deep/theirs.txt"
+        for path in (str(outside), "../theirs.txt"):
+            with self.subTest(path=path):
+                code = self.run_task(first({"tool": "write_file", "path": path, "content": "x\n"}))
+                self.assertEqual((code, outside.exists(), (self.base / "theirs.txt").exists()), (0, False, False), self.out)
+                self.assertIn("inside the workspace", self.requests[1]["messages"][-1]["content"])
+                self.again()

@@ -1079,6 +1079,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P698** `null` for a path or a command is a missing argument: the model is told which one, and no file `null` is written.
 
+**P699** A server that does not hold the model to the format still gets the action done: with words around it, in a code block, as `<tool_call>` with `name` and `arguments`, with the line ends of Windows, or as a `bash` block alone.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
