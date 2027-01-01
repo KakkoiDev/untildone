@@ -1752,6 +1752,39 @@ class Tasks(Case):
                 self.assertIn("The program ended itself: say.py line 4", told)
                 self.assertEqual("this end may be right" in told, said, told)
 
+    @proves("P1012")
+    def test_a_right_output_with_an_error_code_in_front_of_a_pipe_is_said(self):
+        """Real: nine programs of an example end with an error, as the task says. All they printed was right, and a model was told only where the program had
+        ended itself, for 60 turns. It can make the check pass only by breaking the task, and the person read nothing of this in the report."""
+        right = "print('error: no')\nraise SystemExit(1)\n"
+        compared, looked = "bash go.sh | diff - go.out", "python3 say.py | grep -q error"
+        for off, check, program, said in (("", compared, right, True), ("", looked, right, True), ("", compared, right.replace("no", "yes"), False),
+                                          ("", looked, right.replace("error", "x"), False), ("", "python3 say.py | tail -1", right, False), ("only-exit", compared, right, False)):
+            with self.subTest(off=off, check=check, program=program):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.put("go.sh", "python3 say.py\n")
+                self.put("go.out", "error: no\n")
+                self.put("TASK.md", f"# Say no\nsay.py prints `error: no` and ends with exit code 1.\n## Steps\n- [ ] Write say.py\n  check: `{check}`\n")
+                self.run_task(lambda n, body: program if kind(body) == "text" else {**WRITE, "path": "say.py", "content": program} if kind(body) == "action" else {"line": 1},
+                                     "--attempts", "1", "--turns", "2", task="TASK.md")
+                self.assertNotEqual(self.state()["steps"][0]["status"], "done")          # the check is not made looser
+                told = self.state()["steps"][0]["last_check"]
+                self.assertEqual("It fails only because" in told, said, told)
+                self.assertEqual("|| true; } |" in self.out, said, self.out)              # the person reads what to do
+
+    @proves("P1012")
+    def test_the_look_without_the_error_code_leaves_nothing_behind(self):
+        """Without the error code the check goes on after `&&`: what it makes there would let the real check pass the next time."""
+        program = "print('ok')\nraise SystemExit(1)\n"
+        self.put("TASK.md", "# Say ok\n## Steps\n- [ ] Look at say.py\n  check: `python3 say.py | grep -q ok && touch passed; test -e passed`\n")
+        self.put("say.py", program)                                     # and the model only looks: the program stays as it is
+        self.run_task(lambda n, body: shell(f"echo {n}") if kind(body) == "action" else {"line": 1}, "--attempts", "1", "--turns", "3", task="TASK.md")
+        self.assertEqual((self.root / "say.py").read_text(), program)
+        self.assertNotEqual(self.state()["steps"][0]["status"], "done", self.out)
+        self.assertFalse((self.root / "passed").exists())
+
     @proves("P216")
     def test_a_look_does_not_finish_a_step_that_broke_another(self):
         """Real: step 6 broke `late` of step 5. The next turn only looked, and step 6 was done; so was step 7 after it."""

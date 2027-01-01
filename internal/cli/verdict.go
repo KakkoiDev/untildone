@@ -221,6 +221,10 @@ func wentWrong(state *task.State, ended map[string]string) (out []string) { // e
 		if s.Check != "" && (s.Suspected || worker.ThoughtUp(s)) {
 			out = append(out, "    The model thought up this check, so the check itself may be wrong.")
 		}
+		if strings.Contains(s.LastCheck, worker.OnlyExit) { // only a person can change their check
+			out = append(out, "    If the program is meant to end with an error there, it is right and this check cannot pass. Write the check so that the "+
+				"error is allowed: `{ COMMAND || true; } | ...`")
+		}
 		if name := notInstalled(s); name != "" { // a repair cannot help with that
 			out = append(out, fmt.Sprintf("    %s is not installed on this computer, or not in PATH. Install it first: without it this check cannot pass.", name))
 		}

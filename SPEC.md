@@ -1312,6 +1312,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1048** When a check fails without a word, the last command of its pipe found nothing wrong, and a command before it ended with another exit code than 0, then this is what the model and the report are told (the rule `earlier-part`): which command, its code, and that what it printed is right; not that the last command failed. `bash wrong.sh | diff - wrong.out` fails like this when the last program in `wrong.sh` has to end with 1. The check is not made looser: it does not pass, and the text names the form of a check in which that code does not count.
 
+**P1012** When a check fails only because a command in front of a `|` ends with an error code, and what is printed passes it, the model is told just that, and that such an end is right when the TASK asks for it. `WHAT WENT WRONG` tells the person that a program which is meant to end like that is right and cannot pass this check, and how to write the check (the rule `only-exit`). Checks run with `pipefail` (8.9), so this check still fails and the step is not done. It is tried by running the check once more without `pipefail`, as a proposed check is tried (everything is put back, and nothing is said when it changes files), when every `|` leads into `diff`, `cmp` or `grep`, no line differs, and the check takes less than 5 seconds.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
