@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -62,12 +63,15 @@ func (w *Worker) FindWeakChecks() {
 	w.save()
 }
 
+// leavesFolder: a part of a path that is `..`. Three dots in a text, `a..b` in a pattern and `{1..5}` lead nowhere.
+var leavesFolder = regexp.MustCompile(`(?:^|[^\w.]|\$\w+)\.\.(?:$|[^\w.])`)
+
 // weakness says how the result of a step can be wrong without its check noticing.
 func (w *Worker) weakness(step *task.Step, where string, until time.Time) (found []string) {
 	if step.Status != "done" || step.Check == "" || step.CheckFrom == "file" || step.CheckFrom == "none" || step.Cost > weakSlow {
 		return nil
 	}
-	if strings.Contains(step.Check, "..") || strings.Contains(where, ":") || w.space.Leads(step.Check) || slices.ContainsFunc(os.Environ(), w.leads) {
+	if leavesFolder.MatchString(step.Check) || strings.Contains(where, ":") || w.space.Leads(step.Check) || slices.ContainsFunc(os.Environ(), w.leads) {
 		return nil // it would look at the real files, and git at the real repository
 	}
 	results := w.results(step)

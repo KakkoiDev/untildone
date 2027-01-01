@@ -35,6 +35,18 @@ class Weak(Case):
         self.assertEqual([s["weak"] for s in json.loads(self.cli("status", "--json")[1])["steps"]], found)
 
     @proves("P113")
+    def test_dots_that_are_no_folder(self):
+        """A check with `..` anywhere in it was not tried, so of these nobody heard that they cannot fail."""
+        for check in ("echo testing...; true", "test -f out.txt && for n in {1..3}; do true; done"):
+            with self.subTest(check):
+                self.again()
+                self.assertEqual(self.weak(f"Write out.txt | {check}", self.file("out.txt", "hello\n")), [["it also passes when out.txt is empty"]])
+        for check in ("test -f ../ws/out.txt", "cd .. && test -f ws/out.txt", "d=$PWD/; test -f $d../ws/out.txt"):
+            with self.subTest(check):
+                self.again()
+                self.assertEqual(self.weak(f"Write out.txt | {check}", self.file("out.txt", "hello\n")), [[]])
+
+    @proves("P113")
     def test_a_check_that_looks_at_one_line_of_many(self):
         rows = "".join(f"line {n}\n" for n in range(12))
         found = self.weak("Write one.txt | grep -q 'line 3' one.txt\nWrite two.py | python3 two.py | grep -qx 42",
