@@ -28,7 +28,7 @@ func (w *Worker) inputs(command string) (names []string) {
 	}
 	for _, name := range words {
 		name = strings.TrimPrefix(name, "file://$PWD/")
-		if w.isOfPerson(name) && !filepath.IsAbs(name) && filepath.IsLocal(name) && w.isText(name) && !slices.Contains(names, name) {
+		if w.isOfPerson(name) && !w.writtenByCheck(name) && !filepath.IsAbs(name) && filepath.IsLocal(name) && w.isText(name) && !slices.Contains(names, name) {
 			names = append(names, name)
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
 )
 
 // The rule said-pair. Some tasks say to the letter what the example is: "example.out is what is printed for `bash example.sh`", "stock.txt for
@@ -24,6 +25,10 @@ var (
 	isPrinted  = regexp.MustCompile(`(?i)\bprint(?:s|ed)?\b|\boutput\b`)
 	// what a program writes into a folder is compared with a folder of the person
 	folderRun = py.Compile(`rm -rf -- ('[^']*'|\S+) && ((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) > /dev/null && diff -r ('[^']*'|\S+) \1(?= |$)`)
+	// and what it writes into a file: "FILE is what must be in OUT", "`COMMAND` writes what is in FILE into OUT"
+	saidInto = regexp.MustCompile(`([\w./-]*\w\.\w{1,8}) is what (?:(?:must|should) be |is (?:written )?)(?:in|into|to) ([\w./-]*\w\.\w{1,8})\b|` +
+		`\bwrites (?:exactly )?what is in ([\w./-]*\w\.\w{1,8}) (?:in)?to ([\w./-]*\w\.\w{1,8})\b`)
+	writtenRun = py.Compile(`rm -f -- ('[^']*'|\S+) && ((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) > /dev/null && \{ cat \1 && echo; \} \| sed -e '[^']*' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \}`)
 )
 
 // saidCheck is the check that the task itself says for a program, or "".
@@ -55,6 +60,8 @@ func (w *Worker) saidCheck(program string) string {
 			add(m[2], m[1])
 		}
 	}
+	written, its := w.saidWritten(program) // a program may print one thing and write another: both count
+	checks, kept = append(checks, written...), append(kept, its...)
 	if len(checks) == 0 {
 		if check, folders := w.saidFolder(program); check != "" {
 			checks, kept = []string{check}, folders
@@ -62,6 +69,33 @@ func (w *Worker) saidCheck(program string) string {
 	}
 	w.keep(kept)
 	return strings.Join(checks, " && ")
+}
+
+// saidWritten: the task says what the command writes into a file. The file is taken away before each run, so that nothing old counts;
+// and for that reason it is never one that is there already, unless a check of this kind made it.
+func (w *Worker) saidWritten(program string) (checks, kept []string) {
+	for _, m := range saidInto.FindAllStringSubmatch(w.state.Goal, -1) {
+		answer, out := m[1]+m[3], m[2]+m[4]
+		var commands, inputs []string
+		for _, shown := range inBackticks.FindAllStringSubmatch(w.state.Goal, -1) {
+			words, err := py.ShlexSplit(shown[1])
+			if in, good := w.startsProgram(shown[1], program); err == nil && good && slices.Contains(words, out) && !slices.Contains(words, answer) {
+				commands, inputs = unique(append(commands, shown[1])), in
+			}
+		}
+		if len(commands) != 1 || !filepath.IsLocal(out) || isProgramName(out) || w.exists(out) && !w.writtenByCheck(out) ||
+			!w.isOfPerson(answer) || !isFile(under(w.space.Root, answer)) || w.ordered(answer) || len(checks) >= mostSaid {
+			continue
+		}
+		check := "rm -f -- " + py.Quote(out) + " && " + commands[0] + " > /dev/null && " + sameAs("cat "+py.Quote(out), py.Quote(answer))
+		checks, kept = append(checks, check), append(append(kept, answer), keepIf(inputs, func(in string) bool { return in != out })...)
+	}
+	return unique(checks), kept
+}
+
+// writtenByCheck: a check of this run takes the file away and has the program write it: it is no file of the person.
+func (w *Worker) writtenByCheck(name string) bool {
+	return slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool { return strings.Contains(s.Check, "rm -f -- "+py.Quote(name)+" && ") })
 }
 
 // startsProgram: the command can be run as it stands, and it starts the program, itself or through a script of the person. inputs are the files and folders of the person in it.

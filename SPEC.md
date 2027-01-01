@@ -1091,7 +1091,15 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P708** That the task calls two files an example is understood in other languages too, among them Japanese, Chinese, Korean, French, German and Spanish: an example that no check compares is `UNPROVEN` there as it is in English.
 
+**P615** What a program writes into a file is compared with a file of the person when the task says so to the letter: "FILE is what must be in OUT", "FILE is what is written to OUT", "`COMMAND` writes what is in FILE into OUT", where one command of the task starts the program and names OUT (the rule `said-pair`). The check takes OUT away before the program runs, so that neither an old file nor one that was written by hand counts, and compares OUT as P198 compares what is printed. The rules of P190 and P191 hold for it.
+
+**P616** A file that is there before the run under the name of such an OUT is never taken away: then no such check is made.
+
+**P617** When one command writes more than one such file, each is compared.
+
 **P618** What a program writes into a folder is right only when the folder holds what the folder of the person holds (P198), and a program that changes a file in place is not called done when it changes nothing.
+
+**P619** The report says of such a check which file the command writes into and with which file of the person it is compared, and `untildone rework` uses the same check again, also though OUT is there by then.
 
 ## Appendix: the texts of the prompts
 

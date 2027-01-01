@@ -85,7 +85,22 @@ func (c compared) shows(check string) string {
 			return "rm -rf -- " + to + " && " + c.command + " > /dev/null && find " + to + " -type f | LC_ALL=C sort | while IFS= read -r file; do echo \"$file\"; cat \"$file\"; done"
 		}
 	}
+	for _, m := range writtenRun.FindIter(check) {
+		if to := m.Group(1); m.Group(2) == c.command && m.Group(3) == c.answer {
+			return "rm -f -- " + to + " && " + c.command + " > /dev/null && cat " + to
+		}
+	}
 	return c.command
+}
+
+// says is the comparison in words.
+func (c compared) says(check string) string {
+	for _, m := range writtenRun.FindIter(check) {
+		if m.Group(2) == c.command && m.Group(3) == c.answer {
+			return fmt.Sprintf("`%s` writes into %s what is in %s", c.command, m.Group(1), c.answer)
+		}
+	}
+	return fmt.Sprintf("`%s` prints what is in %s", c.command, c.answer)
 }
 
 // comparedIn: in a check of the person the short form counts too. In one of the model it says nothing: "save what it prints in stats.txt" is
@@ -132,6 +147,9 @@ func comparisons(check string) (out []compared) {
 		}
 	}
 	for _, m := range folderRun.FindIter(check) {
+		out = append(out, compared{m.Group(2), m.Group(3)})
+	}
+	for _, m := range writtenRun.FindIter(check) {
 		out = append(out, compared{m.Group(2), m.Group(3)})
 	}
 	return out
@@ -341,7 +359,7 @@ func (w *Worker) scriptRuns(check, program string) bool {
 // examplesIn are the lines "COMMAND prints what is in FILE" of a check.
 func examplesIn(check string) (lines []string) {
 	for _, c := range comparisons(check) {
-		lines = append(lines, fmt.Sprintf("`%s` prints what is in %s", c.command, c.answer))
+		lines = append(lines, c.says(check))
 	}
 	return lines
 }
@@ -374,12 +392,12 @@ func failedExamples(check, trace, output string) (lines []string) {
 		if n == strict {
 			failed = true
 			for _, line := range ran[at+1:] {
-				failed = failed && (strings.HasPrefix(line, "++ ") || line == "+ echo" || strings.HasPrefix(line, "+ sed ") || strings.HasPrefix(line, "+ '[' ") ||
+				failed = failed && (strings.HasPrefix(line, "++ ") || strings.HasPrefix(line, "+ cat ") || line == "+ echo" || strings.HasPrefix(line, "+ sed ") || strings.HasPrefix(line, "+ '[' ") ||
 					strings.HasPrefix(line, "+ diff - /dev/fd/") || unquoted(line) == "+ "+unquoted(py.Strip(strings.Split(c.command, " < ")[0])))
 			}
 		}
 		if failed {
-			lines = append(lines, fmt.Sprintf("`%s` prints what is in %s", c.command, c.answer))
+			lines = append(lines, c.says(check))
 		}
 	}
 	return lines

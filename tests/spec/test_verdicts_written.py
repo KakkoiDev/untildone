@@ -36,6 +36,63 @@ class Written(Case):
         for path, text in options.get("files", FILES).items():
             self.assertEqual(self.text(path), text, path + " of the person was changed or is gone")
 
+    WRONGS = [CONV.replace("sort_keys=True", "indent=1"), CONV.replace("rows, sort", "rows[:1], sort"),
+              "import sys\nopen(sys.argv[2], 'w').write(" + repr(JSON) + ")\n",                       # the answer typed in
+              "import sys, shutil\nshutil.copy('people.json', sys.argv[2])\n",                        # the answer copied
+              "print(" + repr(JSON) + ", end='')\n",                                                   # printed, not written
+              "pass\n"]
+
+    def both_ways(self, task):
+        self.right(CONV, task)
+        for program in self.WRONGS:
+            with self.subTest(program=program):
+                self.wrong(program, task)
+
+    @proves("P615", "P600")
+    def test_said_that_the_file_must_be_in_what_is_written(self):
+        self.both_ways(f"{START} writes the JSON; people.json is what must be in out.json.")
+
+    @proves("P615", "P600")
+    def test_said_that_the_command_writes_what_is_in_the_file(self):
+        self.right(CONV, f"{START} writes what is in people.json into out.json.")
+        self.wrong(self.WRONGS[1], f"{START} writes what is in people.json into out.json.")
+
+    @proves("P615")
+    def test_an_old_output_does_not_pass(self):
+        # The program writes its output once, and never again: what is left from an earlier run must not count.
+        once = "import os, sys\nif not os.path.exists('done.flag'):\n    open('done.flag', 'w').close()\n    " + \
+               "open(sys.argv[2], 'w').write(" + repr(JSON) + ")\n"
+        self.wrong(once, f"{START} writes the JSON; people.json is what must be in out.json.")
+
+    @proves("P616")
+    def test_a_file_of_the_person_with_the_name_of_the_output_is_not_deleted(self):
+        files = {**FILES, "out.json": "mine\n"}
+        for program in (CONV, "pass\n"):
+            self.assertIn(self.verdict(program, f"{START} writes the JSON; people.json is what must be in out.json.", files=files), (0, 4, 5), self.out)
+            self.assertTrue((self.root / "out.json").exists(), self.out)
+            if program == "pass\n":
+                self.assertEqual(self.text("out.json"), "mine\n", self.out)
+
+    @proves("P617", "P615")
+    def test_two_written_files_are_both_compared(self):
+        files = {"in.txt": "b\na\n", "up.txt": "B\nA\n", "sorted.txt": "a\nb\n"}
+        task = ("`python3 two.py in.txt one.txt two.txt` writes two files. up.txt is what must be in one.txt. "
+                "sorted.txt is what must be in two.txt.")
+        program = ("import sys\nlines = open(sys.argv[1]).read().splitlines()\n"
+                   "open(sys.argv[2], 'w').write(''.join(l.upper() + '\\n' for l in lines))\n"
+                   "open(sys.argv[3], 'w').write(''.join(l + '\\n' for l in sorted(lines)))\n")
+        self.right(program, task, files=files, file="two.py")
+        self.wrong(program.replace("sorted(lines)", "lines"), task, files=files, file="two.py")
+        self.wrong(program.replace("l.upper()", "l"), task, files=files, file="two.py")
+
+    @proves("P617", "P198")
+    def test_what_is_printed_and_what_is_written_are_both_compared(self):
+        files = {**FILES, "count.txt": "wrote 2\n"}
+        task = (f"count.txt is what is printed for {START}. It writes the JSON; people.json is what must be in out.json.")
+        self.right(CONV, task, files=files)
+        self.wrong(CONV.replace("rows, sort", "rows[:1], sort"), task, files=files)
+        self.wrong(CONV.replace("'wrote'", "'got'"), task, files=files)
+
     @proves("P618", "P342")
     def test_a_program_that_writes_into_a_folder(self):
         files = {"in.txt": "ann\nbob\n", "expected/ann.txt": "hi ann\n", "expected/bob.txt": "hi bob\n"}
@@ -51,3 +108,14 @@ class Written(Case):
         files = {"notes.txt": "a\n", "after.txt": "A\n"}
         task = "`python3 shout.py notes.txt` changes notes.txt in place. after.txt is an example of what notes.txt holds then."
         self.wrong("pass\n", task, files={"after.txt": "A\n"} | files, file="shout.py")
+
+    @proves("P619", "P161", "P616")
+    def test_rework_repairs_it_though_the_output_is_there_by_then(self):
+        task = f"{START} writes the JSON; people.json is what must be in out.json."
+        self.assertIn(self.verdict(self.WRONGS[1], task), (4, 5), self.out)
+        self.assertTrue((self.root / "out.json").exists(), self.out)
+        self.program = CONV
+        code, out = self.cli("rework", "--effort", "1", "--rework", "0", "--hours", "0.1", *self.options())
+        self.assertEqual(code, 0, "repaired, and not called so\n" + out)
+        self.assertIn("writes into out.json what is in people.json", out)
+        self.assertEqual(self.text("people.json"), JSON)
