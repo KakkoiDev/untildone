@@ -28,7 +28,7 @@ var (
 	startsAlone   = regexp.MustCompile(`^(?:python3?|bash|sh|zsh|node|ruby|perl|php|blood\s+run)\s+([^\s-]\S*)(?:\s+[^<>]*)?$|^(\./\S+)(?:\s+[^<>]*)?$`)
 	asksRunnable  = regexp.MustCompile(`(?:^|[\s;&(])(?:test|\[\[?)\s+-x\s`)
 	makesRunnable = regexp.MustCompile(`(?i)^\W*(?:make|set|mark)\b[^\n]*\bexecutable\b|\bchmod\b`)
-	onlyAsks      = regexp.MustCompile(`^(?:sleep\s+[\d.]+|curl\s.*)$`) // a server that was started, and an answer that nobody looks at
+	onlyAsks      = regexp.MustCompile(`^(?:sleep\s+[\d.]+|(?:curl|wget)\s.*)$`) // a server that was started, and an answer that nobody looks at
 	testLike      = regexp.MustCompile(`(?i)test|spec|check|verif`)
 )
 

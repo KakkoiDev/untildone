@@ -74,3 +74,18 @@ func TestAnEarlierProofSaysNothingOfWhatCameLater(t *testing.T) {
 		t.Errorf("unproven: %v", found)
 	}
 }
+
+// wget was not curl: a server that was started and asked with it, with nobody looking at the answer, counted as proof.
+func TestAnAnswerThatNobodyLooksAtIsNoProofWithWget(t *testing.T) {
+	for _, check := range []string{
+		"python3 server.py & sleep 1; wget -qO- http://127.0.0.1:8000/",
+		"python3 server.py 8000 & sleep 1 && wget -q -O /dev/null http://127.0.0.1:8000/ > /dev/null 2>&1",
+	} {
+		if !onlySeen(&task.Step{Check: check, CheckFrom: "model"}) {
+			t.Errorf("proof: %s", check)
+		}
+	}
+	if onlySeen(&task.Step{Check: "python3 server.py & sleep 1; wget -qO- http://127.0.0.1:8000/ | grep -q hello", CheckFrom: "model"}) {
+		t.Error("an answer that is looked at is a proof")
+	}
+}
