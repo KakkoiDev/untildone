@@ -983,6 +983,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P291** A worker that is killed while the rules of the task are tried (P201, P227) does not end the look at them: the files of cases that no check uses yet are taken away, and all rules are tried again, once. When that is interrupted too, the report says that the rules were not tried. The count begins again with each run that a person starts: who stopped the look twice gets it in the next run.
 
+**P1082** What a round of the look at the rules (P291) has found is written down after each rule and each case (`rules.json`, gone when the round is over). A worker that is killed there does not cost it: the next one goes on behind the last rule that had its turn, and the cases that stood stay, as long as the programs and the rules are the same. "Once" in P291 counts only the interruptions between which no rule had its turn (the rule `rules-go-on`).
+
 **P292** A check that the person gives with `--step N --check` takes the place of the cases: when it does not pass, the run has failed, and is not unproven.
 
 **P293** An example that a script of the person shows (`example.out` is what is printed for `bash example.sh`) is tried with other input as well (P190, P191): what goes in are the texts that the script names and that were there when the task began. A text that the script itself writes anew or takes away counts for nothing, and words that stand in the script are not words from those texts (the rule `script-input`).

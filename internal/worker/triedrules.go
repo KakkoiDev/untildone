@@ -170,15 +170,24 @@ func (w *Worker) tryRound() bool {
 		return untried(noRoom)
 	}
 	// Once more when the worker was killed in the middle, and not for ever. Without that a case that stood was forgotten: SUCCESS.
-	w.forgetCases()
+	r := w.goneOn(rules)
+	w.forgetCases(r.checks...)
+	if r.farther() { // what gets farther each time comes to its end
+		w.state.RulesBegan = min(w.state.RulesBegan, 1)
+	}
 	if w.state.RulesBegan++; w.state.RulesBegan > 2 && again {
+		w.forgetCases()
+		w.endRound(r)
 		w.save()
 		return false
 	} else if w.state.RulesBegan > 2 { // not noted as tried: the next run of a person tries them
+		w.forgetCases()
+		w.endRound(r)
 		w.state.Looked = append(w.state.Looked, notTried+"the run was interrupted there twice")
 		w.save()
 		return false
 	}
+	w.keepRound(r)
 	w.save()
 	used := command
 	for _, word := range pathWord.FindAll(command) {
@@ -197,15 +206,16 @@ func (w *Worker) tryRound() bool {
 	about := fmt.Sprintf("TASK\n%s\n\nTHE PROGRAM\n%s\nHOW IT IS USED\n%s\n\n", clipHead(w.state.Goal, 6000), code, used)
 	blind := fmt.Sprintf("TASK\n%s\n\nHOW IT IS USED\n%s\n\n", clipHead(w.state.Goal, 6000), used)
 	until := time.Now().Add(time.Duration(min(rulesMinutes*60, w.cfg.Left()/2) * float64(time.Second)))
-	var checks, told []string
-	if !again {
-		checks, told = w.tryPlaces(about, blind, until)
+	if w.casesUntil = until; r.done == 0 {
+		w.untried, w.doubted = nil, nil
 	}
-	var waiting []caseLater
-	tried := 0
-	w.untried, w.casesUntil, w.doubted = nil, until, nil
-	broken := map[string]bool{}
-	judged := map[string]bool{} // also by the first of two cases, when the second could not be run
+	if !again && !r.places {
+		r.checks, r.told = w.tryPlaces(about, blind, until)
+		r.places = true
+		w.further(r)
+	}
+	checks, told, waiting, tried, broken := r.checks, r.told, r.waiting, r.tried, r.broken
+	judged := r.known // also by the first of two cases, when the second could not be run
 	// A case whose judges were cut off by the limit of the run was said to hold: a rule that the program broke, the last one, was a SUCCESS.
 	cutOff := func(check string, untried int) bool {
 		if check != "" || !w.cfg.Over(0) {
@@ -214,7 +224,7 @@ func (w *Worker) tryRound() bool {
 		w.untried = w.untried[:untried]
 		return true
 	}
-	for _, rule := range firstOf(rules, mostRules) {
+	for _, rule := range firstOf(rules, mostRules)[min(tried, mostRules):] {
 		if len(checks) >= mostCases || time.Now().After(until) || w.cfg.Over(0) {
 			break
 		}
@@ -232,6 +242,8 @@ func (w *Worker) tryRound() bool {
 			break
 		}
 		judged[py.Head(rule, 120)] = len(w.untried) == untried && len(waiting) == others
+		r.checks, r.told, r.waiting, r.tried = checks, told, waiting, tried
+		w.further(r)
 	}
 	left, why := rules[tried:], "the time for it was over"
 	if len(checks) >= mostCases {
@@ -243,7 +255,10 @@ func (w *Worker) tryRound() bool {
 		why = ""
 	}
 	slices.SortStableFunc(waiting, func(a, b caseLater) int { return cmp.Compare(a.spare, b.spare) })
-	for _, c := range waiting {
+	for n, c := range waiting {
+		if n < r.judged { // by a worker that was killed then
+			continue
+		}
 		same := func(o caseLater) bool {
 			return o.spare == 0 && o.rule == c.rule && fmt.Sprint(o.found.Get("commands")) == fmt.Sprint(c.found.Get("commands"))
 		}
@@ -270,6 +285,8 @@ func (w *Worker) tryRound() bool {
 		} else if check != "" || !w.cfg.Over(0) { // else the limit of the run cut its judges off
 			judged[py.Head(c.rule, 120)] = judged[py.Head(c.rule, 120)] || len(w.untried) == untried
 		}
+		r.checks, r.told, r.judged = checks, told, n+1
+		w.further(r)
 	}
 	w.untried = slices.DeleteFunc(unique(w.untried), func(rule string) bool { return judged[rule] })
 	if why == "" && len(checks) >= mostCases {
@@ -287,6 +304,7 @@ func (w *Worker) tryRound() bool {
 	}
 	w.noTurn(left, all, why)
 	w.state.RulesTried = true
+	w.endRound(r)
 	w.log("rules_tried", "rules", all, "tried", tried, "broken", len(checks), "untried", len(w.untried), "left", len(left))
 	if len(checks) == 0 {
 		w.save()
@@ -366,7 +384,7 @@ var caseFile = regexp.MustCompile(`^rule-\d+\.sh$`)
 const caseNote = "# Start it in the project folder. It works on a copy. What it must print is in "
 
 // forgetCases takes away the files of cases that a worker was killed over: no check uses them, and they were not there when the task began.
-func (w *Worker) forgetCases() {
+func (w *Worker) forgetCases(but ...string) {
 	began := w.space.Began(filepath.Join(w.store.Dir, "original"))
 	if w.state.RulesBegan == 0 || began == nil {
 		return
@@ -382,6 +400,7 @@ func (w *Worker) forgetCases() {
 		}
 		for _, name := range []string{answer, script} {
 			if !began.File(name) && !w.space.IsProtected(name) &&
+				!slices.ContainsFunc(but, func(check string) bool { return strings.Contains(check, name) }) &&
 				!slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool { return strings.Contains(s.Check, name) }) {
 				os.Remove(under(w.space.Root, name))
 			}

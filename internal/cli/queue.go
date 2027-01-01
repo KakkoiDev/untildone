@@ -578,7 +578,7 @@ func cutInLook(folder string) bool {
 }
 
 // gotTo is how far the work in a folder is. Each of these has an end, so a task that gets farther before each kill does not go round for ever.
-func gotTo(folder string) (at struct{ turns, plans, over, looks, rounds int }) {
+func gotTo(folder string) (at struct{ turns, plans, over, looks, looked, rounds int }) {
 	state := task.ReadState(filepath.Join(folder, ".untildone", "state.json"))
 	if state == nil {
 		return at
@@ -589,6 +589,7 @@ func gotTo(folder string) (at struct{ turns, plans, over, looks, rounds int }) {
 			at.over++
 		}
 	}
+	at.looked = worker.RoundSoFar(filepath.Join(folder, ".untildone"))
 	return at
 }
 

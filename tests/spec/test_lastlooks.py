@@ -111,6 +111,34 @@ class LastLooks(Case):
                 self.assertEqual(self.there("rule-1.sh", "rule-1.out", "rule-2.sh", "rule-2.out"), [there, there, False, False])
                 self.assertEqual("rules of the task were NOT tried" in self.out, times == 2, self.out)
 
+    @proves("P1082")
+    def test_a_look_at_the_rules_that_is_killed_goes_on_where_it_was(self):
+        """A night with a kill now and then: each took away all that was found of the rules, and after the second the broken program was left as it was."""
+        rules = [line[2:] for line in SHOW.split("\n") if line.startswith("- ")]
+        for off, left in (("", ONCE), ("rules-go-on", DOUBLE)):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                script, asked, killed = self.show(), [], []
+
+                def kills(n, body):
+                    text = body["messages"][-1]["content"]
+                    if RULE in text and "You wrote this case before" not in text:
+                        asked.append(text.split(RULE)[1].split("\n")[0])
+                        if asked[-1] in rules[1:] and asked[-1] not in killed:
+                            killed.append(asked[-1])
+                            os.kill(self.worker_pid(), signal.SIGKILL)
+                    return script(n, body)
+                self.assertEqual(self.run_task(kills, *LOOKS, task=SHOW, check=""), 0, self.out)
+                self.assertEqual(killed, rules[1:])
+                self.assertEqual(self.text("show.py"), left, self.out)
+                self.assertEqual("rules of the task were NOT tried" in self.out, bool(off), self.out)
+                if not off:
+                    self.assertEqual([asked.count(rule) for rule in rules], [1, 2, 2], asked)
+                    self.assertIn("3 of the 3 rules in the task", self.out)
+                self.assertEqual(self.there(".untildone/rules.json"), [False])
+
     @proves("P201")
     def test_rules_for_which_no_case_could_be_tried_are_not_said_to_hold(self):
         script = self.show()
