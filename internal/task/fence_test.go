@@ -43,3 +43,25 @@ func TestNoStepIsSwallowedByWhatOnlyLooksLikeACodeBlock(t *testing.T) {
 		t.Errorf("goal: %+v", steps)
 	}
 }
+
+// A goal without a list: the person's check counts also on the line below or in a code block, and an example in a code block is none.
+func TestTheCheckOfAGoalWithoutAList(t *testing.T) {
+	for text, want := range map[string]string{
+		"Make it.\ncheck:\n`test -f a`\n":                              "test -f a",
+		"Make it.\n\n**Check:**\n\n```bash\ntest -f a\n```\n":          "test -f a",
+		"Make it.\ncheck: ```\ntest -f a\n```\n":                       "test -f a",
+		"Make it.\n```\ncheck: `true`\n```\ncheck: `test -f a`\n":      "test -f a",
+		"Write lines like this:\n```\ncheck: `true`\n```\nin doc.md\n": "",
+		"Make it.\ncheck:\nthat the page loads\n":                      "",
+		"Check: everything in English\n```\nan example\n```\n":         "",
+	} {
+		_, steps := ParseMarkdown(text)
+		got := ""
+		if len(steps) == 1 {
+			got = steps[0].Check
+		}
+		if got != want || len(steps) > 1 || want == "" && len(steps) > 0 {
+			t.Errorf("%q: %+v, not %q", text, steps, want)
+		}
+	}
+}

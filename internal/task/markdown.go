@@ -307,16 +307,47 @@ func ParseMarkdown(text string) (string, []Item) {
 	steps = slices.DeleteFunc(steps, func(s Item) bool { return s.Text == "" && s.Check == "" }) // "- [ ]", left by an editor: nothing to do
 	whole := py.Strip(strings.Join(goal, "\n"))
 	if len(steps) == 0 { // one goal and its check, without any list
-		for _, line := range py.Splitlines(whole) {
-			if found, check := proof(line); check && strings.HasPrefix(found, "`") {
-				if len(steps) == 0 {
-					steps = append(steps, Item{Text: whole})
-				}
-				prove(command(found))
+		for _, found := range goalChecks(py.Splitlines(whole)) {
+			if len(steps) == 0 {
+				steps = append(steps, Item{Text: whole})
 			}
+			prove(found)
 		}
 	}
 	return whole, steps
+}
+
+// goalChecks are the commands of a goal that has no list: in backquotes behind "check:", or below it, also in a code block. Without
+// those marks it is a sentence ("Check: everything in English"), and what is inside a code block is an example.
+func goalChecks(lines []string) (commands []string) {
+	awaited := false // after a line `check:`
+	for n := 0; n < len(lines); {
+		if code, _, end := block(lines, n+1); end > 0 {
+			if awaited {
+				commands = append(commands, script(code))
+			}
+			n, awaited = end, false
+			continue
+		}
+		found, check := proof(lines[n])
+		switch {
+		case check && opens.Match(found) != nil && below(lines, n+1, found):
+			awaited = true
+			continue // the line is read once more, as the start of the block
+		case check:
+			awaited = found == "" || opens.Match(found) != nil
+			if strings.HasPrefix(found, "`") && !awaited {
+				commands = append(commands, command(found))
+			}
+		case py.Strip(lines[n]) != "":
+			if row := py.Strip(lines[n]); awaited && strings.HasPrefix(row, "`") && strings.HasSuffix(row, "`") {
+				commands = append(commands, command(row))
+			}
+			awaited = false
+		}
+		n++
+	}
+	return commands
 }
 
 // below leaves of the line before n only the fence that it ends with, when that fence is closed: then it is read once more, as the start

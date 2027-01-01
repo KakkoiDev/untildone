@@ -129,7 +129,8 @@ files of sections 4 and 5; the texts for people may change.
   `check: command` (any case, also as an item, also in bold as `**Check:** command`) is its check; backquotes around the command are dropped. The command may
   also be on the next line or in a code block. All checks of a step must pass: they are joined with ` && `, in brackets where needed.
 - In a code block (closed by the same marks) no line is a heading, an item or a check.
-- A goal without any list, with a line "check: `command`", is one step.
+- A goal without any list, with a line "check: `command`", is one step. The command may also be on the next line, in backquotes, or in a code block.
+  A line "check:" inside a code block is none.
 - The file may begin with a byte order mark or be UTF-16; bytes that are not UTF-8 are replaced.
 - `tests/cases/task_md.json` has the exact results, `tests/cases/task_files.json` what `check` must show for files as people write them.
 
