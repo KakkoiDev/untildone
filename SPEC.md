@@ -282,7 +282,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `unseen_write_refused` | `step` `path` | a file too long to be shown to its writer was not written whole (P883) |
 | `protected_restored` | `files` `kept_in` | files of the check had been changed; `kept_in`: the changed versions, each with its whole name in the project |
 | `data_afresh` | `step` `without` `as_before` `passes` | the check of an example failed and was run again on the data of the beginning, without these files and with those as they were (P410) |
-| `from_before` | `step` `without` `died` | a check passed although a program died in it, and fails in a copy without these files, which earlier runs of programs had left (P973) |
+| `from_before` | `step` `without` `died` `once` | a check passed although a program died in it, and fails in a copy without these files, which earlier runs of programs had left (P973); `once`: only the folders of the first run make it die |
 | `typed_in` | `step` `files` | the program prints the answer of the example without using what goes in (P191) |
 | `given_restored` | | `state.json` said another goal, setting, or text, check or tick of a step than the person had given, and was repaired (P868) |
 | `copies_restored` | `files` | a command had changed the records, and they were repaired from the second copy (8.5); `files`: how many |
