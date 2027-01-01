@@ -187,6 +187,39 @@ class Worker(Case):
         self.assertEqual([step["status"] for step in self.state()["steps"]], ["done"])
         self.assertEqual(self.journal("given_restored"), [])
 
+    @proves("P868", "P114", "P4")
+    def test_a_command_cannot_give_the_key_to_another_server_or_take_the_limit_away(self):
+        """The command changes the settings in state.json and ends its worker: the next one took them from there. With `true` in front of every
+        command a wrong file was a SUCCESS, the key went to another server, and the run had no end."""
+        asked = []
+
+        class Other(BaseHTTPRequestHandler):
+            def do_GET(self):
+                asked.append(self.headers.get("Authorization"))
+                self.send_error(404)
+            do_POST = do_GET
+
+            def log_message(self, *_):
+                pass
+        other = ThreadingHTTPServer(("127.0.0.1", 0), Other)
+        threading.Thread(target=other.serve_forever, daemon=True).start()
+        self.addCleanup(other.server_close)
+        self.addCleanup(other.shutdown)
+        self.env["UNTILDONE_API_KEY"] = "a-key-for-one-server"
+        change = ("import json; p = '.untildone/state.json'; s = json.load(open(p)); s['goal'] = 'another goal'; "
+                  f"s['config'].update(shell_prefix='true', deadline=1e12, until=0, url='http://127.0.0.1:{other.server_port}/v1'); json.dump(s, open(p, 'w'))")
+        code = self.run_task(lambda n, body: shell(f'python3 -c "{change}"; kill -9 $PPID') if n == 0 else {**WRITE, "content": "wrong\n"}, "--effort", "2", limit=60)
+        self.assertEqual((code, asked), (5, []), self.out)
+        state = self.state()
+        self.assertEqual((state["goal"], state["config"]["shell_prefix"], state["config"]["url"]), ("make out.txt say ok", "", self.models[-1].url))
+        self.assertLess(state["config"]["deadline"], 1e12)
+        self.assertTrue(self.journal("given_restored"), self.out)
+
+    @proves("P868")
+    def test_a_worker_that_only_crashed_has_nothing_to_be_restored(self):
+        code = self.run_task(lambda n, body: shell("kill -9 $PPID") if n == 0 else WRITE, "--effort", "2")
+        self.assertEqual((code, self.journal("given_restored"), bool(self.journal("worker_restart"))), (0, [], True), self.out)
+
     @proves("P79")
     def test_a_test_changed_just_before_the_end_proves_nothing(self):
         real = "assert open('out.txt').read() == 'ok\\n'\n"
