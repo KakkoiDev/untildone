@@ -112,9 +112,9 @@ func notPassing(state *task.State) string {
 
 // limit says which of the two ended a run before its work: the time, or the tries of --attempts. missing: what was not done by then.
 func limit(state *task.State, missing string) string {
-	why, deadline := "it ran out of time or tries before "+missing, state.Config.Deadline
+	why := "it ran out of time or tries before " + missing
 	switch {
-	case deadline > 0 && deadline < 1e12 && state.Ended >= deadline-1:
+	case state.RanOut():
 		why = "the time you allowed (--hours) ran out before " + missing
 	case state.Config.MaxAttempts > 0:
 		why = fmt.Sprintf("all the tries that you allowed (--attempts %d) were used before %s", cmp.Or(state.Config.Typed, state.Config.MaxAttempts), missing)

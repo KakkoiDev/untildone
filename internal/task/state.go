@@ -31,6 +31,7 @@ type State struct {
 	Trouble     string   `json:"trouble,omitempty"` // what the worker waits for: a server that is gone, says nothing or fails every request
 	Ended       float64  `json:"ended,omitempty"`
 	RunBegan    float64  `json:"run_began,omitempty"`      // when the run that works now, or the last one, began
+	TimeUp      *bool    `json:"time_up,omitempty"`        // see RanOut; only when the times on the wall say otherwise
 	Worked      float64  `json:"worked,omitempty"`         // seconds of all runs before that one; a pause between two is no work
 	NotCompared []string `json:"not_compared,omitempty"`   // an example of the person that no check looked at
 	SameAlways  []string `json:"same_always,omitempty"`    // files whose content changed nothing in what the finished program prints
@@ -309,3 +310,20 @@ type Place struct {
 }
 
 func (p Place) JSONValue() any { return object(reflect.ValueOf(p), nil) }
+
+// End notes when the run ended, and whether the time limit had been reached (Config.Over, by the clock that cannot jump).
+func (s *State) End(over bool) {
+	s.Ended, s.TimeUp = Now(), nil
+	if over != s.RanOut() { // the clock on the wall was set since the run began
+		s.TimeUp = &over
+	}
+}
+
+// RanOut says whether the time limit ended the run.
+func (s *State) RanOut() bool {
+	if s.TimeUp != nil {
+		return *s.TimeUp
+	}
+	deadline := s.Config.Deadline
+	return deadline > 0 && deadline < 1e12 && s.Ended >= deadline-1
+}

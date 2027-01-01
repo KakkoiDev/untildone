@@ -540,7 +540,7 @@ func (w *Worker) produced(step *task.Step) bool {
 
 func (w *Worker) close(status string) string {
 	w.state.Status = status
-	w.state.Ended = task.Now()
+	w.state.End(w.cfg.Over(0))
 	w.log("end", "status", status)
 	w.save()
 	return status

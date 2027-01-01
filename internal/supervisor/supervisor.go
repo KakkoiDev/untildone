@@ -737,7 +737,8 @@ func (s *Supervisor) noWork(why string) {
 
 func (s *Supervisor) outOfTime(how string) {
 	s.Store.State = s.state()
-	s.Store.State.Status, s.Store.State.Ended = "incomplete", task.Now()
+	s.Store.State.Status = "incomplete"
+	s.Store.State.End(true)
 	if full(s.Store.Dir) {
 		s.Store.State.Trouble = s.noDisk()
 	}

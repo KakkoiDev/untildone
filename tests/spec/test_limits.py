@@ -254,6 +254,27 @@ class Clock(Case):
             return shell(f"echo {n} > b.txt")
         self.assertEqual(self.run_task(script, "--effort", "0", "--hours", "0.003", limit=60), 2, self.out)
 
+    @proves("P81")
+    def test_a_clock_that_is_set_does_not_change_why_the_run_says_it_ended(self):
+        """The report compared the clock at the end with the clock at the limit. Set forward, the tries of --attempts became the time of
+        --hours; set back, the other way round."""
+        self.asks_first()
+        for jump, extra, said in ((DAYS, ("--hours", "0.1", "--attempts", "1"), "all the tries that you allowed (--attempts 1) were used"),
+                                  (-DAYS, ("--hours", "0.002", "--effort", "0"), "the time you allowed (--hours) ran out")):
+            with self.subTest(jump):
+                self.again()
+                self.clock.write_text("0")
+
+                def script(n, body):
+                    if n == 1:
+                        self.clock.write_text(str(jump))
+                    time.sleep(0.3)
+                    return shell(f"echo {n} > b.txt")
+                self.assertEqual(self.run_task(script, *extra, limit=60), 2, self.out)
+                self.assertIn(said, self.out)
+                self.cli("status")
+                self.assertIn(said, (self.root / ".untildone/report.txt").read_text())
+
     @proves("P81", "P14")
     def test_a_clock_that_is_set_back_does_not_hide_a_frozen_worker(self):
         self.asks_first()
