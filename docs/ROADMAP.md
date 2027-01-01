@@ -116,6 +116,19 @@ code block, become a check from the person. The danger is a false `SUCCESS`: a p
 examples in files have (P190, P191): the program must print something else for other arguments or another file, or the verdict is `UNPROVEN`.
 Measure it alone, with the kinds of `tests/spec/test_verdicts.py` told in words.
 
+### 5f. Fewer rules, and commands that stay in the project (agreed with the owner, 2027-01-01; after the merge, in this order)
+
+From the review of the design ([DESIGN-REVIEW.md](DESIGN-REVIEW.md), findings 4 and 5):
+
+1. **Count** in all saved runs how often each rule did something, for Flint and for FrogNano apart. Where a rule leaves no trace in the journal, it
+   gets one first: no trace is not the same as no use.
+2. **All against the core.** The 50 apps once with every rule and once with the core only. The core is what ends a run, protects files, keeps the best version
+   and decides the verdict; it is written down before the run. Compared: finished work, false `SUCCESS`, minutes. One round each says little about small differences.
+3. **Switch off what shows no use**, in groups. Many rules are there for FrogNano, so none goes because of Flint alone: the same comparison with FrogNano
+   comes first. A group stays when without it there is less finished work or one more false `SUCCESS`.
+4. **Commands write in the project folder only**, where the system offers it, switched on by default, and the report says when it could not be done.
+   This comes before a release.
+
 ### 6. After that
 
 - The web front end: htmx 4 and Basecoat CSS, served by the same binary. Not before the CLI and TUI are released and steady.
