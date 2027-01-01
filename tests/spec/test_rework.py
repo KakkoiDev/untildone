@@ -1,0 +1,123 @@
+"""`untildone rework`: how a person has a result repaired. Each case from the outside, with a model that does it, does nothing, or breaks something."""
+import json
+import re
+import signal
+import time
+
+from harness import LOOK, WRITE, Case, kind, proves, shell, step_of
+
+WORDS = "add in calc.py must add, not subtract"
+WRONG, RIGHT = "def add(a, b):\n    return a - b\n", "def add(a, b):\n    return a + b\n"
+SHOWS = "import unittest\nfrom calc import add\n\nclass T(unittest.TestCase):\n    def test_add(self):\n        self.assertEqual(add(2, 3), 5)\n"
+
+
+def writes(files):
+    """A model that writes `files` for the words of a person, with a test of them when one is asked for."""
+    def script(n, body):
+        if "with ONE test that shows" in body["messages"][-1]["content"]:
+            return "```\n" + SHOWS + "```"
+        path, text = files[min(step_of(body), len(files)) - 1] if step_of(body) else files[-1]
+        if kind(body) == "action":
+            return {**WRITE, "path": path, "content": text}
+        return f"```\n{text}```" if kind(body) == "text" else {"command": "none"}
+    return script
+
+
+class Rework(Case):
+    def failed(self, text="make out.txt | grep -q ok out.txt", script=lambda n, body: {**WRITE, "content": "no\n"}):
+        self.steps(text)
+        self.assertEqual(self.run_task(script, "--effort", "2", "--rework", "0", task="TASK.md"), 5, self.out)
+
+    def rework(self, script, *args):
+        self.model(script)
+        return self.cli("rework", *args, *self.options("--effort", "4", "--rework", "0"))
+
+    def anew(self):
+        self.tearDown()
+        self.setUp()
+
+    def done(self):
+        return {s["id"]: s["status"] == "done" for s in self.state()["steps"]}
+
+    @proves("P161")
+    def test_what_the_person_put_right_by_hand_passes_without_words(self):
+        self.failed()
+        self.put("out.txt", "ok\nmine\n")
+        code, out = self.rework(lambda n, body: ("hang",))
+        self.assertEqual((code, self.text("out.txt"), len(self.requests)), (0, "ok\nmine\n", 0), out)
+
+    @proves("P161")
+    def test_only_the_named_step_is_taken_up(self):
+        self.failed("make a.txt | grep -qx one a.txt\nmake b.txt | grep -qx two b.txt", lambda n, body: {**WRITE, "path": f"{'ab'[step_of(body) == 2]}.txt", "content": "no\n"})
+        code, out = self.rework(writes([("a.txt", "one\n"), ("b.txt", "two\n")]), "--step", "2")
+        self.assertEqual((code, self.done(), self.text("b.txt")), (5, {1: False, 2: True}, "two\n"), out)
+        self.assertRegex(out, r"(?m)^FAILED: step 1 does not pass its check")
+        code, out = self.rework(writes([("a.txt", "one\n")]))
+        self.assertEqual((code, self.done()), (0, {1: True, 2: True}), out)
+
+    @proves("P161", "P160")
+    def test_a_repair_that_does_nothing_can_be_followed_by_one_that_does(self):
+        """Twice in a row. The finished step stays as it is through both."""
+        self.failed("make a.txt | grep -qx one a.txt\nmake b.txt | grep -qx two b.txt", writes([("a.txt", "one\n"), ("b.txt", "no\n")]))
+        code, out = self.rework(lambda n, body: LOOK)
+        self.assertEqual((code, self.done(), self.text("a.txt")), (5, {1: True, 2: False}, "one\n"), out)
+        again = re.search(r"To have it repaired: +(untildone rework.*)|Say what is wrong: +(untildone rework)", out)
+        self.assertTrue(again, out)
+        code, out = self.rework(writes([("a.txt", "one\n"), ("b.txt", "two\n")]))
+        self.assertEqual((code, self.done(), self.text("a.txt"), self.text("b.txt")), (0, {1: True, 2: True}, "one\n", "two\n"), out)
+
+    @proves("P161")
+    def test_a_repair_that_breaks_a_finished_step_does_not_keep_it_broken(self):
+        self.failed("make a.txt | grep -qx one a.txt\nmake b.txt | grep -qx two b.txt", writes([("a.txt", "one\n"), ("b.txt", "no\n")]))
+        code, out = self.rework(lambda n, body: shell("echo two > b.txt; echo ruined > a.txt"))
+        self.assertNotEqual(code, 0, out)
+        self.assertEqual(self.text("a.txt"), "one\n", out)
+
+    @proves("P161")
+    def test_files_that_were_deleted_are_made_again(self):
+        def deleted(script):
+            self.anew()
+            self.steps("make out.txt | grep -q ok out.txt")
+            self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
+            (self.root / "out.txt").unlink()
+            return self.rework(script, "out.txt is gone", "--check", "grep -q ok out.txt")
+
+        code, out = deleted(lambda n, body: LOOK)
+        self.assertNotEqual(code, 0, out)
+        code, out = deleted(writes([("out.txt", "ok\n")]))
+        self.assertEqual(self.text("out.txt"), "ok\n", out)
+        self.assertIn(code, (0, 4), out)
+
+    @proves("P161", "P160")
+    def test_the_report_speaks_of_this_rework(self):
+        self.failed("make out.txt | cat out.txt; grep -qx ok out.txt", lambda n, body: {**WRITE, "content": "the first try\n"})
+        self.assertIn("the first try", self.out)
+        code, out = self.rework(lambda n, body: {**WRITE, "content": "the second try\n"})
+        self.assertEqual(code, 5, out)
+        self.assertIn("the second try", out.split("WHAT WENT WRONG")[1])
+        self.assertNotIn("the first try", out)
+        self.assertEqual(self.text(".untildone/report.txt").split("\n")[0], out[out.index("FAILED:"):].split("\n")[0])
+
+    @proves("P510", "P161")
+    def test_a_repair_that_was_interrupted_is_gone_on_with(self):
+        words = "it has to say ok, in small letters"
+        self.failed()
+        self.model(lambda n, body: ("hang",))
+        proc = self.start("rework", words, *self.options("--first-token-seconds", "60", "--idle-seconds", "60", "--turn-seconds", "90"))
+        deadline = time.time() + 30
+        while not self.requests and time.time() < deadline:
+            time.sleep(0.05)
+        self.assertTrue(self.requests)
+        proc.send_signal(signal.SIGINT)
+        out = proc.communicate(timeout=30)[0].decode()
+        self.assertEqual(proc.returncode, 130, out)
+        self.assertRegex(out, r"to continue: untildone run\b")
+        self.model(lambda n, body: WRITE)
+        code, out = self.cli("run", *self.options("--effort", "4", "--rework", "0"))
+        self.assertEqual((code, self.text("out.txt")), (0, "ok\n"), out)
+        self.assertIn(words, json.dumps(self.requests))
+
+
+if __name__ == "__main__":
+    import unittest
+    unittest.main()
