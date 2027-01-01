@@ -19,6 +19,7 @@ import (
 type setup struct {
 	app    *App
 	old    engine.Settings
+	was    engine.Settings // the same as this page writes them: a slash at the end of the address is no change of the person
 	form   *huh.Form
 	pick   *huh.Select[string]
 	hinted []hinted
@@ -47,6 +48,7 @@ func newSetup(a *App) *setup {
 	if s.Hours <= 0 {
 		p.hours = "1"
 	}
+	p.was = p.now()
 	p.ask()
 	return p
 }
@@ -124,7 +126,7 @@ func (p *setup) now() engine.Settings {
 }
 
 func (p *setup) title() string { return "Settings" }
-func (p *setup) dirty() bool   { return p.now() != p.old && address(p.url) != "" }
+func (p *setup) dirty() bool   { return p.now() != p.was && address(p.url) != "" }
 func (p *setup) typing() bool  { return true }
 func (p *setup) working() bool { return p.testing }
 func (p *setup) tick() tea.Cmd { return nil }

@@ -113,3 +113,55 @@ func TestLeavingTheRepairPageAsks(t *testing.T) {
 	s.press("n")
 	s.see("it prints 3")
 }
+
+// What is written on the page of a repair or in the settings is not thrown away by the end of the screen either, also from the help in front of it.
+func TestQuittingWithUnsavedTextAsks(t *testing.T) {
+	repair := func(s *sim) {
+		s.openTask("Say hello in three", "r")
+		s.see("What is wrong")
+		s.write("it prints 3")
+	}
+	settings := func(s *sim) {
+		s.see("Server up")
+		s.press("o", "ctrl+u")
+		s.write("http://127.0.0.1:9/mine")
+		s.until("the end of the test", func() bool { return !s.a.current.working() })
+	}
+	for name, page := range map[string]struct {
+		open func(*sim)
+		text string
+	}{"repair": {repair, "it prints 3"}, "settings": {settings, "127.0.0.1:9/mine"}} {
+		for _, keys := range [][]string{{"ctrl+c"}, {"f1", "q"}, {"f1", "ctrl+c"}} {
+			s := newSim(t, fakeAt(), 80, 24)
+			page.open(s)
+			s.press(keys...)
+			s.settle(50 * 1e6)
+			if s.quit {
+				t.Errorf("%s: %v ended the screen, and what was written is lost", name, keys)
+				continue
+			}
+			s.see("lose what you wrote")
+			s.press("n")
+			if len(keys) > 1 {
+				s.press("f1")
+			}
+			s.see(page.text)
+			s.press("ctrl+c", "ctrl+c")
+			s.until("the end", func() bool { return s.quit })
+		}
+	}
+}
+
+// An address that ends in a slash is no change that the person made.
+func TestUnchangedSettingsAreLeftWithoutAQuestion(t *testing.T) {
+	f := fakeAt()
+	f.Config.URL = ollama + "/"
+	s := newSim(t, f, 80, 24)
+	s.see("Say hello in three")
+	s.press("o")
+	s.press("esc")
+	s.not("Leave without saving")
+	if s.a.current != screen(s.a.home) {
+		t.Fatal(s.a.compose())
+	}
+}
