@@ -11,6 +11,7 @@ import subprocess
 import sys
 import unittest
 
+import test_people
 from harness import WRITE, Case, kind, proves, shell, wants_file
 
 GOAL, CHECK = "make out.txt say ok", "grep -q ok out.txt"
@@ -89,6 +90,33 @@ for name in ENDINGS:
         self.told(name)
     test.__name__ = test.__qualname__ = "test_all_say_the_same_of_" + name
     setattr(Same, test.__name__, proves("P671", "P160", "P57", "P103")(test))
+
+
+class Line(Case):
+    terminal = test_people.People.terminal
+
+    def line(self, *folders):
+        """`queue add` for each (folder, script, task arguments), one run of the line. Returns {folder: the row of `queue --json`}."""
+        rows = {}
+        for folder, script, task in folders:
+            (self.base / folder).mkdir()
+            (self.base / folder / "TASK.md").write_text(f"# {GOAL}\n\n## Steps\n{task}", "utf-8")
+            model = self.model(script)
+            self.cli("queue", "add", self.base / folder / "TASK.md")
+            self.cli("queue", "run", "--url", model.url, "--hours", "0.03", "--effort", "2", "--rework", "0", "--first-token-seconds", "5", limit=90)
+            rows[folder] = json.loads(self.cli("queue", "--json")[1])[-1]
+            report = (self.base / folder / ".untildone/report.txt").read_text("utf-8")
+            rows[folder]["word"] = report.split(":")[0]
+        return rows
+
+    @proves("P670")
+    def test_no_command_in_a_hint_is_one_that_must_not_be_typed_as_it_stands(self):
+        """`untildone run TASK --fresh` was named. Typed so, it put the records of the task away and began one with the goal "TASK"."""
+        self.model(wrong)
+        seen = self.terminal("run", GOAL, "--check", CHECK, *self.options("--effort", "2", "--rework", "0"), code=5, limit=60)
+        seen += self.terminal("status")
+        self.assertIn("--fresh", seen)
+        self.assertNotRegex(seen, r"untildone run TASK(?!\.md)")
 
 
 class Typed(Case):

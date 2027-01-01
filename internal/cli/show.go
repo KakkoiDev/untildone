@@ -142,7 +142,7 @@ func next(state *task.State, root string, active bool) {
 	case state.Status == "finished":
 		hint("What was tried: untildone log --full%s", at)
 		hint("To have it repaired: untildone rework \"what should be different\"%s", same)
-		hint("To begin anew, perhaps with another --model: untildone run TASK --fresh%s", same)
+		hint("To begin anew, perhaps with another --model: give the same command as before, and add --fresh")
 	}
 }
 
