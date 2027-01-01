@@ -8,8 +8,7 @@ import threading
 import time
 import unittest
 
-from harness import WRITE, Case, head, proves, shell
-from harness import WRITE, Case, alive, head, proves
+from harness import WRITE, Case, alive, head, proves, shell, step_of
 
 OK, GOOD = "grep -q ok out.txt", "grep -q good out.txt"
 
@@ -188,6 +187,31 @@ class Night(Case):
         row, = self.rows()
         self.assertEqual((row["status"], row["errors"]), ("failed", 3), row)
         self.assertIn("killed", row["result"])
+
+    @proves("P59", "P500")
+    def test_a_task_that_gets_further_after_each_kill_is_not_given_up(self):
+        """Its run is killed four times in a night, each time after one more step: that is no task that could not run."""
+        here, going, on = [], threading.Event(), [1]
+
+        def act(n, body):
+            step = step_of(body)
+            if step > on[0]:
+                here.append(step)
+                going.wait(60)
+            return {"thought": "", "tool": "write_file", "path": f"part{step}.txt", "content": "ok\n"}
+        self.addCleanup(going.set)
+        self.model(act)
+        self.put("long/TASK.md", "# A long task\n## Steps\n" + "".join(f"- write part{k}.txt with ok.\n  check: `grep -q ok part{k}.txt`\n" for k in range(1, 7)))
+        self.assertEqual(self.cli("queue", "add", "long/TASK.md")[0], 0, self.out)
+        runner = self.start("queue", "run", *self.options("--quiet", "--first-token-seconds", "60", "--turn-seconds", "90", "--idle-seconds", "60", "--hours", "0.1"))
+        for kill in range(1, 5):
+            self.wait_for(lambda: kill + 1 in here, 12, f"step {kill + 1} did not begin")
+            on[0] = kill + 1
+            os.kill(int((self.root / "long/.untildone/lock").read_text()), signal.SIGKILL)
+            if kill == 4:
+                on[0] = 9
+        self.assertEqual(self.ended(runner, 60), 0, self.out)
+        self.assertEqual([(row["status"], row["result"]) for row in self.rows()], [("finished", "done, every check passed")])
 
     @proves("P712")
     def test_a_later_task_in_the_same_folder_does_not_repair_a_failed_one(self):
