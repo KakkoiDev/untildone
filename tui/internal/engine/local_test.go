@@ -920,3 +920,16 @@ func TestARunThatCouldNotStartSaysWhy(t *testing.T) {
 		t.Errorf("%+v", p)
 	}
 }
+
+func TestALongConversationSaysThatItsBeginningIsNotShown(t *testing.T) {
+	l, dir := local(t), sample(t, "crashes")
+	line, _ := json.Marshal(map[string]any{"t": 1, "new": []Message{{"user", strings.Repeat("word ", 4000)}}, "reply": "ok"})
+	write(t, under(dir, "transcript.jsonl"), strings.Repeat(string(line)+"\n", talkMB/len(line)+10))
+	talk, next, err := l.Exchanges(dir, 0)
+	if err != nil || len(talk) < 10 || !strings.HasPrefix(talk[0].Left, "Older messages are not shown (") || talk[1].Left != "" {
+		t.Fatalf("%d exchanges, the first is %.300v, %v", len(talk), talk[0], err)
+	}
+	if more, _, _ := l.Exchanges(dir, next); len(more) != 0 {
+		t.Errorf("%d more", len(more))
+	}
+}

@@ -157,3 +157,17 @@ func TestTheJournalOfTheNextTaskIsNotShownForTheOneBefore(t *testing.T) {
 	s.not("other.py")
 	s.see("There is no record of this task in its folder")
 }
+
+// What is left out of a long conversation was shown as a question to which the model had answered nothing.
+func TestANoteIsNoQuestionToTheModel(t *testing.T) {
+	out := ""
+	for _, l := range talkLines([]engine.Exchange{{New: []engine.Message{{Role: "note", Content: "A message of 9.0 MB is not shown."}}}}, nil, 80) {
+		out += l.lead + l.text + "\n"
+	}
+	if out != " A message of 9.0 MB is not shown.\n" {
+		t.Fatal(out)
+	}
+	if first := talkLines([]engine.Exchange{{Left: "Older messages are not shown."}}, nil, 80)[0].text; first != "Older messages are not shown." {
+		t.Fatal(first)
+	}
+}

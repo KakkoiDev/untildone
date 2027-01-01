@@ -634,6 +634,14 @@ func talkLines(items []engine.Exchange, before *engine.Exchange, w int) []line {
 		if i > 0 || before != nil {
 			b.gap()
 		}
+		if x.Left != "" {
+			b.add(" ", plain, clean(x.Left), dim)
+			b.gap()
+		}
+		if len(x.New) == 1 && x.New[0].Role == "note" { // from the screen itself: nobody asked the model that
+			b.add(" ", plain, clean(x.New[0].Content), dim)
+			continue
+		}
 		head := "── " + x.Time.Local().Format("Mon 2 Jan 15:04:05") + " "
 		b.out = append(b.out, line{text: " " + head + strings.Repeat("─", max(0, w-2-width(head))), tone: dim})
 		for _, m := range x.New {

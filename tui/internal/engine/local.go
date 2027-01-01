@@ -492,6 +492,9 @@ func (l *Local) Exchanges(dir string, after int64) ([]Exchange, int64, error) {
 			list = append(list, e)
 		}
 	}
+	if found.skipped > 0 && len(list) > 0 {
+		list[0].Left = fmt.Sprintf("Older messages are not shown (%s). All of them are in %s.", megabytes(found.skipped), path)
+	}
 	return list, found.next, err
 }
 

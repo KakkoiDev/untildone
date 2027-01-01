@@ -83,6 +83,7 @@ type Exchange struct {
 	Thinking string
 	Reply    string
 	Cut      string // why the reply was cut off, or ""
+	Left     string // that older ones before it are not shown, or ""
 }
 
 type Message struct{ Role, Content string }
