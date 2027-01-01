@@ -320,7 +320,9 @@ func (w *Worker) noTurn(left []string, all int, why string) {
 	w.state.Looked = append(w.state.Looked, fmt.Sprintf("%s (%s): %d of the %d rules in the task: %s", turnNotCome, why, len(left), all, strings.Join(names, "; ")))
 }
 
-var caseFile = regexp.MustCompile(`^rule-\d+\.(?:sh|out)$`)
+var caseFile = regexp.MustCompile(`^rule-\d+\.sh$`)
+
+const caseNote = "# Start it in the project folder. It works on a copy. What it must print is in "
 
 // forgetCases takes away the files of cases that a worker was killed over: no check uses them, and they were not there when the task began.
 func (w *Worker) forgetCases() {
@@ -329,10 +331,19 @@ func (w *Worker) forgetCases() {
 		return
 	}
 	for _, path := range w.space.Files() {
-		name := w.space.Rel(path)
-		if caseFile.MatchString(name) && !began.File(name) && !w.space.IsProtected(name) &&
-			!slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool { return strings.Contains(s.Check, name) }) {
-			os.Remove(path)
+		script := w.space.Rel(path)
+		if !caseFile.MatchString(script) {
+			continue
+		}
+		answer := strings.TrimSuffix(script, ".sh") + ".out"
+		if text, _ := readStrict(path); !strings.Contains(text, caseNote+answer+".\n") {
+			continue // what a person calls rule-7.sh is theirs
+		}
+		for _, name := range []string{answer, script} {
+			if !began.File(name) && !w.space.IsProtected(name) &&
+				!slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool { return strings.Contains(s.Check, name) }) {
+				os.Remove(under(w.space.Root, name))
+			}
 		}
 	}
 }
@@ -730,7 +741,7 @@ func (w *Worker) votes(commands, must, got, question string) int {
 
 // caseHead begins the script of a case.
 func (w *Worker) caseHead(title, answer string) string {
-	return "# " + strings.ReplaceAll(title, "\n", " ") + "\n# Start it in the project folder. It works on a copy. What it must print is in " + answer + ".\n" +
+	return "# " + strings.ReplaceAll(title, "\n", " ") + "\n" + caseNote + answer + ".\n" +
 		"exec 2>&1\nfolder=$(mktemp -d); trap 'rm -rf \"$folder\"' EXIT\ncp -R ./* \"$folder\"; " + w.hidden() + w.withoutKept() + "cd \"$folder\" || exit 1\n\n"
 }
 

@@ -517,6 +517,27 @@ class Rules(Case):
         self.assertEqual(self.cli("rework", "print nothing for no words", "--check", "python3 show.py c | grep -q c", *self.options(*OPTIONS))[0], 0, self.out)
         self.assertEqual(self.text("show.py"), ONCE, self.out)
 
+    def test_a_case_that_was_not_judged_does_not_stay_in_the_folder(self):
+        """Stopped while a case was judged, and then no time was left for the rules: rule-1.sh stayed as if it were a part of the work."""
+        here, go = threading.Event(), threading.Event()
+        plain = self.writer(lambda rule: TWICE)
+
+        def script(n, body):
+            if "What must command" in body["messages"][-1]["content"]:
+                here.set()
+                go.wait(30)
+            return plain(n, body)
+        self.model(script)
+        proc = self.start("run", TASK, *self.options(*OPTIONS, "--first-token-seconds", "60", "--turn-seconds", "90"))
+        self.wait_for(here.is_set, 40, "no case was judged")
+        self.assertEqual(self.there("rule-1.sh"), [True])
+        proc.send_signal(signal.SIGINT)
+        go.set()
+        self.assertEqual(self.ended(proc, 30), 130)
+        self.assertEqual(self.cli("run", *self.options(*OPTIONS, "--hours", "0.032"))[0], 4, self.out)
+        self.assertIn("there was not enough time", self.out)
+        self.assertEqual(self.left(), ["a.txt", "example.out", "example.sh", "show.py"], self.out)
+
     @proves("P940")
     def test_what_the_person_asks_for_is_not_undone_for_a_case_of_the_model(self):
         """The program was bent to a guess. The person said what they wanted instead, and the guess took it back in every attempt: FAILED."""

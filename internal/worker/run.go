@@ -28,6 +28,7 @@ func (w *Worker) Run() string {
 	}
 	w.space.Ordered = w.mayChange
 	must(w.space.ProtectFrom(filepath.Join(w.store.Dir, "protected"), checks, state.Protect))
+	w.forgetCases() // also when the look at the rules does not come again: a case that nobody judged is no part of the work
 	w.yoursStays()
 	w.guardOwn()
 	w.keep(keepIf(state.Guarded, func(name string) bool { return isFile(under(w.space.Root, name)) && !w.toWrite(name) }))
