@@ -216,5 +216,17 @@ class Words(Case):
         self.assertRegex(self.out, r"NOT TESTED, more such messages: 1\b")
 
 
+class Tries(Case):
+    @proves("P673", "P160")
+    def test_a_rework_names_the_attempts_that_were_typed_not_their_sum_with_those_of_before(self):
+        idle, extra = lambda n, body: shell("ls"), ("--turns", "3", "--effort", "30", "--rework", "0")
+        self.assertEqual(self.run_task(idle, "--attempts", "2", *extra), 2, self.out)
+        self.assertIn("(--attempts 2) were used", self.out)
+        code, out = self.cli("rework", "try again", *self.options("--attempts", "1", *extra))
+        self.assertEqual(code, 2, out)
+        self.assertIn("(--attempts 1) were used", out)
+        self.assertIn("(--attempts 1) were used", self.cli("status")[1])
+
+
 if __name__ == "__main__":
     unittest.main()

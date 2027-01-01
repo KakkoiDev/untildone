@@ -674,6 +674,7 @@ func run(a *Args, root string) int {
 			return problem("%s", wrong)
 		}
 		if cfg.MaxAttempts > 0 { // the tries of before do not count against those of now
+			cfg.Typed = a.Attempts
 			for _, s := range store.State.Steps {
 				if s.Status != "done" {
 					cfg.MaxAttempts = max(cfg.MaxAttempts, a.Attempts+s.Attempts)

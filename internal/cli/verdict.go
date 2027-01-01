@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"fmt"
 	"os/exec"
 	"regexp"
@@ -113,7 +114,7 @@ func limit(state *task.State, missing string) string {
 	case deadline > 0 && deadline < 1e12 && state.Ended >= deadline-1:
 		why = "the time you allowed (--hours) ran out before " + missing
 	case state.Config.MaxAttempts > 0:
-		why = fmt.Sprintf("all the tries that you allowed (--attempts %d) were used before %s", state.Config.MaxAttempts, missing)
+		why = fmt.Sprintf("all the tries that you allowed (--attempts %d) were used before %s", cmp.Or(state.Config.Typed, state.Config.MaxAttempts), missing)
 	}
 	return why + troubled(state)
 }

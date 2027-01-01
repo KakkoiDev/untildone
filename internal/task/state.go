@@ -139,6 +139,7 @@ type Config struct {
 	ServerCmd    string  `json:"server_cmd"`
 	Deadline     float64 `json:"deadline"`
 	MaxAttempts  int     `json:"max_attempts"`
+	Typed        int     `json:"typed_attempts,omitempty"` // --attempts as a person said it, when a rework raised MaxAttempts by those of before
 	Effort       int     `json:"effort"`
 	Rework       int     `json:"rework,omitempty"` // rounds in which it takes up again what did not end well
 	Ctx          int     `json:"ctx"`
