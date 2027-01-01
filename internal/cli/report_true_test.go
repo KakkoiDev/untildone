@@ -61,3 +61,17 @@ func TestAStepThatWasCheckedIsNotCalledTickedAndUnchecked(t *testing.T) {
 	})
 	says(t, text, []string{"SUCCESS:"}, []string{"ticked by you, not checked"})
 }
+
+func TestAServerThatAnsweredIsNotSaidNotToHaveAnswered(t *testing.T) {
+	for _, trouble := range []string{"the model server answers, but fails every request: HTTP 500", "the model server refuses every prompt as too long: x",
+		"no model server answers at http://127.0.0.1:9/v1"} {
+		text := reportOf(t, func(s *task.State) {
+			s.Status, s.Trouble, s.Steps = "incomplete", trouble, []*task.Step{{ID: 1, Text: "make", Check: "true", CheckFrom: "user", Status: "todo"}}
+		})
+		answered := !strings.HasPrefix(trouble, "no model server")
+		says(t, text, []string{"--url ADDRESS"}, nil)
+		if strings.Contains(text, "did not answer") == answered {
+			t.Errorf("%s:\n%s", trouble, text)
+		}
+	}
+}
