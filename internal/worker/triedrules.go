@@ -202,6 +202,14 @@ func (w *Worker) tryRound() bool {
 	tried := 0
 	w.untried, w.casesUntil, w.doubted = nil, until, nil
 	broken := map[string]bool{}
+	// A case whose judges were cut off by the limit of the run was said to hold: a rule that the program broke, the last one, was a SUCCESS.
+	cutOff := func(check string, untried int) bool {
+		if check != "" || !w.cfg.Over(0) {
+			return false
+		}
+		w.untried = w.untried[:untried]
+		return true
+	}
 	for _, rule := range firstOf(rules, mostRules) {
 		if len(checks) >= mostCases || time.Now().After(until) || w.cfg.Over(0) {
 			break
@@ -211,8 +219,13 @@ func (w *Worker) tryRound() bool {
 		if !ruleOff("suspects-first") {
 			later = &waiting
 		}
-		if check, tale := w.tryCase(about, blind, rule, "", nil, later, w.freeCase()); check != "" {
+		untried, others := len(w.untried), len(waiting)
+		check, tale := w.tryCase(about, blind, rule, "", nil, later, w.freeCase())
+		if check != "" {
 			checks, told, broken[rule] = append(checks, check), append(told, tale), true
+		} else if !slices.ContainsFunc(waiting[others:], func(c caseLater) bool { return c.spare == 0 }) && cutOff(check, untried) {
+			tried--
+			break
 		}
 	}
 	left, why := rules[tried:], "the time for it was over"
@@ -243,8 +256,12 @@ func (w *Worker) tryRound() bool {
 			}
 			continue
 		}
-		if check, tale := w.tryCase(about, blind, c.rule, "", c.found, nil, w.freeCase()); check != "" {
+		untried := len(w.untried)
+		check, tale := w.tryCase(about, blind, c.rule, "", c.found, nil, w.freeCase())
+		if check != "" {
 			checks, told, broken[c.rule] = append(checks, check), append(told, tale), true
+		} else if c.spare == 0 && cutOff(check, untried) {
+			left, tried = append(slices.Clone(left), c.rule), tried-1
 		}
 	}
 	if why == "" && len(checks) >= mostCases {
@@ -583,6 +600,8 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		switch {
 		case code == 0 && slices.ContainsFunc(each, notJudged):
 			why = "cannot be tried"
+		case code == 0 && w.cfg.Over(0): // perhaps nobody could say what it must print any more
+			why = "not judged"
 		case code == 0:
 			why = "holds"
 		case ended != 0:
