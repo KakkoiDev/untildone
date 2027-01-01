@@ -372,7 +372,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 				*later = append(*later, caseLater{rule, found, 0})
 				return "", ""
 			}
-			if at, right := w.firstWrong(blind, steps, each, stringsOf(found.Get("must_print")), fails); at > 0 && !(each[at-1] == "" && onlyPrepares.MatchString(steps[at-1]) && !ruleOff("case-runs-it")) {
+			if at, right := w.firstWrong(blind, steps, each, stringsOf(found.Get("must_print")), fails); at > 0 {
 				commands = strings.Join(steps[:at], "\n")
 				must = strings.Join(keepIf(append(slices.Clone(each[:at-1]), right), func(s string) bool { return s != "" }), "\n")
 				printed = strings.Join(keepIf(slices.Clone(each[:at]), func(s string) bool { return s != "" }), "\n")

@@ -128,7 +128,7 @@ class Rules(Case):
     @proves("P709")
     def test_an_answer_given_for_the_command_that_makes_a_file_is_no_mistake(self):
         """Judges gave the answer of the program for the `printf` in front of it. The rest was cut off, and nothing could pass what was left."""
-        case = {**TWICE, "files": [{"name": "words.txt", "content": "c\n"}], "must_print": ["c", "c"]}
+        case = {**TWICE, "commands": [["printf", "c\\n", ">", "words.txt"], ["python3", "show.py", "c", "c"]]}
         whole = self.writer(lambda rule: case, first=ONCE)
 
         def script(n, body):

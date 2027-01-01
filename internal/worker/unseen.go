@@ -2,6 +2,8 @@ package worker
 
 import (
 	"fmt"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,6 +24,15 @@ const (
 	answersUnseen = 3
 	mostDecided   = 3 // commands of one case that are asked about with thinking
 )
+
+var makesFiles = regexp.MustCompile(`^(?:printf|echo|mkdir|touch|rm|cp|mv|cd)\b`)
+
+// onlyPrepares: a command that makes files for a case and does not start the program prints nothing, and that is no mistake. Judges gave the answer of
+// the program for the `printf` in front of it; what came after was cut off, and no program could pass the rest.
+func onlyPrepares(command, about string) bool {
+	start := startOf(about)
+	return start != nil && makesFiles.MatchString(command) && !strings.Contains(command, filepath.Base(start[1])) && !ruleOff("case-runs-it")
+}
 
 // firstWrong gives the number of the first command that prints something wrong, and what it must print. 0: none was found.
 func (w *Worker) firstWrong(about string, steps, printed, hint []string, fails func(int) bool) (int, string) {
@@ -65,6 +76,9 @@ func (w *Worker) firstWrong(about string, steps, printed, hint []string, fails f
 	asked := 0
 	for i, votes := range said {
 		shown, own := echoed(steps[i], printed[i])
+		if own == "" && onlyPrepares(steps[i], about) {
+			continue
+		}
 		if shown != "" { // what is expected may have the line of the case in it, or not
 			fair := map[string]int{}
 			for expected, many := range votes {
