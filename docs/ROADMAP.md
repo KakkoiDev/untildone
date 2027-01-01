@@ -107,6 +107,15 @@ quick check of 12 questions. It fits only that model. For Flint, holding back do
 22 as without it, 15% less thinking; the cap of 2,000 tokens, which is in use, gave 71% less at the same 21 of 22. One run each. `benches/doubt_meter.py`
 counts needless doubts and useful ones. Planned on 2026-12-28 as `doubt-low` and `doubt-high` for Flint; not built.
 
+### 5e. An example in the words of the task (first thing after the merge into main)
+
+"`python3 add.py 2 3` prints `5`" is how a person says "this goes in, that comes out". Today only an example in files becomes a check of the
+harness (P127, P189); one in words is left to the model, and when the model proposes no check for it a right program ends as `UNPROVEN`
+(found by the third swarm, 2027-01-01). To build as a rule with a switch of its own: the command and the answer, both in backticks or in a
+code block, become a check from the person. The danger is a false `SUCCESS`: a program that always prints `5` passes it. So it needs what
+examples in files have (P190, P191): the program must print something else for other arguments or another file, or the verdict is `UNPROVEN`.
+Measure it alone, with the kinds of `tests/spec/test_verdicts.py` told in words.
+
 ### 6. After that
 
 - The web front end: htmx 4 and Basecoat CSS, served by the same binary. Not before the CLI and TUI are released and steady.
