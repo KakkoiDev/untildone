@@ -1139,6 +1139,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P709** A case that the model thinks up for a rule (P201) and whose commands never start the program is no case (the rule `case-runs-it`): the model is told so once, and when its next one does not start it either, the rule counts as not tried. What such a case expects of a command that only prepares files (`printf`, `mkdir`) is no mistake of the program either. A command of a case that was meant for a shell and was taken apart in the wrong place, so that a sign such as `>` stands at the end of a quoted word, is not tried either (the rule `garbled-case`).
 
+**P715** A case that the model thinks up for a rule (P201) and that stands against the program is thrown away when the task rules out what goes in, such as a line with a part too many (the rule `unasked-input`). The model is asked only when it may think, and its answer counts only when the sentence that it quotes is in the task and the value that it names is in the case. It then writes one other case, unless this already was the second one.
+
 **P640** A project whose folder is not there when its turn comes is not done in a new, empty one: `queue add` makes a folder that is not there yet and says so, and a task whose folder is gone later is tried three times and failed with that reason.
 
 **P641** The line says which project a task is: before the name of a task file in its project folder stands the first line of the goal in it.

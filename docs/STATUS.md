@@ -19,7 +19,7 @@ Version 0.1.0 is not released.
 | one project of several parts works | **not reached**: the library in nine steps passes 3 of 4 hidden checks (`d13508f`) and said `SUCCESS` |
 | `rework` repairs real failures of Python programs | not tried |
 | a queue runs unattended over a night | not tried |
-| installing as the README says, on a clean machine | **does not work**: `go install ...@latest` takes the branch `main`, which has no Go program. With `@blood` it works (tried with an empty home folder) |
+| installing as the README says, on a clean machine | **reached**: `go install ...@latest` from an empty home folder gives a program that starts (1 January 2027, `main` at `f35c36b`) |
 
 ## The Blood language (28 December 2026)
 

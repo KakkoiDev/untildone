@@ -3056,6 +3056,24 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** the condition for the merge into `main` is met. What came after `869bc1f` (the screen, the web search, the protection of P714) is not part of this round; it has its own tests.
 - **Lesson:** The three warnings had one source: cases that the model thought up and that were wrong, one of them with broken quotes in its script. A case that is broken itself should be thrown away before anybody works on it.
 
+### Made-up tests with input that the task rules out
+
+- **Question:** Can the model say of a case that stands against a program whether the task rules out what goes in, so that right programs are not repaired for it?
+- **Setup:** 1 January 2027, Flint 1.1 (Q3). The 47 different cases that stood against programs for the small apps in saved rounds, sorted by hand before the first answer: 25 good, 12 with ruled-out input, 7 in between, 3 garbled. Four trials: asked without thinking (two wordings), asked with thinking, and with thinking again with another seed (only the 37 clear ones) after the rule was fixed.
+- **Result:** Without thinking, first wording: 15 of 25 good cases thrown out; the second wording was stopped early, when it had thrown out good cases again, among them the real mistakes of `05-patch`. With thinking: 21 of 25 good ones kept, 8 of 12 bad ones thrown out. When the quoted sentence must be in the task and the value in the case: 23 of 25 kept, 6 of 12 thrown out, and with the new seed 23 of 25 and 7 of 12. About 40 seconds a case; only cases that stand are asked about, 58 of 597. Garbled commands were 1 of 597.
+- **Verdict:** worked. The check of the quotes was thought of after the first answers; the new seed was asked afterwards, but about the same cases, so other tasks may come out differently. About half of the bad cases still get through.
+- **What it changed:** the rules `unasked-input` (P715, only when the model may think) and `garbled-case` (P709). A case that is thrown out is written once more.
+- **Lesson:** What a model says about a text is worth more when a program can find the quote.
+
+### Two files that were moved aside in one millisecond
+
+- **Question:** Why did `main` fail on GitHub's Linux machine after the merge?
+- **Setup:** 1 January 2027, `f35c36b`, and the same test on the Mac, where it passed.
+- **Result:** What is in the way is moved to a name with the time in milliseconds. Two in the same millisecond had one name, and the second took the place of the first: a file of the person could be lost. Every name is now later than the last one. The Mac job was stopped at the 10 minutes that Go allows a package; the slowest one now runs in four parts, after the others, since beside them a test that measures time failed.
+- **Verdict:** worked. The merge had been made before GitHub was done; that was a mistake.
+- **What it changed:** `task.Dated`, `tests/gotest.sh`.
+- **Lesson:** A test that fails only on a fast machine can be right.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

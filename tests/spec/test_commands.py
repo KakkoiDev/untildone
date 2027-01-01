@@ -1102,6 +1102,46 @@ class Tasks(Case):
                 self.assertEqual(len(self.journal("case_again_written")), 0 if off else 3)
                 self.assertEqual(self.journal("protected_restored"), [])        # the case that stands stays where it was written
 
+    @proves("P715")
+    def test_a_case_with_what_the_task_rules_out_is_thrown_away(self):
+        """Real: "all is in small letters without punctuation", and a right program was repaired for a question with a full stop."""
+        task = "`python3 show.py FILE` shows words. A line of FILE is one word in small letters. example.out is what is printed for `bash example.sh`.\n\n- It prints each word once.\n- The words are sorted.\n- Each word is on a line of its own."
+        program = "import sys\nprint(*sorted(set(open(sys.argv[1]).read().split())), sep='\\n')\n"
+        fair = {"says": "A line of FILE is one word in small letters.", "has": "B", "compare": "one word: B, in small letters: no", "ruled_out": "yes"}
+        for answer, off, think, code in ((fair, "", "on", 0), (fair, "unasked-input", "on", 4), (fair, "", "off", 4), ({**fair, "ruled_out": "no"}, "", "on", 4),
+                                         ({**fair, "says": "No line of FILE has a capital in it."}, "", "on", 4),        # the task does not say so
+                                         ({**fair, "has": "Zoe"}, "", "on", 4)):                                         # the case has no such thing
+            with self.subTest(answer=answer, off=off, think=think):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.put("words.txt", "b\na\n")
+                self.put("example.sh", "python3 show.py words.txt\n")
+                self.put("example.out", "a\nb\n")
+                asked, judged = [], []
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if "It may still break this rule of the task:\n" in text:
+                        asked.append(text)
+                        return {"case": "a capital", "files": [{"name": "in.txt", "content": "B\na\n"}], "commands": [["python3", "show.py", "in.txt"]], "must_print": ["a", "B"]}
+                    if "Does something go in here that the TASK rules out" in text:
+                        judged.append(text)
+                        return answer
+                    if "What must command" in text or "What does each command print" in text:
+                        return {"because": "small before capital", "prints": ["a", "B"]} if "What must command" in text else {"1": {"command": "x", "because": "it is so", "prints": ["a", "B"]}}
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "shows words", "file": "show.py", "do": "Show the words", "contains": ["print"]}]}
+                    if kind(body) == "action" or wants_file(body):
+                        return {**WRITE, "path": "show.py", "content": program}
+                    return {"command": "none"}
+                self.assertEqual(self.run_task(script, "--ctx", "16384", "--rework", "0", "--effort", "3", "--hours", "0.1", "--think", think, task=task, check=""), code, self.out)
+                self.assertEqual(any(r["stands"] for r in self.journal("rule_tried")), code == 4, self.journal("rule_tried"))
+                self.assertEqual(bool(judged), not off and think == "on")
+                if not code:
+                    self.assertIn("the task rules out what goes in", [r["why"] for r in self.journal("rule_tried")])
+                    self.assertTrue(any("The TASK says: A line of FILE is one word in small letters" in a for a in asked))
+
     @proves("P232", "P233")
     def test_a_case_that_is_wrong_in_something_else_is_judged_again(self):
         """Real: a case found a wrong count, but had its lines in the wrong order; the repaired program was right and failed it for twenty turns."""

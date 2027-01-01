@@ -422,6 +422,14 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		case w.othersAgree(blind, commands, printed, limit):
 			why = "other programs for this task print the same"
 		}
+		if why == "" {
+			if sentence, value := w.ruledOut(commands); sentence != "" {
+				if mayAgain {
+					return again(fmt.Sprintf("But `%s` does not go in there. The TASK says: %s. Write a case with only what the TASK describes.", value, sentence))
+				}
+				why = "the task rules out what goes in"
+			}
+		}
 		kept = why == ""
 		w.log("rule_tried", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "must", must, "got", py.Head(printed, 1500), "stands", kept, "why", why)
 		if why == "cannot be tried" {

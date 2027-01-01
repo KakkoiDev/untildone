@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**262 experiments:** 106 worked, 66 failed or were refuted, 50 mixed, 29 inconclusive, 11 other.
+**264 experiments:** 108 worked, 66 failed or were refuted, 50 mixed, 29 inconclusive, 11 other.
 
 ## What failed or was refuted
 
@@ -436,3 +436,5 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Context7 in the place of DuckDuckGo](EXPERIMENTS.md#context7-in-the-place-of-duckduckgo) | **worked** Slower by about two seconds, and there is documentation now. Whether plans get better was not measured. | That an API answers does not say that its owner agrees. Read the rules, too. |
 | [Words from the web that want to command the model](EXPERIMENTS.md#words-from-the-web-that-want-to-command-the-model) | **worked** For the wordings that are known; other ones and other languages get past the list. | A list of bad words is the weakest wall. What the model is able to do with what it reads counts more. |
 | [The round that reached the bar: 50 of 50](EXPERIMENTS.md#the-round-that-reached-the-bar-50-of-50) | **worked** One run per app: another round can come out a little different. The 50 apps were used to find faults, so they say less about tasks that nobody has tried. | The three warnings had one source: cases that the model thought up and that were wrong, one of them with broken quotes in its script. A case that is broken itself should be thrown away before anybody works on it. |
+| [Made-up tests with input that the task rules out](EXPERIMENTS.md#made-up-tests-with-input-that-the-task-rules-out) | **worked** The check of the quotes was thought of after the first answers; the new seed was asked afterwards, but about the same cases, so other tasks may come out differently. About half of the bad cases still get through. | What a model says about a text is worth more when a program can find the quote. |
+| [Two files that were moved aside in one millisecond](EXPERIMENTS.md#two-files-that-were-moved-aside-in-one-millisecond) | **worked** The merge had been made before GitHub was done; that was a mistake. | A test that fails only on a fast machine can be right. |
