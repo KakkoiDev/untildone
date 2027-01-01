@@ -183,6 +183,9 @@ func (w *Worker) tryRules() bool {
 	} else if tried >= mostRules {
 		why = fmt.Sprintf("no more than %d have it in one go", mostRules)
 	}
+	if len(left) == 0 { // every rule had a case: what ends the look now is known only after the cases that wait
+		why = ""
+	}
 	slices.SortStableFunc(waiting, func(a, b caseLater) int { return cmp.Compare(a.spare, b.spare) })
 	for _, c := range waiting {
 		same := func(o caseLater) bool {
@@ -192,12 +195,24 @@ func (w *Worker) tryRules() bool {
 			continue
 		}
 		if len(checks) >= mostCases || time.Now().After(until) || w.cfg.Over(0) {
-			w.log("rule_tried", "rule", py.Head(c.rule, 120), "case", c.found.Get("case"), "stands", false, "why", "holds")
+			// The program printed what the model expected, and both can be wrong. In a library that was a false SUCCESS 3 of the 12 rules ended here,
+			// and the report counted them as tried.
+			if ruleOff("rest-of-rules") {
+				w.log("rule_tried", "rule", py.Head(c.rule, 120), "case", c.found.Get("case"), "stands", false, "why", "holds")
+			} else if !broken[c.rule] {
+				w.log("rule_tried", "rule", py.Head(c.rule, 120), "case", c.found.Get("case"), "stands", false, "why", "not judged")
+				left, tried = append(slices.Clone(left), c.rule), tried-1
+			}
 			continue
 		}
 		if check, tale := w.tryCase(about, blind, c.rule, "", c.found, nil, w.freeCase()); check != "" {
 			checks, told, broken[c.rule] = append(checks, check), append(told, tale), true
 		}
+	}
+	if why == "" && len(checks) >= mostCases {
+		why = fmt.Sprintf("%d others were found broken before", mostCases)
+	} else if why == "" {
+		why = "the time for it was over"
 	}
 	// In 36 of 62 runs with a real model a case was empty or could not be run, and the report said that its rule had been tried.
 	if tried -= len(w.untried); len(rules) > 0 && (tried > 0 || len(told) > 0) {
@@ -251,9 +266,9 @@ func (w *Worker) tryRules() bool {
 	return true
 }
 
-const turnNotCome = "NOT TRIED, their turn did not come"
+const turnNotCome = "NOT TRIED to the end"
 
-// noTurn keeps the rules that nobody came to. The rule rest-of-rules: the look at the rules ends with the third case that stands, and with
+// noTurn keeps the rules that nobody came to, or whose case was run and not judged. The rule rest-of-rules: the look at the rules ends with the third case that stands, and with
 // its time. Of a program with many mistakes three were repaired, all checks passed, and it was a SUCCESS: the rules after the third were never
 // tried. Of 12 rules in a task of several parts 8 or 9 had their turn, and "8 of the 12 rules: none was found broken" did not say which.
 // So they are named, and when the repair is done, or the task is run again, the look goes on with them.

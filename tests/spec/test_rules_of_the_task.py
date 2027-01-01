@@ -197,7 +197,7 @@ class Rules(Case):
                     return {**WRITE, "path": "show.py", "content": program(gone)}
                 self.assertEqual(self.run_task(script, *OPTIONS, "--effort", "3", task=task, check=""), code, self.out)
                 self.assertEqual(self.text("show.py"), program(left), self.out)
-                said = "NOT TRIED, their turn did not come (3 others were found broken before): 1 of the 4 rules in the task: The word four is not shown."
+                said = "NOT TRIED to the end (3 others were found broken before): 1 of the 4 rules in the task: The word four is not shown."
                 self.assertEqual(said in self.out, not repairs, self.out)
 
     @proves("P725")
@@ -206,12 +206,35 @@ class Rules(Case):
         task = TASK.split("- ")[0] + "".join(f"- Rule number {n} is this.\n" for n in range(14))
         script = self.writer(lambda rule: UNREADABLE if "0" in rule else TWICE, first=ONCE)
         self.assertEqual(self.run_task(script, *OPTIONS, task=task, check=""), 0, self.out)
-        self.assertIn("NOT TRIED, their turn did not come (no more than 12 have it in one go): 2 of the 14 rules in the task: Rule number 12 is this.; Rule number 13 is this.", self.out)
-        self.assertIn("SUCCESS: every check passes. 2 rules of the task never had a try, see below", self.out)
+        self.assertIn("NOT TRIED to the end (no more than 12 have it in one go): 2 of the 14 rules in the task: Rule number 12 is this.; Rule number 13 is this.", self.out)
+        self.assertIn("SUCCESS: every check passes. 2 rules of the task were not tried to the end, see below", self.out)
         self.assertEqual(self.cli("run", *self.options(*OPTIONS))[0], 0, self.out)
-        self.assertNotIn("never had a try", self.out)
-        self.assertNotIn("turn did not come", self.out)
+        self.assertNotIn("not tried to the end", self.out)
+        self.assertNotIn("NOT TRIED to the end", self.out)
         self.assertIn("\n  2 of the 14 rules in the task, each with a case", self.out)
         asked = self.asked()
         self.assertEqual(self.cli("run", *self.options(*OPTIONS))[0], 0, self.out)
         self.assertEqual(self.asked(), asked)
+
+    @proves("P725")
+    def test_a_case_that_was_not_judged_is_judged_after_the_repair(self):
+        """Real: "12 of the 12 rules in the task: none was found broken", and a false SUCCESS. For three of them nobody had looked at the case."""
+        task = TASK.split("- ")[0] + "- Each word is shown once.\n- The word one is gone.\n- The word two is gone.\n- The word three is gone.\n"
+        gone = "import sys\nprint(*sorted(w for w in sys.argv[1:] if w not in ('one', 'two', 'three')), sep='\\n')\n"
+        for off, left in (("", gone.replace("sorted(", "sorted({").replace("))", ")})")), ("rest-of-rules", gone)):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                plain = self.writer(lambda rule: {**TWICE, "must_print": ["c", "c"]} if "once" in rule else
+                                    {"case": "a word", "files": [], "commands": [["python3", "show.py", rule.split()[2], "c"]], "must_print": ["c"]}, repair=gone)
+
+                def script(n, body):
+                    asked = str(body["messages"])
+                    if RULE not in asked and "do not hold yet" in asked and "Each word is shown once. (rule-" in asked and (kind(body) == "action" or wants_file(body)):
+                        return {**WRITE, "path": "show.py", "content": left}
+                    return plain(n, body)
+                self.assertEqual(self.run_task(script, *OPTIONS, task=task, check=""), 0, self.out)
+                self.assertEqual(self.text("show.py"), left, (self.out, self.journal("rule_tried")))
+                self.assertEqual("  4 of the 4 rules in the task" in self.out, bool(off), self.out)
+                self.assertNotIn("NOT TRIED to the end", self.out)

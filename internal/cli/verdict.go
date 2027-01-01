@@ -73,7 +73,7 @@ func verdict(state *task.State) (word, why string) {
 			why += fmt.Sprintf(". %d %s of the program never came up in a check, see below", n, map[bool]string{true: "message", false: "messages"}[n == 1])
 		}
 		if n := len(state.RulesLeft); n > 0 {
-			why += fmt.Sprintf(". %d %s of the task never had a try, see below", n, map[bool]string{true: "rule", false: "rules"}[n == 1])
+			why += fmt.Sprintf(". %d %s of the task %s not tried to the end, see below", n, map[bool]string{true: "rule", false: "rules"}[n == 1], map[bool]string{true: "was", false: "were"}[n == 1])
 		}
 		return "SUCCESS", why
 	}
