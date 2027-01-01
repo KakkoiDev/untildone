@@ -12,6 +12,10 @@ for arg in "${@:3}"; do
 done
 parts=${PARTS:-4} dir=$(mktemp -d) running=() code=0
 trap 'rm -rf "$dir"' EXIT
+# the parts come after the others: beside them, a slow machine was too busy for the tests that measure time
+if [ ${#packages[@]} -gt 0 ]; then
+  go test ${flags[@]+"${flags[@]}"} "${packages[@]}" || code=1
+fi
 if [ -n "$heavy" ]; then
   go test ${flags[@]+"${flags[@]}"} -c -o "$dir/worker.test" "$heavy" || exit 1
   (cd internal/worker && "$dir/worker.test" -test.list '.*') | grep -E '^(Test|Fuzz|Example)' > "$dir/names"
@@ -22,9 +26,6 @@ if [ -n "$heavy" ]; then
     (cd internal/worker && "$dir/worker.test" -test.timeout 20m -test.run "^($names)\$" > "$dir/part-$n" 2>&1) &
     running[$n]=$!
   done
-fi
-if [ ${#packages[@]} -gt 0 ]; then
-  go test ${flags[@]+"${flags[@]}"} "${packages[@]}" || code=1
 fi
 for n in ${running[@]+"${!running[@]}"}; do
   if wait "${running[$n]}"; then
