@@ -155,6 +155,18 @@ class Worker(Case):
                 self.assertEqual(self.journal("given_restored"), [])
 
     @proves("P868")
+    def test_a_command_cannot_give_the_task_another_goal(self):
+        """`sed -i` over all files changes the records too: the next worker told the model the other goal, and the next run began anew."""
+        self.asks_first()
+        self.steps("say it | grep -q ok out.txt", goal="Say foo")
+        replace = "grep -rl foo . | xargs sed -i s/foo/bar/g; kill -9 $PPID"
+        self.assertEqual(self.run_task(lambda n, body: shell(replace) if n == 0 else WRITE, task="TASK.md"), 0, self.out)
+        self.assertIn("Say foo", self.requests[-1]["messages"][1]["content"])
+        began = self.state()["created"]
+        self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
+        self.assertEqual((self.state()["goal"], self.state()["created"]), ("Say foo", began), self.out)
+
+    @proves("P868")
     def test_a_task_that_names_the_key_goes_on(self):
         """Compared with the record, in which the key is ***, it was another task each time: what was done was done again."""
         self.env["UNTILDONE_API_KEY"] = "secret-key-12345"
@@ -164,6 +176,8 @@ class Worker(Case):
         self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
         self.assertEqual((self.state()["created"], len(list(self.root.glob(".untildone/previous-*")))), (began, 0), self.out)
         self.assertNotIn("secret-key", (self.root / ".untildone/state.json").read_text())
+
+    @proves("P868")
     def test_a_step_that_names_the_key_stays_done(self):
         """In state.json the key is ***, so the step was taken for changed after the last worker: SUCCESS, and 0/1 steps done."""
         self.env["UNTILDONE_API_KEY"] = "secret-key-12345"
