@@ -2,6 +2,7 @@
 import json
 import os
 import subprocess
+import sys
 import time
 import unittest
 
@@ -70,6 +71,22 @@ class Weak(Case):
                 found = self.weak("Write calc.py with a function add | grep -q 'def add' calc.py\nWrite tests for calc.py in test_calc.py | python3 -m unittest test_calc.py",
                                   self.file("calc.py", "def add(a, b):\n    return a + b\n"), self.file("test_calc.py", head + body))
                 self.assertEqual("it also passes when calc.py is empty" in found[1], weak, found)
+
+    @proves("P113")
+    def test_a_file_of_tests_that_starts_none_of_them(self):
+        """`python3 test_calc.py` with nothing but functions in it ends with 0 whatever the program does. It was a SUCCESS, and nobody was told."""
+        if sys.version_info < (3, 12):
+            self.skipTest("only Python 3.12 and later say which lines were run")
+        one = "from calc import add\ndef test_add():\n    assert add(2, 3) == 5\n"
+        case = "import unittest\nfrom calc import add\nclass T(unittest.TestCase):\n    def test_add(self):\n\n        self.assertEqual(add(2, 3), 5)\n"
+        for tests, body, check, weak in ((one, "a - b", "python3 test_calc.py", True), (case, "a - b", "python3 test_calc.py", True), (one + "test_add()\n", "a + b", "python3 test_calc.py", False),
+                                         (case + "unittest.main()\n", "a + b", "python3 test_calc.py", False), (case, "a + b", "python3 -m unittest test_calc.py", False)):
+            with self.subTest(tests=tests, check=check):
+                self.again()
+                self.put("test_calc.py", tests)
+                (self.root / "calc.py").unlink(missing_ok=True)
+                found = self.weak(f"Write calc.py with a function add | {check}", self.file("calc.py", f"def add(a, b):\n    return {body}\n"))
+                self.assertEqual("it runs none of the tests in test_calc.py (test_add)" in found[0], weak, found)
 
     @proves("P113")
     def test_nothing_of_the_user_is_touched(self):

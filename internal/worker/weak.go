@@ -94,6 +94,11 @@ func (w *Worker) weakness(step *task.Step, where string, until time.Time) (found
 	if !passes() { // it needs something that is not in the copy
 		return nil
 	}
+	for _, name := range keepIf(unique(fileNames(step.Check)), isTest) {
+		if tests := w.neverRun(twin, name, guard+step.Check, limit()); len(tests) > 0 {
+			found = append(found, fmt.Sprintf("it runs none of the tests in %s (%s)", name, strings.Join(firstOf(tests, 3), ", ")))
+		}
+	}
 	// with runs try while the file has another content. A file that the check itself makes again proves nothing: false.
 	with := func(name string, content []byte, try func() bool) bool {
 		path := under(twin.Root, name)
@@ -141,6 +146,51 @@ func (w *Worker) weakness(step *task.Step, where string, until time.Time) (found
 		return nil
 	}
 	return found
+}
+
+var defTest = regexp.MustCompile(`^(\s*)(?:async )?def (test\w*)\(`)
+
+// neverRun are the tests in a file when the check starts the file and none of them. `python3 test_add.py` with nothing but functions in it ends with 0
+// whatever the program does, and nobody was told. Python says which lines were run; where it cannot, nothing is said.
+func (w *Worker) neverRun(twin *workspace.Space, name, check string, seconds float64) (tests []string) {
+	text, good := readStrict(under(twin.Root, name))
+	if !good || !strings.HasSuffix(name, ".py") {
+		return nil
+	}
+	code, noted := twin.Lines(check, seconds)
+	path, err := filepath.EvalSymlinks(under(twin.Root, name))
+	if code != 0 || err != nil {
+		return nil
+	}
+	ran := map[string]bool{}
+	for _, row := range strings.Split(noted, "\n") {
+		if line, is := strings.CutPrefix(row, path+"\t"); is {
+			ran[line] = true
+		}
+	}
+	lines := strings.Split(text, "\n")
+	for n, line := range lines {
+		m := defTest.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		if !strings.HasSuffix(py.Strip(line), ":") { // all on one line: that it was defined looks as if it was run
+			return nil
+		}
+		for at := n + 1; at < len(lines); at++ {
+			if inner := lines[at]; py.Strip(inner) != "" && len(inner)-len(strings.TrimLeft(inner, " \t")) <= len(m[1]) {
+				break
+			}
+			if ran[fmt.Sprint(at+1)] {
+				return nil
+			}
+		}
+		tests = append(tests, m[2])
+	}
+	if len(ran) == 0 {
+		return nil
+	}
+	return tests
 }
 
 // leads: does this variable send programs to the project, wherever they run? PYTHONPATH can. Those left out here do not.
