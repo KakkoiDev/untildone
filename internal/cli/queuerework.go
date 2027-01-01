@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/proc"
 	"github.com/KakkoiDev/untildone/internal/py"
@@ -113,13 +114,20 @@ func reopened(row *task.Row, a *Args, words bool) string {
 			return wrong
 		}
 	} else if wrong := rework(store, a); wrong != "" {
-		return wrong
+		return ofTheLine(wrong, row)
 	}
 	state.Status, state.Trouble = "running", "" // as when it was stopped: the next run goes on
 	if err := store.Save(); err != nil {
 		return proc.Error(err)
 	}
 	return ""
+}
+
+// ofTheLine writes the commands that rework names as they are typed for a task of the queue: whoever reads them need not be in its folder,
+// and `untildone rework` there or anywhere would not put it back in line.
+func ofTheLine(said string, row *task.Row) string {
+	return strings.NewReplacer("untildone rework", fmt.Sprintf("untildone queue rework %d", row.ID),
+		"untildone status", "untildone status "+py.Quote(row.Dir), "untildone run", "untildone queue run").Replace(said)
 }
 
 // accept makes the checks that the model thought up those of the person, who has looked at the result and says that it is right.

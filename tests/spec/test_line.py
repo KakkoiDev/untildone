@@ -46,7 +46,9 @@ class Morning(Case):
         self.assertEqual(run(), 0, self.out)
         self.assertEqual([r["result"] for r in self.rows()], ["done, every check passed"])
         self.assertEqual(again("1"), 3, self.out)                                                   # nothing failed, nothing said
-        self.assertIn("say what is wrong", self.out)
+        self.assertIn("say what is wrong: untildone queue rework 1 \"", self.out)          # the command for where the person is
+        self.assertEqual(again("1", "--step", "9"), 3, self.out)
+        self.assertIn(f"untildone status {self.root / 'a'}", self.out)
         self.assertEqual(self.rows()[0]["status"], "finished")
         self.assertEqual(again("1", "--step", "1", "--check", "grep -q fine out.txt"), 0, self.out)
         self.assertEqual(run(), 0, self.out)
