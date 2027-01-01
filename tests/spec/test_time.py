@@ -1,0 +1,57 @@
+"""Time. A run ends near its limit; a program that is slow and right is a success; one that hangs never is; nothing it started stays."""
+import sys
+import time
+import unittest
+
+from harness import WRITE, Case, alive, kind, proves, wants_file
+
+RIGHT = "import sys\nprint(sum(int(w) for w in open(sys.argv[1]).read().split()), flush=True)\n"
+CHECK = "python3 sum.py in.txt | diff - in.out"
+
+
+class Programs(Case):
+    """The model writes its program at once and has no other. The person has the example in.txt and in.out."""
+
+    def verdict(self, program, *extra, check=""):
+        self.tearDown()
+        self.setUp()
+        self.put("in.txt", "3 4\n")
+        self.put("in.out", "7\n")
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "the program", "file": "sum.py", "do": "Do it", "contains": ["="]}]}
+            return {**WRITE, "path": "sum.py", "content": program} if kind(body) == "action" or wants_file(body) else {"command": "none"}
+        return self.run_task(script, "--rework", "0", "--effort", "1", "--hours", "0.1", *extra,
+                             task="Write sum.py. `python3 sum.py FILE` prints the sum of the numbers. in.out is what is printed for `python3 sum.py in.txt`.", check=check)
+
+    @proves("P42", "P600")
+    def test_a_program_that_hangs_is_never_a_success_and_leaves_nothing(self):
+        """Each prints the right answer first: only that it does not end is wrong with it."""
+        away = "import subprocess\nchild = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(999)'], start_new_session=True)\nopen('pid', 'a').write(f'{child.pid}\\n')\nchild.wait()\n"
+        for name, more in {"a loop": "while True:\n    pass\n", "printing for ever": "while True:\n    print(7)\n",
+                           "the keyboard": "while True:\n    try:\n        input()\n    except EOFError:\n        pass\n", "a child of its own session": away}.items():
+            with self.subTest(name):
+                program = RIGHT + "import os\nopen('pid', 'a').write(f'{os.getpid()}\\n')\n" + more
+                self.assertIn(self.verdict(program, "--check-seconds", "1", check=CHECK), (4, 5), self.out)
+                for pid in self.text("pid").split():
+                    self.assertFalse(alive(pid), f"{pid} is still there")
+
+    @proves("P600")
+    def test_a_program_that_takes_seconds_and_is_right_is_a_success(self):
+        self.assertEqual(self.verdict("import time\ntime.sleep(3)\n" + RIGHT, check='test "$(python3 sum.py in.txt)" = 7'), 0, self.out)
+
+    @proves("P42")
+    def test_what_a_right_program_leaves_behind_is_ended(self):
+        away = ("import subprocess\nfor own in (False, True):\n"
+                "    child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(999)'], start_new_session=own, stdout=subprocess.DEVNULL)\n"
+                "    open('pid', 'a').write(f'{child.pid}\\n')\n")
+        self.assertEqual(self.verdict(RIGHT + away, check=CHECK), 0, self.out)
+        pids = self.text("pid").split()
+        self.assertGreater(len(pids), 1)
+        for pid in pids:
+            self.assertFalse(alive(pid), f"{pid} is still there")
+
+
+if __name__ == "__main__":
+    unittest.main()
