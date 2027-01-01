@@ -3226,6 +3226,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** the rule stays on.
 - **Lesson:** the question had asked for "the hardest case of the rule", and got what it asked for.
 
+### A whole night with trouble, set 10, and three rules out of it
+- **Question:** does a line of ten projects survive kills through the night, and is every verdict true?
+- **Setup:** `bench/night/night.py`, set 10, `--trouble 10`, Claude Haiku at low effort behind `bench/haiku/serve.py`, context 32768, thinking off, 4 cores. One night, so one run for each project. The night ran on `618bfe31`, without the rules below.
+- **Result:** the line ended by itself after 1 h 22 min. 9 of 10 `SUCCESS`, all 9 right by the hidden checks; `02-shop` right and `UNPROVEN`. The line, one run and one worker were killed: each time the work went on. In `02-shop` the model had thought up a case that no program can pass (its files lay beside the folder that the command reads), and 60 turns went into it. `rework --accept` changed nothing there. `rework --step 7 --check` removed the case: the program is `SUCCESS` with `618bfe31`, and `UNPROVEN` with `left-example`, which names two example files that no check compares.
+- **Verdict:** mixed: the promise held, but a right program stayed unproven. The rules `case-beside`, `left-stays` and `left-example` are shown by contract tests only; none was measured alone with a bench.
+- **What it changed:** the three rules (P1087, P1088, P1089), and two plain repairs: the line forgets failed starts of a run that got further, and the report names only the thought-up cases that do not pass.
+- **Merged:** other agents had repaired two of these in the same night: `case-in-folder` (P1054) stands for `case-beside`, and what P718 says for `left-stays`; that a case knows what the person said since is now the rule `said-since` (P1088).
+- **Lesson:** `left-example` takes the `SUCCESS` from a right program whose task names example files without a command that is checked; whether that price is right has to be measured.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
