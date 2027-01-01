@@ -32,6 +32,53 @@ var (
 	testLike      = regexp.MustCompile(`(?i)test|spec|check|verif`)
 )
 
+// The rule other-languages. The rule only-seen knew the programs of the languages that the harness grew up with: a wrong program in Rust, C,
+// Java or TypeScript with the check `test -s main.rs` was a SUCCESS, where `test -s app.py` was UNPROVEN. So was a program that was only
+// compiled, with `gcc -fsyntax-only main.c`, `go build main.go` or `tsc --noEmit app.ts`, or started with `go run main.go` and never looked at.
+var (
+	otherSource = regexp.MustCompile(`\.(?:c|cc|cpp|cxx|h|hpp|rs|java|kt|scala|swift|cs|mjs|cjs|jsx|tsx|mts|cts|bash|zsh|awk|dart|zig|hs|ml|ex|exs|erl|jl|nim)$`)
+	compiles    = regexp.MustCompile(`^(go\s+(?:build|vet)|gofmt|gcc|g\+\+|cc|c\+\+|clang\+\+|clang|rustc|cargo\s+(?:build|check|clippy)|(?:npx\s+)?tsc|javac|kotlinc|swiftc|shellcheck|deno\s+check)(?:\s+(.*))?$`)
+	startsOther = regexp.MustCompile(`^(go\s+run|cargo\s+run|deno\s+run|bun(?:\s+run)?|ts-node|npx\s+(?:tsx|ts-node))(?:\s+(.*))?$`)
+)
+
+// isSource: a program, also in a language whose programs the harness cannot start itself.
+func isSource(name string) bool {
+	return isProgramName(name) || !ruleOff("other-languages") && otherSource.MatchString(name)
+}
+
+// sources are the programs that a command of another language is about. One that names none builds the whole project (`cargo build`,
+// `go build ./...`): then a name stands in for it. known is false for a command with a test among its files, which may try something.
+func sources(command string) (names []string, known bool) {
+	m, starts := compiles.FindStringSubmatch(command), false
+	if m == nil {
+		m, starts = startsOther.FindStringSubmatch(command), true
+	}
+	if m == nil || ruleOff("other-languages") {
+		return nil, false
+	}
+	for n, word := range strings.Fields(m[2]) {
+		if isSource(word) {
+			if testLike.MatchString(filepath.Base(word)) {
+				return nil, false
+			}
+			names = append(names, word)
+		} else if starts && n == 0 && testLike.MatchString(word) {
+			return nil, false
+		}
+	}
+	if len(names) == 0 {
+		ending := ".c"
+		for word, of := range map[string]string{"go": ".go", "gofmt": ".go", "rustc": ".rs", "cargo": ".rs", "tsc": ".ts", "npx": ".ts", "ts-node": ".ts", "bun": ".ts",
+			"deno": ".ts", "javac": ".java", "kotlinc": ".kt", "swiftc": ".swift", "shellcheck": ".sh"} {
+			if slices.Contains(strings.Fields(m[1]), word) {
+				ending = of
+			}
+		}
+		names = []string{"main" + ending}
+	}
+	return names, true
+}
+
 // seen are the programs that a check is about, when it proves nothing of what they do. there: it only looks whether they are there and can be read.
 func seen(check string) (programs []string, there bool) {
 	check = bareImport.ReplaceAllString(check, "python3 -m py_compile a.py")
@@ -52,7 +99,7 @@ func seen(check string) (programs []string, there bool) {
 	}
 	there = true
 	add := func(name string) {
-		if name = filepath.Clean(name); isProgramName(name) && !slices.Contains(programs, name) {
+		if name = filepath.Clean(name); isSource(name) && !slices.Contains(programs, name) {
 			programs = append(programs, name)
 		}
 	}
@@ -64,12 +111,17 @@ func seen(check string) (programs []string, there bool) {
 			add(m[1])
 		} else if m := isReadable.FindStringSubmatch(part); m != nil {
 			add(m[1])
-		} else if m := searchesIn.FindStringSubmatch(part); m != nil && isProgramName(m[1]) {
+		} else if m := searchesIn.FindStringSubmatch(part); m != nil && isSource(m[1]) {
 			add(m[1])
 			there = false
 		} else if m := startsAlone.FindStringSubmatch(part); m != nil && !testLike.MatchString(filepath.Base(m[1]+m[2])) {
 			add(m[1] + m[2])
 			there = false
+		} else if names, known := sources(part); known {
+			for _, name := range names {
+				add(name)
+			}
+			there = there && !startsOther.MatchString(part)
 		} else {
 			return nil, false
 		}

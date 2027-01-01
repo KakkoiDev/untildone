@@ -55,6 +55,17 @@ class False_(Case):
         self.assertEqual(self.writes({"note.txt": "hello\n"}, task="TASK.md"), (0, "SUCCESS"), self.out)
         self.assertIn("only that note.txt is there and not empty. What is in it was NOT tested", self.out)
 
+    @proves("P856")
+    def test_a_program_of_another_language_that_is_only_there_or_compiled(self):
+        for name, check in (("main.rs", "test -s main.rs"), ("main.c", "test -f main.c"), ("App.java", "test -s App.java"), ("app.mjs", "node --check app.mjs")):
+            with self.subTest(check):
+                self.steps(f"Write {name} | {check}")
+                self.assertEqual(self.writes({name: "console.log('hello wrld')\n"}, task="TASK.md"), (4, "UNPROVEN"), self.out)
+                self.assertIn("NOT TESTED, its check only looks whether the program is there or can be started", self.out)
+        self.steps("Write main.rs | test -s main.rs")                                 # the switch gives the old verdict back
+        self.env["UNTILDONE_WITHOUT"] = "other-languages"
+        self.assertEqual(self.writes({"main.rs": "fn main() {}\n"}, task="TASK.md"), (0, "SUCCESS"), self.out)
+
     @proves("P340", "P165")
     def test_what_the_person_missed_is_not_proven_by_a_word_in_the_program(self):
         self.put("in.txt", IN)
