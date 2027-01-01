@@ -361,6 +361,10 @@ func (w *Worker) also(step *task.Step, path string) string {
 	if len(rows) == 0 {
 		return ""
 	}
+	if len(rows) > 6 && !ruleOff("wishes-counted") { // cut without a word, six wishes of eight looked like all of them
+		rows = append(rows[:6], fmt.Sprintf("- and %d more that are not listed here", len(rows)-6))
+		return "OTHER WISHES FOR " + path + "\n" + strings.Join(rows, "\n")
+	}
 	return "OTHER WISHES FOR " + path + "\n" + strings.Join(firstOf(rows, 6), "\n")
 }
 

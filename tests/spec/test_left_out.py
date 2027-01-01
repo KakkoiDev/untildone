@@ -27,6 +27,20 @@ class LeftOut(Case):
         self.env["UNTILDONE_WITHOUT"] = "left-out-said"
         self.assertNotIn(NOTE, self.what_the_writer_is_shown())
 
+    @proves("P743")
+    def test_wishes_that_are_not_listed_are_counted(self):
+        self.steps("\n".join(f"Add the line wish{n} to out.txt | grep -q wish{n} out.txt" for n in range(1, 10)))
+
+        def script(n, body):
+            if kind(body) == "action":
+                return {"thought": "", "tool": "write_file", "path": "out.txt"}
+            return "```\n" + "".join(f"wish{n}\n" for n in range(1, 10)) + "```"
+        self.run_task(script, task="TASK.md")
+        asked = [head(b) for b in self.requests if wants_file(b, "out.txt")]
+        self.assertTrue(asked)
+        self.assertIn("- and 2 more that are not listed here", asked[0])
+
+
 
 if __name__ == "__main__":
     unittest.main()
