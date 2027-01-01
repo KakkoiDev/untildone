@@ -267,3 +267,23 @@ class Rules(Case):
                 tried = self.judged(program, case, lambda text: words, lambda n: {"1": words}, off=off, code=code)
                 self.assertEqual([e["stands"] for e in tried[:1]], [stands], tried)
                 self.assertEqual(self.text("show.py"), ONCE, self.out)
+
+    @proves("P795")
+    def test_a_line_that_the_program_leaves_out_is_a_mistake(self):
+        """It left out the last line, or was silent where it had to say something. The case named that rightly, and was told that it shows no mistake: SUCCESS."""
+        short = "import sys\nw = sorted(set(sys.argv[1:]))\nprint(*(w if len(w) < 3 else w[:-1]), sep='\\n')\n"
+        mute = "import sys\nw = sorted(set(sys.argv[1:]))\nif 'c' not in w:\n    print(*w, sep='\\n')\n"
+        show = lambda *words: ["python3", "show.py", *words]
+        nobody = lambda n: {"1": [str(n)], "2": [str(n)]}                          # the answers without the program do not agree
+        for first, commands, must, number in ((short, [show("a", "b", "c")], ["a", "b", "c"], 1), (short, [show("a", "b", "c"), show("d")], ["a", "b", "c", "d"], 1),
+                                              (mute, [show("c"), show("d")], ["c", "d"], 1), (mute, [show("d"), show("c")], ["d", "c"], 2)):
+            for program, off, stands in ((first, "", True), (first, "lines-missing", False), (ONCE, "", False)):
+                with self.subTest(must=must, commands=commands, off=off, right=program is ONCE):
+                    right = {n + 1: sorted(set(c[2:])) for n, c in enumerate(commands)}
+                    case = {"case": "a line too few", "files": [], "commands": commands, "must_print": must if program is first else [*must, "end"]}
+                    tried = self.judged(program, case, lambda text: right[int(text.split("What must command ")[1].split()[0])], nobody, off=off)
+                    self.assertEqual([e["stands"] for e in tried[:1]], [stands], tried)
+                    self.assertEqual(self.text("show.py"), ONCE if stands else program, self.out)
+                    if stands:
+                        self.assertEqual(self.text("rule-1.out").split(), sum((right[n] for n in range(1, number + 1)), []))
+                        self.assertNotIn("printed exactly what you say", str(self.requests))

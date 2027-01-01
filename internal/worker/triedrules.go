@@ -444,7 +444,9 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 					"as when a program is called with the wrong number of values. A value with a space in it needs quotes around it. Write the same case again so that it can be tried.",
 					found.Get("case"), strings.Join(steps, "\n"), steps[i]), nil, later, number)
 			}
-			if at, _ := hinted(steps, each, stringsOf(found.Get("must_print"))); at == 0 && later != nil {
+			hint := stringsOf(found.Get("must_print"))
+			_, missing := linesMissing(steps, each, hint)
+			if at, _ := hinted(steps, each, hint); at == 0 && !missing && later != nil {
 				// Of a program that replaced the end of a line as well, a 40B model had worked out in its thoughts that `ba` becomes `bX`; its time to
 				// think was over, and it wrote down a case that the program gets right. 28 of 61 cases that held said nothing in this way.
 				if mayAgain {
@@ -457,7 +459,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 				*later = append(*later, caseLater{rule, found, 0})
 				return "", ""
 			}
-			if at, right := w.firstWrong(blind, steps, each, stringsOf(found.Get("must_print")), fails); at > 0 {
+			if at, right := w.firstWrong(blind, steps, each, hint, fails); at > 0 {
 				commands = strings.Join(steps[:at], "\n")
 				must = strings.Join(keepIf(append(slices.Clone(each[:at-1]), right), func(s string) bool { return s != "" }), "\n")
 				printed = strings.Join(keepIf(slices.Clone(each[:at]), func(s string) bool { return s != "" }), "\n")

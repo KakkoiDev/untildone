@@ -64,3 +64,27 @@ func TestAnAnswerThatMayBeCutIsNone(t *testing.T) {
 		}
 	}
 }
+
+func TestWhereLinesThatTheCaseExpectsMayBeMissing(t *testing.T) {
+	steps := []string{"lib a", "lib b", "lib c"}
+	for _, c := range []struct {
+		printed, hint []string
+		is            bool
+		found         []suspect
+	}{
+		{[]string{"1", "2", "3"}, []string{"1", "2", "3"}, false, nil},
+		{[]string{"1", "2", "3"}, []string{"1", "2", "x"}, false, nil},
+		{[]string{"1", "2", "3"}, []string{"1", "2"}, false, nil},
+		{[]string{"1", "2", "3"}, []string{"0", "1", "2", "3"}, false, nil}, // only the first can be meant: hinted
+		{[]string{"1", "2", "3"}, []string{"1", "2", "3", "4"}, true, []suspect{{3, "3\n4"}}},
+		{[]string{"1", "2", "3"}, []string{"1", "x", "2", "3"}, true, []suspect{{1, "1\nx"}, {2, "x\n2"}}},
+		{[]string{"1", "", "3"}, []string{"1", "x", "3"}, true, []suspect{{1, "1\nx"}, {2, "x"}, {3, "x\n3"}}},
+		{[]string{"1", "2", ""}, []string{"1", "2", "x"}, true, []suspect{{2, "2\nx"}, {3, "x"}}},
+		{[]string{"", "", "3"}, []string{"x", "3"}, true, []suspect{{3, "x\n3"}}}, // which of the two was silent wrongly, nobody knows
+		{[]string{"", "", ""}, []string{"x"}, true, nil},
+	} {
+		if found, is := linesMissing(steps, c.printed, c.hint); is != c.is || !slices.Equal(found, c.found) {
+			t.Errorf("%q for %q: %v %v", c.printed, c.hint, is, found)
+		}
+	}
+}

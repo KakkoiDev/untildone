@@ -1209,6 +1209,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P744** A line that a page of a long file (`read_file`) shows only the first 400 characters of says how many more it has (the rule `long-line-marked`).
 **P793** An answer about what a command of a case must print (P212, P222, P227) has room for more lines, and longer ones, than were shown with the question (from 20 lines of 200 characters to 100 of 1000). An answer that fills its room, or that begins and ends like an output that was too long to be shown whole, counts for nothing: it may have been cut, and no program could print just that (the rule `whole-answer`).
 
+**P795** When the case of P201 expects every line that the program printed, and more lines somewhere between or at the end, the program did not print what the case expects, and the model is not told that it did (P234). It is not known which command these lines are missing from, so up to three are asked about as in P212: the last one before them that printed something, the one that printed nothing since then (when there is only one), and the one after them. When none of these is found wrong, the three answers of P212 without the program decide, other than in P222 (the rule `lines-missing`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

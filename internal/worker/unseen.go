@@ -44,7 +44,19 @@ func (w *Worker) firstWrong(about string, steps, printed, hint []string, fails f
 		}
 		return out
 	}
-	if at, expected := hinted(steps, printed, hint); at > 0 && !ruleOff("hinted") {
+	missing, is := linesMissing(steps, printed, hint)
+	for _, one := range missing {
+		shown, own := echoed(steps[one.at-1], printed[one.at-1])
+		if own == "" && (onlyPrepares(steps[one.at-1], about) || !ruleOff("silent-refusal") && fails(one.at)) || w.cfg.Over(0) {
+			continue
+		}
+		if n, right := w.decided(about+run(one.at), steps[one.at-1], one.at, one.expected, own); n > 0 {
+			if _, right = echoed(steps[one.at-1], right); right != own {
+				return one.at, shown + right
+			}
+		}
+	}
+	if at, expected := hinted(steps, printed, hint); at > 0 && !is && !ruleOff("hinted") {
 		shown, own := echoed(steps[at-1], printed[at-1])
 		if own == "" && !ruleOff("silent-refusal") && fails(at) {
 			return 0, ""
@@ -237,4 +249,59 @@ func hinted(steps, printed, hint []string) (int, string) {
 		return i + 1, strings.Join(left[:min(len(left), max(1, len(lines)))], "\n")
 	}
 	return 0, ""
+}
+
+// suspect is a command of a case, and what the case expects of it.
+type suspect struct {
+	at       int
+	expected string
+}
+
+// linesMissing, the rule lines-missing: the case expects all that the program printed, and lines more somewhere between. Of a program that left out
+// the last line, hinted said that it printed just what the case expects, and the model was told so; of one that should have said "added" and was
+// silent, it asked about the next command, which was right. Both were a false SUCCESS. Whose the lines are is not known: of the last command
+// before them that printed something, of the one that was silent since (of several nobody can say which), or of the one that comes after. So
+// these are asked about in this order, and when it is none of them the answers without the program decide. False: it is not that kind of difference.
+func linesMissing(steps, printed, hint []string) (found []suspect, is bool) {
+	if ruleOff("lines-missing") || ruleOff("hinted") {
+		return nil, false
+	}
+	full := func(text string) []string {
+		return keepIf(strings.Split(text, "\n"), func(line string) bool { return line != "" })
+	}
+	left, last := full(strings.Join(hint, "\n")), 0
+	var silent []int
+	at := 0
+	for ; at < len(steps); at++ {
+		_, rest := echoed(steps[at], strings.Join(left, "\n"))
+		_, own := echoed(steps[at], printed[at])
+		lines := full(own)
+		if rows := full(rest); len(rows) >= len(lines) && slices.Equal(rows[:len(lines)], lines) {
+			if left = rows[len(lines):]; len(lines) == 0 {
+				silent = append(silent, at+1)
+			} else {
+				last, silent = at+1, nil
+			}
+			continue
+		}
+		break
+	}
+	after := full(strings.Join(printed[at:], "\n"))
+	many := len(left) - len(after)
+	if many <= 0 || !slices.Equal(left[many:], after) || last == 0 && len(silent) == 0 {
+		return nil, false
+	}
+	more := strings.Join(left[:many], "\n")
+	if last > 0 {
+		_, own := echoed(steps[last-1], printed[last-1])
+		found = append(found, suspect{last, own + "\n" + more})
+	}
+	if len(silent) == 1 {
+		found = append(found, suspect{silent[0], more})
+	}
+	if at < len(steps) {
+		_, own := echoed(steps[at], printed[at])
+		found = append(found, suspect{at + 1, more + "\n" + own})
+	}
+	return found, true
 }
