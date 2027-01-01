@@ -41,6 +41,7 @@ type Args struct {
 	Strict, NoConstrain, Quiet, Fresh   bool
 	Protect                             []string
 	CommandSeconds, CheckSeconds        float64
+	Drafted                             bool // the TASK.md is from `untildone draft`, and nobody said that its checks are right
 	OwnCommand, OwnCheck                bool // the person set these limits
 	FirstToken, IdleSeconds, TurnSecond float64
 

@@ -125,6 +125,22 @@ class Rules(Case):
                 self.assertEqual(self.text("show.py"), program, self.out)
                 self.assertEqual("NOT TRIED: no case could be run for 3 of the 3 rules" in self.out, then is silent, self.out)
 
+    @proves("P709")
+    def test_an_answer_given_for_the_command_that_makes_a_file_is_no_mistake(self):
+        """Judges gave the answer of the program for the `printf` in front of it. The rest was cut off, and nothing could pass what was left."""
+        case = {**TWICE, "files": [{"name": "words.txt", "content": "c\n"}], "must_print": ["c", "c"]}
+        whole = self.writer(lambda rule: case, first=ONCE)
+
+        def script(n, body):
+            text = body["messages"][-1]["content"]
+            if "What does each command print" in text:
+                return {"1": {"command": "x", "because": "it is so", "prints": ["c"]}, "2": {"command": "x", "because": "it is so", "prints": ["c"]}}
+            return whole(n, body)
+        self.assertEqual(self.run_task(script, *OPTIONS, task=TASK, check=""), 0, self.out)
+        tried = self.journal("rule_tried")
+        self.assertIn("words.txt", str(tried))
+        self.assertFalse([e for e in tried if e["stands"]], tried)
+
     @proves("P710")
     def test_a_sum_that_the_model_got_wrong_is_no_mistake_of_the_program(self):
         """Two judges agreed on a wrong sum. Other programs for the same task do the sum; where they do not agree with the program, the case stands."""

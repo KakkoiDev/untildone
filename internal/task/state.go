@@ -30,19 +30,21 @@ type State struct {
 	Model       string   `json:"model,omitempty"`
 	Trouble     string   `json:"trouble,omitempty"` // what the worker waits for: a server that is gone, says nothing or fails every request
 	Ended       float64  `json:"ended,omitempty"`
-	NotCompared []string `json:"not_compared,omitempty"` // an example of the person that no check looked at
-	SameAlways  []string `json:"same_always,omitempty"`  // files whose content changed nothing in what the finished program prints
-	Looked      []string `json:"looked,omitempty"`       // what the last look at the finished program saw
-	Ruined      []string `json:"ruined,omitempty"`       // files of the person that the model itself changed, not a program (the rule data-afresh)
-	EmptyBreaks []string `json:"empty_breaks,omitempty"` // files of the example: the task speaks of an empty one, and the program breaks off on it
-	LookSkipped bool     `json:"look_skipped,omitempty"` // a compared program could not be tried on other input before the run ended
-	Agreed      string   `json:"agreed,omitempty"`       // what the parts of the program have for each other
-	Unrun       []Place  `json:"unrun,omitempty"`        // where the finished program says something that no check made it say
-	RulesTried  bool     `json:"rules_tried,omitempty"`  // the rules of the task were tried once
-	RulesBegan  int      `json:"rules_began,omitempty"`  // how often that was begun: a worker can be killed in the middle
-	Reworks     int      `json:"reworks,omitempty"`      // rounds of --rework so far
-	Yours       []string `json:"yours,omitempty"`        // what a person changed since the last run, until the worker has seen it
-	Spoiled     int      `json:"spoiled,omitempty"`      // how often the search for weak checks was begun and not ended
+	NotCompared []string `json:"not_compared,omitempty"`   // an example of the person that no check looked at
+	SameAlways  []string `json:"same_always,omitempty"`    // files whose content changed nothing in what the finished program prints
+	Looked      []string `json:"looked,omitempty"`         // what the last look at the finished program saw
+	Ruined      []string `json:"ruined,omitempty"`         // files of the person that the model itself changed, not a program (the rule data-afresh)
+	EmptyBreaks []string `json:"empty_breaks,omitempty"`   // files of the example: the task speaks of an empty one, and the program breaks off on it
+	OnlyOwn     bool     `json:"only_own_tests,omitempty"` // only tests of the model prove the work
+	Drafted     bool     `json:"drafted,omitempty"`        // the checks of the TASK.md are from `untildone draft`, and nobody said that they are right
+	LookSkipped bool     `json:"look_skipped,omitempty"`   // a compared program could not be tried on other input before the run ended
+	Agreed      string   `json:"agreed,omitempty"`         // what the parts of the program have for each other
+	Unrun       []Place  `json:"unrun,omitempty"`          // where the finished program says something that no check made it say
+	RulesTried  bool     `json:"rules_tried,omitempty"`    // the rules of the task were tried once
+	RulesBegan  int      `json:"rules_began,omitempty"`    // how often that was begun: a worker can be killed in the middle
+	Reworks     int      `json:"reworks,omitempty"`        // rounds of --rework so far
+	Yours       []string `json:"yours,omitempty"`          // what a person changed since the last run, until the worker has seen it
+	Spoiled     int      `json:"spoiled,omitempty"`        // how often the search for weak checks was begun and not ended
 
 	read *py.Object
 }

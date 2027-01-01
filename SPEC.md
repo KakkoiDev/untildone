@@ -1126,7 +1126,9 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P710** Where the task calculates something (it has a formula, or speaks of an average, a median or a percentage) and is one program, a case of the model (P201) that the program does not pass stands only when other programs do not agree with the program (the rule `second-programs`): the model writes the program three times more from the task alone, and when two of them print what the program printed, the expected output was wrong, and the case is dropped.
 
-**P709** A case that the model thinks up for a rule (P201) and whose commands never start the program is no case (the rule `case-runs-it`): the model is told so once, and when its next one does not start it either, the rule counts as not tried.
+**P711** Work that only the tests of the model itself prove is not proven (the rule `own-proof`, a decision of the project owner; state: `only_own_tests`): when all is done, and no finished step has a check of the person, a check that compares with a file of the person, or tests that were there before the work and are unchanged, the run ends as `UNPROVEN` with exit code 4. The report shows how the person accepts the last of these checks as their own. The checks of a TASK.md from `untildone draft` are the model's until the line that says so is taken out of it.
+
+**P709** A case that the model thinks up for a rule (P201) and whose commands never start the program is no case (the rule `case-runs-it`): the model is told so once, and when its next one does not start it either, the rule counts as not tried. What such a case expects of a command that only prepares files (`printf`, `mkdir`) is no mistake of the program either.
 
 **P640** A project whose folder is not there when its turn comes is not done in a new, empty one: `queue add` makes a folder that is not there yet and says so, and a task whose folder is gone later is tried three times and failed with that reason.
 

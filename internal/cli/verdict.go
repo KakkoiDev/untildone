@@ -58,6 +58,13 @@ func verdict(state *task.State) (word, why string) {
 		if state.LookSkipped {
 			return "UNPROVEN", "every check passes, but there was not enough time to try the finished program on other input. Run it again or inspect it yourself"
 		}
+		if state.OnlyOwn {
+			by := "the model thought them up itself, so a mistake in what it understood would not show"
+			if state.Drafted {
+				by = "they are from `untildone draft`, and TASK.md still has the line that says so"
+			}
+			return "UNPROVEN", "every check passes, but " + by + ". Look at the result yourself"
+		}
 		why := "every check passes"
 		if len(read) > 0 {
 			why += ". Not tested: " + strings.Join(read, " and ") + ", please read it yourself"
@@ -211,6 +218,16 @@ func titleOf(s *task.Step) string {
 	return firstLine(s.Text)
 }
 
+// lastTested is the last finished step that the model tested.
+func lastTested(state *task.State) (last *task.Step) {
+	for _, s := range state.Steps {
+		if s.Status == "done" && s.CheckFrom == "model" && s.Check != "" {
+			last = s
+		}
+	}
+	return last
+}
+
 func first(steps []*task.Step, _ []string) []*task.Step { return steps }
 
 // whatWasTested lists what the checks tried, for what is finished: what a person misses there was not tested.
@@ -289,6 +306,15 @@ func whatNow(word string, state *task.State, same string) (out []string) {
 	if word == "UNPROVEN" && len(state.NotCompared)+len(state.SameAlways)+len(state.EmptyBreaks) > 0 && len(first(worker.Untested(state))) == 0 {
 		return []string{"  If something in it is wrong:    untildone rework \"what should be different\"",
 			"  Or say what proves it:          untildone rework --step N --check \"COMMAND\""}
+	}
+	if word == "UNPROVEN" && state.OnlyOwn && !state.LookSkipped && len(first(worker.Untested(state))) == 0 {
+		if state.Drafted {
+			out = append(out, "  If the checks are right:        take that line out of TASK.md, then: untildone run")
+		} else if s := lastTested(state); s != nil && !strings.ContainsAny(s.Check, "\n") && len(s.Check) <= 200 {
+			out = append(out, fmt.Sprintf("  If this test is right:          untildone rework --step %d --check %s", s.ID, py.Quote(s.Check)))
+		}
+		return append(out, "  If something in it is wrong:    untildone rework \"what should be different\"",
+			"  Or say what proves it:          untildone rework --step N --check \"COMMAND\"")
 	}
 	if untested, _ := worker.Untested(state); word == "UNPROVEN" && state.LookSkipped && len(untested) == 0 {
 		return []string{"  To have it tried:               untildone run",

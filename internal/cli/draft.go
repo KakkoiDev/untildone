@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/llm"
@@ -33,6 +34,9 @@ func markdown(goal string, steps []*task.Step) string {
 	rows := []string{"# " + title}
 	if rest = py.Strip(rest); rest != "" {
 		rows = append(rows, "", rest)
+	}
+	if slices.ContainsFunc(steps, func(s *task.Step) bool { return s.Check != "" }) {
+		rows = append(rows, "", task.DraftNote)
 	}
 	rows = append(rows, "", "## Steps")
 	for _, step := range steps {

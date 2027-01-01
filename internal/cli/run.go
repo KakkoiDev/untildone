@@ -267,6 +267,7 @@ func assignment(a *Args, root string) (goal string, steps []task.Item, protect [
 			return "", nil, nil, proc.Error(err)
 		}
 		goal, steps = task.ParseMarkdown(text)
+		a.Drafted = task.IsDraft(text) && a.Check == ""
 		if inside, err := filepath.Rel(root, resolve(a.Task)); err == nil && filepath.IsLocal(inside) {
 			protect = append(protect, inside)
 		}
@@ -587,6 +588,10 @@ func run(a *Args, root string) int {
 			}
 		}
 	}
+	if err == nil && a.Task != "" && a.Cmd != "rework" && store.State.Drafted != a.Drafted {
+		store.State.Drafted = a.Drafted
+		err = store.Save()
+	}
 	if err == nil {
 		switch store.State.Status {
 		case "not started": // what was wrong then is asked again
@@ -669,7 +674,7 @@ func run(a *Args, root string) int {
 		store.State.Trouble = last.Trouble
 	}
 	inFolder(root, store.State).Leave() // before the report: from here on a person may change files
-	if untested, _ := worker.Untested(store.State); code == 0 && (len(untested) > 0 || len(store.State.NotCompared) > 0 || len(store.State.SameAlways)+len(store.State.EmptyBreaks) > 0 || store.State.LookSkipped) ||
+	if untested, _ := worker.Untested(store.State); code == 0 && (len(untested) > 0 || len(store.State.NotCompared) > 0 || len(store.State.SameAlways)+len(store.State.EmptyBreaks) > 0 || store.State.LookSkipped || store.State.OnlyOwn) ||
 		code == supervisor.Finished && len(worker.OnlySuspected(store.State)) > 0 {
 		code = 4
 	}

@@ -218,6 +218,7 @@ func (w *Worker) lastLook() string {
 			return "finished"
 		}
 		state.NotCompared = w.notCompared()
+		state.OnlyOwn = w.onlyOwnTests()
 		return "done"
 	}
 	var ids []string

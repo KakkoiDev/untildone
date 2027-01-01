@@ -18,6 +18,10 @@ import (
 // Only for tasks that calculate. A second program has the same idea of the task as the first: of 23 cases that were right it would have thrown
 // away 7 (names sorted with their ending, a `<` in the text of a link), and not one of them was about a number.
 
+// onlyPrepares: a command that makes files for a case prints nothing, and that is no mistake of the program. Judges gave the answer of the program for
+// the `printf` in front of it; the rest was cut off, and no program could pass what was left.
+var onlyPrepares = regexp.MustCompile(`^(?:printf|echo|mkdir|touch|rm|cp|mv|cd)\b`)
+
 const secondPrograms = 3
 
 var calculates = regexp.MustCompile(`(?i)[\w)] [*×÷/] [\w(]|\b(?:average|mean|median|percent|percentage|per cent|rounded)\b`)

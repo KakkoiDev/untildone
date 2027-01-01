@@ -149,12 +149,18 @@ func indent(space string) int {
 	return width
 }
 
+// DraftNote stands in a TASK.md of `untildone draft`. Who takes it out says that the checks are theirs now.
+const DraftNote = "<!-- untildone draft: the model thought up these checks. Read them, and take this line out when they are right. -->"
+
+// IsDraft: the line is still there.
+func IsDraft(text string) bool { return strings.Contains(text, "<!-- untildone draft:") }
+
 // ParseMarkdown reads a TASK.md: prose is the goal; each list item under `## Steps` is a step; a `check: command` below it proves it.
 //
 // `- [ ]` items are steps wherever they are. Without a Steps heading and without those, a list with checks is the list of steps. What
 // cannot be understood stays in the goal or in the step it follows: nothing a person sees in the file may get lost.
 func ParseMarkdown(text string) (string, []Item) {
-	lines := py.Splitlines(text)
+	lines := slices.DeleteFunc(py.Splitlines(text), IsDraft)
 	items := make([]*py.Match, len(lines))
 	known, kind, checked := false, "", false // kind: "-" or ".", of the last item before the first check
 	for n, line := range lines {
