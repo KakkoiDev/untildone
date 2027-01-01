@@ -1,0 +1,100 @@
+"""A night with the line: several projects, and what happens to them meanwhile. In the morning none is forgotten, done twice or stuck,
+and the line says the truth of each."""
+import json
+import os
+import shutil
+import signal
+import threading
+import time
+import unittest
+
+from harness import WRITE, Case, head, proves
+
+OK, GOOD = "grep -q ok out.txt", "grep -q good out.txt"
+
+
+class Night(Case):
+    def project(self, name, check=OK):
+        """A project in the line. The model tells it by the goal."""
+        self.put(f"{name}/TASK.md", f"# Project {name}\n## Steps\n- write out.txt for {name}.\n" + (f"  check: `{check}`\n" if check else ""))
+        self.assertEqual(self.cli("queue", "add", f"{name}/TASK.md")[0], 0, self.out)
+
+    def model_by_project(self, act=lambda name, turn: WRITE):
+        """A model that does what `act` says for a project; `self.asked` has the project of each request."""
+        self.asked = []
+
+        def script(n, body):
+            name = head(body).split("write out.txt for ")[1].split(".")[0]
+            self.asked.append(name)
+            return act(name, self.asked.count(name))
+        self.model(script)
+
+    def order(self):
+        """The projects as the model got them, without the turns of one run."""
+        return [name for name, before in zip(self.asked, [None, *self.asked]) if name != before]
+
+    def rows(self):
+        return json.loads((self.base / "line/queue.json").read_text())
+
+    def shown(self):
+        return [(row["id"], row["status"]) for row in json.loads(self.cli("queue", "--json")[1])]
+
+    @proves("P58", "P59", "P130", "P131")
+    def test_a_whole_night(self):
+        go = threading.Event()
+
+        def act(name, turn):
+            if name == "good" and turn == 1:
+                go.wait(60)
+            if name == "slow" and turn == 1:
+                time.sleep(6.5)                                                                       # more than its share of the time
+            return WRITE
+        self.model_by_project(act)
+        for name, check in ("good", OK), ("wrong", GOOD), ("unproven", ""), ("slow", OK), ("unwanted", OK):
+            self.project(name, check)
+        runner = self.start("queue", "run", "--slice", "0.0015", "--url", self.models[-1].url, "--quiet", "--effort", "2", "--rework", "0", "--first-token-seconds", "30")
+        self.wait_for(lambda: self.asked)
+        self.project("late")
+        self.assertEqual(self.cli("queue", "remove", "5")[0], 0, self.out)
+        self.assertEqual(self.cli("queue", "move", "6", "first")[0], 0, self.out)
+        self.assertEqual(self.shown(), [(1, "running"), (6, "waiting"), (2, "waiting"), (3, "waiting"), (4, "waiting")])
+        go.set()
+        self.assertEqual(self.ended(runner, 90), 0, self.out)
+        rows = {row["id"]: row for row in self.rows()}
+        self.assertEqual({k: row["status"] for k, row in rows.items()}, {k: "finished" for k in (1, 2, 3, 4, 6)})
+        self.assertEqual([rows[k]["result"] for k in (1, 4, 6)], ["done, every check passed"] * 3)
+        self.assertEqual(rows[2]["result"], "finished, some checks do not pass")
+        self.assertEqual(rows[3]["result"], "finished, some steps without a check")
+        self.assertGreaterEqual(rows[4]["rounds"], 1)
+        self.assertNotIn("unwanted", self.asked)
+        self.assertEqual(self.order()[:2], ["good", "late"])
+        once = [name for k, name in ((1, "good"), (2, "wrong"), (3, "unproven"), (6, "late")) if not rows[k]["rounds"]]   # a busy machine: back in line
+        self.assertEqual([self.order().count(name) for name in once], [1] * len(once), self.asked)
+        listed = self.cli("queue")[1]
+        self.assertIn("5/5 tasks finished", listed)
+        for mark in "[x] 1.", "[~] 2.", "[x] 3.", "[x] 4.", "[x] 6.":
+            self.assertIn(mark, listed)
+        before, asked = self.rows(), len(self.asked)                                                # the next evening
+        self.cli("queue", "run", *self.options("--quiet"))
+        self.assertEqual((self.rows(), len(self.asked)), (before, asked), self.out)
+
+    @proves("P59")
+    def test_two_runners_that_start_at_once_do_each_task_once(self):
+        go = threading.Event()
+
+        def act(name, turn):
+            go.wait(60)
+            return WRITE
+        self.model_by_project(act)
+        self.project("one")
+        self.project("two")
+        options = self.options("--quiet", "--first-token-seconds", "60", "--hours", "0.1")
+        runners = [self.start("queue", "run", *options) for _ in range(2)]
+        self.wait_for(lambda: any(r.poll() is not None for r in runners))
+        go.set()
+        self.assertEqual(sorted(self.ended(r, 60) for r in runners), [0, 3])
+        self.assertEqual(self.asked, ["one", "two"])
+
+
+if __name__ == "__main__":
+    unittest.main()
