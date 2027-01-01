@@ -192,6 +192,10 @@ func prepare(a *Args, root string) int {
 	if elsewhere := a.Cmd == "draft" && a.Dir != "."; !filepath.IsAbs(path) && (elsewhere || !exists(path)) {
 		path = filepath.Join(root, path)
 	}
+	// Trying a check ends what began meanwhile in this folder, and puts back what changed: that was also the command of a run, and its work.
+	if (a.Cmd == "check" || a.Goal != "") && !free(root) {
+		return problem("a run works in this folder now, and trying the checks would disturb it. See how far it is: untildone status %s", py.Quote(root))
+	}
 	if a.Cmd == "check" && a.Task == "-" && !exists(path) {
 		if tryChecks(root, a.Text, 60) > 0 {
 			return 1

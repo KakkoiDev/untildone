@@ -32,5 +32,20 @@ class Draft(Case):
         self.assertIn("fails now as it should", out)
 
 
+class BesideARun(Case):
+    def test_trying_the_checks_leaves_a_run_in_the_same_folder_alone(self):
+        """`check` puts back what its checks changed. That was also what the run had written meanwhile, and its command was killed."""
+        self.steps("make out.txt say ok | grep -q ok out.txt\nmake late.txt | sleep 3; test -s late.txt")
+        self.model(lambda n, body: shell("touch began; sleep 2; echo ok > out.txt; echo late > late.txt"))
+        run = self.start("run", "TASK.md", *self.options())
+        self.wait_for(lambda: self.there("began") == [True])
+        code, out = self.cli("check")
+        self.ended(run, 60)
+        self.assertEqual((code, run.returncode), (3, 0), out)
+        self.assertIn("a run works in this folder now", out)
+        self.assertEqual((self.text("out.txt"), self.text("late.txt")), ("ok\n", "late\n"))
+        self.assertEqual([r for r in self.journal("turn") if "exit -9" in str(r)], [])
+
+
 if __name__ == "__main__":
     unittest.main()
