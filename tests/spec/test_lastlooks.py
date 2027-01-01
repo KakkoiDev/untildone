@@ -210,6 +210,35 @@ class LastLooks(Case):
                 self.assertEqual(self.text("show.py"), right, self.out)
                 self.assertFalse([e for e in self.journal("rule_tried") if e["why"] == "the example says otherwise"])
 
+    @proves("P733", "P201")
+    def test_a_case_with_other_files_is_not_what_the_example_says(self):
+        """`count.py box` of the example and of a case are not the same when the case has other files in box, or another file that the program reads by
+        itself. Such cases were dropped without being run, the report said that no rule was found broken, and the run was a false SUCCESS."""
+        folder = ("`python3 count.py FOLDER` counts words. box.out is what is printed for `python3 count.py box`.\n\n- It counts each word once.\n- It reads all files.\n- It prints one number.",
+                  {"box/a.txt": "a b\n", "box.out": "2\n"}, "box", "import os, sys\nwords = [w for f in os.listdir(sys.argv[1]) for w in open(sys.argv[1] + '/' + f).read().split()]\n")
+        fixed = ("`python3 count.py` counts the words in words.txt. box.out is what is printed for `python3 count.py`.\n\n- It counts each word once.\n- It reads all lines.\n- It prints one number.",
+                 {"words.txt": "a b\n", "box.out": "2\n"}, "", "words = open('words.txt').read().split()\n")
+        for task, files, argument, reads in (folder, fixed):
+            for content, kept in (("c c\n", True), ("a b\n", False)):         # with the same files the person is right, whatever the model says
+                with self.subTest(argument=argument, content=content):
+                    self.tearDown()
+                    self.setUp()
+                    for name, text in files.items():
+                        self.put(name, text)
+                    command = ["python3", "count.py", *([argument] if argument else [])]
+
+                    def more(text, body, argument=argument, command=command, content=content):
+                        if RULE in text:
+                            return {"case": "a word twice", "files": [{"name": "box/a.txt" if argument else "words.txt", "content": content}], "commands": [command], "must_print": ["1"]}
+                        if "What must command" in text:
+                            return {"because": "each word once", "prints": ["1"]}
+                        if "What does each command print" in text:
+                            return {"1": {"command": "x", "because": "it is so", "prints": ["1"]}}
+                    script = self.writer("count.py", lambda text, reads=reads: reads + ("print(len(set(words)))\n" if "do not hold yet" in text else "print(len(words))\n"), more)
+                    self.assertEqual(self.run_task(script, *LOOKS, task="Write count.py. " + task, check=""), 0, self.out)
+                    self.assertEqual("set(words)" in self.text("count.py"), kept, self.out)
+                    self.assertEqual(any(row.get("why") == "the example says otherwise" for row in self.journal("rule_tried")), not kept)
+
     def show_second(self):
         script = self.show()
 

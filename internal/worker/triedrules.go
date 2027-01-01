@@ -3,6 +3,7 @@ package worker
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -718,12 +719,18 @@ func (w *Worker) againstExample(found *py.Object, start []string) bool {
 			if !ok && filepath.IsLocal(word) {
 				text, ok = readStrict(under(w.space.Root, word))
 			}
+			if !ok {
+				text, ok = w.folderAs(word, made)
+			}
 			if ok {
 				word = "\x00" + strings.TrimRight(text, "\n")
 			}
 			out = append(out, word)
 		}
 		return out
+	}
+	if w.bringsOther(words, made) {
+		return false
 	}
 	tidy := func(text string) string {
 		var out []string
@@ -733,9 +740,6 @@ func (w *Worker) againstExample(found *py.Object, start []string) bool {
 			}
 		}
 		return strings.Join(out, "\n")
-	}
-	if w.bringsOther(made, words) {
-		return false
 	}
 	mine, must := meaning(words, made), tidy(strings.Join(stringsOf(found.Get("must_print")), "\n"))
 	against := false
@@ -763,27 +767,74 @@ func (w *Worker) againstExample(found *py.Object, start []string) bool {
 	return against
 }
 
-// bringsOther: the case has files that its command does not name, and they are not as in the project: another file in the folder that the
-// command names, or data that the program opens by itself. Then it is not the example. With a folder as the example each case of a program was
-// dropped for the example, none was ever run, and the report said that all rules were tried.
-func (w *Worker) bringsOther(made map[string]string, words []string) bool {
+// folderAs is what is in a folder that a command names, as text: the names in it and their contents. A folder of which the case brings files holds
+// only those (P229). Compared by its name alone, every case with other files in the folder of the example was dropped without being run.
+func (w *Worker) folderAs(folder string, made map[string]string) (text string, ok bool) {
+	folder = filepath.Clean(folder)
+	if !filepath.IsLocal(folder) || folder == "." {
+		return "", false
+	}
+	held := map[string]string{}
+	top, _, _ := strings.Cut(folder, "/")
+	brought := false
+	for name, content := range made {
+		brought = brought || strings.HasPrefix(name, top+"/")
+		if inside, in := strings.CutPrefix(name, folder+"/"); in {
+			held[inside] = content
+		}
+	}
+	if !brought {
+		if !isFolder(under(w.space.Root, folder)) {
+			return "", false
+		}
+		for _, name := range w.filesOf([]string{folder}) {
+			held[strings.TrimPrefix(name, folder+"/")], _ = readStrict(under(w.space.Root, name))
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(held)) {
+		text += name + "\x00" + strings.TrimRight(held[name], "\n") + "\x00"
+	}
+	return text, true
+}
+
+var listsFolder = regexp.MustCompile(`\b(?:listdir|scandir|iterdir|r?glob|walk|readdir(?:Sync)?|ls|find)\b`)
+
+// bringsOther: the case has files that its command does not name, and that the program may read all the same: one of the project with something
+// else in it, a new one that the task or a program speaks of or finds in a folder, or a folder from which one is gone. Then it is not the example.
+func (w *Worker) bringsOther(words []string, made map[string]string) bool {
+	named := func(name string) bool { // what it holds is compared with what the example names (meaning)
+		return slices.ContainsFunc(words, func(word string) bool {
+			word = filepath.Clean(word)
+			return word == name || word != "." && strings.HasPrefix(name, word+"/")
+		})
+	}
+	texts := []string{w.state.Goal}
+	for _, program := range w.programs() {
+		source, _ := readStrict(under(w.space.Root, program))
+		texts = append(texts, source)
+	}
 	var folders []string
-	for name, text := range made {
-		if slices.ContainsFunc(words, func(word string) bool { return filepath.Clean(word) == name }) {
+	for name, content := range made {
+		if named(name) {
 			continue
 		}
-		theirs, ok := readStrict(under(w.space.Root, name))
-		if !ok || strings.TrimRight(theirs, "\n") != strings.TrimRight(text, "\n") {
+		top, _, in := strings.Cut(name, "/")
+		if now, there := readStrict(under(w.space.Root, name)); there {
+			if strings.TrimRight(now, "\n") != strings.TrimRight(content, "\n") {
+				return true
+			}
+		} else if in && isFolder(under(w.space.Root, top)) || slices.ContainsFunc(texts, func(text string) bool { return speaksIn(text, name) || in && speaksIn(text, top) }) ||
+			slices.ContainsFunc(texts[1:], listsFolder.MatchString) {
 			return true
 		}
-		if top, _, in := strings.Cut(filepath.ToSlash(name), "/"); in {
+		if in {
 			folders = append(folders, top+"/")
 		}
 	}
 	return slices.ContainsFunc(w.space.Files(), func(path string) bool { // caseSteps empties the folder first: a file that the case leaves out is gone
 		name := w.space.Rel(path)
 		_, kept := made[name]
-		return !kept && slices.ContainsFunc(folders, func(top string) bool { return strings.HasPrefix(name, top) })
+		return !kept && !named(name) && slices.ContainsFunc(folders, func(top string) bool { return strings.HasPrefix(name, top) })
 	})
 }
 
