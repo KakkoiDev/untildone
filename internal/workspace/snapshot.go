@@ -401,6 +401,12 @@ func (s *Space) renewTimes(names []string) {
 	}
 	slices.SortStableFunc(names, func(a, b string) int { return was[a].Compare(was[b]) })
 	now := time.Now()
+	if len(names) > 0 && slices.ContainsFunc([]string{"Makefile", "makefile", "GNUmakefile"}, func(name string) bool { _, err := os.Stat(s.at(name)); return err == nil }) {
+		// The make of macOS (3.81) sees whole seconds: what is put back in the second of the undone build is not newer for it. A time that
+		// is still to come would make it warn, in the output that is compared.
+		time.Sleep(now.Truncate(time.Second).Add(time.Second).Sub(now))
+		now = time.Now()
+	}
 	for n, rel := range names {
 		at := now.Add(time.Duration(n) * time.Microsecond)
 		os.Chtimes(s.at(rel), at, at)

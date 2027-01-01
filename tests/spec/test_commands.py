@@ -1773,7 +1773,7 @@ class Tasks(Case):
             with self.subTest(off=off, check=check, program=program):
                 self.tearDown()
                 self.setUp()
-                self.env["UNTILDONE_WITHOUT"] = off
+                self.env["UNTILDONE_WITHOUT"] = off + ",piped-refusal"                  # with it the first one passes: the task ties the code to this line
                 self.put("go.sh", "python3 say.py\n")
                 self.put("go.out", "error: no\n")
                 self.put("TASK.md", f"# Say no\nsay.py prints `error: no` and ends with exit code 1.\n## Steps\n- [ ] Write say.py\n  check: `{check}`\n")

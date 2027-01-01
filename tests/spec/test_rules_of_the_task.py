@@ -232,7 +232,7 @@ class Rules(Case):
                 with self.subTest(name, sign=sign):
                     self.tearDown()
                     self.setUp()
-                    self.env["UNTILDONE_WITHOUT"] = off
+                    self.env["UNTILDONE_WITHOUT"] = off + ",plain-input"            # with it nobody is asked about a sign that nobody types
                     script = self.doubting(lambda rule, text: case, first, repair, "nothing like it", prints=judge)
                     self.assertEqual(self.run_task(script, *OPTIONS, "--effort", "3", task=task, check=""), 0, self.out)
                     self.assertEqual(self.text("show.py"), left, self.out)

@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"os/exec"
 	"strings"
 	"sync"
 	"testing"
@@ -52,6 +53,9 @@ func TestAProgramMayGoOnPrintingWhateverTheOptions(t *testing.T) {
 	var all sync.WaitGroup
 	for _, search := range []string{"grep -m 1 6", "grep -q -m 1 6", "grep -qe 6", "grep -q -A 2 -- 6", "grep -q --max-count 1 6", "grep -q 6 -", "sed 1q", "sed -n -e '1{p;q;}'",
 		"head -1", "head -n1", "head -c 1", "head -", "head --lines 1", "head --lines=1"} {
+		if search == "head -" && exec.Command("bash", "-c", "echo 6 | head -").Run() != nil {
+			continue // the head of macOS has no such name for the pipe
+		}
 		root := t.TempDir() // a command ends all that began after it in its folder
 		all.Go(func() {
 			program := `set -eu; (echo 6; sleep 0.3; echo end) | `
