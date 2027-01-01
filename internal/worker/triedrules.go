@@ -332,6 +332,16 @@ func RulesAgain(state *task.State) {
 	state.RulesBegan = min(state.RulesBegan, 1)
 }
 
+// RulesOfBefore: what was tried of the rules was tried on the program from before the words of a person. What nobody has tried is still not
+// tried: without that, a program that broke such a rule was a SUCCESS as soon as the person asked for something else.
+func RulesOfBefore(state *task.State) {
+	state.Unsure = ""
+	if ruleOff("to-the-end") {
+		state.RulesLeft = nil
+	}
+	state.Looked = keepIf(state.Looked, func(line string) bool { return len(state.RulesLeft) > 0 && strings.HasPrefix(line, turnNotCome) })
+}
+
 // noTurn keeps the rules that nobody came to, or whose case was run and not judged. The rule rest-of-rules: the look at the rules ends with the third case that stands, and with
 // its time. Of a program with many mistakes three were repaired, all checks passed, and it was a SUCCESS: the rules after the third were never
 // tried. Of 12 rules in a task of several parts 8 or 9 had their turn, and "8 of the 12 rules: none was found broken" did not say which.

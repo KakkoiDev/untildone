@@ -623,6 +623,7 @@ class Rules(Case):
             self.assertEqual(self.cli("run", *self.options(*OPTIONS, "--hours", hours))[0], 4, self.out)
             self.assertIn("If these cases are right:       untildone rework", self.out)
             self.assertNotIn("To have it tried:", self.out)
+
     @proves("P35", "P706")
     def test_a_refusal_that_names_the_window_we_know_does_not_make_it_smaller(self):
         """Dense text (Japanese, tables of numbers) has more tokens than was estimated. One refused prompt made the window of 16384 that the
