@@ -1,7 +1,9 @@
 package workspace
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -65,4 +67,37 @@ func TestAProgramMayGoOnPrintingWhateverTheOptions(t *testing.T) {
 		})
 	}
 	all.Wait()
+}
+
+// With an option that takes a word the pipe was taken for a file, and was not read to its end.
+func TestTheWordOfAnOptionIsNoFileOfGrep(t *testing.T) {
+	s := newSpace(t, "true")
+	program := `python3 -c "import time; print(6, flush=True); time.sleep(0.15); print('end', flush=True)" | `
+	for _, search := range []string{"grep -q -e 6 -e 7", "grep -m 1 6", "grep -qm1 6", "grep -q -A 1 6", "grep -q --max-count 1 6", "grep -qe 6", "grep -q -- 6", "grep -q 6 -", "head -qn 1", "head -1", "head --lines 1"} {
+		if code, output := s.Prove(program+search, 20, false); code != 0 {
+			t.Errorf("%s: %d %s", search, code, output)
+		}
+		if code, _ := s.Prove("! "+program+search, 20, false); code == 0 {
+			t.Errorf("%s: found, and the negation passes too", search)
+		}
+	}
+}
+
+// What a loop reads is not the pipe of a grep or head in it that reads files: the loop ended after its first turn, and the check passed.
+func TestALoopKeepsWhatItReads(t *testing.T) {
+	s := newSpace(t, "true")
+	if err := os.WriteFile(filepath.Join(s.Root, "a.txt"), []byte("one\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	for _, search := range []string{`grep -rq "$w"`, `grep -q --regexp="$w" a.txt`, `grep -q -- "$w" a.txt`, `grep -qe "$w" a.txt`, `grep -q "$w" a.txt`, `grep -Rq -e "$w"`} {
+		check := `printf 'one\ntwo\n' | while read -r w; do ` + search + ` || exit 1; sleep 0.1; done`
+		if code, output := s.Prove(check, 20, false); code != 1 {
+			t.Errorf("%s: two is in no file, and the check ended with %d %s", search, code, output)
+		}
+	}
+	for _, look := range []string{"head -n 1 a.txt", "head -n 1 none.txt", "grep -q -- -x a.txt"} {
+		if code, output := s.Prove(`printf 'one\ntwo\n' | while read -r w; do `+look+` > /dev/null 2>&1; echo "$w"; sleep 0.1; done | grep -qx two`, 20, false); code != 0 {
+			t.Errorf("%s: the loop lost its second line: %d %s", look, code, output)
+		}
+	}
 }
