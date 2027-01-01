@@ -78,7 +78,7 @@ func (w *Worker) notCompared() (missing []string) {
 			return true
 		}
 		return slices.ContainsFunc(checked, func(c compared) bool {
-			if strings.Trim(c.answer, "'\"") != answer {
+			if fileOf(c.answer) != answer {
 				return false
 			}
 			words, err := py.ShlexSplit(c.command)

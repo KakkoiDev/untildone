@@ -83,6 +83,28 @@ class PlanToWork(Case):
             with self.subTest(wrong=wrong):
                 self.assertIn(self.work(wrong), (4, 5), self.out)
 
+    @proves("P660", "P132")
+    def test_a_sign_of_a_shell_in_the_name_of_a_file_does_not_open_the_answer_to_the_model(self):
+        """`Q&A.txt` in the command: the check was not seen as a comparison with an example, the model wrote what its wrong program
+        prints into the answer, and the run ended as SUCCESS."""
+        for name in ("Q&A.txt", "a;b.txt", "set{1}.txt"):
+            with self.subTest(name=name):
+                shutil.rmtree(self.root)
+                self.root.mkdir()
+                self.put(name, "ann\n")
+                self.plan(ANSWERS.replace(IN + "\n\n" + OUT, name + "\n\n1: ann"))
+                writes = []
+
+                def script(n, body):
+                    if not (kind(body) == "action" or wants_file(body)):
+                        return {"command": "none"}
+                    writes.append(1)
+                    path, content = ("number.py", "print('wrong')\n") if len(writes) == 1 else ("examples/step1-1.out", "wrong\n")
+                    return {**WRITE, "path": path, "content": content}
+                code = self.run_task(script, "--rework", "0", "--effort", "1", "--hours", "0.1", task="TASK.md")
+                self.assertEqual((code != 0, self.text("examples/step1-1.out")), (True, "1: ann\n"), self.out)
+                del self.models[:]
+
     @proves("P661", "P133")
     def test_quitting_after_every_answer_loses_nothing(self):
         """At each question the person asks what it is for, leaves, and comes back another day."""

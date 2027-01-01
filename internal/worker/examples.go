@@ -27,7 +27,7 @@ var (
 	comesOut = []string{".out", ".expected"}
 	runners  = map[string]string{".py": "python3", ".sh": "bash", ".js": "node", ".rb": "ruby", ".pl": "perl", ".php": "php"}
 	// the forms of a comparison with an example: the one that is written here, and the three that were written before it
-	exactRun   = py.Compile(`\{ (` + aStart + `)(?: 2>&1)?(?: && echo '[^']*')?(?: \|\| \[ \$\? (?:=|-lt) \d+ \])? && echo; \} \| sed -e '/\^\[\[:space:\]\]\*\$/d' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
+	exactRun   = py.Compile(`\{ (` + aStart + `)(?: 2>&1)?(?: && echo '[^']*')?(?: \|\| \[ \$\? (?:=|-lt) \d+ \])? && echo; \} \| sed -e '/\^\[\[:space:\]\]\*\$/d' \| diff - <\(\{ cat ((?:'[^']*'|"[^"]*")+|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
 	strictRun  = py.Compile(`\{ ((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) && echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
 	exampleRun = py.Compile(`((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) \| diff (?:-wB|-w -I '\^\[\[:space:\]\]\*\$') - ('[^']*'|\S+)`)
 	// The rule plain-diff: the way a person writes it. A project in nine steps, each with an example of the person, was called done without one
@@ -46,7 +46,7 @@ var (
 
 const (
 	// a command as the harness writes it into a check, and as the person showed it (the rule said-commands)
-	aStart = `(?:python3|bash|node|ruby|perl|php|blood run|\./[\w./-]+) (?:'[^'\n]*'|"[^"\n]*"|[^|&;{}])+?`
+	aStart = `(?:python3|bash|node|ruby|perl|php|blood run|\./[\w./-]+) ` + oneCommand + `+?`
 
 	aRun  = `((?:cat\s+[^\s|&;<>(){}]+\s*\|\s*)?(?:python3?|bash|sh|node|ruby|perl|php|blood run|\./[\w./-]+) [^|&;{}()>]+?)`
 	flags = `(?:-\S*\w\S*\s+)*`
@@ -159,6 +159,18 @@ func comparisons(check string) (out []compared) {
 		out = append(out, compared{m.Group(2), m.Group(3)})
 	}
 	return out
+}
+
+// oneCommand is a part of a command that cannot join a second one to it: a quoted word, or a sign that is none of the shell. A file of a
+// person may be called `Q&A.txt`: its check was not seen as a comparison, and the model wrote its own answer into the example.
+const oneCommand = `(?:'[^']*'|"(?:\\.|[^"\\])*"|\\.|[^|&;{}'"\\])`
+
+// fileOf is the name of the file that a word of a check stands for: bob's.txt is written 'bob'"'"'s.txt'.
+func fileOf(word string) string {
+	if words, err := py.ShlexSplit(word); err == nil && len(words) == 1 {
+		return words[0]
+	}
+	return word
 }
 
 // example: the program gets input and prints what is in answer. either: the names do not tell which of the two is which.
@@ -402,13 +414,13 @@ func failedExamples(check, trace string) (lines []string) {
 	strict, at := -1, -1
 	for m, line := range ran {
 		for n, c := range found {
-			if line == "++ cat "+c.answer || line == "++ cat "+strings.Trim(c.answer, "'") {
+			if line == "++ cat "+c.answer || line == "++ cat "+fileOf(c.answer) {
 				strict, at = n, m
 			}
 		}
 	}
 	for n, c := range found {
-		file := strings.Trim(c.answer, "'")
+		file := fileOf(c.answer)
 		failed := len(ran) == 0 // one command: it is the one
 		for _, line := range lastOf(ran, 2) {
 			words := strings.Fields(line)
@@ -469,7 +481,7 @@ func onlySpaces(output string) string {
 // answersIn are the files that a check compares with: they are the truth, so nobody changes them.
 func answersIn(check string) (names []string) {
 	for _, c := range comparisons(check) {
-		names = append(names, strings.Trim(c.answer, "'"))
+		names = append(names, fileOf(c.answer))
 	}
 	return names
 }
@@ -527,7 +539,7 @@ func Examples(steps []task.Item) (names []string) {
 			for _, word := range words {
 				add(word)
 			}
-			add(strings.Trim(c.answer, "'"))
+			add(fileOf(c.answer))
 		}
 	}
 	return names

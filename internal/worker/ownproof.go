@@ -36,7 +36,7 @@ func (w *Worker) onlyOwnTests() bool {
 }
 
 func (w *Worker) comparesWithPerson(s *task.Step) bool {
-	return slices.ContainsFunc(comparedIn(s), func(c compared) bool { return w.isOfPerson(strings.Trim(c.answer, `'"`)) })
+	return slices.ContainsFunc(comparedIn(s), func(c compared) bool { return w.isOfPerson(fileOf(c.answer)) })
 }
 
 // runsTestsOfPerson: the check starts tests, and a file with tests was there before the work and is as it was.

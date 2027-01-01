@@ -40,7 +40,7 @@ func (w *Worker) guardOwn() {
 		if step.CheckFrom == "user" && !ended(step) {
 			names = append(names, w.ownAnswers(step.Check)...)
 			for _, c := range comparedIn(step) {
-				if answer := strings.Trim(c.answer, `'"`); w.isOfPerson(answer) && w.isText(answer) {
+				if answer := fileOf(c.answer); w.isOfPerson(answer) && w.isText(answer) {
 					names = append(names, answer)
 				}
 			}
