@@ -1,7 +1,8 @@
 """What `run` is given on the command line is used, or it is said that it is not."""
+import signal
 import unittest
 
-from harness import Case, kind, shell
+from harness import WRITE, Case, kind, proves, shell
 
 
 class Protect(Case):
@@ -26,6 +27,22 @@ class Protect(Case):
         self.steps(one)
         self.run_task(lambda n, body: spoil, "--fresh", task="TASK.md")
         self.assertEqual(self.state()["protect"], ["TASK.md"])
+
+
+class Begins(Case):
+    @proves("P123")
+    def test_a_task_begun_afresh_does_not_get_the_reply_of_the_model_before(self):
+        """Stopped while the command of a reply ran: with --fresh it ran once more, also with another model."""
+        self.asks_first()
+        self.steps("make out.txt | grep -q ok out.txt")
+        self.model(lambda n, body: shell("echo old >> old.txt; sleep 60"))
+        proc = self.start("run", "TASK.md", *self.options("--hours", "0.1"))
+        self.wait_for((self.root / "old.txt").exists)
+        proc.send_signal(signal.SIGINT)
+        self.assertEqual(self.ended(proc, 30), 130)
+        (self.root / "old.txt").unlink()
+        self.assertEqual(self.run_task(lambda n, body: WRITE, "--fresh", task="TASK.md"), 0, self.out)
+        self.assertEqual((self.there("old.txt"), self.journal("reply_reused")), ([False], []))
 
 
 class Draft(Case):

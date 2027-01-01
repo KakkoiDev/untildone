@@ -539,7 +539,8 @@ func setAside(store *task.Store) (back func(), err error) {
 	if err := os.Mkdir(aside, 0o777); err != nil {
 		return func() {}, err
 	}
-	os.Remove(filepath.Join(store.Dir, "skip")) // meant for a step of the old one
+	os.Remove(filepath.Join(store.Dir, "skip"))         // meant for a step of the old one
+	os.Remove(filepath.Join(store.Dir, "replies.json")) // the first question is the same with --fresh: the old reply, of another model perhaps, was taken for it
 	var moved []string
 	back = func() { // renaming needs no room
 		for _, name := range moved {
