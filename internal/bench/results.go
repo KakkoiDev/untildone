@@ -118,7 +118,10 @@ func readRows(name string) (rows []Row, cut int, err error) {
 		}
 		rows = append(rows, row)
 	}
-	if len(rows) == 0 && cut > 1 {
+	// The one line that a crash may leave alone in a file is the beginning of a row. Anything else is somebody's file.
+	start, whole := []byte(`{"format":`), bytes.TrimSpace(bytes.Trim(data, "\x00"))
+	begun := bytes.HasPrefix(whole, start) || bytes.HasPrefix(start, whole)
+	if len(rows) == 0 && (cut > 1 || cut == 1 && !begun) {
 		return nil, 0, fmt.Errorf("%s is no results file of untildone bench", name)
 	}
 	return rows, cut, nil
@@ -126,7 +129,8 @@ func readRows(name string) (rows []Row, cut int, err error) {
 
 var errLocked = errors.New("another bench is writing to it")
 
-// openResults opens the file to add rows, for this process alone. What is in it is never changed: a line that a crash has cut off is only ended.
+// openResults opens the file to add rows, for this process alone. What is in it is never changed: a line that a crash has cut off is only ended,
+// by the first row that is added.
 func openResults(name string) (*os.File, error) {
 	f, err := os.OpenFile(name, os.O_RDWR|os.O_CREATE|os.O_APPEND, 0o666)
 	if err != nil {
@@ -137,10 +141,6 @@ func openResults(name string) (*os.File, error) {
 		if errors.Is(err, unix.EWOULDBLOCK) {
 			err = errLocked
 		}
-		return nil, err
-	}
-	if err := endLine(f); err != nil {
-		f.Close()
 		return nil, err
 	}
 	return f, nil

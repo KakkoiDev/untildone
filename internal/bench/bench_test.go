@@ -497,6 +497,22 @@ func TestMoreRunsThanThereAre(t *testing.T) {
 	b.has(out, "No winner", "it takes about 2 runs on each side")
 }
 
+// A file that is refused is somebody's: not a byte of it changes.
+func TestARefusedFileIsNotTouched(t *testing.T) {
+	b := newBed(t)
+	b.simple("a")
+	b.put("notes.txt", "buy milk\ncall the bank")
+	b.put("one.txt", "buy milk")
+	for _, name := range []string{"notes.txt", "one.txt"} {
+		before := b.text(name)
+		_, messages := b.says(3, "run", "--model", "good", "--runs", "1", "--out", name)
+		b.has(messages, "is no results file")
+		if b.text(name) != before {
+			t.Errorf("%s: %q", name, b.text(name))
+		}
+	}
+}
+
 func TestOneFileOneSetup(t *testing.T) {
 	b := newBed(t)
 	b.simple("a", "b")
