@@ -147,6 +147,10 @@ func (r *rework) update(msg tea.Msg) tea.Cmd {
 		}
 		r.problem = ""
 		if msg.String() == "esc" {
+			if strings.TrimSpace(r.said+r.check) != "" {
+				a.ask = &question{"Leave and lose what you wrote here?", "leave", func() tea.Cmd { return a.goTo(r.back) }}
+				return nil
+			}
 			return a.goTo(r.back)
 		}
 	}

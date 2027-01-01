@@ -100,3 +100,16 @@ func TestAnUnchangedTaskFileStaysAsItIs(t *testing.T) {
 		}
 	}
 }
+
+// What is written about a result is not thrown away by one key.
+func TestLeavingTheRepairPageAsks(t *testing.T) {
+	f := fakeAt()
+	s := newSim(t, f, 80, 24)
+	s.openTask("Say hello in three", "r")
+	s.see("What is wrong")
+	s.write("it prints 3")
+	s.press("esc")
+	s.see("Leave")
+	s.press("n")
+	s.see("it prints 3")
+}
