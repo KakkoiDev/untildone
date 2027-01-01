@@ -3,6 +3,7 @@ package proc
 import (
 	"bytes"
 	"os"
+	"slices"
 	"strconv"
 	"syscall"
 	"time"
@@ -43,7 +44,8 @@ func (m *Marked) has(pid string) bool {
 		return false
 	}
 	for row := range bytes.SplitSeq(data, []byte{0}) {
-		if bytes.Equal(row, m.entry) {
+		// Also those of a copy of the project that we tried something in (.untildone/final-look): the worker that ends them can be gone.
+		if bytes.Equal(row, m.entry) || bytes.HasPrefix(row, slices.Concat(m.entry, []byte("/.untildone/"))) {
 			return true
 		}
 	}

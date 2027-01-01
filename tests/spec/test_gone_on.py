@@ -196,9 +196,30 @@ class Anew(Interrupted):
         self.assertEqual((code, len(list(self.root.glob(".untildone/previous-*"))), len(self.journal("interrupted_attempt"))), (0, 1, 0), out)
         self.assertEqual((self.text("try.sh"), self.text("try.out"), self.text("a.txt")), (TRY, "2 milk tea\n", "a\n"))
 
+
+class Strays(Interrupted):
+    def stray(self, way, where):
+        """The program starts one that leaves its group, and waits: both are gone after the interruption."""
+        self.fresh_folder()
+        here = self.base / "here"
+        starts = (f"import subprocess\nif {where} and not os.path.exists({str(here)!r}):\n"
+                  f"    p = subprocess.Popen([{sys.executable!r}, '-c', 'import time; time.sleep(60)'], start_new_session=True)\n"
+                  f"    open({str(here)!r}, 'w').write(str(p.pid))\n    time.sleep(40)\n")
+        program = self.box(True).replace("import os, sys, time\n", "import os, sys, time\n" + starts)
+        self.release = lambda: None
+        try:
+            self.assertEqual(self.interrupted(self.writer(program), way, lambda: here.exists() and here.read_text()), 0, self.out)
+            self.wait_for(lambda: not alive(int(here.read_text())), 5, "what the program started was left running")
+        finally:
+            if here.exists() and here.read_text() and alive(int(here.read_text())):
+                os.kill(int(here.read_text()), signal.SIGKILL)
+
+
 for way in ("ctrl_c", "kill_9_of_both"):
     for cls, what, promise, body in ((OtherVersions, "another_version_is_drawn", "P645", OtherVersions.versions),
-                                     (Rules, "the_rules_are_tried", "P291", Rules.rules)):
+                                     (Rules, "the_rules_are_tried", "P291", Rules.rules),
+                                     (Strays, "a_check", "P42", lambda self, way: self.stray(way, "'final-look' not in os.getcwd()")),
+                                     (Strays, "the_look_at_the_end_with_a_stray", "P42", lambda self, way: self.stray(way, "'final-look' in os.getcwd()"))):
         def test(self, body=body, way=way):
             body(self, way)
         test.__name__ = test.__qualname__ = f"test_{way}_while_{what}"
