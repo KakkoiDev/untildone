@@ -116,6 +116,9 @@ func (f *files) look(again bool) tea.Cmd {
 func filesIn(dir string) filesMsg {
 	var out filesMsg
 	seen := 0
+	if real, err := filepath.EvalSymlinks(dir); err == nil { // WalkDir does not go into a link
+		dir = real
+	}
 	err := filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
 		if err != nil {
 			if path == dir {

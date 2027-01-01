@@ -171,3 +171,14 @@ func TestANoteIsNoQuestionToTheModel(t *testing.T) {
 		t.Fatal(first)
 	}
 }
+
+// A folder that was moved to another disk, with a link in its old place, was said to have no files.
+func TestTheFilesOfALinkedFolderAreShown(t *testing.T) {
+	dir := t.TempDir()
+	os.Mkdir(filepath.Join(dir, "disk"), 0o755)
+	os.WriteFile(filepath.Join(dir, "disk", "main.py"), []byte("print(1)\n"), 0o644)
+	os.Symlink("disk", filepath.Join(dir, "app"))
+	if got := filesIn(filepath.Join(dir, "app")); len(got.rows) != 1 || got.rows[0].name != "main.py" {
+		t.Fatalf("%+v", got)
+	}
+}
