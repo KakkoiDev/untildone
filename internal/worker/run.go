@@ -311,9 +311,12 @@ func (w *Worker) ownStep(said string) {
 }
 
 // hearLater: what a person has just said about a step that passes without work was not heard by anyone. As when nothing failed, it is a
-// step of its own.
+// step of its own. Not when they were said about other steps too, and one of those was worked on with them, or still may be: what was put
+// right there made this step pass, and asked for once more nothing could show the mistake, and a right program was FAILED.
 func (w *Worker) hearLater(step *task.Step) {
-	if Unheard(step) {
+	if Unheard(step) && !slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool {
+		return s != step && s.Said == step.Said && (!ended(s) || !Unheard(s))
+	}) {
 		w.ownStep(step.Said)
 	}
 }

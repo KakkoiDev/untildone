@@ -104,6 +104,11 @@ func rework(store *task.Store, a *Args) (problem string) {
 		}
 	}
 	if said != "" {
+		for _, s := range state.Steps {
+			if s.Said == said && s.Status == "done" {
+				s.Earlier = s.Attempts // said once more: the work of before was not enough
+			}
+		}
 		state.Unsure = ""
 		state.Looked = nil // what was tried of the rules was tried on the program from before these words; what was not (RulesLeft) is still to be tried
 	}
