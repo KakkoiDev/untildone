@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -61,6 +62,7 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 	// No command outlasts the run. A 4B model wrote a program that never ends; the check that ran it had its own five minutes, and
 	// a run with a limit of ten minutes ended after twelve and a half. After the limit the checks are looked at once more, to
 	// report what is done: each has AfterTheLimit seconds for that.
+	began := false // before the limit of the run
 	if s.Left != nil {
 		if left := s.Left(); left <= 0 {
 			// P686: one that did not end in that time with these files is not waited for again. One hanging check was run five times more.
@@ -68,8 +70,8 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 				return TimedOut, old[1]
 			}
 			timeout = min(timeout, AfterTheLimit)
-		} else if left < timeout {
-			timeout = max(left, 1)
+		} else {
+			timeout, began = min(timeout, max(left, 1)), true
 		}
 	}
 	if strings.Contains(command, "\x00") {
@@ -144,7 +146,8 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 	}
 	write.Close() // else the end of the output never comes
 	said := collect(read)
-	code, wrong, late := s.watch(cmd, own, said, timeout)
+	over := func() bool { return began && s.Left() <= 0 } // a machine that slept is there sooner than the clock of the command
+	code, wrong, late := s.watch(cmd, own, said, &timeout, over)
 	said.finish()
 	text := strings.ReplaceAll(py.Strip(py.Decode(said.ends())), s.Root+"/", "") // long absolute paths cost tokens, and small models copy them (wrongly) into their next command
 	if wrong != "" {
@@ -209,7 +212,7 @@ func (s *Space) inEnglish() []string {
 }
 
 // watch waits for the command and ends it when it takes too long, prints too much or multiplies.
-func (s *Space) watch(cmd *exec.Cmd, own *proc.Marked, said *collected, timeout float64) (code int, wrong string, late bool) {
+func (s *Space) watch(cmd *exec.Cmd, own *proc.Marked, said *collected, timeout *float64, over func() bool) (code int, wrong string, late bool) {
 	pid, ended, started := cmd.Process.Pid, make(chan struct{}), time.Now()
 	go func() {
 		cmd.Wait()
@@ -242,7 +245,10 @@ func (s *Space) watch(cmd *exec.Cmd, own *proc.Marked, said *collected, timeout 
 		if said.size.Load() > mostOutput {
 			return RanAway, "it printed more than 50 MB. Print only what is needed, with head, tail or grep", false
 		}
-		if time.Since(started).Seconds() > timeout {
+		if spent := time.Since(started).Seconds(); spent > *timeout {
+			return TimedOut, "", true
+		} else if spent >= 1 && over() {
+			*timeout = math.Round(spent)
 			return TimedOut, "", true
 		}
 	}
