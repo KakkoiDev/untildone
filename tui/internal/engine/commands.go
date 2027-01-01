@@ -302,8 +302,10 @@ func checksIn(output string) []CheckResult {
 		case now == nil:
 		case strings.HasPrefix(line, "   check: ") && now.Check == "":
 			now.Check = strings.TrimPrefix(text, "check: ")
-		case strings.HasPrefix(line, "   PROBLEM: ") && now.Problem == "":
-			now.Problem, in = strings.TrimPrefix(text, "PROBLEM: "), true
+		case strings.HasPrefix(line, "   PROBLEM: ") && !in:
+			now.Problem, in = strings.TrimSpace(now.Problem+"\n"+strings.TrimPrefix(text, "PROBLEM: ")), true
+		case strings.HasPrefix(line, "   note: ") && now.Problem == "": // files of the person are gone: nothing on the screen said so
+			now.Problem = strings.TrimPrefix(text, "note: ")
 		case summary.MatchString(line):
 			in = false
 		case in && text != "":

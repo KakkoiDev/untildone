@@ -249,6 +249,20 @@ func TestCheckOutput(t *testing.T) {
 	}
 }
 
+// Trying a check can cost files that nobody can put back. The command says so, and the screen called such a check as it should be.
+func TestACheckThatDestroysFilesHasAProblem(t *testing.T) {
+	l, dir := real(t), t.TempDir()
+	write(t, filepath.Join(dir, "dist", "app.js"), "made\n")
+	got, err := l.Check(context.Background(), "# G\n## Steps\n- [ ] Build\n  check: rm -rf dist; grep -q a b.txt\n- [ ] Next\n  check: grep -q a c.txt\n", dir)
+	if err != nil || len(got) != 2 || !strings.Contains(got[0].Problem, "could not be put back: dist") || got[1].Problem != "" {
+		t.Errorf("%q, %v", got, err)
+	}
+	got = checksIn("1. a\n   check: x\n   note: it changed or removed what could not be put back: big\n   PROBLEM: it cannot run: one\ntwo\n2. b\n2 steps, 1 with a problem\n")
+	if want := "it changed or removed what could not be put back: big\nit cannot run: one\ntwo"; len(got) != 2 || got[0].Problem != want {
+		t.Errorf("%q", got)
+	}
+}
+
 func TestCancelledCheckEndsWhatItStarted(t *testing.T) {
 	l, dir := real(t), t.TempDir()
 	ctx, stop := context.WithCancel(context.Background())
