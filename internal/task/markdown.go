@@ -139,7 +139,7 @@ func both(first, second string) string {
 
 var (
 	goesOn = py.Compile(`(?:\\|\||&&|\|&|[({])\s*$|<<|\$[?!]|PIPESTATUS|^\s*(?:[|&)}]|(?:then|elif|else|fi|do|done|esac|function)\b)`)
-	opens  = py.Compile(`(?:^|[;&|({]|\b(?:do|then|else))\s*(?:if|for|while|until|case|select)\b`)
+	loops  = py.Compile(`(?:^|[;&|({]|\b(?:do|then|else))\s*(?:if|for|while|until|case|select)\b`)
 	closes = py.Compile(`[;&]\s*(?:fi|done|esac)\b`)
 	begins = py.Compile(`^(?:if|for|while|until|case|select)\b`)
 	remark = py.Compile(`^\s*#`)
@@ -161,7 +161,7 @@ func script(code []string) string {
 			continue
 		}
 		odd := func(mark string) bool { return strings.Count(line, mark)%2 == 1 }
-		open := begins.Search(line) != nil && len(closes.FindAll(line)) != len(opens.FindAll(line))
+		open := begins.Search(line) != nil && len(closes.FindAll(line)) != len(loops.FindAll(line))
 		if open || goesOn.Search(line) != nil || odd("'") || odd(`"`) || odd("`") ||
 			strings.Count(line, "(") != strings.Count(line, ")") || strings.Count(line, "{") != strings.Count(line, "}") {
 			return whole
@@ -349,7 +349,7 @@ func ParseMarkdown(text string) (string, []Item) {
 		awaited, blank, listed = false, false, -1
 		// "- ```bash": the item opens a code block, and the marks that close it must not open another one
 		if item != nil && opens.Match(item.Group(4)) != nil && below(lines, n, item.Group(4)) {
-			code, mark, end := block(lines, n)
+			code, mark, end := block(raw, lines, n)
 			rows := strings.Join(append(code, mark), "\n")
 			if len(steps) > 0 && !over {
 				steps[len(steps)-1].Text += "\n" + rows
@@ -381,7 +381,7 @@ func ParseMarkdown(text string) (string, []Item) {
 func goalChecks(lines []string) (commands []string) {
 	awaited := false // after a line `check:`
 	for n := 0; n < len(lines); {
-		if code, _, end := block(lines, n+1); end > 0 {
+		if code, _, end := block(lines, lines, n+1); end > 0 {
 			if awaited {
 				commands = append(commands, script(code))
 			}
@@ -414,7 +414,7 @@ func goalChecks(lines []string) (commands []string) {
 func below(lines []string, n int, mark string) bool {
 	line := lines[n-1]
 	lines[n-1] = line[:len(line)-len(py.Lstrip(line))] + mark
-	if _, _, end := block(lines, n); end > 0 {
+	if _, _, end := block(lines, lines, n); end > 0 {
 		return true
 	}
 	lines[n-1] = line
