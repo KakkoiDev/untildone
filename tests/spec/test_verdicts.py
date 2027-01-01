@@ -157,3 +157,4 @@ for name in KINDS:
     setattr(Verdicts, repair.__name__, proves("P600", "P161")(repair))
     setattr(Verdicts, test.__name__, proves("P600", *{"a_folder": ["P348"], "a_refusal": ["P411"], **{kind_: ["P782"] for kind_ in SAID}}.get(name, []))(test))
     setattr(Verdicts, test.__name__, proves("P600", *{"a_folder": ["P348"], "a_folder_with_its_slash": ["P348"], "one_digit": ["P731"], "two_files_that_may_be_empty": ["P191"], "a_refusal": ["P411"]}.get(name, []))(test))
+    setattr(Verdicts, test.__name__, proves("P600", *{"a_folder": ["P348"], "one_digit": ["P731"], "two_files_that_may_be_empty": ["P191"], "a_refusal": ["P411"]}.get(name, []))(test))

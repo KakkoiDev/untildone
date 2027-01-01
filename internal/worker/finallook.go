@@ -88,7 +88,7 @@ func otherLines(text string) (out []variation) {
 		return nil
 	}
 	add := func(name, changed string) {
-		if changed != line {
+		if changed != line && py.Strip(changed) != "" { // half of `7` is nothing, and nothing is the empty file again
 			out = append(out, variation{name, changed + "\n", true})
 		}
 	}
@@ -249,7 +249,7 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 		return nil
 	}
 	names, texts := w.goesInto(c.command)
-	tried, same, whole, guarded, firstOnly, late := 0, 0, true, false, false, false
+	tried, same, whole, late := 0, 0, true, false
 	limit := w.lookFor()
 	ended, usual := twin.Run(c.shows(check), limit, false)
 	refuses := shownRefusal(check, c)
@@ -274,7 +274,7 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 		if len(others) > 0 { // right after the empty file, and without the "first line", which is the text itself
 			tries = slices.Concat([]variation{{name: "empty"}}, others, slices.DeleteFunc(variations(string(was)), func(v variation) bool { return v.text == "" }))
 		}
-		bare, probed := false, 0
+		bare, guarded, firstOnly, probed := false, false, false, 0
 		for _, v := range tries {
 			if time.Now().After(until) {
 				whole, late = false, true
@@ -313,6 +313,11 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 		if bare && probed == len(others) && !answersInItsWords(w.state.Goal, usual) {
 			same++
 		}
+		// A program that prints a typed answer when there is anything at all in the file is no better than one that never looks: when it prints the
+		// same for the first line alone, the empty file does not count. Each text has its own: a program of two files may ask of both.
+		if guarded && firstOnly {
+			same++
+		}
 	}
 	// A program that lists the names in a folder prints the same whatever is in the files: one more file is another input.
 	for _, name := range names {
@@ -327,11 +332,6 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 				os.Remove(more)
 			}
 		}
-	}
-	// A program that prints a typed answer when there is anything at all in the file is no better than one that never looks: when it prints the
-	// same for the first line alone, the empty file does not count.
-	if guarded && firstOnly {
-		same++
 	}
 	// Before that is said of it, the texts say something else. Only another answer counts: nothing printed, or a crash, can come from a typed one too.
 	follows := func() bool {
@@ -349,7 +349,7 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 					break
 				}
 				code, said := twin.Run(c.shows(check), limit, false)
-				if py.Strip(said) != "" && said != usual && !crashes.MatchString(said) && !stoppedLate(code, said) && (w.scriptOf(c.command) == "" || stillHas(path, text)) {
+				if py.Strip(said) != "" && said != usual && crashIn(said) == "" && !stoppedLate(code, said) && (w.scriptOf(c.command) == "" || stillHas(path, text)) {
 					return true
 				}
 			}
