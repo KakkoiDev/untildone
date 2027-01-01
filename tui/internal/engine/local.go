@@ -111,7 +111,7 @@ func (l *Local) Tasks() ([]Task, error) {
 			// in the list says nothing: a later one was removed, and a task that had failed showed the SUCCESS of that one.
 			made := l.line.made[t.ID]
 			only := t.Status == Finished && !made.IsZero() && made.Equal(rec.project.Created) ||
-				t.Status == Running && l.line.ran[t.Dir] == 1 && rec.project.Status == "running"
+				t.Status == Running && rec.project.Status == "running" && !l.another(t, rec)
 			damaged := rec.err != nil && worked(t) && l.line.ran[t.Dir] == 1 // nobody can say whose it was; that it is damaged has to be seen
 			if ours || only || damaged {
 				t.Project = l.project(t.Dir, rec)
@@ -129,6 +129,17 @@ func (l *Local) Tasks() ([]Task, error) {
 		list = append(list, t)
 	}
 	return list, l.line.err
+}
+
+// another: this record is the one of another task of the folder, which has worked there before.
+func (l *Local) another(t Task, rec *record) bool {
+	return l.line.ran[t.Dir] > 1 && slices.ContainsFunc(l.line.list, func(x Task) bool {
+		if x.Dir != t.Dir || x.ID == t.ID || !worked(x) {
+			return false
+		}
+		made := l.line.made[x.ID]
+		return !made.IsZero() && made.Equal(rec.project.Created) || l.goalOf(x.Source).goal == rec.goal
+	})
 }
 
 func worked(t Task) bool { return t.Status == Running || t.Status == Finished || t.Rounds > 0 }

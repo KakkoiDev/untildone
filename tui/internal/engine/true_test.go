@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -54,4 +55,38 @@ func TestTheStartOfARunIsNoProblem(t *testing.T) {
 	now("starting") // it is from the run before
 	_ = os.Chtimes(beat, time.Now(), time.Now())
 	now("starting again after a problem") // a worker of this run has broken its promise
+}
+
+// A folder has one run at a time. What the person changed in the file of its task since, and who finished there before, does not matter.
+func TestARunIsSeenAlsoWhenItsFileWasEditedAndAnotherTaskEndedThere(t *testing.T) {
+	l, dir := local(t), t.TempDir()
+	a := write(t, filepath.Join(dir, "TASK.md"), "# First\n\n## Steps\n- [ ] Write a\n")
+	b := write(t, filepath.Join(dir, "TASK-2.md"), "# Second, edited\n\n## Steps\n- [ ] Write b\n")
+	write(t, under(dir, "lock"), "")
+	lock, err := os.Open(under(dir, "lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	queueOf(t, l, map[string]any{"id": 1, "task": a, "dir": dir, "status": "finished", "record": 1.4e9}, map[string]any{"id": 2, "task": b, "dir": dir, "status": "running"})
+	shown := func(goal string, created float64) Task {
+		t.Helper()
+		write(t, under(dir, "state.json"), fmt.Sprintf(`{"goal":%q,"status":"running","created":%f,"steps":[{"id":1,"text":"Write b"}]}`, goal, created))
+		list, err := l.Tasks()
+		if err != nil || len(list) != 2 {
+			t.Fatal(list, err)
+		}
+		return list[1]
+	}
+	if task := shown("Second", 1.5e9); task.Status != Running || !task.Orphan() || len(task.Project.Steps) != 1 {
+		t.Errorf("its queue was killed and it works on, but the screen says: %+v", task)
+	}
+	for goal, created := range map[string]float64{"First, before it was edited": 1.4e9, "First": 1.5e9} {
+		if task := shown(goal, created); task.Project.Exists {
+			t.Errorf("the record of the first task is shown as that of the second: %+v", task)
+		}
+	}
 }
