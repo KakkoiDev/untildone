@@ -12,7 +12,7 @@ import (
 
 type theme struct {
 	plain, bold, dim, accent, good, warn, bad, found lipgloss.Style
-	accentColor, dimColor                            color.Color
+	accentColor                                      color.Color
 	help                                             help.Styles
 	form                                             *huh.Styles
 	dark                                             bool
@@ -36,7 +36,6 @@ func newTheme(dark bool) *theme {
 		bad:         style(bad),
 		found:       lipgloss.NewStyle().Reverse(true),
 		accentColor: accent,
-		dimColor:    dim,
 		dark:        dark,
 	}
 	t.help = help.Styles{ShortKey: t.bold, ShortDesc: t.dim, ShortSeparator: t.dim, Ellipsis: t.dim, FullKey: t.bold, FullDesc: t.plain, FullSeparator: t.dim}

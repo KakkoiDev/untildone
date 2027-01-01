@@ -59,7 +59,7 @@ func TestAProgramForAURLGetsAURL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, trace)
 	}
-	if got := failedExamples(check, string(trace), ""); len(got) != 1 || !strings.Contains(got[0], "a.txt") {
+	if got := failedExamples(check, string(trace)); len(got) != 1 || !strings.Contains(got[0], "a.txt") {
 		t.Errorf("%q\n%s", got, trace)
 	}
 }

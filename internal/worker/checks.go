@@ -209,7 +209,7 @@ func (w *Worker) runCheck(step *task.Step) bool {
 		step.LastCheck += w.neverCalled(step) + unknown
 		step.LastCheck += w.missingNames()
 	}
-	if lines := failedExamples(step.Check, trace, output); code != 0 && len(lines) > 0 {
+	if lines := failedExamples(step.Check, trace); code != 0 && len(lines) > 0 {
 		step.LastCheck += "\nIn words: it is right when " + strings.Join(lines, ", and ") + ". Above, < is what the program printed, > is what is missing." + onlySpaces(output) + whereItDiffers(output)
 	}
 	if at := slices.Index(restored, workspace.Settings); at >= 0 {
@@ -304,7 +304,7 @@ func inOrder(check, trace string) []string {
 		return strings.Contains(unquoted(check), unquoted(strings.TrimPrefix(line, "+ "))+" | diff ")
 	}
 	after := keepIf(ran[at+1:], func(line string) bool { return strings.HasPrefix(line, "+ ") })
-	if len(failedExamples(check, trace, "")) > 0 || len(after) == 1 && beside(after[0]) {
+	if len(failedExamples(check, trace)) > 0 || len(after) == 1 && beside(after[0]) {
 		ran = append(slices.Delete(slices.Clone(ran), at, at+1), ran[at])
 	}
 	return firstLevelLast(ran)

@@ -61,7 +61,7 @@ func (p *pager) set(lines []line) {
 	p.settle()
 }
 
-func (p *pager) key(msg tea.KeyPressMsg) bool {
+func (p *pager) key(msg tea.KeyPressMsg) {
 	switch {
 	case key.Matches(msg, pagerKeys.Up):
 		p.goTo(p.top - 1)
@@ -79,10 +79,7 @@ func (p *pager) key(msg tea.KeyPressMsg) bool {
 		p.goTo(0)
 	case key.Matches(msg, toEnd):
 		p.goTo(p.bottom())
-	default:
-		return false
 	}
-	return true
 }
 
 // find lists the lines that hold the query, also where it was broken over two lines.

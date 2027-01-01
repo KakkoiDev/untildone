@@ -106,7 +106,7 @@ func TestSameAsPython(t *testing.T) {
 		count[row.String("kind")]++
 		switch row.String("kind") {
 		case "repetition":
-			if got := Repetition(row.String("text")); got != row.String("unit") {
+			if got := repetition(row.String("text"), fewest); got != row.String("unit") {
 				t.Errorf("repetition in %q\n got %q\nwant %q", row.String("text"), got, row.String("unit"))
 			}
 		case "key":
@@ -252,7 +252,7 @@ func TestTable(t *testing.T) {
 		if parts, good := one.Get("in").(*py.Object); good {
 			given = parts.String("start") + strings.Repeat(parts.String("again"), int(parts.Get("times").(int64))) + parts.String("end")
 		}
-		if got := Repetition(given); got != one.String("out") {
+		if got := repetition(given, fewest); got != one.String("out") {
 			t.Errorf("%s: got %q, want %q", one.String("name"), got, one.String("out"))
 		}
 	}

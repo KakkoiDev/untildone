@@ -222,7 +222,7 @@ func TestTheStrictExampleThatFailedIsTheOneInWords(t *testing.T) {
 		{"no trace: a check of one command", one, "", []string{firstExample}},
 		{"no trace: nothing says which of the two", two, "", []string{firstExample, secondExample}},
 	} {
-		if got := failedExamples(c.check, c.trace, ""); !slices.Equal(got, c.want) {
+		if got := failedExamples(c.check, c.trace); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
@@ -233,7 +233,7 @@ func TestAnExampleWithAnotherLetterIsFound(t *testing.T) {
 	// The check has `bash x.sh 'é.in'`, the trace `+ bash x.sh é.in`. When that line comes after "++ cat é.out", it is taken for
 	// another command, and no example is named. The same with 'a~b.in' and 'a#b.in'.
 	check := sameAs("bash x.sh 'é.in'", "'é.out'")
-	if got := failedExamples(check, "+ diff - /dev/fd/63\n++ cat é.out\n+ bash x.sh é.in\n", ""); len(got) != 1 {
+	if got := failedExamples(check, "+ diff - /dev/fd/63\n++ cat é.out\n+ bash x.sh é.in\n"); len(got) != 1 {
 		t.Errorf("%q", got)
 	}
 }
@@ -269,7 +269,7 @@ func TestTheTraceOfARealCheckSaysWhichExampleFailed(t *testing.T) {
 	} {
 		check := twoExamples() + c.after
 		realTraces(t, check, map[string]string{"a.in": c.a, "b.in": c.b}, func(trace string) {
-			if got := failedExamples(check, trace, ""); !slices.Equal(got, c.want) {
+			if got := failedExamples(check, trace); !slices.Equal(got, c.want) {
 				t.Errorf("%s: %q\n%s", c.name, got, trace)
 			}
 		})

@@ -367,7 +367,7 @@ func examplesIn(check string) (lines []string) {
 // failedExamples are the examples of a check whose comparison is the command that failed. Said of a check with five commands
 // whose fourth failed, "it is right when `python3 ocr.py samples/note.png` prints what is in samples/note.txt" described a part
 // that had passed, and an 8B model took it for the job.
-func failedExamples(check, trace, output string) (lines []string) {
+func failedExamples(check, trace string) (lines []string) {
 	ran := keepIf(py.Splitlines(trace), func(line string) bool { return strings.HasPrefix(line, "+") })
 	// The comparison that is written here is a pipe of four commands, and one more reads the answer ("++ cat FILE"); the trace
 	// has them in an order that changes from run to run. What is sure: commands joined by && stop at the first that fails. So the

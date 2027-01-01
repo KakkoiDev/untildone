@@ -398,7 +398,7 @@ func (e *Engine) answer(ctx context.Context, text string) error {
 	case Checklist:
 		return e.takeChecklist(py.Strip(text))
 	case Tests:
-		return e.takeTests(ctx, text)
+		return e.takeTests(text)
 	default:
 		return e.takeApproval(py.Strip(text))
 	}

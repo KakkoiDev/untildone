@@ -542,7 +542,7 @@ func TestTheExampleThatFailedIsTheOneInWords(t *testing.T) {
 		{"+ python3 ocr.py samples/note.png\n+ diff -wB - samples/note.txt\n++ mktemp -d\n+ d=/tmp/x\n+ python3 ocr.py /tmp/x\n+ diff -wB /tmp/x/note.txt samples/note.txt\n", 0},
 		{"", 1}, // no trace: a check of one command
 	} {
-		if got := failedExamples(check, c.trace, ""); len(got) != c.want {
+		if got := failedExamples(check, c.trace); len(got) != c.want {
 			t.Errorf("%q: %v", c.trace, got)
 		}
 	}

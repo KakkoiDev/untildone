@@ -135,11 +135,6 @@ func (x *terminal) see(want ...string) string {
 	})
 }
 
-func (x *terminal) gone(text string) string {
-	x.t.Helper()
-	return x.until("no "+text, func(s string) bool { return !strings.Contains(s, text) })
-}
-
 func (x *terminal) until(what string, ok func(string) bool) string {
 	x.t.Helper()
 	end := time.Now().Add(8 * time.Second)

@@ -10,11 +10,6 @@ import (
 
 var number = regexp.MustCompile(`\p{Nd}+`)
 
-// Repetition is the repeated unit if the end of text is the same thing over and over, else "".
-//
-// Needs both a long repeated span (240+ characters) and 5+ copies, so ordinary code (rules, tables, imports) passes.
-func Repetition(text string) string { return repetition(text, fewest) }
-
 const fewest = 5
 
 // SameRows is for Client.Rows: so often the same whole lines may follow each other. The nine cells of a board, the rows of a grid of zeros

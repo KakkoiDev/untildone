@@ -30,9 +30,6 @@ func Tail(s string, n int) string {
 	return s[offset(s, Len(s)-n):]
 }
 
-// Slice is s[from:to] in characters, for numbers that are not negative.
-func Slice(s string, from, to int) string { return s[offset(s, from):offset(s, max(from, to))] }
-
 func offset(s string, n int) int {
 	at := 0
 	for ; n > 0 && at < len(s); n-- {

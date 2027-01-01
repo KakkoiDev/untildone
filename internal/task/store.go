@@ -83,8 +83,6 @@ type Store struct {
 	checked bool
 }
 
-func there(path string) bool { _, err := os.Stat(path); return err == nil }
-
 func Open(root string) (*Store, error) {
 	s := &Store{Dir: filepath.Join(root, ".untildone")}
 	s.Path = filepath.Join(s.Dir, "state.json")

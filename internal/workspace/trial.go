@@ -155,7 +155,7 @@ func (t *Trial) PutBack(aside string) (undone, lost []string) {
 		return nil, nil
 	}
 	t.over = true
-	now, names, _, _ := t.s.everything()
+	now, _, _, _ := t.s.everything()
 	same := len(now) == len(t.was)
 	for rel, one := range t.was {
 		later, there := now[rel]
@@ -195,7 +195,7 @@ func (t *Trial) PutBack(aside string) (undone, lost []string) {
 			}
 		}
 	}
-	now, names, _, _ = t.s.everything()
+	now, names, _, _ := t.s.everything()
 
 	// What has no copy was perhaps only moved.
 	for _, rel := range t.names {

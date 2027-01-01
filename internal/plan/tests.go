@@ -203,7 +203,7 @@ func (e *Engine) waitFor(question string) error {
 	return os.MkdirAll(filepath.Join(e.root, folder), 0o777)
 }
 
-func (e *Engine) takeTests(ctx context.Context, text string) error {
+func (e *Engine) takeTests(text string) error {
 	s, d := &e.State, &e.State.Draft
 	whole := strings.Trim(text, "\n")
 	text = py.Strip(text)
