@@ -298,6 +298,8 @@ func sentence(r row) (string, bool) {
 		return fmt.Sprintf("%d other programs for the same task tried the case: %d of them print the same.", r.count("programs"), r.count("same")), false
 	case "case_doubted":
 		return fmt.Sprintf("The case %s may ask for something that the task rules out (%s): it stays, and the program is not changed for it.", r.str("script"), r.str("value")), true
+	case "case_self_made":
+		return fmt.Sprintf("The case %s gave the program a file that it makes itself. It is tried without that file.", r.str("script")), false
 	case "case_again_written":
 		return "A case that the model thought up showed nothing, so it writes another.", false
 	case "case_again":

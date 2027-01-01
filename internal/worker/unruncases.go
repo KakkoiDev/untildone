@@ -285,13 +285,26 @@ func (w *Worker) caseSteps(found *py.Object, start []string) (steps []string) {
 		made += fmt.Sprintf("printf '%%s' %s > %s; ", py.Quote(content), py.Quote(name))
 	}
 	commands, _ := found.Get("commands").([]any)
+	brought := map[string]string{}
+	for _, one := range files {
+		if f, ok := one.(*py.Object); ok {
+			brought[strings.TrimPrefix(f.String("name"), "./")] = f.String("content")
+		}
+	}
 	for _, one := range commands {
+		words := stringsOf(one)
+		if line, ok := one.(string); ok {
+			words = strings.Fields(line)
+		}
+		if lines := unfolded(words, brought); len(lines) > 0 {
+			steps = append(steps, lines...)
+			continue
+		}
 		if line, ok := one.(string); ok { // the old way: a line of a shell
 			steps = append(steps, line)
 			continue
 		}
 		var quoted []string
-		words := stringsOf(one)
 		before := ""
 		if !ruleOff("shell-words") {
 			if line := wholeCommand(words, start); line != "" {

@@ -125,7 +125,7 @@ class Rules(Case):
             return said if "What must command" in body["messages"][-1]["content"] else {str(len(case["commands"])): {"command": "x", **said}}
         return script
 
-    def doubting(self, case, first, repair, value, sentence="A line of FILE is one word in small letters."):
+    def doubting(self, case, first, repair, value, sentence="A line of FILE is one word in small letters.", prints=None):
         """A model that thinks. It calls `value` something that the task rules out, and says what the last command must print as the case does."""
         now = {}
         plain = self.writer(None, first=first, repair=repair)
@@ -140,7 +140,7 @@ class Rules(Case):
             if "Does something go in here that the TASK rules out" in text:
                 return {"says": sentence, "has": value, "compare": "in small letters: no", "ruled_out": "yes" if value in text.split("A tester wrote")[1] else "no"}
             if "What must command" in text or "What does each command print" in text:
-                said = {"because": "the task says so", "prints": now["case"]["must_print"]}
+                said = {"because": "the task says so", "prints": prints(text) if prints else now["case"]["must_print"]}
                 return said if "What must command" in text else {"1": {"command": "x", **said}}
             return plain(n, body)
         return script
@@ -171,7 +171,7 @@ class Rules(Case):
             with self.subTest(off=off):
                 self.tearDown()
                 self.setUp()
-                self.env["UNTILDONE_WITHOUT"] = off
+                self.env["UNTILDONE_WITHOUT"] = ("self-made,real-data" if off else "self-made")
                 told = []
 
                 def made(rule, text):
@@ -179,6 +179,38 @@ class Rules(Case):
                     return case
                 self.assertEqual(self.run_task(self.doubting(made, right, deletes, "nothing like it"), *OPTIONS, "--effort", "3", "--think", "on", task=SMALL, check=""), 0, self.out)
                 self.assertEqual((self.text("show.py"), any(told)), (left, not off), self.out)
+
+    @proves("P757")
+    def test_a_script_of_the_case_is_judged_command_by_command(self):
+        """Real: two cases of a right library expected what their last command prints and left out the rest. Both stood, and the program was to be repaired."""
+        right = "import sys\nprint(*sorted(set(open(sys.argv[1]).read().split())), sep='\\n')\n"
+        lines = "#!/bin/bash\n\nshow() {\n  python3 show.py \"$1\"\n}\nshow in.txt\nshow on.txt\n"
+        case = {"case": "a script", "files": [{"name": "in.txt", "content": "a\na\n"}, {"name": "on.txt", "content": "z\n"}, {"name": "try.sh", "content": lines}],
+                "commands": [["bash", "try.sh"]], "must_print": ["z"]}
+        for off in ("", "case-script"):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.assertEqual(self.run_task(self.doubting(lambda rule, text: case, right, right, "no such value", prints=lambda text: ["a"] if "show in.txt" in text and not off else ["z"]),
+                                               *OPTIONS, "--effort", "3", "--think", "on", task=SMALL, check=""), 4 if off else 0, self.out)
+                self.assertEqual(any(e["stands"] for e in self.journal("rule_tried")), bool(off), self.out)
+
+    @proves("P758")
+    def test_a_file_that_the_program_makes_itself_is_left_out_of_the_case(self):
+        """Real: `printf '' > db` in front of a right program: "no such table: books"."""
+        right = "import os, sqlite3, sys\nif sys.argv[1].endswith('.db'):\n    new = not os.path.exists(sys.argv[1])\n    db = sqlite3.connect(sys.argv[1])\n" \
+                "    if new:\n        db.execute('create table t (a)')\n    print(len(db.execute('select * from t').fetchall()))\n" \
+                "else:\n    words = open(sys.argv[1]).read().split()\n    words[0]\n    print(*sorted(set(words)), sep='\\n')\n"
+        for name, off, stands in (("a.db", "", False), ("a.db", "self-made", True), ("new.txt", "", True), ("a.txt", "", True)):  # an empty text is a real case: without it nothing works, or the a.txt of the project is read
+            with self.subTest(name=name, off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                case = {"case": "a new one", "files": [{"name": name, "content": ""}], "commands": [["python3", "show.py", name]], "must_print": ["0"]}
+                self.run_task(self.doubting(lambda rule, text: case, right, right, "no such value", prints=lambda text: ["0"]), *OPTIONS, "--effort", "3", "--think", "on", task=SMALL, check="")
+                self.assertEqual(any(e["stands"] for e in self.journal("rule_tried")), stands, [(e["case"], e["got"][-90:], e["why"]) for e in self.journal("rule_tried")])
+                self.assertEqual(bool(self.journal("case_self_made")), name == "a.db" and not off)
 
     @proves("P756")
     def test_the_look_goes_on_when_some_cases_stay_open(self):

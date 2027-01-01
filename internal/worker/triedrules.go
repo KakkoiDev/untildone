@@ -430,6 +430,20 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		limit := min(caseSeconds, w.cfg.CheckTimeout)
 		code, _ := w.space.Prove(check, limit, false)
 		ended, printed := w.space.Prove("bash "+script, limit, false)
+		asItWas := commands
+		if made := w.selfMade(found, startOf(blind), printed, must, func(other []string) (int, string) {
+			commands = strings.Join(other, "\n")
+			put()
+			return w.space.Prove("bash "+script, limit, false)
+		}); made != nil {
+			w.log("case_self_made", "rule", py.Head(rule, 120), "script", script, "said", py.Head(printed[strings.LastIndex("\n"+strings.TrimRight(printed, "\n"), "\n"):], 200))
+			found, steps = made, w.caseSteps(made, startOf(blind))
+			code, _ = w.space.Prove(check, limit, false)
+			ended, printed = w.space.Prove("bash "+script, limit, false)
+		} else if commands != asItWas {
+			commands = asItWas
+			put()
+		}
 		// The rule second-case. The model is told once what its case did, and writes another.
 		again := func(said string) (string, string) {
 			kept = true // the other try writes files of the same names, and sees to them itself

@@ -249,6 +249,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `case_again` | `step`, `script`, `must`, `got`, `right` | the program prints something new for a case and still fails it, so the case was judged again; `right` when the program is, and the case was corrected (P233) |
 | `second_programs` | `programs`, `same` | how many other programs for the same task were written, and how many of them print for a case what the finished one prints (P710) |
 | `case_doubted` | `rule`, `script`, `value`, `says` | the task seems to rule out what goes into the case: it stays, and the program is not changed for it (P715) |
+| `case_self_made` | `rule`, `script`, `said` | a case gave the program a file that it makes itself; it is tried without that file |
 | `case_again_written` | `rule`, `case`, `commands`, `why` | a case showed nothing, or could not be run, so the model writes another (P234) |
 | `rules_tried` | `rules`, `tried`, `broken`, `untried` | after the last checks passed, the rules of the task were tried; `untried`: how many of them had no case that could be run; `left`: how many were not tried to the end (P725) |
 | `scratch_removed` | `name` `kept_in` | the file for trying things out was moved out of the project when the work on the step ended; `kept_in` is its place in `set-aside/` |
@@ -1217,6 +1218,10 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P755** A case that types a text and calls it a database, a picture or another file of a fixed kind is not tried: the library says that the file is not of its kind. The model is told so once and writes the case again; the program is never changed for it (the rule `real-data`).
 
 **P756** When cases that the model thought up stay open, the look at the other rules of the task goes on all the same, and what it finds is repaired (the rule `looks-on`). The run is then still not a `SUCCESS`.
+
+**P757** When the command of a case starts a shell script that came along with the case, the lines of that script are the commands of the case, and each is judged by what it prints (the rule `case-script`). A script that would do something else line by line (`exit`, `set`, `$0`, a text with `<<`) stays as it is.
+
+**P758** When the program crashes on a case that gave it an empty file, or a text in place of a file of a fixed kind, and works when that file is left out, then it makes the file itself: the case is tried without it (the rule `self-made`, event `case_self_made`). A file that the program needs stays in the case.
 
 **P883** A file that was there when the step began, is longer than 5000 characters and does not fit in the request for its content is not written whole with `write_file`, and no content is asked for it: the model is told to change lines of it with `edit_lines` or to add to it with `append_file` (the rule `blind-write`).
 
