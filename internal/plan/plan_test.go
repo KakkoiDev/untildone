@@ -1042,3 +1042,15 @@ func TestTheSecondExampleStartsTheSameProgram(t *testing.T) {
 	q := k.say("output: 9")
 	k.has(q.Show, "`python3 sum.py examples/step1-2.in`")
 }
+
+// "like sum.py" kept the step at sum.py, whatever file the sentence said to write.
+func TestAStepMakesTheFileThatItSaysToWrite(t *testing.T) {
+	for words, want := range map[string]string{"Write total.py: prints the sum as sum.py did": "total.py", "Write total.py instead of sum.py": "total.py",
+		"sum.py prints the sum and writes it to out.txt": "sum.py", "Write sum.py: prints the sum, and write it to out.txt": "sum.py", "Change sum.py so that it can write out.txt": "sum.py"} {
+		k := begin(t)
+		k.say(append(slices.Clone(toChecklist), "list: edit 1 "+words)...)
+		if got := k.State.Steps[0].File; got != want {
+			t.Errorf("%s: %s, not %s", words, got, want)
+		}
+	}
+}

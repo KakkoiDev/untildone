@@ -316,6 +316,15 @@ func isName(name string) bool {
 // first that is not there yet, else the first.
 func (e *Engine) fileIn(words, before string) string {
 	if before != "" && names(words, before) {
+		for _, at := range fileNames.FindAllStringIndex(words, -1) {
+			name := words[at[0]:at[1]]
+			if filepath.Clean(name) == filepath.Clean(before) {
+				break
+			}
+			if isName(name) && toWrite.MatchString(words[:at[0]]) && !e.there(name) { // "Write total.py: prints the sum as sum.py did"
+				return name
+			}
+		}
 		return before
 	}
 	var names []string
