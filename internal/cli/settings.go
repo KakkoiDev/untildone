@@ -203,10 +203,13 @@ func settings(file string, known, wanted []option) (given []string, err error) {
 func key(a *Args) (string, error) {
 	switch a.KeyFile {
 	case "":
-		return os.Getenv("UNTILDONE_API_KEY"), nil
+		return sendable(strings.TrimSpace(os.Getenv("UNTILDONE_API_KEY")), "UNTILDONE_API_KEY")
 	case "-":
 		text, err := stdin("the key", "untildone "+a.Cmd+" ... --api-key-file - < key.txt")
-		return strings.TrimSpace(task.Decode(text)), err
+		if err != nil {
+			return "", err
+		}
+		return sendable(strings.TrimSpace(task.Decode(text)), "--api-key-file: what came through stdin")
 	}
 	text, err := task.ReadText(a.KeyFile)
 	if err != nil {
@@ -215,5 +218,14 @@ func key(a *Args) (string, error) {
 	if text = strings.TrimSpace(text); text == "" {
 		return "", fmt.Errorf("--api-key-file: %s is empty", a.KeyFile)
 	}
-	return text, nil
+	return sendable(text, "--api-key-file: "+a.KeyFile)
+}
+
+// sendable: a key with a line break in it goes into no request. None left the program then, which looked as if no server was there, and the run
+// waited for it without an end.
+func sendable(key, where string) (string, error) {
+	if strings.ContainsFunc(key, func(c rune) bool { return c < ' ' && c != '\t' || c == 0x7f }) {
+		return "", fmt.Errorf("%s has more than one line, or a control character, so it cannot be sent as a key. Only the key may stand there", where)
+	}
+	return key, nil
 }

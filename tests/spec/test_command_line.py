@@ -307,6 +307,27 @@ class WhatIsTypedOrSaved(Case):
         code, out = self.cli("run", "make out.txt", "--check", "grep -q ok out.txt", "--api-key-file", "key.txt", *self.options(), limit=60)
         self.assertEqual(code, 0, out)
 
+    def test_a_key_that_cannot_be_sent_is_named_and_not_waited_on(self):
+        """With a line break in the key no request left the program: "No model server answers", and the run waited for ever for one that was there."""
+        self.put("key.txt", "# my key\nsecret\n")
+        self.put("good.txt", "secret\r\n")
+        model = self.model(lambda n, body: WRITE, key="secret")
+        task = ("make out.txt", "--check", "grep -q ok out.txt", *self.options())
+        for args, env, name in ((("run", *task, "--api-key-file", "key.txt"), {}, "key.txt"), (("run", *task), {"UNTILDONE_API_KEY": "sec\rret"}, "UNTILDONE_API_KEY"),
+                                (("draft", "make b.txt", "--url", model.url), {"UNTILDONE_API_KEY": "sec\nret"}, "UNTILDONE_API_KEY")):
+            with self.subTest(args=args[0], name=name):
+                code, out = self.cli(*args, env={**self.env, **env}, limit=20)
+                self.assertEqual(code, 3, out)
+                self.assertIn(name, out)
+                self.assertIn("more than one line", out)
+                self.assertNotIn("No model server", out)
+                self.assertNotIn("ret", out.replace("secret", "").replace(name, ""))
+        for args, env in ((("--api-key-file", "good.txt"), {}), ((), {"UNTILDONE_API_KEY": "secret\r\n"})):
+            with self.subTest(args=args):
+                self.again()
+                code, out = self.cli("run", *task, *args, env={**self.env, **env}, limit=60)
+                self.assertEqual(code, 0, out)
+
     def test_a_step_0_is_not_taken_for_every_step(self):
         for line in (["rework", "--step", "0", "words"], ["rework", "--step=0", "--check", "true"], ["queue", "rework", "1", "--step", "0"]):
             with self.subTest(line=line):
