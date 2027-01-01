@@ -595,7 +595,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P48** The version that got farthest is kept: the next attempt starts from it, and it is what stays when the step is given up.
 
-**P49** Finished work that a later step destroys comes back when its attempt ends.
+**P49** Finished work that a later step destroys comes back when its attempt ends. That also means a file that the finished step had to make (P7) and that its check does not look at.
 
 **P50** After 16 turns without getting farther a step starts again from the files as they were when it began (not the step that puts the parts of a program together: P207).
 

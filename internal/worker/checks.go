@@ -144,12 +144,18 @@ func (w *Worker) measure(step *task.Step) bool {
 	return said == ""
 }
 
-func (w *Worker) runCheck(step *task.Step) bool {
+// putTestsBack: no check runs on a test that the model has changed.
+func (w *Worker) putTestsBack() []string {
 	restored, err := w.space.RestoreProtected()
 	must(err)
 	if len(restored) > 0 {
 		w.log("protected_restored", "files", restored, "kept_in", w.space.SetAside(restored))
 	}
+	return restored
+}
+
+func (w *Worker) runCheck(step *task.Step) bool {
+	restored := w.putTestsBack()
 	reached, said := filepath.Join(w.store.Dir, "reached"), filepath.Join(w.store.Dir, "said")
 	os.Remove(reached)
 	os.Remove(said)
@@ -654,6 +660,7 @@ func (w *Worker) brokenBy(step *task.Step) []*task.Step {
 	if all { // a guess must not undo what a slow check proves
 		limit = w.cfg.CheckTimeout
 	}
+	w.putTestsBack() // a step without a check has none of its own that did it
 	for _, other := range w.state.Steps {
 		if other.Status == "done" && other.Check != "" && (other.Cost < 3 || all) && other != step {
 			code, said := w.space.Prove(w.asRun(other), limit, false)
@@ -666,6 +673,9 @@ func (w *Worker) brokenBy(step *task.Step) []*task.Step {
 				if died := w.fromBefore(other, said, limit); died != "" {
 					code, said = 1, died
 				}
+			}
+			if missing := unique(append(w.notMade(other), w.goneSince(other)...)); code == 0 && len(missing) > 0 { // as in the last look
+				code, said = 1, "Required file missing: "+strings.Join(missing, ", ")
 			}
 			// after the limit of the run a command has little time: a slow check that was cut off says nothing
 			if code != 0 && !(step == nil && other.Cost >= 3 && w.cfg.Over(0) && stoppedLate(code, said)) {

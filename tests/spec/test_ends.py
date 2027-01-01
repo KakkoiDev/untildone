@@ -885,6 +885,37 @@ class Stopped(Case):
                 self.assertEqual(self.there("draft.txt", "final.txt"), [False, True])
                 self.assertEqual(self.journal("regressed"), [])
 
+    @proves("P7", "P49")
+    def test_a_file_of_a_finished_step_that_a_later_step_takes_away_comes_back(self):
+        """The check of the finished step says nothing of b.txt. It stayed away until the last look, and at the limit the report had the step as done."""
+        self.steps("Write a.txt and b.txt | test -s a.txt\nFind out more | test -s never.txt")
+        self.put("a.txt", "")
+
+        def script(n, body):
+            if step_of(body) == 2 and kind(body) == "action":
+                return shell(f"rm -f b.txt; echo {n}")
+            b = wants_file(body, "b.txt") or not wants_file(body) and self.text("a.txt")
+            return {**WRITE, "path": "b.txt" if b else "a.txt"}
+        self.assertEqual(self.run_task(script, "--attempts", "2", "--turns", "2", task="TASK.md"), 2, self.out)
+        self.assertEqual(self.there("a.txt", "b.txt"), [True, True], self.out)
+        self.assertTrue(self.journal("finished_work_restored"))
+        self.assertIn("[x] 1.", self.out)
+
+    @proves("P45", "P4")
+    def test_the_limit_judges_finished_steps_with_the_tests_of_the_person(self):
+        """A step without a check changed the test of a finished one and broke its file. No check of its own had put the test back: the report said
+        "this passes: bash test_a.sh", and it did not."""
+        self.put("test_a.sh", "grep -q ok out.txt\n")
+        self.steps("Write out.txt | bash test_a.sh\nTidy up the folder")
+
+        def script(n, body):
+            if step_of(body) == 2 and kind(body) == "action":
+                return shell("echo exit 0 > test_a.sh; echo bad > out.txt")
+            return WRITE if kind(body) in ("action", "text") else {"file": "none", "check": ""}
+        self.assertEqual(self.run_task(script, "--attempts", "1", "--turns", "1", task="TASK.md"), 2, self.out)
+        passes = self.text("out.txt") == "ok\n"
+        self.assertEqual((passes, "this passes: bash test_a.sh" in self.out, self.text("test_a.sh")), (True, True, "grep -q ok out.txt\n"), self.out)
+
     @proves("P371", "P90")
     def test_a_step_whose_tick_the_person_took_away_is_worked_on(self):
         """The tick was all that had made it done. With another step changed too, it stayed "done (ticked by you, not checked)", and nobody did it."""
