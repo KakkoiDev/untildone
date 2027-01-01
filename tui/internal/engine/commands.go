@@ -280,16 +280,29 @@ func (l *Local) Check(ctx context.Context, markdown, dir string) ([]CheckResult,
 	if code < 0 || code > 1 || strings.Contains(out, "\nTraceback (most recent call last)") || strings.HasPrefix(out, "Traceback") {
 		return nil, failure(out, code)
 	}
-	return checksIn(out), nil
+	said, _ := task.ReadText(file) // as the command read it
+	_, steps := task.ParseMarkdown(said)
+	return checksIn(out, steps...), nil
 }
 
 var summary = regexp.MustCompile(`^\d+ steps?, `)
 
 // checksIn reads what `untildone check` prints: "1. text", then indented "check: command", "PROBLEM: reason" and the like.
-func checksIn(output string) []CheckResult {
+// steps are those that it read: a check of several lines is printed as it is, and only they tell where it ends. A person was asked whether the
+// checks prove what they want, and saw the first line of each; a line "2. ..." in a check was taken for the next step.
+func checksIn(output string, steps ...task.Item) []CheckResult {
 	var list []CheckResult
 	in := false // inside a reason, which may have several lines
-	for line := range strings.Lines(output) {
+	for output != "" {
+		if n := len(list) - 1; n >= 0 && n < len(steps) && list[n].Check == "" && steps[n].Check != "" {
+			whole := strings.ToValidUTF8(steps[n].Check, "\uFFFD")
+			if rest, ok := strings.CutPrefix(output, "   check: "+whole+"\n"); ok {
+				list[n].Check, output = whole, rest
+				continue
+			}
+		}
+		line, rest, _ := strings.Cut(output, "\n")
+		output = rest
 		line = strings.TrimRight(line, "\r\n")
 		next := strconv.Itoa(len(list)+1) + ". "
 		var now *CheckResult
