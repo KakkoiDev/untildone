@@ -243,6 +243,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `unrun` | `places` | everything passed, and so many places where a Python program says something were run by no check; the report names them |
 | `hands_free` | `step`, `waits` | the program was checked with an open and silent standard input; `waits` when it is only right after that has ended (P231) |
 | `case_again` | `step`, `script`, `must`, `got`, `right` | the program prints something new for a case and still fails it, so the case was judged again; `right` when the program is, and the case was corrected (P233) |
+| `second_programs` | `programs`, `same` | how many other programs for the same task were written, and how many of them print for a case what the finished one prints (P710) |
 | `case_again_written` | `rule`, `case`, `commands`, `why` | a case showed nothing, or could not be run, so the model writes another (P234) |
 | `rules_tried` | `rules`, `tried`, `broken`, `untried` | after the last checks passed, the rules of the task were tried; `untried`: how many of them had no case that could be run |
 | `scratch_removed` | `name` `kept_in` | the file for trying things out was moved out of the project when the work on the step ended; `kept_in` is its place in `set-aside/` |
@@ -1122,6 +1123,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P703** The hidden check of a bench case works on a copy: the folder of the run that is kept is as the run left it.
 
 **P655** What the report says of the rules of the task (P201, P330) stays in it when the last look is taken again: after the repair of a case, and when the finished task is run again. Words given with `rework` take it away, because the program that they change is another one.
+
+**P710** Where the task calculates something (it has a formula, or speaks of an average, a median or a percentage) and is one program, a case of the model (P201) that the program does not pass stands only when other programs do not agree with the program (the rule `second-programs`): the model writes the program three times more from the task alone, and when two of them print what the program printed, the expected output was wrong, and the case is dropped.
 
 **P709** A case that the model thinks up for a rule (P201) and whose commands never start the program is no case (the rule `case-runs-it`): the model is told so once, and when its next one does not start it either, the rule counts as not tried.
 

@@ -293,6 +293,8 @@ func sentence(r row) (string, bool) {
 		return fmt.Sprintf("A rule of the task was tried: %s", r.str("rule")), false
 	case "case_refused":
 		return fmt.Sprintf("The program refused `%s` without a word, so the model writes that case again.", r.str("command")), false
+	case "second_programs":
+		return fmt.Sprintf("%d other programs for the same task tried the case: %d of them print the same.", r.count("programs"), r.count("same")), false
 	case "case_again_written":
 		return "A case that the model thought up showed nothing, so it writes another.", false
 	case "case_again":

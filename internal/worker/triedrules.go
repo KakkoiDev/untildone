@@ -419,6 +419,8 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 			why = "cannot be tried"
 		case !alone && !w.wants(commands, must, strings.TrimRight(printed, "\n")):
 			why = "is not what the task says"
+		case w.othersAgree(blind, commands, printed, limit):
+			why = "other programs for this task print the same"
 		}
 		kept = why == ""
 		w.log("rule_tried", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "must", must, "got", py.Head(printed, 1500), "stands", kept, "why", why)

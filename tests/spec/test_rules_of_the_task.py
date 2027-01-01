@@ -124,3 +124,36 @@ class Rules(Case):
                 self.assertIn(True, told)
                 self.assertEqual(self.text("show.py"), program, self.out)
                 self.assertEqual("NOT TRIED: no case could be run for 3 of the 3 rules" in self.out, then is silent, self.out)
+
+    @proves("P710")
+    def test_a_sum_that_the_model_got_wrong_is_no_mistake_of_the_program(self):
+        """Two judges agreed on a wrong sum. Other programs for the same task do the sum; where they do not agree with the program, the case stands."""
+        task = "`python3 show.py N` prints N * 3 / 2 as a whole number.\nexample.out is what is printed for `bash example.sh`.\n\n- Half a number is left out."
+        right, wrong = "import sys\nprint(int(sys.argv[1]) * 3 // 2)\n", "import sys\nn = int(sys.argv[1])\nprint(6 if n == 4 else n)\n"
+        for first, expected in ((right, "8"), (wrong, "7")):
+            with self.subTest(expected=expected):
+                self.tearDown()
+                self.setUp()
+                self.put("example.sh", "python3 show.py 4\n")
+                self.put("example.out", "6\n")
+                case = {"case": "an odd number", "files": [], "commands": [["python3", "show.py", "5"]], "must_print": [expected]}
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if RULE in text:
+                        return case
+                    if "What must command" in text:
+                        return {"because": "the sum", "prints": [expected]}
+                    if "What does each command print" in text:
+                        return {"1": {"command": "x", "because": "the sum", "prints": [expected]}}
+                    if body["messages"][0]["content"] == "You write programs.":
+                        return "```python\n" + right + "```"
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "the number", "file": "show.py", "do": "Show the number", "contains": ["print"]}]}
+                    if kind(body) == "action" or wants_file(body):
+                        return {**WRITE, "path": "show.py", "content": right if "do not hold yet" in str(body["messages"]) else first}
+                    return {"command": "none", "file": "none"}
+                self.assertEqual(self.run_task(script, *OPTIONS, task=task, check=""), 0, self.out)
+                self.assertEqual(self.text("show.py"), right)
+                found = [e for e in self.journal() if e["event"] == "rule_tried"]
+                self.assertEqual([e["stands"] for e in found][:1], [first is wrong], found)

@@ -56,7 +56,10 @@ func (w *Worker) judge(check string) string {
 	}
 	trying := filepath.Join(w.space.Root, workspace.Trying) // what Judge keeps is gone with a worker that is killed
 	_ = w.space.Save(trying)                                // no room: then Judge alone puts back
-	defer os.RemoveAll(trying)
+	defer func() {
+		os.RemoveAll(trying)
+		os.Remove(filepath.Dir(trying)) // `draft` has no folder of its own there; one with anything in it stays
+	}()
 	judged := Judge(w.space, check, 30, aside)
 	if len(judged.Undone)+len(judged.Lost) > 0 {
 		w.log("proposal_undone", "check", check, "files", firstOf(judged.Undone, 20), "lost", firstOf(judged.Lost, 20), "kept_in", aside)
