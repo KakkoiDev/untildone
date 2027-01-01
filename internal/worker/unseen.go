@@ -50,6 +50,9 @@ func (w *Worker) firstWrong(about string, steps, printed, hint []string, fails f
 		return out
 	}
 	missing, is := linesMissing(steps, printed, hint)
+	if one, more := linesTooMany(steps, printed, hint); more {
+		missing, is = []suspect{one}, true
+	}
 	for _, one := range missing {
 		shown, own := echoed(steps[one.at-1], printed[one.at-1])
 		if own == "" && (onlyPrepares(steps[one.at-1], about) || !ruleOff("silent-refusal") && fails(one.at)) || w.cfg.Over(0) {
@@ -338,4 +341,35 @@ func linesMissing(steps, printed, hint []string) (found []suspect, is bool) {
 		found = append(found, suspect{at + 1, more + "\n" + own})
 	}
 	return found, true
+}
+
+// linesTooMany, the rule lines-too-many: the case expects all that the program printed but the lines of one command, after which nothing comes any
+// more. Between two other commands hinted saw that; at the end it took the answer for one that stops early, and the model was told that the program
+// printed exactly what it said. Which of the two it is, the questions of decided find out. Of several such commands nobody can say which is meant.
+func linesTooMany(steps, printed, hint []string) (one suspect, is bool) {
+	if ruleOff("lines-too-many") || ruleOff("hinted") {
+		return suspect{}, false
+	}
+	full := func(text string) []string {
+		return keepIf(strings.Split(text, "\n"), func(line string) bool { return line != "" })
+	}
+	left := full(strings.Join(hint, "\n"))
+	for i, command := range steps {
+		_, rest := echoed(command, strings.Join(left, "\n"))
+		_, own := echoed(command, printed[i])
+		lines := full(own)
+		left = full(rest)
+		if len(lines) > 0 && len(left) == 0 {
+			if one.at > 0 {
+				return suspect{}, false
+			}
+			one = suspect{at: i + 1}
+			continue
+		}
+		if len(left) < len(lines) || !slices.Equal(left[:len(lines)], lines) {
+			return suspect{}, false
+		}
+		left = left[len(lines):]
+	}
+	return one, one.at > 0 && len(left) == 0
 }

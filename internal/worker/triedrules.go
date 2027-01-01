@@ -546,7 +546,8 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 			}
 			hint := stringsOf(found.Get("must_print"))
 			_, missing := linesMissing(steps, each, hint)
-			if at, _ := hinted(steps, each, hint); at == 0 && !missing && later != nil {
+			_, more := linesTooMany(steps, each, hint)
+			if at, _ := hinted(steps, each, hint); at == 0 && !missing && !more && later != nil {
 				// Of a program that replaced the end of a line as well, a 40B model had worked out in its thoughts that `ba` becomes `bX`; its time to
 				// think was over, and it wrote down a case that the program gets right. 28 of 61 cases that held said nothing in this way.
 				if mayAgain {

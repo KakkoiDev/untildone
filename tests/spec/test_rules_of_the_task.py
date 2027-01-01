@@ -772,3 +772,17 @@ class Rules(Case):
                 self.assertEqual((self.text("show.py"), self.text("rule-1.out")), (right, line + "\nc\n"), self.out)
                 tried = self.judged(right, {**case, "commands": case["commands"][:1], "must_print": [line]}, lambda text: [line], lambda n: {"1": [line]})
                 self.assertFalse([e for e in tried if e["stands"]], tried)
+
+    @proves("P944")
+    def test_lines_that_the_last_commands_should_not_have_printed_are_looked_at(self):
+        """The case said rightly that the last command prints nothing, and was told that the program printed exactly what it says: SUCCESS."""
+        loud = ONCE.replace("print(", "print('nothing') if 'c' in sys.argv else print(")
+        mute = ONCE.replace("print(", "if 'c' not in sys.argv: print(")
+        case = {"case": "c is not shown", "files": [], "commands": [["python3", "show.py", "a"], ["python3", "show.py", "c"]], "must_print": ["a"]}
+        for first, off, stands in ((loud, "", True), (loud, "lines-too-many", False), (mute, "", False)):
+            with self.subTest(off=off, right=first is mute):
+                tried = self.judged(first, case, lambda text: [], lambda n: {"1": ["a"], "2": [str(n)]}, repair=mute, off=off)
+                self.assertEqual([e["stands"] for e in tried[:1]], [stands], tried)
+                self.assertEqual(self.text("show.py"), mute if stands else first, self.out)
+                if stands:
+                    self.assertNotIn("printed exactly what you say", str(self.requests))

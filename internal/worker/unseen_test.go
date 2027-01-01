@@ -89,6 +89,27 @@ func TestWhereLinesThatTheCaseExpectsMayBeMissing(t *testing.T) {
 	}
 }
 
+func TestLinesThatTheCaseDoesNotExpectAtTheEnd(t *testing.T) {
+	steps := []string{"lib a", "lib b", "lib c"}
+	for _, c := range []struct {
+		printed, hint []string
+		at            int
+	}{
+		{[]string{"1", "2", "3"}, []string{"1", "2", "3"}, 0},
+		{[]string{"1", "2", "3"}, []string{"1", "2"}, 3},
+		{[]string{"1", "2", ""}, []string{"1"}, 2},
+		{[]string{"1", "", "> c\n3"}, []string{"1", "> c"}, 3},
+		{[]string{"1", "2", "3"}, []string{"1"}, 0}, // which of the two, nobody knows
+		{[]string{"1", "2", "3\n4"}, []string{"1", "2", "3"}, 0},
+		{[]string{"1", "2", "3"}, []string{"1", "3"}, 0}, // hinted sees it
+		{[]string{"1", "2", "3"}, []string{"1", "x"}, 0},
+	} {
+		if one, is := linesTooMany(steps, c.printed, c.hint); one != (suspect{at: c.at}) || is != (c.at > 0) {
+			t.Errorf("%q for %q: %v %v", c.printed, c.hint, is, one)
+		}
+	}
+}
+
 func TestWhatACommandPrintsIsNotTakenApartInTheMiddleOfALine(t *testing.T) {
 	whole := []string{"", "a\x1cb\u2028c\n", "a\x1cb\u2028c\n  d \n"}
 	each, same := eachPrints(3, func(n int) (string, bool) { return whole[n-1], true })
