@@ -510,6 +510,10 @@ func (a *attempt) fill(c *call) (bool, string) {
 		c.row.Set("prompt", reply.Usage.Tokens("prompt_tokens"))
 	}
 	text, partial := actions.Body(reply.Text, why != "", c.start)
+	// Asked for the file itself, a model can answer with the call once more, and the file in it. That is what it meant.
+	if said, _ := actions.Parse(reply.Text); text == "" && said != nil && said.Tool == c.Tool && !said.Partial && filepath.Clean(said.Get("path")) == filepath.Clean(path) {
+		text = said.Get("content")
+	}
 	if short := a.shorter(text); short != "" && ranOn(why) {
 		text, partial, why = short, false, ""
 	}

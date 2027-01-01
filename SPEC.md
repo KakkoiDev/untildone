@@ -1073,6 +1073,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P695** What is said before or after the code block of a file is not part of it: also when the server does not go on in the block that was opened but sends sentences (the last with a colon) and a block of its own, and when a short file is closed and followed by such a sentence and an example.
 
+**P696** When the reply that is asked for the file is the call of the tool once more, for this file and with the content in it, that content is the file.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

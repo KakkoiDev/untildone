@@ -30,3 +30,16 @@ class TheFile(Case):
     @proves("P695")
     def test_a_short_file_and_how_to_use_it(self):
         self.written("ok\n```\nRead it with:\n```bash\ncat out.txt\n```")
+
+    @proves("P696")
+    def test_the_file_inside_the_call_once_more(self):
+        for reply in (json.dumps(CALL), "```json\n" + json.dumps(CALL) + "\n```"):
+            with self.subTest(reply=reply):
+                self.written(reply)
+                self.again()
+
+    @proves("P696", "P31")
+    def test_a_call_for_another_file_is_not_this_file(self):
+        code = self.run_task(file_is(json.dumps({**CALL, "path": "other.txt"})))
+        self.assertEqual((code, self.there("out.txt", "other.txt")), (5, [False, False]), self.out)
+        self.assertIn("no usable content", {r["problem"] for r in self.journal("no_action")})
