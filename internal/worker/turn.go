@@ -168,6 +168,11 @@ func (a *attempt) run(c *call) string {
 	switch {
 	case c.Tool == "done":
 		c.ok, c.result = true, "The check decides."
+	case c.unshown:
+		c.result = fmt.Sprintf("error: %s is too long to be written whole: its writer is not shown all of it, and what is in it would be lost. "+
+			"Change lines of it with edit_lines, or add to it with append_file.", c.Get("path"))
+		a.longFiles, a.denied["write_file"] = true, true
+		a.log("unseen_write_refused", "step", a.step.ID, "path", c.Get("path"))
 	case actions.Writes(c.Tool) && a.notBlood(c.Get("path")): // nothing is written: the file would be in the wrong language
 		c.result = refusedLanguage(c.Get("path"))
 		a.log("other_language", "step", a.step.ID, "path", c.Get("path"))

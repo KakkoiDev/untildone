@@ -12,6 +12,7 @@ import (
 	"github.com/KakkoiDev/untildone/internal/llm"
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
+	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
 // What the model gets to read.
@@ -188,7 +189,7 @@ func ended(s *task.Step) bool { return s.Status == "done" || s.Status == "settle
 
 // job is the user message of a prompt without conversation: files, what to do, how it fails now, one request.
 func (w *Worker) job(step *task.Step, last, path string) string {
-	room := share(w.cfg.Ctx-w.cfg.ReplyTokens-256, 2.6)
+	room := w.jobRoom()
 	// who writes a file cannot read it: it is shown before there is room for any other, and may take more of it
 	files := strings.Join(w.sourcesSaid(step, share(room, 0.5), path), "\n")
 	if files == "" {
@@ -251,6 +252,28 @@ func (w *Worker) sourcesSaid(step *task.Step, room int, written ...string) []str
 	return append(out, "These files exist too; there was no room to show them: "+strings.Join(left, ", "))
 }
 
+// jobRoom is how many characters a prompt without conversation may use for what it shows.
+func (w *Worker) jobRoom() int { return share(w.cfg.Ctx-w.cfg.ReplyTokens-256, 2.6) }
+
+// writerShows is how much of that room the one file that is to be written may take.
+func writerShows(room int) int { return room * 7 / 5 }
+
+// blind, the rule blind-write: the file is to be written again whole, and who writes it would not be shown it. What was there when
+// the step began is then replaced by whatever comes: a file of 500 lines by the one line that the step asked to add, and a check for
+// that line passed. The lines of such a file are changed or added to instead.
+func (w *Worker) blind(step *task.Step, path string) bool {
+	full, err := w.space.Resolve(path)
+	if ruleOff("blind-write") || err != nil || !isFile(full) {
+		return false
+	}
+	files, rel := w.began(step), w.space.Rel(full)
+	if files == nil || !files.File(rel) { // what this step made is written again as the model likes
+		return false
+	}
+	body, isText := readStrict(full)
+	return isText && py.Len(body) > workspace.Long && py.Len(body)+py.Len(rel)+40 > writerShows(share(w.jobRoom(), 0.5))
+}
+
 // sources are the file contents for the brief: changed ones first, then those the step or its check names, then the small ones.
 //
 // A tiny model often edits a file it has not read. Showing the files costs less than hoping it looks.
@@ -283,7 +306,7 @@ func (w *Worker) sourcesAndLeft(step *task.Step, room int, written ...string) (o
 	for _, name := range written {
 		if full, err := w.space.Resolve(name); name != "" && name != w.unseen && err == nil && isFile(full) {
 			body, isText := readStrict(full)
-			if cost := py.Len(body) + py.Len(w.space.Rel(full)) + 40; isText && cost <= room*7/5 {
+			if cost := py.Len(body) + py.Len(w.space.Rel(full)) + 40; isText && cost <= writerShows(room) {
 				kept, room = w.space.Rel(full), room-cost
 			}
 		}

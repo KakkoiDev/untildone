@@ -4,7 +4,7 @@ Read from the requests that reach the fake server: what is there whole, what is 
 """
 import re
 
-from harness import WRITE, Case, head, kind, proves, shell, wants_file
+from harness import WRITE, Case, head, kind, offered, proves, shell, wants_file
 
 WINDOWS = (4096, 8192, 32768)
 CUT = re.compile(r"\.\.\. \[\d+ characters left out\] \.\.\.")
@@ -107,6 +107,24 @@ class Shown(Case):
         for request in self.requests:
             names = re.findall(r"^--- (\S+)$", request["messages"][1]["content"], re.M)
             self.assertEqual(len(names), len(set(names)), names)
+
+    @proves("P883")
+    def test_a_file_too_long_to_be_shown_to_its_writer_is_not_written_whole(self):
+        program = "".join(f"value_{n} = {n}  # kept and needed by others\n" for n in range(500))
+
+        def script(n, body):
+            if kind(body) != "action":
+                return "```\ndone = 1\n```"
+            if n < 1:
+                return {"thought": "", "tool": "write_file", "path": "values.py"}
+            return {"thought": "", "tool": "append_file", "path": "values.py", "content": "done = 1\n"}
+        self.put("values.py", program)
+        code = self.run_in(8192, script, task="add `done = 1` to values.py", check="grep -q done values.py")
+        self.assertEqual(code, 0, self.out)
+        self.assertEqual(self.text("values.py"), program + "done = 1\n")
+        self.assertIn("too long to be written whole", said(self.requests[1]))
+        self.assertIn("edit_lines", str(offered(self.requests[1])))
+        self.assertNotIn("write_file", str(offered(self.requests[1])))
 
     @proves("P691")
     def test_the_file_to_write_is_shown_also_when_300_others_stand_before_it(self):

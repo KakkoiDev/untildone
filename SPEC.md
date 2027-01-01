@@ -277,6 +277,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `rework` | `steps` `said` | a person gave the result back (P161): the steps that are worked on again or that came with it, and their words |
 | `search_refused` | `step` `command` | a search of the whole disk or home folder was not run (P154) |
 | `repeat_refused` | `step` `call` `strikes` | the same action again |
+| `unseen_write_refused` | `step` `path` | a file too long to be shown to its writer was not written whole (P883) |
 | `protected_restored` | `files` `kept_in` | files of the check had been changed; `kept_in`: the changed versions, each with its whole name in the project |
 | `data_afresh` | `step` `without` `as_before` `passes` | the check of an example failed and was run again on the data of the beginning, without these files and with those as they were (P410) |
 | `typed_in` | `step` `files` | the program prints the answer of the example without using what goes in (P191) |
@@ -1203,6 +1204,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P690** A page of a long file that `read_file` gives is as large as the room for the result of an action, so no line is cut out of its middle, whatever the window. A file that is larger than that room is read in pages.
 
 **P691** The request for the whole content of a file shows that file, also when it takes more than the share of the other files (up to 0.7 of the room of the job).
+
+**P883** A file that was there when the step began, is longer than 5000 characters and does not fit in the request for its content is not written whole with `write_file`, and no content is asked for it: the model is told to change lines of it with `edit_lines` or to add to it with `append_file` (the rule `blind-write`).
 
 **P645** Wherever a run is stopped or killed (while it plans, writes, draws another version, checks or looks at the finished program, by Ctrl-C, `kill`, `kill -9` of the worker, the supervisor or both, or a closed terminal), the same command goes on, and a right program and a wrong one end as they would have without that. The files of the person stay, and no process of the run is left.
 **P734** In a plan of several steps, the last one is not done while a program is not there that the task, or a step of it, shows in backticks as started (`python3 sum.py FILE`), whatever its check says (the rule `last-starts`). Only a program that the task starts was asked for, and only of a task of one step (P625): with a check that also passes without it, every step of a plan was done and the run ended as `SUCCESS` with no program. Not so for a program that a step deletes or moves.

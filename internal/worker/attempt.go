@@ -209,7 +209,10 @@ func (a *attempt) oneTurn() string {
 	}
 	if actions.Writes(c.Tool) {
 		a.offLimits = a.unwritable(c.Get("path")) || a.notBlood(c.Get("path"))
+		c.unshown = c.Tool == "write_file" && !a.offLimits && a.blind(a.step, c.Get("path"))
 		switch {
+		case c.unshown:
+			c.Set("content", "")
 		case c.Has("content"): // it came along, from a server without schemas
 		case a.offLimits:
 			c.Set("content", "")
@@ -396,6 +399,7 @@ type call struct {
 	start    string   // the opening of the file's code block, written for the model
 	brief    string
 	straight bool     // the harness chose the file, the model was not asked
+	unshown  bool     // a file too long to be shown to who writes it whole: it is not written
 	again    bool     // the same content was written again
 	closed   []string // lines of a Python file as they are after a bracket, a quote or a colon was added
 	ok       bool
