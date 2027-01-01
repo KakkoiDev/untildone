@@ -212,7 +212,30 @@ class Rules(Case):
         self.assertEqual(self.cli("run", *self.options(*OPTIONS))[0], 0, self.out)
         self.assertEqual((self.text("show.py"), "NOT tried" in self.out), (ONCE, False), self.out)
 
-    @proves("P1093")
+    @proves("P93")
+    def test_a_run_that_is_killed_in_the_look_at_the_rules_is_not_called_one_that_could_not_run(self):
+        """The turns do not grow in that look, which takes the longest of all on a slow machine."""
+        pid, killed = lambda: int((self.root / ".untildone/lock").read_text()), []
+
+        def before():
+            if len(killed) in (1, 2):
+                killed.append(pid())
+                os.kill(killed[-1], signal.SIGKILL)
+                time.sleep(1)
+        self.model(self.writer(lambda rule: TWICE, before=before))
+        self.put("TASK.md", TASK)
+        self.put("example.sh", "sleep 0.4\npython3 show.py a b\n")
+        self.cli("queue", "add", "TASK.md")
+        runner = self.start("queue", "run", *self.options(*OPTIONS))
+        self.wait_for(lambda: self.journal("step_done"))                       # once before the look, while the example is run again, and twice in it
+        killed.append(pid())
+        os.kill(killed[-1], signal.SIGKILL)
+        self.assertEqual(self.ended(runner, 90), 0)
+        row = json.loads((self.base / "line/queue.json").read_text())[0]
+        self.assertEqual((len(killed), row["status"]), (3, "finished"), row)
+        self.assertEqual(self.text("show.py"), ONCE)                           # and the look came to its end
+
+    @proves("P58")
     def test_a_share_of_the_time_that_is_always_too_short_for_the_rules_does_not_go_round_for_ever(self):
         self.model(self.writer(lambda rule: TWICE))
         self.put("TASK.md", TASK)
