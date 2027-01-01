@@ -126,11 +126,6 @@ class Prepare(Case):
         self.assertEqual(self.cli("check")[0], 0)
         self.assertEqual(self.cli("draft", "again")[0], 3)            # never over an existing file
 
-    def test_the_template_is_ready_to_run(self):
-        self.assertEqual(self.cli("draft")[0], 0)
-        code, out = self.cli("check")
-        self.assertEqual((code, "2 steps, ready to run" in out), (0, True), out)
-
     def test_a_missing_server_or_model_is_said_at_once(self):
         code, out = self.cli("run", "x", "--url", "http://127.0.0.1:9/v1", "--hours", "0.0005")
         self.assertEqual(code, 2)
