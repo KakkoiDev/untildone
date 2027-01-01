@@ -437,7 +437,12 @@ func run(a *Args, root string) int {
 		again.APIKey, again.Text = a.APIKey, a.Text
 		a, cfg = again, configuration(again)
 	}
-	recalled := recall(a, store.State)
+	recalled, unsaid := recall(a, store.State)
+	if note, ends := notTaken(unsaid); ends && os.Getenv(inLine) == "" {
+		return problem("%s", note)
+	} else if note != "" {
+		problem("%s", note)
+	}
 	if len(recalled) > 0 {
 		cfg = configuration(a)
 	}

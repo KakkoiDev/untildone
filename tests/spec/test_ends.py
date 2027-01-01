@@ -612,6 +612,20 @@ class Ends(Case):
         self.run_task(lambda n, body: WRITE, task="TASK.md")
         self.assertNotIn("--ctx", self.cli("rework", "more", *self.options("--effort", "2", "--rework", "0"))[1].split("\n")[0])
 
+    @proves("P462")
+    def test_a_folder_of_somebody_else_does_not_choose_where_the_key_goes(self):
+        self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
+        where, asked = self.root / ".untildone/state.json", len(self.requests)
+        state = json.loads(where.read_text())
+        state["config"]["url"] = "http://192.0.2.7:8000/v1"
+        where.write_text(json.dumps(state))
+        code, out = self.cli("rework", "more")
+        self.assertEqual((code, "--url http://192.0.2.7:8000/v1" in out, len(self.requests)), (3, True, asked), out)
+        state["config"].update(url=self.models[-1].url, server_cmd="touch started")
+        where.write_text(json.dumps(state))
+        code, out = self.cli("rework", "more", "--hours", "0.02", "--effort", "1", "--rework", "0")
+        self.assertEqual(("--server-cmd 'touch started'" in out, self.there("started")), (True, [False]), out)
+
     @proves("P128")
     def test_a_repair_that_got_no_farther_is_not_offered_again(self):
         code = self.run_task(lambda n, body: {**WRITE, "content": "no\n"}, "--effort", "2", "--rework", "1", "--hours", "0.1")

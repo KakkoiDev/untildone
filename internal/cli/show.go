@@ -215,7 +215,10 @@ func rehearse(a *Args, root string) int {
 		return problem("already running in this folder. See how far it is: untildone status %s", py.Quote(root))
 	}
 	state := task.ReadState(filepath.Join(root, ".untildone", "state.json"))
-	recall(a, state)
+	_, left := recall(a, state)
+	if note, _ := notTaken(left); note != "" {
+		problem("%s", note)
+	}
 	how, goal, steps := "", "", []task.Item(nil)
 	if a.Task != "" {
 		var wrong string

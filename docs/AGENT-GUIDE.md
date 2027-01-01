@@ -35,7 +35,7 @@ untildone run P/TASK.md --dir P --model flint-1.1 --url http://127.0.0.1:8099/v1
 
 - `--think on` is for Flint, whose server ends long thoughts itself. The default is off, and FrogNano needs it off.
 - Always give `--hours` when nobody watches. Without it the run works until it is done.
-- What you give of `--url`, `--model`, `--server-cmd`, `--ctx` and `--think` is remembered in the folder: the next `run` or `rework` there uses it
+- What you give of `--url` (on this machine), `--model`, `--ctx` and `--think` is remembered; another address and `--server-cmd` have to be given again. It is remembered in the folder: the next `run` or `rework` there uses it
   unless the command line, the environment or a settings file says otherwise. The key is never kept.
 - The same command goes on after a stop. `--fresh` begins anew. `--rework N` is how often it takes up failures by itself (default 2).
 - One model server and one run at a time on one machine. For several projects: `untildone queue add P/TASK.md --dir P`, then `queue run`.

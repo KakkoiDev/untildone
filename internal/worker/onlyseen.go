@@ -27,7 +27,7 @@ var (
 	searchesIn    = regexp.MustCompile(`^[ef]?grep\s.*?\s(\S+)$`)
 	startsAlone   = regexp.MustCompile(`^(?:python3?|bash|sh|zsh|node|ruby|perl|php|blood\s+run)\s+([^\s-]\S*)(?:\s+[^<>]*)?$|^(\./\S+)(?:\s+[^<>]*)?$`)
 	asksRunnable  = regexp.MustCompile(`(?:^|[\s;&(])(?:test|\[\[?)\s+-x\s`)
-	makesRunnable = regexp.MustCompile(`(?i)^\W*(?:make|set|mark)\b[^.\n]*\bexecutable\b|\bchmod\b`)
+	makesRunnable = regexp.MustCompile(`(?i)^\W*(?:make|set|mark)\b[^\n]*\bexecutable\b|\bchmod\b`)
 	testLike      = regexp.MustCompile(`(?i)test|spec|check|verif`)
 )
 
