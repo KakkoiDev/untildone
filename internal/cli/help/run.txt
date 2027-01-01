@@ -52,8 +52,9 @@ OPTIONS
   The model server
   What you gave the last run in this folder of --url, --model, --ctx and --think
   counts again when neither the command line, the environment nor a settings
-  file says otherwise. Not an address on another machine, --server-cmd or the
-  key: type those again, or put them into your own settings.
+  file says otherwise. Not an address on another machine, --server-cmd,
+  --shell-prefix or the key: type those again, or put them into your own
+  settings.
 
   --api-key-file FILE   the key is in this file; - reads it from stdin
   --server-cmd COMMAND  start this model server, and again when it dies or gets

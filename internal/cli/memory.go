@@ -52,6 +52,9 @@ func recall(a *Args, last *task.State) (taken, left []string) {
 			taken = append(taken, name+" "+py.Quote(before))
 		}
 	}
+	if then.ShellPrefix != "" && !a.said["--shell-prefix"] { // without a word the commands of the model would leave the sandbox
+		defer func() { left = append(left, "--shell-prefix "+py.Quote(then.ShellPrefix)) }()
+	}
 	if !onThisMachine(then.URL) && !a.said["--url"] && then.URL != "" {
 		return nil, []string{"--url " + py.Quote(then.URL)}
 	}

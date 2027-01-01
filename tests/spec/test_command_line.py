@@ -186,6 +186,22 @@ class CommandLine(Case):
         self.assertEqual(self.run_task(lambda n, body: spoil, "--protect", "*.csv", "--rework", "0"), 0, self.out)
         self.assertEqual([self.text(n) for n in ("mine.csv", "ours.ini", "theirs.cfg")], ["kept\n"] * 3, self.out)
 
+    @proves("P67")
+    def test_a_run_that_goes_on_without_its_sandbox_says_so(self):
+        """`run --shell-prefix SANDBOX`, then `rework`: the commands of the model ran outside of it, and nothing said so."""
+        self.steps("make out.txt | grep -q ok out.txt")
+        box = "env IN_THE_BOX=yes"
+        self.assertEqual(self.run_task(lambda n, body: WRITE, "--shell-prefix", box, task="TASK.md"), 0, self.out)
+        note = f"the last run here had --shell-prefix '{box}'"
+        again = ("run", *self.options("--rework", "0"))
+        self.assertNotIn(note, self.cli(*again, "--shell-prefix", box)[1])
+        self.assertIn(note, self.cli(*again)[1])
+        self.assertEqual(self.run_task(lambda n, body: WRITE, "--shell-prefix", box, "--fresh", task="TASK.md"), 0, self.out)
+        self.assertNotIn(note, self.cli(*again, "--shell-prefix", "")[1])                       # said on purpose
+        self.assertEqual(self.run_task(lambda n, body: WRITE, "--shell-prefix", box, "--fresh", task="TASK.md"), 0, self.out)
+        self.user_file(f"shell-prefix = {box}\n")
+        self.assertNotIn(note, self.cli(*again)[1])
+
     @proves("P45", "P108")
     def test_what_a_settings_file_protects_holds_for_a_repair_too(self):
         """`protect` was written into untildone.conf after a run had changed the file, and `rework` passed over the line without a word."""

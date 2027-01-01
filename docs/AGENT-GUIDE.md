@@ -38,7 +38,7 @@ untildone run P/TASK.md --dir P --model flint-1.1 --url http://127.0.0.1:8099/v1
   again at a certain time: correct comes before fast (decision of the owner, 1 January 2027). A bigger project needs a few hours.
 - Give `--ctx 16384` or more when the task has rules in sentences ("a member may have at most three books"). In a smaller window these sentences cannot be
   tried at the end, and a run whose rules were not all tried ends as `UNPROVEN`, also when the program is right (P718).
-- What you give of `--url` (on this machine), `--model`, `--ctx` and `--think` is remembered; another address and `--server-cmd` have to be given again. It is remembered in the folder: the next `run` or `rework` there uses it
+- What you give of `--url` (on this machine), `--model`, `--ctx` and `--think` is remembered; another address, `--server-cmd` and `--shell-prefix` (the sandbox) have to be given again. It is remembered in the folder: the next `run` or `rework` there uses it
   unless the command line, the environment or a settings file says otherwise. The key is never kept.
 - The same command goes on after a stop. `--fresh` begins anew. `--rework N` is how often it takes up failures by itself (default 2).
 - One model server and one run at a time on one machine. For several projects: `untildone queue add P/TASK.md --dir P`, then `queue run`; its exit code is 1 when one of them failed.

@@ -311,7 +311,7 @@ func commands(a *Args) *command {
 		option{name: "--strict", flag: &a.Strict},
 		option{name: "--protect", set: func(value string) error { a.Protect = append(a.Protect, value); return nil }},
 		option{name: "--ctx", set: a.marks("--ctx", number(&a.Ctx))},
-		option{name: "--shell-prefix", set: text(&a.ShellPrefix)},
+		option{name: "--shell-prefix", set: a.marks("--shell-prefix", text(&a.ShellPrefix))},
 		option{name: "--turns", set: number(&a.Turns)},
 		option{name: "--stall-turns", set: number(&a.StallTurns)},
 		option{name: "--command-seconds", set: func(value string) error { a.OwnCommand = true; return decimal(&a.CommandSeconds)(value) }},

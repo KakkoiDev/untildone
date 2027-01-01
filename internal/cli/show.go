@@ -110,7 +110,7 @@ func server(state *task.State, root string) (options string) {
 	}
 	recall(now, state) // what is not given is as in the last run: only what the environment or a file would change has to be named
 	for _, o := range []struct{ name, then, now string }{{"--model", state.Config.Model, now.Model}, {"--url", state.Config.URL, now.URL},
-		{"--server-cmd", state.Config.ServerCmd, now.ServerCmd}} {
+		{"--server-cmd", state.Config.ServerCmd, now.ServerCmd}, {"--shell-prefix", state.Config.ShellPrefix, now.ShellPrefix}} {
 		if o.then != "" && o.then != o.now {
 			options += " " + o.name + " " + py.Quote(o.then)
 		}
