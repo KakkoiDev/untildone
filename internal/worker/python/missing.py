@@ -116,7 +116,16 @@ class File:
 
 
 files = {name: File(name) for name in trees}
-below = {b.attr if isinstance(b, ast.Attribute) else getattr(b, "id", "") for f in files.values() for c in ast.walk(f.tree) if isinstance(c, ast.ClassDef) for b in c.bases}
+
+
+def base_name(base):
+    while isinstance(base, ast.Subscript):  # class Users(Repo[int])
+        base = base.value
+    return base.attr if isinstance(base, ast.Attribute) else getattr(base, "id", "")
+
+
+below = {base_name(b) for f in files.values() for c in ast.walk(f.tree) if isinstance(c, ast.ClassDef) for b in c.bases}
+below |= {a.name for f in files.values() for n in ast.walk(f.tree) if isinstance(n, ast.ImportFrom) for a in n.names if a.asname in below}  # from base import Shape as Base
 given = set(dir(builtins)) | {"exit", "quit", "help", "copyright", "credits", "license"}  # Python adds the last ones when it starts, but not with -S, as here
 
 
