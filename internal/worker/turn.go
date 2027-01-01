@@ -93,6 +93,10 @@ func (a *attempt) act(c *call) string {
 		}
 		c.own = true
 		enough := step.Clashes > 4 && !guess(step) // what the person has shown is never given up for a guess
+		if step.Clashes >= 2 && guessedOnly(step, broken) {
+			a.overruled(broken)
+			enough, broken, a.broke = true, nil, nil
+		}
 		passed = &enough
 	}
 	better := fails(passed) && len(broken) == 0 && c.changed && farther(step.Score, step.Best)

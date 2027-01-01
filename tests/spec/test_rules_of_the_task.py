@@ -517,6 +517,41 @@ class Rules(Case):
         self.assertEqual(self.cli("rework", "print nothing for no words", "--check", "python3 show.py c | grep -q c", *self.options(*OPTIONS))[0], 0, self.out)
         self.assertEqual(self.text("show.py"), ONCE, self.out)
 
+    @proves("P940")
+    def test_what_the_person_asks_for_is_not_undone_for_a_case_of_the_model(self):
+        """The program was bent to a guess. The person said what they wanted instead, and the guess took it back in every attempt: FAILED."""
+        both = "import sys\nprint(*sorted(sys.argv[1:]), sep='\\n')\nif '-n' in sys.argv: print(len(sys.argv))\n"
+        for off, code, program in (("", 4, both), ("asked-over-guess", 5, ONCE)):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                plain = self.writer(lambda rule: TWICE if "once" in rule else UNREADABLE)
+                self.assertEqual(self.run_task(plain, *OPTIONS, task=TASK, check=""), 0, self.out)
+                self.assertEqual(self.text("show.py"), ONCE, self.out)
+
+                def script(n, body):
+                    if "as often as it was given" in str(body["messages"]) and (kind(body) == "action" or wants_file(body)):
+                        return {**WRITE, "path": "show.py", "content": both}
+                    return plain(n, body)
+                self.model(script)
+                got = self.cli("rework", "show a word as often as it was given", "--check", "python3 show.py c c | wc -l | grep -qw 2", *self.options(*OPTIONS, "--effort", "6"))[0]
+                self.assertEqual((got, self.text("show.py")), (code, program), self.out)
+                self.assertEqual("the model thought up cases" in self.out and "rule-1.sh" in self.out.split("\n")[0], not off, self.out)
+
+    @proves("P940")
+    def test_the_example_of_the_person_still_stands_against_what_they_ask(self):
+        plain = self.writer(lambda rule: TWICE if "once" in rule else UNREADABLE)
+        self.assertEqual(self.run_task(plain, *OPTIONS, task=TASK, check=""), 0, self.out)
+
+        def script(n, body):
+            if "say words" in str(body["messages"]) and (kind(body) == "action" or wants_file(body)):
+                return {**WRITE, "path": "show.py", "content": BROKEN}
+            return plain(n, body)
+        self.model(script)
+        self.assertEqual(self.cli("rework", "say words", "--check", "python3 show.py c | grep -q words", *self.options(*OPTIONS, "--effort", "6"))[0], 5, self.out)
+        self.assertEqual(self.text("show.py"), ONCE, self.out)
+
     @proves("P719")
     def test_a_case_without_an_answer_is_asked_for_once_more(self):
         """Nothing must be printed, said the case, and the rule was given up. Most of the rules that stayed untried in 50 small apps ended so."""

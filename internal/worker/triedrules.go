@@ -795,6 +795,21 @@ func guess(step *task.Step) bool { return step.Suspected && !ruleOff("doubt-ends
 
 const mostClashes = 3
 
+// guessedOnly is the rule asked-over-guess: a person asks for something, and all that stands against it are cases that the model thought up. A
+// program had been bent to a wrong guess, the person said what they wanted instead, and the guess undid it in every attempt: FAILED. So when a
+// second version does what they ask and fails only such cases, it stays, and the cases are left open for the person to look at.
+func guessedOnly(step *task.Step, broken []*task.Step) bool {
+	asked := !step.Suspected && !step.Waits && (step.Added || step.Said != "" || step.OwnCheck)
+	return asked && !ruleOff("asked-over-guess") && !slices.ContainsFunc(broken, func(s *task.Step) bool { return !guess(s) })
+}
+
+func (w *Worker) overruled(guesses []*task.Step) {
+	for _, s := range guesses {
+		s.Status, s.Final = "settled", true
+		w.log("settled", "step", s.ID, "why", "what the person asked for goes against it", "empty", false)
+	}
+}
+
 var ruleCase = regexp.MustCompile(`rule-\d+\.sh`)
 
 // letStand ends the repair of thought-up cases: the program that does what the person has shown stays, and the person sees the cases.

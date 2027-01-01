@@ -1221,6 +1221,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P756** When cases that the model thought up stay open, the look at the other rules of the task goes on all the same, and what it finds is repaired (the rule `looks-on`). The run is then still not a `SUCCESS`.
 
+**P940** What a person asks for (`rework` with words or a check) is not refused for a case that the model thought up (P201). When two versions do what they ask, break no other check and fail only such cases, the second one stays; the cases are left open, nobody works on them again in that run, and the run ends as `UNPROVEN` and names them (the rule `asked-over-guess`).
+
 **P757** When the command of a case starts a shell script that came along with the case, the lines of that script are the commands of the case, and each is judged by what it prints (the rule `case-script`). A script that would do something else line by line (`exit`, `set`, `$0`, a text with `<<`) stays as it is.
 
 **P758** When the program crashes on a case that gave it an empty file, or a text in place of a file of a fixed kind, and works when that file is left out, then it makes the file itself: the case is tried without it (the rule `self-made`, event `case_self_made`). A file that the program needs stays in the case.
