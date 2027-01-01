@@ -29,6 +29,9 @@ func work(folder string, supervisorPid int) int {
 	cfg.APIKey = os.Getenv(workspace.KeyName)
 	store.Key = cfg.APIKey
 	heart := proc.NewHeart(filepath.Join(store.Dir, "heartbeat.json")).For(supervisorPid)
+	if !worker.RuleOff("same-folder") {
+		heart.Folder = proc.HoldFolder(folder)
+	}
 	go heart.Watch()
 	client := llm.New(cfg.URL, cfg.Model, cfg.APIKey, cfg.Think)
 	client.Left = cfg.Left

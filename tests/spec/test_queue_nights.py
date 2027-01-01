@@ -156,6 +156,34 @@ class Night(Case):
         self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
         self.assertEqual(self.there(".untildone-123456789", "src/.untildone-42", ".untildone-notes"), [False, False, True])
 
+    @proves("P737")
+    def test_a_project_that_is_deleted_while_it_runs_is_not_done(self):
+        def act(name, turn):
+            if name == "goes" and (self.root / "proj").exists():
+                shutil.rmtree(self.root / "proj")                              # the person deletes it while the model writes
+            return WRITE
+        self.model_by_project(act)
+        self.put("proj/mine.txt", "work of a month\n")
+        self.assertEqual(self.cli("queue", "add", "write out.txt for goes.", "--check", OK, "--dir", "proj")[0], 0, self.out)
+        self.project("stays")
+        self.assertEqual(self.cli("queue", "run", *self.options("--quiet"))[0], 1, self.out)
+        self.assertEqual([(row["status"], row["result"]) for row in self.rows()],
+                         [("failed", "could not run (exit 3): its folder is not there any more"), ("finished", "done, every check passed")], self.out)
+        self.assertEqual(self.there("proj"), [False], "the folder was made again")
+
+    @proves("P737")
+    def test_a_run_whose_folder_is_moved_away_says_so(self):
+        def act(n, body):
+            if n == 0:
+                (self.root / "proj").rename(self.root / "moved")
+            return WRITE
+        self.model(act)
+        self.put("proj/mine.txt", "work of a month\n")
+        code, out = self.cli("run", "make out.txt say ok", "--check", OK, "--dir", "proj", *self.options())[:2]
+        self.assertEqual(code, 3, self.out)
+        self.assertIn("is not there any more", self.out)
+        self.assertEqual(self.there("proj", "moved/out.txt"), [False, False], self.out)
+
     @proves("P641")
     def test_the_line_says_which_project_a_task_is(self):
         for name in "shop", "blog":

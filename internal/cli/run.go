@@ -545,6 +545,10 @@ func run(a *Args, root string) int {
 	if made {
 		tell("made the folder " + root)
 	}
+	var folder *proc.Folder
+	if !worker.RuleOff("same-folder") {
+		folder = proc.HoldFolder(root)
+	}
 	store, err := open(root)
 	if err != nil {
 		return noRoom(err)
@@ -781,12 +785,15 @@ func run(a *Args, root string) int {
 	if err != nil {
 		return problem("%s", proc.Error(err))
 	}
-	keeper := &supervisor.Supervisor{Store: store, Config: cfg, Say: tell, Worker: []string{program, "_work"}, Patient: !worker.RuleOff("server-loads")}
+	keeper := &supervisor.Supervisor{Store: store, Config: cfg, Say: tell, Worker: []string{program, "_work"}, Folder: folder, Patient: !worker.RuleOff("server-loads")}
 	began := time.Now()
 	end := live(func() string { return now(store.Dir, began) })
 	inFolder(root, store.State).Work()
 	code := keeper.Run(stop)
 	end()
+	if folder.Gone() { // a report or a record here would make the folder again
+		return supervisor.CannotRun
+	}
 	last := store.State
 	if store, err = task.Open(root); err != nil {
 		return code

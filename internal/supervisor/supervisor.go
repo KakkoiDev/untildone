@@ -54,6 +54,7 @@ type Supervisor struct {
 	Worker []string // the command of the worker, without the folder
 	// Patient, the rule server-loads: a server that has not answered yet gets its time, twice as much after each start that got none.
 	Patient bool
+	Folder  *proc.Folder // the project folder as it was; nil: nobody looks whether it is still there
 
 	client         *llm.Client
 	server, worker *process
@@ -410,7 +411,13 @@ func (s *Supervisor) noDisk() string {
 	return "the disk is full, so nothing can be saved in " + s.Store.Dir
 }
 
+// errGone: the project folder is not there any more. Nothing is written after that: it would be made again.
+var errGone = errors.New("the project folder is not there any more")
+
 func (s *Supervisor) startWorker() error {
+	if s.Folder.Gone() {
+		return errGone
+	}
 	s.putBack()
 	s.expectWorker()
 	if state := task.ReadState(s.Store.Path); state != nil {
@@ -437,8 +444,10 @@ func (s *Supervisor) stopWorker() {
 	s.look()
 	proc.KillGroup(integer(s.beat.Get("child"))) // read when nobody writes it any more
 	s.own.End()
-	workspace.UndoTrial(filepath.Dir(s.Store.Dir), false)
-	workspace.Sweep(filepath.Dir(s.Store.Dir))
+	if !s.Folder.Gone() {
+		workspace.UndoTrial(filepath.Dir(s.Store.Dir), false)
+		workspace.Sweep(filepath.Dir(s.Store.Dir))
+	}
 	s.atWork = false
 	if s.blamed || new(Blame).On(filepath.Dir(s.Store.Dir), s.beat) {
 		s.cut = time.Now()
@@ -528,9 +537,11 @@ func (s *Supervisor) Run(stop <-chan os.Signal) (code int) {
 		if s.worker != nil {
 			s.stopWorker()
 		}
-		s.putBack()
-		if undone, _, kept := workspace.GiveBack(filepath.Dir(s.Store.Dir), false); len(undone) > 0 {
-			s.Store.Log("protected_restored", "files", undone, "kept_in", kept)
+		if !s.Folder.Gone() {
+			s.putBack()
+			if undone, _, kept := workspace.GiveBack(filepath.Dir(s.Store.Dir), false); len(undone) > 0 {
+				s.Store.Log("protected_restored", "files", undone, "kept_in", kept)
+			}
 		}
 		s.safe.Close()
 		if s.server != nil {
@@ -550,6 +561,10 @@ func (s *Supervisor) Run(stop <-chan os.Signal) (code int) {
 	}
 	s.safe = safe
 	code, err = s.watch()
+	if errors.Is(err, errGone) || s.Folder.Gone() {
+		s.Say(GivingUp + "its folder is not there any more: " + filepath.Dir(s.Store.Dir) + " was moved or deleted while the run worked. Nothing is done there.")
+		return CannotRun
+	}
 	if err != nil { // a program that cannot be started at all
 		s.noWork("it could not run: " + proc.Error(err))
 		s.Store.Log("gave_up", "why", proc.Error(err))
@@ -600,6 +615,9 @@ func (s *Supervisor) watch() (int, error) {
 		began := time.Now()
 		s.sleep(s.Config.Poll, s.worker)
 		stood := time.Since(began) - seconds(s.Config.Poll)
+		if s.Folder.Gone() {
+			return 0, errGone
+		}
 		ended, why := !s.worker.running(), ""
 		if ended {
 			code := proc.Code(s.worker.cmd.ProcessState)

@@ -1220,6 +1220,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P880** When the question what is wrong, which is asked before a retry, got nothing usable, the next conversation begins with the brief alone (the rule `answer-came`). The model is not shown a note of the harness in the place of the answer, nor told to act on it.
 **P775** A check of the person that starts the same program at least twice (`python3 todo.py add milk && python3 todo.py count | grep -qx 1`) is looked at like a script (P410): when it fails without a crash, it is run once more in a copy of the project with the data of the beginning, and when it passes there, it has passed (the rule `kept-between`). Such a check is right once, and the harness runs it several times. A program that the check starts once has nothing to keep between two starts: when it prints something else the next time, it stays wrong.
 
+**P737** A run whose project folder is deleted or moved away while it works ends with 3 and says so. Nothing is made in that place again, and it is never done. In the line the task is tried again and then failed with that reason (P640) (the rule `same-folder`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

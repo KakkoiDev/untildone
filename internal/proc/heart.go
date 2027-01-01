@@ -16,6 +16,7 @@ type Heart struct {
 	path   string
 	parent int
 	exit   func(int)
+	Folder *Folder // the project; nil: nobody looks whether it is still there
 
 	mu       sync.Mutex
 	child    int
@@ -41,9 +42,9 @@ func (h *Heart) Beat(due float64, note string) {
 	h.beat(due, note) // not being able to write is a broken promise: the supervisor then does what is needed
 }
 
-// orphaned ends us when the supervisor is gone: the work is for its successor.
+// orphaned ends us when the supervisor is gone: the work is for its successor. So does a project folder that is gone.
 func (h *Heart) orphaned() {
-	if os.Getppid() != h.parent {
+	if os.Getppid() != h.parent || h.Folder.Gone() { // nothing is written into a folder that is gone: it would be made again
 		KillGroup(h.child)
 		InFolder(filepath.Dir(filepath.Dir(h.path))).End()
 		h.exit(9)

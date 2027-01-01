@@ -5,10 +5,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
 )
+
+// Held is the project folder of the run in this process, see proc.HoldFolder; "": no run holds one.
+var Held string
 
 // Insist does action, which writes the file path. The model's commands reach .untildone too: after `git clean -fdx`, `chmod -R a-w .` or
 // `mkdir state.json` the way is cleared, and the action has a second try.
@@ -37,6 +41,11 @@ func insist(action func() error, paths ...string) error {
 		return err
 	}
 	folder := filepath.Dir(paths[0])
+	if Held != "" && strings.HasPrefix(paths[0], Held+string(filepath.Separator)) {
+		if _, gone := os.Stat(Held); errors.Is(gone, fs.ErrNotExist) { // a new, empty project folder is not made in its place
+			return err
+		}
+	}
 	for _, one := range []string{filepath.Dir(folder), folder} {
 		if OpenFolder(one) != nil {
 			return err
