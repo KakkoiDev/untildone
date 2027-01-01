@@ -38,7 +38,7 @@ var secret = regexp.MustCompile(`(?i)(?:^|_)(?:[A-Z0-9]*(?:KEY|TOKEN|SECRET|PASS
 // transcripts, and the model may write any command. One that the task names is meant for it.
 func (s *Space) hides(pair string) bool {
 	name, _, _ := strings.Cut(pair, "=")
-	return name == KeyName || secret.MatchString(name) && !regexp.MustCompile(`\b`+regexp.QuoteMeta(name)+`\b`).MatchString(s.Named)
+	return name == KeyName || secret.MatchString(name) && !regexp.MustCompile(`\b`+py.Literal(name)+`\b`).MatchString(s.Named)
 }
 
 const mostOutput = 50_000_000 // bytes a command may print

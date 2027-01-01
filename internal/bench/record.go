@@ -20,6 +20,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/KakkoiDev/untildone/internal/py"
 )
 
 // buildOf tells two programs with the same version number apart.
@@ -73,13 +75,13 @@ func (p private) clean(text string) string {
 	text = secretOption.ReplaceAllString(text, "$1$2***")
 	text = regexp.MustCompile(`(\w+://)[^/\s@]+@`).ReplaceAllString(text, "$1")
 	if len(p.home) > 1 {
-		text = regexp.MustCompile(regexp.QuoteMeta(p.home)+`(/|\b)`).ReplaceAllString(text, "~$1")
+		text = regexp.MustCompile(py.Literal(p.home)+`(/|\b)`).ReplaceAllString(text, "~$1")
 	}
 	if p.user != "" { // as a part of a path only: a model may have the same name as a person
-		text = regexp.MustCompile(`(/|^)`+regexp.QuoteMeta(p.user)+`(/|@|$)`).ReplaceAllString(text, "${1}USER$2")
+		text = regexp.MustCompile(`(/|^)`+py.Literal(p.user)+`(/|@|$)`).ReplaceAllString(text, "${1}USER$2")
 	}
 	if p.host != "" && p.host != "localhost" {
-		text = regexp.MustCompile(`(^|[^\w.-])`+regexp.QuoteMeta(p.host)+`($|[^\w-])`).ReplaceAllString(text, "${1}this-machine$2")
+		text = regexp.MustCompile(`(^|[^\w.-])`+py.Literal(p.host)+`($|[^\w-])`).ReplaceAllString(text, "${1}this-machine$2")
 	}
 	return text
 }

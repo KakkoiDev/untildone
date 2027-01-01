@@ -549,7 +549,7 @@ func (w *Worker) take(step *task.Step, made, needs, check, from string) bool {
 // proposed `test "$(cat main.blood)" = "namespace roman" && blood run -- 1 | grep -q I`. Nothing passes that, and to get nearer to
 // it the model wrote its program over with that one line.
 func wholeSource(check, program string) bool {
-	name := `(?:\./)?` + regexp.QuoteMeta(program)
+	name := `(?:\./)?` + py.Literal(program)
 	return regexp.MustCompile(`\$\(\s*(?:cat\s+|<\s*)[\\"']*`+name+`[\\"']*(?:\s+2>\s*/dev/null)?\s*\)[\\"']*\s*==?\s`).MatchString(check) ||
 		regexp.MustCompile(`\s==?\s+[\\"']*\$\(\s*(?:cat\s+|<\s*)[\\"']*`+name+`[\\"')\s]`).MatchString(check)
 }

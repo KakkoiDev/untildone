@@ -340,7 +340,7 @@ func (e *Engine) fileIn(words, before string) string {
 
 // names says whether the words have this name in them, and not only a longer one: sum.py is not in src/sum.py, checksum.py or sum.pyw.
 func names(words, name string) bool {
-	return regexp.MustCompile(`(?:^|[^\pL\pN_./-])(?:\./)?` + regexp.QuoteMeta(name) + `(?:$|[^\pL\pN_./]|\.(?:$|[^\pL\pN]))`).MatchString(words)
+	return regexp.MustCompile(`(?:^|[^\pL\pN_./-])(?:\./)?` + py.Literal(name) + `(?:$|[^\pL\pN_./]|\.(?:$|[^\pL\pN]))`).MatchString(words)
 }
 
 // what a proposed command may be written with: no second command, nothing that the shell replaces

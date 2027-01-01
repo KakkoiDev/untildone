@@ -175,7 +175,7 @@ var passedOut = regexp.MustCompile(`\bexit\(\s*[A-Za-z_][\w.]*\(`)
 // reason is not beside the exit: `sys.exit(main())` at the end of the file, and the `sys.exit(1)` of a `fail(message)` that others call. A
 // 40B model was told that its program ended because of the line `if __name__ == '__main__':` and asked what must stand in its place.
 func leftAt(output, name string, lines []string) int {
-	found := regexp.MustCompile(`The program ended itself: (?:\S*/)?` + regexp.QuoteMeta(filepath.Base(name)) + ` line (\d+),`).FindStringSubmatch(output)
+	found := regexp.MustCompile(`The program ended itself: (?:\S*/)?` + py.Literal(filepath.Base(name)) + ` line (\d+),`).FindStringSubmatch(output)
 	if found == nil || strings.Contains(output, wentOn) {
 		return 0
 	}
@@ -208,7 +208,7 @@ func leftAt(output, name string, lines []string) int {
 // failedAt is the last line of the file that the output of the check names, as a traceback does; 0 when it names none.
 func failedAt(output, name string) int {
 	at := 0
-	for _, found := range regexp.MustCompile(`File "(?:[^"]*/)?`+regexp.QuoteMeta(filepath.Base(name))+`", line (\d+)`).FindAllStringSubmatch(output, -1) {
+	for _, found := range regexp.MustCompile(`File "(?:[^"]*/)?`+py.Literal(filepath.Base(name))+`", line (\d+)`).FindAllStringSubmatch(output, -1) {
 		at, _ = strconv.Atoi(found[1])
 	}
 	return at

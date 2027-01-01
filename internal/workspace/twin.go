@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+
+	"github.com/KakkoiDev/untildone/internal/py"
 )
 
 const (
@@ -55,7 +57,7 @@ func (s *Space) Twin(where string) (*Space, error) {
 // Leads: does this text name the project by a full path, or by one like ~/project? What does so works on the real files, also from a copy.
 func (s *Space) Leads(text string) bool {
 	const before, after = `(^|[^\w./-])`, `($|[^\w.-])`
-	root, name := regexp.QuoteMeta(s.Root), regexp.QuoteMeta(filepath.Base(s.Root))
+	root, name := py.Literal(s.Root), py.Literal(filepath.Base(s.Root))
 	return regexp.MustCompile(before+root+after).MatchString(text) || regexp.MustCompile(before+`[~$/][^\s:;]*/`+name+after).MatchString(text)
 }
 

@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/task"
+
+	"github.com/KakkoiDev/untildone/internal/py"
 )
 
 const testCommand = `(?:blood test|(?:python3? -m )?pytest|python3? -m unittest)\b[^&|;(){}]*`
@@ -58,11 +60,11 @@ func (w *Worker) beforeTheFile(step *task.Step, check string) (left, why string)
 			continue
 		}
 		for _, made := range asksFor(later.Text) {
-			named := regexp.MustCompile(`(?:^|[\s"'=<>(/])` + regexp.QuoteMeta(made) + `(?:$|[\s"';,|&)]|\.(?:\s|$))`)
+			named := regexp.MustCompile(`(?:^|[\s"'=<>(/])` + py.Literal(made) + `(?:$|[\s"';,|&)]|\.(?:\s|$))`)
 			if isTest(made) || w.exists(made) || named.MatchString(step.Text) || !named.MatchString(check) {
 				continue
 			}
-			if regexp.MustCompile(`>\s*["']?(?:\./)?` + regexp.QuoteMeta(made)).MatchString(check) {
+			if regexp.MustCompile(`>\s*["']?(?:\./)?` + py.Literal(made)).MatchString(check) {
 				continue // the check makes it by itself
 			}
 			parts, plain := joined(check)

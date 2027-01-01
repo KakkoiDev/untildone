@@ -100,7 +100,7 @@ func (w *Worker) neverMade(commands, printed, must string) string {
 		return ""
 	}
 	for _, name := range namesFile.FindAllString(printed, -1) {
-		if !strings.Contains(must, name) && namedBare(commands, name) && !w.exists(name) && !regexp.MustCompile(`>>? *['"]?`+regexp.QuoteMeta(name)).MatchString(commands) {
+		if !strings.Contains(must, name) && namedBare(commands, name) && !w.exists(name) && !regexp.MustCompile(`>>? *['"]?`+py.Literal(name)).MatchString(commands) {
 			return name
 		}
 	}

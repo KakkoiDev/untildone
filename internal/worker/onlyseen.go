@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/task"
+
+	"github.com/KakkoiDev/untildone/internal/py"
 )
 
 // The rule only-seen. "It can be read as a program" was the least that the harness looks for, and no proof (compiles-is-weak). The same command
@@ -155,7 +157,7 @@ func provenElsewhere(state *task.State, step *task.Step) bool {
 		}
 		return step.CheckFrom == "user" || slices.ContainsFunc(programs, func(name string) bool {
 			stem := strings.TrimSuffix(filepath.Base(name), filepath.Ext(name))
-			return regexp.MustCompile(`(?:^|[^a-zA-Z0-9])` + regexp.QuoteMeta(stem) + `(?:$|[^a-zA-Z0-9])`).MatchString(s.Text + "\n" + s.Check)
+			return regexp.MustCompile(`(?:^|[^a-zA-Z0-9])` + py.Literal(stem) + `(?:$|[^a-zA-Z0-9])`).MatchString(s.Text + "\n" + s.Check)
 		})
 	})
 }

@@ -91,13 +91,13 @@ func isMessage(line, message string) bool {
 	}
 	pattern, at := "^", 0
 	for _, m := range aName.FindAllStringIndex(message, -1) {
-		pattern += regexp.QuoteMeta(message[at:m[0]]) + ".+"
+		pattern += py.Literal(message[at:m[0]]) + ".+"
 		at = m[1]
 	}
 	if len(py.Strip(aName.ReplaceAllString(message, ""))) < 3 { // `N`, `NAME: TEXT`: nearly any line
 		return false
 	}
-	return regexp.MustCompile(pattern + regexp.QuoteMeta(message[at:]) + "$").MatchString(line)
+	return regexp.MustCompile(pattern + py.Literal(message[at:]) + "$").MatchString(line)
 }
 
 // asShown is a command of an example as its answer shows it: with ` 2>&1` when a message for standard error is in the answer, and with the exit

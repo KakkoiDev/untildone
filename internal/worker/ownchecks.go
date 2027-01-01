@@ -175,7 +175,7 @@ var forbids = regexp.MustCompile(`(?i)(?:\b(?:not|never|nor|cannot|dont)|n['’]
 
 // toWrite: a sentence of the task or of a step orders this file, or what the person said about the result.
 func (w *Worker) toWrite(name string) bool {
-	order := regexp.MustCompile(orderedFile + regexp.QuoteMeta(filepath.Base(name)) + `(?:[^\w.-]|\.?$|\.\s)`)
+	order := regexp.MustCompile(orderedFile + py.Literal(filepath.Base(name)) + `(?:[^\w.-]|\.?$|\.\s)`)
 	texts := w.said()
 	for _, step := range w.state.Steps {
 		texts = append(texts, step.Said)
@@ -189,7 +189,7 @@ func (w *Worker) toWrite(name string) bool {
 // another step orders it is not enough: the model could then make the proof of this one pass. "Make tests/check.sh pass" and "fix it until
 // tests/check.sh is green" order nothing in it.
 func (w *Worker) mayChange(name string) bool {
-	file := regexp.QuoteMeta(filepath.Base(name))
+	file := py.Literal(filepath.Base(name))
 	pass := regexp.MustCompile(`(?i)\b(?:make|get)\s+(?:the\s+)?\S*` + file + `\W*\s+(?:to\s+)?(?:pass|succeed|work|run|green)\b`)
 	change := regexp.MustCompile(orderedFile + file + `(?:[^\w.-]|\.?$|\.\s)`)
 	add := regexp.MustCompile(`(?i)\b(?:add|append|insert|put)\s[^;\n]*?\b(?:to|in|into|of)\s+(?:the\s+)?(?:file\s+)?\S*` + file + `(?:[^\w.-]|\.?$|\.\s)`)
