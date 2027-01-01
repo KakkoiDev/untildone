@@ -450,11 +450,13 @@ func (w *Worker) prepare(step *task.Step) {
 	if stale {
 		step.Best = nil
 	}
-	if len(step.Best) == 0 {
+	fresh := len(step.Best) == 0
+	if fresh {
 		if step.Best = step.Score; len(step.Best) == 0 {
 			step.Best = []int{0, 0, 0}
 		}
 		must(os.RemoveAll(w.snapshot(step, "-best")))
+		must(os.RemoveAll(w.snapshot(step, "-first")))
 	}
 	if stale {
 		if kept { // each attempt ends with the best version, so that is what is there now
@@ -467,6 +469,10 @@ func (w *Worker) prepare(step *task.Step) {
 	}
 	if step.Began == "" {
 		step.Began = w.space.Fingerprint()
+	}
+	// What is there now has the score in Best, see firstStays. Not when the step has made nothing yet: "nothing" is no version.
+	if fresh && step.Check != "" && farther(step.Best, []int{0, 0, 0}) && len(w.missing(step)) == 0 {
+		must(w.space.Save(w.snapshot(step, "-first")))
 	}
 	if step.Creates == nil {
 		if step.Creates = w.missing(step); len(step.Creates) > 0 {

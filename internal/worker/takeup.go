@@ -79,9 +79,9 @@ func (w *Worker) yoursStays() {
 		if step.Saved != step.ID {
 			continue // nothing is kept that could be put back
 		}
-		start, best := w.snapshot(step, ""), w.snapshot(step, "-best")
+		start, best, first := w.snapshot(step, ""), w.snapshot(step, "-best"), w.snapshot(step, "-first")
 		if slices.ContainsFunc(yours, func(name string) bool { return w.worksOn(step, name) }) ||
-			w.space.Renew(start, yours) != nil || w.space.Renew(best, yours) != nil {
+			w.space.Renew(start, yours) != nil || w.space.Renew(best, yours) != nil || w.space.Renew(first, yours) != nil {
 			if aside := w.setAside(step, "-best"); os.MkdirAll(filepath.Dir(aside), 0o777) == nil && os.Rename(filepath.Join(best, "files"), aside) == nil {
 				w.log("best_kept", "step", step.ID, "kept_in", aside) // it may have been farther than what the person has now
 			}

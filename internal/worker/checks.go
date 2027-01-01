@@ -704,6 +704,9 @@ func earned(step *task.Step) bool {
 func (w *Worker) settle(step *task.Step, why string) {
 	some := slices.ContainsFunc(step.Creates, w.exists)                                  // one file of two is not "nothing"
 	step.Status, step.Empty = "settled", !some && !w.produced(step) && step.Clashes == 0 // what broke a finished step was made
+	if !step.Final {
+		w.firstStays(step)
+	}
 	w.log("settled", "step", step.ID, "why", why, "empty", step.Empty)
 	w.saveEnd(step)
 }
@@ -718,6 +721,20 @@ func (w *Worker) saveEnd(step *task.Step) {
 	w.save()
 	os.RemoveAll(w.snapshot(step, ""))
 	os.RemoveAll(w.snapshot(step, "-best"))
+	os.RemoveAll(w.snapshot(step, "-first"))
+}
+
+// firstStays: a step is given up, and no try got as far as what was there before the first one. Then that is its best version. A file of the
+// person passed two commands of the check, and the last try, which passed none, was left in its place and called the best.
+func (w *Worker) firstStays(step *task.Step) {
+	first := w.snapshot(step, "-first")
+	if step.Check == "" || exists(w.snapshot(step, "-best")) || !exists(first) || !farther(step.Best, step.Score) {
+		return
+	}
+	was, aside := step.Score, w.setAside(step, "-worse")
+	files := w.backTo(first, aside, true)
+	w.log("back_to_best", "step", step.ID, "files", firstOf(files, 20), "score", step.Best, "was", was, "kept_in", aside)
+	w.check(step)
 }
 
 func (w *Worker) snapshot(step *task.Step, kind string) string {

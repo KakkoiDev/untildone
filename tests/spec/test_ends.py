@@ -259,6 +259,15 @@ class Ends(Case):
         self.assertEqual(self.cli("rework", "it must have three", "--step", "2", *self.options("--attempts", "2", "--turns", "2"))[0], 2, self.out)
         self.assertEqual(self.text("a.txt"), "mine\n")
 
+    @proves("P5")
+    def test_what_was_there_is_the_best_version_when_nothing_got_farther(self):
+        """The file of the person passed two of three commands, each try of the model none: the last of them was left there as the best version."""
+        self.asks_first()
+        self.put("out.txt", "one\ntwo\n")
+        self.steps("change out.txt so that it has three too | grep -q one out.txt && grep -q two out.txt && grep -q three out.txt")
+        self.assertEqual(self.run_task(lambda n, body: {**WRITE, "content": f"junk {n}\n"}, "--turns", "3", "--effort", "6", "--rework", "0", task="TASK.md"), 5, self.out)
+        self.assertEqual(self.text("out.txt"), "one\ntwo\n")
+
     @proves("P3")
     def test_a_program_built_from_what_was_undone_proves_nothing(self):
         """The change broke a finished step and was undone. The source came back with its old time, so make built nothing and the check passed on the
