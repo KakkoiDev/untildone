@@ -240,3 +240,16 @@ class CommandLine(Case):
             json.loads(out)                                                       # from the copy that is kept, or nothing
         else:
             self.assertNotEqual((code, err), (0, ""))
+
+class OnATaskThatHasBegun(Case):
+    def test_a_check_without_the_task_is_refused_and_not_left_unused(self):
+        """`run --check` with no task was dropped without a word: SUCCESS, exit 0, although the check of the person does not pass."""
+        self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
+        before = self.state()
+        for line in (["run", "--check", "false"], ["run", "--check", "false", "--dry-run"]):
+            with self.subTest(line=line):
+                code, out = self.cli(*line, *self.options())
+                self.assertEqual(code, 2, out)
+                self.assertIn("--check goes with the task", out)
+                self.assertNotIn("SUCCESS", out)
+        self.assertEqual(self.state(), before)

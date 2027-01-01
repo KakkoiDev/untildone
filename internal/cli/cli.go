@@ -94,6 +94,9 @@ func dispatch(argv []string) int {
 	if err == nil && a.Fresh && !a.HasTask {
 		err = a.at.fail("--fresh begins a task anew, so name the task: untildone run TASK.md --fresh")
 	}
+	if err == nil && a.Cmd == "run" && a.Check != "" && !a.HasTask { // it would be left unused: done, and the person's check never ran
+		err = a.at.fail("--check goes with the task: untildone run TASK.md --check COMMAND. For a task that has begun: untildone rework --step N --check COMMAND")
+	}
 	if err == nil && a.Cmd == "plan" {
 		err = planWrong(a)
 	}
