@@ -39,9 +39,7 @@ func (s *Space) Protect(checks, patterns []string) { s.protect(checks, patterns,
 
 // began: what the task began with; nil: not known. A test that came later is the work of the model, and perhaps not finished.
 func (s *Space) protect(checks, patterns []string, began *snapshot) {
-	all := strings.Join(checks, " ")
-	named := s.named(checks)
-	runner := testRunner.Search(all) != nil
+	isTest := s.testsOf(checks)
 	if one, err := freeze(s.at(Settings)); err == nil && normal(s.at(Settings)) {
 		s.protected[Settings] = one
 	}
@@ -53,7 +51,7 @@ func (s *Space) protect(checks, patterns []string, began *snapshot) {
 			later = !old && !began.unseen(rel) && !slices.Contains(s.Theirs, rel)
 		}
 		free := later || s.Ordered != nil && s.Ordered(rel)
-		if (named(rel) || runner) && !free && testy.Search(rel) != nil || named(rel) && !free && testStart.Search(rel) != nil || slices.ContainsFunc(patterns, func(p string) bool { return fits(rel, p) }) {
+		if !free && isTest(rel) || slices.ContainsFunc(patterns, func(p string) bool { return fits(rel, p) }) {
 			if one, err := freeze(file); err == nil { // what cannot be read cannot be guarded, and the model cannot read it either
 				s.protected[rel] = one
 			}
@@ -75,6 +73,14 @@ func (s *Space) NamedTests(checks ...string) []string {
 		}
 	}
 	return Tests(out)
+}
+
+// testsOf says which files are tests that these checks use.
+func (s *Space) testsOf(checks []string) func(rel string) bool {
+	named, runner := s.named(checks), testRunner.Search(strings.Join(checks, " ")) != nil
+	return func(rel string) bool {
+		return (named(rel) || runner) && testy.Search(rel) != nil || named(rel) && testStart.Search(rel) != nil
+	}
 }
 
 func freeze(file string) (frozen, error) {

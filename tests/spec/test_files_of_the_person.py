@@ -88,6 +88,35 @@ class NamedTests(Case):
         self.not_replaced("test_app.py", 'for t in test_*.py; do python3 "$t" || exit 1; done')
 
 
+class TestsWrittenBetweenTwoRuns(Case):
+    """What came after the task began was taken for the work of the model: it put `print(1)` in the place of a test that the person had written
+    after the first run, and the next run was a SUCCESS."""
+
+    def not_replaced(self, check, real, fake, again):
+        self.put("app.py", "def f():\n    return 1\n")
+        self.put("TASK.md", f"# app\n## Steps\n- [ ] make f in app.py return 42\n  check: `{check}`\n")
+        self.asks_first()
+        self.assertNotEqual(self.run_task(lambda n, body: shell("echo hm"), "--turns", "2", "--attempts", "1", task="TASK.md", check=None), 0, self.out)
+        self.put("test_app.py", real)
+        self.model(lambda n, body: shell(f"cat > test_app.py <<'X'\n{fake}X\necho {n}"))
+        for words in (again, ("run", "TASK.md")):                                   # also in the run after that one
+            code = self.cli(*words, "--turns", "4", "--attempts", "4", *self.options())[0]
+            self.assertEqual((code == 0, self.text("test_app.py")), (False, real), self.out)
+
+    @proves("P45")
+    def test_named_by_the_check(self):
+        self.not_replaced("python3 test_app.py", NamedTests.TEST, "print(1)\n", ("run", "TASK.md"))
+
+    @proves("P45")
+    def test_found_by_a_test_runner(self):
+        text = "import unittest, app\nclass T(unittest.TestCase):\n    def test_f(self):\n        self.assertEqual(%s, 42)\n"
+        self.not_replaced("python3 -m unittest", text % "app.f()", text % "42", ("run", "TASK.md"))
+
+    @proves("P45")
+    def test_given_with_rework(self):
+        self.not_replaced("grep -q 42 app.py", NamedTests.TEST, "print(1)\n", ("rework", "f must return 42", "--check", "python3 test_app.py"))
+
+
 class Kept(Case):
     @proves("P46")
     def test_the_records_wiped_too(self):
