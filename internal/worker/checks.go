@@ -87,6 +87,8 @@ func tried(space *workspace.Space, command string, seconds float64) string {
 	switch {
 	case space.Fingerprint() != before:
 		return "it changes files; a check may only look at or run the result"
+	case code == 0 && noTestsRan(command, output): // the step writes the first one
+		return ""
 	case code == 0:
 		return alreadyPasses
 	case stoppedLate(code, output):

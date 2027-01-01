@@ -41,13 +41,7 @@ func (w *Worker) comparesWithPerson(s *task.Step) bool {
 
 // runsTestsOfPerson: the check starts tests, and a file with tests was there before the work and is as it was.
 func (w *Worker) runsTestsOfPerson(s *task.Step) bool {
-	began := w.space.Began(filepath.Join(w.store.Dir, "original"))
-	made := func(name string) bool {
-		if began != nil && (!began.File(name) || !began.Is(name, name)) { // a command made it or wrote it anew: `cat > test_stack.py`
-			return true
-		}
-		return slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool { return slices.Contains(s.Creates, name) || slices.Contains(s.Touched, name) })
-	}
+	made := w.madeHere()
 	named := keepIf(pathWord.FindAll(s.Check), func(name string) bool { return isTest(filepath.Clean(name)) && w.exists(name) })
 	if len(named) == 0 && anyTests.Search(s.Check) != nil {
 		for _, path := range w.space.Files() {
@@ -55,6 +49,9 @@ func (w *Worker) runsTestsOfPerson(s *task.Step) bool {
 				named = append(named, name)
 			}
 		}
+	}
+	if !byPackage.MatchString(s.Check) || !made("package.json") {
+		named = append(named, w.testsOfLanguage(s.Check)...)
 	}
 	return slices.ContainsFunc(named, func(name string) bool { return !made(strings.TrimPrefix(name, "./")) })
 }

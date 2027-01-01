@@ -3,7 +3,7 @@ import os
 import shutil
 import unittest
 
-from harness import WRITE, Case, aside_from, kind, proves, wants_file
+from harness import WRITE, Case, aside_from, kind, proves, step_of, wants_file
 
 GO = 'package main\n\nimport (\n\t"fmt"\n\t"os"\n\t"strconv"\n\t"strings"\n)\n\nfunc main() {\n\tb, _ := os.ReadFile(os.Args[1])\n\ts := 0\n\tfor _, w := range strings.Fields(string(b)) {\n' \
      '\t\tn, _ := strconv.Atoi(w)\n\t\ts += n\n\t}\n\tfmt.Println(s)\n}\n'
@@ -75,6 +75,37 @@ class OtherLanguages(Case):
                 self.assertEqual(self.verdict(files, file, wrong, "It adds two numbers.", check, without="no-tests-ran"), 0, self.out)
                 self.assertEqual(self.verdict({**files, test: text}, file, right, "It adds two numbers.", check), 0, self.out)
                 self.assertEqual(self.verdict({**files, test: text}, file, wrong, "It adds two numbers.", check), 5, self.out)
+
+    @proves("P1008", "P711")
+    @aside_from("to-the-end")
+    def test_the_tests_of_the_person_are_a_proof_in_their_language(self):
+        for tool, (file, right, test, text, files, check) in ADD.items():
+            with self.subTest(tool):
+                self.assertEqual(self.verdict({**files, test: text}, file, right, f"It adds two numbers. {test} has to pass.", proposes=check), 0, self.out)
+                self.assertEqual(self.verdict({**files, test: text}, file, right.replace("a + b", "a - b"), f"It adds two numbers. {test} has to pass.", proposes=check), 5, self.out)
+                self.assertEqual(self.verdict({**files, test: text}, file, right, f"It adds two numbers. {test} has to pass.", proposes=check, without="other-tests"), 4, self.out)
+
+    @proves("P1008", "P1007")
+    @aside_from("to-the-end")
+    def test_the_tests_that_the_model_writes_are_run(self):
+        """`go test ./...` passes where there is no test yet, so it was refused as a check of the step that writes the first one, and a failing test was done."""
+        file, right, test, text, files, check = ADD["go"]
+        for program, codes in ((right, (4,)), (right.replace("a + b", "a - b"), (5,))):
+            with self.subTest(program=program):
+                self.tearDown()
+                self.setUp()
+                self.put("go.mod", files["go.mod"])
+
+                def script(n, body, program=program):
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "the program", "file": file, "do": "Write Add(a, b)", "contains": ["="]}, {"asked": "the tests", "file": test, "do": "Write tests", "contains": ["Add"]}]}
+                    if kind(body) != "action" and not wants_file(body):
+                        return {"command": check, "check": check}
+                    tests = wants_file(body, test) or kind(body) == "action" and step_of(body) == 2
+                    return {**WRITE, "path": test if tests else file, "content": text if tests else program}
+                task = f"Write {file} with Add(a, b), the sum of two numbers, and tests for it in {test}."
+                self.assertIn(self.run_task(script, "--rework", "0", "--effort", "1", "--hours", "0.1", task=task, check=""), codes, self.out)
+                self.assertIn("go test ./...", self.state()["steps"][1]["check"])
 
 
 if __name__ == "__main__":
