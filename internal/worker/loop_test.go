@@ -304,7 +304,7 @@ func TestTheCopiesOfAStepGoAfterItsEndIsSaved(t *testing.T) {
 		step, path := w.state.Steps[0], w.store.Path
 		began(w, step).writes("a.txt", "1 2\n")
 		copies := []string{w.snapshot(step, ""), w.snapshot(step, "-best")}
-		w.store.Path = "/dev/null/state.json"
+		w.store.Path = "\x00/state.json" // no system takes this name. "/dev/null/state.json" did: as root, /dev/null got another name and became a folder
 		func() {
 			defer func() { _ = recover() }() // it dies here
 			end(w, step)
