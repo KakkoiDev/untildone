@@ -312,8 +312,16 @@ func (s *Space) BackTo(where, aside string, newFiles bool) ([]string, error) {
 	for _, rel := range names {
 		path, copied := s.at(rel), filepath.Join(where, "files", rel)
 		kept, old := saved.kept[rel]
-		if old && (!kept || !normal(copied) || normal(path) && same(path, copied) && s.block(rel) == "") {
+		if old && (!kept || !normal(copied)) {
 			continue // a command may have deleted the copy
+		}
+		if old && normal(path) && same(path, copied) && s.block(rel) == "" {
+			if given, err := giveRights(path, copied); err != nil {
+				problems = append(problems, err)
+			} else if given {
+				undone = append(undone, rel)
+			}
+			continue
 		}
 		if !old {
 			if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
@@ -368,6 +376,20 @@ func (s *Space) BackTo(where, aside string, newFiles bool) ([]string, error) {
 		}
 	}
 	return undone, errors.Join(problems...)
+}
+
+// giveRights gives the owner back what a command took of the right to read, write and run the file. Nothing is taken, and others get nothing.
+func giveRights(path, copied string) (bool, error) {
+	info, err := os.Stat(path)
+	was, err2 := os.Stat(copied)
+	if err = errors.Join(err, err2); err != nil {
+		return false, err
+	}
+	lost := was.Mode().Perm() & 0o700 &^ info.Mode().Perm()
+	if lost == 0 {
+		return false, nil
+	}
+	return true, os.Chmod(path, info.Mode().Perm()|lost)
 }
 
 // movedBack brings a file without a copy back to its place, when a command moved it, or moved it away and wrote another there: it is the new

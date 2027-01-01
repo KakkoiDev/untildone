@@ -346,3 +346,22 @@ func TestOfTwoAlikeTheNameDecides(t *testing.T) {
 		t.Error("guessed")
 	}
 }
+
+// A command takes the right to run a script away and changes nothing in it: going back has to give it back, or `./run.sh` fails for good.
+func TestGoingBackGivesBackTheRightToRun(t *testing.T) {
+	s := newSpace(t, "echo 'echo hi' > run.sh; chmod 755 run.sh; echo s > secret; chmod 644 secret")
+	snap := s.at(".untildone/s")
+	if err := s.Save(snap); err != nil {
+		t.Fatal(err)
+	}
+	// What the person took from others stays taken, and what they added stays, too.
+	bash(t, s.Root, "chmod 600 run.sh; chmod 700 secret")
+	if got := must(s.BackTo(snap, s.at(".untildone/aside"), false)); !reflect.DeepEqual(got, []string{"run.sh"}) {
+		t.Fatal(got)
+	}
+	for name, want := range map[string]os.FileMode{"run.sh": 0o700, "secret": 0o700} {
+		if info := must(os.Stat(s.at(name))); info.Mode().Perm() != want {
+			t.Error(name, info.Mode().Perm())
+		}
+	}
+}
