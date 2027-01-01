@@ -306,10 +306,12 @@ class Rules(Case):
         """Real: two cases of a right library expected what their last command prints and left out the rest. Both stood, and the program was to be repaired."""
         right = "import sys\nprint(*sorted(set(open(sys.argv[1]).read().split())), sep='\\n')\n"
         lines = "#!/bin/bash\n\nshow() {\n  python3 show.py \"$1\"\n}\nshow in.txt\nshow on.txt\n"
-        case = {"case": "a script", "files": [{"name": "in.txt", "content": "a\na\n"}, {"name": "on.txt", "content": "z\n"}, {"name": "try.sh", "content": lines}],
-                "commands": [["bash", "try.sh"]], "must_print": ["z"]}
-        for off in ("", "case-script"):
-            with self.subTest(off=off):
+        files = [{"name": "in.txt", "content": "a\na\n"}, {"name": "on.txt", "content": "z\n"}]
+        started = {"case": "a script", "files": [*files, {"name": "try.sh", "content": lines}], "commands": [["bash", "try.sh"]], "must_print": ["z"]}
+        # Real: a script was only printed, beside the program, and a right library was worked on for 32 turns because of what "it" printed.
+        printed = {"case": "a script", "files": files, "commands": [["printf", "%s", "show() { python3 show.py \"$1\"; }\nshow in.txt\nshow on.txt\n"], ["python3", "show.py", "on.txt"]], "must_print": ["z"]}
+        for case, off in ((started, ""), (started, "case-script"), (printed, ""), (printed, "case-script")):
+            with self.subTest(off=off, commands=case["commands"]):
                 self.tearDown()
                 self.setUp()
                 self.env["UNTILDONE_WITHOUT"] = off

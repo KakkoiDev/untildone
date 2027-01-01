@@ -45,6 +45,24 @@ func unfolded(words []string, files map[string]string) (commands []string) {
 	return commands
 }
 
+// onlyPrinted is a text of several lines that a case only prints (the rule case-script): ["printf", "%s", "lib() {...}\nlib add-member anna\n"],
+// with no sign that leads it into a file or a program. That is a file that was forgotten, or the answer that is expected. Taken for what
+// the program prints, it sent a model for 32 turns to repair a right library.
+func onlyPrinted(words []string) string {
+	last := len(words) - 1
+	if ruleOff("case-script") || !(last == 1 && words[0] == "echo" || last == 2 && words[0] == "printf" && strings.Contains(words[1], "%s")) {
+		return ""
+	}
+	text := words[last]
+	if len(text) > 1 && text[0] == '\'' && strings.IndexByte(text[1:], '\'') == len(text)-2 {
+		text = text[1 : len(text)-1]
+	}
+	if !strings.Contains(py.Strip(text), "\n") {
+		return ""
+	}
+	return text
+}
+
 // selfMade, the rule self-made: the program crashes on a case, and the case gave it an empty file, or a text with the name of a database. When it
 // works as soon as that file is left out, it makes the file itself, and the case is tried without it: "no such table: books" came from
 // `printf ” > db`, which no person would do. A file that the program needs is missed when it is not there, so it stays in the case.

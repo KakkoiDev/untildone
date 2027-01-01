@@ -3225,6 +3225,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** Nothing yet; the repairs of these agents are still to be merged.
 - **Lesson:** What is left is a right program that is not called right, and not a wrong one that is.
 
+### The book-lending project from zero, on the merged version
+
+- **Question:** Is the library finished right from zero, without `rework`?
+- **Setup:** `bench/cases-parts/library`, Flint 1.1 with thinking, context 32768, no time limit, one run on `95ddb66`.
+- **Result:** UNPROVEN after 72 minutes and 62 turns, 30 of them for the program and 32 for two made-up cases. 3 of 4 hidden checks pass; the fourth needs a database whose columns have no type, which the task does not say. The first case found a real mistake (`return` for an unknown member must say `error: not lent`), and Flint repaired it. The second could not be passed by any program: beside the commands of the program stood two that only printed, one the text of a script, one the expected answer, and these lines counted as the output of the program.
+- **Verdict:** partly worked. The program is right by all that the task says; the verdict is not.
+- **What it changed:** A text of several lines that a case only prints is left out, and run as a script when nothing else starts the program (`case-script`, P757).
+- **Lesson:** Before a case is held against a program, every line of its output must come from the program.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

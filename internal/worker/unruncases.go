@@ -295,6 +295,7 @@ func (w *Worker) caseSteps(found *py.Object, start []string) (steps []string) {
 			brought[strings.TrimPrefix(f.String("name"), "./")] = f.String("content")
 		}
 	}
+	script, left := "", false
 	for _, one := range commands {
 		words := stringsOf(one)
 		if line, ok := one.(string); ok {
@@ -302,6 +303,13 @@ func (w *Worker) caseSteps(found *py.Object, start []string) (steps []string) {
 		}
 		if lines := unfolded(words, brought); len(lines) > 0 {
 			steps = append(steps, lines...)
+			continue
+		}
+		if text := onlyPrinted(words); text != "" {
+			if script == "" && len(start) > 1 && strings.Contains(text, start[0]+" "+start[1]) {
+				script = text
+			}
+			left = true
 			continue
 		}
 		if line, ok := one.(string); ok { // the old way: a line of a shell
@@ -331,6 +339,12 @@ func (w *Worker) caseSteps(found *py.Object, start []string) (steps []string) {
 		if len(quoted) > 0 {
 			steps = append(steps, before+strings.Join(quoted, " "))
 		}
+	}
+	if script != "" && !slices.ContainsFunc(steps, func(step string) bool { return strings.Contains(step, start[0]+" "+start[1]) }) {
+		steps = append(steps, unfolded([]string{"bash", "case.sh"}, map[string]string{"case.sh": script})...)
+	}
+	if left && len(steps) == 0 {
+		steps = []string{"true"} // it does not start the program, and that is what is said then
 	}
 	if len(steps) > 0 {
 		steps[0] = made + steps[0]

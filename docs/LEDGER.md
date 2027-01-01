@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**281 experiments:** 115 worked, 67 failed or were refuted, 52 mixed, 30 inconclusive, 17 other.
+**282 experiments:** 115 worked, 67 failed or were refuted, 52 mixed, 30 inconclusive, 18 other.
 
 ## What failed or was refuted
 
@@ -456,3 +456,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Made-up cases with what a person would type](EXPERIMENTS.md#made-up-cases-with-what-a-person-would-type) | **worked** One run per app, and with another model than Flint; whether it hides mistakes cannot be seen here, because every program was right. | the question had asked for "the hardest case of the rule", and got what it asked for. |
 | [The shop project again, on the merged version](EXPERIMENTS.md#the-shop-project-again-on-the-merged-version) | **other** Partly worked. The program is right and was not spoiled; the verdict is too careful. | Wrong cases are now the main reason why a right bigger program is not called right. |
 | [Two nights of ten projects with Haiku and trouble](EXPERIMENTS.md#two-nights-of-ten-projects-with-haiku-and-trouble) | **worked** With a model that is stronger than Flint. | What is left is a right program that is not called right, and not a wrong one that is. |
+| [The book-lending project from zero, on the merged version](EXPERIMENTS.md#the-book-lending-project-from-zero-on-the-merged-version) | **other** Partly worked. The program is right by all that the task says; the verdict is not. | Before a case is held against a program, every line of its output must come from the program. |
