@@ -478,7 +478,7 @@ func (e *Engine) proposeCommand(ctx context.Context, step Step) error {
 }
 
 func (e *Engine) proposeExample(ctx context.Context, step Step) (bool, error) {
-	d := &e.State.Draft
+	d, session := &e.State.Draft, false
 	return e.ask(ctx, "example", object("input", py.NewObject("type", "string", "maxLength", 600), "output", text(600)), func(int) string {
 		out := e.about() + "STEP\n" + step.Text + "\n\n"
 		if len(d.Rejected) > 0 {
@@ -486,6 +486,10 @@ func (e *Engine) proposeExample(ctx context.Context, step Step) (bool, error) {
 		}
 		if d.Shows != nil {
 			out += fmt.Sprintf("The example must show this case, which no example shows yet: %s\nThe person said about it: %s\n\n", d.Shows.Case, d.Shows.Words)
+		}
+		if session {
+			out += "Your last `input` was a command that starts " + step.File + ". `input` is only what stands in the file that the program reads, and no command. " +
+				"It is empty when the program reads no file.\n\n"
 		}
 		return out + "Give one small example for " + step.File + ". `input`: the complete text that goes in, 2 to 5 lines; empty when the program needs no input. " +
 			"`output`: exactly what the finished program must print for this input, and nothing else. Choose an input that is so small that a person can work out the output in their head.\n" +
@@ -495,9 +499,22 @@ func (e *Engine) proposeExample(ctx context.Context, step Step) (bool, error) {
 		if strings.Trim(output, ". \n") == "" || strings.Trim(input, ".") == "" && input != "" {
 			return false
 		}
+		if session = isSession(input, step.File); session {
+			return false
+		}
 		d.Input, d.Output = input, output
 		return true
 	})
+}
+
+// isSession: the text is what somebody types to start the program, `$ ./convert.sh docs`, and not what the program is given. It would go into a
+// file, and the program be started with that file: no right program could pass.
+func isSession(input, program string) bool {
+	if worker.RuleOff("no-session") {
+		return false
+	}
+	name := `(?:[\w./-]*/)?` + regexp.QuoteMeta(filepath.Base(program)) + `(?:\s|$)`
+	return regexp.MustCompile(`(?m)^\s*(?:[$%>]\s+` + name + `|(?:[$%>]\s*)?(?:(?:python3?|bash|sh|node|ruby|perl|php)\s+|\./)` + name + `)`).MatchString(input)
 }
 
 // typedBack: a small model often writes \\n in its JSON where a new line is meant. The person sees what became of it.

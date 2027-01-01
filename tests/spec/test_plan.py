@@ -142,6 +142,26 @@ class Plan(Case):
         self.assertEqual(self.text("examples/step1-2.out"), "30\n")                            # that input was not wanted, and the model proposed one
         self.assertEqual((self.text("examples/step1-3.in"), self.text("examples/step1-3.out")), ("-4\n9\n", "5\n"))     # the person said only what comes out
 
+    @proves("P979")
+    def test_a_command_is_not_what_goes_into_an_example(self):
+        """Real: `$ ./convert_all.sh docs` was proposed as the input, and after a yes it was a file that was given to convert_all.sh."""
+        said = []
+
+        def script(n, body):
+            if kind(body) != "output":
+                return self.script(n, body)
+            said.append(str(body["messages"]))
+            return {"input": "$ python3 sum.py numbers.txt" if len(said) == 1 or off else "10\n20\n", "output": "30\n"}
+        for off in (False, True):
+            with self.subTest(off=off):
+                said.clear()
+                self.env["UNTILDONE_WITHOUT"] = "no-session" if off else ""
+                self.model(script)
+                out = self.plan("sum\n\nyes\n\n2\nok\n2\nquit\n", code=130)
+                self.assertEqual(("| $ python3 sum.py" in out, "  | 10\n  | 20" in out, len(said)), (off, not off, 1 if off else 2), out)
+                self.assertEqual("a command that starts sum.py" in said[-1], not off)
+                (self.root / ".untildone" / "plan.json").unlink()
+
     @proves("P225")
     def test_nothing_is_named_with_the_rule_off(self):
         self.env["UNTILDONE_WITHOUT"] = "plan-gaps"

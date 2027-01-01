@@ -1165,3 +1165,30 @@ func TestTheNextExampleIsStartedWithItsOwnFileAndTheSameProgram(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestACommandThatStartsTheProgramIsNotWhatGoesIntoIt(t *testing.T) {
+	k := atTests(t)
+	k.says["output"] = `{"input": "$ ./sum.py numbers.txt", "output": "3"}`
+	if q := k.say("kind: 2"); q.Name != "kind" || !strings.Contains(notes(q), "no usable example") {
+		t.Errorf("%+v", q)
+	}
+	if last := k.prompts[len(k.prompts)-1]; !strings.Contains(last, "was a command that starts sum.py") {
+		t.Error(last)
+	}
+	k.says["missing"] = `{"missing": [{"words": "numbers.txt", "case": "No number.", "input": "python3 sum.py empty.txt"}]}`
+	if k.say("kind: 1", "input: 1", "output: 1", "command: "); len(k.State.Draft.Gaps) != 1 || k.State.Draft.Gaps[0].Input != "" {
+		t.Errorf("%+v", k.State.Draft.Gaps)
+	}
+	for input, want := range map[string]bool{"python3 reading.py add Dune\npython3 reading.py list": true, "./reading.py add": true, "$ reading.py add": true, "$ python tools/reading.py": true,
+		"add Dune\nlist": false, "reading.py\nother.py": false, "I run python3 reading.py": false, "python3 other.py": false, "./reading.pyc": false, "": false} {
+		if isSession(input, "tools/reading.py") != want {
+			t.Errorf("%q: %v", input, !want)
+		}
+	}
+	t.Setenv("UNTILDONE_WITHOUT", "no-session")
+	k = atTests(t)
+	k.says["output"] = `{"input": "$ ./sum.py numbers.txt", "output": "3"}`
+	if q := k.say("kind: 2"); q.Name != "proposal" {
+		t.Errorf("with the rule off: %+v", q)
+	}
+}

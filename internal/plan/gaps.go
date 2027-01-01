@@ -71,7 +71,7 @@ func (e *Engine) findGaps(ctx context.Context) error {
 		for _, item := range items {
 			if one, ok := item.(*py.Object); ok && len(d.Gaps) < mostGaps {
 				g := Gap{oneLine(one.String("words")), oneLine(one.String("case")), ""}
-				if input := typedBack(one.String("input")); fed && strings.Trim(input, ". \n") != "" {
+				if input := typedBack(one.String("input")); fed && strings.Trim(input, ". \n") != "" && !isSession(input, step.File) {
 					g.Input = input
 				}
 				if len(flat(g.Words)) > 3 && g.Case != "" && strings.Contains(flat(about), flat(g.Words)) { // what the person never said is no gap

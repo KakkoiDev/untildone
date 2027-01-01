@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**272 experiments:** 110 worked, 67 failed or were refuted, 51 mixed, 30 inconclusive, 14 other.
+**273 experiments:** 110 worked, 67 failed or were refuted, 52 mixed, 30 inconclusive, 14 other.
 
 ## What failed or was refuted
 
@@ -447,3 +447,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [A file written whole, with the request to change little, or only the places](EXPERIMENTS.md#a-file-written-whole-with-the-request-to-change-little-or-only-the-places) | **inconclusive** Blocks leave more of a file alone, as wanted, but they cost almost twice the tokens: these files are short, and a block has its lines twice. A request alone hardly changes anything. All 25 are moments in which the real run failed as well, so what passes tells little. | Take moments in which the real reply was right as well, or the trial cannot tell harm from help. |
 | [The book-lending project with edits in places (`1efd18d`)](EXPERIMENTS.md#the-book-lending-project-with-edits-in-places-1efd18d) | **other** Partly worked. The steps were done quickly and the edits helped; the look at the rules cost most of the time and found no mistake that had to be repaired. | a case of the model needs the same suspicion as its program. What can be settled by running (leave the file out, run the lines one by one) needs no model. |
 | [A character that cannot be seen, in a case that the model thought up](EXPERIMENTS.md#a-character-that-cannot-be-seen-in-a-case-that-the-model-thought-up) | **worked** On four questions of one run. | what the harness shows to a model as raw text, the model may not see. A hidden check that passes says nothing about this: the case `05-patch` was counted as right. |
+| [The example that the model proposes in `plan` was a command line](EXPERIMENTS.md#the-example-that-the-model-proposes-in-plan-was-a-command-line) | **mixed** Commands are gone, but an input such as `docs` (the name of a folder, which is an argument) or `add Dune` still comes and does not fit either. Two tasks and one model say little. | `plan` only knows programs that are given one file; for one that takes words behind its name the person has to press Enter for the input and type the command. |

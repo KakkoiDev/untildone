@@ -3147,6 +3147,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** rule `unseen-signs` (P913). What a program printed is also no longer cut into lines at a form feed.
 - **Lesson:** what the harness shows to a model as raw text, the model may not see. A hidden check that passes says nothing about this: the case `05-patch` was counted as right.
 
+### The example that the model proposes in `plan` was a command line
+
+- **Goal:** a test that a right program can pass.
+- **Setup:** two talks of `plan` with Claude Haiku at low effort (a reading list with subcommands; a shell script for all files of a folder), the question for an example asked again and again from the same state, 2027-01-01.
+- **What it changed:** the rule `no-session` (P979): an `input` that starts the program is refused, and the model is told what `input` is.
+- **Result:** without the rule 9 of 14 proposed inputs were lines such as `python3 reading_list.py add Dune`, with it 0 of 10. Four of the ten were asked for twice; three of these then gave a `books.json`, one an empty input.
+- **Verdict:** mixed. Commands are gone, but an input such as `docs` (the name of a folder, which is an argument) or `add Dune` still comes and does not fit either. Two tasks and one model say little.
+- **Lesson:** `plan` only knows programs that are given one file; for one that takes words behind its name the person has to press Enter for the input and type the command.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
