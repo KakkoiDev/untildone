@@ -101,3 +101,18 @@ func TestALoopKeepsWhatItReads(t *testing.T) {
 		}
 	}
 }
+
+// A program that has read all that it wants is right, and what fed it dies of the closed pipe: pipefail made that a failed check, always.
+func TestAProgramNeedNotReadAllThatItIsFed(t *testing.T) {
+	s := newSpace(t, `printf 'print("Name? " + input())\n' > ask.py; seq 300000 > large.txt`)
+	for _, fed := range []string{"yes | python3 ask.py | grep -q y", "cat large.txt | python3 ask.py | grep -q 1", "seq 300000 | python3 ask.py"} {
+		if code, output := s.Prove(fed, 20, false); code != 0 {
+			t.Errorf("%s: %d %s", fed, code, output)
+		}
+	}
+	for _, wrong := range []string{"yes | python3 none.py", "cat none.txt | python3 -c 'print(1)'", "yes | python3 -c 'raise SystemExit(141)'", "cat none.txt"} {
+		if code, _ := s.Prove(wrong, 20, false); code == 0 {
+			t.Errorf("%s: passes", wrong)
+		}
+	}
+}
