@@ -11,7 +11,8 @@ import (
 // a file. That happens in the background: a server may hold the pipe open. It says `if`, because with `[ ... ] && command &` the bash 3.2 of a
 // Mac reads /dev/null instead. All on the line of the command: bash names lines in its errors.
 const whole = `rest() { if [ -p /dev/stdin ]; then command head -c 50000000 <&0 > /dev/null 2>&1 & fi; }; ` +
-	`grep() { command grep "$@"; local code=$? n=0 word; for word; do case "$word" in -*) ;; *) n=$((n + 1)) ;; esac; done; [ $n -lt 2 ] && rest; return $code; }; ` +
+	`looks() { command "$@"; local code=$? n=0 word; for word; do case "$word" in -*) ;; *) n=$((n + 1)) ;; esac; done; [ $n -lt 3 ] && rest; return $code; }; ` +
+	`grep() { looks grep "$@"; }; egrep() { looks egrep "$@"; }; fgrep() { looks fgrep "$@"; }; ` +
 	`head() { command head "$@"; local code=$?; [ -f "${!#}" ] || rest; return $code; }; `
 
 // Prove is Run for a check.
