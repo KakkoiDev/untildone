@@ -165,3 +165,39 @@ func TestUnchangedSettingsAreLeftWithoutAQuestion(t *testing.T) {
 		t.Fatal(s.a.compose())
 	}
 }
+
+// Somebody who names a task file and another folder gets the work done in that folder. Without one, it is the folder of the file.
+func TestTheFolderThatIsNamedBesideATaskFileCounts(t *testing.T) {
+	files, work := t.TempDir(), t.TempDir()
+	path := filepath.Join(files, "TASK.md")
+	if err := os.WriteFile(path, []byte("# Do it\n\n## Steps\n- [ ] One\n  check: `test -s one.txt`\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, named := range []string{"", work} {
+		f := fakeAt()
+		f.Checks = nil
+		s := newSim(t, f, 80, 30)
+		s.see("Server up")
+		s.press("n")
+		s.send(tea.PasteMsg{Content: path})
+		s.press("enter")
+		s.focus("dir")
+		want := files
+		if named != "" {
+			want = named
+			s.press("ctrl+u")
+			s.send(tea.PasteMsg{Content: named})
+		}
+		s.press("enter")
+		s.focus("how")
+		s.press("enter")
+		s.see("## Steps")
+		s.press("ctrl+s")
+		s.until("the question", func() bool { return s.a.create.stage == placing })
+		s.press("enter")
+		s.see("Your task is in line.")
+		if !called(f, "Add("+filepath.Join(want, "TASK.md")+", "+want+", false)") {
+			t.Errorf("the folder %q was named, and the calls are %v", named, f.Calls())
+		}
+	}
+}

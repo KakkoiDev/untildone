@@ -44,6 +44,7 @@ type create struct {
 	w, h  int
 
 	goal, dir, how string
+	proposed       string // the folder that was put into the field; another one is the choice of the person
 	form           *huh.Form
 	what           *huh.Text
 	where          hinted
@@ -92,6 +93,7 @@ type (
 
 func newCreate(a *App) *create {
 	c := &create{app: a, how: byModel, dir: startDir(a.opt)}
+	c.proposed = c.dir
 	c.steps = textarea.New()
 	c.steps.CharLimit, c.steps.MaxHeight = 0, 0
 	c.steps.Prompt = " "
@@ -383,7 +385,10 @@ func (c *create) update(msg tea.Msg) tea.Cmd {
 			c.ask()
 			return c.form.Init()
 		}
-		c.dir = homely(filepath.Dir(msg.path), a.opt.Home)
+		if c.dir == c.proposed { // else the person has said where: the work went on in the folder of the file, without a word
+			c.dir = homely(filepath.Dir(msg.path), a.opt.Home)
+			c.proposed = c.dir
+		}
 		text, draft := engine.Read(msg.text)
 		if c.drafted = nil; draft {
 			c.drafted = engine.Checks(text)
