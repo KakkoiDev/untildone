@@ -1508,6 +1508,37 @@ class Tasks(Case):
         self.assertEqual(self.run_task(script, "--attempts", "2", "--turns", "5", task="TASK.md"), 0, self.out)
         self.assertEqual([s["attempts"] for s in self.state()["steps"]], [1, 1])
 
+    @proves("P720")
+    def test_who_has_two_files_to_read_is_told_before_what_it_saw_is_gone(self):
+        """Real: four looks at the files of a command, the attempt was over, and the next one looked at the same again; 18 minutes of a last step."""
+        main = "import sys\nimport rules\nprint(rules.say(sys.argv[1]))\n"
+        for off, code in (("", 0), ("more-to-read", 2)):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.put("TASK.md", "# A library\n## Steps\n- [ ] Write rules.py\n  check: `python3 -c 'import rules; print(rules.say(1))' | grep -q added`\n"
+                                    "- [ ] Write main.py\n  check: `python3 main.py add | grep -q added`\n"
+                                    "- [ ] Add the command late to rules.py and main.py\n  check: `python3 main.py late | grep -q days`\n")
+
+                knows = []
+
+                def script(n, body):
+                    if wants_file(body, "main.py"):
+                        return {**WRITE, "path": "main.py", "content": main}
+                    if wants_file(body):
+                        return {**WRITE, "path": "rules.py", "content": "def say(what):\n    return 'days' if what == 'late' else 'added'\n" if knows else "def say(what):\n    return 'added'\n"}
+                    if kind(body) != "action":
+                        return "no idea"
+                    if step_of(body) < 3:
+                        return {"thought": "", "tool": "write_file", "path": ["rules.py", "main.py"][step_of(body) - 1]}
+                    if "You have looked enough" in str(body["messages"]):
+                        knows.append(n)
+                        return {"thought": "", "tool": "write_file", "path": "rules.py"}
+                    return shell(f"python3 -c 'print({n})'")
+                self.assertEqual(self.run_task(script, "--attempts", "2", "--rework", "0", task="TASK.md"), code, self.out)
+                self.assertEqual(self.state()["steps"][2]["attempts"], 2 if off else 1)
+
     @proves("P721")
     def test_no_other_versions_of_one_of_two_files_that_use_each_other(self):
         """Real: 109 versions in 34 rounds of about a minute in projects of several files, and not one passed: the mistake can be in the other file."""

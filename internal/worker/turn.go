@@ -120,10 +120,26 @@ func (a *attempt) act(c *call) string {
 	if a.strikes >= 4 {
 		return "it kept repeating the same actions"
 	}
-	if a.idle >= a.cfg.StallTurns+len(a.partFiles(a.step)) { // it has more to read than one file
+	if a.idle >= a.cfg.StallTurns && a.idle >= a.cfg.StallTurns+a.moreToRead() {
 		return fmt.Sprintf("%d turns without any new result", a.idle)
 	}
 	return ""
+}
+
+// moreToRead: how many more turns without anything new an attempt has when the program is in more than one file.
+//
+// The parts of a plan had them, the steps of a person did not (the rule more-to-read). "Add the command late to reports.py and library.py" was four
+// looks at the files and the example, then the attempt was over, before it had heard that it has looked enough. The next one knew nothing of what
+// was seen and looked at the same again: 18 minutes in the last step of one project. In the saved runs the model changed a file 23 of 32 times when it could go on after
+// four such turns, within four more, and never after eight: so three more at most.
+func (a *attempt) moreToRead() int {
+	if files := a.partFiles(a.step); len(files) > 0 || ruleOff("more-to-read") {
+		return len(files)
+	}
+	if a.still < a.cfg.StallTurns {
+		return 0 // it wrote the same again: that is no reading, and the next attempt may change more files (mend-later)
+	}
+	return min(len(a.together(a.step)), 3)
 }
 
 // gotFarther keeps the files as they are now as the best version of the step.
