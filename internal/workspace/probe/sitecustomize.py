@@ -409,28 +409,51 @@ def _imported():
         return any(i.offset > frame.f_lasti and i.opname.startswith(("CALL", "RAISE", "COMPARE", "POP_JUMP", "IMPORT_NAME", "LOAD_ASSERTION"))
                    for i in dis.get_instructions(frame.f_code))
 
+    def refuse(code, frame, left):
+        """Raises Ended when the program left in the frame `left` while it was imported from `frame` or from what called that."""
+        try:
+            file, inside, tested = os.path.abspath(left.f_code.co_filename), os.getcwd() + os.sep, False
+            while frame and "importlib" not in frame.f_code.co_filename:
+                frame = frame.f_back
+            while frame and frame.f_globals.get("__name__") != "__main__":
+                # `python3 -m unittest` does nothing in its __main__ after it has called what loads and runs the tests
+                tested = tested or "importlib" not in frame.f_code.co_filename and not os.path.abspath(frame.f_code.co_filename).startswith(inside) and more(frame)
+                frame = frame.f_back
+            if code in (None, 0, False) and frame and file.startswith(inside) and file != os.path.abspath(frame.f_code.co_filename) and (tested or more(frame)):
+                out = Ended(code)
+                name = os.path.relpath(file)
+                out.said = (f"{name} ended everything while it was only imported, so nothing after the import was tested. "
+                            f"Put what starts the program in {name} under: if __name__ == \"__main__\":")
+                raise out
+        except (AttributeError, OSError, ValueError):
+            pass
+
     def ends(leave):
         def exit(code=None):
-            try:
-                frame = sys._getframe(1)
-                if frame.f_code.co_name == "exit" and frame.f_code.co_filename == __file__:
-                    frame = frame.f_back       # the one of _leaves
-                file, inside = os.path.abspath(frame.f_code.co_filename), os.getcwd() + os.sep
-                while frame and "importlib" not in frame.f_code.co_filename:
-                    frame = frame.f_back
-                while frame and frame.f_globals.get("__name__") != "__main__":
-                    frame = frame.f_back
-                if code in (None, 0, False) and frame and file.startswith(inside) and file != os.path.abspath(frame.f_code.co_filename) and more(frame):
-                    out = Ended(code)
-                    name = os.path.relpath(file)
-                    out.said = (f"{name} ended everything while it was only imported, so nothing after the import was tested. "
-                                f"Put what starts the program in {name} under: if __name__ == \"__main__\":")
-                    raise out
-            except (AttributeError, OSError, ValueError):
-                pass
+            frame = sys._getframe(1)
+            if frame.f_code.co_name == "exit" and frame.f_code.co_filename == __file__:
+                frame = frame.f_back           # the one of _leaves
+            refuse(code, frame, frame)
             leave(code)
         return exit
 
+    external = sys.modules["_frozen_importlib_external"]
+    load = external.SourceFileLoader.exec_module
+
+    def exec_module(self, module):
+        try:
+            load(self, module)
+        except SystemExit as error:            # `raise SystemExit(main())` calls no exit
+            trace = error.__traceback__
+            while trace.tb_next:
+                trace = trace.tb_next
+            if type(error) is SystemExit:
+                refuse(error.code, sys._getframe(0), trace.tb_frame)
+            raise
+
+    # Python leaves the lines of its own import out of a traceback, and those of this one with them.
+    exec_module.__code__ = exec_module.__code__.replace(co_filename="<frozen importlib._bootstrap_external>")
+    external.SourceFileLoader.exec_module = exec_module
     sys.exit = ends(sys.exit)
     for name in ("exit", "quit"):
         if hasattr(builtins, name):

@@ -99,6 +99,24 @@ class False_(Case):
         (self.root / "add.py").unlink()
         self.assertEqual(self.writes({"add.py": wrong}, task="TASK.md")[0], 0, self.out)
 
+    @proves("P347")
+    def test_a_program_that_leaves_in_another_way_while_it_is_imported(self):
+        """`raise SystemExit(main())` calls no exit, and behind `python3 -m unittest` nobody saw any of them: the tests never ran, and it was a SUCCESS."""
+        wrong = "import sys\ndef add(a, b):\n    return a - b\ndef main():\n    print('usage')\n    return 0\n"
+        right = wrong.replace("a - b", "a + b") + "if __name__ == '__main__':\n    raise SystemExit(main())\n"
+        self.put("test_add.py", "import unittest\nfrom add import add\nclass Adds(unittest.TestCase):\n    def test(self):\n        self.assertEqual(add(2, 3), 5)\n")
+        for check in ("python3 -m unittest test_add", 'python3 -c "import add; assert add.add(2, 3) == 5"'):
+            for program, end in ((wrong + "sys.exit(main())\n", 5), (wrong + "raise SystemExit(main())\n", 5), (wrong + "raise SystemExit\n", 5), (right, 0)):
+                with self.subTest(check=check, program=program[-30:]):
+                    (self.root / "add.py").unlink(missing_ok=True)
+                    self.steps("Write add.py with add(a, b), the sum of two numbers | " + check)
+                    self.assertEqual(self.writes({"add.py": program}, "--effort", "1", "--rework", "0", task="TASK.md")[0], end, self.out)
+                    self.assertEqual("ended everything while it was only imported" in self.out, end != 0, self.out)
+        self.put("main.py", "import add\n")
+        self.steps("Write add.py that says how it is used | python3 main.py | grep -qx usage")
+        (self.root / "add.py").unlink()
+        self.assertEqual(self.writes({"add.py": wrong + "raise SystemExit(main())\n"}, task="TASK.md")[0], 0, self.out)
+
     @proves("P340", "P161")
     def test_a_better_check_of_the_person_stays_with_the_task(self):
         self.steps("Write a.py that prints 1 | test -s a.py")
