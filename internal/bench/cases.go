@@ -204,7 +204,7 @@ func (c *Case) tryOut(temp string, limit seconds, stop <-chan struct{}) (problem
 	switch {
 	case before.stopped:
 		return "", errStopped
-	case before.problem != "":
+	case before.problem != "" && !isDir(filepath.Join(c.Dir, solution)): // else the solution says whether it is the check, or what the model is to write
 		return before.problem, nil
 	case before.late > 0:
 		return fmt.Sprintf("line %d of %s does not end within %g s, before any work", before.late, checkFile, limit), nil
