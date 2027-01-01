@@ -265,7 +265,7 @@ var (
 	importLine = regexp.MustCompile(`(?m)^[ \t]*(?:from|import)[ \t]+(.+)$`)
 	moduleName = regexp.MustCompile(`\w+(?:\.\w+)*`)
 	ranProgram = regexp.MustCompile(`\bpython3?\s+([\w./-]+\.py)\b`)
-	printer    = regexp.MustCompile(`\bprint\s*\(|stdout|\bpprint\b|\blogging\b|\becho\b`)
+	printer    = regexp.MustCompile(`\bprint\s*\(|stdout|\bpprint\b|\blogging\b|\becho\b|\bwfile\b|serve_forever`)
 )
 
 // failedCommand: the commands of a check with several that ran, the last of which failed. An 8B model's program said that a file

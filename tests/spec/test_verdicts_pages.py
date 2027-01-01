@@ -191,6 +191,14 @@ class Kinds(Case):
         port = free_port()
         self.unproven("step 1", {"server.py": WRONG}, self.server_task(port), proposal=self.asks_once(port, " > /dev/null; kill $!"))
 
+    @proves("P622")
+    def test_a_server_is_not_told_to_print(self):
+        port = free_port()
+        have = {"hello.out": "hello, world\n"}
+        silent = SERVER.replace("        self.wfile.write(b'hello, world\\n')\n", "        pass\n")
+        self.assertEqual(self.verdict({"server.py": silent}, self.server_task(port), proposal=self.asks_once(port, " | diff - hello.out"), have=have), 5, self.out)
+        self.assertIn("NOTHING was printed", self.out)
+        self.assertNotIn("has no print", self.out)
 
     def left_running(self, apart):
         """The right server is started by an action and stays in the background; then the wrong one is written."""

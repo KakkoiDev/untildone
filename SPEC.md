@@ -1139,6 +1139,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P621** A check of the model that starts a program and asks it with `curl`, with nobody looking at the answer, says nothing of what the program does (P340): the step is `UNPROVEN`.
 
+**P622** Of a server that answers a check wrongly, or not at all, the model is not told that it has no `print` in it: a server answers without one.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
