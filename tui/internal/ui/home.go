@@ -107,11 +107,18 @@ func (h *home) fill() {
 		items[i] = row{t}
 	}
 	h.set(items)
-	if h.want != 0 && h.app.find(h.want) != nil {
+	fresh := h.want != 0 && h.app.find(h.want) != nil
+	if fresh {
 		id, h.want = h.want, 0
 	}
 	if id != 0 {
 		h.choose(id)
+	}
+	if fresh && h.list.IsFiltered() { // it came in behind a filter that hides it: nobody saw the task that was just put in line
+		if t := h.selected(); t == nil || t.ID != id {
+			h.list.ResetFilter()
+			h.choose(id)
+		}
 	}
 }
 

@@ -101,3 +101,22 @@ func TestAFilterThatIsOpenedAgainKeepsTheCursor(t *testing.T) {
 		}
 	}
 }
+
+// A new task is seen and has the cursor, also when the list shows only those with other words.
+func TestANewTaskIsNotHiddenByAFilter(t *testing.T) {
+	s := newSim(t, manyTasks(), 80, 24)
+	s.see("count words 01")
+	s.press("/")
+	s.write("words 2")
+	s.press("enter", "n")
+	s.write("make a page")
+	s.press("enter", "enter", "enter")
+	s.see("## Steps")
+	s.press("ctrl+s")
+	s.see("Do these checks prove")
+	s.press("enter")
+	s.see("Your task is in line", "make a page")
+	if at := s.a.home.selected(); at == nil || at.Goal != "make a page" {
+		t.Errorf("the cursor is at %+v", at)
+	}
+}
