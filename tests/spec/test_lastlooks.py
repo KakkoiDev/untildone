@@ -143,7 +143,7 @@ class LastLooks(Case):
         self.assertEqual(self.run_task(reply, *LOOKS, task=SHOW, check=""), 0, self.out)
         self.assertEqual(self.text("show.py"), ONCE, self.out)
 
-    @proves("P733")
+    @proves("P330", "P733")
     def test_a_case_that_says_otherwise_than_the_example_is_dropped(self):
         """The example says what `a b` prints. A case that wants another thing of the same words was kept, and a right program worked on."""
         script = self.show()
@@ -177,6 +177,7 @@ class LastLooks(Case):
                     code = self.run_task(reply, *LOOKS, task=SHOW, check="")
                     self.assertEqual((self.root / "rule-1.sh").exists(), kept, self.out)
                     self.assertEqual(code == 0, not kept, self.out)
+                    self.assertEqual("NOT TRIED: no case could be run for 3 of the 3 rules" in self.out, not kept, self.out)     # it said that none was found broken
                     self.env["UNTILDONE_WITHOUT"] = ""
 
     @proves("P733")
@@ -209,6 +210,21 @@ class LastLooks(Case):
                 self.run_task(script, *LOOKS, task=SHOW, check="")
                 self.assertEqual(self.text("show.py"), right, self.out)
                 self.assertFalse([e for e in self.journal("rule_tried") if e["why"] == "the example says otherwise"])
+
+    @proves("P330")
+    def test_a_rule_of_which_one_of_two_cases_was_run_is_tried(self):
+        script = self.show(repaired=DOUBLE)
+
+        def reply(n, body):
+            text = body["messages"][-1]["content"]
+            if RULE in text:                                                    # the second one says otherwise than the example
+                second = "You wrote this case before" in text
+                return {"case": "some words", "files": [], "commands": [["python3", "show.py", *("ab" if second else "cd")]], "must_print": ["b", "a"] if second else ["c", "d"]}
+            return script(n, body)
+        self.assertEqual(self.run_task(reply, *LOOKS, task=SHOW, check=""), 0, self.out)
+        self.assertEqual([row["why"] for row in self.journal("rule_tried")], ["the example says otherwise"] * 3 + ["holds"] * 3)
+        self.assertIn("3 of the 3 rules in the task, each with a case that the model thought up: none was found broken", self.out)
+        self.assertNotIn("NOT TRIED", self.out)
 
     @proves("P733", "P201")
     def test_a_case_with_other_files_is_not_what_the_example_says(self):

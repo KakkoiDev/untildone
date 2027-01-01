@@ -490,6 +490,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		}
 		if w.againstExample(found, startOf(blind)) {
 			w.log("rule_tried", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "must", must, "got", "", "stands", false, "why", "the example says otherwise")
+			w.untried = append(w.untried, py.Head(rule, 120)) // it was not run, so it says nothing of the rule
 			return "", ""
 		}
 		head := w.caseHead(rule, answer)

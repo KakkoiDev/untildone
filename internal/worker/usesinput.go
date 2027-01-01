@@ -166,7 +166,8 @@ func (w *Worker) goesInto(command string) (names, texts []string) {
 			names, texts = append(names, name), append(texts, held...)
 		}
 	}
-	if len(names) == 0 && w.scriptOf(command) == "" {
+	// The script of a made-up case writes what goes in itself: whatever is in the file of the project, it is right to print the same.
+	if len(names) == 0 && w.scriptOf(command) == "" && !(len(words) == 2 && words[0] == "bash" && ruleCase.MatchString(words[1])) {
 		names = w.spokenInputs(command)
 		texts = slices.Clone(names)
 	}
