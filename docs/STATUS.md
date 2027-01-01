@@ -8,7 +8,8 @@ the history of every experiment in [EXPERIMENTS.md](EXPERIMENTS.md), and how to 
 All work happens on the branch `blood`, which holds everything of `next`. The model for the first release is Flint 1.1 (40B) on a Mac mini
 with 32 GB, and programs are written in Python unless the task asks for Blood. Runs end by themselves. Small programs work: 50 of
 50 in the last round, without a false `SUCCESS`. What is not good enough yet: bigger projects, and three right programs of the 50 that ended as `UNPROVEN`.
-Version 0.1.0 is not released.
+Version 0.1.0 is not released. Since the evening of 1 January a run says `SUCCESS` only when the rules of the task were tried to the end (P718), and runs of
+bigger projects have no time limit: correct comes before fast.
 
 ## What stands between this and a release (1 January 2027)
 
@@ -16,7 +17,7 @@ Version 0.1.0 is not released.
 |---|---|
 | 40 of the 50 small apps work, in one round on one version | **reached: 50 of 50** (`869bc1f`, `bench/history/stars-python-869bc1f.jsonl`); before that 49 (`8778ce3`) and 47 (`bd17215`) |
 | no false `SUCCESS` in that round | **reached: 0 of 50** (`869bc1f`); before that 1 of 50 (`8778ce3`) and 2 of 50 (`bd17215`; a third one, `27-downloads`, was right: its hidden input was unclear and was corrected on 30 December). Each broke a sentence of the task that the example does not reach |
-| one project of several parts works | **not reached**: the library in nine steps passes 3 of 4 hidden checks (`d13508f`) and said `SUCCESS` |
+| one project of several parts works | **not reached**: the library in nine steps. `35c2ea5`: the program is right (4 of 4 hidden checks), the verdict was `UNPROVEN`. `f9ae41a`: `SUCCESS` with 3 of 4, a false one: the rule that was broken had never been tried. Since P718 such a run ends as `UNPROVEN`; being measured again without a time limit |
 | `rework` repairs real failures of Python programs | not tried |
 | a queue runs unattended over a night | not tried |
 | installing as the README says, on a clean machine | **reached**: `go install ...@latest` from an empty home folder gives a program that starts (1 January 2027, `main` at `f35c36b`) |
