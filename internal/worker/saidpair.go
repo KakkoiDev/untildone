@@ -19,16 +19,18 @@ import (
 const mostSaid = 8
 
 var (
-	saidFor    = regexp.MustCompile("([\\w./-]*\\w\\.\\w{1,8})(?: (?:is|has|holds|shows) (?:what|the)\\b[^`.,;:]{0,50})? for `([^`\n]+)`")
-	saidPrints = regexp.MustCompile("`([^`\n]+)` (?:should |must |has to )?prints? (?:exactly )?(?:what is in |the text in |the content of )([\\w./-]*\\w\\.\\w{1,8})\\b")
-	pathWhole  = regexp.MustCompile(`^[\w./-]+$`)
-	isPrinted  = regexp.MustCompile(`(?i)\bprint(?:s|ed)?\b|\boutput\b`)
+	saidFor         = regexp.MustCompile("([\\w./-]*\\w\\.\\w{1,8})(?: (?:is|has|holds|shows) (?:what|the)\\b[^`.,;:]{0,50})? for `([^`\n]+)`")
+	saidPrints      = regexp.MustCompile("`([^`\n]+)` (?:should |must |has to )?prints? (?:exactly )?(?:what is in |the text in |the content of )([\\w./-]*\\w\\.\\w{1,8})\\b")
+	saidForNamed    = regexp.MustCompile("[`\"']([\\w./-]*\\w\\.\\w{1,8})[`\"'](?: (?:is|has|holds|shows) (?:what|the)\\b[^`.,;:]{0,50})? for `([^`\n]+)`")
+	saidPrintsNamed = regexp.MustCompile("`([^`\n]+)` (?:should |must |has to )?prints? (?:exactly )?(?:what is in |the text in |the content of )[`\"']([\\w./-]*\\w\\.\\w{1,8})[`\"']")
+	pathWhole       = regexp.MustCompile(`^[\w./-]+$`)
+	isPrinted       = regexp.MustCompile(`(?i)\bprint(?:s|ed)?\b|\boutput\b`)
 	// what a program writes into a folder is compared with a folder of the person
-	folderRun = py.Compile(`rm -rf -- ('[^']*'|\S+) && ((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) > /dev/null && diff -r ('[^']*'|\S+) \1(?= |$)`)
+	folderRun = py.Compile(`rm -rf -- ('[^']*'|\S+) && (` + aStart + `) > /dev/null && diff -r ('[^']*'|\S+) \1(?= |$)`)
 	// and what it writes into a file: "FILE is what must be in OUT", "`COMMAND` writes what is in FILE into OUT"
 	saidInto = regexp.MustCompile(`([\w./-]*\w\.\w{1,8}) is what (?:(?:must|should) be |is (?:written )?)(?:in|into|to) ([\w./-]*\w\.\w{1,8})\b|` +
 		`\bwrites (?:exactly )?what is in ([\w./-]*\w\.\w{1,8}) (?:in)?to ([\w./-]*\w\.\w{1,8})\b`)
-	writtenRun = py.Compile(`rm -f -- ('[^']*'|\S+) && ((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) > /dev/null && \{ cat \1 && echo; \} \| sed -e '[^']*' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \}`)
+	writtenRun = py.Compile(`rm -f -- ('[^']*'|\S+) && (` + aStart + `) > /dev/null && \{ cat \1 && echo; \} \| sed -e '[^']*' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \}`)
 )
 
 // saidCheck is the check that the task itself says for a program, or "".
@@ -38,7 +40,7 @@ func (w *Worker) saidCheck(program string) string {
 	}
 	var checks, kept []string
 	add := func(name, command string) {
-		answer := name
+		answer, command := name, inKnownForm(command)
 		if !w.exists(answer) {
 			answer = w.theOneCalled(name)
 		}
@@ -54,6 +56,16 @@ func (w *Worker) saidCheck(program string) string {
 		if isPrinted.MatchString(paragraph) {
 			for _, m := range saidFor.FindAllStringSubmatch(paragraph, -1) {
 				add(m[1], m[2])
+			}
+			for _, m := range saidForNamed.FindAllStringSubmatch(paragraph, -1) {
+				if !ruleOff("said-commands") {
+					add(m[1], m[2])
+				}
+			}
+		}
+		for _, m := range saidPrintsNamed.FindAllStringSubmatch(paragraph, -1) {
+			if !ruleOff("said-commands") {
+				add(m[2], m[1])
 			}
 		}
 		for _, m := range saidPrints.FindAllStringSubmatch(paragraph, -1) {
@@ -79,8 +91,9 @@ func (w *Worker) saidWritten(program string) (checks, kept []string) {
 		var commands, inputs []string
 		for _, shown := range inBackticks.FindAllStringSubmatch(w.state.Goal, -1) {
 			words, err := py.ShlexSplit(shown[1])
-			if in, good := w.startsProgram(shown[1], program); err == nil && good && slices.Contains(words, out) && !slices.Contains(words, answer) {
-				commands, inputs = unique(append(commands, shown[1])), in
+			command := inKnownForm(shown[1])
+			if in, good := w.startsProgram(command, program); err == nil && good && slices.Contains(words, out) && !slices.Contains(words, answer) {
+				commands, inputs = unique(append(commands, command)), in
 			}
 		}
 		if len(commands) != 1 || !filepath.IsLocal(out) || isProgramName(out) || w.exists(out) && !w.writtenByCheck(out) ||
@@ -143,7 +156,16 @@ func (w *Worker) startsProgram(command, program string) (inputs []string, good b
 		return append(inputs, from), good
 	}
 	words, err := py.ShlexSplit(command)
-	if err != nil || len(words) < 2 || strings.ContainsAny(command, "|&;{}$<>\\") || !strings.HasPrefix(command, runnerOf(program)+" ") && words[0] != "bash" {
+	bare := command
+	if !ruleOff("said-commands") {
+		bare = asItStands.ReplaceAllString(command, "x")
+	}
+	if err != nil || len(words) < 2 || strings.ContainsAny(bare, "|&;{}$<>\\") {
+		return nil, false
+	}
+	if asIs := !ruleOff("said-commands") && (words[0] == "./"+filepath.Clean(program) || asModule(words, program)); asIs {
+		good = true
+	} else if !strings.HasPrefix(command, runnerOf(program)+" ") && words[0] != "bash" {
 		return nil, false
 	}
 	for _, word := range words[1:] {
@@ -162,6 +184,41 @@ func (w *Worker) startsProgram(command, program string) (inputs []string, good b
 		}
 	}
 	return inputs, good
+}
+
+// The rule said-commands: the command that the person shows is the check in the other forms that people use too. `cat in.txt | python3 top.py`,
+// `python top.py in.txt`, `./top.sh in.txt`, `python3 -m top in.txt` and `python3 cut.py ';' in.txt` were not taken, so the report said of their own
+// words that the model had thought them up, and no right program could be a SUCCESS.
+var (
+	asItStands = regexp.MustCompile("'[^'\n]*'|\"[^\"$`\\\\\n]*\"") // what the shell takes as it stands
+	fromCat    = regexp.MustCompile(`^cat ([\w./-]+) \| ([^|<>]+)$`)
+	pythonOnly = regexp.MustCompile(`^python `)
+)
+
+// inKnownForm writes a command that the person shows in the form that the harness knows: what goes in through cat with a <, and python as python3.
+func inKnownForm(command string) string {
+	if ruleOff("said-commands") {
+		return command
+	}
+	if m := fromCat.FindStringSubmatch(command); m != nil {
+		command = strings.TrimSpace(m[2]) + " < " + m[1]
+	}
+	return pythonOnly.ReplaceAllString(command, "python3 ")
+}
+
+// asModule: `python3 -m tools.top` starts tools/top.py.
+func asModule(words []string, program string) bool {
+	return len(words) > 2 && words[0] == "python3" && words[1] == "-m" && strings.ReplaceAll(words[2], ".", "/")+".py" == filepath.Clean(program)
+}
+
+// saidProgram is the program of a step that a command in the task can start: also one of a language that the harness cannot start by itself,
+// when a script of the person does.
+func (w *Worker) saidProgram(step *task.Step) string {
+	name := w.programOf(step, "")
+	if first := firstOf(w.named(step), 1); name == "" && len(first) > 0 && slices.Contains(otherLanguages, filepath.Ext(first[0])) && !isTest(first[0]) && !ruleOff("said-commands") {
+		return first[0]
+	}
+	return name
 }
 
 // saidFolder: one sentence calls a folder an example, and shows the command that writes such a folder.

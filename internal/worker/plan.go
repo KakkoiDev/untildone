@@ -551,7 +551,7 @@ func (w *Worker) useless(step *task.Step, check string) string {
 	if check == "" {
 		return "it says nothing"
 	}
-	if name := w.programOf(step, ""); name != "" && check == w.saidCheck(name) { // the words of the person; only whether it can run is seen
+	if name := w.saidProgram(step); name != "" && check == w.saidCheck(name) { // the words of the person; only whether it can run is seen
 		if why := w.judge(check); !strings.HasPrefix(why, "it changes files") { // a script of theirs may make its database
 			return why
 		}

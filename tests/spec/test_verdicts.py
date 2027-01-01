@@ -2,7 +2,10 @@
 
 The model writes its program at once and has no other. None of these tasks is one of the bench. A new kind is one more entry in KINDS.
 """
-from harness import WRITE, Case, kind, proves, wants_file
+import shutil
+import unittest
+
+from harness import WRITE, Case, kind, proves, shell, wants_file
 
 READ = "import sys\nlines = open(sys.argv[1]).read().splitlines()\n"
 KEEP = ("import os, sys\nold = open('box.txt').read().split() if os.path.exists('box.txt') else []\n"
@@ -39,15 +42,27 @@ KINDS = {
     "a_test_of_the_person": ({"test_add.py": "import unittest\nfrom add import add\nclass Adds(unittest.TestCase):\n    def test_adds(self):\n        self.assertEqual(add(2, 3), 5)\nunittest.main()\n"},
                              "add(a, b) gives the sum of two numbers.", "add.py", "def add(a, b):\n    return a + b\n",
                              [("a + b", "a - b"), ("    return a + b\n", "    return a - b\nimport sys\nsys.exit(0)\n")]),
+    "a_pipe": ({"web.log": "/a 200\n/b 404\n/c 404\n", "lost.out": "/b\n/c\n"}, "It reads lines from the standard input and prints each path with 404. lost.out is what is printed for `cat web.log | python3 lost.py`.",
+               "lost.py", "import sys\nfor line in sys.stdin:\n    if line.split()[1] == '404':\n        print(line.split()[0])\n", [("==", "!=")]),
+    "a_module": ({"in.txt": "x y\nz\n", "in.out": "3\n"}, "`python3 -m words FILE` prints how many words FILE has. in.out is what is printed for `python3 -m words in.txt`.",
+                 "words.py", "import sys\nprint(len(open(sys.argv[1]).read().split()))\n", [(".split()", "")]),
+    "python_without_a_3": ({"in.txt": "5\n6\n", "in.out": "11\n"}, "`python add.py FILE` prints the sum. `in.out` is what is printed for `python add.py in.txt`.",
+                           "add.py", READ + "print(sum(map(int, lines)))\n", [("sum(", "max(")]),
+    "signs_in_quotes": ({"in.txt": "a b;c d\n", "in.out": "a b\nc d\n"}, "`python3 cut.py SIGN FILE` prints the parts of FILE between the signs. in.out is what is printed for `python3 cut.py ';' in.txt`.",
+                        "cut.py", "import sys\nprint(*open(sys.argv[2]).read().strip().split(sys.argv[1]), sep='\\n')\n", [("sys.argv[1]", "None")]),
 }
+SAID = ["a_pipe", "a_module", "python_without_a_3", "signs_in_quotes"]       # the command of the person, in the forms of P782
 
 
 class Verdicts(Case):
+    without = ""
+
     def verdict(self, name, program):
         files, task, file, _, _ = KINDS[name]
         self.tearDown()
         self.setUp()
         self.program = program
+        self.env["UNTILDONE_WITHOUT"] = self.without
         for path, text in files.items():
             (self.root / path).parent.mkdir(exist_ok=True)
             (self.root / path).write_bytes(text.encode())
@@ -68,6 +83,50 @@ class Verdicts(Case):
                 self.assertNotEqual(program, right)
                 self.assertIn(self.verdict(name, program), (4, 5), "wrong, and not called so\n" + self.out)
 
+    @proves("P782")
+    def test_without_the_rule_the_words_of_the_person_are_not_the_check(self):
+        for name in SAID:
+            with self.subTest(name=name):
+                self.without = "said-commands"
+                self.assertEqual(self.verdict(name, KINDS[name][3]), 4, self.out)
+
+    @proves("P782")
+    def test_a_script_that_is_started_by_its_own_name(self):
+        """It is right only when it can be started like that: without the right to run it no SUCCESS."""
+        for mended, code in ((True, 0), (False, 5)):
+            with self.subTest(mended=mended):
+                self.tearDown()
+                self.setUp()
+                self.put("in.txt", "b\na\n")
+                self.put("in.out", "a\nb\n")
+
+                def script(n, body, mended=mended):
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "the program", "file": "order.sh", "do": "Do it", "contains": ["="]}]}
+                    if kind(body) == "action" and mended and (self.root / "order.sh").exists():
+                        return shell("chmod +x order.sh")
+                    return {**WRITE, "path": "order.sh", "content": '#!/bin/bash\nsort "$1"\n'} if kind(body) == "action" or wants_file(body) else {"command": "none"}
+                task = "Write order.sh. `./order.sh FILE` prints the lines sorted. in.out is what is printed for `./order.sh in.txt`."
+                self.assertEqual(self.run_task(script, "--rework", "0", "--effort", "1", "--hours", "0.1", task=task, check=""), code, self.out)
+
+    @proves("P782", "P198")
+    @unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
+    def test_a_program_that_a_script_of_the_person_builds(self):
+        right = '#include <stdio.h>\n#include <stdlib.h>\nint main(int n, char **v) { printf("%d\\n", 2 * atoi(v[1])); return 0; }\n'
+        for program, codes in ((right, (0,)), (right.replace("2 *", "3 *"), (5,)), (right.replace("return 0;", ""), (0,)), (right.replace("2 *", "2 * *"), (5,))):
+            with self.subTest(program=program):
+                self.tearDown()
+                self.setUp()
+                self.put("try.sh", "cc -o twice twice.c && ./twice 21\n")
+                self.put("try.out", "42\n")
+
+                def script(n, body, program=program):
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "the program", "file": "twice.c", "do": "Do it", "contains": ["="]}]}
+                    return {**WRITE, "path": "twice.c", "content": program} if kind(body) == "action" or wants_file(body) else {"command": "none"}
+                task = "Write twice.c. `./twice N` prints two times N. try.out is what is printed for `bash try.sh`."
+                self.assertIn(self.run_task(script, "--rework", "0", "--effort", "1", "--hours", "0.1", task=task, check=""), codes, self.out)
+
     def repaired(self, name):
         _, _, _, right, wrong = KINDS[name]
         self.assertIn(self.verdict(name, right.replace(*wrong[0])), (4, 5), self.out)
@@ -85,4 +144,4 @@ for name in KINDS:
         self.repaired(name)
     repair.__name__ = repair.__qualname__ = "test_rework_of_" + name
     setattr(Verdicts, repair.__name__, proves("P600", "P161")(repair))
-    setattr(Verdicts, test.__name__, proves("P600", *{"a_folder": ["P348"], "a_refusal": ["P411"]}.get(name, []))(test))
+    setattr(Verdicts, test.__name__, proves("P600", *{"a_folder": ["P348"], "a_refusal": ["P411"], **{kind_: ["P782"] for kind_ in SAID}}.get(name, []))(test))

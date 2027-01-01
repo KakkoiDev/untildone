@@ -24,7 +24,7 @@ var (
 	comesOut = []string{".out", ".expected"}
 	runners  = map[string]string{".py": "python3", ".sh": "bash", ".js": "node", ".rb": "ruby", ".pl": "perl", ".php": "php"}
 	// the forms of a comparison with an example: the one that is written here, and the three that were written before it
-	exactRun   = py.Compile(`\{ ((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?)(?: 2>&1)?(?: && echo '[^']*')?(?: \|\| \[ \$\? (?:=|-lt) \d+ \])? && echo; \} \| sed -e '/\^\[\[:space:\]\]\*\$/d' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
+	exactRun   = py.Compile(`\{ (` + aStart + `)(?: 2>&1)?(?: && echo '[^']*')?(?: \|\| \[ \$\? (?:=|-lt) \d+ \])? && echo; \} \| sed -e '/\^\[\[:space:\]\]\*\$/d' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
 	strictRun  = py.Compile(`\{ ((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) && echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
 	exampleRun = py.Compile(`((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) \| diff (?:-wB|-w -I '\^\[\[:space:\]\]\*\$') - ('[^']*'|\S+)`)
 	// The rule plain-diff: the way a person writes it. A project in nine steps, each with an example of the person, was called done without one
@@ -42,6 +42,9 @@ var (
 )
 
 const (
+	// a command as the harness writes it into a check, and as the person showed it (the rule said-commands)
+	aStart = `(?:python3|bash|node|ruby|perl|php|blood run|\./[\w./-]+) (?:'[^'\n]*'|"[^"\n]*"|[^|&;{}])+?`
+
 	aRun  = `((?:cat\s+[^\s|&;<>(){}]+\s*\|\s*)?(?:python3?|bash|sh|node|ruby|perl|php|blood run|\./[\w./-]+) [^|&;{}()>]+?)`
 	flags = `(?:-\S*\w\S*\s+)*`
 	aFile = `('[^']*'|"[^"$]*"|[^\s<>'"()&;|-][^\s;&|()<>]*)`
@@ -259,6 +262,11 @@ func (w *Worker) speaksOf(name string) bool {
 func (w *Worker) exampleCheck(step *task.Step) string {
 	name := w.programOf(step, "")
 	runner := runnerOf(name)
+	if runner == "" && !ruleOff("said-commands") {
+		if name = w.saidProgram(step); name != "" {
+			return w.saidCheck(name)
+		}
+	}
 	if runner == "" || strings.HasPrefix(name, "-") {
 		return ""
 	}
