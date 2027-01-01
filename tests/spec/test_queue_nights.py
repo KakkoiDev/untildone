@@ -130,6 +130,24 @@ class Night(Case):
                          [("finished", "done, every check passed"), ("failed", "could not run (exit 3): its folder is not there any more"), ("finished", "done, every check passed")])
         self.assertEqual((self.order(), self.there("proj", "new")), (["stays", "new"], [False, True]))
 
+    @proves("P500", "P58")
+    def test_an_urgent_task_beside_a_killed_one_is_shown_where_it_will_run(self):
+        again = []
+        self.model_by_project(lambda name, turn: WRITE if again else ("hang",))
+        self.project("one")
+        options = self.options("--quiet", "--first-token-seconds", "60", "--hours", "0.1")
+        runner = self.start("queue", "run", *options, start_new_session=True)
+        self.wait_for(lambda: self.asked)
+        os.killpg(runner.pid, signal.SIGKILL)
+        runner.wait()
+        again.append(True)
+        self.put("urgent/TASK.md", f"# Project urgent\n## Steps\n- write out.txt for urgent.\n  check: `{OK}`\n")
+        self.assertEqual(self.cli("queue", "add", "urgent/TASK.md", "--first")[0], 0, self.out)
+        self.wait_for(lambda: self.shown() == [(2, "waiting"), (1, "waiting")], why="the line says another order than the one it runs in")
+        del self.asked[:]
+        self.assertEqual(self.cli("queue", "run", *options)[0], 0, self.out)
+        self.assertEqual(self.order(), ["urgent", "one"])
+
     @proves("P641")
     def test_the_line_says_which_project_a_task_is(self):
         for name in "shop", "blog":

@@ -275,17 +275,42 @@ func (q *Queue) Add(task, folder, check string, first bool) (int, error) {
 			number = max(number, row.ID+1)
 		}
 		row := &Row{ID: number, Added: Now(), Task: task, Dir: folder, Check: check, Status: "waiting", First: first}
-		line := inOrder(*rows)
+		before := *rows
 		*rows = append(*rows, row)
-		if first && slices.ContainsFunc(line, func(r *Row) bool { return r.Place != 0 }) { // somebody has moved tasks: an urgent one still goes before all but the urgent ones
-			at := slices.IndexFunc(line, func(r *Row) bool { return !r.First || r.Rounds != 0 })
-			if at < 0 {
-				at = len(line)
-			}
-			places(slices.Insert(line, at, row))
+		if first && slices.ContainsFunc(before, func(r *Row) bool { return r.open() && r.Place != 0 }) { // somebody has moved tasks: an urgent one still goes before all but the urgent ones
+			urgentIn(before, row)
 		}
 	})
 	return number, err
+}
+
+// urgentIn gives row its place in a line that somebody has put in order: behind the urgent ones, before all others. The order is the one that
+// counts when no runner is there, or a task that says it runs stood before all urgent ones, and the new one overtook them.
+func urgentIn(before []*Row, row *Row) {
+	of, ran := map[*Row]*Row{}, map[*Row]bool{}
+	wait := []*Row{}
+	for _, old := range before {
+		again := *old
+		if again.Status == "running" {
+			again.Status, ran[&again] = "waiting", true
+		}
+		of[&again], wait = old, append(wait, &again)
+	}
+	line, at := inOrder(wait), 0
+	for i, r := range line {
+		if r.First && r.Rounds == 0 {
+			at = i + 1
+		} else if !ran[r] {
+			break
+		}
+	}
+	line = slices.Insert(line, at, row)
+	places(line)
+	for again, old := range of {
+		if again.open() {
+			old.Place = again.Place
+		}
+	}
 }
 
 // Update changes this task, not any with its number: after a remove, a new one can have the number of the one that is running.

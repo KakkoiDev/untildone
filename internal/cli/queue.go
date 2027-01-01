@@ -63,14 +63,14 @@ func lineUp(a *Args, options []string) int {
 	if err != nil {
 		return problem("%s", proc.Error(err))
 	}
-	shown := task.InLine(rows)
 	if !running(line) { // in this order, as for a move
-		for _, row := range shown {
+		for _, row := range rows {
 			if left(row) { // its runner was killed, or the machine went off
 				row.Status, row.Result = "waiting", "stopped before its end; `untildone queue run` goes on with it"
 			}
 		}
 	}
+	shown := task.InLine(rows) // after that: a task that waits again has the place that it has for the next runner
 	if a.JSON {
 		sayJSON(shown)
 		return 0
