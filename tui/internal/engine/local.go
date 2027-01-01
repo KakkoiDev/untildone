@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"github.com/KakkoiDev/untildone/internal/task"
 )
 
 // Local reads the files of the untildone on this machine and runs its command.
@@ -225,8 +227,8 @@ func (l *Local) goalOf(source string) *goalFile {
 		return g
 	}
 	g := &goalFile{info: info}
-	if data, err := readAll(source, 1<<20); err == nil {
-		goal, steps := parseTask(strings.ToValidUTF8(string(data), "\uFFFD"))
+	if text, err := taskText(source, info); err == nil {
+		goal, steps := parseTask(text)
 		g.title, g.goal = title(goal), even(goal)
 		for _, s := range steps {
 			g.steps = append(g.steps, even(s))
@@ -237,6 +239,15 @@ func (l *Local) goalOf(source string) *goalFile {
 	}
 	l.goals[source] = g
 	return g
+}
+
+// taskText decodes the file as a run does.
+func taskText(path string, info os.FileInfo) (string, error) {
+	if info.Size() > 1<<20 {
+		return "", fmt.Errorf("%s is too large to be read", path)
+	}
+	text, err := task.ReadText(path)
+	return strings.ToValidUTF8(text, "\uFFFD"), err
 }
 
 func (l *Local) QueueRunning() bool { return l.queueRunning() }
@@ -303,8 +314,10 @@ func readRecord(dir string, known *record) *record {
 		return rec
 	}
 	rec.project, rec.goal = projectOf(r), even(r.str("goal"))
-	for _, s := range rec.project.Steps {
-		rec.steps = append(rec.steps, even(s.Text))
+	for _, s := range r.rows("steps") {
+		if !s.yes("added") { // a step that the harness added is in no TASK.md
+			rec.steps = append(rec.steps, even(s.str("text")))
+		}
 	}
 	if config, ok := r["config"].(map[string]any); ok {
 		rec.ownsServer = row(config).yes("server_cmd")

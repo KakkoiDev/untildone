@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/KakkoiDev/untildone/internal/task"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -600,41 +601,14 @@ func exchangeOf(line []byte) (Exchange, bool) {
 	return e, true
 }
 
-var (
-	heading    = regexp.MustCompile(`^#+\s`)
-	stepsTitle = regexp.MustCompile(`(?i)^#+\s*steps\b`)
-	checkLine  = regexp.MustCompile(`(?i)^\s*(?:[-*]\s+)?check\s*:\s*(.+)$`)
-	listItem   = regexp.MustCompile(`^\s*(?:[-*]|\d+[.)])\s+(?:\[[ xX]\]\s*)?(.+)$`)
-	boxItem    = regexp.MustCompile(`^\s*[-*]\s+\[[ xX]\]`)
-	indented   = regexp.MustCompile(`^\s{2,}`)
-)
-
-// parseTask reads a TASK.md as the engine does: the goal, and the text of each step.
+// parseTask reads a TASK.md with the parser of the engine: the goal, and the text of each step. With one of its own, the screen did
+// not know the record of a task again whose file had a code block, the line of a draft and the like in it.
 func parseTask(text string) (goal string, steps []string) {
-	lines := strings.Split(strings.Map(func(r rune) rune {
-		if strings.ContainsRune("\r\v\f\x1c\x1d\x1e\u0085\u2028\u2029", r) {
-			return '\n'
-		}
-		return r
-	}, strings.ReplaceAll(text, "\r\n", "\n")), "\n")
-	seen, inSteps := slices.ContainsFunc(lines, stepsTitle.MatchString), false
-	var about []string
-	for _, line := range lines {
-		switch {
-		case heading.MatchString(line):
-			if inSteps = stepsTitle.MatchString(line); !inSteps {
-				about = append(about, strings.TrimLeft(strings.TrimLeft(line, "#"), " \t"))
-			}
-		case checkLine.MatchString(line) && len(steps) > 0:
-		case (inSteps || !seen && boxItem.MatchString(line)) && listItem.MatchString(line) && !(len(steps) > 0 && indented.MatchString(line)):
-			steps = append(steps, strings.TrimSpace(listItem.FindStringSubmatch(line)[1]))
-		case len(steps) > 0 && (strings.HasPrefix(line, "  ") || strings.HasPrefix(line, "\t")) && strings.TrimSpace(line) != "":
-			steps[len(steps)-1] += "\n" + strings.TrimSpace(line)
-		case !inSteps:
-			about = append(about, line)
-		}
+	goal, items := task.ParseMarkdown(text)
+	for _, s := range items {
+		steps = append(steps, s.Text)
 	}
-	return strings.TrimSpace(strings.Join(about, "\n")), steps
+	return goal, steps
 }
 
 func title(goal string) string {
