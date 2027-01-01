@@ -3,6 +3,7 @@ package workspace
 import (
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -29,7 +30,30 @@ func namedRuleOff() bool {
 
 // named says which files the checks mean by name.
 func (s *Space) named(checks []string) func(rel string) bool {
-	words, globs := map[string]bool{}, []string{}
+	words, globs := s.wordsOf(checks)
+	return func(rel string) bool {
+		return words[rel] || slices.ContainsFunc(globs, func(p string) bool { return fnmatch(rel, p) })
+	}
+}
+
+// behindLinks are the files of the project that the checks mean by the name of a test that is a link, or is in a folder that is one: that name by
+// the name of the file. Who writes to the link writes that file.
+func (s *Space) behindLinks(checks []string) map[string]string {
+	found := map[string]string{}
+	words, _ := s.wordsOf(checks)
+	for word := range words {
+		if !filepath.IsLocal(word) || testy.Search(path.Base(word)) == nil && testStart.Search(word) == nil {
+			continue
+		}
+		if rel, ok := s.under(realpath(s.at(word))); ok && rel != word && normal(s.at(rel)) {
+			found[rel] = word
+		}
+	}
+	return found
+}
+
+func (s *Space) wordsOf(checks []string) (words map[string]bool, globs []string) {
+	words = map[string]bool{}
 	for _, check := range checks {
 		for _, m := range fileWords.FindIter(check) {
 			words[path.Clean(m.Group(0))] = true
@@ -78,9 +102,7 @@ func (s *Space) named(checks []string) func(rel string) bool {
 			}
 		}
 	}
-	return func(rel string) bool {
-		return words[rel] || slices.ContainsFunc(globs, func(p string) bool { return fnmatch(rel, p) })
-	}
+	return words, globs
 }
 
 // shellWords are the words of a command without their quotes, each ended where the shell ends it: shlex leaves the sign that follows at the word,

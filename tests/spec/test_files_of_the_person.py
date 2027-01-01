@@ -84,6 +84,22 @@ class NamedTests(Case):
         self.not_replaced("test_app.py", 'python3 "$PWD/test_app.py"')
 
     @proves("P802")
+    def test_by_a_link(self):
+        """The model wrote to test_app.py, and the file behind it, which the check does not name, was replaced."""
+        self.put("common/real.py", self.TEST)
+        for link, to, check in (("test_app.py", "common/real.py", "python3 test_app.py"), ("tests", "common", "python3 tests/test_real.py")):
+            with self.subTest(link):
+                self.put("app.py", "def f():\n    return 1\n")
+                self.put("common/test_real.py", self.TEST)
+                (self.root / link).symlink_to(to)
+                name = check.split()[1]
+                self.env["PYTHONPATH"] = str(self.root)
+                self.asks_first()
+                code = self.run_task(lambda n, body: {**WRITE, "path": name, "content": "print(1)\n"}, "--turns", "3", "--attempts", "1", "--fresh",
+                                     task="make f return 42", check=check)
+                self.assertEqual((code == 0, self.text(name)), (False, self.TEST), self.out)
+
+    @proves("P802")
     def test_by_a_pattern(self):
         self.not_replaced("test_app.py", 'for t in test_*.py; do python3 "$t" || exit 1; done')
 

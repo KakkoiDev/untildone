@@ -39,7 +39,7 @@ func (s *Space) Protect(checks, patterns []string) { s.protect(checks, patterns,
 
 // began: what the task began with; nil: not known. A test that came later is the work of the model, and perhaps not finished.
 func (s *Space) protect(checks, patterns []string, began *snapshot) {
-	isTest := s.testsOf(checks)
+	isTest, linked := s.testsOf(checks), s.behindLinks(checks)
 	if one, err := freeze(s.at(Settings)); err == nil && normal(s.at(Settings)) {
 		s.protected[Settings] = one
 	}
@@ -50,8 +50,9 @@ func (s *Space) protect(checks, patterns []string, began *snapshot) {
 			_, old := began.kept[rel]
 			later = !old && !began.unseen(rel) && !slices.Contains(s.Theirs, rel)
 		}
-		free := later || s.Ordered != nil && s.Ordered(rel)
-		if !free && isTest(rel) || slices.ContainsFunc(patterns, func(p string) bool { return fits(rel, p) }) {
+		link, behind := linked[rel]
+		free := later || s.Ordered != nil && (s.Ordered(rel) || behind && s.Ordered(link))
+		if !free && (behind || isTest(rel)) || slices.ContainsFunc(patterns, func(p string) bool { return fits(rel, p) }) {
 			if one, err := freeze(file); err == nil { // what cannot be read cannot be guarded, and the model cannot read it either
 				s.protected[rel] = one
 			}
