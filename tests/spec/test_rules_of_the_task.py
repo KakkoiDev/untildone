@@ -242,6 +242,31 @@ class Rules(Case):
                 self.assertEqual(self.text("show.py"), left, self.out)
                 self.assertEqual(bool(self.journal("case_doubted")), bool(off))
 
+    @proves("P1100")
+    def test_what_nobody_would_type_is_no_case(self):
+        """Real: for 9223372036854775808 copies of a book, right programs kept the number of copies as text from then on."""
+        def case(word):
+            return {"case": "a word twice", "files": [], "commands": [["python3", "show.py", word, word]], "must_print": [word]}
+        huge = "9223372036854775808"
+        for off, stubborn in (("", False), ("", True), ("plain-input", False)):
+            with self.subTest(off=off, stubborn=stubborn):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                told = []
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if RULE in text:
+                        told.append("nobody would type that" in text)
+                        return case(huge if stubborn or not told[-1] else "c")
+                    return plain(n, body)
+                plain = self.writer(None)
+                self.run_task(script, *OPTIONS, task=TASK, check="")
+                stood = " ".join(e["commands"] for e in self.journal("rule_tried") if e["stands"])
+                self.assertEqual((huge in stood, " c c" in stood, any(told)), (bool(off), not off and not stubborn, not off), self.out)
+                self.assertEqual(self.text("show.py"), PLAIN if stubborn else ONCE, self.out)
+
     @proves("P755")
     def test_a_text_that_is_called_a_database_changes_no_program(self):
         """Real: after such a case the program deleted every file that was no database."""

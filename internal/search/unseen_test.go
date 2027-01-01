@@ -51,7 +51,7 @@ func TestWhatIsHiddenIsNotReadWhereverItEnds(t *testing.T) {
 		"a<div hidden/>secret</div>b":                                      "a\nb",
 		"<div hidden>a<div hidden>secret</div>b":                           "a\nb",
 		`<p>a <i class="icon" aria-hidden="true"/> b</p><p><i>c</i> d</p>`: "a b\nc d",
-		"a<hr hidden/>b": "a\nb",
+		"a<hr hidden/>b":                                                   "a\nb",
 	} {
 		if got := pageText(page); got != want {
 			t.Errorf("%q: %q, not %q", page, got, want)

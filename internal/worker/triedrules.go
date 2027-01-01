@@ -421,9 +421,13 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 			// "All is in small letters without punctuation", and the case was a question with a full stop: a repair that nobody asked for.
 			"What goes in is as the TASK says that it is: when it says that something does not occur, the case does not have it. "
 	}
+	hardest := "When you find no such case, take the hardest case of the rule."
+	if !ruleOff("plain-input") {
+		hardest = "When you find no such case, take one in which everything that the rule says counts." + plainInput
+	}
 	prompt := about + "The program is right for this example. It may still break this rule of the task:\n" + rule +
 		"\n\nGo through the rule word by word and look in the code for a case that it gets wrong. Then write the case down so that it can be tried: " + commandsHow + "`must_print` is every line that all these commands together print, one after the other, when the program does what the TASK says, not " +
-		"what this code does. When you find no such case, take the hardest case of the rule." + refused
+		"what this code does. " + hardest + refused
 	cases := w.forms(request{}, prompt, shape, 1)
 	if given != nil {
 		cases = slices.Values([]*py.Object{given})
@@ -452,6 +456,16 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 				return w.tryCase(about, blind, rule, fmt.Sprintf("\n\nYou wrote this case before: %s\nIts commands were:\n%s\n\nBut none of them starts the program %s.", found.Get("case"), commands, start[1]), nil, later, number)
 			}
 			w.log("rule_tried", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "must", must, "got", "", "stands", false, "why", "the program is not started")
+			w.untried = append(w.untried, py.Head(rule, 120))
+			return "", ""
+		}
+		if odd := oddInput(commands, w.state.Goal+"\n"+blind); odd != "" && given == nil {
+			if refused == "" && !ruleOff("second-case") && !w.cfg.Over(0) && time.Now().Before(w.casesUntil) {
+				w.log("case_again_written", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "why", "goes in: "+odd)
+				return w.tryCase(about, blind, rule, fmt.Sprintf("\n\nYou wrote this case before: %s\nBut %s goes in there, and nobody would type that. Write a case for this rule with what a person who uses the "+
+					"program would give it.", found.Get("case"), odd), nil, later, number)
+			}
+			w.log("rule_tried", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "must", must, "got", "", "stands", false, "why", "goes in: "+odd)
 			w.untried = append(w.untried, py.Head(rule, 120))
 			return "", ""
 		}
