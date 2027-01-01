@@ -53,3 +53,22 @@ func TestAStepWithoutAttemptsIsDoneWhenItsCheckPasses(t *testing.T) {
 		t.Errorf("every check passes, and the run is %s", status)
 	}
 }
+
+// TestAStepThatWaitsForATestIsFinishedAtTheLimit: it was finished before a test for it was wanted. The time was over before one was written, and
+// the run ended as incomplete.
+func TestAStepThatWaitsForATestIsFinishedAtTheLimit(t *testing.T) {
+	for how, limit := range map[string]func(*task.Config){
+		"the time is up":       func(cfg *task.Config) { cfg.Deadline = task.Now() - 1 },
+		"no attempts are left": func(cfg *task.Config) { cfg.MaxAttempts = 1 },
+	} {
+		w := loop(t, task.Item{Text: "Write a.txt"})
+		putFiles(t, w, map[string]string{"a.txt": "1\n"})
+		step := w.state.Steps[0]
+		step.CheckFrom, step.Attempts, step.Turns = "none", 1, 1
+		ProveIt(step)
+		limit(w.cfg)
+		if status := w.Run(); status != "done" || step.Status != "done" {
+			t.Errorf("%s: the run is %s, the step is %s", how, status, step.Status)
+		}
+	}
+}

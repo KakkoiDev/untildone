@@ -70,6 +70,12 @@ func (w *Worker) Run() string {
 		if (over || len(left) == 0) && w.finishPassing(open) { // a later step may have repaired one that has no attempts left
 			continue
 		}
+		if (over || len(left) == 0) && !slices.ContainsFunc(open, func(s *task.Step) bool { return !s.Prove }) { // all were finished before a test was wanted
+			for _, step := range open {
+				step.Prove, step.Status = false, "done"
+			}
+			continue
+		}
 		if open = left; over || len(open) == 0 {
 			if ids := OnlySuspected(w.state); len(ids) > 0 && !ruleOff("doubt-ends") && len(w.brokenBy(nil)) == 0 {
 				for _, step := range w.open() {
@@ -145,7 +151,7 @@ func (w *Worker) rework() bool {
 			TakeUp(s, "", "")
 			s.Dropped, s.DroppedSaid, s.Reached, s.Rounds = dropped, said, best, 1
 			again = append(again, s.ID)
-		case slices.Contains(unproven, s) && Provable(s) && s.Rounds == 0 && !s.Ticked && (s.PartOf == "" || ruleOff("mend-parts")): // the program proves its parts
+		case slices.Contains(unproven, s) && Provable(s) && s.Rounds == 0 && !s.Ticked && (w.cfg.MaxAttempts <= 0 || s.Attempts < w.cfg.MaxAttempts) && (s.PartOf == "" || ruleOff("mend-parts")): // the program proves its parts
 			ProveIt(s)
 			s.Rounds = 1
 			untested = append(untested, s.ID)
