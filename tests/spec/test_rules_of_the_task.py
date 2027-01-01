@@ -222,6 +222,25 @@ class Rules(Case):
                     script = self.doubting(lambda rule, text: case, first, repair, "nothing like it", prints=judge)
                     self.assertEqual(self.run_task(script, *OPTIONS, "--effort", "3", task=task, check=""), 0, self.out)
                     self.assertEqual(self.text("show.py"), left, self.out)
+    @proves("P759")
+    def test_what_the_task_has_an_answer_for_is_not_ruled_out(self):
+        """Real: "when the copies are no whole number, it prints `error: line N`", and the case with such copies was doubted for that very sentence."""
+        sentence = "When a word of FILE has capital letters, nothing else is printed but `error: line N`, with the number of the first such line"
+        task = SMALL.replace("A line of FILE is one word in small letters.", sentence + ".")
+        self.assertIn(sentence, task)
+        wrong = "import sys\nprint(*sorted(set(open(sys.argv[1]).read().split())), sep='\\n')\n"
+        right = "import sys\nwords = open(sys.argv[1]).read().split('\\n')\nbad = [n for n, w in enumerate(words, 1) if w != w.lower()]\n" \
+                "print(*([f'error: line {bad[0]}'] if bad else sorted({w for w in words if w})), sep='\\n')\n"
+        case = {"case": "a capital", "files": [{"name": "in.txt", "content": "a\nB\n"}], "commands": [["python3", "show.py", "in.txt"]], "must_print": ["error: line 2"]}
+        for off, code, left in (("", 0, right), ("told-refusal", 4, wrong)):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                script = self.doubting(lambda rule, text: case, wrong, right, "B", sentence=sentence.replace("`", ""))
+                self.assertEqual(self.run_task(script, *OPTIONS, "--effort", "3", "--think", "on", task=task, check=""), code, self.out)
+                self.assertEqual(self.text("show.py"), left, self.out)
+                self.assertEqual(bool(self.journal("case_doubted")), bool(off))
 
     @proves("P755")
     def test_a_text_that_is_called_a_database_changes_no_program(self):

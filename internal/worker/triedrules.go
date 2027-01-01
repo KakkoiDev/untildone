@@ -621,7 +621,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 			why = "other programs for this task print the same"
 		}
 		if why == "" {
-			if sentence, value := w.ruledOut(commands); sentence != "" && !refusesIt(printed, must, value) {
+			if sentence, value := w.ruledOut(commands); sentence != "" && !refusesIt(printed, must, value) && !w.hasAnswer(sentence, printed, must) {
 				w.doubted = append(w.doubted, check)
 				w.log("case_doubted", "rule", py.Head(rule, 120), "script", script, "value", value, "says", sentence)
 			}

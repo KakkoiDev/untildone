@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**274 experiments:** 111 worked, 67 failed or were refuted, 52 mixed, 30 inconclusive, 14 other.
+**275 experiments:** 111 worked, 67 failed or were refuted, 52 mixed, 30 inconclusive, 15 other.
 
 ## What failed or was refuted
 
@@ -449,3 +449,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [A character that cannot be seen, in a case that the model thought up](EXPERIMENTS.md#a-character-that-cannot-be-seen-in-a-case-that-the-model-thought-up) | **worked** On four questions of one run. | what the harness shows to a model as raw text, the model may not see. A hidden check that passes says nothing about this: the case `05-patch` was counted as right. |
 | [The example that the model proposes in `plan` was a command line](EXPERIMENTS.md#the-example-that-the-model-proposes-in-plan-was-a-command-line) | **mixed** Commands are gone, but an input such as `docs` (the name of a folder, which is an argument) or `add Dune` still comes and does not fit either. Two tasks and one model say little. | `plan` only knows programs that are given one file; for one that takes words behind its name the person has to press Enter for the input and type the command. |
 | [The whole task for who writes the file (`whole-task`)](EXPERIMENTS.md#the-whole-task-for-who-writes-the-file-whole-task) | **worked** For what the writer is shown and writes. Not measured: whole runs to their end, the cases of the bench, a small local model. | A fixed share of a prompt is a least amount, not a most: see what is left before something is cut. |
+| [The book-lending project with cases judged command by command](EXPERIMENTS.md#the-book-lending-project-with-cases-judged-command-by-command) | **other** Partly worked. No wrong case stood this time (at least 3 of 5 in the run before), and two real mistakes were found and repaired; still no `SUCCESS`. | a task that says what happens with bad input describes that input, and does not rule it out. |

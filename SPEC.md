@@ -1233,6 +1233,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P754** A case is not doubted for what goes in (P715) when the program itself calls that value an error, in a line that names it and that the case expects too: what else the program does with the value is its own work, and it is repaired (the rule `own-refusal`). "error: bad date not-a-date", and the date is entered all the same.
 
+**P759** Nor is it doubted when the sentence that it is said to break is the one that says what is printed for such a value, and the case expects that line and does not get it: the task describes the value then (the rule `told-refusal`). "When a word has capital letters, it prints `error: line N`" does not rule out a word with capital letters. Words in capital letters in the quoted text stand for a value.
+
 **P755** A case that types a text and calls it a database, a picture or another file of a fixed kind is not tried: the library says that the file is not of its kind. The model is told so once and writes the case again; the program is never changed for it (the rule `real-data`).
 
 **P756** When cases that the model thought up stay open, the look at the other rules of the task goes on all the same, and what it finds is repaired (the rule `looks-on`). The run is then still not a `SUCCESS`.
