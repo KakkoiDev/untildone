@@ -71,6 +71,23 @@ class Rules(Case):
         line = [line for line in self.out.splitlines() if "rules in the task, each with a case" in line][0]
         self.assertRegex(line, r"thought up\. Not right at first, and right now: .*rule-1\.sh")
 
+    @proves("P655", "P234")
+    def test_a_rule_whose_first_case_was_judged_is_not_called_untried(self):
+        """The program was right for the first case of a rule, the second one was no case, and the first was judged: it held. The report said of this
+        rule that no case could be run for it."""
+        plain = {"case": "two words", "files": [], "commands": [["python3", "show.py", "c"]], "must_print": ["c"]}
+        cases = []
+
+        def case(rule):
+            cases.append(rule)
+            return {**plain, "must_print": []} if cases.count(rule) > 1 else plain
+        self.assertEqual(self.run_task(self.writer(case, first=ONCE), *OPTIONS, task=TASK, check=""), 0, self.out)
+        self.assertEqual(len(cases), 6, self.out)
+        held = {e["rule"] for e in self.journal("rule_tried") if e["why"] == "holds"}
+        self.assertEqual(len(held), 3, self.out)
+        self.assertIn("3 of the 3 rules in the task, each with a case", self.out)
+        self.assertNotIn("NOT TRIED", self.out)
+
     @proves("P706")
     def test_rules_that_are_not_tried_for_the_size_of_the_program_are_said_to_be_not_tried(self):
         """Half a program cannot be judged. The report said nothing of the rules, and read as if all had been done."""

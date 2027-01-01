@@ -204,6 +204,7 @@ func (w *Worker) tryRound() bool {
 	tried := 0
 	w.untried, w.casesUntil, w.doubted = nil, until, nil
 	broken := map[string]bool{}
+	judged := map[string]bool{} // also by the first of two cases, when the second could not be run
 	// A case whose judges were cut off by the limit of the run was said to hold: a rule that the program broke, the last one, was a SUCCESS.
 	cutOff := func(check string, untried int) bool {
 		if check != "" || !w.cfg.Over(0) {
@@ -229,6 +230,7 @@ func (w *Worker) tryRound() bool {
 			tried--
 			break
 		}
+		judged[py.Head(rule, 120)] = len(w.untried) == untried && len(waiting) == others
 	}
 	left, why := rules[tried:], "the time for it was over"
 	if len(checks) >= mostCases {
@@ -264,8 +266,11 @@ func (w *Worker) tryRound() bool {
 			checks, told, broken[c.rule] = append(checks, check), append(told, tale), true
 		} else if c.spare == 0 && cutOff(check, untried) {
 			left, tried = append(slices.Clone(left), c.rule), tried-1
+		} else if check != "" || !w.cfg.Over(0) { // else the limit of the run cut its judges off
+			judged[py.Head(c.rule, 120)] = judged[py.Head(c.rule, 120)] || len(w.untried) == untried
 		}
 	}
+	w.untried = slices.DeleteFunc(unique(w.untried), func(rule string) bool { return judged[rule] })
 	if why == "" && len(checks) >= mostCases {
 		why = fmt.Sprintf("%d others were found broken before", mostCases)
 	} else if why == "" {
