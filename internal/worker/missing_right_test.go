@@ -50,3 +50,10 @@ func TestAMethodThatIsThereIsNotSaidToBeMissing(t *testing.T) {
 		t.Errorf("what is lost is still said:\n%s", said)
 	}
 }
+
+func TestANameThatAFunctionMakesForAllIsThere(t *testing.T) {
+	rightAndNotAccused(t, map[string]map[string]string{
+		"global and import": {"main.py": "def need():\n    global js, join\n    import json as js\n    from os.path import join\ndef show(x):\n    return js.dumps(x) + join('a', 'b')\nneed()\nprint(show([1]))\n"},
+		"put into builtins": {"main.py": "import builtins\nimport gettext\ngettext.install('app')\nbuiltins.shout = lambda x: print(x.upper())\nshout(_('hi'))\n"},
+	})
+}

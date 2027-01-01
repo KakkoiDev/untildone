@@ -89,7 +89,7 @@ class File:
             if s.is_assigned() or s.is_imported() or s.is_namespace():
                 self.has.add(s.get_name())
         for t in tables(top):
-            self.has.update(s.get_name() for s in t.get_symbols() if s.is_declared_global() and s.is_assigned())
+            self.has.update(s.get_name() for s in t.get_symbols() if s.is_declared_global() and (s.is_assigned() or s.is_imported() or s.is_namespace()))
         # [last := x for x in y] sets `last` outside of the brackets, and symtable tells it only inside
         self.has.update(n.target.id for n in ast.walk(self.tree) if isinstance(n, ast.NamedExpr))
         self.table = top
@@ -199,6 +199,11 @@ nodes = [n for f in files.values() for n in ast.walk(f.tree)]
 given_later = {n.attr for n in nodes if isinstance(n, ast.Attribute) and not isinstance(n.ctx, ast.Load) and not (isinstance(n.value, ast.Name) and n.value.id in ("self", "cls"))}
 asks = [n for n in nodes if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ("hasattr", "getattr") and len(n.args) > 1]
 given_later |= {n.args[1].value for n in asks if isinstance(n.args[1], ast.Constant) and isinstance(n.args[1].value, str)}
+
+# and what every file then has: `builtins.shout = ...`, and the `_` of gettext.install("app")
+given |= {n.attr for n in nodes if isinstance(n, ast.Attribute) and not isinstance(n.ctx, ast.Load) and isinstance(n.value, ast.Name) and n.value.id in ("builtins", "__builtins__")}
+if any(isinstance(n, ast.Attribute) and n.attr == "install" for n in nodes) and any(isinstance(n, ast.Name) and n.id == "gettext" for n in nodes):
+    given.add("_")
 
 
 def filled(tree, alias):
