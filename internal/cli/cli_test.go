@@ -357,7 +357,7 @@ func TestTheTerminalMayGoAway(t *testing.T) {
 
 func TestStoppingTheQueueFromElsewhere(t *testing.T) {
 	p := newProject(t)
-	url, count := model(t, slowly(500*time.Millisecond))
+	url, count := model(t, slowly(2*time.Second)) // the second runner waits half a second for the lock: then the first must still be at work
 	p.says(0, "queue", "stop") // nothing runs
 	p.says(0, "queue", "add", "make out.txt", "--check", "grep -q ok out.txt")
 	cmd := p.command("queue", "run", "--url", url, "--quiet")
