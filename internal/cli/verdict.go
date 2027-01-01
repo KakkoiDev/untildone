@@ -274,6 +274,9 @@ func whatNow(word string, state *task.State, same string) (out []string) {
 				out[i] += same
 			}
 		}
+		if len(out) > 0 && state.Trouble != "" && !strings.HasPrefix(state.Trouble, "the disk is full") && state.Config.ServerCmd == "" {
+			out = append(out, "  The model server did not answer: first see that it runs, or add to the command: --url ADDRESS")
+		}
 	}()
 	if word == "UNPROVEN" && len(state.NotCompared)+len(state.SameAlways) > 0 && len(first(worker.Untested(state))) == 0 {
 		return []string{"  If something in it is wrong:    untildone rework \"what should be different\"",

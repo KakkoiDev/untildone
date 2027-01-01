@@ -145,6 +145,19 @@ class Rework(Case):
         code, out = self.rework(writes([("calc.py", RIGHT)]), WORDS, "--step", "1")
         self.assertEqual((code, len(self.state()["steps"])), (0, 2), out)
 
+    @proves("P637")
+    def test_a_server_that_did_not_answer_is_said_with_the_commands(self):
+        self.steps("make out.txt | grep -q ok out.txt")
+        self.model(lambda n, body: WRITE)
+        dead = ["--url", "http://127.0.0.1:9/v1", "--first-token-seconds", "1"]
+        self.assertEqual(self.cli("run", "TASK.md", *self.options(*dead, "--hours", "0.0015"))[0], 2, self.out)
+        what = self.out.split("WHAT YOU CAN DO")[1]
+        self.assertRegex(what, r"--url ADDRESS")
+        self.model(lambda n, body: WRITE)                              # what it says, typed with the address of a server that works
+        code, out = self.cli("run", *self.options())
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("--url ADDRESS", out)
+
 
 if __name__ == "__main__":
     import unittest
