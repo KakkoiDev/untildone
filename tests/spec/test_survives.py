@@ -123,6 +123,19 @@ class Worker(Case):
         self.assertEqual([step["check"] for step in self.state()["steps"]], ["grep -q ok a.txt", "grep -q ok b.txt"])
         self.assertTrue(self.journal("given_restored"), self.out)
 
+    @proves("P868")
+    def test_a_step_with_the_key_or_another_byte_in_it_stays_done(self):
+        """The file has *** for the key, and another sign for a byte that is not UTF-8. The step was taken for a changed one: SUCCESS, with 0 of 1 steps done."""
+        for task in ("make out.txt say ok for my-secret-key-123", b"make out.txt say ok caf\xe9"):
+            with self.subTest(task):
+                self.again()
+                self.env["UNTILDONE_API_KEY"] = "my-secret-key-123"
+                self.model(lambda n, body: WRITE)
+                proc = self.start("run", os.fsdecode(task), "--check", "grep -q ok out.txt", *self.options())
+                self.assertEqual(self.ended(proc, 60), 0)
+                self.assertEqual([step["status"] for step in self.state()["steps"]], ["done"])
+                self.assertEqual(self.journal("given_restored"), [])
+
     @proves("P79")
     def test_a_test_changed_just_before_the_end_proves_nothing(self):
         real = "assert open('out.txt').read() == 'ok\\n'\n"

@@ -605,7 +605,7 @@ func (s *Supervisor) Run(stop <-chan os.Signal) (code int) {
 	}
 	s.safe = safe
 	if s.KeepGiven && s.Store.State != nil {
-		s.given = givenBy(s.Store.State)
+		s.given = givenBy(s.state())
 	}
 	code, err = s.watch()
 	if errors.Is(err, errGone) || s.Folder.Gone() {

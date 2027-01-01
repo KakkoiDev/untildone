@@ -14,6 +14,8 @@ type given struct {
 	steps   []task.Step
 }
 
+// givenBy takes the state as it was read from the file. What is in memory is not the same: the file has *** for the key of the server and
+// another sign for a byte that is not UTF-8, and a step with one of these was taken for a changed one and not done any more.
 func givenBy(state *task.State) *given {
 	g := &given{drafted: state.Drafted}
 	for _, step := range state.Steps {
