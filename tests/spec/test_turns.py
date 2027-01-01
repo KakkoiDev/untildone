@@ -209,6 +209,18 @@ class Requests(Case):
         self.assertEqual(self.run_task(script), 0, self.out)
         found.update(str(p) for p in (self.root / ".untildone").rglob("*") if p.is_file() and key.encode() in p.read_bytes())
         self.assertEqual(found, set())
+    def test_plan_and_draft_do_not_show_the_key_that_the_server_repeats(self):
+        """`plan` shows what the server says, and nothing else takes the key out of that: there is no journal or state between them."""
+        key = "sk-SECRET123456"
+        self.model(lambda n, body: ("http", 401, "Incorrect API key provided: " + key))
+        self.env["UNTILDONE_API_KEY"] = key
+        self.put("answers.txt", "make it\n\n")
+        for args in (("plan", "make x", "--answers", "answers.txt"), ("draft", "make x")):
+            with self.subTest(command=args[0]):
+                _, out = self.cli(*args, "--url", self.models[-1].url, "--model", "bad")
+                self.assertIn("provided: ***", out)
+                self.assertNotIn(key, out)
+                self.assertEqual([str(p) for p in self.root.rglob("*") if p.is_file() and key.encode() in p.read_bytes()], [])
 
     @proves("P36")
     def test_address_and_model_from_the_environment(self):
