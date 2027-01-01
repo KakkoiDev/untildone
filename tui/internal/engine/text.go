@@ -436,6 +436,8 @@ func sentence(r row) (string, bool) {
 		return "The program had the answer of the example typed into it, so it does not count as done.", true
 	case "protected_restored":
 		return "The model changed what belongs to a check" + because(files) + ". It was put back.", false
+	case "given_restored":
+		return "A command had changed what the records say of your steps and checks. They are as you gave them again.", false
 	case "put_back":
 		return step + " had to move files, but the model replaced or deleted them" + because(files) + ". They were put back.", false
 	case "content_may_change":
