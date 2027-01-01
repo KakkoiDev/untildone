@@ -87,6 +87,16 @@ class VeryLong(Case):
                 self.assertEqual((code, self.journal("worker_restart")), (0, []), self.out)
 
 
+    def test_a_task_that_uses_up_its_tries_does_not_go_round_for_ever_in_a_line_with_a_very_long_slice(self):
+        """Nine times the slice was more than a duration holds, so every run that ended had "used up its slice": back in line, 297 times in 25 s."""
+        self.asks_first()
+        self.model(lambda n, body: {**WRITE, "content": f"no {n}"})
+        self.cli("queue", "add", "make out.txt say ok", "--check", "grep -q ok out.txt")
+        code, _ = self.cli("queue", "run", "--slice", "400000", "--", *self.options("--attempts", "1", "--turns", "2", "--rework", "0", "--hours", "400000"), limit=45)
+        self.assertEqual(code, 1, self.out)
+        self.assertIn("not finished: it stopped before its time", self.cli("queue")[1])
+
+
 class Limits(Case):
     HANG = "test -f out.txt && python3 -c 'import time; time.sleep(999)'"
 

@@ -481,7 +481,7 @@ func (r *runner) work() error {
 		}
 		waiting = false
 		tell(fmt.Sprintf("[%d] %s  in %s", row.ID, row.Name(), row.Dir))
-		limit := time.Duration(r.hours * float64(time.Hour))
+		limit := time.Duration(min(r.hours, 1e6) * float64(time.Hour)) // a duration holds no more than 2.5 million hours
 		wait := limit
 		if wait <= 0 {
 			wait = time.Hour
@@ -519,7 +519,7 @@ func (r *runner) work() error {
 			case good:
 				row.Status, row.Result = "finished", resultOf(row.Dir, code)
 				return
-			case code == 2 && limit > 0 && took > limit*9/10: // its time is up without an answer: the others first
+			case code == 2 && limit > 0 && took > limit/10*9: // its time is up without an answer: the others first
 				row.Back()
 				return
 			}
