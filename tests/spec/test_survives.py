@@ -164,6 +164,14 @@ class Worker(Case):
         self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
         self.assertEqual((self.state()["created"], len(list(self.root.glob(".untildone/previous-*")))), (began, 0), self.out)
         self.assertNotIn("secret-key", (self.root / ".untildone/state.json").read_text())
+    def test_a_step_that_names_the_key_stays_done(self):
+        """In state.json the key is ***, so the step was taken for changed after the last worker: SUCCESS, and 0/1 steps done."""
+        self.env["UNTILDONE_API_KEY"] = "secret-key-12345"
+        self.steps("write out.txt with ok for secret-key-12345 | grep -q ok out.txt")
+        self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
+        self.assertIn("1/1 steps", self.out)
+        self.assertEqual([step["status"] for step in self.state()["steps"]], ["done"])
+        self.assertEqual(self.journal("given_restored"), [])
 
     @proves("P79")
     def test_a_test_changed_just_before_the_end_proves_nothing(self):
