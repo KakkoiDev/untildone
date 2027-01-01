@@ -594,6 +594,36 @@ class Rules(Case):
         self.assertEqual(self.cli("run", *self.options(*OPTIONS))[0], 0, self.out)
         self.assertEqual((self.text("show.py"), "NOT tried" in self.out), (ONCE, False), self.out)
 
+    @proves("P718", "P655")
+    def test_words_do_not_make_a_success_of_rules_that_were_never_tried(self):
+        """`rework` with words took the rules away whose turn had not come: the program broke one of them, and nothing said that it was not tried."""
+        task = TASK.split("- ")[0] + "".join(f"- Rule number {n} is this.\n" for n in range(13)) + "- It prints each word once.\n"
+        same = {"case": "a word alone", "files": [], "commands": [["python3", "show.py", "c"]], "must_print": ["c"]}
+        self.env["UNTILDONE_WITHOUT"] = "to-the-end"                          # leaves two rules
+        self.assertEqual(self.run_task(self.writer(lambda rule: TWICE if "once" in rule else same), *OPTIONS, task=task, check=""), 0, self.out)
+        self.assertEqual((self.text("show.py"), len(self.state()["rules_left"])), (PLAIN, 2), self.out)
+        self.env["UNTILDONE_WITHOUT"] = ""
+        self.assertEqual(self.cli("rework", "print nothing for no words", "--check", "python3 show.py c | grep -q c", *self.options(*OPTIONS))[0], 0, self.out)
+        self.assertEqual(self.text("show.py"), ONCE, self.out)
+
+    @proves("P718", "P670")
+    def test_a_program_that_is_too_long_for_the_rules_needs_a_larger_window(self):
+        """The command that the report named had the same window, so it could not help."""
+        large = ONCE + "".join(f"# {hashlib.sha256(str(n).encode()).hexdigest()}\n" for n in range(300))
+        self.assertEqual(self.run_task(self.writer(lambda rule: TWICE, first=large), *OPTIONS, task=TASK, check=""), 4, self.out)
+        self.assertRegex(self.out, r"To have the rules tried: +untildone run --ctx N\n +N has to be more than 16384")
+        self.assertEqual(self.cli("run", *self.options("--ctx", "65536", *OPTIONS[2:]))[0], 0, self.out)
+
+    @proves("P230", "P160")
+    def test_open_cases_are_what_the_report_gives_advice_on_also_when_time_was_short(self):
+        """It said of a program that broke a case "To have it tried: untildone run", which does nothing for the case."""
+        script = self.writer(lambda rule: TWICE if "once" in rule else UNREADABLE, repair=BROKEN)
+        self.assertEqual(self.run_task(script, *OPTIONS, "--effort", "3", "--turns", "3", task=TASK, check=""), 4, self.out)
+        for hours in "0.1", "0.02":
+            self.assertEqual(self.cli("run", *self.options(*OPTIONS, "--hours", hours))[0], 4, self.out)
+            self.assertIn("If these cases are right:       untildone rework", self.out)
+            self.assertNotIn("To have it tried:", self.out)
+
     @proves("P719")
     def test_a_case_without_an_answer_is_asked_for_once_more(self):
         """Nothing must be printed, said the case, and the rule was given up. Most of the rules that stayed untried in 50 small apps ended so."""

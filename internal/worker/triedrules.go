@@ -115,7 +115,13 @@ func (w *Worker) tryRules() bool {
 // RoomForRules is the smallest context window in which the rules of a task are tried.
 const RoomForRules = roomToAgree
 
-const notTried = "The rules of the task were NOT tried: "
+const (
+	notTried = "The rules of the task were NOT tried: "
+	noRoom   = "the programs are too long for the context window of the model (--ctx)"
+)
+
+// TooLongForRules: the rules were not tried because the programs do not fit into the window.
+func TooLongForRules(state *task.State) bool { return slices.Contains(state.Looked, notTried+noRoom) }
 
 func (w *Worker) tryRound() bool {
 	rules := rulesOf(w.state.Goal)
@@ -158,7 +164,7 @@ func (w *Worker) tryRound() bool {
 		return false
 	}
 	if py.Len(code) > room { // half a program cannot be judged
-		return untried("the programs are too long for the context window of the model (--ctx)")
+		return untried(noRoom)
 	}
 	// Once more when the worker was killed in the middle, and not for ever. Without that a case that stood was forgotten: SUCCESS.
 	w.forgetCases()

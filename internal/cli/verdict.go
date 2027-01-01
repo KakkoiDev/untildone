@@ -343,6 +343,11 @@ func whatNow(word string, state *task.State, same string) (out []string) {
 			out = append(out, what+", or add to the command: --url ADDRESS")
 		}
 	}()
+	if word == "UNPROVEN" && len(worker.OnlySuspected(state)) > 0 { // first, as in the verdict: what else the last look left open is said of a program that is done
+		return []string{"  If these cases are right:       untildone rework",
+			"  If they are wrong:              nothing, the program is finished as it is",
+			"  If something else is wrong:     untildone rework \"what should be different\""}
+	}
 	if word == "UNPROVEN" && len(state.NotCompared)+len(state.SameAlways)+len(state.EmptyBreaks) > 0 && len(first(worker.Untested(state))) == 0 {
 		return []string{"  If something in it is wrong:    untildone rework \"what should be different\"",
 			"  Or say what proves it:          untildone rework --step N --check \"COMMAND\""}
@@ -357,21 +362,21 @@ func whatNow(word string, state *task.State, same string) (out []string) {
 			"  Or say what proves it:          untildone rework --step N --check \"COMMAND\"")
 	}
 	if untested, _ := worker.Untested(state); word == "UNPROVEN" && state.Unsure != "" && !state.LookSkipped && len(untested) == 0 && len(worker.OnlySuspected(state)) == 0 {
-		try := "untildone run"
+		try, room := "untildone run", ""
 		if state.Config.Ctx < worker.RoomForRules {
 			try += fmt.Sprintf(" --ctx %d", worker.RoomForRules)
+		} else if worker.TooLongForRules(state) { // the same window would be too small again
+			try, room = try+" --ctx N", fmt.Sprintf("    N has to be more than %d: as large as the model and the memory allow", state.Config.Ctx)
 		}
-		return []string{"  To have the rules tried:        " + try,
-			"  If something in it is wrong:    untildone rework \"what should be different\""}
+		out = append(out, "  To have the rules tried:        "+try)
+		if room != "" {
+			out = append(out, room)
+		}
+		return append(out, "  If something in it is wrong:    untildone rework \"what should be different\"")
 	}
 	if untested, _ := worker.Untested(state); word == "UNPROVEN" && state.LookSkipped && len(untested) == 0 {
 		return []string{"  To have it tried:               untildone run",
 			"  If something in it is wrong:    untildone rework \"what should be different\""}
-	}
-	if word == "UNPROVEN" && len(worker.OnlySuspected(state)) > 0 {
-		return []string{"  If these cases are right:       untildone rework",
-			"  If they are wrong:              nothing, the program is finished as it is",
-			"  If something else is wrong:     untildone rework \"what should be different\""}
 	}
 	switch word {
 	case "FAILED":
