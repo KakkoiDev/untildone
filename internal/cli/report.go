@@ -68,13 +68,15 @@ func report(store *task.Store, active bool) string {
 		}
 	}
 	slices.Sort(cuts)
-	done, settled, empty := 0, 0, 0
+	done, settled, unchecked, empty := 0, 0, 0, 0
 	for _, s := range state.Steps {
 		switch {
 		case s.Status == "done":
 			done++
 		case s.Status == "settled" && s.Empty:
 			empty++
+		case s.Status == "settled" && s.Check == "":
+			unchecked++
 		case s.Status == "settled":
 			settled++
 		}
@@ -141,6 +143,9 @@ func report(store *task.Store, active bool) string {
 	}
 	if settled > 0 {
 		out = append(out, "  [~] = worked on and finished, but the check does not pass: the model's best version was kept")
+	}
+	if unchecked > 0 {
+		out = append(out, "  [~] = worked on, but never said to be done, and there is no check to tell: the model's best version was kept")
 	}
 	if state.Reworks > 0 {
 		line := fmt.Sprintf("  It took up again by itself what did not end well, %s (the option --rework says how often it may)", times(state.Reworks))

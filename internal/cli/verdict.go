@@ -37,7 +37,7 @@ func verdict(state *task.State) (word, why string) {
 		if len(worker.OnlySuspected(state)) > 0 {
 			return "UNPROVEN", "your example comes out right, but the model thought up cases for the rules of the task, and they do not come out right: " + strings.Join(suspects(state), ", ") + ". Look at them yourself"
 		}
-		return "FAILED", steps(failed) + " " + doesOrDo(failed) + " not pass " + itsOrTheir(failed) + troubled(state)
+		return "FAILED", notPassing(state) + troubled(state)
 	case "done":
 		if len(unproven) > 0 {
 			compared := ""
@@ -78,6 +78,28 @@ func verdict(state *task.State) (word, why string) {
 		return "SUCCESS", why
 	}
 	return "", "" // it works, was stopped, or never began
+}
+
+// notPassing names what a run that came to its end left undone. A step without a check has none that does not pass.
+func notPassing(state *task.State) string {
+	var checked, unchecked []string
+	for _, s := range state.Steps {
+		switch {
+		case s.Status == "done":
+		case s.Check == "":
+			unchecked = append(unchecked, fmt.Sprint(s.ID))
+		default:
+			checked = append(checked, fmt.Sprint(s.ID))
+		}
+	}
+	var said []string
+	if len(checked) > 0 {
+		said = append(said, steps(checked)+" "+doesOrDo(checked)+" not pass "+itsOrTheir(checked))
+	}
+	if len(unchecked) > 0 {
+		said = append(said, steps(unchecked)+" "+one(unchecked, "has", "have")+" no check and "+isOrAre(unchecked)+" not finished")
+	}
+	return strings.Join(said, ", and ")
 }
 
 // limit says which of the two ended a run before its work: the time, or the tries of --attempts. missing: what was not done by then.
