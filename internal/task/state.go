@@ -34,7 +34,7 @@ type State struct {
 	TimeUp      *bool    `json:"time_up,omitempty"`        // see RanOut; only when the times on the wall say otherwise
 	Worked      float64  `json:"worked,omitempty"`         // seconds of all runs before that one; a pause between two is no work
 	NotCompared []string `json:"not_compared,omitempty"`   // an example of the person that no check looked at
-	SameAlways  []string `json:"same_always,omitempty"`    // files whose content changed nothing in what the finished program prints
+	SameAlways  []string `json:"same_always,omitempty"`    // what goes in (files, or the arguments) and changed nothing in what the finished program prints
 	Looked      []string `json:"looked,omitempty"`         // what the last look at the finished program saw
 	Ruined      []string `json:"ruined,omitempty"`         // files of the person that the model itself changed, not a program (the rule data-afresh)
 	EmptyBreaks []string `json:"empty_breaks,omitempty"`   // files of the example: the task speaks of an empty one, and the program breaks off on it

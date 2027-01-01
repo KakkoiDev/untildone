@@ -92,6 +92,31 @@ class WrongPrograms(Case):
             with self.subTest(name):
                 self.assertEqual(self.ends("order.py", program, task, {**LINES, "want.txt": want}), 0, self.out)
 
+    @proves("P786")
+    def test_a_program_that_never_looks_at_its_arguments(self):
+        """`python3 times.py 3 4`: no file goes in, so nothing was varied, and a program that is only the typed answer was a SUCCESS."""
+        times = "`python3 times.py A B` prints the product. want.txt is what is printed for `python3 times.py 3 4`."
+        greet = "`python3 times.py NAME` says hello. want.txt is what is printed for `python3 times.py Ann`."
+        for task, want, right, wrongs in (
+                (times, "12\n", "import sys\nprint(int(sys.argv[1]) * int(sys.argv[2]))\n", ("print(12)\n", "import sys\na, b = map(int, sys.argv[1:])\nprint(12)\n")),
+                (greet, "Hello Ann\n", "import sys\nprint('Hello', sys.argv[1])\n", ("print('Hello Ann')\n",))):
+            self.assertEqual(self.ends("times.py", right, task, {"want.txt": want}), 0, self.out)
+            for program in wrongs:
+                with self.subTest(program=program):
+                    self.assertEqual(self.ends("times.py", program, task, {"want.txt": want}), 4, self.out)
+                    self.assertIn("prints the same whatever is in the arguments of `python3 times.py", self.out)
+                    self.assertEqual(self.ends("times.py", program, task, {"want.txt": want}, without="other-arguments"), 0, self.out)
+
+    @proves("P786")
+    def test_arguments_that_may_change_nothing(self):
+        show = "print(*sorted(open('notes.txt').read().split()), sep='\\n')\n"
+        prime = "import sys\nn = int(sys.argv[1])\nprint('prime' if n > 1 and all(n % i for i in range(2, n)) else 'not prime')\n"
+        for name, program, task, want in (
+                ("a word that says what to do", show, "`python3 times.py list` prints the lines of notes.txt, sorted. want.txt is what is printed for `python3 times.py list`.", "a\nb\n"),
+                ("an option", show, "`python3 times.py --width N` prints the lines of notes.txt, sorted. want.txt is what is printed for `python3 times.py --width 80`.", "a\nb\n"),
+                ("a word of the task", prime, "`python3 times.py N` prints `prime` or `not prime`. want.txt is what is printed for `python3 times.py 7`.", "prime\n")):
+            with self.subTest(name):
+                self.assertEqual(self.ends("times.py", program, task, {"want.txt": want, "notes.txt": "b\na\n"}), 0, self.out)
 
 
 if __name__ == "__main__":

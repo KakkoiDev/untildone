@@ -230,6 +230,9 @@ func (w *Worker) finalLook() (unsteady *task.Step, why string) {
 			}
 		}
 		if unsteady == nil {
+			if line := w.otherArguments(step, found, until); line != "" {
+				w.state.Looked = append(w.state.Looked, line)
+			}
 			for _, c := range found {
 				for _, line := range w.vary(step.ID, step.Check, c, until) {
 					if !slices.Contains(w.state.Looked, line) {
