@@ -34,3 +34,13 @@ func TestAnEndedTaskWithoutStepsDoesNotPromiseAPlan(t *testing.T) {
 	s.see("FAILED: the time was up", "No steps are written down")
 	s.not("plans them first")
 }
+
+// In line again after a repair was asked for, it said "waiting, …, for 7 min": that was the time of the run before, not of the wait.
+func TestAWaitingTaskDoesNotSayHowLongItHasWaited(t *testing.T) {
+	f := fakeAt()
+	f.Update(func(f *engine.Fake) { f.TaskList[0].Status = engine.Waiting })
+	s := newSim(t, f, 80, 24)
+	s.openTask("hello")
+	s.see("waiting, goes on where it was")
+	s.not("for 7 min", "took 7 min")
+}

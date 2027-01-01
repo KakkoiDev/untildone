@@ -254,7 +254,7 @@ func (p *taskPage) view() string {
 	}
 	if d := howLong(t, a.now()); d != "" && p.over() {
 		add(", took " + d)
-	} else if d != "" {
+	} else if d != "" && t.Status != engine.Waiting { // that is the time of an earlier run, not of the wait
 		add(", for " + d)
 	}
 	th := a.theme
