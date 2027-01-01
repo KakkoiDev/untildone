@@ -20,3 +20,17 @@ func TestNoStepIsBeingWorkedOnWhenNothingRuns(t *testing.T) {
 	s.see("waiting, goes on where it was", "not finished: the work stopped here")
 	s.not("being worked on")
 }
+
+// A run that ends before it has a plan left the page saying that the model plans the steps first.
+func TestAnEndedTaskWithoutStepsDoesNotPromiseAPlan(t *testing.T) {
+	f := fakeAt()
+	f.Update(func(f *engine.Fake) {
+		p := f.Projects[engine.FakeDone]
+		p.Steps, p.Status, p.Verdict, p.Why = nil, "incomplete", "FAILED", "the time was up"
+		f.Projects[engine.FakeDone] = p
+	})
+	s := newSim(t, f, 80, 24)
+	s.openTask("hello")
+	s.see("FAILED: the time was up", "No steps are written down")
+	s.not("plans them first")
+}

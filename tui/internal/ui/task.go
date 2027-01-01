@@ -442,7 +442,11 @@ func (p *taskPage) stepLines(w int) []line {
 		b.gap()
 	}
 	if len(pr.Steps) == 0 {
-		b.add("   ", plain, "There are no steps yet: the model plans them first.", plain)
+		none := "There are no steps yet: the model plans them first."
+		if p.over() && !pr.Alive { // the time was up before there was a plan, or the record cannot be read
+			none = "No steps are written down for this task."
+		}
+		b.add("   ", plain, none, plain)
 	}
 	for i, s := range pr.Steps {
 		if i > 0 {
