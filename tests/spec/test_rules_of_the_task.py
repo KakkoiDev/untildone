@@ -355,7 +355,7 @@ class Rules(Case):
         words = ("one", "two", "three", "four")
         task = TASK.split("- ")[0] + "".join(f"- The word {word} is not shown.\n" for word in words)
         program = lambda gone: f"import sys\nprint(*(w for w in sys.argv[1:] if w not in {list(gone)}), sep='\\n')\n"
-        for off, repairs, code, left in (("", True, 0, words), ("rest-of-rules", True, 0, words[:3]), ("", False, 4, ())):
+        for off, repairs, code, left in (("", True, 0, words), ("rest-of-rules", True, 0, words[:3]), ("looks-on", False, 4, ()), ("", False, 4, ())):
             with self.subTest(off=off, repairs=repairs):
                 self.tearDown()
                 self.setUp()
@@ -373,7 +373,8 @@ class Rules(Case):
                 self.assertEqual(self.run_task(script, *OPTIONS, "--effort", "3", task=task, check=""), code, self.out)
                 self.assertEqual(self.text("show.py"), program(left), self.out)
                 said = "NOT TRIED to the end (3 others were found broken before): 1 of the 4 rules in the task: The word four is not shown."
-                self.assertEqual(said in self.out, not repairs, self.out)
+                self.assertEqual(said in self.out, off == "looks-on", self.out)
+                self.assertEqual(self.there("rule-4.sh"), [off == ""], self.out)        # also when the three stay as they are (P756)
 
     @proves("P725")
     def test_rules_whose_turn_did_not_come_are_named_and_tried_in_the_next_run(self):

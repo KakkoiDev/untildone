@@ -3119,6 +3119,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** the rules `own-refusal` (P754: what the program itself calls an error is not ruled out), `real-data` (P755: a typed text is no database) and `looks-on` (P756: open cases do not end the look at the other rules). Each has a test that fails without it. Not yet measured with a model.
 - **Lesson:** A made-up case can do harm: look at what a repair for it does to files of a person. And a doubt needs a second witness; here the program itself was one.
 
+### A file written whole, with the request to change little, or only the places
+
+- **Question:** Flint writes a whole file again to change a few lines. Is a request to change as little as possible enough, or are blocks with the old and the new lines better?
+- **Setup:** 1 January 2027, Flint 1.1 (Q3), 25 saved moments of bigger projects in which a file that was there was written again. Each moment once in three ways; then the check of the step, in a copy of the project. In all 25 the check had still failed after the real reply.
+- **Result:** Whole file, whole file with the request, blocks: checks that passed 0, 1 and 1; tokens 18,543, 19,155 and 34,251; seconds 501, 390 and 825 (the second way reuses what the server had read for the first, so its time says little); lines changed 681, 557 and 250. In 8 of 25 the blocks could not be used: 7 times the old lines were not in the file, once no block came. Four times they filled all of their 4,000 tokens.
+- **Verdict:** inconclusive. Blocks leave more of a file alone, as wanted, but they cost almost twice the tokens: these files are short, and a block has its lines twice. A request alone hardly changes anything. All 25 are moments in which the real run failed as well, so what passes tells little.
+- **What it changed:** nothing yet. `small-edits` (P753) is in, as the owner wants the tool to be shown, and falls back to the whole file when the blocks do not fit. Whole projects with and without it decide.
+- **Lesson:** Take moments in which the real reply was right as well, or the trial cannot tell harm from help.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
