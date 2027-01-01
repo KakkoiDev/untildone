@@ -76,3 +76,17 @@ class Proof(Case):
         self.assertIn("take that line out of TASK.md", self.out)
         self.put("TASK.md", text.replace(line + "\n", ""))
         self.assertEqual(self.run_task(self.script(), "--rework", "0", task="TASK.md", check=""), 0, self.out)
+
+    @proves("P711")
+    @aside_from("to-the-end")
+    def test_what_a_command_of_the_model_made_is_not_of_the_person(self):
+        """A test that the model writes with `cat >`: no step has it among its files, and it was taken for a proof of the person."""
+        whole, asked = self.script("python3 -m unittest test_add.py"), []
+
+        def script(n, body):
+            if kind(body) == "action" and not asked:
+                asked.append(n)
+                return {"tool": "run_command", "command": f"cat > test_add.py <<'END'\n{TEST}END"}
+            return whole(n, body)
+        self.assertEqual(self.run_task(script, "--rework", "0", task=TASK, check=""), 4, self.out)
+        self.assertIn("the model thought them up itself", self.out)

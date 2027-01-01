@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/task"
+	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
 // TakeUp gives a step that was not done all its tries again, because a person asks for it: with what they say, and with their check
@@ -74,6 +75,7 @@ func (w *Worker) yoursStays() {
 	if len(yours) == 0 {
 		return
 	}
+	w.state.Theirs = unique(append(w.state.Theirs, workspace.Tests(yours)...))
 	again := []int{}
 	for _, step := range w.open() {
 		if step.Saved != step.ID {
