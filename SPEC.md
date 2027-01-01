@@ -1123,6 +1123,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P655** What the report says of the rules of the task (P201, P330) stays in it when the last look is taken again: after the repair of a case, and when the finished task is run again. Words given with `rework` take it away, because the program that they change is another one.
 
+**P709** A case that the model thinks up for a rule (P201) and whose commands never start the program is no case (the rule `case-runs-it`): the model is told so once, and when its next one does not start it either, the rule counts as not tried.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

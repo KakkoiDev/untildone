@@ -1,4 +1,6 @@
 """The look at the rules of the task after the example is right (P201): what a person takes for granted of it."""
+import hashlib
+
 from harness import WRITE, Case, kind, proves, wants_file
 
 RULE = "It may still break this rule of the task:\n"
@@ -54,3 +56,71 @@ class Rules(Case):
         self.cli("rework", "print nothing for no words", "--check", "python3 show.py c | grep -q c", *self.options(*OPTIONS))
         self.assertIn("WHAT WAS TESTED", self.out)
         self.assertNotIn("rules in the task", self.out)                       # they were tried on the program from before these words
+
+    @proves("P706")
+    def test_rules_that_are_not_tried_for_the_size_of_the_program_are_said_to_be_not_tried(self):
+        """Half a program cannot be judged. The report said nothing of the rules, and read as if all had been done."""
+        large = ONCE + "".join(f"# {hashlib.sha256(str(n).encode()).hexdigest()}\n" for n in range(300))
+        script = self.writer(lambda rule: TWICE, first=large)
+        self.assertEqual(self.run_task(script, *OPTIONS, task=TASK, check=""), 0, self.out)
+        self.assertEqual(self.asked(), 0)
+        self.assertIn("The rules of the task were NOT tried", self.out)
+
+    @proves("P706")
+    def test_rules_that_are_not_tried_for_want_of_time_are_said_to_be_not_tried(self):
+        """Between 90 and 120 seconds were left: the other input was tried, the rules were not, and the report did not say so."""
+        script = self.writer(lambda rule: TWICE)
+        self.assertEqual(self.run_task(script, *OPTIONS, "--hours", "0.032", task=TASK, check=""), 0, self.out)
+        self.assertEqual(self.asked(), 0)
+        self.assertIn("The rules of the task were NOT tried: there was not enough time", self.out)
+        self.assertEqual(self.cli("run", *self.options(*OPTIONS))[0], 0, self.out)       # with time for them they are tried
+        self.assertEqual((self.text("show.py"), "NOT tried" in self.out), (ONCE, False), self.out)
+
+    @proves("P229")
+    def test_the_files_of_a_case_do_not_stay_in_the_folder_of_the_person(self):
+        case = {"case": "words from a file", "files": [{"name": "data/words.txt", "content": "c c"}],
+                "commands": [["cat", "data/words.txt"], ["python3", "show.py", "c", "c"]], "must_print": ["c c", "c"]}
+        for repairs, there in ((ONCE, ["rule-1.out", "rule-1.sh"]), (None, [])):
+            with self.subTest(stands=bool(repairs)):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = "unseen-program,hinted"
+                script = self.writer(lambda rule: case if repairs and "once" in rule else UNREADABLE, first=ONCE if not repairs else PLAIN)
+
+                def judged(n, body):
+                    text = body["messages"][-1]["content"]
+                    if "Two programs were written for this task" in text:
+                        return {"because": "once", "right": "A" if text.split("A printed:\n")[1].split("\n\nB printed:")[0].endswith("c c\nc") else "B"}
+                    return script(n, body)
+                self.assertEqual(self.run_task(judged, *OPTIONS, task=TASK, check=""), 0, self.out)
+                self.assertEqual(self.left(), sorted(["a.txt", "example.out", "example.sh", "show.py", *there]), self.out)
+
+    @proves("P230")
+    def test_a_repair_of_a_guess_that_breaks_the_example_is_not_what_is_left(self):
+        """The tries are over in the middle of the repair: the program that did its example is there again, and the run is not FAILED."""
+        for attempts in (("--attempts", "1"), ()):
+            with self.subTest(attempts=attempts):
+                self.tearDown()
+                self.setUp()
+                script = self.writer(lambda rule: TWICE if "once" in rule else UNREADABLE, repair=BROKEN)
+                self.assertEqual(self.run_task(script, *OPTIONS, "--effort", "3", "--turns", "3", *attempts, task=TASK, check=""), 4, self.out)
+                self.assertTrue(self.journal("attempt")[1:], self.out)
+                self.assertEqual(self.text("show.py"), PLAIN, self.out)
+
+    @proves("P709")
+    def test_a_case_that_never_starts_the_program_is_no_case(self):
+        """It only made a file. Nothing was printed, its answer never came, and a right program was worked on for ten minutes."""
+        silent = {"case": "a word twice", "files": [], "commands": [["touch", "words.txt"]], "must_print": ["c"]}
+        for then, code, program in ((silent, 0, PLAIN), (TWICE, 0, ONCE)):
+            with self.subTest(then=then["commands"]):
+                self.tearDown()
+                self.setUp()
+                told = []
+
+                def case(rule):
+                    told.append("none of them starts the program show.py" in self.requests[-1]["messages"][-1]["content"])
+                    return then if told[-1] else silent
+                self.assertEqual(self.run_task(self.writer(case), *OPTIONS, task=TASK, check=""), code, self.out)
+                self.assertIn(True, told)
+                self.assertEqual(self.text("show.py"), program, self.out)
+                self.assertEqual("NOT TRIED: no case could be run for 3 of the 3 rules" in self.out, then is silent, self.out)

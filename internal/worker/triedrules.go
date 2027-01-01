@@ -107,7 +107,7 @@ func (w *Worker) tryRules() bool {
 		return untried(fmt.Sprintf("that needs a context window of %d, and the model had %d (--ctx)", roomToAgree, w.cfg.Ctx))
 	}
 	if w.cfg.Left() < 120 {
-		return untried("there was no time left for it (--hours)")
+		return untried("there was not enough time left for it (--hours)")
 	}
 	programs := keepIf(w.programs(), func(name string) bool { return !isTest(name) && !w.space.IsProtected(name) })
 	room := int(float64(w.cfg.Ctx-w.cfg.ReplyTokens-1024)*2.5) - 9000
@@ -278,6 +278,17 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		script, answer := fmt.Sprintf("rule-%d.sh", number), fmt.Sprintf("rule-%d.out", number)
 		if w.exists(script) || w.exists(answer) || py.Strip(must) == "" || len(steps) == 0 {
 			w.log("rule_tried", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "must", must, "got", "", "stands", false, "why", "cannot be tried")
+			w.untried = append(w.untried, py.Head(rule, 120))
+			return "", ""
+		}
+		// A case that only makes a file says nothing about the program: nothing was printed, its answer never came, and a right program was worked
+		// on for ten minutes.
+		if start := startOf(blind); start != nil && !strings.Contains(commands, filepath.Base(start[1])) && !ruleOff("case-runs-it") {
+			if refused == "" && given == nil && !ruleOff("second-case") && !w.cfg.Over(0) && time.Now().Before(w.casesUntil) {
+				w.log("case_again_written", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "why", "the program is not started")
+				return w.tryCase(about, blind, rule, fmt.Sprintf("\n\nYou wrote this case before: %s\nIts commands were:\n%s\n\nBut none of them starts the program %s.", found.Get("case"), commands, start[1]), nil, later, number)
+			}
+			w.log("rule_tried", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "must", must, "got", "", "stands", false, "why", "the program is not started")
 			w.untried = append(w.untried, py.Head(rule, 120))
 			return "", ""
 		}
