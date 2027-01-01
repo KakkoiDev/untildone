@@ -15,6 +15,7 @@ var (
 	jsonOrCode = regexp.MustCompile("(?m)\\{|^[ \t]*(?:`{3,}|~{3,})")
 	halfEscape = regexp.MustCompile(`\\u[0-9a-fA-F]{0,3}\z`)
 	shellBlock = regexp.MustCompile("(?s)```(?:bash|sh|shell)" + space + "*\n(.*?)```")
+	aCall      = regexp.MustCompile(`"tool"\s*:|"(?:name|action)"\s*:\s*"(?:run|read_file|write_file|edit_lines|append_file|move|copy|delete|note|done)"`)
 )
 
 // withoutThought leaves out what the model thought before its answer: at the beginning, or behind some words, as long as the answer
@@ -214,8 +215,12 @@ func Parse(text string) (*Action, string) {
 		action, partial = normal(closed(text)), true
 	}
 	if action == nil {
-		if fence := shellBlock.FindStringSubmatch(text); fence != nil && py.Strip(fence[1]) != "" {
-			return New("run", "", "command", py.Strip(fence[1])), ""
+		// A block of a reply is a command. Not one inside or behind a call of a tool that cannot be read: there it is part of the text of a file,
+		// and "rm -rf build" from a README was run.
+		if at := shellBlock.FindStringSubmatchIndex(text); at != nil && !aCall.MatchString(text[:at[0]]) {
+			if command := py.Strip(text[at[2]:at[3]]); command != "" {
+				return New("run", "", "command", command), ""
+			}
 		}
 		return nil, "the reply was not an action"
 	}

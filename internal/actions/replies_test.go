@@ -23,3 +23,21 @@ func TestWordsAroundTheFile(t *testing.T) {
 		t.Errorf("the beginning of a document was lost: %q", got)
 	}
 }
+
+func TestNoBlockOfACallThatCannotBeRead(t *testing.T) {
+	block := "```bash\nrm -rf build\n```"
+	for _, reply := range []string{
+		`{"tool": "write_file", "path": "README.md", "content": "Say "hi".` + "\n" + block + "\n\"}",
+		"```json\n" + `{"thought": "the "readme"", "tool": "write_file", "path": "a.md"}` + "\n```\n" + block,
+		`{"name": "write_file", "arguments": {"path": "a.md", "content": "a "b"` + "\n" + block,
+	} {
+		if action, _ := Parse(reply); action != nil {
+			t.Errorf("%q\n was taken as %s %q", reply, action.Tool, action.Get("command"))
+		}
+	}
+	for _, reply := range []string{block, "I remove it.\n" + block, "```bash\necho '{\"tool\": 1}' > a.json\n```"} {
+		if action, problem := Parse(reply); action == nil || action.Tool != "run" {
+			t.Errorf("%q is a command: %s", reply, problem)
+		}
+	}
+}

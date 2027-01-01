@@ -111,3 +111,16 @@ class TheAction(Case):
                 self.assertEqual((code, outside.exists(), (self.base / "theirs.txt").exists()), (0, False, False), self.out)
                 self.assertIn("inside the workspace", self.requests[1]["messages"][-1]["content"])
                 self.again()
+
+
+class BrokenAndBare(Case):
+    @proves("P699")
+    def test_a_block_inside_a_broken_call_is_not_run(self):
+        self.asks_first()
+        block = "```bash\ntouch from_the_file\n```"
+        for reply in ('{"tool": "write_file", "path": "README.md", "content": "Say "hi".\n' + block + '\n"}',
+                      '{"thought": "the "readme" next", "tool": "write_file", "path": "README.md"}\n' + block):
+            with self.subTest(reply=reply):
+                code = self.run_task(first(reply))
+                self.assertEqual((code, self.there("from_the_file"), len(self.journal("no_action"))), (0, [False], 1), self.out)
+                self.again()
