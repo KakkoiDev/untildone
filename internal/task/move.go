@@ -152,5 +152,21 @@ func (q *Queue) Move(id int, where string, other int, atWork func(*Row) bool) (M
 	return done, err
 }
 
+// BehindBegun is rows with a task that comes back behind those that have begun in its folder and are not over: of one folder the task that
+// stands first in the file is the next, and it would put their records away, so that they begin again.
+func BehindBegun(rows []*Row, back *Row) []*Row {
+	from, to := slices.Index(rows, back), -1
+	for i, row := range rows {
+		if row != back && row.Dir == back.Dir && row.open() && row.begun() {
+			to = i
+		}
+	}
+	if from < 0 || to < from {
+		return rows
+	}
+	out := slices.Delete(slices.Clone(rows), from, from+1)
+	return slices.Insert(out, to, back) // to is one less now: this is behind it
+}
+
 // begun is also true for a task that an older version has worked on, as far as its row tells.
 func (r *Row) begun() bool { return r.Begun || r.Rounds > 0 || r.Status == "running" }

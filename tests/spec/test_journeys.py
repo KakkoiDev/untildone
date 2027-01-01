@@ -138,6 +138,28 @@ class OneFolder(Journey):
         self.assertEqual(self.cli("run", "p/one.md", "--dir", "p", *self.one_try())[0], 0, self.out)          # repaired by hand, outside of the line
         self.assertEqual(self.run_line(), 0, self.out)
 
+    @proves("P713")
+    def test_a_task_that_comes_back_does_not_undo_the_one_that_has_begun(self):
+        """The second was stopped after its first step. The first went before it, put its record away, and it began again."""
+        def script(n, body):
+            if "write a1.txt" not in head(body):
+                return WRITE
+            return ("hang",) if step_of(body) == 2 else {**WRITE, "path": "a1.txt"}
+        self.model(script)
+        self.line(("one", [("out.txt", GOOD)]), ("two", [("a1.txt", "test -s a1.txt"), ("a2.txt", "test -s a2.txt")]))
+        runner = self.start("queue", "run", *self.one_try("--quiet", "--first-token-seconds", "60", "--hours", "0.1"))
+        self.wait_for(lambda: any(step_of(r) == 2 for r in self.requests), 40)
+        self.assertEqual(self.cli("queue", "stop")[0], 0, self.out)
+        self.ended(runner, 20)
+        created = self.state(self.root / "p")["created"]
+        self.assertEqual(self.cli("queue", "rework", "1")[0], 0, self.out)
+        self.assertEqual([r["id"] for r in json.loads(self.cli("queue", "--json")[1])], [2, 1])
+        self.model(lambda n, body: {**WRITE, "path": "a2.txt"} if "write a1.txt" in head(body) else WRITE)
+        self.assertEqual(self.run_line(), 1, self.out)
+        rows = {r["id"]: r for r in self.rows()}
+        self.assertEqual((rows[2]["record"], rows[2]["result"]), (created, "done, every check passed"))
+        self.assertEqual(rows[1]["result"], "finished, some checks do not pass")
+
 
 class Orphan(Journey):
     def test_a_task_whose_run_goes_on_is_not_said_to_be_at_rest(self):

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/proc"
@@ -45,13 +46,18 @@ func putBack(line *task.Queue, a *Args) int {
 	if wrong := reopened(row, a, words); wrong != "" {
 		return problem("%s", wrong)
 	}
+	state := task.ReadState(filepath.Join(row.Dir, ".untildone", "state.json"))
+	another := state != nil && !recordOf(row, state) // it would put the record of that one away
 	found := false
 	err = line.Change(func(rows *[]*task.Row) {
-		for _, one := range *rows {
+		for _, one := range slices.Clone(*rows) {
 			if one.ID == row.ID {
 				found = true
 				if one.Status == "finished" || one.Status == "failed" {
 					one.Status, one.Rounds, one.Place = "waiting", 0, 0
+					if another {
+						*rows = task.BehindBegun(*rows, one)
+					}
 				}
 				one.Result, one.Errors = "", 0
 			}
