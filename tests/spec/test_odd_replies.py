@@ -67,6 +67,14 @@ class TheAction(Case):
                 self.assertEqual((code, self.there("null"), len(self.journal("no_action"))), (0, [False], 1), self.out)
                 self.again()
 
+    @proves("P698")
+    def test_null_is_not_the_content_of_a_file(self):
+        """The file is asked for, as when the call says nothing of it: one that was there had only the word "null" in it then."""
+        self.put("out.txt", "what was there\n")
+        call = json.dumps({"tool": "write_file", "path": "out.txt", "content": None})
+        code = self.run_task(lambda n, body: "ok\n```" if wants_file(body) else call, "--turns", "1", "--attempts", "1", check="grep -qx ok out.txt")
+        self.assertEqual((code, self.text("out.txt")), (0, RIGHT), self.out)
+
     @proves("P699")
     def test_a_long_file_inside_the_call_is_written_whole(self):
         """Longer than an action is (the stop that ends a command which goes on and on): a file is not a command."""

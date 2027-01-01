@@ -1103,7 +1103,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P697** An action inside a thought that begins a line of its own and never ends is not done, also when words stand before the thought.
 
-**P698** `null` for a path or a command is a missing argument: the model is told which one, and no file `null` is written.
+**P698** `null` for a path or a command is a missing argument: the model is told which one, and no file `null` is written. `null` for the content of a file is no content: it is asked for.
 
 **P699** A server that does not hold the model to the format still gets the action done: with words around it, in a code block, as `<tool_call>` with `name` and `arguments`, with the line ends of Windows, or as a `bash` block alone.
 
