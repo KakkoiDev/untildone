@@ -172,6 +172,53 @@ func both(first, second string) string {
 	return alone(first) + " && " + alone(second)
 }
 
+// onward is the check that begins with found, the end of line n-1, and the line after it. A command may go on below its line: until the
+// backquote that opened it is closed, or after a `\`, a `|` or a `&&`. "python3 a.py \" alone passed, whatever the "| grep -q y" below it
+// would have said. Where its end is missing, nothing below belongs to it.
+func onward(lines []string, n int, found string) (check string, end int) {
+	rows, space := []string{py.Strip(found)}, -1
+	for end = n; unfinished(rows); end++ {
+		if end == len(lines) || py.Strip(lines[end]) == "" || listItem.Match(lines[end]) != nil || heading.Match(lines[end]) != nil ||
+			stepsTitle.Match(lines[end]) != nil || fence.Match(lines[end]) != nil {
+			return command(found), n
+		}
+		if _, is := proof(lines[end]); is {
+			return command(found), n
+		}
+		row := lines[end]
+		if space < 0 {
+			space = len(row) - len(py.Lstrip(row))
+		}
+		if head := py.Head(row, space); py.Strip(head) == "" {
+			row = row[len(head):]
+		}
+		rows = append(rows, strings.TrimRight(row, " \t"))
+	}
+	if len(rows) == 1 {
+		return command(found), n
+	}
+	whole := strings.Join(rows, "\n")
+	if strings.Count(rows[0], "`")%2 == 1 && rows[0][0] == '`' && !strings.HasSuffix(strings.TrimRight(whole, ".。"), "`") { // closed in the middle of a line: a sentence
+		return command(found), n
+	}
+	return script(strings.Split(unquoted(whole), "\n")), end
+}
+
+// unfinished: the command in these rows goes on below them.
+func unfinished(rows []string) bool {
+	whole, last := strings.Join(rows, "\n"), rows[len(rows)-1]
+	if strings.HasPrefix(whole, "`") && !strings.HasPrefix(whole, "``") && strings.Count(whole, "`")%2 == 1 {
+		return true
+	}
+	code, _ := bareWords(last)
+	for _, sign := range []string{"\\", "|", "&&"} {
+		if strings.HasSuffix(last, sign) && strings.HasSuffix(code, sign) { // not in quotes, and not in a comment
+			return true
+		}
+	}
+	return false
+}
+
 var (
 	goesOn = py.Compile(`(?:\\|\||&&|\|&|[({])\s*$|<<|\$[?!]|PIPESTATUS|^\s*(?:[|&)}]|(?:then|elif|else|fi|do|done|esac|function)\b)`)
 	loops  = py.Compile(`(?:^|[;&|({]|\b(?:do|then|else))\s*(?:if|for|while|until|case|select)\b`)
@@ -398,7 +445,8 @@ func ParseMarkdown(text string) (string, []Item) {
 			}
 			awaited, blank, listed = found == "", false, -1
 			if !awaited {
-				prove(command(found))
+				found, n = onward(lines, n, found)
+				prove(found)
 			}
 			continue
 		case item != nil && (level > 0 || item.Has(3) || kind != "" && last(item.Group(2)) == kind) && (len(steps) == 0 || indent(item.Group(1)) < deep+2):
@@ -409,11 +457,13 @@ func ParseMarkdown(text string) (string, []Item) {
 			steps = append(steps, Item{Text: words, Ticked: strings.ContainsAny(item.Group(3), "xX")})
 			deep, over = indent(item.Group(1)), false
 		case item != nil && (awaited || listed == indent(item.Group(1))):
-			prove(command(item.Group(4)))
+			found, n = onward(lines, n, item.Group(4))
+			prove(found)
 			awaited, blank, listed = false, false, indent(item.Group(1))
 			continue
 		case awaited:
-			prove(command(line))
+			found, n = onward(lines, n, line)
+			prove(found)
 		case len(steps) > 0 && !over && (strings.HasPrefix(line, "  ") || strings.HasPrefix(line, "\t") || level > 0 && !blank):
 			steps[len(steps)-1].Text += "\n" + py.Strip(line)
 		default:
@@ -469,13 +519,19 @@ func goalChecks(lines []string) (commands []string) {
 		case check:
 			awaited = found == "" || opens.Match(found) != nil
 			if strings.HasPrefix(found, "`") && !awaited {
-				commands = append(commands, command(found))
+				whole, end := onward(lines, n+1, found)
+				commands, n = append(commands, whole), end
+				continue
 			}
 		case py.Strip(lines[n]) != "":
-			if row := py.Strip(lines[n]); awaited && strings.HasPrefix(row, "`") && strings.HasSuffix(row, "`") {
-				commands = append(commands, command(row))
-			}
+			row, waited := py.Strip(lines[n]), awaited
 			awaited = false
+			if waited && strings.HasPrefix(row, "`") {
+				if whole, end := onward(lines, n+1, row); end > n+1 || strings.HasSuffix(row, "`") {
+					commands, n = append(commands, whole), end
+					continue
+				}
+			}
 		}
 		n++
 	}

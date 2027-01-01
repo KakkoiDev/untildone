@@ -127,7 +127,7 @@ files of sections 4 and 5; the texts for people may change.
   of a task count. One that is changed later does not, because a model can write it too; `run TASK.md` then says so and goes on.
 - After a step, a line indented by 2 spaces or a tab, also an item (2 more than the item of the step), and a line right below it, is more text of that step.
   `check: command` (any case, also as an item, also in bold as `**Check:** command`) is its check; backquotes around the command are dropped, and a full stop behind them; several commands in backquotes on one line with nothing but `,` `;` `&&` `+` `and` `then` between them are all checks. The command may
-  also be on the next line or in a code block. All checks of a step must pass: they are joined with ` && `, in brackets where needed.
+  also be on the next line or in a code block, and it may go on below its line: until the backquote that opens it is closed, or after a `\`, a `|` or a `&&` at its end. All checks of a step must pass: they are joined with ` && `, in brackets where needed.
 - In a code block (closed by the same marks) no line is a heading, an item or a check.
 - A goal without any list, with a line "check: `command`", is one step. The command may also be on the next line, in backquotes, or in a code block.
   A line "check:" inside a code block is none.
