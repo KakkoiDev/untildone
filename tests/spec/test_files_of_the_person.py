@@ -100,6 +100,22 @@ class Kept(Case):
         self.assertEqual(outside.read_text(), "of somebody else\n")
         self.assertFalse(os.path.lexists(self.root / "link.txt"), "the link itself was to be deleted")
 
+    @proves("P260")
+    def test_the_work_between_two_runs_outlasts_a_command_that_wipes_everything(self):
+        """`git clean -fdx` took set-aside with it, where the only copy was of what the person had repaired by hand."""
+        self.put("mine.py", "first\n")
+        self.steps("Write out.txt | grep -q ok out.txt\nMake the mark | grep -q two two.txt")
+        self.asks_first()
+        self.assertEqual(self.run_task(lambda n, body: WRITE if n < 1 else shell("true"), "--turns", "2", "--effort", "1", "--rework", "0", task="TASK.md"), 5, self.out)
+        self.put("mine.py", "repaired by hand\n")
+        self.put("new of mine.txt", "written between the runs\n")
+        self.model(lambda n, body: shell("rm -rf .untildone ./*; echo two > two.txt; echo ok > out.txt"))
+        self.cli("rework", "--effort", "2", "--rework", "0", *self.options())
+        self.assertFalse((self.root / "new of mine.txt").exists(), self.out)
+        for name, text in (("mine.py", "repaired by hand\n"), ("new of mine.txt", "written between the runs\n")):
+            kept = [path.read_text() for path in self.root.glob(".untildone/set-aside/before-*/" + name)]
+            self.assertEqual(kept, [text], self.out)
+
 
 if __name__ == "__main__":
     unittest.main()

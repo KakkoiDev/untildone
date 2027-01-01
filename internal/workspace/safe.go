@@ -48,7 +48,9 @@ func NewSafe(root string, state *task.State) (*Safe, error) {
 		problems = append(problems, safe.space.keepSince(original))
 	}
 	problems = append(problems, safe.space.ProtectFrom(kept, checks, state.Protect))
-	return safe, errors.Join(append(problems, safe.fill(original, kept))...)
+	// The work of the person between two runs is only there, and `git clean -fdx` takes it with the rest.
+	before, _ := filepath.Glob(globSafe(safe.space.at(".untildone/set-aside")) + "/before-*")
+	return safe, errors.Join(append(problems, safe.fill(append(before, original, kept)...))...)
 }
 
 const mostBefore = 5 * copyAll // of all the copies that keepSince made, in all runs

@@ -407,7 +407,7 @@ at once at the harness' own words, or when it is longer than all there was to co
 
 8.5 **Files.** Skipped everywhere (not listed, not saved, changes not noticed): links and `.git .untildone node_modules __pycache__ .pytest_cache .venv venv .mypy_cache .ruff_cache target dist build .DS_Store *.egg-info *.pyc`,
 and pipes, sockets and what cannot be read. A path in such a folder counts when a step or its check names it (`dist/app.js`, `dist/`), but never in `.git` and `.untildone`.
-What a command does to `.untildone` is repaired: the folder is made again, and the supervisor holds a second copy of `original/` and of the protected files, out of reach, which it puts back before each worker and at the end.
+What a command does to `.untildone` is repaired: the folder is made again, and the supervisor holds a second copy of `original/`, of the protected files and of the `set-aside/before-TIME/` folders (P260), out of reach, which it puts back before each worker and at the end.
 Protected are TASK.md, what matches `--protect`, and the files with a test-like name (`test`, `tests`, `spec`, `check`, `verify` at the start of a part of the path, or `_test`, `_spec`, `.test`, `.spec` before the ending) that a check of the user names, or all of
 these when it calls a test runner (pytest, unittest, npm/pnpm/yarn/bun/cargo/go test, node --test). They are read when a worker starts and restored before every check.
 `untildone.conf` in the project folder is for the user's settings. When it is there it is protected too. When it is not there, the tools refuse to make it, and one that a command makes during a run goes to `set-aside/` before the next check, at the latest at the end of the run
