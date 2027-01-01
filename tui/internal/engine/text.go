@@ -319,6 +319,10 @@ func sentence(r row) (string, bool) {
 		return fmt.Sprintf("No check makes the program print %.0f of its messages; the report names them.", r.num("places")), false
 	case "scratch_removed":
 		return fmt.Sprintf("%s was for trying things out, so it was removed.", r.str("name")), false
+	case "unplanned":
+		return fmt.Sprintf("The plan had no step for %s, which the task starts: one was added.", r.str("name")), false
+	case "copies_not_kept":
+		return "What was set aside could not be copied a second time: " + r.str("error"), true
 	case "not_asked":
 		return fmt.Sprintf("The model planned a step for %s, which the task does not ask for: the program makes it itself. Left out.", r.str("name")), false
 	case "renamed":
