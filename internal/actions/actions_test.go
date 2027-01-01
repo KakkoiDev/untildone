@@ -58,9 +58,9 @@ func TestSameAsPython(t *testing.T) {
 			got = Opening(row.String("path"))
 		case "schema":
 			allowed := texts(row.Get("allowed"))
-			if allowed == nil { // Python has no move and copy
+			if allowed == nil { // Python has no move and copy, and no change_file
 				for _, tool := range Tools {
-					if !Carries(tool.Name) {
+					if !Carries(tool.Name) && tool.Name != "change_file" {
 						allowed = append(allowed, tool.Name)
 					}
 				}
