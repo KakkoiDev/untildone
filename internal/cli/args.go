@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/url"
 	"os"
 	"regexp"
 	"slices"
@@ -231,6 +232,21 @@ func env(name, otherwise string) string {
 	return otherwise
 }
 
+// bare is the address of a server without a name, a password and what comes behind a question mark. No request has them (llm.New), and the address
+// goes into the records, the report and what is printed.
+func bare(address string) string {
+	whole := address
+	if !strings.Contains(address, "://") {
+		whole = "http://" + address
+	}
+	u, err := url.Parse(whole)
+	if err != nil || u.Host == "" || u.User == nil && u.RawQuery == "" && u.Fragment == "" {
+		return address
+	}
+	u.User, u.RawQuery, u.Fragment = nil, "", ""
+	return u.String()
+}
+
 // tooSmall names an option of `run` whose number makes no sense: with it the run would end, or give up, before it began.
 // Of --hours, --attempts and --effort 0 means that there is no limit. Of the three below it would mean that nothing may take any time.
 func tooSmall(a *Args) string {
@@ -253,13 +269,13 @@ func tooSmall(a *Args) string {
 // commands describes the whole command line, with the defaults filled into a.
 func commands(a *Args) *command {
 	server := func() []option {
-		a.URL, a.Model = env("UNTILDONE_URL", "http://127.0.0.1:11434/v1"), env("UNTILDONE_MODEL", "")
+		a.URL, a.Model = bare(env("UNTILDONE_URL", "http://127.0.0.1:11434/v1")), env("UNTILDONE_MODEL", "")
 		for name, variable := range map[string]string{"--url": "UNTILDONE_URL", "--model": "UNTILDONE_MODEL"} {
 			if os.Getenv(variable) != "" {
 				a.gave(name)
 			}
 		}
-		return []option{{name: "--url", set: a.marks("--url", text(&a.URL))}, {name: "--model", set: a.marks("--model", text(&a.Model))}, {name: "--api-key-file", full: true, set: text(&a.KeyFile)}}
+		return []option{{name: "--url", set: a.marks("--url", func(value string) error { a.URL = bare(value); return nil })}, {name: "--model", set: a.marks("--model", text(&a.Model))}, {name: "--api-key-file", full: true, set: text(&a.KeyFile)}}
 	}
 	// filled notes a value with nothing in it: refused where the line is carried out, not where it is read (see args_test.go).
 	filled := func(name string, set func(string) error) func(string) error {

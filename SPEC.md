@@ -708,7 +708,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P115** A run does not wait in silence. When the server has failed 3 times in a row, or said nothing twice within `--first-token-seconds` or once for 60 s (longer when it was as slow before and worked), the run says so, also in `status` (`trouble`), and says when it works again. A run whose time is over while it waits says in its report what it waited for, also when no server was there at all. `draft` ends then (3).
 
-**P114** The API key goes to the model server and nowhere else: it is in no file of `.untildone/` (a key of 12 characters or more that a command or the server prints becomes `***`; only what the server itself writes into `server.log` is as it is), in no message, in no list of processes, and the commands of the model do not get it.
+**P114** The API key goes to the model server and nowhere else: it is in no file of `.untildone/` (a key of 12 characters or more that a command or the server prints becomes `***`; only what the server itself writes into `server.log` is as it is), in no message, in no list of processes, and the commands of the model do not get it. A name and a password in the address of the server (`http://NAME:PASSWORD@HOST`), and what stands behind a `?` there, are not used, and are in no record either.
 
 **P110** A file that the step does not say to delete is not lost because the model wrote a new one with its name elsewhere.
 

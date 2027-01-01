@@ -158,6 +158,20 @@ class Requests(Case):
         self.assertEqual(code, 0, out)
         self.assertEqual([str(p) for p in self.root.rglob("*") if p.is_file() and key.encode() in p.read_bytes()], [])
 
+    @proves("P114")
+    def test_a_password_in_the_address_of_the_server_is_in_no_record(self):
+        self.model(lambda n, body: WRITE)
+        address = self.models[-1].url.replace("://", "://me:my-PASSWORD-1@") + "?key=my-PASSWORD-1"
+        for how in ("option", "environment"):
+            with self.subTest(how):
+                self.again()
+                given = ["--url", address] if how == "option" else []
+                self.env.update({} if given else {"UNTILDONE_URL": address})
+                code, out = self.cli("run", "make out.txt say ok", "--check", "grep -q ok out.txt", "--hours", "0.03", *given)
+                self.assertEqual(code, 0, out)
+                self.assertNotIn("my-PASSWORD-1", out + self.cli("status", "--json")[1] + self.cli("run", "--dry-run", *given)[1])
+                self.assertEqual([str(p) for p in self.root.rglob("*") if p.is_file() and b"my-PASSWORD-1" in p.read_bytes()], [])
+
     @proves("P36")
     def test_key_model_and_window(self):
         self.env["UNTILDONE_API_KEY"] = "secret"
