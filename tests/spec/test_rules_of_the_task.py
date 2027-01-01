@@ -189,6 +189,30 @@ class Rules(Case):
         self.assertEqual(self.text("show.py"), ONCE, self.out)                 # the look found what the example did not reach
 
     @proves("P58")
+
+    def killed_there(self, times, pid, *command):
+        """A run that is killed `times` times while the rules are tried; `pid()` is whom to kill. Gives its exit code."""
+        killed = []
+
+        def before():
+            if len(killed) < times:
+                killed.append(pid())
+                os.kill(killed[-1], signal.SIGKILL)
+                time.sleep(1)
+        self.model(self.writer(lambda rule: TWICE, before=before))
+        return self.cli(*command, *self.options(*OPTIONS), limit=200)[0]
+
+    @proves("P291")
+    def test_a_look_at_the_rules_that_was_interrupted_twice_is_taken_by_the_next_run(self):
+        """The report said "To have the rules tried: untildone run", and that run did nothing, however often it was typed."""
+        self.assertEqual(self.killed_there(2, self.worker_pid, "run", TASK), 4, self.out)
+        self.assertIn("The rules of the task were NOT tried: the run was interrupted there twice", self.out)
+        self.assertRegex(self.out, "To have the rules tried: +untildone run")
+        self.assertEqual(self.text("show.py"), PLAIN)
+        self.assertEqual(self.cli("run", *self.options(*OPTIONS))[0], 0, self.out)
+        self.assertEqual((self.text("show.py"), "NOT tried" in self.out), (ONCE, False), self.out)
+
+    @proves("P1093")
     def test_a_share_of_the_time_that_is_always_too_short_for_the_rules_does_not_go_round_for_ever(self):
         self.model(self.writer(lambda rule: TWICE))
         self.put("TASK.md", TASK)
