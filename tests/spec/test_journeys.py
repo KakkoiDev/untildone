@@ -1,10 +1,12 @@
 """Several commands one after the other, as a person types them on one day: what one of them was told holds in the next, and no two of them
 contradict each other."""
 import json
+import os
 import signal
+import threading
 import unittest
 
-from harness import WRITE, Case, head, kind, proves, step_of
+from harness import WRITE, Case, alive, head, kind, proves, step_of
 
 OK, GOOD = "grep -q ok out.txt", "grep -q good out.txt"
 TWO = {**WRITE, "path": "two.txt"}
@@ -135,6 +137,27 @@ class OneFolder(Journey):
         self.model(lambda n, body: {**WRITE, "content": "ok good\n"})
         self.assertEqual(self.cli("run", "p/one.md", "--dir", "p", *self.one_try())[0], 0, self.out)          # repaired by hand, outside of the line
         self.assertEqual(self.run_line(), 0, self.out)
+
+
+class Orphan(Journey):
+    def test_a_task_whose_run_goes_on_is_not_said_to_be_at_rest(self):
+        """Its queue was killed. `queue remove` said that the folder is as it was, `queue stop` that nothing runs, and the model worked on."""
+        go = threading.Event()
+        self.addCleanup(go.set)
+        self.model(lambda n, body: go.wait(60) and WRITE)
+        self.steps(f"write out.txt | {OK}")
+        self.cli("queue", "add", "TASK.md")
+        runner = self.start("queue", "run", *self.options("--quiet", "--first-token-seconds", "60", "--hours", "0.1"))
+        self.wait_for(lambda: self.requests)
+        runner.kill()
+        runner.wait()
+        pid = int((self.root / ".untildone/lock").read_text())
+        self.assertEqual(self.cli("queue", "remove", "1")[0], 0, self.out)
+        self.assertNotIn("is as it was", self.out)
+        self.assertTrue(alive(pid))
+        self.assertIn(f"kill -INT {pid}", self.out)
+        os.kill(pid, signal.SIGINT)                                                                 # what it says
+        self.wait_for(lambda: not alive(pid), 20, "the run did not end")
 
 
 if __name__ == "__main__":
