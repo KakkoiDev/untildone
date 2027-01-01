@@ -120,3 +120,24 @@ func TestANewTaskIsNotHiddenByAFilter(t *testing.T) {
 		t.Errorf("the cursor is at %+v", at)
 	}
 }
+
+// Numbers are used again: a page that was left after its task was removed elsewhere drew the cursor to the next task with that number.
+func TestTheCursorDoesNotWaitForATaskThatIsGone(t *testing.T) {
+	f := manyTasks()
+	s := newSim(t, f, 80, 24)
+	s.see("count words 01")
+	s.press("end", "enter")
+	s.see("Task 30")
+	f.Update(func(f *engine.Fake) { f.TaskList = f.TaskList[:29:29] })
+	s.tick()
+	s.see("no longer in the list")
+	s.press("esc", "home")
+	f.Update(func(f *engine.Fake) {
+		f.TaskList = append(f.TaskList, engine.Task{ID: 30, Goal: "another one", Dir: "/q", Status: engine.Waiting})
+	})
+	s.tick()
+	s.until("the other task", func() bool { return len(s.a.tasks) == 30 })
+	if at := s.a.home.selected(); at == nil || at.ID != 1 {
+		t.Errorf("the cursor went to %+v", at)
+	}
+}

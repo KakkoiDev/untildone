@@ -172,8 +172,10 @@ func (p *taskPage) key(msg tea.KeyPressMsg) tea.Cmd {
 		if at.query != "" {
 			return p.find("")
 		}
-		a.home.want = p.task.ID
-		a.home.fill()
+		if !p.gone { // a later task can get its number, and would draw the cursor away
+			a.home.want = p.task.ID
+			a.home.fill()
+		}
 		return a.goTo(a.home)
 	case "tab", "right", "l":
 		return p.show((p.tab + 1) % len(tabNames))
