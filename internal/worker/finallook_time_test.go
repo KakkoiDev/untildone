@@ -64,3 +64,18 @@ func TestACommandThatFailsInTheCopyIsNotCalledSlow(t *testing.T) {
 		}
 	}
 }
+
+// TestACommandThatFailsByItselfIsNotCalledSlow: the command of a loop had no $c outside of it. It failed at once, and the report said that it "does
+// not come to its end in 10 s". With the value of its loop it is tried; where that does not help, the report names the command and how it ended.
+func TestACommandThatFailsByItselfIsNotCalledSlow(t *testing.T) {
+	for first, fails := range map[string]bool{"x": false, "none": true} {
+		w, _ := idle(t, nil, nil)
+		putFiles(t, w, map[string]string{"up.py": "import sys\nprint(open(sys.argv[2]).read().upper() + open(sys.argv[1] + '.txt').read())\n", "in.txt": "a\n", "x.txt": "x\n", "x.out": "A\nx\n"})
+		check := "for c in " + first + "; do python3 up.py $c in.txt | diff - $c.out || exit 1; done"
+		until := time.Now().Add(time.Minute)
+		said := strings.Join(w.vary(7, check, compared{command: "python3 up.py $c in.txt", answer: "$c.out"}, until), "\n")
+		if strings.Contains(said, "`python3 up.py $c in.txt` ends with exit code 1") != fails || strings.Contains(said, "come to its end") || fails && strings.Count(said, "Step 7: ") != 1 {
+			t.Errorf("%s: %q", first, said)
+		}
+	}
+}
