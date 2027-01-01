@@ -129,7 +129,7 @@ func (w *Worker) notYetThere(step *task.Step, check string) string {
 }
 
 // onlySearches: nothing but searches in files, and looks whether they are there.
-var onlySearches = py.Compile(`\s*(?:(?:grep|test|\[)\s[^|;&]*(?:&&\s*|;\s*)?)*(?:grep|test|\[)\s[^|;&]*`)
+var onlySearches = py.Compile(`\s*(?:(?:grep|test|\[)\s[^|;&]*(?:&&|;)\s*)*(?:grep|test|\[)\s[^|;&]*`)
 
 var looksInProgram = py.Compile(`grep [^|;&]*?-- ('[^']*'|\S+) (\S+\.(?:py|sh|js|ts|rb|go|pl|php|lua))(?= |$)`)
 
