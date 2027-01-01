@@ -26,3 +26,17 @@ func TestAFileWithTheNameOfALeftOutFolderIsCopied(t *testing.T) {
 		t.Errorf("came back as %q", data)
 	}
 }
+
+func TestWhatAPersonDidToSuchAFileBetweenTwoRunsIsSeen(t *testing.T) {
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, ".untildone"), 0o777)
+	os.WriteFile(filepath.Join(root, "build"), []byte("first\n"), 0o755)
+	s := New(root, nil, 0)
+	if err := s.Leave(); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(root, "build"), []byte("mine, later\n"), 0o755)
+	if got := s.Between(false); !slices.Equal(got, []string{"build"}) {
+		t.Errorf("between: %v", got)
+	}
+}
