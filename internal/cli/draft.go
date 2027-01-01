@@ -184,7 +184,8 @@ func tryChecks(root, text string, seconds float64) int {
 // prepare is `draft` and `check`: the way to a TASK.md that the harness can use.
 func prepare(a *Args, root string) int {
 	endAtOnce()
-	// What a check changes is undone by putting the folder back as it was: what a run wrote there meanwhile would be gone.
+	// What a check changes is undone by putting the folder back as it was, and what it started is ended: what a run wrote there meanwhile would be
+	// gone, and its command too.
 	if (a.Cmd == "check" || a.Goal != "") && !free(root) {
 		return problem("a run works in this folder now, and trying checks here would take back what it writes meanwhile. See how far it is: untildone status %s", py.Quote(root))
 	}
@@ -195,10 +196,6 @@ func prepare(a *Args, root string) int {
 	// draft writes: with --dir only there, also when this folder has a file of that name
 	if elsewhere := a.Cmd == "draft" && a.Dir != "."; !filepath.IsAbs(path) && (elsewhere || !exists(path)) {
 		path = filepath.Join(root, path)
-	}
-	// Trying a check ends what began meanwhile in this folder, and puts back what changed: that was also the command of a run, and its work.
-	if (a.Cmd == "check" || a.Goal != "") && !free(root) {
-		return problem("a run works in this folder now, and trying the checks would disturb it. See how far it is: untildone status %s", py.Quote(root))
 	}
 	if a.Cmd == "check" && a.Task == "-" && !exists(path) {
 		text := task.Decode(a.Text)
