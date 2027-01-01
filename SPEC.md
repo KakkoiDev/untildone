@@ -1091,6 +1091,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P708** That the task calls two files an example is understood in other languages too, among them Japanese, Chinese, Korean, French, German and Spanish: an example that no check compares is `UNPROVEN` there as it is in English.
 
+**P618** What a program writes into a folder is right only when the folder holds what the folder of the person holds (P198), and a program that changes a file in place is not called done when it changes nothing.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
