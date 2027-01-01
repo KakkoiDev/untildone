@@ -334,6 +334,9 @@ func planned(rows any) []part {
 			continue
 		}
 		name := bareName(strings.TrimLeft(words(row.Get("file")), "/"))
+		if name != "" {
+			name = filepath.Clean(name) // "./a.py" and "a.py" are one file, and get one step
+		}
 		if !strings.Contains(do, name) {
 			do = fmt.Sprintf("Write %s: %s", name, do)
 		}

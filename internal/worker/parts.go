@@ -25,7 +25,7 @@ func (w *Worker) startedBy(name string) bool {
 		return false
 	}
 	for _, m := range inBackticks.FindAllStringSubmatch(w.state.Goal, -1) {
-		if words := strings.Fields(m[1]); slices.Contains(words, name) && strings.HasPrefix(m[1], runner+" ") {
+		if strings.HasPrefix(m[1], runner+" ") && slices.ContainsFunc(strings.Fields(m[1]), func(word string) bool { return strings.TrimPrefix(word, "./") == name }) {
 			return true
 		}
 	}
