@@ -38,6 +38,10 @@ func onlyPrepares(command, about string) bool {
 
 // firstWrong gives the number of the first command that prints something wrong, and what it must print. 0: none was found.
 func (w *Worker) firstWrong(about string, steps, printed, hint []string, fails func(int) bool) (int, string) {
+	printed = slices.Clone(printed)
+	for i := range printed {
+		printed[i] = withoutEmpty(printed[i])
+	}
 	run := func(many int) string {
 		out := "These commands are run one after the other in a copy of the project folder:\n"
 		for i, command := range steps[:many] {
@@ -83,7 +87,7 @@ func (w *Worker) firstWrong(about string, steps, printed, hint []string, fails f
 	for answer := range w.forms(request{quiet: true}, prompt, object(shape), answersUnseen) {
 		for i := range steps {
 			if entry, ok := answer.Get(strconv.Itoa(i + 1)).(*py.Object); ok {
-				said[i][strings.Join(stringsOf(entry.Get("prints")), "\n")]++
+				said[i][withoutEmpty(strings.Join(stringsOf(entry.Get("prints")), "\n"))]++
 			}
 		}
 	}
@@ -146,7 +150,7 @@ func (w *Worker) decided(about, command string, number int, expected, printed st
 			if !wholeAnswer(said, many, longest, expected, printed) {
 				return 0, ""
 			}
-			right := strings.Join(said, "\n")
+			right := withoutEmpty(strings.Join(said, "\n"))
 			// The rule nothing-said: the harness writes "(nothing)" for an output without a line, and who judges says it back in these words.
 			if right == nothingShown && (expected == "" || printed == "") && !strings.Contains(w.state.Goal, nothingShown) && !ruleOff("nothing-said") {
 				right = ""
@@ -190,6 +194,11 @@ func wholeAnswer(said []string, many, longest int, shown ...string) bool {
 		rows := strings.Split(out, "\n")
 		return py.Len(out) > mostPrinted && said[0] == rows[0] && said[len(said)-1] == rows[len(rows)-1]
 	})
+}
+
+// withoutEmpty leaves out the empty lines, as every check does (sameAs): where only these are not the same, nothing is wrong.
+func withoutEmpty(out string) string {
+	return strings.Join(keepIf(strings.Split(out, "\n"), func(line string) bool { return py.Strip(line) != "" }), "\n")
 }
 
 // eachPrints is what each command prints, when `so` runs the first n of them. False when it is not the same every time.

@@ -129,7 +129,7 @@ func (w *Worker) tryPlace(about, blind string, place task.Place, number int) (ch
 		return "", ""
 	}
 	last := len(steps)
-	own := each[last-1]
+	own := withoutEmpty(each[last-1])
 	commands := ""
 	for i, command := range steps {
 		commands += fmt.Sprintf("%d. %s\n", i+1, command)
@@ -144,7 +144,7 @@ func (w *Worker) tryPlace(about, blind string, place task.Place, number int) (ch
 		if !wholeAnswer(answer, many, longest, own) {
 			break
 		}
-		if said = append(said, strings.Join(answer, "\n")); said[0] == own {
+		if said = append(said, withoutEmpty(strings.Join(answer, "\n"))); said[0] == own {
 			break // one answer for the program is enough
 		}
 	}

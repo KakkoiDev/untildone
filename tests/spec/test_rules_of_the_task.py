@@ -297,3 +297,12 @@ class Rules(Case):
             with self.subTest(off=off):
                 tried = self.judged(quiet, case, lambda text: ["(nothing)"], lambda n: {"1": ["a"], "2": ["c"]}, off=off, code=code, repair=quiet)
                 self.assertEqual([e["stands"] for e in tried[-1:]], [stands], tried)
+
+    @proves("P212")
+    def test_an_empty_line_between_is_no_mistake(self):
+        """An empty line does not count in any check, and a right program was said to break every rule because of one."""
+        spaced = ONCE + "print()\n"
+        case = {"case": "two calls", "files": [], "commands": [["python3", "show.py", "c"], ["python3", "show.py", "d"]], "must_print": ["c", "d"]}
+        tried = self.judged(spaced, case, lambda text: ["d"], lambda n: {"1": ["c"], "2": ["d"]})
+        self.assertFalse([e for e in tried if e["stands"]], tried)
+        self.assertIn("none was found broken", self.out)
