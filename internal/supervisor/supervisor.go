@@ -438,6 +438,7 @@ func (s *Supervisor) stopWorker() {
 	proc.KillGroup(integer(s.beat.Get("child"))) // read when nobody writes it any more
 	s.own.End()
 	workspace.UndoTrial(filepath.Dir(s.Store.Dir), false)
+	workspace.Sweep(filepath.Dir(s.Store.Dir))
 	s.atWork = false
 	if s.blamed || new(Blame).On(filepath.Dir(s.Store.Dir), s.beat) {
 		s.cut = time.Now()

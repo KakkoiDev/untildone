@@ -148,6 +148,14 @@ class Night(Case):
         self.assertEqual(self.cli("queue", "run", *options)[0], 0, self.out)
         self.assertEqual(self.order(), ["urgent", "one"])
 
+    @proves("P59")
+    def test_a_killed_run_leaves_no_file_of_ours_in_the_project(self):
+        self.put(".untildone-123456789", "half a fi")                          # a kill while a file was put back
+        self.put("src/.untildone-42", "half")
+        self.put(".untildone-notes", "mine\n")
+        self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
+        self.assertEqual(self.there(".untildone-123456789", "src/.untildone-42", ".untildone-notes"), [False, False, True])
+
     @proves("P641")
     def test_the_line_says_which_project_a_task_is(self):
         for name in "shop", "blog":

@@ -567,6 +567,7 @@ func run(a *Args, root string) int {
 	}
 	cfg := configuration(a)
 	left := (&supervisor.Supervisor{Store: store, Config: cfg}).Clear()
+	workspace.Sweep(root) // of a run that was killed
 	if store.State != nil {
 		store.State.Yours = union(store.State.Yours, inFolder(root, store.State).Between(!left))
 	}
