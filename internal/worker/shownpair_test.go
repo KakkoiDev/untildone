@@ -39,3 +39,14 @@ func TestAComparisonOfThePerson(t *testing.T) {
 		}
 	}
 }
+
+// total.py (or a file that the task does not speak of) next to total.in and total.out made three files of one name: no pair, and the example of the person was not seen.
+func TestAProgramWithTheNameOfItsExample(t *testing.T) {
+	w, _ := idle(t, []task.Item{{Text: "Write total.py"}}, func(int, *asked) answer { return answer{} })
+	w.state.Goal = "Write total.py. total.in and total.out are an example."
+	fill(t, w, map[string]string{"total.in": "3\n4\n", "total.out": "7\n", "total.py": "print(7)\n", "total.bak": "9\n"})
+	w.state.Steps[0].Touched = []string{"total.py"}
+	if got := w.pairs(); len(got) != 1 || got[0].input != "total.in" || got[0].answer != "total.out" {
+		t.Errorf("pairs: %+v", got)
+	}
+}

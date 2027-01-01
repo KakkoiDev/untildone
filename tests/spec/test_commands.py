@@ -285,6 +285,30 @@ class Tasks(Case):
                 step = self.state()["steps"][0]
                 self.assertEqual(step.get("dropped", "") == "", not off, (step, self.out))
 
+    @proves("P127")
+    def test_an_example_with_the_name_of_the_program_is_seen(self):
+        """total.py next to total.in and total.out made three files of one name: no pair, and nothing was compared with the example."""
+        self.put("total.in", "3\n4\n")
+        self.put("total.out", "7\n")
+        self.put("total.py", "# to be written\n")
+        right = "import sys\nprint(sum(int(x) for x in open(sys.argv[1])))\n"
+        for program, end in (("print(8)\n", 5), (right, 0)):
+            with self.subTest(program=program):
+                self.again()
+                self.put("total.py", "# to be written\n")
+
+                def script(n, body, program=program):
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "the sum", "file": "total.py", "do": "Write it", "contains": ["print"]}]}
+                    if kind(body) == "action" or wants_file(body):
+                        return {**WRITE, "path": "total.py", "content": program}
+                    asked = body["response_format"]["json_schema"]["schema"]["properties"]
+                    return {"command": asked["command"]["enum"][0] if "enum" in asked.get("command", {}) else "none"}
+                code = self.run_task(script, "--rework", "0", "--effort", "1",
+                                     task="Write total.py: it prints the sum of the numbers in the file it is given. total.in and total.out are an example.", check="")
+                self.assertEqual(code, end, self.out)
+                self.assertIn("total.out", self.state()["steps"][0]["check"])
+
     @proves("P171")
     def test_an_unchecked_person_example_cannot_be_success(self):
         self.put("sample.in", "tea\n")

@@ -223,6 +223,9 @@ func (w *Worker) twins() (out [][]string) {
 	var stems []string
 	for _, path := range w.space.FilesN(300) {
 		name := w.space.Rel(path)
+		if made[name] || isProgramName(name) || !w.speaksOf(name) {
+			continue // total.py, or notes that nobody speaks of, next to total.in and total.out: those two are a pair all the same
+		}
 		stem := strings.TrimSuffix(name, filepath.Ext(name))
 		if len(same[stem]) == 0 {
 			stems = append(stems, stem)
@@ -231,8 +234,7 @@ func (w *Worker) twins() (out [][]string) {
 	}
 	for _, stem := range stems {
 		names := same[stem]
-		if len(names) != 2 || stem == "" || strings.HasSuffix(stem, "/") || made[names[0]] || made[names[1]] || !w.speaksOf(names[0]) || !w.speaksOf(names[1]) ||
-			isProgramName(names[0]) || isProgramName(names[1]) {
+		if len(names) != 2 || stem == "" || strings.HasSuffix(stem, "/") {
 			continue // .env and .gitignore have no name before the ending: no pair
 		}
 		out = append(out, names)
