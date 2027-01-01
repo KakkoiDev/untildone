@@ -294,7 +294,7 @@ func (w *Worker) programsNow() string {
 func (w *Worker) ownStep(said string) {
 	last := 0
 	for _, s := range w.state.Steps {
-		if s.Added && s.Text == said {
+		if s.Added && (s.Text == said || strings.HasPrefix(s.Text, said+"\n")) {
 			return
 		}
 		last = max(last, s.ID)
@@ -306,7 +306,7 @@ func (w *Worker) ownStep(said string) {
 // hearLater: what a person has just said about a step that passes without work was not heard by anyone. As when nothing failed, it is a
 // step of its own.
 func (w *Worker) hearLater(step *task.Step) {
-	if step.Said != "" && step.Attempts == step.Earlier && !step.Added && !step.OwnCheck {
+	if Unheard(step) {
 		w.ownStep(step.Said)
 	}
 }

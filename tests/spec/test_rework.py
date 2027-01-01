@@ -75,6 +75,37 @@ class Rework(Case):
         code, out = self.rework(lambda n, body: LOOK)
         self.assertEqual((code, [s["text"] for s in self.state()["steps"]], len(self.requests)), (0, ["make out.txt"], 0), out)
 
+    @proves("P635")
+    def test_words_are_not_taken_as_done_because_an_earlier_check_of_the_person_passes(self):
+        """The check came with an earlier `rework`. The person repaired the file by hand and asked for something else: SUCCESS, and nobody heard it."""
+        more = "add in calc.py must add too"
+
+        def the_step():
+            self.failed()
+            self.rework(lambda n, body: LOOK, "--step", "1", "--check", "grep -q yes out.txt")
+
+        def words_of_before():
+            self.steps("make out.txt | grep -q ok out.txt")
+            self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
+            self.rework(lambda n, body: LOOK, "it must say yes too", "--check", "grep -q yes out.txt")
+
+        for before in (the_step, words_of_before):
+            with self.subTest(before.__name__):
+                self.anew()
+                before()
+                self.put("out.txt", "ok\nyes\n")
+                code, out = self.rework(lambda n, body: LOOK, more)
+                self.assertNotIn("SUCCESS", out)
+                self.assertIn(code, (4, 5), out)
+                self.assertEqual(self.state()["steps"][-1]["text"], more, out)
+
+    @proves("P161", "P635")
+    def test_words_that_came_with_a_check_are_proven_by_it(self):
+        self.failed()
+        self.put("out.txt", "yes\n")
+        code, out = self.rework(lambda n, body: LOOK, "it must say yes", "--step", "1", "--check", "grep -q yes out.txt")
+        self.assertEqual((code, len(self.state()["steps"]), len(self.requests)), (0, 1, 0), out)
+
     @proves("P161")
     def test_what_the_person_put_right_by_hand_passes_without_words(self):
         self.failed()

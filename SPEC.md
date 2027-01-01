@@ -1091,7 +1091,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P673** The report has no internal names and no wrong plurals: a reply that took too long is said so in words.
 
-**P635** What `rework` is given in words is not taken as done because the check of an open step passes by itself, for example after the person repaired the file by hand. When no attempt has been made since the words were said, they become a step of their own at the end, as when nothing had failed (P161), with its own test.
+**P635** What `rework` is given in words is not taken as done because the check of an open step passes by itself, for example after the person repaired the file by hand. When no attempt has been made since the words were said, they become a step of their own at the end, as when nothing had failed (P161), with its own test. So do words about a step whose check the person gave with an earlier `rework`; words that came together with the check are proven by it.
 
 **P636** The same words of `rework --step N` typed again, while the step that was made of them is not done (the server could not be reached, say), take up that step. They do not make a second one.
 

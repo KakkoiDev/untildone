@@ -27,6 +27,7 @@ func TakeUp(step *task.Step, said, check string) {
 			step.Replaced = step.Check
 		}
 		step.Check, step.CheckFrom, step.LastCheck = check, "user", ""
+		step.Earlier = -1 // what was said is proven by it. Only what is said later, without a check, is not
 		step.OwnCheck = true
 		step.Prove = false                                              // a test that was still to be written would take its place
 		step.Best, step.Record, step.Far = nil, nil, ""                 // how far another check came says nothing about this one
@@ -42,6 +43,11 @@ func TakeUp(step *task.Step, said, check string) {
 		step.CheckTurn = tries(step)
 	}
 	step.Dropped, step.DroppedSaid = "", ""
+}
+
+// Unheard: the person said something, and no attempt was made since, or one that was stopped before its first turn.
+func Unheard(step *task.Step) bool {
+	return step.Said != "" && (step.Attempts == step.Earlier || step.Attempts == step.Earlier+1 && step.Turns == step.Since)
 }
 
 // AsItIs lets the work on a step begin from the files as they are now, because a person may have changed them since the run ended: what was
