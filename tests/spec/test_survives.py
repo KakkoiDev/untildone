@@ -104,6 +104,13 @@ class Worker(Case):
         self.assertEqual(code, 0, self.out)
         self.assertNotIn("crashed", self.out)
 
+    @proves("P13")
+    def test_a_folder_in_the_place_of_skip_ends_no_run(self):
+        """No worker could delete it, and each one ended there: after 17 of them the run was given up, and so was each later one."""
+        self.settings(max_wait=0.1, poll=0.1)
+        code = self.run_task(lambda n, body: shell("mkdir -p .untildone/skip/x; kill -9 $PPID") if n == 0 else WRITE, "--effort", "2")
+        self.assertEqual(code, 0, self.out)
+
     @proves("P14")
     def test_a_pipe_where_a_file_is_named(self):
         """A pipe with the name of the file of a step, as a command can make it. Opening it waits for someone to write: every worker hung there."""

@@ -476,7 +476,7 @@ func (s *Supervisor) onlyOurSkip() {
 	if _, err := os.Lstat(path); err != nil {
 		s.skip = false // the worker has done it
 	} else if !s.skip {
-		os.Remove(path)
+		os.RemoveAll(path) // also a folder: no worker could take that away, and each one ended there
 	}
 }
 
@@ -597,7 +597,7 @@ func (s *Supervisor) Run(stop <-chan os.Signal) (code int) {
 	}()
 	s.lockAgain()
 	s.Clear()
-	os.Remove(filepath.Join(s.Store.Dir, "skip")) // of a run that was given up: perhaps the reason for its crashes is gone, and no step is to blame
+	os.RemoveAll(filepath.Join(s.Store.Dir, "skip")) // of a run that was given up: perhaps the reason for its crashes is gone, and no step is to blame
 	s.own = proc.FromNow(filepath.Dir(s.Store.Dir))
 	safe, err := workspace.NewSafeBut(filepath.Dir(s.Store.Dir), s.Store.State, s.Ordered)
 	if err != nil { // then there is less to put back
