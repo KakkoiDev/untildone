@@ -495,3 +495,25 @@ func TestALongServerLogStartsAgain(t *testing.T) {
 		t.Errorf("%d %.10q, %d %.10q", len(now), now, len(old), old)
 	}
 }
+
+// A model server that was started again because it fails needs as long to load as it needs: it was killed a minute after its wait
+// was over, again and again.
+func TestAServerThatLoadsIsNotStartedAgainBeforeItCanAnswer(t *testing.T) {
+	defer func(was time.Duration) { oneStart = was }(oneStart)
+	oneStart = 100 * time.Millisecond
+	r := prepare(t, "waits exit=0")
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
+	listener.Close()
+	up := filepath.Join(t.TempDir(), "up")
+	r.keeper.Patient = true
+	r.keeper.Config.URL, r.keeper.Config.ServerWait = "http://127.0.0.1:"+port+"/v1", 1
+	r.keeper.Config.ServerCmd = fmt.Sprintf("bash -c 'sleep 1.5; echo up >> \"$2\"; exec \"$0\" serve %s \"$1\"' '%s' '%s' '%s'", port, os.Args[0], up+".starts", up)
+	r.ends(Done)
+	if text, _ := os.ReadFile(up); len(text) == 0 {
+		t.Errorf("the server never got to answer; it said %q", r.said)
+	}
+}

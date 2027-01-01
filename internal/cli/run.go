@@ -658,7 +658,7 @@ func run(a *Args, root string) int {
 	if err != nil {
 		return problem("%s", proc.Error(err))
 	}
-	keeper := &supervisor.Supervisor{Store: store, Config: cfg, Say: tell, Worker: []string{program, "_work"}}
+	keeper := &supervisor.Supervisor{Store: store, Config: cfg, Say: tell, Worker: []string{program, "_work"}, Patient: !worker.RuleOff("server-loads")}
 	began := time.Now()
 	end := live(func() string { return now(store.Dir, began) })
 	inFolder(root, store.State).Work()

@@ -1172,6 +1172,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P645** Wherever a run is stopped or killed (while it plans, writes, draws another version, checks or looks at the finished program, by Ctrl-C, `kill`, `kill -9` of the worker, the supervisor or both, or a closed terminal), the same command goes on, and a right program and a wrong one end as they would have without that. The files of the person stay, and no process of the run is left.
 
+**P746** A server of `--server-cmd` that has not answered since it was started is not started again while it still has time to load (the rule `server-loads`): two times the wait for a server (10 minutes), then 20, 40, 80 and from then on 160 minutes. So a large model that loads from a slow disk is not taken for dead, also when its server is started again in the middle of a run, and also when the command ends and leaves the server loading (`docker run -d`). One that still runs and has not answered after that time hangs: it is ended and started again. When the server never answered in the run, the fourth such start in a row ends it (3).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

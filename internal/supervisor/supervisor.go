@@ -52,6 +52,8 @@ type Supervisor struct {
 	Config task.Config
 	Say    func(string)
 	Worker []string // the command of the worker, without the folder
+	// Patient, the rule server-loads: a server that has not answered yet gets its time, twice as much after each start that got none.
+	Patient bool
 
 	client         *llm.Client
 	server, worker *process
@@ -59,6 +61,9 @@ type Supervisor struct {
 	served         bool        // the server answered once in this run
 	misses         int         // so many times in a row the command of the server ended without an answer
 	nextStart      time.Time   // not before
+	started        time.Time   // when the command of the server was started
+	answered       bool        // the server of that start has answered
+	hangs          int         // so many starts in a row stayed without an answer for all their time
 	sickAt         time.Time   // when it was last started again because it fails
 	promise        time.Time   // until when the worker is waited for. Measured here: the clock on the wall can jump, and while the machine sleeps nobody is late
 	lock           os.FileInfo // the file that is locked for us
@@ -208,7 +213,13 @@ func (s *Supervisor) serverUp(restart bool) error {
 	}
 	if !restart && s.healthy() {
 		s.launched = s.server != nil
+		if s.server != nil {
+			s.isUp()
+		}
 		return nil // someone else's server is fine
+	}
+	if !restart && s.loading() {
+		return nil // `docker run -d`: the command has ended, and the server it started may still be loading
 	}
 	if time.Now().Before(s.nextStart) {
 		return nil
@@ -228,7 +239,7 @@ func (s *Supervisor) serverUp(restart bool) error {
 	if err != nil {
 		return err
 	}
-	s.server = server
+	s.server, s.started, s.answered = server, time.Now(), false
 	if s.atWork { // what the worker says of the server until it is there again is about the one before
 		defer func() { s.sickAt = time.Now() }()
 	}
@@ -240,7 +251,8 @@ func (s *Supervisor) serverUp(restart bool) error {
 			}
 		}
 		if s.healthy() {
-			s.served, s.misses, s.launched = true, 0, !s.server.running()
+			s.isUp()
+			s.launched = !s.server.running()
 			return nil
 		}
 		if s.server.running() {
@@ -255,10 +267,47 @@ func (s *Supervisor) serverUp(restart bool) error {
 			s.Say(fmt.Sprintf("--server-cmd was started, and does not answer yet at %s. Waiting for it, up to %.0f s", s.Config.URL, wait))
 		}
 	}
-	if s.blamed || s.server.running() {
+	if s.blamed || s.server.running() || s.loading() {
 		return nil
 	}
 	return s.missed()
+}
+
+func (s *Supervisor) isUp() { s.served, s.answered, s.misses, s.hangs = true, true, 0, 0 }
+
+// allowance is how long the server of this start has for its first answer. A large model from a slow disk can take more than any
+// fixed time, and one that is started again before it is there never gets there.
+func (s *Supervisor) allowance() time.Duration {
+	return seconds(s.Config.ServerWait) << min(s.hangs+1, 5)
+}
+
+// loading: what we started has not answered, and still has time for it.
+func (s *Supervisor) loading() bool {
+	return s.Patient && s.server != nil && !s.answered && time.Since(s.started) < s.allowance() && (s.server.running() || s.server.cmd.ProcessState.Success())
+}
+
+const mostHangs = 4 // 150 minutes without one answer
+
+// listen sees whether the server has answered by now. One that runs and has not for all its time hangs: it is started again, and
+// one that never worked is given up.
+func (s *Supervisor) listen() error {
+	if !s.Patient || s.server == nil || s.answered {
+		return nil
+	}
+	if s.healthy() {
+		s.isUp()
+		return nil
+	}
+	if !s.server.running() || s.loading() || s.blamed {
+		return nil
+	}
+	s.hangs++
+	why := fmt.Sprintf("--server-cmd was started %s ago and has not answered at %s", time.Since(s.started).Round(time.Second), s.Config.URL)
+	if s.hangs >= mostHangs && !s.served {
+		return fmt.Errorf("%s, the %dth start in a row that did not. The end of it is in %s/server.log", why, s.hangs, s.Store.Dir)
+	}
+	s.Say(why + ". Starting it again, and waiting twice as long")
+	return s.serverUp(true)
 }
 
 const mostMisses = 8 // about two minutes
@@ -575,8 +624,11 @@ func (s *Supervisor) watch() (int, error) {
 					return 0, err
 				}
 			}
+			if err := s.listen(); err != nil {
+				return 0, err
+			}
 			failing := beat.String("note") == "failing"
-			if (failing || beat.String("note") == "sick") && time.Since(s.sickAt) > oneStart {
+			if (failing || beat.String("note") == "sick") && !s.loading() && time.Since(s.sickAt) > oneStart {
 				s.sickAt = time.Now()
 				if err := s.serverUp(true); err != nil {
 					return 0, err

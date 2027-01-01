@@ -317,6 +317,27 @@ class Server(Case):
                              "--server-cmd", "sleep 600", limit=100)
         self.assertEqual(code, 2, out)
 
+    @proves("P746")
+    def test_a_server_command_that_hangs_is_started_again(self):
+        """The first start never listens. The run waited for it until its time was over, or for ever."""
+        self.settings(server_wait=1)
+        port, starts = free_port(), self.base / "starts"
+        starts.write_text("once\n")                                             # so this one does nothing wrong
+        text = '{"thought": "", "tool": "write_file", "path": "out.txt", "content": "ok"}'
+        server = shlex.join([sys.executable, str(HERE / "fake_model.py"), str(port), str(starts), "fails", text])
+        script = f"[ -e {self.base}/hung ] && exec {server}; touch {self.base}/hung; exec sleep 600"
+        code, out = self.cli("run", "make out.txt say ok", "--check", "grep -q ok out.txt", "--url", f"http://127.0.0.1:{port}/v1", "--hours", "0.02",
+                             "--server-cmd", shlex.join(["bash", "-c", script]), limit=150)
+        self.assertEqual((code, len(self.journal("server_start"))), (0, 2), out)
+
+    @proves("P746")
+    def test_a_server_command_that_never_answers_ends_the_run(self):
+        self.settings(server_wait=0.5)
+        code, out = self.cli("run", "make out.txt say ok", "--check", "grep -q ok out.txt", "--url", f"http://127.0.0.1:{free_port()}/v1",
+                             "--server-cmd", "sleep 600", limit=120)
+        self.assertEqual((code, len(self.journal("server_start"))), (3, 4), out)
+        self.assertIn("has not answered at", out)
+
     @proves("P20")
     def test_somebody_elses_server_is_left_alone(self):
         self.assertEqual(self.run_task(lambda n, body: WRITE, "--server-cmd", f"touch {self.base}/started"), 0, self.out)
