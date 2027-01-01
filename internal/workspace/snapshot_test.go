@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func must[T any](value T, err error) T {
@@ -363,5 +364,27 @@ func TestGoingBackGivesBackTheRightToRun(t *testing.T) {
 		if info := must(os.Stat(s.at(name))); info.Mode().Perm() != want {
 			t.Error(name, info.Mode().Perm())
 		}
+	}
+}
+
+// `make` goes by the time of a file. With its old time a source that was put back was older than the program that had been built from what was
+// undone: nothing was built, and the check passed on a program that no source in the project makes.
+func TestWhatIsPutBackIsNewerThanWhatWasBuiltFromTheUndone(t *testing.T) {
+	s := newSpace(t, "echo one > main.c; echo gen > made.c; printf 'a\\0b' > tool; touch -d 2020-01-02 main.c; touch -d 2020-01-01 made.c tool")
+	snap := s.at(".untildone/s")
+	if err := s.Save(snap); err != nil {
+		t.Fatal(err)
+	}
+	bash(t, s.Root, "echo two > main.c; echo other > made.c; printf 'a\\0c' > tool; mkdir build; cp main.c build/prog")
+	must(s.BackTo(snap, s.at(".untildone/aside"), false))
+	when := func(name string) time.Time { return must(os.Stat(s.at(name))).ModTime() }
+	if read(t, s.at("main.c")) != "one\n" || !when("main.c").After(when("build/prog")) {
+		t.Error("make would not build it again")
+	}
+	if !when("main.c").After(when("made.c")) {
+		t.Error("what was older is newer now")
+	}
+	if when("tool").Year() != 2020 {
+		t.Error("what is no text may have been built from a file that is newer")
 	}
 }

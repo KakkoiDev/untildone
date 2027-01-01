@@ -309,6 +309,7 @@ func (s *Space) BackTo(where, aside string, newFiles bool) ([]string, error) {
 		undone, problems = append(undone, moved...), append(problems, wrong...)
 	}
 	slices.Sort(names)
+	texts := []string{}
 	for _, rel := range names {
 		path, copied := s.at(rel), filepath.Join(where, "files", rel)
 		kept, old := saved.kept[rel]
@@ -338,8 +339,12 @@ func (s *Space) BackTo(where, aside string, newFiles bool) ([]string, error) {
 			problems = append(problems, err)
 		} else {
 			undone = append(undone, rel)
+			if info, err := os.Stat(path); kept && err == nil && info.Size() < 1_000_000 && isText(path) {
+				texts = append(texts, rel)
+			}
 		}
 	}
+	s.renewTimes(texts)
 	if newFiles && len(saved.folders) < mostFolders {
 		folders := s.Folders()
 		slices.Reverse(folders) // deepest first; only empty ones can go
@@ -376,6 +381,24 @@ func (s *Space) BackTo(where, aside string, newFiles bool) ([]string, error) {
 		}
 	}
 	return undone, errors.Join(problems...)
+}
+
+// renewTimes: these texts were put back just now, and that is their time, in the order in which they were written. `make` and cargo go by it: with its
+// old time a source is older than the program that was built from what is undone, which then stays and is what the check runs. A file that is no
+// text may itself be built from one that is newer, so it keeps its time.
+func (s *Space) renewTimes(names []string) {
+	was := map[string]time.Time{}
+	for _, rel := range names {
+		if info, err := os.Stat(s.at(rel)); err == nil {
+			was[rel] = info.ModTime()
+		}
+	}
+	slices.SortStableFunc(names, func(a, b string) int { return was[a].Compare(was[b]) })
+	now := time.Now()
+	for n, rel := range names {
+		at := now.Add(time.Duration(n) * time.Microsecond)
+		os.Chtimes(s.at(rel), at, at)
+	}
 }
 
 // giveRights gives the owner back what a command took of the right to read, write and run the file. Nothing is taken, and others get nothing.

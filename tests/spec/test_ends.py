@@ -3,6 +3,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import signal
 import threading
 import time
@@ -257,6 +258,21 @@ class Ends(Case):
         self.model(lambda n, body: LOOK)
         self.assertEqual(self.cli("rework", "it must have three", "--step", "2", *self.options("--attempts", "2", "--turns", "2"))[0], 2, self.out)
         self.assertEqual(self.text("a.txt"), "mine\n")
+
+    @proves("P3")
+    def test_a_program_built_from_what_was_undone_proves_nothing(self):
+        """The change broke a finished step and was undone. The source came back with its old time, so make built nothing and the check passed on the
+        program of the version that was undone: SUCCESS, and the source did not do it."""
+        if not shutil.which("make"):
+            self.skipTest("needs make")
+        self.asks_first()
+        self.put("Makefile", "run: build/prog\n\t@cat build/prog\nbuild/prog: main.txt\n\t@mkdir -p build\n\t@cp main.txt build/prog\n")
+        self.put("main.txt", "licence\none\n")
+        os.utime(self.root / "main.txt", (1e9, 1e9))
+        self.steps("put the licence into main.txt | grep -q licence main.txt\nlet main.txt say two | make -s run | grep two")
+        code = self.run_task(lambda n, body: {**WRITE, "path": "main.txt", "content": "two\n"}, "--turns", "3", "--effort", "6", "--rework", "0", task="TASK.md")
+        self.assertTrue(self.journal("finished_work_restored"), self.out)
+        self.assertNotEqual(code, 0, self.out)
 
     @proves("P430")
     def test_what_the_person_changed_between_two_runs_stays(self):
