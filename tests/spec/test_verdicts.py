@@ -61,8 +61,13 @@ KINDS = {
     "how_it_is_used": ({"try.sh": "python3 hey.py\npython3 hey.py Ann\n", "try.out": "usage: hey.py NAME\nHello Ann\n"},
                        "`python3 hey.py NAME` prints `Hello NAME`, and without a name how it is used. try.out is what is printed for `bash try.sh`.",
                        "hey.py", "import sys\nprint('Hello ' + sys.argv[1] if sys.argv[1:] else 'usage: hey.py NAME')\n", [("'Hello ' + ", "")]),
+    "messages_in_the_answer": ({"try.sh": "python3 age.py 2000 2024\npython3 age.py old 2024; echo $?\n", "try.out": "24\nno year: old\n2\n"},
+                               "`python3 age.py BORN YEAR` prints how old somebody is in YEAR. What is no year gives `no year: TEXT` on standard error and exit code 2. "
+                               "try.out is what is printed for `bash try.sh 2>&1`.",
+                               "age.py", "import sys\nfor year in sys.argv[1:]:\n    if not year.isdigit():\n        print('no year:', year, file=sys.stderr)\n        sys.exit(2)\nprint(int(sys.argv[2]) - int(sys.argv[1]))\n",
+                               [("sys.exit(2)", "sys.exit(1)"), ("no year:", "what is"), (") - int", ") + int")]),
 }
-SAID = ["a_pipe", "a_module", "python_without_a_3", "signs_in_quotes"]       # the command of the person, in the forms of P782
+SAID = ["a_pipe", "a_module", "python_without_a_3", "signs_in_quotes", "messages_in_the_answer"]       # the command of the person, in the forms of P782
 
 
 class Verdicts(Case):

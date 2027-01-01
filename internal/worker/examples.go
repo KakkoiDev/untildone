@@ -33,15 +33,15 @@ var (
 	// The rule plain-diff: the way a person writes it. A project in nine steps, each with an example of the person, was called done without one
 	// of the last looks, because only the forms above were known: the program broke two rules of the task, and nobody had tried them.
 	plainRuns = []*py.Regexp{
-		py.Compile(aRun + `\s*\|\s*(?:diff|cmp)\s+` + flags + `-\s+` + aFile),
-		py.Compile(aRun + `\s*\|\s*(?:diff|cmp)\s+` + flags + aFile + `\s+-(?![^\s;&|)])`),
-		py.Compile(`\b(?:diff|cmp)\s+` + flags + `<\(\s*` + aRun + `\s*\)\s+` + aFile),
+		py.Compile(aRun + quiet + `\s*\|\s*(?:diff|cmp)\s+` + flags + aPipe + `\s+` + aFile),
+		py.Compile(aRun + quiet + `\s*\|\s*(?:diff|cmp)\s+` + flags + aFile + `\s+` + aPipe + `(?![^\s;&|)])`),
+		py.Compile(`\b(?:diff|cmp)\s+` + flags + `<\(\s*` + aRun + quiet + `\s*\)\s+` + aFile),
 	}
 	turnedRuns = []*py.Regexp{ // the answer comes first
-		py.Compile(`\b(?:diff|cmp)\s+` + flags + aFile + `\s+<\(\s*` + aRun + `\s*\)`),
+		py.Compile(`\b(?:diff|cmp)\s+` + flags + aFile + `\s+<\(\s*` + aRun + quiet + `\s*\)`),
 	}
-	keptRun = py.Compile(aRun + `\s*>\s*` + aFile + `\s*(?:&&|;)\s*(?:diff|cmp)\s+` + flags + aFile + `\s+` + aFile)
-	textRun = py.Compile(`"?\$\(\s*` + aRun + `\s*\)"?\s+==?\s+"?\$\(\s*(?:cat\s+|<\s*)` + aFile + `\s*\)`)
+	keptRun = py.Compile(aRun + quiet + `\s*>\s*` + aFile + quiet + `\s*(?:&&|;)\s*(?:diff|cmp)\s+` + flags + aFile + `\s+` + aFile)
+	textRun = py.Compile(`"?\$\(\s*` + aRun + quiet + `\s*\)"?\s+==?\s+"?\$\(\s*(?:cat\s+|<\s*)` + aFile + `\s*\)`)
 )
 
 const (
@@ -49,6 +49,8 @@ const (
 	aStart = `(?:python3|bash|node|ruby|perl|php|blood run|\./[\w./-]+) ` + oneCommand + `+?`
 
 	aRun  = `((?:cat\s+[^\s|&;<>(){}]+\s*\|\s*)?(?:python3?|bash|sh|node|ruby|perl|php|blood run|\./[\w./-]+) [^|&;{}()>]+?)`
+	quiet = `(?:\s*2>\s*(?:&1|/dev/null))?` // where the messages for standard error go: with it an answer that was typed in was not seen
+	aPipe = `(?:-|/dev/stdin)`
 	flags = `(?:-\S*\w\S*\s+)*`
 	aFile = `('[^']*'|"[^"$]*"|[^\s<>'"()&;|-][^\s;&|()<>]*)`
 )

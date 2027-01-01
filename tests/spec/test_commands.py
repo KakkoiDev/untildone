@@ -1583,6 +1583,23 @@ class Tasks(Case):
                 self.run_task(lambda n, body: "print('yes')\n" if kind(body) == "text" else {**WRITE, "path": "say.py", "content": "print('yes')\n"}, "--hours", "0.1", task="TASK.md")
                 self.assertEqual(any(e["event"] == "final_look" for e in self.journal()), looked, self.out)
 
+    @proves("P218", "P191")
+    def test_a_diff_that_says_where_the_messages_go_finds_the_typed_answer_too(self):
+        """With `2>&1` the check was no comparison: a program that only printed the answer of the example was a SUCCESS."""
+        right = "import sys\ntry:\n    print(sum(map(int, open(sys.argv[1]).read().split())))\nexcept ValueError:\n    sys.exit('no number')\n"
+        for check in ("python3 add.py in.txt 2>&1 | diff - want.out", "python3 add.py in.txt 2>/dev/null | diff want.out -",
+                                    "diff <(python3 add.py in.txt 2>&1) want.out", '[ "$(python3 add.py in.txt 2>&1)" = "$(cat want.out)" ]',
+                                    "python3 add.py in.txt > got.out 2>&1; cmp got.out want.out", "python3 add.py in.txt | diff want.out /dev/stdin"):
+            for program, end in ((right, 0), ("print(7)\n", 4)):
+                with self.subTest(check=check, program=program):
+                    self.tearDown()
+                    self.setUp()
+                    self.put("in.txt", "3\n4\n")
+                    self.put("want.out", "7\n")
+                    code = self.run_task(lambda n, body: {**WRITE, "path": "add.py", "content": program} if kind(body) == "action" or wants_file(body) else "?",  # noqa: B023
+                                         "--rework", "0", "--effort", "1", "--hours", "0.1", task="Write add.py. `python3 add.py FILE` prints the sum of the numbers in FILE.", check=check)
+                    self.assertEqual(code, end, self.out)
+
     @proves("P217")
     def test_an_end_that_the_check_goes_on_after_may_be_right(self):
         """Real: the example shows `error: not lent` on purpose. Told only that the program ended itself there, the model looked there."""

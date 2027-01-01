@@ -41,6 +41,10 @@ func (w *Worker) saidCheck(program string) string {
 	var checks, kept []string
 	add := func(name, command string) {
 		answer, command := name, inKnownForm(command)
+		start, both := strings.CutSuffix(command, " 2>&1") // the person says that the messages for standard error are in the answer too
+		if both = both && !ruleOff("said-commands"); both {
+			command = py.Strip(start)
+		}
 		if !w.exists(answer) {
 			answer = w.theOneCalled(name)
 		}
@@ -48,7 +52,11 @@ func (w *Worker) saidCheck(program string) string {
 		if !good || answer == "" || !w.isOfPerson(answer) || !isFile(under(w.space.Root, answer)) || slices.Contains(inputs, answer) || w.ordered(answer) {
 			return
 		}
-		if check := w.sameAsShown(command, answer); !slices.Contains(checks, check) && len(checks) < mostSaid {
+		check := w.sameAsShown(command, answer)
+		if both && !strings.Contains(check, command+" 2>&1") {
+			check = strings.Replace(check, command, command+" 2>&1", 1)
+		}
+		if !slices.Contains(checks, check) && len(checks) < mostSaid {
 			checks, kept = append(checks, check), append(append(kept, answer), inputs...)
 		}
 	}
