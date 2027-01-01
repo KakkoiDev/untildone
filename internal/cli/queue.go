@@ -53,9 +53,6 @@ func lineUp(a *Args, options []string) int {
 		proc.StayAwake(runtime.GOOS)
 		return runQueue(line, options, cmp.Or(a.Hours, a.Slice), a.Watch)
 	}
-	if a.JSON {
-		return lineJSON(line)
-	}
 	rows, err := line.Rows()
 	if err != nil {
 		return problem("%s", proc.Error(err))
@@ -67,6 +64,10 @@ func lineUp(a *Args, options []string) int {
 				row.Status, row.Result = "waiting", "stopped before its end; `untildone queue run` goes on with it"
 			}
 		}
+	}
+	if a.JSON {
+		sayJSON(shown)
+		return 0
 	}
 	page(a, task.Text(shown))
 	if len(rows) == 0 {

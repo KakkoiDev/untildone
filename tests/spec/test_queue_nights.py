@@ -95,6 +95,26 @@ class Night(Case):
         self.assertEqual(sorted(self.ended(r, 60) for r in runners), [0, 3])
         self.assertEqual(self.asked, ["one", "two"])
 
+    @proves("P500", "P59")
+    def test_after_the_machine_went_off_nothing_is_running_and_nothing_is_done_twice(self):
+        again = []
+        self.model_by_project(lambda name, turn: WRITE if name == "one" or again else ("hang",))
+        for name in "one", "two", "three":
+            self.project(name)
+        options = self.options("--quiet", "--first-token-seconds", "60", "--hours", "0.1")
+        runner = self.start("queue", "run", *options, start_new_session=True)
+        self.wait_for(lambda: "two" in self.asked)
+        os.killpg(runner.pid, signal.SIGKILL)                                                       # the queue, its run and the worker
+        runner.wait()
+        again.append(True)
+        before = (self.base / "line/queue.json").read_text()
+        self.wait_for(lambda: self.shown() == [(1, "finished"), (2, "waiting"), (3, "waiting")], why=f"the line says {self.shown()}")
+        self.assertIn("stopped before its end", self.cli("queue")[1])
+        self.assertEqual((self.base / "line/queue.json").read_text(), before)                       # looking changes nothing
+        self.assertEqual(self.cli("queue", "run", *options)[0], 0, self.out)
+        self.assertEqual(self.order(), ["one", "two", "three"], self.asked)                          # two goes on, one is not done again
+        self.assertEqual([(row["status"], row["errors"], row["rounds"]) for row in self.rows()], [("finished", 0, 0)] * 3)
+
 
 if __name__ == "__main__":
     unittest.main()

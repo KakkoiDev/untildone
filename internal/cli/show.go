@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/KakkoiDev/untildone/internal/llm"
-	"github.com/KakkoiDev/untildone/internal/proc"
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
 	"github.com/KakkoiDev/untildone/internal/worker"
@@ -77,15 +76,6 @@ func sayJSON(value any) {
 	to.SetIndent("", "  ")
 	to.Encode(value)
 	say(strings.TrimSuffix(out.String(), "\n"))
-}
-
-func lineJSON(line *task.Queue) int {
-	rows, err := line.Rows()
-	if err != nil {
-		return problem("%s", proc.Error(err))
-	}
-	sayJSON(task.InLine(rows))
-	return 0
 }
 
 func nothingHere(root string) int {
