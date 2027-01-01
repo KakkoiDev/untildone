@@ -182,6 +182,9 @@ func normal(value *py.Object) *Action {
 		if name == "note" && (key == "content" || key == "text" || key == "fact") {
 			field = "text"
 		}
+		if flat.Get(key) == nil && (field == "path" || field == "to" || field == "command") {
+			continue // null is the name of nothing: a file "null" was written, and "null" was run
+		}
 		if (slices.Contains(want, field) || field == "from_line" || field == "content" && Writes(name)) && !out.Has(field) {
 			text, good := flat.Get(key).(string)
 			if !good {

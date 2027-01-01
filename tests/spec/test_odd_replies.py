@@ -58,3 +58,11 @@ class TheAction(Case):
     def test_a_thought_that_never_ends_does_nothing(self):
         code = self.run_task(first('I am not sure.\n<think>\nI could do {"tool":"run","command":"touch thought"}'))
         self.assertEqual((code, self.there("thought")), (0, [False]), self.out)
+
+    @proves("P698", "P31")
+    def test_null_names_nothing(self):
+        for reply in ({"tool": "write_file", "path": None, "content": "x\n"}, {"tool": "run", "command": None}):
+            with self.subTest(reply=reply):
+                code = self.run_task(first(reply))
+                self.assertEqual((code, self.there("null"), len(self.journal("no_action"))), (0, [False], 1), self.out)
+                self.again()
