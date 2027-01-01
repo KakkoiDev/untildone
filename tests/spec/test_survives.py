@@ -68,6 +68,25 @@ class Worker(Case):
         self.assertIn("no sign of life", self.journal("worker_restart")[0]["why"])
         self.assertGreater(self.journal("worker_restart")[0]["t"], due + 18)         # and not sooner: on a busy machine it may only be late
 
+    @proves("P14")
+    def test_a_worker_that_stood_still_with_its_supervisor_is_not_replaced(self):
+        """A virtual machine or a container that was paused: both stood still, and the old promise is no sign that the worker hangs."""
+        self.settings(grace=3, poll=0.2)
+        self.model(lambda n, body: shell("sleep 40; echo ok > out.txt") if n < 1 else WRITE)
+        proc = self.start("run", "make out.txt say ok", "--check", "grep -q ok out.txt", *self.options("--hours", "0.1", "--command-seconds", "60"))
+        self.wait_for(lambda: self.requests and self.journal("worker_start") and self.worker_pid())
+        worker = self.worker_pid()
+        self.wait_for(lambda: json.loads(self.text(".untildone/heartbeat.json"))["note"] == "tool")
+        os.kill(worker, signal.SIGSTOP)
+        time.sleep(1)                                   # its last sign of life is read: what is read on waking would count as a new one
+        os.kill(proc.pid, signal.SIGSTOP)
+        time.sleep(28)                                  # longer than the 20 s that the worker had promised, and the grace
+        os.kill(proc.pid, signal.SIGCONT)
+        time.sleep(1.5)                                 # the worker is woken later than who watches it
+        os.kill(worker, signal.SIGCONT)
+        self.assertEqual(proc.wait(90), 0)
+        self.assertEqual(self.journal("worker_restart"), [])
+
     @proves("P79")
     def test_a_test_changed_just_before_the_end_proves_nothing(self):
         real = "assert open('out.txt').read() == 'ok\\n'\n"
