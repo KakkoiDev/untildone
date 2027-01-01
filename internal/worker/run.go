@@ -84,10 +84,7 @@ func (w *Worker) Run() string {
 				}
 				return w.close("finished")
 			}
-			for _, step := range w.brokenBy(nil) { // there is no last look: what the unfinished step has broken must not be reported as done
-				step.Status = "todo"
-				w.log("regressed", "step", step.ID)
-			}
+			w.StillDone()
 			return w.close("incomplete")
 		}
 		// In order, but a step that has used up its round waits while the others get theirs.
@@ -97,6 +94,16 @@ func (w *Worker) Run() string {
 			}
 			return a.ID - b.ID
 		}))
+	}
+}
+
+// StillDone opens the finished steps whose checks fail now. It is for a run that ends without a last look: what an unfinished step has broken, or a
+// person has changed since the run before, must not be reported as done.
+func (w *Worker) StillDone() {
+	w.lookAround()
+	for _, step := range w.brokenBy(nil) {
+		step.Status = "todo"
+		w.log("regressed", "step", step.ID)
 	}
 }
 

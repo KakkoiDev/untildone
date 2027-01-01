@@ -116,6 +116,18 @@ class Limits(Case):
         self.assertEqual(code, 2, out)
         self.assertLess(time.monotonic() - began, 15, out)
 
+    @proves("P4", "P160")
+    def test_what_is_gone_is_not_said_to_pass_when_no_server_answered_until_the_limit(self):
+        """"Step 1: this passes: grep -q ok out.txt", and out.txt had been deleted since the run before."""
+        self.steps("make out.txt | grep -q ok out.txt\nmake two.txt | grep -q ok two.txt")
+        self.assertEqual(self.run_task(lambda n, body: {**WRITE, "path": "two.txt"} if n else WRITE, task="TASK.md"), 0, self.out)
+        (self.root / "out.txt").unlink()
+        code, out = self.cli("run", "--url", "http://127.0.0.1:9/v1", "--hours", "0.0006")
+        self.assertEqual(code, 2, out)
+        self.assertNotIn("this passes: grep -q ok out.txt", out)
+        self.assertIn("this passes: grep -q ok two.txt", out)
+        self.assertIn("ran out before step 1 was done, and the model server was not working", out)
+
     @proves("P685")
     def test_a_limit_of_nothing_is_refused_before_anything_begins(self):
         """--command-seconds 0 stopped every command after a tenth of a second, and --turns 0 with --effort 0 never asked the model and never ended."""

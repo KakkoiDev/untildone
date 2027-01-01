@@ -47,6 +47,9 @@ func work(folder string, supervisorPid int) int {
 			store.Save()
 		}
 		if cfg.Over(0) {
+			if prefix, err := py.ShlexSplit(cfg.ShellPrefix); err == nil {
+				begin(store, heart, client, folder, prefix).StillDone()
+			}
 			store.State.Status, store.State.Trouble = "incomplete", noServer
 			store.State.End(true)
 			store.Save()
@@ -79,10 +82,7 @@ func work(folder string, supervisorPid int) int {
 	if err != nil {
 		return problem("--shell-prefix: %v", err)
 	}
-	space := workspace.New(folder, prefix, cfg.CommandS)
-	space.Named = ofPerson(store.State)
-	space.Beat, space.OnChild, space.Running = heart.Beat, heart.OnChild, func(command string) { heart.Running(store.Hide(command)) }
-	w := worker.New(store, space, client, &store.State.Config)
+	w := begin(store, heart, client, folder, prefix)
 	w.Doubt = true
 	switch w.Run() {
 	case "done":
@@ -91,6 +91,14 @@ func work(folder string, supervisorPid int) int {
 		return supervisor.Finished
 	}
 	return supervisor.WorkerIncomplete
+}
+
+// begin makes the worker of this folder.
+func begin(store *task.Store, heart *proc.Heart, client *llm.Client, folder string, prefix []string) *worker.Worker {
+	space := workspace.New(folder, prefix, store.State.Config.CommandS)
+	space.Named = ofPerson(store.State)
+	space.Beat, space.OnChild, space.Running = heart.Beat, heart.OnChild, func(command string) { heart.Running(store.Hide(command)) }
+	return worker.New(store, space, client, &store.State.Config)
 }
 
 // ofPerson is what the person wrote for a task: the goal, the steps and their own checks.
