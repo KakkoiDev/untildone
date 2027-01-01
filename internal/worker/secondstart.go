@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -76,13 +77,28 @@ func (w *Worker) secondStart(step *task.Step, found []compared, until time.Time)
 func (w *Worker) startedTwice(step *task.Step, c compared) string {
 	folder := filepath.Join(w.store.Dir, "second-start")
 	defer os.RemoveAll(folder)
+	script := w.scriptOf(c.command) != ""
 	twin, err := w.space.Twin(folder)
+	code, first := 1, ""
+	if script { // what its earlier runs have left in the project is no first time: there it may have died of it already, and nobody saw that
+		made, changed := w.leftOver()
+		if began := w.asItBegan(folder, slices.Concat(made, w.leftFolders(made)), changed); began != nil {
+			if code, first = began.Run(c.shows(step.Check), w.lookFor(), false); code == 0 && diedOf(first) == "" {
+				twin, err = began, nil
+			} else {
+				code = 1
+				twin, err = w.space.Twin(folder)
+			}
+		}
+	}
 	if err != nil {
 		return ""
 	}
 	_, texts := w.goesInto(c.command)
-	texts = keepIf(texts, func(name string) bool { return !stillHas(under(twin.Root, name), "") })
-	code, first := twin.Run(c.shows(step.Check), w.lookFor(), false)
+	texts = keepIf(texts, func(name string) bool { return !stillHas(under(w.space.Root, name), "") })
+	if code != 0 {
+		code, first = twin.Run(c.shows(step.Check), w.lookFor(), false)
+	}
 	if code != 0 {
 		return ""
 	}
@@ -101,7 +117,8 @@ func (w *Worker) startedTwice(step *task.Step, c compared) string {
 		again += " > /dev/null && cat " + output
 	}
 	code, second := twin.Run(again, w.lookFor(), false)
-	if m := diedOf(second); code != 0 && m != "" {
+	// A script of the person ends with the code of its last command, so a command before that which dies is seen only in what it says.
+	if m := diedOf(second); m != "" && (code != 0 || script && diedOf(first) == "") {
 		return fmt.Sprintf("the second time that `%s` is run, with nothing changed in between, it crashes: %s", c.command, py.Head(m, 200))
 	}
 	if output != "" && code == 0 && second != first && !growsOn.MatchString(w.state.Goal+"\n"+step.Text) {

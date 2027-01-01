@@ -96,6 +96,21 @@ class WrongPrograms(Case):
 
     @proves("P785")
     @aside_from("to-the-end")
+    def test_a_crash_in_the_middle_of_a_script_is_seen_at_the_second_start(self):
+        """`bash try.sh` ends with the code of its last command: the program died at every start but the first one, `cat` did not, and it was a SUCCESS."""
+        pack = "import shutil, sys\nshutil.copytree(sys.argv[1], sys.argv[2])\n"
+        task = "`python3 pack.py FOLDER TO` copies the texts of FOLDER into TO. try.out is what is printed for `bash try.sh`."
+        files = {"box/a.txt": "hi\n", "try.sh": "python3 pack.py box out\ncat out/a.txt\n", "try.out": "hi\n"}
+        self.assertEqual(self.ends("pack.py", pack, task, files), 5, self.out)
+        self.assertIn("the second time that `bash try.sh` is run, with nothing changed in between, it crashes: FileExistsError", self.out)
+        right = pack.replace("argv[2])", "argv[2], dirs_exist_ok=True)")
+        self.assertEqual(self.ends("pack.py", right, task, files), 0, self.out)
+        self.assertEqual(self.ends("pack.py", pack, task, files, repaired=right), 0, self.out)
+        says = pack.replace("shutil.copytree", "import os\nif os.path.exists(sys.argv[2]): sys.exit('Error: it is there')\nshutil.copytree")
+        self.assertEqual(self.ends("pack.py", says, task, files), 0, self.out)
+
+    @proves("P785")
+    @aside_from("to-the-end")
     def test_a_refusal_that_begins_with_the_word_error_is_no_crash(self):
         """A right program that does not write over a file said `Error: out.txt is there already`, and was given up because "it crashes"."""
         for said in ("Error: out.txt is there already", "FileExistsError: out.txt"):
