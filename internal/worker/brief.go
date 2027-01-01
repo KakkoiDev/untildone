@@ -190,7 +190,7 @@ func ended(s *task.Step) bool { return s.Status == "done" || s.Status == "settle
 func (w *Worker) job(step *task.Step, last, path string) string {
 	room := share(w.cfg.Ctx-w.cfg.ReplyTokens-256, 2.6)
 	// who writes a file cannot read it: it is shown before there is room for any other, and may take more of it
-	files := strings.Join(w.sources(step, share(room, 0.5), path), "\n")
+	files := strings.Join(w.sourcesSaid(step, share(room, 0.5), path), "\n")
 	if files == "" {
 		files = "(none yet)"
 	}
@@ -238,10 +238,29 @@ func (w *Worker) job(step *task.Step, last, path string) string {
 	return strings.Join(append(out, last), "\n\n")
 }
 
+// sourcesSaid is sources, and the names of the files that there was no room for. It is for who writes a file: that message has no
+// list of the files, so one without room was silently not there ("FILES (none yet)"). The rule left-out-said.
+func (w *Worker) sourcesSaid(step *task.Step, room int, written ...string) []string {
+	out, left := w.sourcesAndLeft(step, room, written...)
+	if len(left) == 0 || ruleOff("left-out-said") {
+		return out
+	}
+	if len(left) > 10 {
+		left = append(left[:10], fmt.Sprintf("and %d more", len(left)-10))
+	}
+	return append(out, "These files exist too; there was no room to show them: "+strings.Join(left, ", "))
+}
+
 // sources are the file contents for the brief: changed ones first, then those the step or its check names, then the small ones.
 //
 // A tiny model often edits a file it has not read. Showing the files costs less than hoping it looks.
 func (w *Worker) sources(step *task.Step, room int, written ...string) []string {
+	out, _ := w.sourcesAndLeft(step, room, written...)
+	return out
+}
+
+// sourcesAndLeft says also which texts did not fit, as "name (N bytes)". What is hidden on purpose is not among them.
+func (w *Worker) sourcesAndLeft(step *task.Step, room int, written ...string) (out, left []string) {
 	type source struct {
 		rank, order int
 		rel, path   string
@@ -275,7 +294,13 @@ func (w *Worker) sources(step *task.Step, room int, written ...string) []string 
 		if info, err := os.Stat(path); err == nil {
 			size = int(info.Size())
 		}
-		if size <= 0 || size > room && rel != kept || slices.Contains(w.state.Protect, rel) || rel == w.unseen || slices.Contains(later, rel) {
+		if size <= 0 || slices.Contains(w.state.Protect, rel) || rel == w.unseen || slices.Contains(later, rel) {
+			continue
+		}
+		if size > room && rel != kept {
+			if size >= 1_000_000 || w.isText(rel) { // a picture is not left out for lack of room
+				left = append(left, fmt.Sprintf("%s (%d bytes)", rel, size))
+			}
 			continue
 		}
 		row := source{2, size, rel, path}
@@ -293,11 +318,14 @@ func (w *Worker) sources(step *task.Step, room int, written ...string) []string 
 	slices.SortFunc(rows, func(a, b source) int {
 		return cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(a.order, b.order), cmp.Compare(a.rel, b.rel))
 	})
-	var out []string
 	for _, row := range rows {
 		body, isText := readStrict(row.path)
 		cost := py.Len(body) + py.Len(row.rel) + 40
-		if !isText || cost > room && row.rel != kept {
+		if !isText {
+			continue
+		}
+		if cost > room && row.rel != kept {
+			left = append(left, fmt.Sprintf("%s (%d bytes)", row.rel, len(body)))
 			continue
 		}
 		if row.rel != kept {
@@ -309,7 +337,7 @@ func (w *Worker) sources(step *task.Step, room int, written ...string) []string 
 		}
 		out = append(out, fmt.Sprintf("--- %s%s\n%s", row.rel, note, body))
 	}
-	return out
+	return out, left
 }
 
 // also is what the other steps ask of the same file. Seen together it is written once; one by one, a 0.8B model cannot change a
