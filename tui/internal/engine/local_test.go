@@ -914,3 +914,9 @@ func TestTheSearchOfAPlan(t *testing.T) {
 		t.Errorf("switched on here, against the file: %q", got)
 	}
 }
+
+func TestARunThatCouldNotStartSaysWhy(t *testing.T) {
+	if p := projectOf(row{"status": "not started", "why": "no key"}); p.Why != "no key" {
+		t.Errorf("%+v", p)
+	}
+}

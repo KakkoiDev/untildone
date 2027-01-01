@@ -89,7 +89,7 @@ func (p *taskPage) sync() {
 		p.talk.reset()
 		p.report = ""
 	}
-	if !t.Project.Ended.Equal(p.task.Project.Ended) { // a rework has written another report
+	if !t.Project.Ended.Equal(p.task.Project.Ended) || t.Project.Status != p.task.Project.Status { // a rework has written another report, or none
 		p.report = ""
 	}
 	p.task, p.painted = *t, 0

@@ -35,7 +35,7 @@ type Task struct {
 type Project struct {
 	Exists  bool
 	Goal    string
-	Status  string // running, done, finished, incomplete, interrupted, ...
+	Status  string // running, done, finished, incomplete, interrupted, not started, ...
 	Model   string
 	Created time.Time
 	Ended   time.Time     // zero while it is not over
@@ -48,7 +48,7 @@ type Project struct {
 	Rescues int    // times the harness stepped in
 	Drafted bool   // the checks of its TASK.md are from the model, and the person has not said that they are right
 	Verdict string // the first word of the report of the last run: SUCCESS, UNPROVEN, FAILED; "" while there is none
-	Why     string // and the reason that stands behind it
+	Why     string // and the reason that stands behind it; of a run that could not start: why
 }
 
 type Step struct {

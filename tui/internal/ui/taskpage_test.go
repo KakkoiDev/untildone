@@ -105,3 +105,20 @@ func TestTheNewestFileIsAmongThoseShown(t *testing.T) {
 		t.Fatalf("%d rows, more: %v, first: %s", len(got.rows), got.more, got.rows[0].name)
 	}
 }
+
+// A repair from another terminal that no server took on left the old "done, every check passed" on the screen, in green, and the old report.
+func TestARepairThatCouldNotStartIsNotShownAsDone(t *testing.T) {
+	f := fakeAt()
+	s := newSim(t, f, 80, 40)
+	s.openTask("hello", "4")
+	s.see("done, every check passed", "done: 2/2 steps")
+	f.Update(func(f *engine.Fake) {
+		p := f.Projects[engine.FakeDone]
+		p.Status, p.Why = "not started", "the key is missing or wrong"
+		p.Steps = append(p.Steps[:2:2], engine.Step{ID: 3, Text: "Also print Hola", Status: "todo"})
+		f.Projects[engine.FakeDone], f.Reports[engine.FakeDone] = p, ""
+	})
+	s.tick()
+	s.see("could not start: the key is missing or wrong", "press r")
+	s.not("every check passed", "done: 2/2 steps")
+}

@@ -35,9 +35,18 @@ func taskState(t *engine.Task) state {
 	if p.Status == "interrupted" {
 		return state{"~", warn, "stopped before it was done; to go on, press r"}
 	}
-	var fails, empty int
+	if p.Status == "not started" { // what the queue keeps is about the run before, and its "done, every check passed" stood here
+		words := "could not start"
+		if why := strings.TrimRight(oneLine(p.Why), ". "); why != "" {
+			words += ": " + why
+		}
+		return state{"!", bad, words + "; to try again, press r"}
+	}
+	var fails, empty, open int
 	for _, s := range p.Steps {
-		if s.Status == "settled" && s.Empty {
+		if s.Status == "todo" || s.Status == "active" {
+			open++
+		} else if s.Status == "settled" && s.Empty {
 			empty++
 		} else if s.Status == "settled" {
 			fails++
@@ -72,6 +81,8 @@ func taskState(t *engine.Task) state {
 		return state{"!", bad, "finished: " + strings.Join(parts, ", ")}
 	case fails > 0:
 		return state{"~", warn, "finished: " + parts[0]}
+	case open > 0: // a repair since then ended without a report
+		return state{"~", warn, "stopped before it was done; to go on, press r"}
 	case strings.HasPrefix(t.Result, "done"):
 		return state{"✓", good, t.Result}
 	case strings.Contains(t.Result, "do not pass"):

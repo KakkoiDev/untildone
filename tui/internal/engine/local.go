@@ -331,6 +331,9 @@ func projectOf(r row) Project {
 	if p.Status != "running" { // a task that goes on still has the end of its last run
 		p.Ended = r.time("ended")
 	}
+	if p.Status == "not started" {
+		p.Why = clip(r.str("why"), 400)
+	}
 	for i, s := range r.rows("steps") {
 		p.Steps = append(p.Steps, Step{ID: cmp.Or(s.count("id"), i+1), Text: aboutStep(s), Check: s.str("check"), CheckFrom: s.str("check_from"),
 			Status: cmp.Or(oneLine(s.str("status")), "todo"), Empty: s.yes("empty"), Suspected: s.yes("suspected") && s.str("check_from") == "model", Attempts: s.count("attempts"), Turns: s.count("turns"), LastCheck: s.str("last_check"), NoWork: oneLine(s.str("no_work"))})
