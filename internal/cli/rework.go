@@ -42,13 +42,16 @@ func rework(store *task.Store, a *Args) (problem string) {
 		return nil
 	}
 	var again []*task.Step
+	// A step that only waits for its test was finished. As when all passed, what is said about it is a step of its own: put on that step, it
+	// was lost when no test came, and the step was done again as before.
+	finished := func(s *task.Step) bool { return s.Status == "done" || s.Prove && said != "" && a.Check == "" }
 	about := (*task.Step)(nil)
 	if a.Step != 0 {
 		about = find(a.Step)
 		if about == nil {
 			return fmt.Sprintf("there is no step %d here. The steps: untildone status", a.Step)
 		}
-		if about.Status != "done" {
+		if !finished(about) {
 			again = append(again, about)
 		} else if said != "" { // the same words once more, after a try that did not get to the end of them: no second step
 			for _, s := range state.Steps {
@@ -65,7 +68,7 @@ func rework(store *task.Store, a *Args) (problem string) {
 			guesses = worker.OnlySuspected(state)
 		}
 		for _, s := range state.Steps {
-			if s.Status != "done" && !slices.Contains(guesses, s.ID) {
+			if !finished(s) && !slices.Contains(guesses, s.ID) {
 				again = append(again, s)
 			}
 		}

@@ -136,6 +136,19 @@ class Rework(Case):
         step = self.state()["steps"][0]
         self.assertEqual((code, step["check"], step["check_from"]), (5, check, "user"), out)
 
+    @proves("P161", "P166")
+    def test_words_about_a_step_whose_test_is_still_to_be_written_are_a_step_of_their_own(self):
+        """They were put on that step. No test came, so it was done again as before, and nobody had worked on the words."""
+        for args in ([], ["--step", "1"]):
+            with self.subTest(args=args):
+                self.anew()
+                self.unproven()
+                code, out = self.rework(lambda n, body: "no test" if "with ONE test that shows" in body["messages"][-1]["content"] else LOOK, "add sub too", *args)
+                self.assertIn(code, (4, 5), out)
+                texts = [s["text"].split("\n")[0] for s in self.state()["steps"]]
+                self.assertEqual(texts, ["make calc.py", "add sub too"], out)
+                self.assertIn("add sub too", json.dumps(self.requests))
+
     @proves("P161", "P160")
     def test_the_report_speaks_of_this_rework(self):
         self.failed("make out.txt | cat out.txt; grep -qx ok out.txt", lambda n, body: {**WRITE, "content": "the first try\n"})
