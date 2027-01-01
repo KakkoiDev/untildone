@@ -64,7 +64,7 @@ class Night(Case):
         self.assertEqual({k: row["status"] for k, row in rows.items()}, {k: "finished" for k in (1, 2, 3, 4, 6)})
         self.assertEqual([rows[k]["result"] for k in (1, 4, 6)], ["done, every check passed"] * 3)
         self.assertEqual(rows[2]["result"], "finished, some checks do not pass")
-        self.assertEqual(rows[3]["result"], "finished, some steps without a check")
+        self.assertEqual(rows[3]["result"], "finished, some steps were not tested")
         self.assertGreaterEqual(rows[4]["rounds"], 1)
         self.assertNotIn("unwanted", self.asked)
         self.assertEqual(self.order()[:2], ["good", "late"])
