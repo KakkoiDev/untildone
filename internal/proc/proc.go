@@ -110,12 +110,14 @@ func KillGroup(pid int) error {
 // size is (processes, bytes of memory) of a process group and of what left it. It stops counting above Most: they multiply meanwhile.
 func size(group int, left *Marked) (int, uint64) {
 	if _, err := os.Stat("/proc/self/stat"); err == nil {
-		return sizeProc(group, left)
+		return sizeProc(group, left, false)
 	}
 	return sizePs(group, left)
 }
 
-func sizeProc(group int, left *Marked) (count int, used uint64) {
+// sizeProc with shared: memory that several of them share is counted once, and a file of the disk that is only mapped is not counted, because the
+// machine takes that memory back when it needs it. It takes longer.
+func sizeProc(group int, left *Marked, shared bool) (count int, used uint64) {
 	names := processes()
 	wanted, page, data := strconv.Itoa(group), uint64(os.Getpagesize()), make([]byte, 1024) // it runs often: on a full machine it must not add to the trouble
 	for i := len(names) - 1; i >= 0 && count <= Most; i-- {                                 // the newest first
@@ -133,13 +135,33 @@ func sizeProc(group int, left *Marked) (count int, used uint64) {
 			}
 			if field == 21 {
 				pages, _ := strconv.ParseUint(string(value), 10, 64)
-				count, used = count+1, used+pages*page
+				bytes := pages * page
+				if shared {
+					bytes = min(bytes, share(names[i], bytes))
+				}
+				count, used = count+1, used+bytes
 				break
 			}
 			field++
 		}
 	}
 	return count, used
+}
+
+// share is the part of the memory of a process that is its own, with its part of what it shares; other when the system does not tell.
+func share(pid string, other uint64) uint64 {
+	data, _ := os.ReadFile("/proc/" + pid + "/smaps_rollup")
+	sum, known := uint64(0), false
+	for row := range bytes.Lines(data) {
+		if fields := bytes.Fields(row); len(fields) == 3 && (string(fields[0]) == "Pss_Anon:" || string(fields[0]) == "Pss_Shmem:") {
+			kb, _ := strconv.ParseUint(string(fields[1]), 10, 64)
+			sum, known = sum+kb*1024, true
+		}
+	}
+	if !known {
+		return other
+	}
+	return sum
 }
 
 // sizePs is for macOS. Its ps takes "pgid=,rss=" for one column with the title ",rss=".
@@ -186,7 +208,11 @@ func Born(pid int) string {
 // left: what is counted although it is in another group; nil: nothing.
 func Runaway(group int, left *Marked) string {
 	count, used := size(group, left)
-	return judge(count, used, Memory())
+	all := Memory()
+	if _, err := os.Stat("/proc/self/stat"); err == nil && count <= Most && judge(count, used, all) != "" { // five workers that share 300 MB were 1.5 GB
+		count, used = sizeProc(group, left, true)
+	}
+	return judge(count, used, all)
 }
 
 // Memory is all there is in this machine, in bytes; 0 when nobody knows. Less in tests.
