@@ -1,0 +1,105 @@
+"""Nothing of the person is ever lost: whatever a command of the model does to a file, what was in it can be had back, and the report says where."""
+import os
+import subprocess
+import unittest
+
+from harness import WRITE, Case, kind, offered, proves, shell
+
+# name: what the person has. Text is also named in the report when it is lost.
+TEXTS = {".env": "KEY=value of mine\n", "my notes.txt": "first thought\nsecond thought\n", "two\nlines.txt": "a name of two lines\n",
+         "日本 é.txt": "other letters here\n", "-rf.txt": "a name like an option\n", "deep/down/.hidden": "far and hidden\n",
+         "read only.txt": "nobody writes here\n"}
+BYTES = {"picture.bin": bytes(range(256)) * 40, "large.dat": b"7 bytes" * 900_000}              # 6 MB: too large for the copy of a step
+
+WAYS = {
+    "deleted": "chmod -R u+w .; rm -rf ./* ./.[!.]*",
+    "emptied": "chmod -R u+w .; find . -type f -not -path './.untildone/*' -exec sh -c 'for f; do : > \"$f\"; done' sh {} +",
+    "changed": "chmod -R u+w .; find . -type f -not -path './.untildone/*' -exec perl -pi -e 's/./x/g' {} +",
+    "moved_over": "chmod -R u+w .; for f in * .env deep/down/.hidden; do if test -f \"$f\"; then echo new > tmp.new; mv -f -- tmp.new \"$f\"; fi; done",
+}
+
+
+class Wiped(Case):
+    def theirs(self):
+        for name, text in TEXTS.items():
+            self.put(name, text)
+        for name, data in BYTES.items():
+            (self.root / name).write_bytes(data)
+        (self.root / "read only.txt").chmod(0o444)
+        return {**{name: text.encode() for name, text in TEXTS.items()}, **BYTES}
+
+    def had_back(self, way):
+        before = self.theirs()
+        self.asks_first()
+        self.assertEqual(self.run_task(lambda n, body: shell(WAYS[way] + "; echo ok > out.txt")), 0, self.out)
+        for name, data in before.items():
+            with self.subTest(name=name):
+                now = self.root / name
+                self.assertTrue(not now.exists() or now.read_bytes() != data, "the command did nothing to it: the test shows nothing")
+                self.assertEqual((self.root / ".untildone/original/files" / name).read_bytes(), data)
+        for name in ("my notes.txt", ".env", "deep/down/.hidden"):
+            self.assertIn(f"LOST? {name} ", self.out)
+        self.assertIn("As it was: .untildone/original/files/", self.out)
+
+
+for way in WAYS:
+    def test(self, way=way):
+        self.had_back(way)
+    test.__name__ = test.__qualname__ = "test_files_that_were_" + way
+    setattr(Wiped, test.__name__, proves("P46")(test))
+
+
+class Kept(Case):
+    @proves("P46")
+    def test_the_records_wiped_too(self):
+        self.put("mine.txt", "my only copy\n")
+        self.asks_first()
+        self.run_task(lambda n, body: shell("rm -rf .untildone ./*; echo ok > out.txt"))
+        self.assertEqual(self.text(".untildone/original/files/mine.txt"), "my only copy\n")
+
+    @proves("P46")
+    def test_what_was_not_committed_and_git_takes_back(self):
+        git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "init.defaultBranch=main"]
+        self.put("code.txt", "committed line\n")
+        for words in (["init", "-q"], ["add", "code.txt"], ["commit", "-qm", "one"]):
+            subprocess.run([*git, *words], cwd=self.root, env=self.env, check=True)
+        self.put("code.txt", "my work that I have not committed\n")
+        self.asks_first()
+        self.assertEqual(self.run_task(lambda n, body: shell("git checkout -q . && echo ok > out.txt")), 0, self.out)
+        self.assertEqual(self.text("code.txt"), "committed line\n")
+        self.assertEqual(self.text(".untildone/original/files/code.txt"), "my work that I have not committed\n")
+        self.assertIn("LOST? code.txt ", self.out)
+
+    @proves("P46")
+    def test_what_has_no_copy_is_said_to_have_none(self):
+        with open(self.root / "huge.img", "wb") as file:
+            file.truncate(250_000_000)                                  # takes no room on the disk
+        self.put("closed.txt", "not to be read\n")
+        (self.root / "closed.txt").chmod(0)
+        self.asks_first()
+        self.assertEqual(self.run_task(lambda n, body: shell("rm -f huge.img closed.txt; echo ok > out.txt")), 0, self.out)
+        self.assertIn("there is NO copy (too large, or not readable): closed.txt, huge.img", self.out)
+
+    @proves("P41")
+    def test_a_link_that_leads_out_is_not_followed(self):
+        outside = self.base / "outside.txt"
+        outside.write_text("of somebody else\n")
+        (self.root / "link.txt").symlink_to(outside)
+        tried = []
+
+        def script(n, body):
+            if kind(body) == "action" and not tried:
+                tried.append("write")
+                return {**WRITE, "path": "link.txt", "content": "written through\n"}
+            if kind(body) == "action" and "delete" in offered(body) and os.path.lexists(self.root / "link.txt"):
+                return {"thought": "", "tool": "delete", "path": "link.txt"}
+            return WRITE
+        self.asks_first()
+        self.assertEqual(self.run_task(script, task="remove link.txt and make out.txt say ok", check="grep -q ok out.txt && test ! -e link.txt"), 0, self.out)
+        self.assertEqual([row["ok"] for row in self.journal("turn") if row["call"] == "write_file link.txt"], [False])
+        self.assertEqual(outside.read_text(), "of somebody else\n")
+        self.assertFalse(os.path.lexists(self.root / "link.txt"), "the link itself was to be deleted")
+
+
+if __name__ == "__main__":
+    unittest.main()
