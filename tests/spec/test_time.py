@@ -61,5 +61,18 @@ class Programs(Case):
         self.assertNotIn("did not end", self.out)
 
 
+class Limits(Case):
+    HANG = "test -f out.txt && python3 -c 'import time; time.sleep(999)'"
+
+    @proves("P686", "P4")
+    def test_a_check_that_hung_is_not_waited_for_again_and_again_after_the_limit(self):
+        """It was run five times more after the limit, 10 s each: a run of 4 s took almost a minute."""
+        self.asks_first()
+        began = time.monotonic()
+        self.assertEqual(self.run_task(lambda n, body: WRITE, "--hours", "0.001", check=self.HANG), 2, self.out)
+        self.assertLess(time.monotonic() - began, 27, self.out)
+        self.assertIn("stopped after", self.out)
+
+
 if __name__ == "__main__":
     unittest.main()

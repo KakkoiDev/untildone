@@ -1129,6 +1129,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P641** The line says which project a task is: before the name of a task file in its project folder stands the first line of the goal in it.
 
+**P686** After the limit of `--hours`, a command or check that did not end in the 10 seconds of P4, and whose files are as they were, is not run again: what it said stands. A check whose time ran out is not run a second time to be traced. One hanging check made a run of 4 seconds take almost a minute.
+
 **P687** When the 90 seconds of the last look (P190) were not enough for all runs of the example or all variations, the report says so.
 
 ## Appendix: the texts of the prompts

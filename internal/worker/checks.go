@@ -156,7 +156,7 @@ func (w *Worker) runCheck(step *task.Step) bool {
 		}
 	}
 	trace := ""
-	if code != 0 && w.recheckCost < 5 && (output == "" || strings.Contains(step.Check, "&&")) {
+	if code != 0 && w.recheckCost < 5 && (output == "" || strings.Contains(step.Check, "&&")) && !stoppedLate(code, output) { // a trace of one that hung only hangs again
 		// What is shown comes from ONE run. A check that makes a folder with mktemp gave another name in each run: an 8B model read
 		// "File /tmp/tmp.K5c does not exist" above "/tmp/tmp.BAK is a FOLDER" and could not know that they were the same thing.
 		os.Remove(reached)

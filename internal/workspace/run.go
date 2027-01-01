@@ -61,6 +61,10 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 	// report what is done: each has AfterTheLimit seconds for that.
 	if s.Left != nil {
 		if left := s.Left(); left <= 0 {
+			// P686: one that did not end in that time with these files is not waited for again. One hanging check was run five times more.
+			if old, ok := s.hung[command]; ok && old[0] == s.Fingerprint() {
+				return TimedOut, old[1]
+			}
 			timeout = min(timeout, AfterTheLimit)
 		} else if left < timeout {
 			timeout = max(left, 1)
@@ -138,6 +142,9 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 	}
 	if late { // `timeout 5 python3 x` ends with 124 too
 		text += fmt.Sprintf("\n[stopped after %ss: use commands that end by themselves; no servers, watchers or prompts]", py.G(timeout))
+		if timeout >= AfterTheLimit {
+			s.hung[command] = [2]string{s.Fingerprint(), text}
+		}
 	}
 	return code, text
 }

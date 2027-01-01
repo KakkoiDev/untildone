@@ -41,8 +41,9 @@ type Space struct {
 	noSettings bool     // the run began without untildone.conf
 	wanted     []string // see LookAt
 	probe      string
-	setAside   map[string]string // see SetAside
-	lines      string            // where Python notes the lines that it runs; "" when nobody asks
+	setAside   map[string]string    // see SetAside
+	lines      string               // where Python notes the lines that it runs; "" when nobody asks
+	hung       map[string][2]string // command: the files with which it did not end, and what it said
 }
 
 // New prepares the folder root for work. Beat and OnChild may be set afterwards.
@@ -53,7 +54,7 @@ func New(root string, prefix []string, timeout float64) *Space {
 	if timeout == 0 {
 		timeout = 120
 	}
-	return &Space{Root: realpath(root), Prefix: prefix, Timeout: timeout, Beat: func(float64, string) {}, Running: func(string) {}, OnChild: func(int) error { return nil }, OnTrial: func(*Trial) {}, protected: map[string]frozen{}}
+	return &Space{Root: realpath(root), Prefix: prefix, Timeout: timeout, Beat: func(float64, string) {}, Running: func(string) {}, OnChild: func(int) error { return nil }, OnTrial: func(*Trial) {}, protected: map[string]frozen{}, hung: map[string][2]string{}}
 }
 
 // Rel is the name of a file as the model sees it.
