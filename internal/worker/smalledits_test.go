@@ -1,6 +1,11 @@
 package worker
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	"github.com/KakkoiDev/untildone/internal/py"
+)
 
 func TestChangedPlaces(t *testing.T) {
 	text := "import sys\n\ndef add(a, b):\n    return a - b\n\ndef sub(a, b):\n    return a - b\n\nprint(add(1, 2))\n"
@@ -51,4 +56,53 @@ func TestAnEditInACodeBlockIsTaken(t *testing.T) {
 	if now, _, problem := changed(text, oldMark+"```\nb\n=======\n```\nc\n>>>>>>> NEW\n"); now != "# a\n```\nc\n```\n" {
 		t.Errorf("%q %s", now, problem)
 	}
+}
+
+// What cannot be told apart is not put in: the marks of a reply were written into the file, a place was left out without a word, and a title
+// of seven letters with a line of "=" below it was there twice.
+func TestChangedOnlyWhatIsClear(t *testing.T) {
+	text := "Library\n=======\n\nLends books.\n\nInstall\n-------\n\nCopy it.\n"
+	for name, reply := range map[string]string{
+		"the first place has no end":  "<<<<<<< OLD\nLends books.\n=======\nLends more.\n\n<<<<<<< OLD\nCopy it.\n=======\nMove it.\n>>>>>>> NEW\n",
+		"the last place has no end":   "<<<<<<< OLD\nLends books.\n=======\nLends more.\n>>>>>>> NEW\n<<<<<<< OLD\nCopy it.\n=======\nMove it.\n",
+		"a place with another mark":   "<<<<<<< OLD\nLends books.\n=======\nLends more.\n>>>>>>> NEW\n<<<<<<< SEARCH\nCopy it.\n=======\nMove it.\n>>>>>>> REPLACE\n",
+		"a title that is a mark, too": "<<<<<<< OLD\nLibrary\n=======\n=======\nBookery\n=======\n>>>>>>> NEW\n",
+		"a line added below it":       "<<<<<<< OLD\nLends books.\n=======\nLends books.\n\nRunning\n=======\n\nRun it.\n>>>>>>> NEW\n",
+	} {
+		if got, _, problem := changed(text, reply); got != text || problem == "" {
+			t.Errorf("%s: %q\n%s", name, problem, got)
+		}
+	}
+}
+
+// FuzzPlaces: one place put into any text changes those lines and no other, or nothing at all.
+func FuzzPlaces(f *testing.F) {
+	for _, text := range []string{"a\nb\nc\n", "a\n\na\n\nb", "x \n\ty\n\n\nz\n", "T\n=======\n", "<<<<<<< OLD\n>>>>>>> NEW\n"} {
+		f.Add(text, uint8(0), uint8(1), "new\n")
+		f.Add(text, uint8(1), uint8(2), "")
+	}
+	f.Fuzz(func(t *testing.T, text string, from, count uint8, put string) {
+		text, put = py.Newlines(py.Decode([]byte(text))), py.Newlines(py.Decode([]byte(put)))
+		if put != "" && !strings.HasSuffix(put, "\n") {
+			put += "\n"
+		}
+		rows := strings.SplitAfter(text, "\n")
+		first := int(from) % len(rows)
+		last := min(len(rows), first+1+int(count)%4)
+		old := strings.Join(rows[first:last], "")
+		if !strings.HasSuffix(old, "\n") || strings.Contains(old+put, ">>>>>>>") {
+			return
+		}
+		got, _, problem := changed(text, "<<<<<<< OLD\n"+old+"=======\n"+put+">>>>>>> NEW\n")
+		if problem != "" {
+			if got != text {
+				t.Errorf("%s, and %q became %q", problem, text, got)
+			}
+			return
+		}
+		blank := func(s string) string { return strings.Join(strings.Fields(s), " ") } // blank lines around the place may go with it
+		if want := strings.Join(rows[:first], "") + put + strings.Join(rows[last:], ""); blank(got) != blank(want) {
+			t.Errorf("%q with %q for %q is %q", text, put, old, got)
+		}
+	})
 }

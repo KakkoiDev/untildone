@@ -30,9 +30,16 @@ const (
 
 var placeBlock = regexp.MustCompile(`(?s)<<<<<<< ?OLD[ \t]*\n(.*?)(?:^|\n)=======[ \t]*\n(.*?)(?:^|\n)?>>>>>>>`)
 
-// aMark is a line of the reply that begins a place or parts it.
-var aMark = regexp.MustCompile(`(?m)^(?:<<<<<<< ?OLD|=======)[ \t\r]*$`)
-var blockOpened = regexp.MustCompile("^\\s*```\\w*[ \\t]*\\n(?:<<<<<<< ?OLD[ \\t]*\\n)?")
+// aMark is a line of the reply that begins a place, also in another form than the one that was asked for, or parts it; anEnd is one that ends it.
+var (
+	aMark = regexp.MustCompile(`(?m)^(?:[ \t]*<<<<<<<|=======[ \t\r]*$)`)
+	anEnd = regexp.MustCompile(`(?m)^[ \t]*>>>>>>>`)
+)
+
+var blockOpened = regexp.MustCompile("^\\s*```\\w*[ \\t]*\\n")
+
+// begunTwice: a model began its reply once more, perhaps in a code block, behind the mark that the reply was begun with.
+var begunTwice = regexp.MustCompile("^\\s*<<<<<<< ?OLD[ \\t]*\\n\\s*(?:```\\w*[ \\t]*\\n)?(<<<<<<< ?OLD[ \\t]*\\n)")
 
 // canChange: the file is there, is text that the one who changes it can be shown whole, and has more than a few lines.
 func (a *attempt) canChange(path string) bool {
@@ -60,13 +67,14 @@ func (a *attempt) changeable() []string {
 
 // changed puts the places of the reply into the text. problem says why it cannot be done; then the text is not touched.
 func changed(text, reply string) (now string, places int, problem string) {
+	reply = begunTwice.ReplaceAllString(reply, "$1")
 	found := placeBlock.FindAllStringSubmatch(reply, -1)
 	if len(found) == 0 {
 		return text, 0, "no place came in the form that was asked for"
 	}
-	// Each place has two such marks. With more of them the end of a place is missing, and it or the marks would be in the file; or a line of the
+	// Each place has two such marks, and one that ends it. With more of them the end of a place is missing, and it or the marks would be in the file; or a line of the
 	// file looks like a mark, and nobody knows which one parts the old lines from the new ones.
-	if len(aMark.FindAllString(reply, -1)) != 2*len(found) {
+	if len(aMark.FindAllString(reply, -1)) != 2*len(found) || len(anEnd.FindAllString(reply, -1)) != len(found) {
 		return text, 0, "the marks of a place are missing, or there are too many"
 	}
 	now = text
