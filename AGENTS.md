@@ -109,8 +109,7 @@ go build -ldflags "-X github.com/KakkoiDev/untildone/internal/cli.forTests=yes" 
 cd tests/spec && UNTILDONE_BIN=/tmp/untildone-test python3 run.py
 ```
 
-`python3 run.py Queue Line Plan` runs only those test classes. The whole suite takes several minutes; 1153 tests passed, 1 failed and 7 were skipped at `fdbf5ad6` on the Mac
-(the one was a fault of the test, which is repaired). `PART=1/2` and `PART=2/2` run half of it each.
+`python3 run.py Queue Line Plan` runs only those test classes. The whole suite takes several minutes; 1199 tests passed, none failed and 7 were skipped at `50b79cc7` on the Mac. `PART=1/2` and `PART=2/2` run half of it each.
 CI (`.github/workflows/go.yml`, `tui.yml`) runs build, vet, gofmt, `go test -race`, the outside tests, the contract and the random
 runs, on Linux and macOS, on every push.
 
