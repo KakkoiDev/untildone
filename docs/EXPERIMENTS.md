@@ -3156,6 +3156,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** the repairs of two agents of the swarm for exactly this cause (P1054 and P1087) come in with the merge; then the same project again.
 - **Lesson:** a passed hidden check is not the end of the look: what a repair changed has to be read, above all when the case was wrong.
 
+### Made-up cases with what a person would type
+
+- **Question:** does the rule `plain-input` (P1100) keep out cases that nobody asked for, without hiding mistakes?
+- **Setup:** `56195d9`; eight small apps whose earlier cases had odd input; Claude Haiku at low effort without thinking in place of Flint; one run each with the rule and with `UNTILDONE_WITHOUT=plain-input`, at the same time (`runs/plain-input-56195d9`).
+- **Result:** standing cases 4 with the rule, 15 without. Turns 11 against 19. All 16 programs are right by the hidden checks and all runs ended as `SUCCESS`. Six of the 15 had a carriage return, a form feed or a byte order mark in them; none of the 4 did. Twice a case was asked for again, three times a second case with such a sign was dropped and its rule named as not tried. The time was about the same (15 minutes for each app; six runs shared one computer).
+- **Verdict:** worked. One run per app, and with another model than Flint; whether it hides mistakes cannot be seen here, because every program was right.
+- **What it changed:** the rule stays on.
+- **Lesson:** the question had asked for "the hardest case of the rule", and got what it asked for.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
