@@ -22,7 +22,8 @@ import (
 
 const (
 	answersUnseen = 3
-	mostDecided   = 3 // commands of one case that are asked about with thinking
+	mostDecided   = 3    // commands of one case that are asked about with thinking
+	mostPrinted   = 2500 // characters of an output that is asked about
 )
 
 var makesFiles = regexp.MustCompile(`^(?:printf|echo|mkdir|touch|rm|cp|mv|cd)\b`)
@@ -118,22 +119,59 @@ func (w *Worker) decided(about, command string, number int, expected, printed st
 		if out == "" {
 			return "(nothing)"
 		}
-		return clip(out, 2500)
+		return clip(out, mostPrinted)
 	}
+	many, longest := answerRoom(expected, printed)
 	var answers []string
 	for _, pair := range [][2]string{{expected, printed}, {printed, expected}} {
 		prompt := about + fmt.Sprintf("\nTwo programs were written for this TASK. They print the same up to command %d. For command %d, `%s`,\n\nA prints:\n%s\n\nB prints:\n%s\n\n"+
 			"One of them may be right, or none. What must command %d print by the TASK? First say in `because` what the commands before it have done to what this one works with, "+
 			"and which rule of the TASK decides it. `prints` are the lines that command %d must print, exactly, and an empty list for nothing.",
 			number, number, command, show(pair[0]), show(pair[1]), number, number)
-		for answer := range w.forms(request{}, prompt, object(py.NewObject("because", text(5, 400), "prints", lines(0, 200, 0, 20))), 1) {
-			answers = append(answers, strings.Join(stringsOf(answer.Get("prints")), "\n"))
+		for answer := range w.forms(request{}, prompt, object(py.NewObject("because", text(5, 400), "prints", lines(0, longest, 0, many))), 1) {
+			said := stringsOf(answer.Get("prints"))
+			if !wholeAnswer(said, many, longest, expected, printed) {
+				return 0, ""
+			}
+			answers = append(answers, strings.Join(said, "\n"))
 		}
 	}
 	if len(answers) != 2 || answers[0] != answers[1] || answers[0] == printed {
 		return 0, ""
 	}
 	return number, answers[0]
+}
+
+// The rule whole-answer: an answer had room for 20 lines of 200 characters. Of a program that rightly prints 25 lines, both answers were cut at the
+// same place, so they agreed with each other and not with the program: no program could pass that case. So there is room for more lines, and longer
+// ones, than were shown. What fills its room all the same may go on, and of an output that was too long to be shown whole a copy has a hole in it:
+// neither is an answer.
+func answerRoom(shown ...string) (many, longest int) {
+	many, longest = 20, 200
+	if ruleOff("whole-answer") {
+		return many, longest
+	}
+	for _, out := range shown {
+		rows := strings.Split(out, "\n")
+		many = max(many, min(100, len(rows)+5))
+		for _, row := range rows {
+			longest = max(longest, min(1000, py.Len(row)+50))
+		}
+	}
+	return many, longest
+}
+
+func wholeAnswer(said []string, many, longest int, shown ...string) bool {
+	if ruleOff("whole-answer") || len(said) == 0 {
+		return true
+	}
+	if len(said) >= many || slices.ContainsFunc(said, func(row string) bool { return py.Len(row) >= longest }) {
+		return false
+	}
+	return !slices.ContainsFunc(shown, func(out string) bool {
+		rows := strings.Split(out, "\n")
+		return py.Len(out) > mostPrinted && said[0] == rows[0] && said[len(said)-1] == rows[len(rows)-1]
+	})
 }
 
 // eachPrints is what each command prints, when `so` runs the first n of them. False when it is not the same every time.

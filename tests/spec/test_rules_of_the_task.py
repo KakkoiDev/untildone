@@ -238,3 +238,32 @@ class Rules(Case):
                 self.assertEqual(self.text("show.py"), left, (self.out, self.journal("rule_tried")))
                 self.assertEqual("  4 of the 4 rules in the task" in self.out, bool(off), self.out)
                 self.assertNotIn("NOT TRIED to the end", self.out)
+    def judged(self, first, case, decided, blind=lambda n: {}, repair=ONCE, off="", code=0):
+        """One run with the same case for every rule. decided(text): what the one command must print; blind(n): what each does, said for the n-th time."""
+        self.tearDown()
+        self.setUp()
+        self.env["UNTILDONE_WITHOUT"] = off
+        plain, times = self.writer(lambda rule: case, first=first, repair=repair), []
+
+        def script(n, body):
+            text = body["messages"][-1]["content"]
+            if "What must command" in text:
+                room = body["response_format"]["json_schema"]["schema"]["properties"]["prints"]["maxItems"]
+                return {"because": "of the rule", "prints": decided(text)[:room]}            # as a server cuts it that keeps to the form
+            if "What does each command print" in text:
+                times.append(n)
+                return {k: {"command": "x", "because": "of the rule", "prints": v[:20]} for k, v in blind(len(times)).items()}
+            return plain(n, body)
+        self.assertEqual(self.run_task(script, *OPTIONS, "--effort", "3", task=TASK, check=""), code, self.out)
+        return self.journal("rule_tried")
+
+    @proves("P793")
+    def test_an_answer_that_had_no_room_for_all_lines_is_no_mistake_of_the_program(self):
+        """A right program printed 25 lines, both answers were cut after 20, and agreed: no program could pass that, and the run was UNPROVEN."""
+        words = [f"w{n:02}" for n in range(25)]
+        case = {"case": "many words", "files": [], "commands": [["python3", "show.py", *words]], "must_print": words[:24]}
+        for program, off, code, stands in ((ONCE, "", 0, False), (ONCE, "whole-answer", 4, True), (ONCE.replace("set(sys.argv[1:])", "set(sys.argv[1:23])"), "", 0, True)):
+            with self.subTest(off=off, right=program is ONCE):
+                tried = self.judged(program, case, lambda text: words, lambda n: {"1": words}, off=off, code=code)
+                self.assertEqual([e["stands"] for e in tried[:1]], [stands], tried)
+                self.assertEqual(self.text("show.py"), ONCE, self.out)

@@ -1207,6 +1207,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P743** "OTHER WISHES FOR" a file shows six wishes of other steps; when there are more, it says how many are not listed (the rule `wishes-counted`).
 
 **P744** A line that a page of a long file (`read_file`) shows only the first 400 characters of says how many more it has (the rule `long-line-marked`).
+**P793** An answer about what a command of a case must print (P212, P222, P227) has room for more lines, and longer ones, than were shown with the question (from 20 lines of 200 characters to 100 of 1000). An answer that fills its room, or that begins and ends like an output that was too long to be shown whole, counts for nothing: it may have been cut, and no program could print just that (the rule `whole-answer`).
 
 ## Appendix: the texts of the prompts
 

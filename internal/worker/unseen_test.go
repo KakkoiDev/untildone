@@ -1,6 +1,10 @@
 package worker
 
-import "testing"
+import (
+	"slices"
+	"strings"
+	"testing"
+)
 
 func TestTheCommandThatACaseRepeatsIsNotPrintedByTheProgram(t *testing.T) {
 	for _, c := range [][4]string{
@@ -34,6 +38,29 @@ func TestWhereTheCaseItselfExpectsSomethingElse(t *testing.T) {
 	} {
 		if at, expected := hinted(steps, printed, c.hint); at != c.at || expected != c.expected {
 			t.Errorf("%q: %d %q, want %d %q", c.hint, at, expected, c.at, c.expected)
+		}
+	}
+}
+
+func TestAnAnswerThatMayBeCutIsNone(t *testing.T) {
+	long := strings.TrimSuffix(strings.Repeat("a line of this output\n", 300), "\n") + "\nend"
+	for _, c := range []struct {
+		said  []string
+		shown string
+		whole bool
+	}{
+		{nil, "a", true},
+		{[]string{"a", "b"}, "a", true},
+		{slices.Repeat([]string{"a"}, 20), "a", false},
+		{slices.Repeat([]string{"a"}, 25), strings.Repeat("a\n", 24) + "a", true},
+		{[]string{strings.Repeat("x", 200)}, "a", false},
+		{[]string{strings.Repeat("x", 210)}, strings.Repeat("x", 210), true},
+		{[]string{"a line of this output", "end"}, long, false}, // copied from what was shown, without the middle
+		{[]string{"one line"}, long, true},                      // it prints far too much
+	} {
+		many, longest := answerRoom(c.shown)
+		if whole := wholeAnswer(c.said, many, longest, c.shown); whole != c.whole {
+			t.Errorf("%d lines, shown %d: %v", len(c.said), len(c.shown), whole)
 		}
 	}
 }
