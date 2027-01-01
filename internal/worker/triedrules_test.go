@@ -1,6 +1,8 @@
 package worker
 
 import (
+	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -137,5 +139,26 @@ func TestTheRulesWhoseTurnDidNotComeAreNamed(t *testing.T) {
 	}
 	if w.noTurn(nil, 4, ""); len(w.state.Looked) != 1 || len(w.state.RulesLeft) != 0 {
 		t.Errorf("%q, left %q", w.state.Looked, w.state.RulesLeft)
+	}
+}
+
+// A worker that is killed while it asks has no answer. What the program printed was written down as asked before: the next worker never asked
+// again, and a right program was worked on until its tries were over.
+func TestACaseIsNotAskedAboutBeforeThereIsAnAnswer(t *testing.T) {
+	kept, times := "", 0
+	w, _ := idle(t, nil, func(_ int, q *asked) answer {
+		if text, _ := readStrict(kept); text != "b\na" {
+			t.Errorf("while the model is asked, %q is written down as judged", text)
+		}
+		times++
+		return answer{text: fmt.Sprintf(`{"because": "they are sorted", "right": "%s"}`, map[bool]string{true: "A", false: "B"}[strings.Contains(q.last, "A printed:\na\nb")])}
+	})
+	kept = filepath.Join(w.store.Dir, "cases", "rule-1.sh")
+	write(under(w.space.Root, "rule-1.sh"), w.caseHead("sorted", "rule-1.out")+"printf 'a\\nb\\n'\ntrue\n")
+	write(under(w.space.Root, "rule-1.out"), "b\na\na\n")
+	w.firstPrinted("rule-1.sh", "b\na")
+	w.casesAgain(&task.Step{ID: 2, Suspected: true, Check: sameAsCase("rule-1.sh", "rule-1.out")})
+	if text, _ := readStrict(kept); times != 2 || text != "a\nb" {
+		t.Errorf("asked %d times, and then %q is written down", times, text)
 	}
 }

@@ -863,13 +863,16 @@ func (w *Worker) casesAgain(step *task.Step) (corrected bool) {
 		if code != 0 || py.Strip(printed) == "" || printed == wanted || printed == first || crashIn(printed) != "" {
 			continue
 		}
-		w.firstPrinted(script, printed) // asked once for each output
 		_, commands, _ := strings.Cut(text, "|| exit 1\n\n")
 		question := "Which output is what the TASK says?"
 		if a, b := py.Splitlines(printed), py.Splitlines(wanted); slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b))) {
 			question = "Both print the same lines, only in another order. Which order does the TASK say?" // told so it was right 4 times of 4, else once of 2
 		}
 		right := w.votes(strings.TrimSuffix(strings.TrimRight(commands, "\n"), "\ntrue"), printed, wanted, question) == 2
+		if w.cfg.Over(0) && !right {
+			return corrected // not answered to the end: the next run asks again, and so does a worker that was killed here
+		}
+		w.firstPrinted(script, printed) // asked once for each output
 		w.log("case_again", "step", step.ID, "script", script, "must", wanted, "got", py.Head(printed, 1500), "right", right)
 		if right {
 			must(w.space.Correct(filepath.Join(w.store.Dir, "protected"), answer, printed+"\n"))
