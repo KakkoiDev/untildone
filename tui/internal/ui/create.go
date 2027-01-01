@@ -146,7 +146,7 @@ func (c *create) ask() {
 			}
 			return nil
 		})
-	c.where = newHinted("The work happens there. A new folder is made for you.")
+	c.where = newHinted("The work happens there. If it is not there yet, it is made.")
 	c.who, c.ways = huh.NewSelect[string]().Key("how").Title("Who writes the steps?").Options(options...).Value(&c.how), len(options)
 	c.form = huh.NewForm(huh.NewGroup(
 		c.what,

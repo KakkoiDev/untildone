@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/KakkoiDev/untildone/tui/internal/engine"
@@ -57,4 +58,15 @@ func TestTheWayToTheSettingsWorksFromWhereItIsSaid(t *testing.T) {
 		s.press("esc", "o")
 		s.see("Address of the model server")
 	})
+}
+
+// The folder that is proposed can be one with the files of the person in it; the model works there. It is not a new one then.
+func TestNoNewFolderIsPromised(t *testing.T) {
+	s := newSim(t, fakeAt(), 100, 30)
+	s.see("Server up")
+	s.press("n")
+	s.see("In which folder?")
+	if strings.Contains(s.text(), "A new folder is made") {
+		t.Fatal("a new folder is promised for " + options.Dir)
+	}
 }
