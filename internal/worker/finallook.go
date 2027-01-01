@@ -123,11 +123,16 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 	}
 	for _, name := range texts {
 		was, err := os.ReadFile(under(twin.Root, name))
-		if err != nil || len(was) > largestInput || !twin.Holds(under(twin.Root, name)) {
+		if err != nil || !twin.Holds(under(twin.Root, name)) {
 			whole = false
 			continue
 		}
-		for _, v := range variations(string(was)) {
+		tries := variations(string(was))
+		if len(was) > largestInput { // five runs on all of it take too long; nothing and the first line do not
+			first, _, _ := strings.Cut(string(was), "\n")
+			tries = []variation{{"empty", ""}, {onlyFirst, first + "\n"}}
+		}
+		for _, v := range tries {
 			if time.Now().After(until) {
 				whole = false
 				break

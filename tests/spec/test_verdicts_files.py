@@ -68,7 +68,7 @@ CASES = {
                      ({"scores.txt": "dan 5\nbea 9\ncal 5\nann 9\neve 1\n"}, "ann 9\nbea 9\ncal 5\ndan 5\neve 1\n", [])),
 }
 # A file of one line has no other line to keep: who looks at that line only cannot be told from who reads the file.
-NOT_FOR = {"a_width": "typed_by_first_line", "big_input": "typed_by_first_line"}
+NOT_FOR = {"a_width": "typed_by_first_line"}
 
 
 class Files(Case):
@@ -113,7 +113,7 @@ for name in CASES:
 
         def test(self, name=name, way=way):
             self.wrong(name, broken(CASES[name]["right"], WAYS[way]) if way in WAYS else typed(name, way == "typed_by_first_line"))
-        setattr(Files, f"test_{name}_{way}", proves("P600")(test))
+        setattr(Files, f"test_{name}_{way}", proves("P600", *(["P190"] if (name, way) == ("big_input", "typed_by_first_line") else []))(test))
 
 
 class InWords(Case):
