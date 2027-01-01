@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/KakkoiDev/untildone/internal/guard"
 )
 
 // gitHub finds projects, not pages: for "what do people use for this today" that is often the better answer. Its API is made for
@@ -290,7 +292,7 @@ func markdown(text string) string {
 
 	var b strings.Builder
 	empty := false
-	for line := range strings.Lines(strings.Map(visible, out.String())) {
+	for line := range strings.Lines(strings.Map(guard.Visible, out.String())) {
 		line = strings.TrimRightFunc(line, unicode.IsSpace)
 		if strings.Trim(line, " \t\\|·•") == "" { // also what is left between two badges
 			empty = b.Len() > 0

@@ -3038,6 +3038,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** `auto` asks Context7, GitHub, Stack Overflow, Hacker News and Wikipedia. DuckDuckGo only when it is named.
 - **Lesson:** That an API answers does not say that its owner agrees. Read the rules, too.
 
+### Words from the web that want to command the model
+
+- **Question:** How can a web page or a file steer the model, and what stops it without losing good pages?
+- **Setup:** 1 January 2027. The source of the model server was read. Attacks were written as tests: 15 wordings, invisible characters, hidden parts of a page, marks of a chat template, orders far down in a page. The search for orders was run over 1,552 files of real documentation (Go, its modules, Python, llama.cpp).
+- **Result:** llama.cpp reads `<|system|>` in the middle of a text as a real mark, so a page or a file could have spoken as the system. All the attacks in the tests are stopped. False alarms in the 1,552 files: none. No attack was tried on Flint itself.
+- **Verdict:** worked. For the wordings that are known; other ones and other languages get past the list.
+- **What it changed:** `internal/guard`, promise P714. Such a page is left out and the person is told.
+- **Lesson:** A list of bad words is the weakest wall. What the model is able to do with what it reads counts more.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

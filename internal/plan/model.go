@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/actions"
+	"github.com/KakkoiDev/untildone/internal/guard"
 	"github.com/KakkoiDev/untildone/internal/llm"
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/worker"
@@ -187,6 +188,10 @@ func (e *Engine) propose(ctx context.Context) (bool, error) {
 			o := Option{Name: py.Head(oneLine(row.String("name")), 100), How: py.Head(oneLine(row.String("how")), 400), Risk: py.Head(oneLine(row.String("risk")), 400),
 				Sources: []string{}, Needs: []Need{}}
 			if strings.Trim(o.Name, ". ") == "" || strings.Trim(o.How, ". ") == "" || len(options) == 3 {
+				continue
+			}
+			if risky := guard.Risky(o.Name + "\n" + o.How); risky != "" {
+				e.Say("One way was left out, because it had a dangerous command in it: " + risky)
 				continue
 			}
 			for _, name := range lines(row.Get("needs"), 8) {

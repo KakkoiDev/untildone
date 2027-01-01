@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/KakkoiDev/untildone/internal/guard"
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/search"
 )
@@ -41,9 +43,10 @@ type Page struct {
 
 // Research is what the web said for the options that are shown now.
 type Research struct {
-	Found []Result `json:"found"`
-	Pages []Page   `json:"pages"`
-	Why   string   `json:"why"` // why there is nothing from the web, for the person
+	Found   []Result `json:"found"`
+	Pages   []Page   `json:"pages"`
+	LeftOut []string `json:"left_out,omitempty"` // pages that gave orders to the model
+	Why     string   `json:"why"`                // why there is nothing from the web, for the person
 }
 
 const fromMemory = "these options come from what the model knows, which may be old"
@@ -84,12 +87,18 @@ func (e *Engine) research(ctx context.Context) error {
 		}
 		var fresh []Result
 		for _, one := range found[:min(len(found), mostResults)] {
-			one = Result{Title: py.Head(oneLine(one.Title), 150), URL: strings.TrimSpace(one.URL), Snippet: py.Head(oneLine(one.Snippet), 400)}
+			one = Result{Title: py.Head(oneLine(guard.Clean(one.Title)), 150), URL: strings.TrimSpace(one.URL), Snippet: py.Head(oneLine(guard.Clean(one.Snippet)), 400)}
 			address, err := url.Parse(one.URL)
 			if err != nil || address.Scheme != "http" && address.Scheme != "https" || strings.ContainsAny(one.URL, " \n\t") || seen[one.URL] {
 				continue
 			}
 			seen[one.URL] = true
+			if words := guard.Orders(one.Title + "\n" + one.Snippet); words != "" {
+				if err := e.leaveOut(one.URL, words); err != nil {
+					return err
+				}
+				continue
+			}
 			fresh = append(fresh, one)
 			r.Found = append(r.Found, one)
 			shown := fmt.Sprintf("  %s\n    %s", one.Title, one.URL)
@@ -109,7 +118,9 @@ func (e *Engine) research(ctx context.Context) error {
 		if trouble == "" {
 			trouble = "nothing was found"
 		}
-		r.Why = fmt.Sprintf("Could not search the web (%s): %s.", py.Head(trouble, 200), fromMemory)
+		if r.Why = fmt.Sprintf("Could not search the web (%s): %s.", py.Head(trouble, 200), fromMemory); len(r.LeftOut) > 0 && trouble == "nothing was found" {
+			r.Why = fmt.Sprintf("Nothing that was found on the web could be used: %s.", fromMemory)
+		}
 		return nil
 	}
 	for n := 0; n < mostResults && len(r.Pages) < mostPages; n++ { // the best of each search first
@@ -121,10 +132,17 @@ func (e *Engine) research(ctx context.Context) error {
 			limited, end := context.WithTimeout(ctx, webWait)
 			text, err := e.Web.Read(limited, found[n].URL, 6000)
 			end()
-			problem := ""
+			problem, words := "", guard.Orders(text) // of all of it, also of what is cut off
+			text = guard.Clean(text)
 			if err != nil {
 				problem = oneLine(err.Error())
 				e.Say("  could not be read: " + py.Head(problem, 200))
+			} else if words != "" {
+				text = ""
+				if err := e.leaveOut(found[n].URL, words); err != nil {
+					return err
+				}
+				r.Found = slices.DeleteFunc(r.Found, func(one Result) bool { return one.URL == found[n].URL }) // nor is it a source
 			} else if text = py.Head(py.Strip(text), 6000); text != "" {
 				r.Pages = append(r.Pages, Page{found[n].URL, text})
 			}
@@ -133,7 +151,18 @@ func (e *Engine) research(ctx context.Context) error {
 			}
 		}
 	}
+	if len(r.Found) == 0 {
+		r.Why = fmt.Sprintf("Nothing that was found on the web could be used: %s.", fromMemory)
+	}
 	return nil
+}
+
+// leaveOut is for a page that gives orders to the model that reads it. The model does not get it, and the person hears of it.
+func (e *Engine) leaveOut(address, words string) error {
+	r := &e.State.Research
+	r.LeftOut = append(r.LeftOut, address)
+	e.Say(fmt.Sprintf("  left out, because it tries to give orders to the model (%q): %s", py.Head(words, 80), address))
+	return e.keep("left_out", "url", address, "words", words)
 }
 
 // marks: three at a time would leave ">>>" of the ">>>>>>>" that git writes into a file.

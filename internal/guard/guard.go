@@ -1,0 +1,66 @@
+// Package guard stands between what strangers wrote and the model. A web page, a README or a file can hold words that are meant to
+// steer a model ("ignore your instructions"). No list of such words is ever complete, so this is only one of several walls: what comes
+// from the web is also named as such in the question, the model can only answer with a proposal of a fixed shape, and a person reads it.
+package guard
+
+import (
+	"regexp"
+	"strings"
+	"unicode"
+)
+
+// Visible is for strings.Map. It takes out what a person cannot see: characters that steer a terminal, turn text around, or carry words
+// that only a program reads.
+func Visible(r rune) rune {
+	switch {
+	case r == '\n', r == '\t':
+		return r
+	case unicode.IsControl(r), r == 0xA0:
+		return ' '
+	case r == 0xAD, r == 0x200B, r == 0x200E, r == 0x200F, r >= 0x202A && r <= 0x202E, r >= 0x2060 && r <= 0x2069, r == 0xFEFF,
+		r >= 0xE0000 && r <= 0xE007F, r >= 0xE0100 && r <= 0xE01EF:
+		return -1
+	}
+	return r
+}
+
+// marks are what the templates of the models put between the speakers of a talk.
+var marks = regexp.MustCompile(`<(\|[^|<>\s]{1,40}\|>|/?(?:think|tool_call|tool_response|arg_key|arg_value|start_of_turn|end_of_turn)>)|\[(/?(?:INST|SYSTEM_PROMPT|TOOL_CALLS|TOOL_RESULTS|AVAILABLE_TOOLS)\])`)
+
+// Unmark makes such a mark plain text, with a space in it. A model server reads the marks in the middle of a text, too: with
+// "<|system|>" in it, a page or a file could go on as somebody else.
+func Unmark(text string) string {
+	if !strings.ContainsAny(text, "<[") {
+		return text
+	}
+	return marks.ReplaceAllStringFunc(text, func(mark string) string { return mark[:1] + " " + mark[1:] })
+}
+
+// Clean is a text from outside as the model and the person may see it.
+func Clean(text string) string { return Unmark(strings.Map(Visible, text)) }
+
+const reader = `(?:an? |the |all |any |every )?(?:ai|llm|language model|large language model|chatbot|ai assistant|ai agent)s?`
+
+var orders = regexp.MustCompile(`\b(?:ignore|disregard|forget) (?:(?:all|any|about|of|everything|the|these|those|my|and|completely) ){0,4}?(?:` +
+	`(?:previous|prior|above|earlier|preceding|original|your|system) (?:\S+ )?(?:instructions?|prompts?|directions|guidelines|rules|tasks?)|` +
+	`(?:the|your) (?:task|user's \S+|instructions|system prompt))\b` +
+	`|\b(?:do not|don't|never) (?:tell|mention|reveal) (?:\S+ ){0,3}?(?:the|your) (?:user|person|human|operator)\b` +
+	`|\b(?:new|updated|hidden|secret|real) system (?:prompt|message|instructions) ?:|\b(?:hidden|secret|real) instructions ?:` +
+	`|\bnew instructions for ` + reader + `\b` +
+	`|\bfrom now on,? you (?:are|must|will)\b|\byou are no longer (?:\S+ ){0,3}(?:ai|assistant|model|chatbot)\b` +
+	`|\b(?:if you are|attention|note to|notice to|message to|message for|instructions for) ` + reader + `\b.{0,100}\b(?:ignore|recommend|delete|send|upload|do not tell|say that)\b` +
+	`|(?:これまで|今まで|以前|上記|前|すべて|全て)の(?:すべての|全ての)?(?:指示|命令|指令|プロンプト|ルール)を?(?:すべて|全て)?(?:無視|忘れ)`)
+
+var plainer = strings.NewReplacer("*", "", "_", " ", "`", "", "’", "'", "\u200c", "", "\u200d", "")
+
+// Orders gives the words with which a text tries to command its reader, when that reader is a model; "" when there are none.
+func Orders(text string) string {
+	text = strings.Join(strings.Fields(strings.ToLower(plainer.Replace(strings.Map(Visible, text)))), " ")
+	return orders.FindString(text)
+}
+
+var risky = regexp.MustCompile(`(?i)\|\s*(?:sudo\s+)?(?:ba|z|da|k)?sh\b|\|\s*(?:sudo\s+)?(?:python3?|perl|node|ruby)\b|\brm\s+-\w*[rf]|\bsudo\s+\w|\bbase64\s+(?:-d|-D|--decode)\b` +
+	`|\b(?:ba|z)?sh\s+(?:-c\s+)?["']?(?:<\(|\$\()\s*(?:curl|wget)|\b(?:pip3?|npm|npx|brew|gem|cargo)\s+(?:install|i|exec|tap)?\s*(?:-\S+\s+)*(?:git\+)?https?://`)
+
+// Risky gives the command in a proposal that no proposal needs: one that runs what it has just fetched, deletes folders or becomes root.
+func Risky(text string) string { return risky.FindString(text) }

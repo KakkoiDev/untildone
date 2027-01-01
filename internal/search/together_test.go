@@ -234,3 +234,12 @@ func TestTheSameAddress(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestWhatNobodySeesOnAPageIsNotRead(t *testing.T) {
+	page := `<p>Seen.</p><div style="color:red; display: none">one</div><p hidden>two</p><span aria-hidden="true">three</span><p style="font-size:0px">four</p>
+		<p style="font-size:0.9em">Small.</p><p aria-hidden="false">Also.</p><div style="visibility:hidden">five<div>six</div></div><p style="opacity:0">seven</p><p style="opacity:0.5">Pale.</p>
+		<!-- eight --><input hidden>The end.`
+	if got, want := pageText(page), "Seen.\nSmall.\nAlso.\nPale.\nThe end."; got != want {
+		t.Errorf("%q", got)
+	}
+}

@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/KakkoiDev/untildone/internal/guard"
 	"github.com/KakkoiDev/untildone/internal/py"
 )
 
@@ -22,6 +23,16 @@ type row struct {
 	kind   byte // 'd': a "data:" line, 'h': an error the server sent (status 0: inside the stream), 'e': a failure, '.': the end
 	status int
 	text   []byte
+}
+
+// plainText takes the power out of what looks like the mark of another speaker. The server reads such marks also in the middle of a text,
+// so a file of the project or a page with "<|system|>" in it could speak to the model as if it were us.
+func plainText(messages []Message) []Message {
+	out := make([]Message, len(messages))
+	for i, m := range messages {
+		out[i] = Message{m.Role, guard.Unmark(m.Content)}
+	}
+	return out
 }
 
 func (c *Client) body(messages []Message, schema any, maxTokens int, temperature float64, seed int64) *py.Object {
@@ -33,7 +44,7 @@ func (c *Client) body(messages []Message, schema any, maxTokens int, temperature
 	if half := c.Window / 2; half > 0 {
 		maxTokens = min(maxTokens, half) // vLLM refuses more than the window holds
 	}
-	body := py.NewObject("model", c.Model, "messages", messages, "stream", true, "max_tokens", maxTokens,
+	body := py.NewObject("model", c.Model, "messages", plainText(messages), "stream", true, "max_tokens", maxTokens,
 		"temperature", temperature, "seed", seed, "stream_options", py.NewObject("include_usage", true))
 	// llama-server ends the thought itself at this many tokens, and the model goes on to its answer. A cut only ends the turn.
 	think := c.thinkChars

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/KakkoiDev/untildone/internal/guard"
 )
 
 // The standard library has no parser for HTML. This one only tells tags from text, and it has to survive what strangers write: each
@@ -34,6 +36,25 @@ func (t *token) hasClass(class string) bool {
 	for _, c := range strings.Fields(t.attr("class")) {
 		if c == class {
 			return true
+		}
+	}
+	return false
+}
+
+var unseen = regexp.MustCompile(`(?i)display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?:[a-z%]*\s*(?:;|$))|opacity\s*:\s*0(?:\.0*)?\s*(?:;|$)`)
+
+// hidden: a person who looks at the page does not see this. Words for a model alone are put there.
+func (t *token) hidden() bool {
+	for _, a := range t.attrs {
+		switch strings.ToLower(a[0]) {
+		case "hidden":
+			return true
+		case "aria-hidden":
+			return strings.EqualFold(a[1], "true")
+		case "style":
+			if unseen.MatchString(html.UnescapeString(a[1])) {
+				return true
+			}
 		}
 	}
 	return false
@@ -273,7 +294,7 @@ func pageText(page string) string {
 			if title == "" {
 				title = oneLine(html.UnescapeString(t.text))
 			}
-		case t.kind == '<' && dropped[t.name] && !t.closed && !open[t.name]:
+		case t.kind == '<' && (dropped[t.name] || t.hidden()) && !t.closed && !open[t.name]:
 			if here := s.pos; !s.skip(t.name) {
 				s.pos, open[t.name] = here, true
 			}
@@ -315,20 +336,7 @@ func squeeze(text string) string {
 
 // oneLine also takes out what cannot be seen: control characters, which could steer a terminal, and characters that hide or turn text around.
 func oneLine(text string) string {
-	return strings.Join(strings.Fields(strings.Map(visible, text)), " ")
-}
-
-func visible(r rune) rune {
-	switch {
-	case r == '\n', r == '\t':
-		return r
-	case unicode.IsControl(r), r == 0xA0:
-		return ' '
-	case r == 0xAD, r == 0x200B, r == 0x200E, r == 0x200F, r >= 0x202A && r <= 0x202E, r >= 0x2060 && r <= 0x2069, r == 0xFEFF,
-		r >= 0xE0000 && r <= 0xE007F:
-		return -1
-	}
-	return r
+	return strings.Join(strings.Fields(strings.Map(guard.Visible, text)), " ")
 }
 
 // cut leaves at most max characters, and no half words. Japanese and Chinese have no spaces, so there any place will do.

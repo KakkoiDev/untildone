@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**260 experiments:** 104 worked, 66 failed or were refuted, 50 mixed, 29 inconclusive, 11 other.
+**261 experiments:** 105 worked, 66 failed or were refuted, 50 mixed, 29 inconclusive, 11 other.
 
 ## What failed or was refuted
 
@@ -434,3 +434,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Other programs do the sum before a case of the model stands, and work that only the model tested is not proven](EXPERIMENTS.md#other-programs-do-the-sum-before-a-case-of-the-model-stands-and-work-that-only-the-model-tested-is-not-proven) | **mixed** The rule `second-programs` (P710) holds for tasks that calculate only; it has not yet been seen to act in a real run. Judges are not asked about commands that only make files (P709). By a decision of the project owner, work that only tests of the model prove is `UNPROVEN` (the rule `own-proof`, P711). | A test for a repair is worth something only after it has failed without the repair. |
 | [A web search for everybody: SearXNG in the package, or our own](EXPERIMENTS.md#a-web-search-for-everybody-searxng-in-the-package-or-our-own) | **worked** Our own search finds what a plan needs: projects with stars and dates, answered questions, what programmers say. Whether the plans of a small model get better by it was not measured. | What is packed has to be kept up to date on every machine. For one narrow job a small part of our own can be less work than the big one that does everything. |
 | [Context7 in the place of DuckDuckGo](EXPERIMENTS.md#context7-in-the-place-of-duckduckgo) | **worked** Slower by about two seconds, and there is documentation now. Whether plans get better was not measured. | That an API answers does not say that its owner agrees. Read the rules, too. |
+| [Words from the web that want to command the model](EXPERIMENTS.md#words-from-the-web-that-want-to-command-the-model) | **worked** For the wordings that are known; other ones and other languages get past the list. | A list of bad words is the weakest wall. What the model is able to do with what it reads counts more. |
