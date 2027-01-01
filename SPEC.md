@@ -1109,6 +1109,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P653** What a `--server-cmd` that ended has left running is ended before the command is started again.
 
+**P675** An option `--check` or `--dir` with an empty value, or one of only spaces, is a mistake (2): mostly it is a variable without a value. A check of spaces would pass whatever was made, and an empty folder would be the current one.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

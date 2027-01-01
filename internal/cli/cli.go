@@ -88,6 +88,9 @@ func dispatch(argv []string) int {
 	if err == nil && (a.Cmd == "run" || a.Action == "add") && a.HasTask && strings.TrimSpace(a.Task) == "" { // a variable without a value, mostly
 		err = a.at.fail("the task is empty")
 	}
+	if err == nil && a.empty != "" { // a check of spaces passes whatever was made, and an empty folder is the current one
+		err = a.at.fail("%s is empty", a.empty)
+	}
 	if err == nil && a.Fresh && !a.HasTask {
 		err = a.at.fail("--fresh begins a task anew, so name the task: untildone run TASK.md --fresh")
 	}

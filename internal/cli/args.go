@@ -70,6 +70,7 @@ type Args struct {
 	Text                           string   // what came through stdin, when Task is "-"
 	Outside                        []string // everything behind `bench` or `ui`
 
+	empty string                // --check or --dir that was given with nothing in it
 	at    *command              // the last command that was named
 	again func() (*Args, error) // not nil: the file of the project was left out, because the last run was killed and the model may have changed it
 }
@@ -239,14 +240,23 @@ func commands(a *Args) *command {
 		}
 		return []option{{name: "--url", set: a.marks("--url", text(&a.URL))}, {name: "--model", set: a.marks("--model", text(&a.Model))}, {name: "--api-key-file", full: true, set: text(&a.KeyFile)}}
 	}
-	dir := option{name: "--dir", set: text(&a.Dir)}
-	check := option{name: "--check", set: func(value string) error {
+	// filled notes a value with nothing in it: refused where the line is carried out, not where it is read (see args_test.go).
+	filled := func(name string, set func(string) error) func(string) error {
+		return func(value string) error {
+			if strings.TrimSpace(value) == "" {
+				a.empty = name
+			}
+			return set(value)
+		}
+	}
+	dir := option{name: "--dir", set: filled("--dir", text(&a.Dir))}
+	check := option{name: "--check", set: filled("--check", func(value string) error {
 		if a.Check != "" && a.Check != value { // the first one would be dropped without a word
 			return errors.New("is given twice, and one check is taken. To require both: --check 'ONE && TWO'")
 		}
 		a.Check = value
 		return nil
-	}}
+	})}
 	force := option{name: "--force", also: "-f", flag: &a.Force}
 	dry := option{name: "--dry-run", also: "-n", full: true, flag: &a.DryRun}
 	asJSON := option{name: "--json", full: true, flag: &a.JSON}
@@ -292,7 +302,7 @@ func commands(a *Args) *command {
 		option{name: "--search", set: func(value string) error { a.Search, a.NoSearch = value, false; return nil }}, // the last one counts
 		option{name: "--search-url", set: text(&a.SearchURL)}, option{name: "--no-search", flag: &a.NoSearch})...)}
 	queue := &command{name: "queue", options: []option{asJSON}, chosen: &a.Action, subs: []*command{
-		{name: "add", words: task, options: []option{{name: "--dir", set: text(&a.Folder)}, check, {name: "--first", flag: &a.First}}},
+		{name: "add", words: task, options: []option{{name: "--dir", set: filled("--dir", text(&a.Folder))}, check, {name: "--first", flag: &a.First}}},
 		{name: "run", options: []option{{name: "--slice", set: decimal(&a.Slice)}, {name: "--watch", flag: &a.Watch}}},
 		{name: "stop"},
 		{name: "remove", words: []option{{name: "id", set: number(&a.ID)}}, options: []option{force, dry}},
