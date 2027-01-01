@@ -41,7 +41,7 @@ func (t *token) hasClass(class string) bool {
 	return false
 }
 
-var unseen = regexp.MustCompile(`(?i)display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?:[a-z%]*\s*(?:;|$))|opacity\s*:\s*0(?:\.0*)?\s*(?:;|$)`)
+var unseen = regexp.MustCompile(`(?i)display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?:[a-z%]*\s*(?:!\s*important\s*)?(?:;|$))|opacity\s*:\s*0(?:\.0*)?\s*(?:!\s*important\s*)?(?:;|$)`)
 
 // hidden: a person who looks at the page does not see this. Words for a model alone are put there.
 func (t *token) hidden() bool {
