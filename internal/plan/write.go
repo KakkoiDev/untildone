@@ -159,6 +159,12 @@ func (e *Engine) write() error {
 	for n := range e.State.Steps {
 		e.State.Steps[n].Written = e.State.Steps[n].Text
 	}
+	for _, name := range e.State.Left {
+		if e.there(name) && !strings.Contains(text, name) {
+			e.putAway(name)
+		}
+	}
+	e.State.Left = nil
 	e.enter(written)
 	e.State.Ask = "queue"
 	return e.keep("written", "files", []string{"PLAN.md", "TASK.md"})

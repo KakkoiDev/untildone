@@ -183,6 +183,7 @@ type State struct {
 	Draft    draft      `json:"draft"`
 	Replace  []string   `json:"replace"` // files that may be replaced
 	Queued   bool       `json:"queued"`
+	Left     []string   `json:"left,omitempty"` // examples that do not count any more, and that the TASK.md that is there still needs
 
 	Answers   []Said `json:"answers"`
 	Proposals []Said `json:"proposals"`

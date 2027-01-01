@@ -994,3 +994,28 @@ func TestAnExampleWhoseFileIsGoneIsAskedForAnew(t *testing.T) {
 		k.has(notes(q), "The test of step 1 is of no use any more", gone+" is not there")
 	}
 }
+
+// The TASK.md that is there is measured with the examples: whoever goes back into the plan and leaves it half changed must still be able to run it.
+func TestTheWrittenTaskKeepsItsExamplesUntilAnotherIsWritten(t *testing.T) {
+	for _, way := range [][]string{{"approve: back", "review: 1"}, {"approve: back", "review: back", "list: delete 1"},
+		{"approve: back", "review: back", "list: back", "pick: back", "confirm: back", "problem: something else"}} {
+		k := begin(t)
+		k.say(append(slices.Clone(toApproval), "approve: yes", "queue: n")...)
+		k.open()
+		q := k.say(append([]string{"again: change"}, way...)...)
+		k.has(notes(q), "do not count any more", "TASK.md")
+		if !strings.Contains(k.text("TASK.md"), "examples/step1-1.in") || k.text("examples/step1-1.in") != "1\n2\n" || k.text("examples/step1-1.out") != "3\n" {
+			t.Errorf("%q: the TASK.md that is there cannot be worked on any more", way)
+		}
+	}
+	k := begin(t)
+	k.say(append(slices.Clone(toApproval), "approve: yes", "queue: n")...)
+	k.open()
+	k.say("again: change", "approve: back", "review: 1", "kind: 1", "input: 4\n5", "output: 9", "command: yes", "another: n", "approve: yes", "replace: yes", "replace: yes")
+	if strings.Contains(k.text("TASK.md"), "step1-1") || k.text("examples/step1-2.out") != "9\n" {
+		t.Errorf("the new example is not in the new TASK.md:\n%s", k.text("TASK.md"))
+	}
+	if k.text("examples/step1-1.in") != "" || k.text(".untildone/plan-dropped/step1-1.in") != "1\n2\n" { // nobody is measured with it now
+		t.Error("the example that does not count is still among those that do")
+	}
+}

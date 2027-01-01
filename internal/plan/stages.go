@@ -273,13 +273,20 @@ func (e *Engine) forgetSteps() {
 }
 
 func (e *Engine) dropTests(step *Step) {
-	kept := ""
+	kept, left := "", false
 	for _, test := range step.Tests {
 		for _, name := range test.Made {
-			if !e.handOn(name, step) {
+			switch {
+			case e.handOn(name, step):
+			case strings.Contains(e.content("TASK.md"), name): // it can be worked on, or wait in the queue, until another one is written
+				e.State.Left, left = append(e.State.Left, name), true
+			default:
 				kept = e.putAway(name)
 			}
 		}
+	}
+	if left {
+		e.note("The examples of the step that was changed do not count any more in this plan. Their files stay until you approve it, because the TASK.md that is there is measured with them.")
 	}
 	if kept != "" {
 		e.note("The examples of the step that was changed do not count any more. They are kept in %s.", kept)
