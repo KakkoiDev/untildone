@@ -12,7 +12,7 @@ import (
 	"github.com/KakkoiDev/untildone/internal/task"
 )
 
-var pathWords = py.Compile(`[\w./-]*/[\w./-]*`)
+var pathWords = py.Compile(`(?<![\w./-])[\w./-]*/[\w./-]*`)
 
 // LookAt is told the text and the check of every step. dist/, build/ and the like are left out of the work, but not what a step
 // names there: dist/app.js, or all of dist/.

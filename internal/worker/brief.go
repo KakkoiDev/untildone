@@ -73,7 +73,7 @@ var nudge = map[string]string{
 
 var (
 	pathWord    = py.Compile(`[\w./-]+`)
-	anyFileName = py.Compile(`[\w-]+(?:[./][\w-]+)*\.\w{1,8}\b`)
+	anyFileName = py.Compile(`(?<![\w-])[\w-]+(?:[./][\w-]+)*\.\w{1,8}\b`)
 	shownFile   = py.Compile(`^--- (?:[^\n(]+?)(?= \(part of|$)`, py.M)
 	runsPython  = py.Compile(`\bpython3 -m (?:pytest|unittest)\b|\bblood test\b`)
 	testLine    = py.Compile(`^(?:assert\b|from \w+ import|def test_|class Test).{8,}`, py.M)
