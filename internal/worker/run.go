@@ -66,10 +66,11 @@ func (w *Worker) Run() string {
 			continue
 		}
 		over := w.cfg.Over(0)
-		if over && w.finishPassing(open) {
+		left := w.withAttempts(open)
+		if (over || len(left) == 0) && w.finishPassing(open) { // a later step may have repaired one that has no attempts left
 			continue
 		}
-		if open = w.withAttempts(open); over || len(open) == 0 {
+		if open = left; over || len(open) == 0 {
 			if ids := OnlySuspected(w.state); len(ids) > 0 && !ruleOff("doubt-ends") && len(w.brokenBy(nil)) == 0 {
 				for _, step := range w.open() {
 					w.letStand(step)
@@ -106,7 +107,7 @@ func (w *Worker) open() []*task.Step {
 	return slices.DeleteFunc(slices.Clone(w.state.Steps), ended)
 }
 
-// finishPassing: the clock ran out between the work and its check.
+// finishPassing: the clock or the attempts ran out between the work and its check.
 func (w *Worker) finishPassing(open []*task.Step) bool {
 	passing := slices.DeleteFunc(slices.Clone(open), func(s *task.Step) bool { return s.Check == "" || w.unsteady(s) || !w.check(s) })
 	for _, step := range passing {
@@ -163,7 +164,7 @@ func (w *Worker) rework() bool {
 // its step is done again, so that counts too.
 func (w *Worker) withAttempts(open []*task.Step) []*task.Step {
 	most := w.cfg.MaxAttempts
-	return slices.DeleteFunc(open, func(s *task.Step) bool { return most > 0 && (s.Attempts >= most || s.Regressed > most) })
+	return slices.DeleteFunc(slices.Clone(open), func(s *task.Step) bool { return most > 0 && (s.Attempts >= most || s.Regressed > most) })
 }
 
 // lastLook runs every check again. It returns the final status, "" when a step has to be done again.

@@ -42,3 +42,14 @@ func TestAStepThatIsGivenUpAfterAKillKeepsItsBestVersion(t *testing.T) {
 		}
 	}
 }
+
+// TestAStepWithoutAttemptsIsDoneWhenItsCheckPasses: a later step repaired what it lacked. The run ended as incomplete, with every check passing.
+func TestAStepWithoutAttemptsIsDoneWhenItsCheckPasses(t *testing.T) {
+	w := loop(t, task.Item{Text: "Write a.txt", Check: "grep -q 1 a.txt"})
+	w.cfg.MaxAttempts = 2
+	w.state.Steps[0].Attempts, w.state.Steps[0].Turns = 2, 9
+	putFiles(t, w, map[string]string{"a.txt": "1\n"})
+	if status := w.Run(); status != "done" {
+		t.Errorf("every check passes, and the run is %s", status)
+	}
+}
