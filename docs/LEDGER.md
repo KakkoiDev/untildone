@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**267 experiments:** 109 worked, 66 failed or were refuted, 51 mixed, 29 inconclusive, 12 other.
+**268 experiments:** 109 worked, 66 failed or were refuted, 51 mixed, 29 inconclusive, 13 other.
 
 ## What failed or was refuted
 
@@ -441,3 +441,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [`sed -i` as on Linux, on a Mac](EXPERIMENTS.md#sed--i-as-on-linux-on-a-mac) | **worked** What it saves in whole runs was not measured alone; it is at most a turn or two in one run of twenty. | Count a fault over all saved runs before repairing it. In the same step a second suspect, the markup of another tool format at the end of a command, turned out to be cut off already. |
 | [Made-up tests that lack their file or never start the program](EXPERIMENTS.md#made-up-tests-that-lack-their-file-or-never-start-the-program) | **worked** In the tests. Not yet measured in a whole run. | What a program can see for certain should not be asked of a model. |
 | [The library program works, and the hidden check that said no was wrong](EXPERIMENTS.md#the-library-program-works-and-the-hidden-check-that-said-no-was-wrong) | **other** Partly worked: the program is right, and untildone could not say so. The line in the results file stays as it was written. | An expected output that is printed by the reference solution proves only that the reference agrees with itself. A second look at it by hand, or a second solution, is needed. |
+| [The library once more: a false SUCCESS, because rules counted as tried that nobody had judged](EXPERIMENTS.md#the-library-once-more-a-false-success-because-rules-counted-as-tried-that-nobody-had-judged) | **other**  |  |

@@ -3101,6 +3101,25 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** the expected output and the reference solution in `bench/cases-projects/library` and `bench/cases-parts/library`. Runs before and after this are not to be compared by the fourth check.
 - **Lesson:** An expected output that is printed by the reference solution proves only that the reference agrees with itself. A second look at it by hand, or a second solution, is needed.
 
+### The library once more: a false SUCCESS, because rules counted as tried that nobody had judged
+
+**Question.** Does the library in nine steps end as a SUCCESS with the fixes up to `f9ae41a`, and is the program right?
+
+**Setup.** `bench/cases-parts/library`, Flint 1.1, `--ctx 32768 --think on --hours 1`, one run. `runs/library-f9ae41a.jsonl`.
+
+**Result.** All nine steps in 24 minutes, the end after 44 minutes, `SUCCESS`; 3 of 4 hidden checks pass. `return` says `error: no member nobody` for a
+name that is no member, where the task wants `error: not lent`. A false SUCCESS.
+
+**Verdict.** Failed. The look at the rules ran out of its 20 minutes. For four rules the case had been run and not judged, the one about `return` among
+them, and the journal says `holds` for each.
+
+**What it changed.** `rest-of-rules` (P725, made before this run ended) names such rules. The owner decided: what is unsure is UNPROVEN, and correct comes
+before fast. So the look goes on until each rule had its turn, and what is left makes the verdict UNPROVEN (`to-the-end`, P718); a case without an answer is
+asked for once more (`asks-for-answer`, P719). The runs of the bigger projects have no `--hours` from now on.
+
+**Lesson.** One run says little of how often this happens. But a limit of time inside a proof has to show in the verdict, or the verdict is a guess. And
+the exit code had a list of reasons of its own: the first version of P718 said UNPROVEN and ended with 0. It now comes from the word.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
