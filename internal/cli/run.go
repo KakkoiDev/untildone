@@ -458,7 +458,11 @@ func run(a *Args, root string) int {
 	}
 	lock, err := supervisor.Lock(store) // before anything changes: another run may be at work here
 	if errors.Is(err, task.ErrLocked) {
-		return problem("already running in this folder. See how far it is: untildone status %s", py.Quote(root))
+		lost := ""
+		if a.Cmd == "rework" {
+			lost = ". Nothing of this command was noted: type it again when that run has ended"
+		}
+		return problem("already running in this folder. See how far it is: untildone status %s%s", py.Quote(root), lost)
 	}
 	if err != nil {
 		return problem("%s", proc.Error(err))

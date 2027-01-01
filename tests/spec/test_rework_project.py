@@ -125,6 +125,7 @@ class ReworkProject(Case):
         self.wait_for(lambda: self.requests)
         code, out = self.cli("rework", "the total is wrong", *self.options())
         self.assertEqual(code, 3, out)
+        self.assertIn("type it again when that run has ended", out)
         self.assertIn("untildone status", out)
         other.send_signal(signal.SIGINT)
         other.communicate(timeout=30)
