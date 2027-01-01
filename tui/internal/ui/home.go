@@ -140,7 +140,20 @@ func (h *home) update(msg tea.Msg) tea.Cmd {
 		case "o":
 			return a.goTo(newSetup(a))
 		case "x", "delete":
-			return h.remove()
+			if t := h.selected(); t != nil {
+				return a.remove(*t, nil)
+			}
+			return nil
+		case "r":
+			if t := h.selected(); t != nil {
+				return a.rework(*t)
+			}
+			return nil
+		case "f":
+			if t := h.selected(); t != nil {
+				return a.goTo(newFiles(a, newTaskPage(a, *t)))
+			}
+			return nil
 		case "K", "shift+up":
 			return h.move("up")
 		case "J", "shift+down":
@@ -161,9 +174,9 @@ func (h *home) update(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
-func (h *home) remove() tea.Cmd {
-	t, a := h.selected(), h.app
-	if t == nil || a.doing != "" { // the "yes" would be dropped: one thing at a time
+// remove takes a task out of the list, after a question. from is the page of that task, which is left then, or nil.
+func (a *App) remove(t engine.Task, from *taskPage) tea.Cmd {
+	if a.doing != "" { // the "yes" would be dropped: one thing at a time
 		return nil
 	}
 	if t.Status == engine.Running && a.running {
@@ -175,6 +188,9 @@ func (h *home) remove() tea.Cmd {
 		text: "Remove “" + cut(goal, 50) + "” from the list? Its folder and all files stay.",
 		yes:  "remove",
 		do: func() tea.Cmd {
+			if from != nil && a.current == screen(from) {
+				a.goTo(a.home)
+			}
 			return a.act("Removing the task", func() (string, error) { return "Removed. Its folder and files are still there.", a.engine.Remove(id) })
 		},
 	}
@@ -229,6 +245,9 @@ func (h *home) keys() []key.Binding {
 	if t := h.selected(); t != nil && t.Status == engine.Waiting && h.app.count(engine.Waiting) > 1 {
 		at := len(keys) - 2 // before the filter: a window of 80 columns does not have room for all
 		keys = append(slices.Insert(keys, at, bind("K J", "move", "K", "J")), bind("F L", "first, last", "F", "L"))
+	}
+	if t := h.selected(); t != nil && canRework(t) {
+		keys = slices.Insert(keys, 2, bind("r", "repair", "r"))
 	}
 	if h.list.IsFiltered() {
 		keys = append([]key.Binding{bind("esc", "show all", "esc")}, keys...)

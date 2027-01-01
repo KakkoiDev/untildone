@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -865,4 +866,49 @@ func TestTheQueueDoesNotLiveWhereTheScreenWasOpened(t *testing.T) {
 			t.Fatalf("the task does not finish: %s", data)
 		}
 	}
+}
+
+// A person finds the result wrong, says so in the screen, and the same task is repaired: no terminal command is needed.
+func TestRepairInTheScreen(t *testing.T) {
+	t.Parallel()
+	w := NewWorld(t)
+	var right atomic.Bool
+	w.Model.Write = func(path, prompt string) string {
+		if right.Load() {
+			return "right\n"
+		}
+		return "wrong\n"
+	}
+	dir := w.Folder("fix")
+	write(t, filepath.Join(dir, "TASK.md"), "# Fix me\n\n## Steps\n- [ ] Write a.txt\n  check: `grep -q right a.txt`\n")
+	p := w.Screen()
+	p.See("No tasks yet")
+	p.fill("~/fix/TASK.md", "~/fix")
+	p.Press("enter")
+	p.See("2 of 3", "Fix me")
+	p.Press("ctrl+s")
+	p.See("3 of 3", "Put it in line")
+	p.Press("enter")
+	p.See("Your task is in line")
+	p.Press("s")
+	p.Until("the task that failed", long, func(s string) bool { return strings.Contains(s, "FAILED") })
+	right.Store(true)
+	p.Press("enter")
+	p.See("r repair")
+	p.Press("r")
+	p.See("What is wrong")
+	p.Type("it has to say right")
+	p.Press("enter")
+	p.Press("enter")
+	p.See("It is in line again")
+	w.Wait("the queue has ended", patience, func() bool { return len(w.Runners()) == 0 })
+	p.Until("a stopped queue", patience, func(s string) bool { return strings.Contains(s, "Queue stopped") })
+	p.Press("s")
+	p.Until("the repaired task", long, func(s string) bool { return strings.Contains(s, "SUCCESS") })
+	p.Press("f")
+	p.See("a.txt")
+	p.Press("enter")
+	p.See("right")
+	p.Press("esc", "esc", "esc")
+	p.QuitClean()
 }

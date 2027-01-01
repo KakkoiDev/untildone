@@ -36,7 +36,7 @@ func taskState(t *engine.Task) state {
 		return state{"!", bad, or(t.Result, "could not run")}
 	}
 	if p.Status == "interrupted" {
-		return state{"~", warn, "stopped before it was done; to go on: untildone run, in its folder"}
+		return state{"~", warn, "stopped before it was done; to go on, press r"}
 	}
 	var fails, empty int
 	for _, s := range p.Steps {

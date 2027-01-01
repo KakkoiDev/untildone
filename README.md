@@ -139,7 +139,7 @@ done: 3/3 steps, 9 turns, model qwen3:1.7b
 untildone ui
 ```
 
-Hand in tasks, watch them work, read the log. Close it whenever you like: the work goes on without it.
+Hand in tasks, put them in order, watch them work, read the log and the files, and say what is wrong with a result (`r`) to have it repaired. Close it whenever you like: the work goes on without it.
 
 ## Many tasks, one machine
 
@@ -154,7 +154,8 @@ untildone queue run --model qwen3:1.7b
 Tasks run one after the other, so one model in memory is enough. You can add more while it runs (`--first` jumps the line). A task without an answer after an
 hour (`--slice`) goes to the back of the line and continues later, so it cannot block the others. `untildone queue` shows the line, and
 `untildone queue run --watch` waits for new tasks. `untildone queue move 5 first` makes task 5 the next one, also while the line runs; `last`, `up`, `down`,
-`before 3` and `after 3` work the same way. `queue remove 5` takes a task out, and `queue stop` ends the runner.
+`before 3` and `after 3` work the same way. `untildone queue rework 5 "what is wrong"`
+puts a task that is over back in line to be repaired. `queue remove 5` takes a task out, and `queue stop` ends the runner.
 
 ## Did it work?
 

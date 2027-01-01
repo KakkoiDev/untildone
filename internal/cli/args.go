@@ -303,7 +303,7 @@ func commands(a *Args) *command {
 	}}}, optional: true,
 		options: append([]option{{name: "--out", set: text(&a.Out)}, force, dir}, server()...)}
 	a.Search, a.SearchURL = env("UNTILDONE_SEARCH", "auto"), env("UNTILDONE_SEARCH_URL", "")
-	plan := &command{name: "plan", options: append([]option{dir, {name: "--answers", set: text(&a.Answers)}}, append(server(),
+	plan := &command{name: "plan", optional: true, words: []option{{name: "problem", set: text(&a.Said)}}, options: append([]option{dir, {name: "--answers", set: text(&a.Answers)}}, append(server(),
 		option{name: "--search", set: func(value string) error { a.Search, a.NoSearch = value, false; return nil }}, // the last one counts
 		option{name: "--search-url", set: text(&a.SearchURL)}, option{name: "--no-search", flag: &a.NoSearch})...)}
 	queue := &command{name: "queue", options: []option{asJSON}, chosen: &a.Action, subs: []*command{
@@ -311,6 +311,8 @@ func commands(a *Args) *command {
 		{name: "run", options: []option{{name: "--slice", set: decimal(&a.Slice)}, {name: "--watch", flag: &a.Watch}}},
 		{name: "stop"},
 		{name: "remove", words: []option{{name: "id", set: number(&a.ID)}}, options: []option{force, dry}},
+		{name: "rework", words: []option{{name: "id", set: number(&a.ID)}, {name: "what is wrong", set: text(&a.Said), need: func() bool { return false }}},
+			options: []option{{name: "--step", full: true, set: number(&a.Step)}, check}},
 		{name: "move", words: []option{{name: "id", set: number(&a.ID)}, {name: "place", set: place(&a.Place)},
 			{name: "other id", set: func(value string) error {
 				if !a.beside() {

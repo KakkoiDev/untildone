@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -31,6 +32,7 @@ const (
 	byModel = "model"
 	byHand  = "hand"
 	keep    = "keep"
+	byTalk  = "talk"
 )
 
 const example = "Say here what the first step is"
@@ -44,6 +46,8 @@ type create struct {
 	form           *huh.Form
 	what           *huh.Text
 	where          hinted
+	who            *huh.Select[string]
+	ways           int // how many of them
 
 	since time.Time
 	stop  context.CancelFunc
@@ -69,7 +73,12 @@ type (
 		results []engine.CheckResult
 		err     error
 	}
-	addedMsg struct {
+	fileMsg struct { // a task that was written before, as a file
+		path, text string
+		err        error
+	}
+	talkedMsg struct{ err error }
+	addedMsg  struct {
 		id  int
 		err error
 	}
@@ -113,6 +122,7 @@ func (c *create) ask() {
 	options := []huh.Option[string]{
 		huh.NewOption("The model writes them, I look them over", byModel),
 		huh.NewOption("I write them myself", byHand),
+		huh.NewOption("We talk it through first, and I give examples", byTalk),
 	}
 	if strings.TrimSpace(c.steps.Value()) != "" {
 		c.how = keep
@@ -120,6 +130,7 @@ func (c *create) ask() {
 			huh.NewOption("Go on with the steps I have", keep),
 			huh.NewOption("The model writes new ones, mine are dropped", byModel),
 			huh.NewOption("I start again, mine are dropped", byHand),
+			huh.NewOption("We talk it through first, mine are dropped", byTalk),
 		}
 	} else if c.how == keep {
 		c.how = byModel
@@ -134,6 +145,7 @@ func (c *create) ask() {
 			return nil
 		})
 	c.where = newHinted("The work happens there. A new folder is made for you.")
+	c.who, c.ways = huh.NewSelect[string]().Key("how").Title("Who writes the steps?").Options(options...).Value(&c.how), len(options)
 	c.form = huh.NewForm(huh.NewGroup(
 		c.what,
 		c.where.field.Key("dir").Title("In which folder?").
@@ -147,7 +159,7 @@ func (c *create) ask() {
 				}
 				return nil
 			}),
-		huh.NewSelect[string]().Key("how").Title("Who writes the steps?").Options(options...).Value(&c.how),
+		c.who,
 	)).WithShowHelp(false).WithShowErrors(false).WithTheme(c.app.theme.huh()).WithKeyMap(formKeys())
 	c.w = 0
 }
@@ -186,7 +198,12 @@ func (c *create) resize(w, h int) {
 	if h >= 7 {
 		least = 2 // with one line, the text is out of sight as soon as it goes on to the next
 	}
-	c.what.Lines(max(least, min(6, h-12)))
+	about := ""
+	if h >= 18 {
+		about = "In your own words, or the path of a TASK.md that you have."
+	}
+	c.what.Description(about).Lines(max(least, min(6, h-13)))
+	c.who.Height(1 + map[bool]int{true: 2, false: c.ways}[h < 14]) // the list scrolls in a low window: what is typed needs the room
 	c.form.WithWidth(w - 2).WithHeight(h)
 	c.form.Update(nil) // draws the fields again
 	c.steps.SetWidth(w)
@@ -302,6 +319,19 @@ func (c *create) update(msg tea.Msg) tea.Cmd {
 		return c.toPlace()
 	case addedMsg:
 		return c.added(msg)
+	case fileMsg:
+		if c.stage != asking {
+			return nil
+		}
+		if msg.err != nil {
+			c.problem = sentence(msg.err)
+			c.ask()
+			return c.form.Init()
+		}
+		c.dir = shortPath(filepath.Dir(msg.path), a.opt.Home, 0)
+		return c.edit(msg.text)
+	case talkedMsg:
+		return c.talked(msg.err)
 	case folderMsg:
 		if c.stage == asking {
 			c.dir = shortPath(msg.path, a.opt.Home, 0)
@@ -347,9 +377,40 @@ func (c *create) toPlaceAgain() tea.Cmd {
 	return cmd
 }
 
+// taskFile is the file that somebody names where the goal is asked, or "".
+func (c *create) taskFile() string {
+	name := strings.TrimSpace(c.goal)
+	if strings.ContainsAny(name, "\n\x00") || !strings.HasSuffix(strings.ToLower(name), ".md") || strings.Contains(name, " ") && !strings.ContainsAny(name, "/") {
+		return ""
+	}
+	return fullPath(name, c.app.opt.Home, c.app.opt.Dir)
+}
+
 func (c *create) answered() tea.Cmd {
 	c.problem = ""
+	if path := c.taskFile(); path != "" && c.how != keep {
+		return to(c, func() tea.Msg {
+			info, err := os.Stat(path)
+			if err == nil && (!info.Mode().IsRegular() || info.Size() > 1<<20) {
+				err = errors.New("This is no task file: " + path)
+			}
+			var data []byte
+			if err == nil {
+				data, err = os.ReadFile(path)
+			}
+			return fileMsg{path, clean(string(data)), err}
+		})
+	}
 	switch c.how {
+	case byTalk:
+		e, goal, dir := c.app.engine, strings.TrimSpace(clean(c.goal)), c.path()
+		cmd, err := e.Plan(goal, dir)
+		c.ask()
+		if err != nil {
+			c.problem = sentence(err)
+			return c.form.Init()
+		}
+		return tea.Batch(c.form.Init(), tea.ExecProcess(cmd, func(err error) tea.Msg { return pageMsg{c, talkedMsg{err}} }))
 	case byHand:
 		title, rest, _ := strings.Cut(strings.TrimSpace(clean(c.goal)), "\n")
 		text := "# " + title + "\n"
@@ -361,6 +422,24 @@ func (c *create) answered() tea.Cmd {
 		return c.edit("")
 	}
 	return c.draft()
+}
+
+// talked comes back from the talk of `untildone plan`, which has put the task in line when the person wanted that.
+func (c *create) talked(err error) tea.Cmd {
+	a := c.app
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		dir := c.dir
+		a.create = nil
+		a.say(good, "Your plan is written. If it is not in the list, press n and give its file: "+strings.TrimSuffix(dir, "/")+"/TASK.md")
+		return tea.Batch(a.goTo(a.home), a.read(true))
+	case errors.As(err, &exit) && exit.ExitCode() == 130:
+		a.say(plain, "The plan is not finished, and your answers are kept. The same choice goes on with it.")
+	default:
+		c.problem = "The plan was not made. Choose another way, or try it again."
+	}
+	return a.read(true)
 }
 
 func (c *create) added(msg addedMsg) tea.Cmd {

@@ -150,6 +150,14 @@ func talk(a *Args, root string) int {
 		say("Going on with the plan of " + root + ", where you stopped.")
 	}
 	stage, ctx := "", context.Background()
+	if said := strings.TrimSpace(a.Said); said != "" && engine.Began { // it was said in the command, or in the screen
+		if _, err := engine.Next(ctx); err == nil {
+			err = engine.Answer(ctx, said)
+		}
+		if err != nil {
+			return problem("%s", proc.Error(err))
+		}
+	}
 	for {
 		q, err := engine.Next(ctx)
 		if err != nil {

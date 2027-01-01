@@ -39,6 +39,8 @@ func lineUp(a *Args, options []string) int {
 		return add(line, a)
 	case "remove":
 		return remove(line, a)
+	case "rework":
+		return putBack(line, a)
 	case "move":
 		return move(line, a)
 	case "stop":
@@ -86,7 +88,7 @@ func afterFailure(rows []*task.Row) {
 	}
 	for _, row := range rows {
 		if row.Status == "failed" {
-			hint("A task with [!] is not tried again. When its reason is repaired, put it in line again: untildone queue add")
+			hint("A task with [!] is not tried again. When its reason is repaired, put it in line again: untildone queue rework %d", row.ID)
 			return
 		}
 	}
@@ -177,7 +179,7 @@ func whyUnmoved(a *Args, no *task.Unmoved) string {
 		return fmt.Sprintf("task %d runs now, so nothing goes before it. To be the next: untildone queue move %d first", id, a.ID)
 	case task.IsOver:
 		if id == a.ID {
-			return fmt.Sprintf("task %d is over, so it has no place in the line any more. To do it again, put it in line again: untildone queue add", id)
+			return fmt.Sprintf("task %d is over, so it has no place in the line any more. To do it again or have it repaired: untildone queue rework %d", id, id)
 		}
 		return fmt.Sprintf("task %d is over, so there is no place before or after it. Name a task that waits; they are shown by: untildone queue", id)
 	case task.Itself:

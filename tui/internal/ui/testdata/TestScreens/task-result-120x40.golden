@@ -14,6 +14,8 @@
    ~/projects/recipes/.untildone/original/files
    Every prompt, answer and action
    ~/projects/recipes/.untildone
+   Something is wrong or missing?
+   Press r and say what: the model repairs it.
 
    Report
    finished: 2/4 steps, 61 turns, model qwen2.5-coder:1.5b
@@ -35,6 +37,4 @@
 
 
 
-
-
- tab next tab  esc back  s stop the queue  ? help  q quit
+ tab next tab  r repair  esc back  s stop the queue  f files  x remove  ? help  q quit

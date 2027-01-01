@@ -1,0 +1,27 @@
+Put a task that is over back in line, to have it repaired with your words.
+
+EXAMPLES
+  untildone queue rework 3
+  untildone queue rework 3 "the total has to be in euros"
+  untildone queue rework 3 --step 1 --check "python3 sum.py a.csv | grep -qx 18"
+
+USAGE
+  untildone queue rework ID [WHAT IS WRONG] [options]
+
+  The numbers are shown by: untildone queue
+
+It does what `untildone rework` does in the folder of the task, but the task
+waits for its turn. One that could not run is tried again. Say what is wrong
+when every check passed.
+
+OPTIONS
+  --step N         only this step; its number is in: untildone status
+  --check COMMAND  exits with 0 when it is right: your proof, for one step
+  -h, --help       show this help
+  --no-color       no colours
+  --no-input       never ask a question (queue rework never does)
+
+Exit codes: 0; 2 no such task, or it is not over; 3 nothing to repair.
+
+MORE
+  https://github.com/KakkoiDev/untildone#many-tasks-one-machine

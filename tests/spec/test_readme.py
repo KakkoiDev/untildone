@@ -21,7 +21,7 @@ TASK = ("# Say hello\n\n## Steps\n- [ ] Write hello.py that prints Hello\n  chec
         "- [ ] Write README.md that explains how to run it\n  check: `grep -q hello.py README.md`\n")
 CONTENT = {"hello.py": "print('hello')\nprint('Hello')\n", "hello.txt": "hello\n", "x.txt": "x\n", "README.md": "Run python3 hello.py\n", "sum.py": "print(18)\n"}
 MODELS = ("qwen3:1.7b", "flint-1.1", "qwen3.5:0.8b")
-COMMANDS = ("", "run", "rework", "draft", "plan", "check", "status", "log", "queue", "queue add", "queue run", "queue stop", "queue remove", "queue move",
+COMMANDS = ("", "run", "rework", "draft", "plan", "check", "status", "log", "queue", "queue add", "queue run", "queue stop", "queue remove", "queue rework", "queue move",
             "bench", "bench init", "bench check", "bench run", "bench show", "bench compare", "ui")
 
 
@@ -100,9 +100,19 @@ class Readme(Case):
                 where = words[1]
             self.put(f"{where}/TASK.md", TASK)
             self.quiet("run", "TASK.md" if where == "." else f"{where}/TASK.md", "--dir", where)
-        if command in ("queue", "queue move", "queue remove"):
+        if command in ("queue", "queue move", "queue rework", "queue remove"):
             for n in range(1, 7):
-                self.quiet("queue", "add", "x", "--check", "true", "--dir", f"q{n}")
+                self.quiet("queue", "add", "x", "--check", "grep -q nothing x" if command == "queue rework" else "true", "--dir", f"q{n}")
+        if "--accept" in words:                                  # something that only a check of the model proves
+            self.quiet("queue", "run", "--effort", "1", "--rework", "0", codes=(1,))
+            for n in range(1, 7):
+                file = self.root / f"q{n}/.untildone/state.json"
+                state = json.loads(file.read_text())
+                state["steps"][0].update(status="done", check="true", check_from="user")
+                state["drafted"] = True
+                file.write_text(json.dumps(state))
+        elif command == "queue rework":                          # only what is over can be repaired
+            self.quiet("queue", "run", "--effort", "1", "--rework", "0", codes=(1,))
         if command == "queue run":
             self.quiet("queue", "add", "TASK.md", "--dir", "my-project")
         if command in ("bench check", "bench run", "bench show", "bench compare"):

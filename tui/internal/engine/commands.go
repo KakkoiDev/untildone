@@ -397,6 +397,44 @@ func (l *Local) Move(id int, place string) error {
 	return err
 }
 
+func (l *Local) Rework(id int, said string, step int, check string) error {
+	args := []string{"queue", "rework", strconv.Itoa(id)}
+	if step > 0 {
+		args = append(args, "--step="+strconv.Itoa(step))
+	}
+	if check = strings.TrimSpace(check); check != "" {
+		args = append(args, "--check="+check)
+	}
+	if said = strings.TrimSpace(said); said != "" {
+		args = append(args, positional(said)...)
+	}
+	ctx, stop := context.WithTimeout(context.Background(), time.Minute)
+	defer stop()
+	out, code, err := l.run(ctx, args...)
+	if err == nil && code != 0 {
+		err = failure(out, code)
+	}
+	return err
+}
+
+// talk waits for a key after a mistake: the screen comes back at once, and nobody could read it.
+const talk = `"$@"; code=$?; case $code in 0|130) ;; *) printf '\nPress enter to go back to the screen. '; read -r line;; esac; exit $code`
+
+func (l *Local) Plan(goal, dir string) (*exec.Cmd, error) {
+	dir, err := l.place(dir)
+	if err != nil {
+		return nil, err
+	}
+	args := append([]string{"plan", "--dir=" + dir}, l.options()...)
+	cmd, err := l.prepare(context.Background(), append(args, positional(goal)...)...)
+	if err != nil {
+		return nil, err
+	}
+	shell := exec.Command("/bin/sh", append([]string{"-c", talk, "sh"}, cmd.Args...)...)
+	shell.Env = cmd.Env
+	return shell, nil
+}
+
 func (l *Local) logPath() string { return filepath.Join(l.folder, "queue.log") }
 
 // StartQueue returns when the runner has shown itself, or with the reason why it did not.

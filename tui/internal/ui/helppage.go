@@ -88,6 +88,8 @@ func helpLines(w int) []line {
 		{"n", "new task"},
 		{"s", "start or stop the queue; stopping loses nothing"},
 		{"x", "remove a task from the list; its files stay"},
+		{"r", "repair: say what is wrong with a task that is over, or try it again"},
+		{"f", "the files in the folder of the task"},
 		{"K J", "move a waiting task up or down; shift+↑↓ too"},
 		{"F L", "make a waiting task the first or the last one"},
 		{"/", "show only some tasks"},
@@ -96,6 +98,8 @@ func helpLines(w int) []line {
 	part("A task", [][2]string{
 		{"tab, 1-4", "Steps, Activity, Conversation, Result"},
 		{"/", "search in Activity and Conversation"},
+		{"a", "the test that the model wrote is right: it counts as yours"},
+		{"r f x", "repair, files, remove, as in the list"},
 		{"n N", "next and previous find"},
 		{"g G", "top, and end (new lines appear by themselves)"},
 	})

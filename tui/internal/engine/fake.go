@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -260,6 +261,28 @@ func (f *Fake) Move(id int, place string) error {
 		}
 	}
 	return nil
+}
+
+func (f *Fake) Rework(id int, said string, step int, check string) error {
+	err := f.enter(context.Background(), "Rework", fmt.Sprintf("%d, %s, %d, %s", id, said, step, check))
+	defer f.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	f.TaskList = slices.Clone(f.TaskList)
+	for i := range f.TaskList {
+		if t := &f.TaskList[i]; t.ID == id {
+			t.Status, t.Result, t.Place = Waiting, "", 0
+			return nil
+		}
+	}
+	return fmt.Errorf("there is no task %d", id)
+}
+
+func (f *Fake) Plan(goal, dir string) (*exec.Cmd, error) {
+	err := f.enter(context.Background(), "Plan", goal+", "+dir)
+	defer f.mu.Unlock()
+	return exec.Command("true"), err
 }
 
 func (f *Fake) StartQueue() error {

@@ -3,11 +3,12 @@ with tests that you have confirmed. Nothing is worked on before you approve it.
 
 EXAMPLES
   untildone plan                     a plan for this folder, or go on with it
+  untildone plan "sum sales.csv by month"    begin with this problem
   untildone plan --dir my-project    a plan for a project of its own
   untildone plan --no-search         nothing is looked up on the web
 
 USAGE
-  untildone plan [options]
+  untildone plan [PROBLEM] [options]
 
   1. PROBLEM        you say what you want to have solved
   2. UNDERSTANDING  the model says it back until you say yes

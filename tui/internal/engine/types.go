@@ -3,6 +3,7 @@ package engine
 
 import (
 	"context"
+	"os/exec"
 	"time"
 )
 
@@ -117,8 +118,12 @@ type Engine interface {
 	Add(goalOrFile, dir string, first bool) (int, error)
 	Remove(id int) error
 	Move(id int, place string) error // first, last, up, down among those that wait; `untildone queue move`
-	StartQueue() error               // detached: survives the screen, its terminal and its shell
-	StopQueue() error                // finishes nothing, loses nothing; `untildone queue stop`
+	// Rework puts a task that is over back in line: with what is wrong, for one step (0: all), with a command that proves it. All may be empty.
+	Rework(id int, said string, step int, check string) error
+	// Plan is the talk of `untildone plan` about this goal. It needs the terminal for itself.
+	Plan(goal, dir string) (*exec.Cmd, error)
+	StartQueue() error // detached: survives the screen, its terminal and its shell
+	StopQueue() error  // finishes nothing, loses nothing; `untildone queue stop`
 
 	Settings() Settings
 	Save(Settings) error

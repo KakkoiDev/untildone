@@ -30,6 +30,41 @@ class Morning(Case):
     def rows(self):
         return json.loads((self.base / "line/queue.json").read_text())
 
+    @proves("P713")
+    def test_a_task_that_is_over_goes_back_in_line_with_what_is_wrong(self):
+        good = []
+        self.model(lambda n, body: {**WRITE, "content": "ok fine\n" if good else "no\n"})
+        again = lambda *words: self.cli("queue", "rework", *words)[0]
+        run = lambda: self.cli("queue", "run", *self.options("--effort", "2", "--rework", "0"))[0]
+        self.cli("queue", "add", "make out.txt", "--check", "grep -q ok out.txt", "--dir", "a")
+        self.assertEqual(again("1"), 2, self.out)                                                   # it waits
+        self.assertEqual(again("7"), 2, self.out)
+        self.assertEqual(run(), 1, self.out)
+        good.append(1)
+        self.assertEqual(again("1", "write ok into it"), 0, self.out)
+        self.assertEqual([(r["id"], r["status"], r["result"]) for r in self.rows()], [(1, "waiting", "")])
+        self.assertEqual(run(), 0, self.out)
+        self.assertEqual([r["result"] for r in self.rows()], ["done, every check passed"])
+        self.assertEqual(again("1"), 3, self.out)                                                   # nothing failed, nothing said
+        self.assertIn("say what is wrong", self.out)
+        self.assertEqual(self.rows()[0]["status"], "finished")
+        self.assertEqual(again("1", "--step", "1", "--check", "grep -q fine out.txt"), 0, self.out)
+        self.assertEqual(run(), 0, self.out)
+        step = json.loads((self.root / "a/.untildone/state.json").read_text())["steps"][0]
+        self.assertEqual((step["check"], step["check_from"], step["status"]), ("grep -q fine out.txt", "user", "done"))
+
+    @proves("P713")
+    def test_a_task_that_could_not_run_is_tried_again(self):
+        self.put("b/TASK.md", "# G\n## Steps\n- write out.txt\n  check: `grep -q ok out.txt`\n")
+        self.cli("queue", "add", "b/TASK.md")
+        (self.root / "b/TASK.md").rename(self.root / "away")
+        self.model(lambda n, body: WRITE)
+        self.assertEqual(self.cli("queue", "run", *self.options())[0], 1, self.out)
+        self.assertEqual(self.cli("queue", "rework", "1", "more colour")[0], 3, self.out)           # there is nothing to repair
+        (self.root / "away").rename(self.root / "b/TASK.md")
+        self.assertEqual(self.cli("queue", "rework", "1")[0], 0, self.out)
+        self.assertEqual(self.cli("queue", "run", *self.options())[0], 0, self.out)
+
     @proves("P252")
     def test_a_task_file_that_is_gone_is_no_goal(self):
         self.put("my shop/TASK.md", "# Shop\n## Steps\n- write out.txt\n  check: `grep -q ok out.txt`\n")

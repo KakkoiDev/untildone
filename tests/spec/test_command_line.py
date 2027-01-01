@@ -11,7 +11,7 @@ import time
 from harness import BIN, WRITE, Case, proves
 
 # The commands whose help is untildone's own (`ui` and `bench` read their words themselves).
-COMMANDS = ("run", "rework", "draft", "plan", "check", "status", "log", "queue", "queue add", "queue run", "queue stop", "queue move", "queue remove")
+COMMANDS = ("run", "rework", "draft", "plan", "check", "status", "log", "queue", "queue add", "queue run", "queue stop", "queue move", "queue rework", "queue remove")
 
 
 NOBODY = "http://127.0.0.1:9/v1"   # no test may reach a model server of this machine, also when what it proves is broken

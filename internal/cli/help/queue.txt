@@ -15,6 +15,7 @@ COMMANDS
   add     put a task at the end of the line, also while it runs
   run     work through the line
   stop    stop the runner; its task waits and goes on later
+  rework  put a task that is over back in line, to have it repaired
   move    give a waiting task another place, also while the line runs
   remove  take a task out of the line
 

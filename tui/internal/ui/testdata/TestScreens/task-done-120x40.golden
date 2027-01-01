@@ -35,6 +35,6 @@
 
 
 
- Press 4 for the result and where your files are, 2 for what happened.
+ Press 4 for the result, f for the files, r when something is wrong.
 
- tab next tab  esc back  s stop the queue  ? help  q quit
+ tab next tab  r repair  esc back  s stop the queue  f files  x remove  ? help  q quit

@@ -46,12 +46,18 @@ model in `untildone.conf`, unless you choose one on the page. The output of the 
 | Tasks | `n` | new task |
 | | `s` | start or stop the queue; stopping loses nothing |
 | | `x` | remove a task from the list (asks first); its files stay |
+| | `r` | repair: say what is wrong with a task that is over; one that could not run is tried again |
+| | `f` | the files in its folder, the newest first; `enter` reads one |
 | | `K` `J` or `shift+↑` `shift+↓` | move a waiting task one place up or down |
 | | `F`, `L` | make a waiting task the first or the last one |
 | | `/` | show only some tasks |
 | | `o` | settings: server and model |
 | New task | `enter`, `ctrl+s` | next field, go on from the steps |
+| | | Instead of a goal you can give the path of a `TASK.md`. “We talk it through first” is `untildone plan`, in the same terminal; the screen comes back after it |
+| Repair | `enter`, `shift+tab`, `esc` | next field, back, leave. What is wrong, which step, and a command that proves it; the last two can stay as they are |
 | A task | `tab` or `1` to `4` | Steps, Activity, Conversation, Result |
+| | `r`, `f`, `x`, `s` | repair, files, remove, start or stop, as in the list |
+| | `a` | the test that the model wrote is right: it counts as yours, and the step is proven by it |
 | | `/`, `n`, `N` | search, next, previous |
 | | `g`, `G` | top, end |
 

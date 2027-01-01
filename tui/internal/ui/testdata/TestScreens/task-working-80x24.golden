@@ -21,4 +21,4 @@
    │ AssertionError: expected 'total 18', got ''
 
 
- tab next tab  esc back  ↑↓ scroll  s stop the queue  ? help  q quit
+ tab next tab  esc back  ↑↓ scroll  s stop the queue  f files  x remove  ? help

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -182,6 +183,14 @@ func (p *taskPage) key(msg tea.KeyPressMsg) tea.Cmd {
 		return p.show(int(k[0] - '1'))
 	case "s":
 		return a.toggle()
+	case "r":
+		return a.rework(p.task)
+	case "a":
+		return p.accept()
+	case "f":
+		return a.goTo(newFiles(a, p))
+	case "x", "delete":
+		return a.remove(p.task, p)
 	case "/":
 		if p.tab == activity || p.tab == talk {
 			p.searching = true
@@ -305,7 +314,7 @@ func (p *taskPage) empty() string {
 	case p.task.Unread:
 		return "Reading …"
 	case p.task.Status == engine.Failed && !p.task.Project.Exists:
-		return "It could not even begin, so there is no record of it. The reason is at the end of ~/.untildone/queue.log. Often the model is not on the server, or the folder cannot be written. To try again, hand the task in once more."
+		return "It could not even begin, so there is no record of it. The reason is at the end of ~/.untildone/queue.log. Often the model is not on the server, or the folder cannot be written. To try again, press r."
 	case !p.task.Project.Exists && p.over():
 		return "There is no record of this task in its folder. A later task in the same folder moved it to .untildone/previous-…, or somebody removed it."
 	case !p.task.Project.Exists:
@@ -348,7 +357,10 @@ func (p *taskPage) note() note {
 			return note{dim, fmt.Sprintf("Line %d of %d. Press G for the newest.", at.top+at.h, len(at.lines))}
 		}
 	case p.over() && p.tab == steps && p.task.Project.Exists:
-		return note{dim, "Press 4 for the result and where your files are, 2 for what happened."}
+		if p.ownTest() != nil {
+			return note{plain, "Only a test of the model proves this. Press a when that test is right, or r to say what is wrong."}
+		}
+		return note{dim, "Press 4 for the result, f for the files, r when something is wrong."}
 	}
 	return note{}
 }
@@ -374,7 +386,13 @@ func (p *taskPage) keys() []key.Binding {
 	} else if p.task.Status == engine.Waiting {
 		keys = append(keys, bind("s", "start the queue", "s"))
 	}
-	return append(keys, bind("?", "help", "?"), bind("q", "quit", "q"))
+	if canRework(&p.task) {
+		keys = slices.Insert(keys, 1, bind("r", "repair", "r"))
+	}
+	if p.ownTest() != nil {
+		keys = slices.Insert(keys, 1, bind("a", "its test is right", "a"))
+	}
+	return append(keys, bind("f", "files", "f"), bind("x", "remove", "x"), bind("?", "help", "?"), bind("q", "quit", "q"))
 }
 
 // painter collects wrapped lines.
@@ -506,6 +524,10 @@ func (p *taskPage) resultLines(w int) []line {
 	b.add("   ", plain, shortPath(filepath.Join(record, "original", "files"), home, 0), plain)
 	b.add("   ", plain, "Every prompt, answer and action", bold)
 	b.add("   ", plain, shortPath(record, home, 0), plain)
+	if canRework(t) {
+		b.add("   ", plain, "Something is wrong or missing?", bold)
+		b.add("   ", plain, "Press r and say what: the model repairs it.", plain)
+	}
 	if p.report != "" {
 		b.gap()
 		b.add("   ", plain, "Report", bold)

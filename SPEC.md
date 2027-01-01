@@ -26,13 +26,14 @@ commit is `bfac128`); this describes the one in Go that took its place.
 | `run [TASK] [options]` | Works on a task until it ends. TASK is the name of a file, or the goal itself. Without TASK: continue what the folder was doing | below |
 | `rework [WHAT IS WRONG] [--step N] [--check CMD] [options of run]` | Has what failed, or what the person says is wrong, repaired (P161) | as `run`; 3: nothing to repair, or no such step |
 | `draft [GOAL] [--out TASK.md] [--force] [--dir] [--url] [--model]` | Asks the model for steps and checks and writes them as a TASK.md. Without GOAL: a template | 0; 3: the file exists (and no `--force`), or no server |
-| `plan [--dir] [--search auto] [--search-url] [--no-search] [--answers FILE] [--url] [--model]` | A talk with a person that ends in PLAN.md and TASK.md, and in the line if they want; below | 0: approved and written; 2: a mistake, or nobody can answer; 3: no server; 130: stopped, everything is kept |
+| `plan [PROBLEM] [--dir] [--search auto] [--search-url] [--no-search] [--answers FILE] [--url] [--model]` | A talk with a person that ends in PLAN.md and TASK.md, and in the line if they want; below | 0: approved and written; 2: a mistake, or nobody can answer; 3: no server; 130: stopped, everything is kept |
 | `check [TASK.md] [--dir]` | Tries every check on the files as they are, 60 s each | 0; 1: some check has a problem; 3: no such file |
 | `queue` | Shows the line | 0 |
 | `queue add TASK [--dir] [--check] [--first]` | Puts a task in line | 0; 3: no such file, or home folder |
 | `queue run [--slice 1] [--watch] [options of run]` | Works through the line | 0: all finished, none `FAILED`; 1: some failed (P712); 3: a runner exists; 130: stopped |
 | `queue stop` | Ends the runner, from anywhere | 0: none runs now; 1: it did not stop within 60 s |
 | `queue remove ID` | Takes a task out | 0; 1: no such ID |
+| `queue rework ID [WORDS] [--step N] [--check COMMAND]` | Puts a task that is over back in line: what `rework` does, when its turn comes (P713) | 0; 2: no such ID, or it is not over; 3: nothing to repair |
 | `queue move ID PLACE` | Gives a waiting task another place: `first`, `last`, `up`, `down`, `before ID`, `after ID` | 0, also when it is there already; 2: no such ID, or it cannot be moved |
 | `log [--dir] [--full] [--last N]` | The journal, one event per line; `--full`: the transcript | 0; 1: nothing has run here |
 | `status [DIR]` | The report | 0; 1: nothing has run here |
@@ -65,7 +66,7 @@ result with the example, or the last look found a reason to doubt (`UNPROVEN` in
 | `--quiet` | off | print nothing, except why it could not run |
 | `--fresh` | off | begin the same task anew; needs TASK, not for `queue run` |
 
-**`plan`** has six stages: PROBLEM, UNDERSTANDING, OPTIONS, CHECKLIST, TESTS, APPROVAL. The program asks the questions, the model only proposes, and nothing
+**`plan`** has six stages (`PROBLEM` in the command is the answer to the first question of a new plan): PROBLEM, UNDERSTANDING, OPTIONS, CHECKLIST, TESTS, APPROVAL. The program asks the questions, the model only proposes, and nothing
 is part of the plan or a test before the person has said yes. `back` goes one stage back, `quit` or the end of the input stops, `?` explains the stage. For the
 options the web is searched unless `--no-search`, `--search none` or the settings say otherwise: the words of each search are shown as they are sent.
 `--search` is `auto` (DuckDuckGo, and projects on GitHub where that refuses), `duckduckgo`, `github`, `searxng` or `none`; `searxng` needs `--search-url`. A search has at most 4 words. What an option needs is looked for on this machine and not run; an address that was not found by the search is left out.
@@ -719,6 +720,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P123** `run TASK --fresh` begins the same task anew: files stay as they are, the old records go to `previous-<unix time>/`.
 
 **P712** `queue run` ends with exit code 1 when a task of the line could not run, or ended `FAILED` and was not repaired since with `rework`; a task that is `UNPROVEN` is no failure. The tasks behind a failed one are worked on all the same.
+
+**P713** `queue rework ID` puts a task that is over back in line, with the same number. What did not pass is taken up again, and the words, the step and the check of the person count as for `rework` (P161, P165, P166). A task that could not run is tried again. A task that runs is left alone, and so is one that waits when nothing is said (2); one that has begun and waits takes the words and keeps its place; when everything passed and nothing is said, or a later task has worked in the folder and something is said, nothing is changed and the reason is given (3).
 
 **P124** The line says why a task could not run, and has `[~]` in front of one that ended with a check that does not pass. A task that is added twice is noted.
 

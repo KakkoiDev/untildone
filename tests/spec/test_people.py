@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from harness import BIN, WRITE, Case, alive, proves
 
-COMMANDS = ("run", "draft", "plan", "check", "status", "log", "queue", "queue add", "queue run", "queue stop", "queue remove", "queue move", "bench", "bench init", "bench check", "bench run",
+COMMANDS = ("run", "draft", "plan", "check", "status", "log", "queue", "queue add", "queue run", "queue stop", "queue remove", "queue rework", "queue move", "bench", "bench init", "bench check", "bench run",
             "bench show", "bench compare", "ui")
 
 

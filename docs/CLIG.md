@@ -34,7 +34,7 @@ Every section of [clig.dev](https://clig.dev), tried with the real program (`u` 
 | **Errors** for people, with a way out | part | ok | `u run`: `nothing to continue here; give a task, for example: untildone run "make hello.txt"`; `[Errno 2]` is gone |
 | Unexpected errors: trace and where to report | no | part | Asks for a report at the issues page. Proven inside only (`TestAMistakeOfOurOwnIsExplained`), and a mistake in a second goroutine still shows a bare trace |
 | **Arguments.** Long names for all, letters for few | ok | ok | `-h -f -n -q` |
-| At most one kind of argument | ok | ok | `run [TASK]`, `queue remove ID`; `queue move ID PLACE [ID]` has two, because it reads as a sentence: `queue move 5 before 3` |
+| At most one kind of argument | ok | ok | `run [TASK]`, `queue remove ID`; `queue move ID PLACE [ID]` has two, because it reads as a sentence: `queue move 5 before 3`. `queue rework ID [WORDS]` has two as well: which task, and what is wrong with it |
 | Standard names | part | ok | new: `-f`, `-n --dry-run`, `-q`, `--json`, `--no-input`, `--no-color`; `status` takes `--dir` like the others |
 | Defaults for most people | ok | ok | `u run TASK.md` alone uses Ollama's address and the server's first model |
 | Never need a prompt; ask only at a terminal; `--no-input` | ok | ok | `echo y \| u draft` with a TASK.md there: exit 3, no question |

@@ -1,0 +1,114 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+
+	"github.com/KakkoiDev/untildone/internal/proc"
+	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/supervisor"
+	"github.com/KakkoiDev/untildone/internal/task"
+)
+
+// putBack gives a task that is over back to the line: what `untildone rework` does, but it waits for its turn, and whoever asks for it can
+// leave. A task that could not run is tried again. One that has begun and waits takes the words, too: a person has stopped it to say them, or
+// says which tests of the model are right, one after the other.
+func putBack(line *task.Queue, a *Args) int {
+	rows, err := line.Rows()
+	if err != nil {
+		return problem("%s", proc.Error(err))
+	}
+	var row *task.Row
+	for _, one := range rows {
+		if one.ID == a.ID {
+			row = one
+		}
+	}
+	words := py.Strip(a.Said) != "" || a.Check != "" || a.Step != 0
+	switch {
+	case row == nil:
+		tell(noTask(a.ID))
+		return 2
+	case row.Status == "running" && running(line):
+		tell(fmt.Sprintf("task %d runs now. Wait for its end, or stop it first: untildone queue stop", row.ID))
+		return 2
+	case !words && (row.Status == "waiting" || row.Status == "running"):
+		tell(fmt.Sprintf("task %d waits in line already", row.ID))
+		return 2
+	case !isDir(row.Dir):
+		return problem("the folder of task %d is not there any more: %s", row.ID, row.Dir)
+	}
+	if wrong := reopened(row, a, words); wrong != "" {
+		return problem("%s", wrong)
+	}
+	found := false
+	err = line.Change(func(rows *[]*task.Row) {
+		for _, one := range *rows {
+			if one.ID == row.ID {
+				found = true
+				if one.Status == "finished" || one.Status == "failed" {
+					one.Status, one.Rounds, one.Place = "waiting", 0, 0
+				}
+				one.Result, one.Errors = "", 0
+			}
+		}
+	})
+	if err != nil {
+		return problem("%s", proc.Error(err))
+	}
+	if !found {
+		tell(noTask(a.ID))
+		return 2
+	}
+	say(fmt.Sprintf("task %d is in line again", row.ID))
+	hint("Work through the line with: untildone queue run")
+	return 0
+}
+
+// reopened takes up in the record of the task what has to be done again. "" when that went well.
+func reopened(row *task.Row, a *Args, words bool) string {
+	if !exists(filepath.Join(row.Dir, ".untildone", "state.json")) {
+		if words {
+			return fmt.Sprintf("nothing was made for task %d yet, so there is nothing to repair", row.ID)
+		}
+		return ""
+	}
+	store, err := open(row.Dir)
+	if err != nil {
+		return proc.Error(err)
+	}
+	lock, err := supervisor.Lock(store)
+	if errors.Is(err, task.ErrLocked) {
+		return fmt.Sprintf("a run works in the folder of task %d now. Wait for its end: untildone status %s", row.ID, py.Quote(row.Dir))
+	}
+	if err != nil {
+		return proc.Error(err)
+	}
+	defer lock.Close()
+	if store, err = task.Open(row.Dir); err != nil {
+		return proc.Error(err)
+	}
+	goal, steps, _, wrong := assignment(&Args{Task: row.Task, Check: row.Check, Dir: row.Dir}, row.Dir)
+	if wrong != "" {
+		return wrong
+	}
+	state := store.State
+	if state == nil || !same(state, goal, steps) {
+		if words {
+			return fmt.Sprintf("the record in %s is not the one of task %d: a later task worked there, or its task file was changed. To do it once more: untildone queue rework %d", row.Dir, row.ID, row.ID)
+		}
+		return "" // it begins anew
+	}
+	if !words && row.Status == "failed" { // it could not run: it goes on where it was
+		return ""
+	}
+	if wrong := rework(store, a); wrong != "" {
+		return wrong
+	}
+	state.Status, state.Trouble = "running", "" // as when it was stopped: the next run goes on
+	if err := store.Save(); err != nil {
+		return proc.Error(err)
+	}
+	return ""
+}
