@@ -148,7 +148,7 @@ The file is `$UNTILDONE_QUEUE`, else `~/.untildone/queue.json`: a JSON list, in 
 | `dir`, `check` | text | |
 | `status` | text | `waiting`, `running`, `finished`, `failed` |
 | `rounds` | number | how often it went back in line |
-| `errors` | number | how often it could not run |
+| `errors` | number | how often in a row it could not run, without getting further |
 | `result` | text | for people |
 | `first` | true/false | |
 | `place` | number | below 0: the order that somebody made with `queue move`; 0: none. Missing in old files |
@@ -169,7 +169,8 @@ added later comes behind them; one with `--first` goes before all that are not u
 tasks that are not over in the order in which they run. The next task gets `run <options> --dir DIR --hours <slice> TASK`; an `--hours` among the options is the slice; a task, `--check` or `--dir` among them is a mistake (2).
 While another run holds the lock of DIR (that of a runner that was killed works on), the runner waits for it, at most one slice, and then starts its own,
 which finds the work done. Exit codes 0, 4 and 5 finish the task. 2 puts it back in line if it used its time (90% of the slice). 130 ends the runner
-and the task waits. Anything else, also 2 before its time, is an error: back in line, and `failed` at the third, with the reason in `result`.
+and the task waits. Anything else, also 2 before its time, is an error: back in line, and `failed` at the third in a row, with the reason in `result`. A run
+that got further (a turn, a plan, a step, a look at the rules) before something killed it or it could not go on begins the count anew; one that ended with 2 before its time does not.
 
 ## 5. The records: `.untildone/`
 
