@@ -155,12 +155,16 @@ func rework(store *task.Store, a *Args) (problem string) {
 var (
 	praise = regexp.MustCompile(`^(ok|okay|fine|good|great|perfect|nice|thanks|thank|lgtm|works)$`)
 	filler = regexp.MustCompile(`^(all|and|everything|is|it|it's|its|like|looks|look|no|now|so|that|that's|thats|the|this|very|well|yes|you|i)$`)
+	noGood = regexp.MustCompile(`(?i)\bno\s+(good|great|nice|fine)\b`) // and not "no, it is fine"
 	aWord  = regexp.MustCompile(`[^\s.,;:!()-]+`)
 )
 
 // onlyApproves: every word says that the result is good, or is a little word around one that does. Any other word may ask for something,
 // so then the words are work: "it is not fine" and "make it look good" are.
 func onlyApproves(said string) bool {
+	if noGood.MatchString(said) {
+		return false
+	}
 	good := false
 	for _, word := range aWord.FindAllString(strings.ToLower(strings.ReplaceAll(said, "\u2019", "'")), -1) {
 		if praise.MatchString(word) {
