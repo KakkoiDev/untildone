@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -99,8 +100,10 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 			env = append(env, "PYTEST_ADDOPTS=--tb=short")
 		}
 	}
-	// The output goes to a file without a name: a pipe would stay open as long as anything in the background holds it.
+	// The output is kept in a file without a name. The command writes into a pipe, not into that file: on Linux whoever opens /dev/stderr opens a
+	// file again and empties it, and `echo no >/dev/stderr` or `tee /dev/stderr` took away all that was printed before.
 	var out *os.File
+	var read, write *os.File
 	err := proc.WithRoom(8, s.waitForRoom, func() (err error) {
 		out, err = os.CreateTemp("", "untildone-")
 		return err
@@ -110,12 +113,21 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 	}
 	defer out.Close()
 	os.Remove(out.Name())
+	err = proc.WithRoom(8, s.waitForRoom, func() (err error) {
+		read, write, err = os.Pipe()
+		return err
+	})
+	if err != nil {
+		return NotStarted, "could not start: " + proc.Error(err)
+	}
+	defer read.Close()
+	defer write.Close()
 
 	words := append(append([]string{}, s.Prefix...), "bash", "-o", "pipefail", "-c", command)
 	s.Running(strings.TrimPrefix(command, linuxSed))
 	cmd, err := proc.StartSmall(func() *exec.Cmd {
 		cmd := proc.Command(s.Root, words...)
-		cmd.Env, cmd.Stdout, cmd.Stderr = env, out, out
+		cmd.Env, cmd.Stdout, cmd.Stderr = env, write, write
 		return cmd
 	}, 8, s.waitForRoom, s.OnChild)
 	if unknown := (*proc.NotKnown)(nil); errors.As(err, &unknown) {
@@ -139,7 +151,10 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 		}
 		return NotStarted, "could not start: " + proc.Error(err)
 	}
-	code, wrong, late := s.watch(cmd, own, out, timeout)
+	write.Close() // else the end of the output never comes
+	said := collect(read, out)
+	code, wrong, late := s.watch(cmd, own, said, timeout)
+	said.finish()
 	text := strings.ReplaceAll(py.Strip(py.Decode(ends(out))), s.Root+"/", "") // long absolute paths cost tokens, and small models copy them (wrongly) into their next command
 	if wrong != "" {
 		text = fmt.Sprintf("%s\n[stopped: %s]", py.Tail(text, 1500), wrong)
@@ -185,7 +200,7 @@ func utf8Locale(platform string) string {
 }
 
 // watch waits for the command and ends it when it takes too long, prints too much or multiplies.
-func (s *Space) watch(cmd *exec.Cmd, own *proc.Marked, out *os.File, timeout float64) (code int, wrong string, late bool) {
+func (s *Space) watch(cmd *exec.Cmd, own *proc.Marked, said *collected, timeout float64) (code int, wrong string, late bool) {
 	pid, ended, started := cmd.Process.Pid, make(chan struct{}), time.Now()
 	go func() {
 		cmd.Wait()
@@ -215,13 +230,49 @@ func (s *Space) watch(cmd *exec.Cmd, own *proc.Marked, out *os.File, timeout flo
 		if wrong := proc.Runaway(pid, own); wrong != "" {
 			return RanAway, wrong, false
 		}
-		if info, err := out.Stat(); err == nil && info.Size() > mostOutput {
+		if said.size.Load() > mostOutput {
 			return RanAway, "it printed more than 50 MB. Print only what is needed, with head, tail or grep", false
 		}
 		if time.Since(started).Seconds() > timeout {
 			return TimedOut, "", true
 		}
 	}
+}
+
+// collected copies what a command prints from its pipe into a file, while the command runs.
+type collected struct {
+	read *os.File
+	size atomic.Int64 // bytes printed so far
+	done chan struct{}
+}
+
+// heldOpen is how long the output is still read when all that could be found of the command has ended. What cleared its environment and left
+// the group cannot be found, and may hold the pipe for ever.
+const heldOpen = 2 * time.Second
+
+func collect(read, into *os.File) *collected {
+	c := &collected{read: read, done: make(chan struct{})}
+	go func() {
+		defer close(c.done)
+		part := make([]byte, 64<<10)
+		for {
+			n, err := read.Read(part)
+			c.size.Add(int64(n))
+			if _, full := into.Write(part[:n]); full != nil {
+				read.Close() // no room for it: the command is told, as when it wrote the file itself
+				return
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	return c
+}
+
+func (c *collected) finish() {
+	c.read.SetReadDeadline(time.Now().Add(heldOpen))
+	<-c.done
 }
 
 // ends reads the first and the last 20000 bytes. What escaped from the group may still be writing, so never "the rest".
