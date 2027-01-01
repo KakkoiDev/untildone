@@ -92,12 +92,17 @@ func (w *Worker) tryRules() bool {
 		rules = nil
 	}
 	step, command := w.provenRun()
-	if ruleOff("tried-rules") || w.state.RulesTried || len(rules) == 0 && (len(w.state.Unrun) == 0 || ruleOff("unrun-cases")) || step == nil {
+	all := len(rules)
+	again := w.state.RulesTried && len(w.state.RulesLeft) > 0 && w.state.RulesBegan <= 2 && !ruleOff("rest-of-rules")
+	if again {
+		rules = w.state.RulesLeft
+	}
+	if ruleOff("tried-rules") || w.state.RulesTried && !again || len(rules) == 0 && (len(w.state.Unrun) == 0 || ruleOff("unrun-cases")) || step == nil {
 		return false
 	}
 	// A person who reads SUCCESS has to know that the best search for mistakes was not made.
 	untried := func(why string) bool {
-		if line := "The rules of the task were NOT tried: " + why; !slices.Contains(w.state.Looked, line) && !ruleOff("says-untried") {
+		if line := "The rules of the task were NOT tried: " + why; !again && !slices.Contains(w.state.Looked, line) && !ruleOff("says-untried") { // again: which ones is said already
 			w.state.Looked = append(w.state.Looked, line)
 			w.save()
 		}
@@ -124,7 +129,10 @@ func (w *Worker) tryRules() bool {
 	}
 	// Once more when the worker was killed in the middle, and not for ever. Without that a case that stood was forgotten: SUCCESS.
 	w.forgetCases()
-	if w.state.RulesBegan++; w.state.RulesBegan > 2 {
+	if w.state.RulesBegan++; w.state.RulesBegan > 2 && again {
+		w.save()
+		return false
+	} else if w.state.RulesBegan > 2 {
 		w.state.RulesTried = true
 		w.state.Looked = append(w.state.Looked, "The rules of the task were NOT tried: the run was interrupted there twice")
 		w.save()
@@ -148,7 +156,10 @@ func (w *Worker) tryRules() bool {
 	about := fmt.Sprintf("TASK\n%s\n\nTHE PROGRAM\n%s\nHOW IT IS USED\n%s\n\n", clipHead(w.state.Goal, 6000), code, used)
 	blind := fmt.Sprintf("TASK\n%s\n\nHOW IT IS USED\n%s\n\n", clipHead(w.state.Goal, 6000), used)
 	until := time.Now().Add(time.Duration(min(rulesMinutes*60, w.cfg.Left()/2) * float64(time.Second)))
-	checks, told := w.tryPlaces(about, blind, until)
+	var checks, told []string
+	if !again {
+		checks, told = w.tryPlaces(about, blind, until)
+	}
 	var waiting []caseLater
 	tried := 0
 	w.untried, w.casesUntil, w.doubted = nil, until, nil
@@ -165,6 +176,12 @@ func (w *Worker) tryRules() bool {
 		if check, tale := w.tryCase(about, blind, rule, "", nil, later, w.freeCase()); check != "" {
 			checks, told, broken[rule] = append(checks, check), append(told, tale), true
 		}
+	}
+	left, why := rules[tried:], "the time for it was over"
+	if len(checks) >= mostCases {
+		why = fmt.Sprintf("%d others were found broken before", mostCases)
+	} else if tried >= mostRules {
+		why = fmt.Sprintf("no more than %d have it in one go", mostRules)
 	}
 	slices.SortStableFunc(waiting, func(a, b caseLater) int { return cmp.Compare(a.spare, b.spare) })
 	for _, c := range waiting {
@@ -184,14 +201,15 @@ func (w *Worker) tryRules() bool {
 	}
 	// In 36 of 62 runs with a real model a case was empty or could not be run, and the report said that its rule had been tried.
 	if tried -= len(w.untried); len(rules) > 0 && (tried > 0 || len(told) > 0) {
-		w.state.Looked = append(w.state.Looked, fmt.Sprintf("%d of the %d rules in the task, each with a case that the model thought up: %s", tried, len(rules),
+		w.state.Looked = append(w.state.Looked, fmt.Sprintf("%d of the %d rules in the task, each with a case that the model thought up: %s", tried, all,
 			cmp.Or(strings.Join(told, "; "), "none was found broken")))
 	}
 	if len(w.untried) > 0 {
-		w.state.Looked = append(w.state.Looked, fmt.Sprintf("NOT TRIED: no case could be run for %d of the %d rules in the task: %s", len(w.untried), len(rules), strings.Join(w.untried, "; ")))
+		w.state.Looked = append(w.state.Looked, fmt.Sprintf("NOT TRIED: no case could be run for %d of the %d rules in the task: %s", len(w.untried), all, strings.Join(w.untried, "; ")))
 	}
+	w.noTurn(left, all, why)
 	w.state.RulesTried = true
-	w.log("rules_tried", "rules", len(rules), "tried", tried, "broken", len(checks), "untried", len(w.untried))
+	w.log("rules_tried", "rules", all, "tried", tried, "broken", len(checks), "untried", len(w.untried), "left", len(left))
 	if len(checks) == 0 {
 		w.save()
 		return false
@@ -231,6 +249,28 @@ func (w *Worker) tryRules() bool {
 	}
 	w.save()
 	return true
+}
+
+const turnNotCome = "NOT TRIED, their turn did not come"
+
+// noTurn keeps the rules that nobody came to. The rule rest-of-rules: the look at the rules ends with the third case that stands, and with
+// its time. Of a program with many mistakes three were repaired, all checks passed, and it was a SUCCESS: the rules after the third were never
+// tried. Of 12 rules in a task of several parts 8 or 9 had their turn, and "8 of the 12 rules: none was found broken" did not say which.
+// So they are named, and when the repair is done, or the task is run again, the look goes on with them.
+func (w *Worker) noTurn(left []string, all int, why string) {
+	if ruleOff("rest-of-rules") {
+		return
+	}
+	w.state.Looked = keepIf(w.state.Looked, func(line string) bool { return !strings.HasPrefix(line, turnNotCome) })
+	if w.state.RulesLeft = slices.Clone(left); len(left) == 0 {
+		return
+	}
+	w.state.RulesBegan = 0 // the next round may be killed twice as well
+	var names []string
+	for _, rule := range left {
+		names = append(names, py.Head(rule, 120))
+	}
+	w.state.Looked = append(w.state.Looked, fmt.Sprintf("%s (%s): %d of the %d rules in the task: %s", turnNotCome, why, len(left), all, strings.Join(names, "; ")))
 }
 
 var caseFile = regexp.MustCompile(`^rule-\d+\.(?:sh|out)$`)

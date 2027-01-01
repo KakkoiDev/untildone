@@ -173,3 +173,45 @@ class Rules(Case):
                 self.assertEqual(self.text("show.py"), right)
                 found = [e for e in self.journal() if e["event"] == "rule_tried"]
                 self.assertEqual([e["stands"] for e in found][:1], [first is wrong], found)
+
+    @proves("P725")
+    def test_the_rules_after_the_third_mistake_have_their_turn_when_that_is_repaired(self):
+        """Three mistakes were repaired, every check passed, and it was a SUCCESS: nobody had looked at the fourth rule, and nothing said so."""
+        words = ("one", "two", "three", "four")
+        task = TASK.split("- ")[0] + "".join(f"- The word {word} is not shown.\n" for word in words)
+        program = lambda gone: f"import sys\nprint(*(w for w in sys.argv[1:] if w not in {list(gone)}), sep='\\n')\n"
+        for off, repairs, code, left in (("", True, 0, words), ("rest-of-rules", True, 0, words[:3]), ("", False, 4, ())):
+            with self.subTest(off=off, repairs=repairs):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                plain = self.writer(lambda rule: {"case": "the word", "files": [], "commands": [["python3", "show.py", rule.split()[2], "c"]], "must_print": ["c"]}, first=program(()))
+
+                gone = []
+
+                def script(n, body):
+                    asked = str(body["messages"])
+                    if RULE in asked or "do not hold yet" not in asked or not (kind(body) == "action" or wants_file(body)):
+                        return plain(n, body)
+                    gone.extend(w for w in words if repairs and w not in gone and f"The word {w} is not shown. (rule-" in asked)
+                    return {**WRITE, "path": "show.py", "content": program(gone)}
+                self.assertEqual(self.run_task(script, *OPTIONS, "--effort", "3", task=task, check=""), code, self.out)
+                self.assertEqual(self.text("show.py"), program(left), self.out)
+                said = "NOT TRIED, their turn did not come (3 others were found broken before): 1 of the 4 rules in the task: The word four is not shown."
+                self.assertEqual(said in self.out, not repairs, self.out)
+
+    @proves("P725")
+    def test_rules_whose_turn_did_not_come_are_named_and_tried_in_the_next_run(self):
+        """Real: "8 of the 12 rules in the task: none was found broken", and a SUCCESS. Which four were not tried nobody could see."""
+        task = TASK.split("- ")[0] + "".join(f"- Rule number {n} is this.\n" for n in range(14))
+        script = self.writer(lambda rule: UNREADABLE if "0" in rule else TWICE, first=ONCE)
+        self.assertEqual(self.run_task(script, *OPTIONS, task=task, check=""), 0, self.out)
+        self.assertIn("NOT TRIED, their turn did not come (no more than 12 have it in one go): 2 of the 14 rules in the task: Rule number 12 is this.; Rule number 13 is this.", self.out)
+        self.assertIn("SUCCESS: every check passes. 2 rules of the task never had a try, see below", self.out)
+        self.assertEqual(self.cli("run", *self.options(*OPTIONS))[0], 0, self.out)
+        self.assertNotIn("never had a try", self.out)
+        self.assertNotIn("turn did not come", self.out)
+        self.assertIn("\n  2 of the 14 rules in the task, each with a case", self.out)
+        asked = self.asked()
+        self.assertEqual(self.cli("run", *self.options(*OPTIONS))[0], 0, self.out)
+        self.assertEqual(self.asked(), asked)

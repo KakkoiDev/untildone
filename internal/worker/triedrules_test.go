@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -123,5 +124,18 @@ func TestARepairIsNotAskedForAsNewCode(t *testing.T) {
 			t.Error("a repair is told that every line is right and only something new is missing")
 		}
 		*mark = false
+	}
+}
+
+func TestTheRulesWhoseTurnDidNotComeAreNamed(t *testing.T) {
+	w := &Worker{state: &task.State{RulesBegan: 1, Looked: []string{"2 of the 4 rules in the task"}}}
+	w.noTurn([]string{"three", "four"}, 4, "the time for it was over")
+	w.noTurn([]string{"four"}, 4, "the time for it was over")
+	want := []string{"2 of the 4 rules in the task", turnNotCome + " (the time for it was over): 1 of the 4 rules in the task: four"}
+	if !slices.Equal(w.state.Looked, want) || !slices.Equal(w.state.RulesLeft, []string{"four"}) || w.state.RulesBegan != 0 {
+		t.Errorf("%q, left %q", w.state.Looked, w.state.RulesLeft)
+	}
+	if w.noTurn(nil, 4, ""); len(w.state.Looked) != 1 || len(w.state.RulesLeft) != 0 {
+		t.Errorf("%q, left %q", w.state.Looked, w.state.RulesLeft)
 	}
 }

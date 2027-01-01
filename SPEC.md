@@ -249,7 +249,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `second_programs` | `programs`, `same` | how many other programs for the same task were written, and how many of them print for a case what the finished one prints (P710) |
 | `case_doubted` | `rule`, `script`, `value`, `says` | the task seems to rule out what goes into the case: it stays, and the program is not changed for it (P715) |
 | `case_again_written` | `rule`, `case`, `commands`, `why` | a case showed nothing, or could not be run, so the model writes another (P234) |
-| `rules_tried` | `rules`, `tried`, `broken`, `untried` | after the last checks passed, the rules of the task were tried; `untried`: how many of them had no case that could be run |
+| `rules_tried` | `rules`, `tried`, `broken`, `untried` | after the last checks passed, the rules of the task were tried; `untried`: how many of them had no case that could be run; `left`: how many did not have their turn (P725) |
 | `scratch_removed` | `name` `kept_in` | the file for trying things out was moved out of the project when the work on the step ended; `kept_in` is its place in `set-aside/` |
 | `not_asked` | `name` | the plan had a step for a database that the task does not name; the program makes it |
 | `renamed` | `from`, `to` | a planned file had the name of a module of Python and got another one |
@@ -1147,6 +1147,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P716** On a Mac, `sed -i 's/a/b/' FILE` changes the file also when the model writes it as on Linux, without the empty word that the sed of a Mac wants after `-i` (the rule `linux-sed`). This holds for a command that the model gives, not inside a script that it writes: there the person would not have it.
 
 **P717** A case that the model thinks up for a rule (P201) is complete (the rule `case-complete`): it starts the program itself or through a file that it brings along, and it does not merely write the name of the program into a text; and a file that it gives to the program is there. Otherwise the model is told once what is missing and writes the case again. A case is not thrown away for a file that is not there: when the second one names such a file too, it is tried as it is.
+**P725** A rule of the task whose turn in P201 did not come, because three cases stood before or the time for it was over, is named in the report, and the line of the verdict says how many there are (the rule `rest-of-rules`; state: `rules_left`). When the repair of what was found broken is done, or when the task is run again, the look goes on with these rules, also more than once. The verdict stays what it is.
 
 **P640** A project whose folder is not there when its turn comes is not done in a new, empty one: `queue add` makes a folder that is not there yet and says so, and a task whose folder is gone later is tried three times and failed with that reason.
 

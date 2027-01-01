@@ -89,6 +89,7 @@ func rework(store *task.Store, a *Args) (problem string) {
 		}
 	}
 	if said != "" {
+		state.RulesLeft = nil
 		state.Looked = nil // what was tried of the rules was tried on the program from before these words
 	}
 	// The words of the person as a step of their own, at the end. Its test is written from them.
