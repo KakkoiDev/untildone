@@ -26,7 +26,7 @@ import (
 // Every task keeps its state in its own folder, so a task that has no answer yet can step back, let the others go first,
 // and continue later exactly where it was. Tasks can be added while the queue runs.
 
-var results = map[int]string{0: "done, every check passed", 4: "finished, some steps without a check", 5: "finished, some checks do not pass"}
+var results = map[int]string{0: "done, every check passed", 4: "finished, some steps were not tested", 5: "finished, some checks do not pass"}
 
 func lineUp(a *Args, options []string) int {
 	line, err := task.OpenQueue("")

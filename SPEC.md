@@ -1061,6 +1061,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P671** The first line of the report, the exit code, `report.txt`, `status`, `status --json` and the last line of `log` tell the same ending, and the new and changed files that the report names are exactly those.
 
+**P672** The line of the queue says of a finished task what its report says: a step whose check tests nothing is called not tested, not one without a check.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

@@ -109,6 +109,23 @@ class Line(Case):
             rows[folder]["word"] = report.split(":")[0]
         return rows
 
+    @proves("P672", "P58")
+    def test_the_line_says_what_the_report_says(self):
+        step = "- [ ] make out.txt\n  check: `{}`\n"
+
+        def only_there(n, body):                                        # the model writes a check that only looks whether the file is there
+            if "command" in json.dumps(body.get("response_format", {})) and "check" in body["response_format"]["json_schema"]["schema"].get("required", []):
+                return {"check": "test -f out.txt"}
+            return WRITE
+        rows = self.line(("good", right, step.format("grep -q ok out.txt")), ("bad", wrong, step.format("grep -q ok out.txt")),
+                         ("weak", only_there, "- [ ] make out.txt\n"))
+        said = {folder: (row["word"], row["result"]) for folder, row in rows.items()}
+        self.assertEqual(said["good"], ("SUCCESS", "done, every check passed"))
+        self.assertEqual(said["bad"], ("FAILED", "finished, some checks do not pass"))
+        self.assertEqual(said["weak"][0], "UNPROVEN", said)
+        self.assertNotIn("without a check", said["weak"][1])            # it has one, which tests nothing: the report says so
+        self.assertIn("not tested", said["weak"][1])
+
     @proves("P670")
     def test_no_command_in_a_hint_is_one_that_must_not_be_typed_as_it_stands(self):
         """`untildone run TASK --fresh` was named. Typed so, it put the records of the task away and began one with the goal "TASK"."""
