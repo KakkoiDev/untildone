@@ -345,6 +345,22 @@ class Night(Case):
         self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
         self.assertEqual(self.there(".untildone-123456789", "src/.untildone-42", ".untildone-notes"), [False, False, True])
 
+    @proves("P93")
+    def test_a_run_that_is_killed_now_and_then_but_works_in_between_is_not_given_up(self):
+        killed = []
+        self.model_by_project(lambda name, turn: WRITE if len(killed) == 4 else shell(f"echo {turn} >> notes.txt"))
+        self.project("long")
+        runner = self.start("queue", "run", *self.options("--quiet", "--effort", "40", "--hours", "0.1"))
+        for _ in range(4):
+            turns = len(self.asked) + 3                                        # it works before each kill
+            self.wait_for(lambda: len(self.asked) >= turns or runner.poll() is not None, 40)
+            self.assertIsNone(runner.poll(), f"the line ended after {len(killed)} kills: {self.rows()}")
+            pid = int((self.root / "long/.untildone/lock").read_text())
+            killed.append(pid)
+            os.kill(pid, signal.SIGKILL)
+        self.assertEqual(self.ended(runner, 60), 0, self.rows())
+        self.assertEqual([(row["status"], row["result"]) for row in self.rows()], [("finished", "done, every check passed")])
+
     @proves("P641")
     def test_the_line_says_which_project_a_task_is(self):
         for name in "shop", "blog":
