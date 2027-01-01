@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -66,6 +67,49 @@ func TestACheckWithoutItsEndTakesNothingElse(t *testing.T) {
 			if steps[0].Check != want {
 				t.Errorf("%q before %q: %q, want %q", found, next, steps[0].Check, want)
 			}
+		}
+	}
+}
+
+// A code block that nothing closes is no command.
+func TestAFenceWithoutItsEndIsNoCommand(t *testing.T) {
+	for _, file := range []string{"Write f\ncheck:\n```\n  n`\n", "## Steps\n- a\n  check:\n  ```\n  n`\n"} {
+		if _, steps := ParseMarkdown(file); len(steps) != 1 || steps[0].Check != "" {
+			t.Errorf("%q: %+v", file, steps)
+		}
+	}
+}
+
+// Of two commands below a line `check:` only the first was run; the other one became words of the step.
+func TestEveryCommandBelowALineCheckCounts(t *testing.T) {
+	for _, form := range []string{
+		"  check:\n  `test -f f`\n  `grep -q X f`\n", "  check:\n  `grep -q X f`\n  `test -f f`\n  More words.\n", "  check: `test -f f`\n         `grep -q X f`\n",
+		"  check:\n      test -f f\n      grep -q X f\n", "  check:\n\n      grep -q X f\n      test -f f\n\n  More words.\n", "  - check:\n      grep -q X f\n      test -f f\n",
+	} {
+		for letter, want := range map[string]bool{"a": true, "b": false} {
+			file := "## Steps\n- a\n" + strings.ReplaceAll(form, "X", letter) + "- b\n"
+			if passed, check := judge(t, file); passed != want {
+				t.Errorf("%q: passed %v: %q", file, passed, check)
+			}
+		}
+	}
+	// words are no commands
+	for _, words := range []string{"  `f` is the file.\n", "  `f` and `g`\n", "\n  `f`\n", "  Write it well.\n"} {
+		for _, check := range []string{"  check: `test -f f`\n", "  check:\n  `test -f f`\n", "  check:\n  test -f f\n"} {
+			if _, steps := ParseMarkdown("## Steps\n- a\n" + check + words); steps[0].Check != "test -f f" {
+				t.Errorf("%q: %q", check+words, steps[0].Check)
+			}
+		}
+	}
+}
+
+// A box or a "check:" in an example hid the list of the person: all of it became one step, or the remarks above it became the steps.
+func TestAnExampleInACodeBlockDoesNotDecideWhatTheStepsAre(t *testing.T) {
+	list := "1. one\n   check: `a`\n2. two\n   check: `b`\n"
+	for _, example := range []string{"- [ ] milk", "- a\n  check: x", "## Steps\n- a"} {
+		_, steps := ParseMarkdown("# G\n- be short\n\nIt reads:\n```\n" + example + "\n```\n" + list)
+		if len(steps) != 2 || steps[0].Text != "one" || steps[0].Check != "a" || steps[1].Check != "b" {
+			t.Errorf("%q: %+v", example, steps)
 		}
 	}
 }

@@ -33,6 +33,7 @@ var (
 	opens      = py.Compile("^(```+|~~~+)\\s*[\\w.+-]*$")                                                    // "```bash" behind "check:" or a list mark
 	across     = py.Compile(`^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$`)                  // "- - -", a line across the page
 	joins      = regexp.MustCompile(`(?i)^\s*(?:,|;|&&|\+|、)?\s*(?:(?:and|then)\s+)?$|^\s*(?:and|then)\s*$`) // between two checks on one line
+	alone      = regexp.MustCompile("^\\s*`[^`]+`\\s*$")
 	emptyBox   = regexp.MustCompile(`^\[[ xX]?\]$`)
 	needsRoom  = py.Compile(`\|\||;|\n|#|&\s*$`)
 	strictly   = py.Compile(`(?:^|[;&|({\n])[ \t]*set[ \t]+(?:-\w*e|-\w*o[ \t]+errexit)`) // a `set -e` anywhere in a check
@@ -204,6 +205,22 @@ func onward(lines []string, n int, found string) (check string, end int) {
 	return script(strings.Split(unquoted(whole), "\n")), end
 }
 
+// movedIn are the lines from n on that are moved in further than the line `check:` above them (to margin), which is a code block without
+// marks. None when the first is in backquotes.
+func movedIn(lines []string, n, margin int) (rows []string) {
+	space := lines[n][:len(lines[n])-len(py.Lstrip(lines[n]))]
+	if indent(space) <= margin || strings.HasPrefix(lines[n][len(space):], "`") {
+		return nil
+	}
+	for ; n < len(lines) && strings.HasPrefix(lines[n], space) && py.Strip(lines[n]) != "" && listItem.Match(lines[n]) == nil; n++ {
+		if _, is := proof(lines[n]); is {
+			break
+		}
+		rows = append(rows, lines[n][len(space):])
+	}
+	return rows
+}
+
 // unfinished: the command in these rows goes on below them.
 func unfinished(rows []string) bool {
 	whole, last := strings.Join(rows, "\n"), rows[len(rows)-1]
@@ -365,9 +382,16 @@ func ParseMarkdown(text string) (string, []Item) {
 	}
 	items := make([]*py.Match, len(lines))
 	known, kind, checked := false, "", false // kind: "-" or ".", of the last item before the first check
+	example := 0                             // the line after a code block: what is in it is no step, and does not tell what the steps are
 	for n, line := range lines {
+		if n >= example {
+			_, _, example = block(raw, lines, n+1)
+		}
 		if items[n] = listItem.Match(line); across.Match(line) != nil {
 			items[n] = nil
+		}
+		if n < example {
+			continue
 		}
 		known = known || stepsTitle.Match(line) != nil || items[n] != nil && items[n].Has(3)
 		if _, is := proof(line); is {
@@ -385,9 +409,17 @@ func ParseMarkdown(text string) (string, []Item) {
 	level, deep := 0, 0                         // of the Steps heading we are under, 0 = none; how far the step is moved in
 	blank, awaited, over := false, false, false // after an empty line; after a line `check:`, the command comes below it; a heading ended the steps
 	listed := -1                                // how far the items below a line `check:` are moved in: each of them is a check
+	margin := 0                                 // how far the word `check` is moved in, of a line without a command
 	prove := func(found string) {
 		step := &steps[len(steps)-1]
 		step.Check = both(step.Check, found)
+	}
+	// more: commands in backquotes, each on a line of its own right below a check, are checks as well; the first alone was run, and said SUCCESS
+	more := func(n int) int {
+		for ; n < len(lines) && items[n] == nil && alone.MatchString(lines[n]); n++ {
+			prove(command(lines[n]))
+		}
+		return n
 	}
 	for n := 0; n < len(lines); {
 		line, item := lines[n], items[n]
@@ -447,6 +479,9 @@ func ParseMarkdown(text string) (string, []Item) {
 			if !awaited {
 				found, n = onward(lines, n, found)
 				prove(found)
+				n = more(n)
+			} else if margin = indent(line[:len(line)-len(py.Lstrip(line))]); item != nil {
+				margin = indent(line[:len(line)-len(item.Group(4))])
 			}
 			continue
 		case item != nil && (level > 0 || item.Has(3) || kind != "" && last(item.Group(2)) == kind) && (len(steps) == 0 || indent(item.Group(1)) < deep+2):
@@ -462,8 +497,14 @@ func ParseMarkdown(text string) (string, []Item) {
 			awaited, blank, listed = false, false, indent(item.Group(1))
 			continue
 		case awaited:
+			if rows := movedIn(lines, n-1, margin); len(rows) > 1 {
+				prove(script(rows))
+				n += len(rows) - 1
+				break
+			}
 			found, n = onward(lines, n, line)
 			prove(found)
+			n = more(n)
 		case len(steps) > 0 && !over && (strings.HasPrefix(line, "  ") || strings.HasPrefix(line, "\t") || level > 0 && !blank):
 			steps[len(steps)-1].Text += "\n" + py.Strip(line)
 		default:
