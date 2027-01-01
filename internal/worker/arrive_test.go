@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/KakkoiDev/untildone/internal/actions"
 	"github.com/KakkoiDev/untildone/internal/py"
@@ -196,5 +197,29 @@ func TestManyFilesAtOnce(t *testing.T) {
 	}
 	if ok, text := w.space.Act(all); !ok || !w.exists("all/200.txt") {
 		t.Errorf("%v %.300s", ok, text)
+	}
+}
+
+// TestThousandsOfFilesInAWrongFolder: each was compared with each other file, which took over a minute for 1500, without a sign of life.
+func TestThousandsOfFilesInAWrongFolder(t *testing.T) {
+	w, _ := idle(t, []task.Item{{Text: "Move all files of the folder in to the folder out", Check: "test -d out"}}, nil)
+	const many = 1500
+	must(os.Mkdir(filepath.Join(w.space.Root, "in"), 0o777))
+	for n := range many {
+		must(os.WriteFile(filepath.Join(w.space.Root, fmt.Sprintf("in/%04d.txt", n)), fmt.Appendf(nil, "file %04d\n", n), 0o666))
+	}
+	step := w.state.Steps[0]
+	w.prepare(step)
+	if n := len(w.owing(step)); n != many {
+		t.Fatalf("%d files are to be moved", n)
+	}
+	must(os.Rename(filepath.Join(w.space.Root, "in"), filepath.Join(w.space.Root, "wrong")))
+	must(os.Remove(filepath.Join(w.space.Root, "wrong/0007.txt")))
+	last, silent := time.Now(), time.Duration(0)
+	w.space.Beat = func(float64, string) { silent, last = max(silent, time.Since(last)), time.Now() }
+	lost := w.lost(step)
+	w.space.Beat(0, "")
+	if silent > 10*time.Second || len(lost) != 1 || lost[0].from != "in/0007.txt" {
+		t.Errorf("silent for %s; lost: %v", silent, lost)
 	}
 }

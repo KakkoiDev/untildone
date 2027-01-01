@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestWhatIsLost: files from before the run, a command, and which of them are nowhere any more ("-": deleted, "~": another content).
@@ -90,5 +91,26 @@ func TestTheOldTextIsStillInIt(t *testing.T) {
 		if got := s.Began(s.at(".untildone/s")).Holds("new", name); got != c.want {
 			t.Errorf("%q in %q: %v", c.old, c.now, got)
 		}
+	}
+}
+
+// Each of them was compared with each other one: the report of a step that had moved 1500 files took 45 s, and so did `untildone status`.
+func TestThousandsOfMovedFilesAreNoLongLook(t *testing.T) {
+	s := New(t.TempDir(), nil, 10)
+	os.Mkdir(s.at("in"), 0o777)
+	for n := range 1500 {
+		os.WriteFile(s.at(fmt.Sprintf("in/%04d.txt", n)), fmt.Appendf(nil, "ann%04d bob%04d cat%04d\n", n, n, n), 0o666)
+	}
+	original := s.at(".untildone/original")
+	if err := s.SaveOriginal(original); err != nil {
+		t.Fatal(err)
+	}
+	os.Rename(s.at("in"), s.at("out"))
+	os.Remove(s.at("out/0007.txt"))
+	os.WriteFile(s.at("out/0008.txt"), []byte("nothing of it all\n"), 0o666)
+	began := time.Now()
+	lost := s.Losses(original)
+	if took := time.Since(began); took > 10*time.Second || len(lost) != 2 || lost[0].Name != "in/0007.txt" || lost[1].Name != "in/0008.txt" {
+		t.Errorf("%s: %v", took, lost)
 	}
 }

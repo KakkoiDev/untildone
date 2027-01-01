@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
@@ -81,11 +82,27 @@ func (w *Worker) grows(from string) bool {
 }
 
 // elsewhere: is the content of this file in another file, that was not there before with the same content? Those in but do not count.
-func (w *Worker) elsewhere(from string, but ...string) bool {
-	return slices.ContainsFunc(w.space.Files(), func(path string) bool {
-		name := w.space.Rel(path)
-		return name != from && !slices.Contains(but, name) && !w.untouched(name) && w.still(name, from)
+func (w *Worker) elsewhere(from string, but ...string) bool { return w.whereabouts()(from, but...) }
+
+// whereabouts is elsewhere for many files, as long as nothing is changed. The project is looked through once: when it was once for each file, a
+// step that had put 1500 of them into a wrong folder was silent for so long that its worker was killed as frozen, again and again.
+func (w *Worker) whereabouts() func(from string, but ...string) bool {
+	look := sync.OnceValue(func() *workspace.Look {
+		return w.start.files.Look(keepIf(w.names(), func(name string) bool { return !w.untouched(name) }))
 	})
+	return func(from string, but ...string) bool {
+		w.space.Beat(15, "tool")
+		but = append([]string{from}, but...)
+		return look().Has(from, but) || w.grows(from) && look().Holds(from, but)
+	}
+}
+
+func (w *Worker) names() []string {
+	names := w.space.Files()
+	for i, path := range names {
+		names[i] = w.space.Rel(path)
+	}
+	return names
 }
 
 // isGoal: "Rename b.txt to c.txt and a.txt to b.txt".
@@ -109,7 +126,7 @@ func (w *Worker) lost(step *task.Step) []astray {
 		return nil
 	}
 	var out []astray
-	known := map[string]bool{}
+	known, elsewhere := map[string]bool{}, w.whereabouts()
 	for _, a := range w.start.arrivals {
 		known[a.from] = true
 		if w.arrived(a) || files.Kept(a.from) == "" {
@@ -119,18 +136,18 @@ func (w *Worker) lost(step *task.Step) []astray {
 		switch {
 		case at >= 0:
 			out = append(out, astray{a.from, a.to[at], true})
-		case (w.gone(a.from) || !w.still(a.from, a.from) && !w.isGoal(a.from)) && !w.elsewhere(a.from): // `echo x > photo1.jpg`, to have something to move
+		case (w.gone(a.from) || !w.still(a.from, a.from) && !w.isGoal(a.from)) && !elsewhere(a.from): // `echo x > photo1.jpg`, to have something to move
 			out = append(out, astray{a.from, "", true})
 		}
 	}
 	if step.Doubts >= mostDoubts {
 		return out
 	}
-	return append(out, w.replaced(step, known)...)
+	return append(out, w.replaced(step, known, elsewhere)...)
 }
 
 // replaced: a file is gone that the step does not say to delete, and this step wrote a file of that name elsewhere, with something else in it.
-func (w *Worker) replaced(step *task.Step, known map[string]bool) []astray {
+func (w *Worker) replaced(step *task.Step, known map[string]bool, elsewhere func(from string, but ...string) bool) []astray {
 	files := w.start.files
 	missing := keepIf(files.Files(), func(name string) bool {
 		return !known[name] && w.gone(name) && !w.space.IsProtected(name) && filepath.Base(name) != "__init__.py" && files.Kept(name) != ""
@@ -148,7 +165,7 @@ func (w *Worker) replaced(step *task.Step, known map[string]bool) []astray {
 	var out []astray
 	for _, from := range missing {
 		names := now[filepath.Base(from)]
-		if len(names) == 0 || w.elsewhere(from) || slices.Contains(toDelete(step.Text), from) {
+		if len(names) == 0 || elsewhere(from) || slices.Contains(toDelete(step.Text), from) {
 			continue
 		}
 		others := keepIf(names, func(name string) bool { // the file of that name from another folder
@@ -230,8 +247,9 @@ func (w *Worker) setRight(step *task.Step, passed bool) (text string, changed bo
 	if !passed {
 		w.sayFrom(step)
 	}
+	elsewhere := w.whereabouts()
 	for _, o := range step.Owed { // a check like `test -d photos` passes without them
-		if o.Must && w.start.files.File(o.From) && !w.elsewhere(o.From) && !w.right(o.To, o.From) {
+		if o.Must && w.start.files.File(o.From) && !elsewhere(o.From) && !w.right(o.To, o.From) {
 			rows, all = append(rows, o.From), append(all, actionFor(step, o))
 		}
 	}

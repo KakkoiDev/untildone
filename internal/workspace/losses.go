@@ -45,13 +45,11 @@ func (s *Space) Losses(where string) []Loss {
 	}
 	slices.Sort(changed)
 	s.wanted = append(s.wanted, saved.wanted...) // dist/ counts when a step names it
-	sizes := map[int64][]string{}
-	var fresh, others []string // paths: new or changed, and the rest
+	var fresh, others []string                   // paths: new or changed, and the rest
 	packed := false
-	for _, path := range s.FilesN(knownMany) {
-		if info, err := os.Stat(path); err == nil {
-			sizes[info.Size()] = append(sizes[info.Size()], path)
-		}
+	now := s.FilesN(knownMany)
+	held := contentsOf(now, s.Beat)
+	for _, path := range now {
 		name := s.Rel(path)
 		if _, old := saved.kept[name]; old && !differs[name] {
 			others = append(others, path)
@@ -81,11 +79,10 @@ func (s *Space) Losses(where string) []Loss {
 	var out []Loss
 	for _, name := range changed {
 		from, path := copyOf(name), s.at(name)
-		info, err := os.Stat(from)
-		if err != nil || slices.ContainsFunc(sizes[info.Size()], func(other string) bool { return same(other, from) }) {
+		if !exists(from) || len(held.like(from)) > 0 {
 			continue // moved
 		}
-		_, err = os.Lstat(path)
+		_, err := os.Lstat(path)
 		one := Loss{name, err != nil, s.Rel(from)}
 		if one.Gone && packed {
 			continue // x.log is in x.log.gz, or in some archive

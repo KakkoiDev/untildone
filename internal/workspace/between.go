@@ -35,6 +35,10 @@ func content(path string) string {
 	if info, err := os.Stat(path); err == nil && info.Size() > copyFile {
 		return fmt.Sprint(stamp(info)...)
 	}
+	return digestOf(path)
+}
+
+func digestOf(path string) string {
 	file, err := os.Open(path)
 	if err != nil {
 		return ""
