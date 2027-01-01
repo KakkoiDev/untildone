@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**279 experiments:** 114 worked, 67 failed or were refuted, 52 mixed, 30 inconclusive, 16 other.
+**281 experiments:** 115 worked, 67 failed or were refuted, 52 mixed, 30 inconclusive, 17 other.
 
 ## What failed or was refuted
 
@@ -454,3 +454,5 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [One hundred agents with a small model of the cloud](EXPERIMENTS.md#one-hundred-agents-with-a-small-model-of-the-cloud) | **worked** The interpreter's checks pass with the repair (`piped-refusal`); the made-up cases get the rule `plain-input`. | a check that no right program can pass looks like a weak model; only many runs of the same project show that it is the harness. |
 | [The books of the shop, in steps](EXPERIMENTS.md#the-books-of-the-shop-in-steps) | **other** Partly worked. The run ended by itself and the first version was right, but the repair for wrong cases made the program worse, and the report says `SUCCESS`. | a passed hidden check is not the end of the look: what a repair changed has to be read, above all when the case was wrong. |
 | [Made-up cases with what a person would type](EXPERIMENTS.md#made-up-cases-with-what-a-person-would-type) | **worked** One run per app, and with another model than Flint; whether it hides mistakes cannot be seen here, because every program was right. | the question had asked for "the hardest case of the rule", and got what it asked for. |
+| [The shop project again, on the merged version](EXPERIMENTS.md#the-shop-project-again-on-the-merged-version) | **other** Partly worked. The program is right and was not spoiled; the verdict is too careful. | Wrong cases are now the main reason why a right bigger program is not called right. |
+| [Two nights of ten projects with Haiku and trouble](EXPERIMENTS.md#two-nights-of-ten-projects-with-haiku-and-trouble) | **worked** With a model that is stronger than Flint. | What is left is a right program that is not called right, and not a wrong one that is. |

@@ -3207,6 +3207,24 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** the rule stays on.
 - **Lesson:** the question had asked for "the hardest case of the rule", and got what it asked for.
 
+### The shop project again, on the merged version
+
+- **Question:** Does the project of the shop end right when a case can no longer lie beside the folder that its commands read?
+- **Setup:** `bench/cases-parts/shop`, Flint 1.1 with thinking, context 32768, no time limit, one run on `c57b487d`.
+- **Result:** UNPROVEN after 56 minutes and 69 turns; all 9 hidden checks pass. The program reads the folder that it is given: the flaw of the run before (files of the current folder were preferred) did not come back. Two cases stood open, and both were wrong: one gave a `customers.csv` without its first line, which the task asks for; in the other the model had put quotes of a shell around words that were separate already (`["printf", "'%s'", ...]`), and they went into the files. The run before had taken 28 turns; why this one took 69 was not looked into.
+- **Verdict:** partly worked. The program is right and was not spoiled; the verdict is too careful.
+- **What it changed:** Quotes around a word of `printf` or `echo` that is one already are not written (`shell-words`, P791). A case whose file breaks the form that the task gives is still judged.
+- **Lesson:** Wrong cases are now the main reason why a right bigger program is not called right.
+
+### Two nights of ten projects with Haiku and trouble
+
+- **Question:** Does a queue of ten projects, four of them large, end by itself with true verdicts when runs are killed and frozen on the way?
+- **Setup:** `bench/night/night.py` on cloud machines, Haiku with low effort in the place of Flint, runs of the agents n10 and n12; their later judgements were made after their own repairs and `rework`.
+- **Result:** n10: 9 of 10 verdicts true, one right program UNPROVEN (shop), three times the same. n12: first 9 of 10, one right program UNPROVEN (the interpreter), then 10 of 10. No false SUCCESS. Other agents of the night were stopped by a usage limit before they had judged theirs.
+- **Verdict:** worked, with a model that is stronger than Flint.
+- **What it changed:** Nothing yet; the repairs of these agents are still to be merged.
+- **Lesson:** What is left is a right program that is not called right, and not a wrong one that is.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

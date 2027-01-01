@@ -221,7 +221,11 @@ func shellWords(words, start []string) (before string, rest []string) {
 	if last := len(words) - 1; last > 0 && words[last] == "2>&1" {
 		words = words[:last]
 	}
+	writes := len(words) > 0 && (words[0] == "printf" || words[0] == "echo")
 	for n, word := range words {
+		if last := len(word) - 1; writes && last > 0 && word[0] == '\'' && strings.IndexByte(word[1:], '\'') == last-1 {
+			word = word[1:last] // quotes of a shell around a word that is one already: they went into the file, and a right program failed on it
+		}
 		if m := signAndFile.FindStringSubmatch(word); m != nil && n > 0 {
 			rest = append(rest, m[1], m[2])
 		} else {
