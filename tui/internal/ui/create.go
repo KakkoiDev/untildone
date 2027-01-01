@@ -3,6 +3,8 @@ package ui
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -86,7 +88,15 @@ func newCreate(a *App) *create {
 // startDir proposes the folder the program was started in; the home folder itself is not for work.
 func startDir(o Options) string {
 	if o.Dir == "" || o.Dir == o.Home || o.Dir == "/" {
-		return "~/my-first-task"
+		// One folder for each task: a second one in the same folder moves what is known of the first away, and its page is empty then.
+		name := "my-first-task"
+		for n := 2; n < 1000; n++ {
+			if _, err := os.Stat(filepath.Join(o.Home, name)); err != nil {
+				break
+			}
+			name = fmt.Sprintf("my-task-%d", n)
+		}
+		return "~/" + name
 	}
 	return shortPath(o.Dir, o.Home, 0)
 }
@@ -461,7 +471,7 @@ func (c *create) note() note {
 			return note{dim, "“" + n + "” works in the same folder. Tasks in one folder run one after the other."}
 		}
 		if slices.ContainsFunc(c.results, func(r engine.CheckResult) bool { return r.Check != "" }) {
-			return note{dim, "✓ here: the check runs, and does not pass yet, as it should."}
+			return note{dim, "Every check was tried: it can run, and does not pass yet, as it should be before the work."}
 		}
 	}
 	return note{}
@@ -522,7 +532,7 @@ func checkLines(results []engine.CheckResult, tried bool, w int) []line {
 			add(" · ", dim, step, plain)
 			add("   ", plain, "no check: the model will propose one", dim)
 		default:
-			add(" ✓ ", good, step, plain)
+			add(" · ", good, step, plain) // not ✓: that is a step that is done
 			add("   ", plain, "check: "+oneLine(r.Check), dim)
 		}
 	}

@@ -55,7 +55,7 @@ func taskState(t *engine.Task) state {
 		case fails > 0 && empty == 0:
 			return state{"~", warn, words}
 		case p.Verdict == "UNPROVEN":
-			return state{"✓", warn, words}
+			return state{"?", warn, words}
 		}
 		return state{"!", bad, words}
 	}
@@ -80,7 +80,7 @@ func taskState(t *engine.Task) state {
 	case strings.Contains(t.Result, "do not pass"):
 		return state{"~", warn, t.Result}
 	case strings.HasPrefix(t.Result, "finished"):
-		return state{"✓", warn, t.Result}
+		return state{"?", warn, t.Result}
 	}
 	return state{"~", warn, or(t.Result, "finished")}
 }
@@ -130,7 +130,7 @@ func progress(p *engine.Project) string {
 	}
 	n := 0
 	for _, s := range p.Steps {
-		if s.Status == "done" || s.Status == "settled" {
+		if s.Status == "done" { // as the report counts: not what ended without passing its check
 			n++
 		}
 	}

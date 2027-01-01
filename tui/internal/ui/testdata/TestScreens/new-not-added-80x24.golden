@@ -1,7 +1,7 @@
  New task  3 of 3: checks                                             untildone
  ▶ Queue running   ✓ Server up   Model qwen2.5-coder:1.5b
 
- ✓ Write main.py
+ · Write main.py
    check: python3 main.py
  ! Write README.md that explains how to run it
    check: true

@@ -237,7 +237,7 @@ func (p *taskPage) view() string {
 	room := p.w - 4
 	add := func(more string) {
 		if width(s.words+more) <= room {
-			s.words += more
+			s.words = strings.TrimSuffix(s.words, ".") + more
 		}
 	}
 	if p.gone {

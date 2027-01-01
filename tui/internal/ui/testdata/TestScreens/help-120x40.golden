@@ -6,6 +6,7 @@
 
  Marks
    ✓          done
+   ?          finished, but not proven: look at it yourself
    ~          finished, but a check does not pass
    !          given up, or it could not run
    ▶          being worked on
@@ -34,7 +35,6 @@
    /          search in Activity and Conversation
    n N        next and previous find
    g G        top, and end (new lines appear by themselves)
-
 
 
  esc back  ↑↓ scroll  q quit

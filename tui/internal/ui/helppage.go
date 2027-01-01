@@ -69,12 +69,13 @@ func helpLines(w int) []line {
 	b.gap()
 	part("Marks", [][2]string{
 		{"✓", "done"},
+		{"?", "finished, but not proven: look at it yourself"},
 		{"~", "finished, but a check does not pass"},
 		{"!", "given up, or it could not run"},
 		{"▶", "being worked on"},
 		{"·", "waiting"},
 		{"↻", "untildone stepped in, so that the work went on"},
-	}, good, warn, bad, good, dim, warn)
+	}, good, warn, warn, bad, good, dim, warn)
 	part("Everywhere", [][2]string{
 		{"↑↓ or j k", "move"},
 		{"enter", "open"},

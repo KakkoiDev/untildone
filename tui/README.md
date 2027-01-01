@@ -55,7 +55,7 @@ model in `untildone.conf`, unless you choose one on the page. The output of the 
 | | `/`, `n`, `N` | search, next, previous |
 | | `g`, `G` | top, end |
 
-Marks: `✓` done, `~` finished but a check does not pass, `!` given up or could not run, `▶` working, `·` waiting.
+Marks: `✓` done, `?` finished but not proven, `~` finished but a check does not pass, `!` given up or could not run, `▶` working, `·` waiting.
 
 ## Tests
 

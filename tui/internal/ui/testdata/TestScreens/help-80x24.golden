@@ -7,6 +7,7 @@
 
  Marks
    ✓          done
+   ?          finished, but not proven: look at it yourself
    ~          finished, but a check does not pass
    !          given up, or it could not run
    ▶          being worked on
@@ -17,7 +18,6 @@
    ↑↓ or j k  move
    enter      open
    esc        back
-   ?          this page
 
  There is more below.
 
