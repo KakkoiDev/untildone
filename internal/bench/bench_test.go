@@ -686,3 +686,11 @@ func TestTheCasesOfThisRepository(t *testing.T) {
 		}
 	}
 }
+
+func TestAFolderWithoutCasesIsSaidInWords(t *testing.T) {
+	t.Chdir(t.TempDir())
+	_, err := findCases([]string{"."})
+	if err == nil || !strings.Contains(err.Error(), "no cases in this folder") || !strings.Contains(err.Error(), "Name the folder that has them") {
+		t.Error(err)
+	}
+}

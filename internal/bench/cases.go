@@ -68,7 +68,11 @@ func findCases(names []string) ([]string, error) {
 			return nil, fmt.Errorf("there are no cases in %s itself, but there is a folder bench with cases. Name it behind the command: untildone bench check %s", name, filepath.Join(name, "bench"))
 		}
 		if len(found) == before {
-			return nil, fmt.Errorf("there are no cases in %s (a case is a folder with %s and %s). Make examples with: untildone bench init", name, taskFile, checkFile)
+			where := name
+			if name == "." { // nothing was named: "no cases in ." did not say that a folder is to be named
+				where = "this folder"
+			}
+			return nil, fmt.Errorf("there are no cases in %s (a case is a folder with %s and %s). Name the folder that has them behind the command, or make examples with: untildone bench init", where, taskFile, checkFile)
 		}
 	}
 	seen := map[string]string{}
