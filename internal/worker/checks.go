@@ -198,6 +198,7 @@ func (w *Worker) runCheck(step *task.Step) bool {
 		_, err := w.space.RestoreProtected()
 		must(err)
 	}
+	step.NoTests = code == 0 && noTestsRan(step.Check, output)
 	output, unknown := unknownArguments(output)
 	step.Score, step.Aim = w.howFar(output, trace, reached), task.Aim{}
 	earlier := ""

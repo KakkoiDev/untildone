@@ -320,6 +320,9 @@ func onlyLooked(s *task.Step) string {
 	if s.CheckFrom != "user" && s.CheckFrom != "model" {
 		return ""
 	}
+	if s.NoTests {
+		return ", its check runs the tests, and there are none: " + py.Head(oneLine(s.Check), 300)
+	}
 	return ", its check only looks whether the program is there or can be started: " + py.Head(oneLine(s.Check), 300)
 }
 

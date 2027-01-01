@@ -115,6 +115,7 @@ type Step struct {
 	Trying         string   `json:"trying,omitempty"`    // the file of that test, while it is being written
 	Heard          int      `json:"heard,omitempty"`     // so many of the files that this is about were asked for
 	Added          bool     `json:"added,omitempty"`     // a step that came with it: it is not in the TASK.md
+	NoTests        bool     `json:"no_tests,omitempty"`  // its check starts tests, and passed without one
 	OwnCheck       bool     `json:"own_check,omitempty"` // so is its check
 	Replaced       string   `json:"replaced,omitempty"`  // the check of the TASK.md in whose place OwnCheck is
 	PartOf         string   `json:"part_of,omitempty"`   // the program that puts this part together with others

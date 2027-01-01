@@ -136,6 +136,9 @@ func onlySeen(step *task.Step) bool {
 	if ruleOff("only-seen") || step.CheckFrom != "user" && step.CheckFrom != "model" {
 		return false
 	}
+	if step.NoTests {
+		return true
+	}
 	programs, there := seen(step.Check)
 	if makesRunnable.MatchString(step.Text) && asksRunnable.MatchString(step.Check) { // "Make tool.sh executable": that is what it does
 		return false

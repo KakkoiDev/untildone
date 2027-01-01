@@ -14,6 +14,12 @@ PROGRAMS = {  # file: how it is started, the right text, a part of it and what s
     "sum.sh": ("sh sum.sh", 's=0\nwhile read -r n; do s=$((s + n)); done < "$1"\necho $s\n', ("s + n", "n"), "echo 7\n# the sum\n", "sh"),
 }
 MODULE = {"go.mod": "module x\n\ngo 1.21\n"}
+ADD = {  # the tool: the program, its text, the test, its text, other files, the check
+    "go": ("add.go", "package main\n\nfunc Add(a, b int) int {\n\treturn a + b\n}\n\nfunc main() {}\n", "add_test.go",
+           'package main\n\nimport "testing"\n\nfunc TestAdd(t *testing.T) {\n\tif Add(2, 3) != 5 {\n\t\tt.Fatal("no")\n\t}\n}\n', MODULE, "go test ./..."),
+    "node": ("add.js", "exports.add = (a, b) => a + b;\n", "add.test.js",
+             "const {add} = require('./add.js');\nrequire('node:test')('adds', () => require('node:assert').equal(add(2, 3), 5));\n", {}, "node --test add.test.js"),
+}
 
 
 @unittest.skipUnless(shutil.which("go") and shutil.which("node"), "needs Go and Node")
@@ -56,6 +62,19 @@ class OtherLanguages(Case):
         for program, code in ((right, 0), ('package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println(49)\n}\n', 4)):
             with self.subTest(program=program):
                 self.assertEqual(self.verdict({**MODULE, "seven.out": "49\n"}, "main.go", program, "`go run . N` prints the square of N.", "go run . 7 | diff - seven.out"), code, self.out)
+
+    @proves("P1007")
+    @aside_from("to-the-end")
+    def test_a_test_run_without_a_test_proves_nothing(self):
+        for tool, check in (("go", "go test ./..."), ("node", "node --test")):
+            file, right, test, text, files, _ = ADD[tool]
+            wrong = right.replace("a + b", "a - b")
+            with self.subTest(tool):
+                self.assertEqual(self.verdict(files, file, wrong, "It adds two numbers.", check), 4, self.out)
+                self.assertIn("its check runs the tests, and there are none: " + check, self.out)
+                self.assertEqual(self.verdict(files, file, wrong, "It adds two numbers.", check, without="no-tests-ran"), 0, self.out)
+                self.assertEqual(self.verdict({**files, test: text}, file, right, "It adds two numbers.", check), 0, self.out)
+                self.assertEqual(self.verdict({**files, test: text}, file, wrong, "It adds two numbers.", check), 5, self.out)
 
 
 if __name__ == "__main__":

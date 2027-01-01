@@ -1035,6 +1035,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P856** P340 holds for programs in every language: also in C, C++, Rust, Java, Kotlin, TypeScript and the others that the harness cannot start itself. A check that only compiles (`gcc`, `rustc`, `go build`, `go vet`, `cargo build`, `tsc`, `javac` and the like) only looks whether the program can be read. `go run`, `cargo run` and the like with nobody looking at what is printed prove nothing when the model proposed them. A check that runs tests, or compiles a file of tests, is judged as before (the rule `other-languages`).
 
+**P1007** A check that starts tests with `go test`, `cargo test`, `node --test` or `npm test`, and passes because there is not one test, proves nothing: the step is `UNPROVEN` as in P340, also when the check is the person's, and the report says `its check runs the tests, and there are none` (the rule `no-tests-ran`; state: `no_tests` of the step). That is so only when what was printed says it, when no test of any package ran, and when nothing else in the check tries the program.
+
 **P341** The files of the person that go into a comparison with an example are protected like the answer (P214), whoever wrote the check, but for a file that the task orders to be written or changed (the rule `own-answers`).
 
 **P342** P190 and P191 hold for a check of the person in each of these forms, and for `cmp` in place of `diff`: `PROGRAM | diff - FILE`, `PROGRAM | diff FILE -`, `diff <(PROGRAM) FILE`, `diff FILE <(PROGRAM)`, `PROGRAM > OTHER && diff OTHER FILE`, `[ "$(PROGRAM)" = "$(cat FILE)" ]`, each also with `cat INPUT |` before it. They hold too when what goes in is a folder with at most 20 texts, and when what comes out is a folder.
