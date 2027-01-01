@@ -113,3 +113,23 @@ func TestAnExampleInACodeBlockDoesNotDecideWhatTheStepsAre(t *testing.T) {
 		}
 	}
 }
+
+// What a person takes out with <!-- and --> was worked on, and its check was run.
+func TestWhatIsTakenOutWithACommentIsNoStep(t *testing.T) {
+	out := "<!-- later:\n## Steps\n- [ ] old\n  check: `no`\n-->\n"
+	for name, file := range map[string]string{
+		"before": "# G\n" + out + "## Steps\n- [ ] one\n  check: `a`\n- [ ] two\n", "between": "# G\n## Steps\n- [ ] one\n  check: `a`\n" + out + "- [ ] two\n",
+		"in a step": "# G\n## Steps\n- [ ] one\n  <!--\n  check: `no`\n  -->\n  check: `a`\n- [ ] two\n", "no boxes": "# G\n" + out + "1. one\n   check: `a`\n2. two\n",
+	} {
+		goal, steps := ParseMarkdown(file)
+		if len(steps) != 2 || steps[0].Check != "a" || steps[1].Check != "" {
+			t.Errorf("%s: %q %+v", name, goal, steps)
+		}
+	}
+	if _, steps := ParseMarkdown("Write f\n<!--\ncheck: `no`\n-->\ncheck: `a`\n"); len(steps) != 1 || steps[0].Check != "a" {
+		t.Errorf("one goal: %+v", steps)
+	}
+	if _, steps := ParseMarkdown("## Steps\n<!-- never closed\n- one\n  check: `a`\n"); len(steps) != 1 || steps[0].Check != "a" {
+		t.Errorf("never closed: %+v", steps)
+	}
+}

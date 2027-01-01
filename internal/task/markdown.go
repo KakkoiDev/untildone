@@ -382,10 +382,11 @@ func ParseMarkdown(text string) (string, []Item) {
 	}
 	items := make([]*py.Match, len(lines))
 	known, kind, checked := false, "", false // kind: "-" or ".", of the last item before the first check
-	example := 0                             // the line after a code block: what is in it is no step, and does not tell what the steps are
+	example := 0                             // the line after a code block or a comment: what is in it is no step, and does not tell what the steps are
 	for n, line := range lines {
 		if n >= example {
 			_, _, example = block(raw, lines, n+1)
+			example = max(example, comment(lines, n+1))
 		}
 		if items[n] = listItem.Match(line); across.Match(line) != nil {
 			items[n] = nil
@@ -424,6 +425,15 @@ func ParseMarkdown(text string) (string, []Item) {
 	for n := 0; n < len(lines); {
 		line, item := lines[n], items[n]
 		n++
+		if end := comment(lines, n); end > 0 { // it stays as text, and nothing in it is a step or a check
+			if rows := strings.Join(raw[n-1:end], "\n"); len(steps) > 0 && !over && indent(line[:len(line)-len(py.Lstrip(line))]) > 1 {
+				steps[len(steps)-1].Text += "\n" + rows
+			} else {
+				goal = append(goal, rows)
+			}
+			n = end
+			continue
+		}
 		if code, mark, end := block(raw, lines, n); end > 0 { // code: no line of it is a heading, a step or a check
 			n = end
 			switch {
@@ -545,6 +555,10 @@ func ParseMarkdown(text string) (string, []Item) {
 func goalChecks(lines []string) (commands []string) {
 	awaited := false // after a line `check:`
 	for n := 0; n < len(lines); {
+		if end := comment(lines, n+1); end > 0 {
+			n = end
+			continue
+		}
 		if code, _, end := block(lines, lines, n+1); end > 0 {
 			if awaited {
 				commands = append(commands, script(code))
@@ -589,6 +603,20 @@ func below(lines []string, n int, mark string) bool {
 	}
 	lines[n-1] = line
 	return false
+}
+
+// comment is the line after the comment of several lines that the line before n opens with `<!--`; 0: there is none, or nothing closes it.
+// A person who takes steps out of the file that way does not want them to be worked on.
+func comment(lines []string, n int) int {
+	if line := py.Strip(lines[n-1]); !strings.HasPrefix(line, "<!--") || strings.Contains(line, "-->") {
+		return 0
+	}
+	for k := n; k < len(lines); k++ {
+		if strings.Contains(lines[k], "-->") {
+			return k + 1
+		}
+	}
+	return 0
 }
 
 func last(text string) string { return text[len(text)-1:] }
