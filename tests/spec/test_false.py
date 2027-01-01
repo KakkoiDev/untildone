@@ -205,6 +205,34 @@ class False_(Case):
                 self.assertEqual(self.writes({"total.py": program}, "--effort", "1", task="TASK.md")[0], end, self.out)
         self.env["UNTILDONE_WITHOUT"] = ""
 
+    @proves("P929")
+    def test_the_input_of_a_check_that_looks_for_words_is_not_changed(self):
+        """The model wrote the sum into in.txt in place of the numbers, and its program, which prints the first word, passed."""
+        first = "import sys\nprint(open(sys.argv[1]).read().split()[0])\n"
+        task = "Write total.py that prints the sum of the numbers in a file"
+        for check in ("python3 total.py in.txt | grep -qx 7", '[ "$(python3 total.py in.txt)" = 7 ]', '[ 7 = "$(python3 total.py in.txt)" ]'):
+            for off, end, text in (("", 5, "3\n4\n"), ("program-inputs", 0, "7\n")):
+                with self.subTest(check, off=off):
+                    self.env["UNTILDONE_WITHOUT"] = off
+                    (self.root / "total.py").unlink(missing_ok=True)
+                    self.put("in.txt", "3\n4\n")
+                    self.steps(f"{task} | {check}")
+                    self.assertEqual(self.writes({"total.py": first, "in.txt": "7\n"}, "--effort", "1", task="TASK.md")[0], end, self.out)
+                    self.assertEqual(self.text("in.txt"), text)
+
+    @proves("P929")
+    def test_a_file_that_is_the_work_may_be_changed_although_a_program_reads_it(self):
+        self.env["UNTILDONE_WITHOUT"] = ""
+        show = "import sys\nprint(open(sys.argv[1]).read(), end='')\n"
+        for steps in ("Write show.py that prints a file | python3 show.py conf.ini | grep -q port\nThe port in conf.ini must be 8080 | grep -q 8080 conf.ini",
+                      "Write show.py that prints a file, and set the port in conf.ini to 8080. Change nothing else | python3 show.py conf.ini | grep -q 8080"):
+            with self.subTest(steps):
+                (self.root / "show.py").unlink(missing_ok=True)
+                self.put("conf.ini", "port 80\n")
+                self.steps(steps)
+                self.assertEqual(self.writes({"show.py": show, "conf.ini": "port 8080\n"}, task="TASK.md")[0], 0, self.out)
+                self.assertEqual(self.text("conf.ini"), "port 8080\n")
+
     @proves("P342", "P191")
     def test_a_typed_answer_in_whatever_way_the_check_is_written(self):
         self.put("in.txt", IN)

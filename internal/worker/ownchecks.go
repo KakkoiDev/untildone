@@ -45,6 +45,7 @@ func (w *Worker) guardOwn() {
 					names = append(names, answer)
 				}
 			}
+			names = append(names, w.programInputs(step)...)
 			for _, text := range append([]string{step.Check}, w.scriptsOf(step.Check)...) {
 				for _, c := range comparedIn(&task.Step{Check: text, CheckFrom: "user"}) {
 					w.keepInputs([]compared{c, {command: w.inEachTurn(text, c.command)}})
@@ -69,6 +70,41 @@ func (w *Worker) ownAnswers(check string) (names []string) {
 		})...)
 	}
 	return names
+}
+
+// looksAtOutput: a program is given something, and the check looks for what it prints.
+var looksAtOutput = []*py.Regexp{
+	py.Compile(aRun + `\s*\|\s*[ef]?grep\s`),
+	py.Compile(`"?\$\(\s*` + aRun + `\s*\)"?\s+==?\s`),
+	py.Compile(`\s==?\s+"?\$\(\s*` + aRun + `\s*\)`),
+}
+
+// programInputs is the rule program-inputs: what goes into the program of the step, in a check of the person that looks for words in what it prints.
+// Only comparisons were guarded: a model whose program printed the first number in place of the sum wrote the sum into in.txt, and
+// `python3 total.py in.txt | grep -qx 7` was a SUCCESS. A file that may itself be the work, or that the program is to change, stays free.
+func (w *Worker) programInputs(step *task.Step) []string {
+	program := w.programOf(step, "")
+	if program == "" || ruleOff("program-inputs") {
+		return nil
+	}
+	rest, names := step.Check, []string{}
+	for _, form := range looksAtOutput {
+		for _, m := range form.FindIter(step.Check) {
+			if strings.Contains(m.Group(1), program) {
+				names, rest = append(names, w.inputs(m.Group(1))...), strings.Replace(rest, m.Group(1), "", 1)
+			}
+		}
+	}
+	began := w.space.Began(filepath.Join(w.store.Dir, "original"))
+	return keepIf(unique(names), func(name string) bool {
+		base := filepath.Base(name)
+		if began != nil && !began.File(name) || strings.Contains(rest, base) || w.ordered(name) || w.toWrite(name) || w.toChange(name) {
+			return false
+		}
+		return !slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool {
+			return strings.Contains(s.Text, base) && (s != step || changes.Search(anyFileName.Sub("", s.Text)) != nil) || strings.Contains(s.Said, base)
+		})
+	})
 }
 
 // scriptsOf are the texts of the scripts of the person that a check runs: `bash check.sh` compares with what its script compares with.
