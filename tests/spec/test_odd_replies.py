@@ -136,3 +136,10 @@ class BrokenAndBare(Case):
     def test_the_thought_before_its_end_is_not_in_the_file(self):
         code = self.run_task(file_is("I write the word.\n</think>\n\n```text\nok\n```"), check="grep -qx ok out.txt")
         self.assertEqual((code, self.text("out.txt")), (0, RIGHT), self.out)
+
+    @proves("P695")
+    def test_a_program_that_returns_a_call_is_a_program(self):
+        program = 'def last():\n    return {"name": "done", "left": 0}\n'
+        code = self.run_task(file_is(f"```python\n{program}```"), task="write out.py", check="grep -q return out.py")
+        self.assertEqual((code, self.there("out.py")), (0, [True]), self.out)
+        self.assertEqual(self.text("out.py"), program)

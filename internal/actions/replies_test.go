@@ -41,3 +41,15 @@ func TestNoBlockOfACallThatCannotBeRead(t *testing.T) {
 		}
 	}
 }
+
+func TestAFileThatGivesBackACallIsAFile(t *testing.T) {
+	for _, program := range []string{"def last():\n    return {\"name\": \"done\"}\n", "def all():\n    yield {\"name\": \"run\"}\n",
+		"const last = () => {\"name\": \"done\"}\n"} {
+		if got, _ := Body(program, false, "```python\n"); got != program {
+			t.Errorf("%q: got %q", program, got)
+		}
+	}
+	if got, _ := Body(`{"tool": "run", "command": "ls"}`, false, "```python\n"); got != "" {
+		t.Errorf("another action was saved as the file: %q", got)
+	}
+}

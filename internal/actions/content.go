@@ -125,10 +125,16 @@ func Body(text string, cut bool, started string) (string, bool) {
 	return content, cut
 }
 
-// inside: the object that begins here is a value in a program (`TOOLS = [{"name": "run", ...`), not a reply of its own. A list that
-// is all there is, with a "tool" in it, is a list of actions.
+// givesBack: what stands before it hands it to somebody in a program.
+var givesBack = regexp.MustCompile(`(?:\b(?:return|yield)|=>)\z`)
+
+// inside: the object that begins here is a value in a program (`TOOLS = [{"name": "run", ...`, `return {"name": "done"}`), not a reply
+// of its own. A list that is all there is, with a "tool" in it, is a list of actions.
 func inside(before string, value *py.Object) bool {
 	before = strings.TrimSpace(fence.ReplaceAllLiteralString(before, ""))
+	if givesBack.MatchString(before) {
+		return true
+	}
 	return before != "" && strings.ContainsRune("[(,=", rune(before[len(before)-1])) && !(before == "[" && value.Has("tool"))
 }
 
