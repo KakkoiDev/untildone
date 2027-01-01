@@ -124,6 +124,7 @@ func (p *setup) now() engine.Settings {
 }
 
 func (p *setup) title() string { return "Settings" }
+func (p *setup) dirty() bool   { return p.now() != p.old && address(p.url) != "" }
 func (p *setup) typing() bool  { return true }
 func (p *setup) working() bool { return p.testing }
 func (p *setup) tick() tea.Cmd { return nil }
@@ -201,7 +202,7 @@ func (p *setup) update(msg tea.Msg) tea.Cmd {
 		p.problem = ""
 		switch msg.String() {
 		case "esc":
-			if p.now() != p.old && address(p.url) != "" {
+			if p.dirty() {
 				a.ask = &question{"Leave without saving your changes?", "leave", func() tea.Cmd { return a.goTo(a.home) }}
 				return nil
 			}

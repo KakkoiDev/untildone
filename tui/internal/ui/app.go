@@ -254,7 +254,7 @@ func (a *App) act(doing string, do func() (string, error)) tea.Cmd {
 func (a *App) say(k tone, text string) { a.notice, a.noticeAt = note{k, text}, a.now() }
 
 func (a *App) goTo(s screen) tea.Cmd {
-	a.current = s
+	a.current, a.ask, a.leaving = s, nil, false // a question is about the page it was asked on: "not in line yet" stood over the task in line
 	return s.open()
 }
 
@@ -424,7 +424,7 @@ func (a *App) key(msg tea.KeyPressMsg) tea.Cmd {
 		a.notice = note{}
 	}
 	if msg.String() == "ctrl+c" {
-		if a.unsaved() && !a.leaving {
+		if a.atRisk() != "" && !a.leaving {
 			a.leaving = true
 			return nil
 		}
@@ -438,7 +438,7 @@ func (a *App) key(msg tea.KeyPressMsg) tea.Cmd {
 		return tea.Suspend
 	}
 	if a.w > 0 && a.small() { // nothing of the screen can be seen there: "x" and "y" removed a task unseen
-		if msg.String() == "q" && !a.unsaved() {
+		if msg.String() == "q" && a.atRisk() == "" {
 			return tea.Quit
 		}
 		return nil
@@ -460,8 +460,8 @@ func (a *App) key(msg tea.KeyPressMsg) tea.Cmd {
 	if !a.current.typing() {
 		switch msg.String() {
 		case "q":
-			if a.unsaved() {
-				a.ask = &question{"Your new task is not in line yet. Quit and lose what you wrote?", "quit", func() tea.Cmd { return tea.Quit }}
+			if what := a.atRisk(); what != "" {
+				a.ask = &question{what + " Quit and lose what you wrote?", "quit", func() tea.Cmd { return tea.Quit }}
 				return nil
 			}
 			return tea.Quit
@@ -475,6 +475,28 @@ func (a *App) key(msg tea.KeyPressMsg) tea.Cmd {
 }
 
 func (a *App) unsaved() bool { return a.create != nil && a.create.dirty() }
+
+// atRisk says what would be lost by quitting now, or nothing. The help can be in front of the page that holds it.
+func (a *App) atRisk() string {
+	page := a.current
+	if p, ok := page.(*helpPage); ok {
+		page = p.back
+	}
+	switch p := page.(type) {
+	case *rework:
+		if p.dirty() {
+			return "What you wrote about the repair is not sent yet."
+		}
+	case *setup:
+		if p.dirty() {
+			return "Your changed settings are not saved yet."
+		}
+	}
+	if a.unsaved() {
+		return "Your new task is not in line yet."
+	}
+	return ""
+}
 
 func (a *App) find(id int) *engine.Task {
 	for i := range a.tasks {
@@ -500,7 +522,7 @@ func (a *App) count(want ...engine.Status) (n int) {
 func (a *App) message() note {
 	switch {
 	case a.leaving:
-		return note{warn, "Your new task is not in line yet. Press ctrl+c again to quit and lose what you wrote; any other key goes on."}
+		return note{warn, a.atRisk() + " Press ctrl+c again to quit and lose what you wrote; any other key goes on."}
 	case a.ask != nil:
 		return note{warn, a.ask.text}
 	case a.doing != "":

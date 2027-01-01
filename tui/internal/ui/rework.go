@@ -120,6 +120,7 @@ func (r *rework) title() string { return fmt.Sprintf("Task %d  Repair", r.task.I
 func (r *rework) open() tea.Cmd { return r.form.Init() }
 func (r *rework) tick() tea.Cmd { return nil }
 func (r *rework) oneLine() bool { return oneLiner(r.form) }
+func (r *rework) dirty() bool   { return strings.TrimSpace(r.said+r.check) != "" }
 func (r *rework) typing() bool  { return !r.sending }
 func (r *rework) working() bool { return r.sending }
 
@@ -147,7 +148,7 @@ func (r *rework) update(msg tea.Msg) tea.Cmd {
 		}
 		r.problem = ""
 		if msg.String() == "esc" {
-			if strings.TrimSpace(r.said+r.check) != "" {
+			if r.dirty() {
 				a.ask = &question{"Leave and lose what you wrote here?", "leave", func() tea.Cmd { return a.goTo(r.back) }}
 				return nil
 			}
