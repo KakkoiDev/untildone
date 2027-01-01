@@ -1191,7 +1191,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P720** In a step whose program is in more than one file that this run made and that use each other, an attempt goes on for one more turn without anything new for each of them, three at most, than `--stall-turns` says, as long as none of these turns wrote a file (the rule `more-to-read`). So the model hears that it has looked enough before what it has seen is gone. For the parts of a plan (P195) the number of parts counts. `--turns` holds all the same.
 
-**P766** A reply that has a line with only `</think>`, an empty line behind it and no `<think>` before it, is what follows that line (the rule `closing-thought`). A server whose template opens the thought in the prompt sends it so: nothing in the thought is done, and none of it is written into a file.
+**P766** A reply that has a line with only `</think>`, an empty line behind it and no `<think>` before it, is what follows that line (the rule `closing-thought`). A server whose template opens the thought in the prompt sends it so: nothing in the thought is done, and none of it is written into a file. A line `</think>` inside a code block, which ends behind it and did not begin behind it, belongs to the file.
 
 **P721** No other versions (8.6) are drawn of a file that uses, or is used by, another program that this run made and that belongs to the same step or to one before it (the rule `no-blind-draws`): what one of them lacks may be in the other, and the check does not say in which.
 
