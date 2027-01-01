@@ -220,31 +220,44 @@ func eachLine(name string, do func([]byte)) {
 }
 
 // sawCheck looks for the hidden check in everything that the model was shown: the folder of the case, or a line of the check that is too long to be
-// written twice by chance. A line that is in TASK.md or in a file of start/, too, is no secret.
+// written twice by chance. A line that is in TASK.md or in a file of start/, too, is no secret, and nor is one that the model wrote before it was
+// shown to it: a test of its own, that it then reads.
 func (c *Case) sawCheck(project string) (saw bool) {
 	secrets := [][]byte{[]byte(c.Dir)}
 	if real, err := filepath.EvalSymlinks(c.Dir); err == nil {
 		secrets = append(secrets, []byte(real))
 	}
-	given := c.given()
+	given, lines := c.given(), [][]byte{}
 	for _, l := range c.Lines {
 		if len(l.Text) >= 30 && !slices.ContainsFunc(given, func(file []byte) bool { return bytes.Contains(file, []byte(l.Text)) }) {
-			secrets = append(secrets, []byte(l.Text))
+			lines = append(lines, []byte(l.Text))
 		}
 	}
-	for _, name := range []string{"transcript.jsonl", "transcript.old.jsonl"} {
+	for _, name := range []string{"transcript.old.jsonl", "transcript.jsonl"} { // in the order of time
 		eachLine(filepath.Join(project, recordsDir, name), func(l []byte) {
 			var row struct {
-				New []struct{ Role, Content string }
+				New   []struct{ Role, Content string }
+				Reply string
 			}
 			if saw || json.Unmarshal(l, &row) != nil {
 				return
 			}
 			for _, m := range row.New {
-				for _, s := range secrets {
+				for _, s := range slices.Concat(secrets, lines) {
 					saw = saw || m.Role != "assistant" && bytes.Contains([]byte(m.Content), s)
 				}
 			}
+			wrote := [][]byte{[]byte(row.Reply)}
+			var action map[string]any
+			json.Unmarshal([]byte(row.Reply), &action) // in JSON the quotes of a command are written in another way
+			for _, value := range action {
+				if text, ok := value.(string); ok {
+					wrote = append(wrote, []byte(text))
+				}
+			}
+			lines = slices.DeleteFunc(lines, func(line []byte) bool {
+				return slices.ContainsFunc(wrote, func(text []byte) bool { return bytes.Contains(text, line) })
+			})
 		})
 	}
 	return saw
