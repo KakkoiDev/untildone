@@ -6,7 +6,7 @@ The model writes its program at once and has no other, as in test_verdicts.py. N
 import shutil
 import unittest
 
-from harness import WRITE, Case, kind, proves, step_of, wants_file
+from harness import WRITE, Case, kind, proves, shell, step_of, wants_file
 
 RIGHT = "import sys\nprint(sum(int(x) for x in open(sys.argv[1])))\n"
 WRONG = "import sys\nprint(sum(int(x) for x in open(sys.argv[1])) - 1)\n"
@@ -145,6 +145,24 @@ class Plans(Case):
         steps = ("- [ ] Write notes.txt\n  check: `test -s notes.txt`\n", "- [ ] Look at the numbers\n  check: `! python3 sum.py in.txt | grep -q Error`\n")
         self.assertNotEqual(self.plan(*steps, lambda step, body: self.NOTES), 0, self.out)
         self.assertIn("Required file missing: sum.py", self.state()["steps"][1]["last_check"])
+
+    @proves("P735")
+    def test_a_program_that_a_later_step_deleted_is_missed(self):
+        done = []
+
+        def turns(step, body):
+            if step != 2:
+                return {**WRITE, "path": "store.py", "content": "kept = 1\n"}
+            then = [self.NOTES, shell("rm store.py"), {**WRITE, "path": "more.txt", "content": "more\n"}]
+            if wants_file(body):
+                return "more\n" if "content of more.txt" in str(body) else "notes\n"
+            done.append(1)
+            return then[min(len(done), 3) - 1]
+        # Once the notes are there, the check of the first step says nothing of its program any more.
+        code = self.plan("- [ ] Keep the records in store.py\n  check: `test -s store.py || test -s notes.txt`\n",
+                         "- [ ] Write the notes\n  check: `test -s notes.txt && test -s more.txt`\n", turns, goal="Keep records.")
+        self.assertGreater(len(done), 1, self.out)
+        self.assertTrue(code != 0 or self.there("store.py") == [True], f"{code}\n{self.out}")
 
 
 if __name__ == "__main__":

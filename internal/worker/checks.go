@@ -104,7 +104,7 @@ func (w *Worker) check(step *task.Step) bool {
 	passed := w.measure(step)
 	text, changed := w.setRight(step, passed)
 	if w.misplaced = text; text == "" {
-		if missing := unique(slices.Concat(w.notMade(step), w.notStarted(step))); passed && len(missing) > 0 {
+		if missing := unique(slices.Concat(w.notMade(step), w.notStarted(step), w.goneSince(step))); passed && len(missing) > 0 {
 			step.LastCheck = "exit 1\nRequired file missing: " + strings.Join(missing, ", ")
 			step.Score = []int{math.MaxInt32, -len(missing)} // farther than any version whose check fails
 			return false
@@ -664,6 +664,7 @@ func (w *Worker) finish(step *task.Step, how string) {
 		}
 	}
 	step.Status, step.Cost = "done", w.recheckCost
+	w.keepMade(step)
 	step.Prints = []string{}
 	if w.recheckCost < 5 { // a later step often needs the result
 		for _, command := range firstOf(searched(step.Check), 2) {

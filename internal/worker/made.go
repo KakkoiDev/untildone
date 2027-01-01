@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
 )
 
@@ -38,9 +39,28 @@ func (w *Worker) notStarted(step *task.Step) (missing []string) {
 	return missing
 }
 
+// keepMade notes the programs that a step that ends as done has made.
+func (w *Worker) keepMade(step *task.Step) {
+	named := keepIf(step.Touched, func(name string) bool { return speaksIn(step.Text, name) })
+	for _, name := range slices.Concat(step.Creates, named) {
+		if isProgramName(name) && w.exists(name) && !w.unwritable(name) && !slices.Contains(step.Made, name) {
+			step.Made = append(step.Made, name)
+		}
+	}
+}
+
+// goneSince is the rule made-stays: a program that this step made and that is not there any more, though nothing asked for that. A check
+// that says nothing of it passed all the same, and a step without a check was not looked at again.
+func (w *Worker) goneSince(step *task.Step) []string {
+	if ruleOff("made-stays") {
+		return nil
+	}
+	return keepIf(step.Made, func(name string) bool { return !w.exists(name) && !w.askedAway(step, name) })
+}
+
 // stillThere is the last look at a step without a check: nothing measures it but the files that must be there.
 func (w *Worker) stillThere(step *task.Step) bool {
-	missing := w.notStarted(step)
+	missing := unique(slices.Concat(w.notStarted(step), w.goneSince(step)))
 	if len(missing) == 0 || step.Status == "settled" {
 		return true
 	}
@@ -52,3 +72,20 @@ func (w *Worker) stillThere(step *task.Step) bool {
 	return false
 }
 
+var takingVerbs = wordSet("delete remove erase move rename merge combine join consolidate replace inline clean tidy")
+
+// askedAway: the task or another step may want this file gone. Said too often rather than too seldom: a file that was to go and is wanted
+// back is work that can never end. So a later order that takes away and names no file ("remove the old modules") counts.
+func (w *Worker) askedAway(step *task.Step, name string) (yes bool) {
+	defer tooLong()
+	for _, sentence := range split(sentenceEnd, w.state.Goal) {
+		if takesAway.Search(sentence) != nil && speaksIn(sentence, name) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool {
+		return s != step && slices.ContainsFunc(orders(s.Text), func(o order) bool {
+			return takingVerbs[o.verb] && (speaksIn(o.whole, name) || s.ID > step.ID && len(fileNames(py.Head(o.whole, enough))) == 0)
+		})
+	})
+}

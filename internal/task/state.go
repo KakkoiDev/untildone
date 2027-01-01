@@ -80,6 +80,7 @@ type Step struct {
 	Creates        []string `json:"creates,omitempty"` // nil: not looked at yet
 	Since          int      `json:"since,omitempty"`
 	Touched        []string `json:"touched,omitempty"`
+	Made           []string `json:"made,omitempty"` // the programs it had made when it ended as done
 	LastEdit       string   `json:"last_edit,omitempty"`
 	Cleaned        int      `json:"cleaned,omitempty"`
 	Clashes        int      `json:"clashes,omitempty"`
