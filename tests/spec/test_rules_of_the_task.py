@@ -313,6 +313,6 @@ class Rules(Case):
         mute = "import sys\nw = sorted(set(sys.argv[1:]))\nif 'c' not in w:\n    print(*w, sep='\\n')\n"
         call = 'show() { echo "> $*"; python3 show.py "$@"; }; show d'
         case = {"case": "a word alone", "commands": [call, "show c c"], "must_print": ["d", "c"]}
-        tried = self.judged(mute, case, lambda text: ["c"], lambda n: {"1": ["> d", "d"], "2": ["> c c", "c"]})
+        tried = self.judged(mute, case, lambda text: ["c"] if "What must command 2" in text else ["d"], lambda n: {"1": ["> d", "d"], "2": ["> c c", "c"]})
         self.assertEqual(self.text("rule-1.out"), "> d\nd\n> c c\nc\n", tried)
         self.assertEqual(self.text("show.py"), ONCE, self.out)

@@ -227,8 +227,13 @@ func echoed(command, printed string) (line, rest string) {
 		}
 	}
 	plain := func(s string) string { return flat(strings.NewReplacer(`"`, "", "'", "", `\\`, "").Replace(s)) }
-	_, arguments, _ := strings.Cut(plain(command), " ")
-	if said = plain(said); !marked || said == "" || said != plain(command) && said != arguments || ruleOff("case-echo") {
+	// `show() { echo "> $*"; python3 show.py "$@"; }; show d` makes the helper and uses it in one line: what it repeats is the last command.
+	repeats := func(command string) bool {
+		_, arguments, _ := strings.Cut(plain(command), " ")
+		return said == plain(command) || said == arguments
+	}
+	last := command[strings.LastIndex(command, ";")+1:]
+	if said = plain(said); !marked || said == "" || !repeats(command) && !repeats(last) || ruleOff("case-echo") {
 		return "", printed
 	}
 	if more {
