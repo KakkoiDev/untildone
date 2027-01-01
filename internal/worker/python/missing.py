@@ -3,6 +3,7 @@ with too many or too few values. It reads the files and runs nothing. It says on
 make by itself while it runs (exec, setattr, import *, a base class) is left out."""
 import ast
 import builtins
+import os
 import symtable
 import sys
 
@@ -16,7 +17,9 @@ for name in sys.argv[1:]:
         trees[name], sources[name] = tree, text
     except (OSError, ValueError, SyntaxError, RecursionError):
         pass
-module = {name[:-3].replace("/", "."): name for name in trees}
+# Python has these before it looks into the folder: `import time` is not the time.py of the project. A folder with an __init__.py wins too.
+there = set(sys.builtin_module_names) | {"_collections_abc", "abc", "codecs", "genericpath", "io", "os", "posixpath", "site", "stat"}
+module = {name[:-3].replace("/", "."): name for name in trees if name[:-3] not in there and not os.path.isfile(name[:-3] + "/__init__.py")}
 functions = (ast.FunctionDef, ast.AsyncFunctionDef)
 said = {}
 

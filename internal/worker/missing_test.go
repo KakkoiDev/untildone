@@ -45,6 +45,10 @@ func TestWhatIsThereIsNotSaidToBeMissing(t *testing.T) {
 		"an import that may fail": {"cut.py": "def cut(a):\n    return a\n", "main.py": "try:\n    from cut import fast\nexcept ImportError:\n    fast = None\nprint(fast)\n"},
 		"what a subclass has": {"shapes.py": "class Shape:\n    def tell(self):\n        return self.name() + str(self.area())\n\nclass Named:\n    def name(self):\n        return 'x'\n",
 			"main.py": "import shapes\nclass Square(shapes.Shape, shapes.Named):\n    def area(self):\n        return 4\nprint(Square().tell())\n"},
+		"a file named like a module that Python has in itself": {"time.py": "def elapsed(a):\n    return a\n", "stat.py": "def mean(a):\n    return a\n",
+			"main.py": "import stat\nimport time\nfrom time import sleep\nsleep(0)\nprint(time.time() > 0, stat.S_ISDIR(0))\n"},
+		"a folder that wins over a file of its name": {"tools.py": "def old():\n    return 1\n", "tools/__init__.py": "def new():\n    return 2\n",
+			"main.py": "import tools\nfrom tools import new\nprint(tools.new(), new())\n"},
 	} {
 		w, _ := idle(t, nil, func(int, *asked) answer { return answer{} })
 		putFiles(t, w, files)
