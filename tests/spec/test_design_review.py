@@ -34,6 +34,14 @@ class DesignReview(Case):
         self.assertIn("fine-4", seen)
         self.assertIn("wea-5", seen)
 
+    @proves("P705")
+    def test_a_key_is_known_by_the_end_of_its_name_also_without_a_line_before_it(self):
+        keys = {"PGPASSWORD": "pw-1", "GITHUBTOKEN": "tok-2", "DBPASSWD": "pw-3", "KEYPASSPHRASE": "pw-4", "AWSCREDENTIALS": "sec-5", "COMPAT": "fine-6"}
+        self.env.update(keys)
+        self.assertEqual(self.run_task(lambda n, body: WRITE, check="env > seen.txt; grep -q ok out.txt"), 0, self.out)
+        seen = self.text("seen.txt")
+        self.assertEqual([name for name, value in keys.items() if value in seen], ["COMPAT"])
+
     @proves("P706")
     def test_the_report_says_that_the_rules_were_not_tried_and_why(self):
         self.assertEqual(self.add(ALL, "", "--ctx", "8192", task=RULES), 0, self.out)

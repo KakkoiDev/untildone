@@ -31,7 +31,7 @@ const (
 const KeyName = "UNTILDONE_API_KEY"
 
 // secret are the names that programs give to variables with a key or a password in them.
-var secret = regexp.MustCompile(`(?i)(?:^|_)(?:[A-Z0-9]*KEY|TOKEN|[A-Z0-9]*SECRET|PASSWORD|PASSWD|PASSPHRASE|CREDENTIALS?|PAT)(?:_ID|_VALUE)?$`)
+var secret = regexp.MustCompile(`(?i)(?:^|_)(?:[A-Z0-9]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|CREDENTIALS?)|PAT)(?:_ID|_VALUE)?$`)
 
 // hides: a command does not get the keys that happen to be set in the terminal of the person, because what it prints goes into prompts and
 // transcripts, and the model may write any command. One that the task names is meant for it.
