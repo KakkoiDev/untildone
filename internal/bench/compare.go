@@ -157,7 +157,7 @@ func (c Comparison) String() string {
 	default:
 		fmt.Fprintf(out, "\nNo winner: %s. That can be chance.\n", points)
 		if d.Value != 0 {
-			fmt.Fprintf(out, "If the difference is really that big, it takes about %d runs on each side to show it.\n", needed(c.A.Passed, c.B.Passed))
+			fmt.Fprintf(out, "If the difference is really that big, it takes about %d runs on each side to show it.\n", max(needed(c.A.Passed, c.B.Passed), len(c.A.rows)+1))
 		}
 	}
 	if len(c.Differs) > 0 {

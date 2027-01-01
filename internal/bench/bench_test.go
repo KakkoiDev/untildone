@@ -488,6 +488,15 @@ func TestTwoModelsWithOneName(t *testing.T) {
 	}
 }
 
+// With one run on each side the formula says 0 runs would do.
+func TestMoreRunsThanThereAre(t *testing.T) {
+	b := newBed(t)
+	b.simple("a")
+	b.says(0, "run", "--model", "good", "--model", "liar", "--runs", "1")
+	out, _ := b.says(0, "compare", "bench-results.jsonl")
+	b.has(out, "No winner", "it takes about 2 runs on each side")
+}
+
 func TestOneFileOneSetup(t *testing.T) {
 	b := newBed(t)
 	b.simple("a", "b")
