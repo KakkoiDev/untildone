@@ -143,3 +143,8 @@ class BrokenAndBare(Case):
         code = self.run_task(file_is(f"```python\n{program}```"), task="write out.py", check="grep -q return out.py")
         self.assertEqual((code, self.there("out.py")), (0, [True]), self.out)
         self.assertEqual(self.text("out.py"), program)
+
+    @proves("P695")
+    def test_words_after_a_file_whose_lines_end_as_on_windows(self):
+        self.run_task(file_is("ok\r\n```\r\n\r\nIt says ok.\r\n```bash\r\ncat out.txt\r\n```\r\n"), check="grep -q ok out.txt")
+        self.assertEqual(self.text("out.txt").split(), ["ok"], self.out)

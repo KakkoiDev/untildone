@@ -53,3 +53,16 @@ func TestAFileThatGivesBackACallIsAFile(t *testing.T) {
 		t.Errorf("another action was saved as the file: %q", got)
 	}
 }
+
+func TestAFileEndsAlsoWhenLinesEndAsOnWindows(t *testing.T) {
+	reply := "print(1)\r\n```\r\n\r\nThis prints 1.\r\n```bash\r\npython a.py\r\n```\r\n"
+	for _, started := range []string{"```python\n", ""} {
+		text := reply
+		if started == "" {
+			text = "```python\r\n" + reply
+		}
+		if got, _ := Body(text, false, started); got != "print(1)\r\n" {
+			t.Errorf("%q: got %q", started, got)
+		}
+	}
+}

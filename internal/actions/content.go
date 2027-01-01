@@ -14,7 +14,7 @@ var (
 	preamble  = regexp.MustCompile("\\A(?:(?:[A-Z][^\n`]{0,80}[.!:])?[ \t]*\n){0,3}[A-Z][^\n`]{0,80}:[ \t]*\n(?:[ \t]*\n)*[ \t]*```([a-z]+)\n")
 	closedTop = regexp.MustCompile("\\A[^\n`]*[^\n`:.! \t][ \t]*\n[ \t]*```[ \t]*\n")             // a file of one line, and the fence behind it
 	example   = regexp.MustCompile("\\A[A-Z][^\n`]{0,80}:[ \t]*\n(?:[ \t]*\n)*[ \t]*```[a-z]+\n") // "Run it with:" and a block
-	fileEnd   = regexp.MustCompile("\\A[ \t]*```[ \t]*\n[ \t]*(?:\n|\\z)")
+	fileEnd   = regexp.MustCompile("\\A[ \t]*```[ \t\r]*\n[ \t\r]*(?:\n|\\z)")                    // the lines may end as on Windows
 	languages = map[string]string{"py": "python", "js": "javascript", "ts": "typescript", "sh": "bash", "md": "markdown", "yml": "yaml", "htm": "html", "txt": "text"}
 )
 
