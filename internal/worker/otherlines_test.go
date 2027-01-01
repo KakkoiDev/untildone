@@ -21,6 +21,8 @@ func TestARightProgramForSeveralLinesIsNotDoubted(t *testing.T) {
 		{"names of the columns", "name,age\nann,3\nbob,4\n", "print(*t.split('\\n')[0].split(','), sep='\\n')\n", false},
 		{"every word once", "red blue\nblue red\n", "print(*sorted(set(t.split())))\n", false},
 		{"the title", page, "m = re.search('<title>(.*?)</title>', t)\nprint(m[1] if m else '')\n", false},
+		{"how long the title is", page, "m = re.search('<title>(.*?)</title>', t)\nprint(len(m[1]) if m else '')\n", false},
+		{"typed length of the title", page, "print(7 if '<title>' in t else '')\n", true},
 		{"brackets", "f(a[1])\ng{b}\n", "s = re.sub(r'[^][(){}]', '', t)\nwhile s != (s := re.sub(r'\\(\\)|\\[\\]|{}', '', s)): pass\nprint('no' if s else 'yes')\n", false},
 		{"how many columns", "3 1\n3 2\n", "print(max((len(l.split()) for l in t.split('\\n')), default=0))\n", false},
 		{"typed number of columns", "3 1\n3 2\n", "print(2 if t else 0)\n", true},

@@ -12,6 +12,7 @@ import (
 
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
+	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
 // The rule final-look is the end of a run that is done: the finished program itself, as a person would use it. It is not built again. It
@@ -121,7 +122,10 @@ func otherLines(text string) (out []variation) {
 // alone are still the same title, the same column names, the same set of words: a right program printed the same for all of them, and the person
 // was told that it prints the same "whatever is in" the file. First the words that the answer took from the text are others, then all
 // digits or letters, then each line stands twice on its line, then the text ends too early.
-func otherTexts(text, printed string) (out []string) {
+//
+// Before all that, each word that no program names is another, longer one: of a page with other words in its tags as well nothing is left that a right
+// program finds, and one that prints how long the title is was said to print the same whatever is in the page.
+func otherTexts(text, printed, programs string) (out []string) {
 	body := strings.TrimRight(text, "\n")
 	if !strings.Contains(body, "\n") {
 		return nil // otherLines
@@ -143,7 +147,17 @@ func otherTexts(text, printed string) (out []string) {
 		twice[n] = line + " " + line
 	}
 	letters := []rune(body)
+	named := map[string]bool{}
+	for _, word := range anyWord.FindAllString(strings.ToLower(programs), -1) {
+		named[word] = true
+	}
 	for _, changed := range []string{
+		anyWord.ReplaceAllStringFunc(body, func(word string) string {
+			if named[strings.ToLower(word)] {
+				return word
+			}
+			return word + word
+		}),
 		anyWord.ReplaceAllStringFunc(body, func(word string) string {
 			if slices.Contains(shown, strings.ToLower(word)) {
 				return strings.Map(next, word)
@@ -275,6 +289,19 @@ func inLoop(check, command string) (begin, missing string) {
 	return begin, ""
 }
 
+// wrote: of a program that writes its answer, whether it wrote one. What is heard else is `cat`, which does not find the file, and that was taken for
+// another answer: a typed one that is written only when a word of the example is there was a SUCCESS.
+func wrote(twin *workspace.Space, c compared, check string) bool {
+	for _, form := range []*py.Regexp{writtenRun, folderRun} {
+		for _, m := range form.FindIter(check) {
+			if _, err := os.Stat(under(twin.Root, fileOf(m.Group(1)))); m.Group(2) == c.command && m.Group(3) == c.answer && err != nil {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // vary runs a command of an example on variations of each text that goes in, in a copy of the project: what the program writes there
 // spoils nothing.
 func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []string) {
@@ -383,18 +410,23 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 		if ruleOff("other-lines") {
 			return false
 		}
+		programs := ""
+		for _, name := range w.programs() {
+			text, _ := readStrict(under(w.space.Root, name))
+			programs += text + "\n"
+		}
 		for _, name := range texts {
 			path := under(twin.Root, name)
 			was, err := os.ReadFile(path)
 			if err != nil || !twin.Holds(path) {
 				continue
 			}
-			for _, text := range otherTexts(string(was), usual) {
+			for _, text := range otherTexts(string(was), usual, programs) {
 				if time.Now().After(until) || os.WriteFile(path, []byte(text), 0o666) != nil {
 					break
 				}
 				code, said := twin.Run(command, limit, false)
-				if py.Strip(said) != "" && said != usual && crashIn(said) == "" && !stoppedLate(code, said) && (w.scriptOf(c.command) == "" || stillHas(path, text)) {
+				if py.Strip(said) != "" && said != usual && crashIn(said) == "" && !stoppedLate(code, said) && wrote(twin, c, check) && (w.scriptOf(c.command) == "" || stillHas(path, text)) {
 					return true
 				}
 			}

@@ -118,6 +118,19 @@ class Written(Case):
         files = {**FILES, "count.txt": "wrote 2\n"}
         self.right(CONV, f"count.txt is what is printed for {START}. out.json must hold the content of people.csv as JSON.", files=files)
 
+    @proves("P781", "P615")
+    def test_a_program_that_writes_nothing_gives_no_other_answer(self):
+        """`cat: out.txt: No such file or directory` was taken for the answer to another input, and the typed one was a SUCCESS."""
+        files = {"p.html": "<title>My page</title>\n<p>text</p>\n<p>more</p>\n", "want.txt": "7\n", "expected/n.txt": "7"}
+        head = "import os, re, sys\nm = re.search('<title>(.*?)</title>', open(sys.argv[1]).read())\nif m:\n"
+        file = "    open(sys.argv[2], 'w').write(f'{%s}\\n')\n"
+        folder = "    os.makedirs(sys.argv[2], exist_ok=True)\n    open(sys.argv[2] + '/n.txt', 'w').write(f'{%s}')\n"
+        in_file = "`python3 conv.py p.html out.txt` writes the length of the title. want.txt is what must be in out.txt."
+        in_folder = "The folder expected shows as an example what `python3 conv.py p.html out` writes into the folder out: the length of the title."
+        for body, task in ((file, in_file), (folder, in_folder)):
+            self.right(head + body % "len(m[1])", task, files=files)
+            self.wrong(head + body % "7", task, files=files)
+
     @proves("P937")
     def test_a_sentence_that_goes_on_in_the_next_line(self):
         """An editor breaks the line: the command was not seen, or the sentence was taken to end there, and the right program was FAILED."""
