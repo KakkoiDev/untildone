@@ -291,6 +291,14 @@ func sentence(r row) (string, bool) {
 		if r["stands"] == true {
 			return fmt.Sprintf("A rule of the task does not hold: %s (%s)", r.str("rule"), r.str("case")), true
 		}
+		switch r.str("why") {
+		case "cannot be tried", "the program is not started":
+			return fmt.Sprintf("No case could be run for a rule of the task: %s", r.str("rule")), false
+		case "not judged":
+			return fmt.Sprintf("A rule of the task was not tried to the end: %s", r.str("rule")), false
+		case "the task does not speak of it":
+			return fmt.Sprintf("The task says nothing about this message of the program, so it was not tried: %s", r.str("rule")), false
+		}
 		return fmt.Sprintf("A rule of the task was tried: %s", r.str("rule")), false
 	case "case_refused":
 		return fmt.Sprintf("The program refused `%s` without a word, so the model writes that case again.", r.str("command")), false
@@ -313,6 +321,9 @@ func sentence(r row) (string, bool) {
 		}
 		return fmt.Sprintf("The program of step %.0f does not wait for the keyboard.", r.num("step")), false
 	case "rules_tried":
+		if r.num("tried") < r.num("rules") {
+			return fmt.Sprintf("Everything passes, so %.0f of the %.0f rules of the task were tried, each with a case that the model thought up: %.0f broken.", r.num("tried"), r.num("rules"), r.num("broken")), false
+		}
 		return fmt.Sprintf("Everything passes, so the rules of the task were tried one by one, each with a case that the model thought up: %.0f broken.", r.num("broken")), false
 	case "unrun":
 		if r.num("places") == 0 {

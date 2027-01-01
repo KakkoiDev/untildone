@@ -933,3 +933,21 @@ func TestALongConversationSaysThatItsBeginningIsNotShown(t *testing.T) {
 		t.Errorf("%d more", len(more))
 	}
 }
+
+// The report says since long which rules had no case that could be run; the activity went on to say that each of them was tried.
+func TestARuleThatWasNotTriedIsNotSaidToBeTried(t *testing.T) {
+	for line, want := range map[string]string{
+		`{"event":"rule_tried","rule":"Sorted by name.","stands":false,"why":"cannot be tried"}`:                              "No case could be run for a rule of the task: Sorted by name.",
+		`{"event":"rule_tried","rule":"Sorted by name.","stands":false,"why":"the program is not started"}`:                   "No case could be run for a rule of the task: Sorted by name.",
+		`{"event":"rule_tried","rule":"Sorted by name.","stands":false,"why":"not judged"}`:                                   "A rule of the task was not tried to the end: Sorted by name.",
+		`{"event":"rule_tried","rule":"a.py line 18: print(\"usage\")","stands":false,"why":"the task does not speak of it"}`: `The task says nothing about this message of the program, so it was not tried: a.py line 18: print("usage").`,
+		`{"event":"rule_tried","rule":"Sorted by name.","stands":false,"why":"holds"}`:                                        "A rule of the task was tried: Sorted by name.",
+		`{"event":"rules_tried","rules":9,"tried":4,"broken":3,"untried":0,"left":5}`:                                         "Everything passes, so 4 of the 9 rules of the task were tried, each with a case that the model thought up: 3 broken.",
+		`{"event":"rules_tried","rules":4,"tried":4,"broken":0,"untried":0,"left":0}`:                                         "Everything passes, so the rules of the task were tried one by one, each with a case that the model thought up: 0 broken.",
+		`{"event":"rules_tried","broken":1}`:                                                                                  "Everything passes, so the rules of the task were tried one by one, each with a case that the model thought up: 1 broken.",
+	} {
+		if got := eventOf([]byte(line)).Text; strings.TrimRight(got, ".") != strings.TrimRight(want, ".") {
+			t.Errorf("%s\n got %s\nwant %s", line, got, want)
+		}
+	}
+}
