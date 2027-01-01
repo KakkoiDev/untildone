@@ -199,6 +199,38 @@ class Kept(Case):
             self.put(f"data/{n}.txt", "")
         self.spoils("tests/check.sh", "bash tests/check.sh")
 
+    @proves("P45")
+    def test_a_test_that_the_check_names_in_another_way_cannot_be_edited_to_pass(self):
+        for name, check in (("tests/check.sh", "cd tests && bash check.sh"), ("tests/check one.sh", 'bash "tests/check one.sh"'),
+                            ("tests/check.sh", 'bash "$PWD/tests/check.sh"'), ("tests/check.sh", 'for t in tests/*.sh; do bash "$t" || exit 1; done')):
+            with self.subTest(check):
+                self.again()
+                self.spoils(name, check)
+
+    @proves("P45")
+    def test_a_test_that_a_step_orders_can_be_written(self):
+        self.asks_first()
+        for name, step in (("tests/check.sh", "Change tests/check.sh so that it prints hi"), ("tests/test_a.sh", "Add a test for zero to tests/test_a.sh that prints hi")):
+            with self.subTest(step):
+                self.again()
+                self.put(name, "echo 1\n")
+                self.steps(f"{step} | cd tests && bash {name[6:]} | grep -q hi")
+                write = {**WRITE, "path": name, "content": "echo hi\n"}
+                self.assertEqual(self.run_task(lambda n, body: write, "--effort", "4", "--rework", "0", task="TASK.md"), 0, self.out)
+
+    @proves("P45")
+    def test_what_is_named_as_it_is_called_is_protected(self):
+        """[1] is the letter 1 in a pattern: a task file with brackets in its name did not fit its own name."""
+        self.put("TASK [1].md", "# G\n\n## Steps\n- [ ] Write out.txt\n  check: grep -q ok out.txt\n")
+        names = ("TASK [1].md", "data/a[b].csv", "data/keep.csv")
+        for name in names[1:]:
+            self.put(name, "1\n")
+        before = [self.text(name) for name in names]
+        self.asks_first()
+        spoil = shell("echo ok > out.txt; for f in 'TASK [1].md' data/*.csv; do echo x > \"$f\"; done")
+        self.assertEqual(self.run_task(lambda n, body: spoil, "--protect", "data/a[b].csv", "--protect", "./data/keep.csv", task="TASK [1].md", check=None), 0, self.out)
+        self.assertEqual([self.text(name) for name in names], before)
+
     @proves("P46")
     def test_changed_files_are_named_and_the_originals_kept(self):
         self.assertEqual(self.run_task(lambda n, body: {**WRITE, "path": "a.txt", "content": "ok spoiled\n"}, task="make a.txt say ok", check="grep -q ok a.txt"), 0, self.out)

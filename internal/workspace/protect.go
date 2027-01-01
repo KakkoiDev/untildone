@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -51,7 +52,7 @@ func (s *Space) protect(checks, patterns []string, began *snapshot) {
 			_, old := began.kept[rel]
 			later = !old && !began.unseen(rel)
 		}
-		if (named(rel) || runner) && !later && testy.Search(rel) != nil || named(rel) && !later && testStart.Search(rel) != nil || slices.ContainsFunc(patterns, func(p string) bool { return fnmatch(rel, p) }) {
+		if (named(rel) || runner) && !later && testy.Search(rel) != nil || named(rel) && !later && testStart.Search(rel) != nil || slices.ContainsFunc(patterns, func(p string) bool { return fits(rel, p) }) {
 			if one, err := freeze(file); err == nil { // what cannot be read cannot be guarded, and the model cannot read it either
 				s.protected[rel] = one
 			}
@@ -264,6 +265,11 @@ func (s *Space) newSettingsAside() error {
 	folder := aside("settings")
 	s.isKept(Settings, filepath.Join(folder, Settings))
 	return setAside(s.at(Settings), s.at(folder), Settings)
+}
+
+// fits also takes a name as it is: [1] in a pattern means the letter 1, so "TASK [1].md" did not fit itself, and neither did ./data/keep.csv.
+func fits(rel, pattern string) bool {
+	return fnmatch(rel, pattern) || rel == path.Clean(pattern) || fnmatch(rel, strings.TrimPrefix(pattern, "./"))
 }
 
 // fnmatch is Python's: * and ? also match a slash.
