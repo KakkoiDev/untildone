@@ -27,6 +27,15 @@ const (
 // FindWeakChecks fills in Step.Weak.
 func (w *Worker) FindWeakChecks() {
 	where := filepath.Join(w.store.Dir, "spoiled")
+	// A ":" ends a name in the variable that keeps git in the copy: then the copy is made elsewhere.
+	if strings.Contains(where, ":") {
+		temp, err := os.MkdirTemp("", "untildone-spoiled-")
+		if err != nil {
+			return
+		}
+		defer os.RemoveAll(temp)
+		where = filepath.Join(temp, "spoiled")
+	}
 	defer func() {
 		if wrong := recover(); wrong != nil {
 			w.log("harness_error", "error", py.Head(fmt.Sprint(wrong), 300))
@@ -59,7 +68,7 @@ func (w *Worker) weakness(step *task.Step, where string, until time.Time) (found
 		return nil
 	}
 	if strings.Contains(step.Check, "..") || strings.Contains(where, ":") || w.space.Leads(step.Check) || slices.ContainsFunc(os.Environ(), w.leads) {
-		return nil // it would look at the real files, and git at the real repository (a : ends the name of a ceiling)
+		return nil // it would look at the real files, and git at the real repository
 	}
 	results := w.results(step)
 	for _, name := range w.tested(step) { // tests must notice when the program is broken, not only when they are gone themselves
@@ -75,7 +84,7 @@ func (w *Worker) weakness(step *task.Step, where string, until time.Time) (found
 		return nil
 	}
 	// git must not find the repository of the user from there
-	guard := "unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY; export GIT_CEILING_DIRECTORIES=" + py.Quote(w.store.Dir) + "; "
+	guard := "unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY; export GIT_CEILING_DIRECTORIES=" + py.Quote(filepath.Dir(where)) + "; "
 	limit := func() float64 { return max(1, min(30, 5*step.Cost+5, time.Until(until).Seconds())) }
 	passes := func() bool { code, _ := twin.Prove(guard+step.Check, limit(), false); return code == 0 }
 	if !passes() { // it needs something that is not in the copy
