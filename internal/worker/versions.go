@@ -242,11 +242,11 @@ func (w *Worker) version(step *task.Step, system, start, name string, n int) (st
 			asked = also + "\n\n" + asked
 		}
 		if theory := w.diagnose(step, heat, seed); theory != "" {
-			reply = w.content(newConversation(system, w.brief(step, ""), w.cfg.Ctx, w.cfg.ReplyTokens), []string{theory, asked}, start, heat, seed)
+			reply = w.content(w.conversation(system, w.brief(step, "")), []string{theory, asked}, start, heat, seed)
 		} else { // the facts of the check are in the brief; the question follows them at once
 			brief := w.brief(step, "")
 			withQuestion := func(ledger []string, budget int) string { return brief(ledger, budget-len(asked)-2) + "\n\n" + asked }
-			reply = w.content(newConversation(system, withQuestion, w.cfg.Ctx, w.cfg.ReplyTokens), nil, start, heat, seed)
+			reply = w.content(w.conversation(system, withQuestion), nil, start, heat, seed)
 		}
 	}
 	why := cutBy(reply)

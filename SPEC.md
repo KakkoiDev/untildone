@@ -297,7 +297,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `copied_part_left_out` | `step` `path` `check` `kept` | a file was tried without what was copied from the prompt |
 | `broke` | `step` `broken` | the step broke these finished steps |
 | `compact` | `step`? `before` `after` `kept_turns` `ms` | the conversation was shortened, in characters |
-| `overflow` | `error` `ctx` `was` | the server refused the prompt as too long, or came back with a smaller window (P652); the window is now taken for `ctx` instead of `was` |
+| `overflow` | `error` `ctx` `was` | the server refused the prompt as too long, or came back with a smaller window (P652); the window is now taken for `ctx` instead of `was`; the same number: the window is right, and the text has more tokens than was thought |
 | `attempt_over` | `step` `n` `why` | |
 | `interrupted_attempt` | `step` `n` | the attempt before had been cut off by a crash or a stop |
 | `finished_work_restored` | `step` `files` `kept_in` | what was there is in the folder `kept_in` |
@@ -353,7 +353,7 @@ without `[DONE]` or a `finish_reason`, is a failure of the server. The whole rep
 taken too, and so is `error: {...}` in the stream. The `finish_reason` `error` or `abort` is a failure too. After any other `finish_reason` the harness waits 5 s for the rest, not longer.
 
 An error, as a status or in the stream, that speaks of the context, or of a prompt or input that is too long, means: too long (not with 401, 403, 404,
-429). The number in it is the new window; without one it is 70% of the old, at least 1024. Any other 400 or 422, or an error that names a grammar,
+429). The number in it is the new window; without one it is 70% of the old, at least 1024. When it is the window that was known already, the window stays and the text is taken to have more tokens (up to three times, each time 70% of the characters per token). Any other 400 or 422, or an error that names a grammar,
 schema, format, template or role, means that the server does not take this form. Then the request is sent again at once: without `reasoning_*`,
 `chat_template_kwargs`, `stream_options` and `seed`; without `response_format`; without system message and without a last message of the assistant
 (their text goes into the user's); without all of these. What helped is remembered, except for the schema.

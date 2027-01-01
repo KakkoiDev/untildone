@@ -306,7 +306,7 @@ func (w *Worker) sourcesSaid(step *task.Step, room int, written ...string) []str
 }
 
 // jobRoom is how many characters a prompt without conversation may use for what it shows.
-func (w *Worker) jobRoom() int { return share(w.cfg.Ctx-w.cfg.ReplyTokens-256, 2.6) }
+func (w *Worker) jobRoom() int { return share(w.cfg.Ctx-w.cfg.ReplyTokens-256, w.perToken(2.6)) }
 
 // writerShows is how much of that room the one file that is to be written may take.
 func writerShows(room int) int { return room * 7 / 5 }

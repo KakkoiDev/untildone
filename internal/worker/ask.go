@@ -191,8 +191,17 @@ func continued(messages []llm.Message, half string) []llm.Message {
 
 // shrink: the window is smaller than we thought (the server did not say, or came back with another one), or this text has more tokens
 // per letter.
+//
+// When the server names the window that we know, only the text was estimated wrongly: Japanese and tables of numbers have more tokens.
+// Then the window stays, and less text goes into it. It was cut to 70% for the rest of the run: shorter replies, and above 16384 the
+// rules of the task were not tried any more. Only when that was not enough, several times, the number is not believed.
 func (w *Worker) shrink(refused llm.ContextOverflow) {
 	before := w.cfg.Ctx
+	if refused.Window == before && w.dense < mostDense {
+		w.dense++
+		w.log("overflow", "error", py.Head(refused.Reason, 200), "ctx", before, "was", before)
+		return
+	}
 	now := share(before, 0.7)
 	if 0 < refused.Window && refused.Window < before {
 		now = refused.Window
@@ -204,6 +213,11 @@ func (w *Worker) shrink(refused llm.ContextOverflow) {
 	w.cfg.ReplyTokens, w.client.Window = ReplyRoom(w.cfg.Ctx), w.cfg.Ctx
 	w.log("overflow", "error", py.Head(refused.Reason, 200), "ctx", w.cfg.Ctx, "was", before)
 }
+
+const mostDense = 3
+
+// perToken is how many characters a token is taken for, where at first it is so many.
+func (w *Worker) perToken(first float64) float64 { return first * math.Pow(0.7, float64(w.dense)) }
 
 // waitForServer waits longer after each failure. "sick" asks the supervisor to restart the server: alive but failing every request
 // counts as dead.

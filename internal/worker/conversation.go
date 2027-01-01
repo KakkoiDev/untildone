@@ -33,6 +33,13 @@ func newConversation(system string, brief briefing, ctx, reply int) *conversatio
 	return &conversation{system: system, brief: brief, ctx: ctx, reply: reply, ratio: 3}
 }
 
+// conversation begins one, with what the refusals of the server have taught about the text.
+func (w *Worker) conversation(system string, brief briefing) *conversation {
+	c := newConversation(system, brief, w.cfg.Ctx, w.cfg.ReplyTokens)
+	c.ratio = max(1.2, w.perToken(c.ratio))
+	return c
+}
+
 func (c *conversation) messages() []llm.Message {
 	if !c.built {
 		c.head, c.built = c.brief(c.ledger[:len(c.ledger)-len(c.turns)], c.budget()), true

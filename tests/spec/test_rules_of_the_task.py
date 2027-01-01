@@ -623,6 +623,24 @@ class Rules(Case):
             self.assertEqual(self.cli("run", *self.options(*OPTIONS, "--hours", hours))[0], 4, self.out)
             self.assertIn("If these cases are right:       untildone rework", self.out)
             self.assertNotIn("To have it tried:", self.out)
+    @proves("P35", "P706")
+    def test_a_refusal_that_names_the_window_we_know_does_not_make_it_smaller(self):
+        """Dense text (Japanese, tables of numbers) has more tokens than was estimated. One refused prompt made the window of 16384 that the
+        server named one of 11468 for the rest of the run: the rules were not tried, "and the model had 11468 (--ctx)", for a right program."""
+        script, refused = self.writer(lambda rule: TWICE, first=ONCE), []
+
+        def dense(n, body):
+            if wants_file(body) and not refused:
+                refused.append(len(str(body["messages"])))
+                return ("http", 400, "the request exceeds the available context size, try increasing it (n_prompt_tokens: 17000, n_ctx: 16384)")
+            if wants_file(body) and len(refused) == 1:
+                refused.append(body["max_tokens"])
+            return script(n, body)
+        self.assertEqual(self.run_task(dense, *OPTIONS, task=TASK, check=""), 0, self.out)
+        self.assertEqual([r["ctx"] for r in self.journal("overflow")], [16384])
+        self.assertEqual((refused[1], self.state()["config"]["ctx"]), (4096, 16384))
+        self.assertGreater(self.asked(), 0)
+        self.assertNotIn("the model had", self.out)
 
     @proves("P719")
     def test_a_case_without_an_answer_is_asked_for_once_more(self):
