@@ -35,6 +35,15 @@ class Tasks(Case):
         self.assertEqual(self.run_task(lambda n, body: change, "--no-constrain", task="Change line 2 of big.txt", check="grep -q changed big.txt"), 0, self.out)
         self.assertEqual(self.text("big.txt").split("\n")[:4], ["line 0", "changed", "line 2", "line 3"])
 
+    def test_a_command_gets_the_signals_that_the_run_was_told_to_ignore(self):
+        """Closing a terminal is no reason to stop a run, and `nohup` or a script may ignore more. A program that is checked must still be
+        stopped by them, as when a person runs it."""
+        ignore = lambda: (signal.signal(signal.SIGINT, signal.SIG_IGN), signal.signal(signal.SIGHUP, signal.SIG_IGN))
+        self.model(lambda n, body: WRITE)
+        usual = "python3 -c 'import signal, sys; sys.exit(signal.getsignal(signal.SIGHUP) != signal.SIG_DFL or signal.getsignal(signal.SIGINT) != signal.default_int_handler)'"
+        code, out = self.cli("run", "make out.txt say ok", "--check", f"grep -q ok out.txt && {usual}", *self.options(), preexec_fn=ignore)
+        self.assertEqual(code, 0, out)
+
     @proves("P156")
     def test_the_harness_shows_no_syntax_error_of_its_own(self):
         """A piece cut out of the check, `}`, was run, and its syntax error shown as what is wrong with the program."""

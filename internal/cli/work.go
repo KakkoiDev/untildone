@@ -20,6 +20,7 @@ const quiet = 30 * time.Second // so long a server may need to come back before 
 // work is the worker process, `untildone _work DIR SUPERVISOR`, that the supervisor starts. It returns when the task has come to an end.
 func work(folder string, supervisorPid int) int {
 	keepWriting()
+	defaultSignals()
 	store, err := task.Open(folder)
 	if err != nil || store.State == nil {
 		return problem("no task in %s", folder)

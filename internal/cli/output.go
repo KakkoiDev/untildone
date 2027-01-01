@@ -55,6 +55,17 @@ func signals() <-chan os.Signal {
 // keepWriting makes writing to a closed pipe an error, not the end. Notify and not Ignore, which programs that we start would inherit.
 func keepWriting() { signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE) }
 
+// defaultSignals: a command gets Ctrl-C and a closed terminal as when a person runs it. The run ignores the latter, and `nohup` or a script may
+// have told it to ignore both; programs that we start inherit that, and a right program was not stopped by them. For the worker, which is in a
+// session of its own: Notify and not Reset, so it goes on ignoring them itself.
+func defaultSignals() {
+	for _, one := range []os.Signal{syscall.SIGINT, syscall.SIGHUP} {
+		if signal.Ignored(one) {
+			signal.Notify(make(chan os.Signal, 1), one)
+		}
+	}
+}
+
 // resolve is Path(name).resolve(): absolute, without links, also when the end of it does not exist yet.
 func resolve(name string) string {
 	name, err := filepath.Abs(name)
