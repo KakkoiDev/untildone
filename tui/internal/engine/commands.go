@@ -108,6 +108,9 @@ func (t *tail) Write(p []byte) (int, error) {
 
 // failure makes a sentence of what a command printed before it failed.
 func failure(output string, code int) error {
+	if code < 0 {
+		return errors.New("untildone was killed before it was done; perhaps the machine ran out of memory")
+	}
 	var lines []string
 	for line := range strings.Lines(output) {
 		if line = oneLine(line); line != "" {
@@ -261,7 +264,7 @@ func (l *Local) Check(ctx context.Context, markdown, dir string) ([]CheckResult,
 	if err != nil {
 		return nil, err
 	}
-	if code > 1 || strings.Contains(out, "\nTraceback (most recent call last)") || strings.HasPrefix(out, "Traceback") {
+	if code < 0 || code > 1 || strings.Contains(out, "\nTraceback (most recent call last)") || strings.HasPrefix(out, "Traceback") {
 		return nil, failure(out, code)
 	}
 	return checksIn(out), nil
@@ -529,7 +532,7 @@ func (l *Local) StartQueue() error {
 		case <-ended:
 			out := l.logSince(from)
 			switch code := cmd.ProcessState.ExitCode(); {
-			case strings.Contains(out, "already running"), code <= 1 && !strings.Contains(out, "Traceback"):
+			case strings.Contains(out, "already running"), code >= 0 && code <= 1 && !strings.Contains(out, "Traceback"):
 				return nil // another one was faster, or it is through already
 			default:
 				return fmt.Errorf("the queue did not start: %w", failure(out, code))
