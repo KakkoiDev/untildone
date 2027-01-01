@@ -609,6 +609,10 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 				code = 0
 			}
 			put()
+			// What a program prints is read as text, where a carriage return is the end of a line; the check compares what it really printed.
+			if code != 0 && hasUnseeable(must) {
+				code, _ = w.space.Prove(check, limit, false)
+			}
 		}
 		if whole := commands; !alone && code != 0 && ended == 0 && len(steps) > 1 && !ruleOff("whole-output") && !w.cfg.Over(0) {
 			commands = strings.Join(steps[:len(steps)-1], "\n")

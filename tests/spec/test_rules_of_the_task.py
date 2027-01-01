@@ -937,6 +937,26 @@ class Rules(Case):
                 tried = self.judged(quiet, case, lambda text: ["(nothing)"], lambda n: {"1": ["a"], "2": ["c"]}, off=off, code=code, repair=quiet)
                 self.assertEqual([e["stands"] for e in tried[-1:]], [stands], tried)
 
+    @proves("P913")
+    def test_who_judges_a_case_sees_a_character_that_cannot_be_seen(self):
+        """Real: a text with a carriage return was printed as it was. Who judged read `ab`, twice, and the program was made to throw the character away."""
+        case = {"case": "a carriage return", "files": [], "commands": [["python3", "show.py", "a\rb"]], "must_print": ["a\rb"]}
+        drops = ONCE.replace("set(sys.argv[1:])", "set(w.replace('\\r', '') for w in sys.argv[1:])")
+        ends = ONCE + "if 'c' in sys.argv:\n    print('more')\n"
+
+        def sees(text):
+            """A model reads what is shown: a number as the number, a control character as nothing."""
+            return ["a\\u000db"] if "a\\u000db" in text else ["ab"]
+        for program, off, code, stands, left in ((ONCE, "", 0, False, ONCE), (ONCE, "unseen-signs", 0, True, drops), (drops, "", 0, True, ONCE)):
+            with self.subTest(off=off, drops=program is drops):
+                tried = self.judged(program, case, sees, lambda n: {"1": sees(self.requests[-1]["messages"][-1]["content"])}, off=off + ",plain-input", code=code, repair=left)
+                self.assertEqual([e["stands"] for e in tried[-1:]] if not stands else [e["stands"] for e in tried[:1]], [stands], tried)
+                self.assertEqual(self.text("show.py"), left, self.out)
+        self.assertEqual((self.root / "rule-1.out").read_bytes(), b"a\rb\n")
+        # no program passes an answer with such a character at the end of a line, because no check looks there
+        tried = self.judged(ends, {**case, "commands": [["python3", "show.py", "c"]], "must_print": ["d"]}, lambda text: ["c\r"], lambda n: {"1": ["c"]}, off="plain-input")
+        self.assertFalse([e for e in tried if e["stands"]], tried)
+
     @proves("P212")
     def test_an_empty_line_between_is_no_mistake(self):
         """An empty line does not count in any check, and a right program was said to break every rule because of one."""

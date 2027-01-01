@@ -8,7 +8,7 @@ import (
 )
 
 func TestWhatCannotBeSeenIsSpelledAndReadBack(t *testing.T) {
-	for _, text := range []string{"a\fb", "a\u2028b\x1b[1m", "a\u00a0b\ufeff", "x\U000E0041y"} {
+	for _, text := range []string{"a\fb", "a\u2028b\x1b[1m", "a\u00a0b\ufeff", "x\U000E0041y", "Zoe\u0308 Zoë", "a\u2009b"} {
 		shown, back := spelled(text)
 		first, _, _ := strings.Cut(shown, "\n\n`")
 		if strings.ContainsFunc(shown, unseeable) || back(first) != text {
