@@ -119,3 +119,26 @@ class Project(Case):
         self.model(self.writes({**files, "shop/money.py": signs}, rows))
         code, out = self.cli("rework", "--rework", "0", "--effort", "8", *self.options())
         self.assertEqual((code, self.text("shop/money.py")), (0, signs), out)
+
+    @proves("P195", "P630")
+    def test_a_planned_package_may_have_an_empty_init_and_a_broken_one_is_no_success(self):
+        goal = "Build a shop as a package. `python3 main.py` prints the price of tea. want.out is what is printed for `bash try.sh`."
+        plan = [("main.py", "Print the price of tea"), ("shop/__init__.py", "Make the folder shop a package"), ("shop/money.py", "Write show"), ("shop/stock.py", "Write line")]
+        for name, init, right in (("empty", "", True), ("broken", "def (:\n", False)):
+            with self.subTest(name):
+                self.again()
+                self.put("try.sh", "python3 main.py\n")
+                self.put("want.out", "tea 2.50\n")
+                files = {"shop/__init__.py": init, "shop/money.py": MONEY, "shop/stock.py": STOCK, "main.py": MAIN}
+                for file in files:
+                    (self.root / file).unlink(missing_ok=True)
+                writes = self.writes(files, [(n, "") for n in files])
+
+                def script(n, body):
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "shop", "file": file, "do": do, "contains": ["def"]} for file, do in plan]}
+                    if not right and not (self.root / "shop/money.py").exists():       # in step 1 this model can do no better, not even by a line
+                        return {**WRITE, "path": "shop/__init__.py", "content": init} if kind(body) == "action" else f"```\n{init}```"
+                    return writes(n, body)
+                code = self.run_task(script, "--rework", "0", "--effort", "3", task=goal, check="")
+                self.assertEqual((code == 0, "SUCCESS" in self.out), (right, right), self.out)

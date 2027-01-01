@@ -45,6 +45,8 @@ func (w *Worker) programOf(step *task.Step, made string) string {
 func itReads(name string) string {
 	file := py.Quote(name)
 	switch {
+	case filepath.Base(name) == "__init__.py": // an empty one makes a folder a package, and is right
+		return "test -e " + file + " && python3 -m py_compile " + file
 	case strings.HasSuffix(name, ".py"):
 		return "test -s " + file + " && python3 -m py_compile " + file
 	case strings.HasSuffix(name, ".sh"):
