@@ -247,6 +247,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `hands_free` | `step`, `waits` | the program was checked with an open and silent standard input; `waits` when it is only right after that has ended (P231) |
 | `case_again` | `step`, `script`, `must`, `got`, `right` | the program prints something new for a case and still fails it, so the case was judged again; `right` when the program is, and the case was corrected (P233) |
 | `second_programs` | `programs`, `same` | how many other programs for the same task were written, and how many of them print for a case what the finished one prints (P710) |
+| `case_doubted` | `rule`, `script`, `value`, `says` | the task seems to rule out what goes into the case: it stays, and the program is not changed for it (P715) |
 | `case_again_written` | `rule`, `case`, `commands`, `why` | a case showed nothing, or could not be run, so the model writes another (P234) |
 | `rules_tried` | `rules`, `tried`, `broken`, `untried` | after the last checks passed, the rules of the task were tried; `untried`: how many of them had no case that could be run |
 | `scratch_removed` | `name` `kept_in` | the file for trying things out was moved out of the project when the work on the step ended; `kept_in` is its place in `set-aside/` |
@@ -1139,7 +1140,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P709** A case that the model thinks up for a rule (P201) and whose commands never start the program is no case (the rule `case-runs-it`): the model is told so once, and when its next one does not start it either, the rule counts as not tried. What such a case expects of a command that only prepares files (`printf`, `mkdir`) is no mistake of the program either. A command of a case that was meant for a shell and was taken apart in the wrong place, so that a sign such as `>` stands at the end of a quoted word, is not tried either (the rule `garbled-case`).
 
-**P715** A case that the model thinks up for a rule (P201) and that stands against the program is thrown away when the task rules out what goes in, such as a line with a part too many (the rule `unasked-input`). The model is asked only when it may think, and its answer counts only when the sentence that it quotes is in the task and the value that it names is in the case. It then writes one other case, unless this already was the second one.
+**P715** A case that the model thinks up for a rule (P201) and that stands against the program is doubted when the task seems to rule out what goes in, such as a line with a part too many (the rule `unasked-input`). It is never thrown away: its files stay, the program is not changed for it, and while it does not pass the run ends as `UNPROVEN`, names it and says why. `rework` takes it up when the person finds it right. The model is asked only when it may think, and its answer counts only when the sentence that it quotes is in the task and the value that it names is in the case.
 
 **P640** A project whose folder is not there when its turn comes is not done in a new, empty one: `queue add` makes a folder that is not there yet and says so, and a task whose folder is gone later is tried three times and failed with that reason.
 

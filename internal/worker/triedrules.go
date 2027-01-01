@@ -151,7 +151,7 @@ func (w *Worker) tryRules() bool {
 	checks, told := w.tryPlaces(about, blind, until)
 	var waiting []caseLater
 	tried := 0
-	w.untried, w.casesUntil = nil, until
+	w.untried, w.casesUntil, w.doubted = nil, until, nil
 	broken := map[string]bool{}
 	for _, rule := range firstOf(rules, mostRules) {
 		if len(checks) >= mostCases || time.Now().After(until) || w.cfg.Over(0) {
@@ -199,14 +199,36 @@ func (w *Worker) tryRules() bool {
 	for _, script := range ruleCase.FindAllString(strings.Join(checks, " "), -1) { // only now: what a killed worker leaves is no part of a check
 		w.guardCase(script, strings.TrimSuffix(script, ".sh")+".out")
 	}
-	last := 0
-	for _, s := range w.state.Steps {
-		last = max(last, s.ID)
+	var sure, doubted, sureTold, doubtedTold []string
+	for i, check := range checks {
+		if slices.Contains(w.doubted, check) {
+			doubted, doubtedTold = append(doubted, check), append(doubtedTold, told[i])
+		} else {
+			sure, sureTold = append(sure, check), append(sureTold, told[i])
+		}
 	}
-	w.store.AddStep(last+1, "The example comes out right, but these rules of the task do not hold yet:\n- "+strings.Join(told, "\n- ")+
-		"\nRepair the program so that they hold, and everything else stays as it is.", strings.Join(checks, " && "), "model")
-	added := w.state.Steps[len(w.state.Steps)-1]
-	added.Added, added.Suspected, added.Creates = true, true, programs
+	add := func(checks, told []string) *task.Step {
+		last := 0
+		for _, s := range w.state.Steps {
+			last = max(last, s.ID)
+		}
+		w.store.AddStep(last+1, "The example comes out right, but these rules of the task do not hold yet:\n- "+strings.Join(told, "\n- ")+
+			"\nRepair the program so that they hold, and everything else stays as it is.", strings.Join(checks, " && "), "model")
+		added := w.state.Steps[len(w.state.Steps)-1]
+		added.Added, added.Suspected, added.Creates = true, true, programs
+		return added
+	}
+	if len(sure) > 0 {
+		add(sure, sureTold)
+	}
+	// A case with what the task seems to rule out is no reason to change the program, and none to forget the case: two of 25 good ones were
+	// doubted as well. It stays, nobody works on it, and the person decides. With such a case a run is never a SUCCESS.
+	if len(doubted) > 0 {
+		step := add(doubted, doubtedTold)
+		w.check(step)
+		step.Final = true
+		w.settle(step, doubtedWhy)
+	}
 	w.save()
 	return true
 }
@@ -424,10 +446,8 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		}
 		if why == "" {
 			if sentence, value := w.ruledOut(commands); sentence != "" {
-				if mayAgain {
-					return again(fmt.Sprintf("But `%s` does not go in there. The TASK says: %s. Write a case with only what the TASK describes.", value, sentence))
-				}
-				why = "the task rules out what goes in"
+				w.doubted = append(w.doubted, check)
+				w.log("case_doubted", "rule", py.Head(rule, 120), "script", script, "value", value, "says", sentence)
 			}
 		}
 		kept = why == ""

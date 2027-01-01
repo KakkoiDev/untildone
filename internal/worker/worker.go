@@ -47,6 +47,7 @@ type Worker struct {
 	unseen      string            // a file that the prompt for a version from an empty page does not show
 	aimed       map[string]int    // output of a check: how often the line that it names was rewritten
 	found       map[int][]string  // step: what was answered to the question of what is wrong
+	doubted     []string          // checks of cases with what the task seems to rule out, see ruledOut
 	untried     []string          // the rules of the task for which no case could be run, see tryRules
 	seconds     []string          // other programs for the same task, see othersAgree
 	casesUntil  time.Time         // so long cases for the rules of the task are thought up

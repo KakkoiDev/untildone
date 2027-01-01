@@ -7,9 +7,12 @@ import (
 	"github.com/KakkoiDev/untildone/internal/py"
 )
 
+const doubtedWhy = "the task seems to rule out what goes in there, so the program was not changed for it"
+
 // ruledOut says which sentence of the task the input of a case breaks, and with what; empty: none. Of the cases that stood against programs
 // for small apps, a good third gave them what the task says does not occur, such as a question with a full stop where "all is in small letters
-// without punctuation": right programs were repaired for it, and ended as not proven (the rule unasked-input).
+// without punctuation": right programs were repaired for it (the rule unasked-input). Such a case
+// is doubted, not thrown away: it stays, without a repair, and the run is not a SUCCESS.
 //
 // What the model says counts only when it can be found: the sentence in the task, the value in the case. Only a model that may think is
 // asked. Asked without thinking, a 40B model threw out 15 of 25 good cases, among them mistakes that were real.
