@@ -1,6 +1,10 @@
 package workspace
 
-import "testing"
+import (
+	"strings"
+	"sync"
+	"testing"
+)
 
 // egrep and fgrep end at the first match as grep does: a right program that went on printing died of the closed pipe, and pipefail made that a
 // failed check.
@@ -17,4 +21,44 @@ func TestAProgramMayGoOnPrintingAfterTheMatch(t *testing.T) {
 			t.Errorf("%s: %d", search, code)
 		}
 	}
+}
+
+// A pipe that is not that of grep or head holds what a loop has still to look at. It was read away when a line began with a dash, when the words to
+// look for were glued to their option, or when grep looked through the folder: the loop ended early, and the check of a wrong program passed.
+func TestALoopOverTheOutputSeesEveryLine(t *testing.T) {
+	s := newSpace(t, `mkdir right; printf '%s\n' -1 - 2 3 > right/expected.txt`)
+	for _, search := range []string{
+		`grep -qxF -- "$l" right/expected.txt`, `grep -qxF "$l" right/expected.txt`, `grep -qxF -e "$l" right/expected.txt`, `grep -qxFe "$l" right/expected.txt`,
+		`grep -qx --regexp="$l" right/expected.txt`, `grep -qx -e"$l" right/expected.txt`, `grep -rqxF -- "$l"`, `grep -qxF -m 1 -- "$l" right/expected.txt`,
+		`egrep -qx -- "$l" right/expected.txt`, `{ head -n 1 "no/$l" 2>/dev/null; [ "$l" != WRONG ]; }`, `{ head right/expected.txt -n 1; [ "$l" != WRONG ]; } >/dev/null`,
+		`[ -n "$(sed -n -e "/^$l\$/p" right/expected.txt)" ]`,
+	} {
+		for program, want := range map[string]int{`printf '%s\n' -1 2 3 -1 WRONG`: 7, `printf '%s\n' -1 2 3 -1 2`: 0} {
+			if strings.HasPrefix(search, `grep -qxF "$l"`) { // without -- a line with a dash is an option, for grep too
+				program = strings.ReplaceAll(program, " -1", " 2")
+			}
+			for range 5 {
+				if code, output := s.Prove(program+` | while read -r l; do `+search+` || exit 7; done`, 20, false); code != want {
+					t.Errorf("%s | %s: %d %s", program, search, code, output)
+					break
+				}
+			}
+		}
+	}
+}
+
+// The value of an option is no file: `grep -m 1 6` reads the pipe. And sed can end early like head.
+func TestAProgramMayGoOnPrintingWhateverTheOptions(t *testing.T) {
+	var all sync.WaitGroup
+	for _, search := range []string{"grep -m 1 6", "grep -q -m 1 6", "grep -qe 6", "grep -q -A 2 -- 6", "grep -q --max-count 1 6", "grep -q 6 -", "sed 1q", "sed -n -e '1{p;q;}'",
+		"head -1", "head -n1", "head -c 1", "head -", "head --lines 1", "head --lines=1"} {
+		root := t.TempDir() // a command ends all that began after it in its folder
+		all.Go(func() {
+			program := `set -eu; (echo 6; sleep 0.3; echo end) | `
+			if code, output := New(root, nil, 0).Prove(program+search, 20, false); code != 0 {
+				t.Errorf("%s: %d %s", search, code, output)
+			}
+		})
+	}
+	all.Wait()
 }

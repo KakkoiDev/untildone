@@ -6,18 +6,27 @@ import (
 	"strings"
 )
 
-// `python3 main.py | grep -q 42` fails by chance although 42 is there: grep ends at the first match, the program then writes into a closed
-// pipe and dies, and pipefail reports that. So in a check the pipe of grep and head is read to its end (50 MB of it), unless they were given
-// a file. That happens in the background: a server may hold the pipe open. It says `if`, because with `[ ... ] && command &` the bash 3.2 of a
-// Mac reads /dev/null instead. All on the line of the command: bash names lines in its errors.
-const whole = `rest() { if [ -p /dev/stdin ]; then command head -c 50000000 <&0 > /dev/null 2>&1 & fi; }; ` +
-	`looks() { command "$@"; local code=$? n=0 word; for word; do case "$word" in -*) ;; *) n=$((n + 1)) ;; esac; done; [ $n -lt 3 ] && rest; return $code; }; ` +
-	`grep() { looks grep "$@"; }; egrep() { looks egrep "$@"; }; fgrep() { looks fgrep "$@"; }; ` +
-	`head() { command head "$@"; local code=$?; [ -f "${!#}" ] || rest; return $code; }; `
+// Whole goes in front of a check. `python3 main.py | grep -q 42` fails by chance although 42 is there: grep ends at the first match, the program then
+// writes into a closed pipe and dies, and pipefail reports that. So in a check the pipe of grep, sed and head is read to its end (50 MB of it), unless
+// they were given a file or a folder. Then the pipe belongs to somebody else: in `program | while read -r line; do grep -qxF -- "$line" expected.txt ||
+// exit 1; done` it has the lines that are still to be looked at, and a check that lost them passed. So the words are read as grep reads them: which one
+// is the value of an option, and which one begins with a dash and is none. That happens in the background: a server may hold the pipe open. It says
+// `if`, because with `[ ... ] && command &` the bash 3.2 of a Mac reads /dev/null instead. All on the line of the command: bash names lines in its errors.
+const Whole = `rest() { if [ -p /dev/stdin ]; then command head -c 50000000 <&0 > /dev/null 2>&1 & fi; }; ` +
+	`looks() { command "$@"; local code=$? n=0 given=1 file= value= over= word; for word in "${@:2}"; do ` +
+	`if [ -n "$value" ]; then value=; continue; fi; ` +
+	`case "$over$word" in --) over=x ;; -) ;; --regexp=*|--expression=*|--file=*) given=0 ;; --regexp|--expression|--file) given=0 value=1 ;; ` +
+	`--recursive|--dereference-recursive) file=1 ;; --max-count|--*-context|--context|--include|--exclude*) case "$word" in *=*) ;; *) value=1 ;; esac ;; --*) ;; ` +
+	`-*) word=${word#-}; while [ -n "$word" ]; do case "$word" in [rR]*) file=1 ;; [ef]*) given=0; [ -n "${word#?}" ] || value=1; break ;; ` +
+	`[mABCDd]*) [ -n "${word#?}" ] || value=1; break ;; esac; word=${word#?}; done ;; ` +
+	`*) n=$((n + 1)) ;; esac; done; [ -n "$file" ] || [ $n -gt $given ] || rest; return $code; }; ` +
+	`grep() { looks grep "$@"; }; egrep() { looks egrep "$@"; }; fgrep() { looks fgrep "$@"; }; sed() { looks sed "$@"; }; ` +
+	`head() { command head "$@"; local code=$? file= value= word; for word; do if [ -n "$value" ]; then value=; continue; fi; ` +
+	`case "$word" in --lines|--bytes) value=1 ;; -|--*) ;; -*[nc]) value=1 ;; -*) ;; *) file=1 ;; esac; done; [ -n "$file" ] || rest; return $code; }; `
 
 // Prove is Run for a check.
 func (s *Space) Prove(command string, timeout float64, explain bool) (int, string) {
-	return s.Run(whole+command, timeout, explain)
+	return s.Run(Whole+command, timeout, explain)
 }
 
 // oldBash makes Traced work as with a bash before 4.1, for the tests: the bash of a Mac is 3.2.

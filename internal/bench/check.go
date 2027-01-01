@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/KakkoiDev/untildone/internal/proc"
+	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
 type seconds = float64
@@ -63,12 +64,6 @@ func (c *Case) check(folder string, limit seconds, stop <-chan struct{}) (v verd
 	return v
 }
 
-// `python3 main.py | grep -q 42` must not fail by chance because grep ends first and the program writes into a closed pipe. So the pipe of grep and
-// head is read to its end, as in a run (SPEC.md P91). On the line of the command: bash names lines in its errors.
-const whole = `rest() { if [ -p /dev/stdin ]; then command head -c 50000000 <&0 > /dev/null 2>&1 & fi; }; ` +
-	`grep() { command grep "$@"; local code=$? n=0 word; for word; do case "$word" in -*) ;; *) n=$((n + 1)) ;; esac; done; [ $n -lt 2 ] && rest; return $code; }; ` +
-	`head() { command head "$@"; local code=$?; [ -f "${!#}" ] || rest; return $code; }; `
-
 // shell runs a command like untildone runs the checks of TASK.md (SPEC.md 8.9), with $CASE besides. Its name in messages is `hidden-check`.
 func shell(command, folder, caseDir string, limit seconds, stop <-chan struct{}) (out string, code int, late bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(limit*float64(time.Second)))
@@ -81,7 +76,7 @@ func shell(command, folder, caseDir string, limit seconds, stop <-chan struct{})
 		}
 	}()
 	// No file larger than 5 GB, as in a run.
-	cmd := exec.CommandContext(ctx, "bash", "-c", `ulimit -f 5242880 2>/dev/null; exec bash -o pipefail -c "$1" hidden-check`, "hidden-check", whole+command)
+	cmd := exec.CommandContext(ctx, "bash", "-c", `ulimit -f 5242880 2>/dev/null; exec bash -o pipefail -c "$1" hidden-check`, "hidden-check", workspace.Whole+command) // the pipe of grep and head is read to its end, as in a run (SPEC.md P91)
 	cmd.Dir = folder
 	cmd.Env = checkEnv(caseDir, folder)
 	said := &lastBytes{}
