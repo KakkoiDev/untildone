@@ -246,6 +246,23 @@ class Records(Case):
                 self.assertEqual(list(self.root.glob(".untildone/previous-*")), [], out)
                 self.assertTrue((self.root / ".untildone/original/list.json").is_file() and self.journal("end"), out)
 
+    @proves("P12")
+    def test_damaged_records_are_put_away_with_the_copies_that_belong_to_them(self):
+        """Only state.json was renamed. The new task went on with the journal of the old one and with its copies of the files: what the
+        person had made since then was in no copy, and the report called it a new file of the run."""
+        self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
+        self.put("notes.txt", "my notes\n")
+        self.put(".untildone/state.json", '{"goal": ')
+        (self.root / "out.txt").unlink()
+        self.asks_first()
+        change = shell("echo other > notes.txt; echo ok > out.txt")
+        self.assertEqual(self.run_task(lambda n, body: change), 0, self.out)
+        self.assertEqual(self.text(".untildone/original/files/notes.txt"), "my notes\n", self.out)
+        self.assertRegex(self.out, r"changed: .*notes\.txt")
+        self.assertNotRegex(self.out, r"new files: .*notes\.txt")
+        self.assertEqual(len(list(self.root.glob(".untildone/previous-*/journal.jsonl"))), 1, self.out)
+        self.assertEqual(len(list(self.root.glob(".untildone/state.json.damaged-*"))), 1, self.out)
+
 
 class Server(Case):
     @proves("P18")

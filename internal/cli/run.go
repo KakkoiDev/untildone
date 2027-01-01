@@ -644,6 +644,9 @@ func run(a *Args, root string) int {
 				return problem("%s", proc.Error(err))
 			}
 			tell("the records here were damaged; they are kept as " + kept)
+			if _, err := setAside(store); err != nil { // the journal and the copies of the files belong to them
+				return problem("%s", proc.Error(err))
+			}
 		}
 		if a.Fresh || !same(store.State, goal, steps) {
 			before, kept, asked, back := store.State, []*task.Step(nil), []*task.Step(nil), func() {}
