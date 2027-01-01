@@ -638,6 +638,26 @@ class Tasks(Case):
                              "--rework", "0", "--hours", "0.1", task=task.split(" in.json is")[0] + " try.out is what is printed for `bash try.sh`.", check="")
         self.assertEqual(code, 0, self.out)
 
+    @proves("P1024")
+    def test_a_check_of_the_person_whose_example_ends_with_a_refusal_can_be_passed(self):
+        """`bash try.sh | diff - try.out`, and the last command in try.sh ends with 1, as the task says: with pipefail no right program passed."""
+        right = ("import sys\nfor n, line in enumerate(open(sys.argv[1]), 1):\n    if not line.strip().isdigit():\n        print('cannot read line', n)\n        sys.exit(1)\n"
+                 "    print(int(line) * 2)\n")
+        task = "Write twice.py: `python3 twice.py FILE` prints two times each number of FILE. At a line that is no number it prints `cannot read line N` and ends with exit code 1."
+        whole, loop = "bash try.sh | diff - try.out", "for f in good bad; do python3 twice.py $f.txt | diff - $f.out || exit 1; done"
+        for off, check, program, end in (("", whole, right, 0), ("refusal-in-check", whole, right, 5), ("", whole, right.replace("exit(1)", "exit(3)"), 5), ("", whole, right.replace("* 2", "* 3"), 5),
+                                         ("", loop, right, 0), ("refusal-in-check", loop, right, 5), ("", loop, right.replace("* 2", "* 3"), 5), ("", loop, right + "sys.exit(1)\n", 5)):
+            with self.subTest(off=off, check=check, program=program):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = ",".join(filter(None, ["to-the-end", off]))
+                for name, text in (("good.txt", "1\n2\n"), ("good.out", "2\n4\n"), ("bad.txt", "1\nx\n"), ("bad.out", "2\ncannot read line 2\n"),
+                                   ("try.sh", "python3 twice.py good.txt\npython3 twice.py bad.txt\n"), ("try.out", "2\n4\n2\ncannot read line 2\n")):
+                    self.put(name, text)
+                code = self.run_task(lambda n, body: {**WRITE, "path": "twice.py", "content": program} if kind(body) == "action" or wants_file(body) else {"command": "none"},
+                                     "--rework", "0", "--effort", "1", "--hours", "0.1", task=task, check=check)
+                self.assertEqual(code, end, self.out)
+
     @proves("P157")
     def test_which_file_goes_in_is_answered_with_a_short_thought(self):
         """A 40B model that had to answer at once took the file that was named first, 13 times of 60; with a short thought it was right 28 times of 30."""
