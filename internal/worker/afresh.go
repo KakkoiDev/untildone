@@ -49,8 +49,8 @@ var startsOne = regexp.MustCompile(`(?:\b(?:python[\d.]*|bash|sh|zsh|node|ruby|p
 
 // keepsBetween: the check may be right only once, because the program keeps something. It starts a script, or (the rule kept-between) it is one
 // of the person and starts the same program at least twice: `python3 todo.py add milk && python3 todo.py count | grep -qx 1`. A right program
-// passed that once, and ended as FAILED with nine times milk in its list. One that is started once has nothing to keep: when it says something
-// else at the second start, that is a mistake, and it is not forgiven.
+// passed that once, and ended as FAILED with nine times milk in its list. One that is started once has nothing to keep, unless the task says so
+// (the rule kept-as-told): when it says something else at the second start, that is a mistake, and it is not forgiven.
 func keepsBetween(step *task.Step) bool {
 	if scriptIn.MatchString(step.Check) {
 		return true
@@ -68,6 +68,33 @@ func keepsBetween(step *task.Step) bool {
 	return false
 }
 
+// The rule kept-as-told. "It keeps the list in todo.json. added.out is what is printed for `python3 todo.py add milk`" is true once too: at the next look
+// it was "added 2: milk", and the right program ended as FAILED. One start has something to keep when the task says so: that a file which
+// the program has left is where it keeps something, or that the answer is for the first time. A file that the check names is output, not memory.
+var (
+	keptThere = regexp.MustCompile(`(?i)\b(?:keep(?:s|ing)?|kept|stor(?:e|es|ed|ing)|remember(?:s|ed)?)\b`)
+	firstTime = regexp.MustCompile(`(?i)\bfirst (?:time|start|run)\b`)
+)
+
+// keptAsTold are the sentences of the task that say that a program keeps something, or that an answer is for its first start.
+func (w *Worker) keptAsTold(step *task.Step) []string {
+	if ruleOff("kept-as-told") {
+		return nil
+	}
+	return keepIf(split(sentenceEnd, w.state.Goal+"\n"+step.Text), func(s string) bool { return keptThere.MatchString(s) || firstTime.MatchString(s) })
+}
+
+// rightOnce: the check of this step may be right only on the data of the beginning. left is what running programs have made or changed.
+func (w *Worker) rightOnce(step *task.Step, left []string) bool {
+	names := func(text, name string) bool {
+		return slices.ContainsFunc(checkWord.FindAll(text), func(word string) bool { return strings.TrimRight(word, "./") == name })
+	}
+	return keepsBetween(step) || slices.ContainsFunc(w.keptAsTold(step), func(said string) bool {
+		return keptThere.MatchString(said) && slices.ContainsFunc(left, func(name string) bool { return names(said, name) && !names(step.Check, name) }) ||
+			firstTime.MatchString(said) && slices.ContainsFunc(answersIn(step.Check), func(name string) bool { return names(said, name) })
+	})
+}
+
 // spoiled notes which files of the person a command of the model has changed (before: those that were changed already). They are not the data that a
 // program keeps: with the files of the beginning the check of a finished step would pass, although its work is destroyed in the project.
 // A command that starts a program of the project may change its data.
@@ -81,7 +108,7 @@ func (w *Worker) spoiled(c *call, before []string) {
 
 func (w *Worker) changedNow(c *call) []string {
 	if c.Tool != "run" && !actions.Writes(c.Tool) || ruleOff("data-afresh") || w.store == nil ||
-		!slices.ContainsFunc(w.state.Steps, keepsBetween) ||
+		!slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool { return keepsBetween(s) || len(w.keptAsTold(s)) > 0 }) ||
 		c.Tool == "run" && slices.ContainsFunc(w.programs(), func(name string) bool { return strings.Contains(c.Get("command"), name) }) {
 		return nil
 	}
@@ -96,12 +123,12 @@ func (w *Worker) afresh(step *task.Step, said string, limit float64) (code int, 
 			return 0, "", true
 		}
 	}
-	if ruleOff("data-afresh") || w.store == nil || crashIn(said) != "" || !keepsBetween(step) ||
+	if ruleOff("data-afresh") || w.store == nil || crashIn(said) != "" ||
 		step.CheckFrom != "user" && len(comparedIn(step)) == 0 {
 		return 0, "", false
 	}
 	made, changed := w.leftOver()
-	if len(made)+len(changed) == 0 {
+	if len(made)+len(changed) == 0 || !w.rightOnce(step, slices.Concat(made, changed)) {
 		return 0, "", false
 	}
 	folder := filepath.Join(w.store.Dir, "afresh")

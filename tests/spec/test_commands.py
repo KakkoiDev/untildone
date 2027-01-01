@@ -471,6 +471,40 @@ class Tasks(Case):
                                      "--rework", "0", "--effort", "1", "--hours", "0.1", task="TASK.md")
                 self.assertEqual(code, end, self.out)
 
+    @proves("P931")
+    def test_one_start_is_right_once_when_the_task_says_that_something_is_kept(self):
+        """`add milk` prints "added 1: milk" at the first start, and must print "added 2" at the next: the right program ended as FAILED."""
+        todo = ("import os, sys\nold = open('list.txt').read().splitlines() if os.path.exists('list.txt') else []\n"
+                "if sys.argv[1] == 'add':\n    open('list.txt', 'a').write(sys.argv[2] + '\\n')\n    print(f'added {len(old) + 1}: {sys.argv[2]}')\nelse:\n    print(*old, sep='\\n')\n")
+        add = "`python3 todo.py add TEXT` adds an entry, `python3 todo.py list` prints them."
+        shown, check = " want.out is what is printed for `python3 todo.py add milk`.", "python3 todo.py add milk | grep -qx 'added 1: milk'"
+        copies = ("import os, sys\nsource, out = sys.argv[1:]\nos.makedirs(out, exist_ok=True)\nnew = [n for n in sorted(os.listdir(source)) if not os.path.exists(out + '/' + n)]\n"
+                  "for n in new:\n    open(out + '/' + n, 'w').write(open(source + '/' + n).read())\n    print('copied', n)\nif not new:\n    print('nothing to do')\n")
+        copied = "`python3 copy.py SOURCE OUT` copies the files that are not in OUT, and prints `copied NAME` for each, or `nothing to do`. want.out is what is printed{} for `python3 copy.py box out`."
+        keeps = "It keeps a to-do list in list.txt. " + add
+        for name, task, check, program, answer, off, end in (                    # noqa: B020
+                ("todo.py", keeps + shown, "", todo, "added 1: milk\n", "", 0),
+                ("todo.py", keeps, check, todo, "", "", 0),
+                ("todo.py", keeps + shown, "", todo, "added 1: milk\n", "kept-as-told", 5),
+                ("todo.py", keeps + shown, "", todo.replace("+ 1}", "+ 2}"), "added 1: milk\n", "", 5),             # wrong from the beginning
+                ("todo.py", "It prints a greeting. " + add + shown, "", todo, "added 1: milk\n", "", 5),             # nothing says that it keeps anything
+                ("copy2.py", copied.format(" the first time").replace("copy.py", "copy2.py"), "", copies, "copied a\n", "", 0),
+                ("copy2.py", copied.format("").replace("copy.py", "copy2.py"), "", copies, "copied a\n", "", 5)):
+            with self.subTest(task=task, off=off, program=program):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.put("box/a", "a\n")
+                if answer:
+                    self.put("want.out", answer)
+
+                def script(n, body, name=name, program=program):
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": name, "file": name, "do": "Do it", "contains": ["import"]}]}
+                    return {**WRITE, "path": name, "content": program} if kind(body) == "action" or wants_file(body) else {"command": "none"}
+                code = self.run_task(script, "--rework", "0", "--effort", "1", "--hours", "0.1", task=f"Write {name}. {task}", check=check)
+                self.assertEqual(code, end, self.out)
+
     @proves("P410")
     def test_a_case_of_the_model_begins_without_the_notes_of_the_example(self):
         """`add x` must print 1. The two notes of the example were in the copy, so it printed 3, and a right program was repaired and ended UNPROVEN."""
