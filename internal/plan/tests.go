@@ -204,6 +204,21 @@ func (e *Engine) isText(name string) bool {
 	return err == nil && len(py.Strip(string(data))) > 0 && strings.ToValidUTF8(string(data), "") == string(data) && !strings.Contains(string(data), "\x00")
 }
 
+// noText is a file that goes into the program of the step and is no text, such as a PDF or a picture.
+func (e *Engine) noText(step Step) string {
+	for _, test := range step.Tests {
+		if test.Input != "" && e.unreadable(test.Input) {
+			return test.Input
+		}
+	}
+	return ""
+}
+
+// unreadable: there is something in it, and that is no text. An empty file is a fine example of a text.
+func (e *Engine) unreadable(name string) bool {
+	return py.Strip(e.content(name)) != "" && !e.isText(name)
+}
+
 func (e *Engine) waitFor(question string) error {
 	e.State.Draft.For, e.State.Ask = question, "wait"
 	return os.MkdirAll(filepath.Join(e.root, folder), 0o777)
@@ -230,6 +245,8 @@ func (e *Engine) takeTests(text string) error {
 		switch runs := worker.Runner(step.File) != ""; {
 		case text == "1" && runs:
 			*d, s.Ask = draft{Rejected: d.Rejected, Shows: d.Shows}, "input"
+		case text == "2" && runs && e.noText(*step) != "":
+			e.note("%s is no text, and the model can only write text, so no example of it would fit. With 1 you name another file.", e.noText(*step))
 		case text == "2" && runs:
 			*d, s.Ask = draft{Rejected: d.Rejected, Shows: d.Shows}, "proposal"
 		case text == "3" && len(step.Tests) > 0:

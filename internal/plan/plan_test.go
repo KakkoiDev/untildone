@@ -1096,3 +1096,28 @@ func TestARefusalThatOnlyTheStepSpeaksOfIsCompared(t *testing.T) {
 		t.Errorf("said in the middle of a long text: %s", checks(k))
 	}
 }
+
+func TestTheModelWritesNoInputForAProgramThatReadsNoText(t *testing.T) {
+	k := atTests(t)
+	k.put("scan.pdf", "%PDF\x00\x01 secret")
+	k.says["missing"] = `{"missing": [{"words": "numbers.txt", "case": "Two pages.", "input": "1\\n2"}]}`
+	q := k.say("kind: 1", "input: scan.pdf", "output: 3", "command: ")
+	if last := k.prompts[len(k.prompts)-1]; strings.Contains(last, "secret") || strings.Contains(last, "`input`") || !strings.Contains(last, "no text") {
+		t.Errorf("the model was shown or asked for an input: %s", last)
+	}
+	if len(k.State.Draft.Gaps) != 1 || k.State.Draft.Gaps[0].Input != "" {
+		t.Fatalf("%q %+v", q.Show, k.State.Draft.Gaps)
+	}
+	if q = k.say("another: 1"); q.Name != "kind" {
+		t.Errorf("a text goes into a program that reads a PDF: %q", q.Name)
+	}
+	if q = k.say("kind: 2"); q.Name != "kind" || !strings.Contains(strings.Join(q.Notes, " "), "scan.pdf is no text") {
+		t.Errorf("%q %q", q.Name, q.Notes)
+	}
+	k = atTests(t) // an empty file is a text all the same
+	k.put("empty.txt", "\n")
+	k.say("kind: 1", "input: empty.txt", "output: 0", "command: ")
+	if last := k.prompts[len(k.prompts)-1]; strings.Contains(last, "no text") || !strings.Contains(last, "`input`") {
+		t.Errorf("an empty file: %s", last)
+	}
+}

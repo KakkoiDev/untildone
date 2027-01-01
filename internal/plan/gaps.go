@@ -44,12 +44,16 @@ func (e *Engine) findGaps(ctx context.Context) error {
 	for n, test := range step.Tests {
 		shown += fmt.Sprintf("EXAMPLE %d, run as `%s`\n", n+1, test.Command)
 		if test.Input != "" {
-			shown += "What goes in:\n" + clip(e.content(test.Input), 2000) + "\n"
+			goes := clip(e.content(test.Input), 2000)
+			if e.unreadable(test.Input) {
+				goes = "(the file " + test.Input + ", which is no text)"
+			}
+			shown += "What goes in:\n" + goes + "\n"
 		}
 		shown += "What must come out:\n" + clip(e.content(test.Output), 2000) + "\n\n"
 	}
 	about := e.about() + "STEP\n" + step.Text + "\n\n"
-	fed := len(step.Tests) > 0 && step.Tests[len(step.Tests)-1].Input != ""
+	fed := len(step.Tests) > 0 && step.Tests[len(step.Tests)-1].Input != "" && e.noText(step) == "" // what the model writes is a text, and no PDF
 	one, ask, reply := object("words", text(300), "case", text(200)), "", ""
 	if fed {
 		one, reply = object("words", text(300), "case", text(200), "input", text(600)), `, "input": "..."`
