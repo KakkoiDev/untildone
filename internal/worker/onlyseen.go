@@ -28,6 +28,7 @@ var (
 	startsAlone   = regexp.MustCompile(`^(?:python3?|bash|sh|zsh|node|ruby|perl|php|blood\s+run)\s+([^\s-]\S*)(?:\s+[^<>]*)?$|^(\./\S+)(?:\s+[^<>]*)?$`)
 	asksRunnable  = regexp.MustCompile(`(?:^|[\s;&(])(?:test|\[\[?)\s+-x\s`)
 	makesRunnable = regexp.MustCompile(`(?i)^\W*(?:make|set|mark)\b[^\n]*\bexecutable\b|\bchmod\b`)
+	onlyAsks      = regexp.MustCompile(`^(?:sleep\s+[\d.]+|curl\s.*)$`) // a server that was started, and an answer that nobody looks at
 	testLike      = regexp.MustCompile(`(?i)test|spec|check|verif`)
 )
 
@@ -56,7 +57,7 @@ func seen(check string) (programs []string, there bool) {
 		}
 	}
 	for _, part := range joins.Split(check, -1) {
-		if part = strings.Trim(part, " \t(){}"); part == "" || part == "true" {
+		if part = strings.Trim(part, " \t(){}"); part == "" || part == "true" || onlyAsks.MatchString(part) {
 			continue
 		}
 		if m := isThere.FindStringSubmatch(part); m != nil {

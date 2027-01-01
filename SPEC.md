@@ -1137,6 +1137,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P620** A check of the model that ends with `kill` of what it started (`server & curl URL | grep -q hello; kill $!`) has the status of what it looked at, not that of the `kill`: the `kill` is taken off (the rule `own-status`). What a command starts is ended with it in any case (P42).
 
+**P621** A check of the model that starts a program and asks it with `curl`, with nobody looking at the answer, says nothing of what the program does (P340): the step is `UNPROVEN`.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

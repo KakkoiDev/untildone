@@ -181,7 +181,15 @@ class Kinds(Case):
         self.assertEqual(self.verdict({"server.py": SERVER}, self.server_task(port), proposal=check), 0, self.out)
         self.assertEqual(self.verdict({"server.py": WRONG}, self.server_task(port), proposal=check), 5, self.out)
 
+    @proves("P621", "P340")
+    def test_a_server_whose_answer_nobody_looks_at(self):
+        port = free_port()
+        self.unproven("step 1", {"server.py": WRONG}, self.server_task(port), proposal=self.asks_once(port, ""))
 
+    @proves("P621", "P620")
+    def test_an_answer_thrown_away_before_a_kill(self):
+        port = free_port()
+        self.unproven("step 1", {"server.py": WRONG}, self.server_task(port), proposal=self.asks_once(port, " > /dev/null; kill $!"))
 
 
     def left_running(self, apart):
