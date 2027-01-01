@@ -98,6 +98,18 @@ class Plan(Case):
         """The answers, with this option; the first one lacks a tool, so it is asked whether it is taken all the same."""
         return ANSWERS.replace("\n1\nok\n", f"\n{number}\n" + ("yes\n" if number == 1 else "") + "ok\n")
 
+    @proves("P133")
+    def test_the_problem_in_the_command_counts_where_none_was_said(self):
+        """Left at the first question, the plan has no problem yet. With one that has, the words are named as not taken."""
+        self.plan("quit\n", code=130)
+        (self.base / "answers").write_text("quit\n", "utf-8")
+        again = ("plan", "--answers", self.base / "answers", "--url", self.models[-1].url, "--no-search")
+        self.cli(*again, "Add up numbers.txt")
+        self.assertEqual(json.loads(self.text(".untildone/plan.json"))["problem"], "Add up numbers.txt")
+        _, out = self.cli(*again, "Count the words")
+        self.assertIn("is not taken", out)
+        self.assertEqual(json.loads(self.text(".untildone/plan.json"))["problem"], "Add up numbers.txt")
+
     @proves("P132")
     def test_a_talk_ends_in_a_plan_a_task_and_a_place_in_line(self):
         out = self.plan(self.pick(1) + "\n")
