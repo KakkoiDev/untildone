@@ -219,6 +219,16 @@ class Kept(Case):
                 self.assertEqual(self.run_task(lambda n, body: write, "--effort", "4", "--rework", "0", task="TASK.md"), 0, self.out)
 
     @proves("P45")
+    def test_an_order_of_another_step_does_not_free_the_proof_of_this_one(self):
+        """`Write test_m.py` in step 2 would let the model write a test with which step 1 passes."""
+        self.asks_first()
+        self.put("tests/check.sh", "grep -qx right out.txt\n")
+        self.steps("Write out.txt | bash tests/check.sh\nChange tests/check.sh so that it prints hi | test -e out.txt")
+        spoil = {**WRITE, "path": "tests/check.sh", "content": "exit 0\n"}
+        self.assertNotIn(self.run_task(lambda n, body: spoil if n % 2 else WRITE, "--effort", "3", "--rework", "0", task="TASK.md"), (0, 4), self.out)
+        self.assertEqual(self.text("tests/check.sh"), "grep -qx right out.txt\n")
+
+    @proves("P45")
     def test_what_is_named_as_it_is_called_is_protected(self):
         """[1] is the letter 1 in a pattern: a task file with brackets in its name did not fit its own name."""
         self.put("TASK [1].md", "# G\n\n## Steps\n- [ ] Write out.txt\n  check: grep -q ok out.txt\n")

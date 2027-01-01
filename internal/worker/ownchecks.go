@@ -185,18 +185,35 @@ func (w *Worker) toWrite(name string) bool {
 	})
 }
 
-// mayChange: the task orders something in this test of the person. "Make tests/check.sh pass" and "fix it until tests/check.sh is green" do not.
+// mayChange: each step that this test of the person proves orders something in it, itself or, when there is only that step, in the task. That
+// another step orders it is not enough: the model could then make the proof of this one pass. "Make tests/check.sh pass" and "fix it until
+// tests/check.sh is green" order nothing in it.
 func (w *Worker) mayChange(name string) bool {
 	file := regexp.QuoteMeta(filepath.Base(name))
 	pass := regexp.MustCompile(`(?i)\b(?:make|get)\s+(?:the\s+)?\S*` + file + `\W*\s+(?:to\s+)?(?:pass|succeed|work|run|green)\b`)
+	change := regexp.MustCompile(orderedFile + file + `(?:[^\w.-]|\.?$|\.\s)`)
 	add := regexp.MustCompile(`(?i)\b(?:add|append|insert|put)\s[^;\n]*?\b(?:to|in|into|of)\s+(?:the\s+)?(?:file\s+)?\S*` + file + `(?:[^\w.-]|\.?$|\.\s)`)
-	texts := w.said()
-	if slices.ContainsFunc(texts, pass.MatchString) {
-		return false
+	orders := func(text string) bool {
+		return !pass.MatchString(text) && slices.ContainsFunc(append(change.FindAllStringIndex(text, -1), add.FindAllStringIndex(text, -1)...), func(at []int) bool {
+			return !forbids.MatchString(text[:at[0]])
+		})
 	}
-	return w.toWrite(name) || slices.ContainsFunc(texts, func(text string) bool {
-		return slices.ContainsFunc(add.FindAllStringIndex(text, -1), func(at []int) bool { return !forbids.MatchString(text[:at[0]]) })
-	})
+	proves := 0
+	for _, step := range w.state.Steps {
+		if step.CheckFrom != "user" || len(w.state.Steps) > 1 && !namesTest(step.Check, name) {
+			continue
+		}
+		proves++
+		if !orders(step.Text) && (len(w.state.Steps) > 1 || !orders(w.state.Goal)) {
+			return false
+		}
+	}
+	return proves > 0
+}
+
+// namesTest: the check has the name of this file in it, or none of a test at all, as `pytest` has, which runs every one.
+func namesTest(check, name string) bool {
+	return strings.Contains(check, filepath.Base(name)) || !regexp.MustCompile(`\w[\w-]*\.\w+`).MatchString(check) || regexp.MustCompile(`\*`).MatchString(check)
 }
 
 // MayChange is mayChange for the supervisor, which makes the protected copies before the first worker starts.
