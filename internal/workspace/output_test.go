@@ -29,7 +29,7 @@ func TestOpeningStderrAgainLosesNothing(t *testing.T) {
 func TestAnEscapedHolderOfTheOutputIsNotWaitedFor(t *testing.T) {
 	s := New(t.TempDir(), nil, 20)
 	start := time.Now()
-	code, out := s.Run("env -i /usr/bin/setsid /bin/sleep 30 & sleep 0.3; echo ok", 0, false)
+	code, out := s.Run("env -i $(command -v python3) -c 'import os, time; os.setsid(); time.sleep(30)' & sleep 1; echo ok", 0, false)
 	if code != 0 || out != "ok" || time.Since(start) > 10*time.Second {
 		t.Errorf("%d %q after %s", code, out, time.Since(start))
 	}
