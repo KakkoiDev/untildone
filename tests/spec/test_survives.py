@@ -154,6 +154,17 @@ class Worker(Case):
                 self.assertEqual([step["status"] for step in self.state()["steps"]], ["done"])
                 self.assertEqual(self.journal("given_restored"), [])
 
+    @proves("P868")
+    def test_a_task_that_names_the_key_goes_on(self):
+        """Compared with the record, in which the key is ***, it was another task each time: what was done was done again."""
+        self.env["UNTILDONE_API_KEY"] = "secret-key-12345"
+        self.steps("write out.txt with ok for secret-key-12345 | grep -q ok out.txt", goal="Use secret-key-12345")
+        self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
+        began = self.state()["created"]
+        self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
+        self.assertEqual((self.state()["created"], len(list(self.root.glob(".untildone/previous-*")))), (began, 0), self.out)
+        self.assertNotIn("secret-key", (self.root / ".untildone/state.json").read_text())
+
     @proves("P79")
     def test_a_test_changed_just_before_the_end_proves_nothing(self):
         real = "assert open('out.txt').read() == 'ok\\n'\n"

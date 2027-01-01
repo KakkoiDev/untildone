@@ -314,7 +314,18 @@ func assignment(a *Args, root string) (goal string, steps []task.Item, protect [
 		}
 		return "", nil, nil, emptyFile(a.Task)
 	}
+	goal = withoutKey(a, goal, steps)
 	return goal, steps, protect, ""
+}
+
+// withoutKey takes the API key out of a task, as it is in the records (P114): a task that names it was taken for another one at each run,
+// and began anew.
+func withoutKey(a *Args, goal string, steps []task.Item) string {
+	store := task.Store{Key: cmp.Or(a.APIKey, os.Getenv("UNTILDONE_API_KEY"))}
+	for n := range steps {
+		steps[n].Text, steps[n].Check = store.Hide(steps[n].Text), store.Hide(steps[n].Check)
+	}
+	return store.Hide(goal)
 }
 
 // inProject writes patterns of --protect as the names that they are compared with, which begin at the project folder. The shell completes a
