@@ -304,8 +304,11 @@ func some(names []string) string {
 	if len(names) > 12 {
 		text += " ..."
 	}
-	return text
+	return lineBreaks.Replace(text)
 }
+
+// lineBreaks: a file can have a name of two lines, and the second one looked like a line of the report, "SUCCESS: every check passes." too.
+var lineBreaks = strings.NewReplacer("\n", "\uFFFD", "\r", "\uFFFD")
 
 // oneLine is " ".join(text.split()).
 func oneLine(text string) string { return strings.Join(py.Split(text), " ") }

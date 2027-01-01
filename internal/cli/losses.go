@@ -29,7 +29,7 @@ func lossLines(all []workspace.Loss) []string {
 		if one.Gone {
 			what = "is gone, and most of its content is nowhere else"
 		}
-		out = append(out, "  LOST? "+py.Decode([]byte(fmt.Sprintf("%s %s. No step says to delete it. As it was: %s", one.Name, what, one.Copy))))
+		out = append(out, "  LOST? "+lineBreaks.Replace(py.Decode([]byte(fmt.Sprintf("%s %s. No step says to delete it. As it was: %s", one.Name, what, one.Copy)))))
 	}
 	return out
 }
