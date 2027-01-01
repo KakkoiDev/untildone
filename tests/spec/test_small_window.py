@@ -121,3 +121,19 @@ class Shown(Case):
         self.assertEqual(code, 0, self.out)
         self.assertIn("The last saved line is: 'row 98'", said(self.requests[2]))
         self.assertEqual(self.text("out.txt"), first.removesuffix("row 99\n") + "last row\n")
+
+
+class Bounded(Case):
+    def test_the_question_for_a_check_of_a_long_task_fits_the_window(self):
+        """A task without steps that the model cannot plan is one step, and that step is the whole task. The question for its check
+        carried it whole: 35,000 characters for a window of 8,192 tokens, which the server refused, and the window was then smaller
+        for the rest of the run."""
+        goal = "Answer the questions below in a good way.\n" + "".join(f"Question {n}: what does the number {n} mean to us today?\n" for n in range(600))
+        self.put("TASK.md", goal)
+        script = lambda n, body: shell("true") if kind(body) == "action" else {} if kind(body) != "text" else "```\nx\n```"
+        self.run_task(script, "--attempts", "1", "--effort", "1", "--rework", "0", task="TASK.md", server={"n_ctx": 8192})
+        asked = [r for r in self.requests if kind(r) == "command"]
+        self.assertTrue(asked)
+        self.assertEqual(self.journal("overflow"), [])
+        self.assertLess(max(len(said(r)) for r in asked), 12000)
+        self.assertIn("Write one shell command", said(asked[0]))

@@ -104,10 +104,10 @@ func (w *Worker) failFirst(step *task.Step) string {
 		about += shown + "\n\n"
 	}
 	if step.Prove {
-		about += fmt.Sprintf("WHAT IT HAS TO DO\n%s\n\nWrite %s with ONE test that shows whether it does that.", step.Text, name)
+		about += fmt.Sprintf("WHAT IT HAS TO DO\n%s\n\nWrite %s with ONE test that shows whether it does that.", clipHead(step.Text, longestAsked), name)
 	} else {
 		about += fmt.Sprintf("THE PERSON LOOKED AT THE RESULT AND SAYS\n%s\n\nWrite %s with ONE test that shows this mistake. It must run, and FAIL with the program as it is now; "+
-			"it passes when the mistake is repaired. Do not repair the program.", step.Text, name)
+			"it passes when the mistake is repaired. Do not repair the program.", clipHead(step.Text, longestAsked), name)
 	}
 	about += fmt.Sprintf(" The test calls a function of %s with a small input and compares with the right result. The file holds the test only: nothing of the program is repeated in it.", calls)
 	if first, _, _ := strings.Cut(source, "\n"); isBlood(name) && strings.HasPrefix(first, "namespace ") {

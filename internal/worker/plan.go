@@ -388,6 +388,10 @@ func (w *Worker) onlyRead(name string) bool {
 	return true
 }
 
+// longestAsked is how much of a step is put into a question outside the conversation, as much as of the task there. A step can be the
+// whole task, when there are no steps and no plan came: whole, it was 35,000 characters for a window of 8,192 tokens.
+const longestAsked = 3000
+
 // MakeCheck gives a step a check. One that the model proposes counts only if it runs and fails now: one that already passes proves
 // nothing.
 func (w *Worker) MakeCheck(step *task.Step) {
@@ -435,7 +439,7 @@ func (w *Worker) MakeCheck(step *task.Step) {
 	}
 	easy := object(py.NewObject("file", file, "contains", someWords()))
 	hard := object(py.NewObject("file", text(3, 80), "check", text(3, 300)))
-	about := fmt.Sprintf("TASK\n%s\n\nSTEP\n%s\n\nFILES NOW\n%s\n\n", clipHead(w.state.Goal, 3000), step.Text, w.space.Listing(40))
+	about := fmt.Sprintf("TASK\n%s\n\nSTEP\n%s\n\nFILES NOW\n%s\n\n", clipHead(w.state.Goal, 3000), clipHead(step.Text, longestAsked), w.space.Listing(40))
 	if told := personSays(step); told != "" {
 		about += told + "\n\n"
 	}
