@@ -200,6 +200,7 @@ type Tools struct {
 	Try   func(check string) string                                                           // why a check is useless now; "" when it runs, and fails as it should
 	Files func() string                                                                       // the files of the project, for the model
 	Queue func() error                                                                        // puts TASK.md in line
+	Alone func() (release func(), ok bool)                                                    // takes the folder for a moment; false: a run works in it. nil: nobody else can
 	Say   func(text string)                                                                   // what goes on while the person waits
 	Now   func() time.Time
 }
