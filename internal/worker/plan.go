@@ -88,6 +88,7 @@ type part struct {
 	thereOnly      bool   // the check says only that the file is there
 	asked          string // the thing in the words of the task, as the model gives them
 	partOf         string // the program that this one is a part of
+	away           bool   // it only deletes a file
 	given          string // the files of the user that the step names, one per line, when it names nothing else
 }
 
@@ -157,7 +158,7 @@ func (w *Worker) Plan(ask bool) {
 	}
 	if len(steps) > 0 {
 		steps = append(steps, w.forgotten(steps)...)
-		steps = w.inUsersWords(append(steps, w.unplanned(steps)...))
+		steps = w.takenAway(w.inUsersWords(append(steps, w.unplanned(steps)...)))
 	}
 	steps, program := w.partsFirst(steps)
 	steps = w.nobodyAsked(steps, w.starts(steps))
@@ -197,7 +198,7 @@ func (w *Worker) Plan(ask bool) {
 			check, source = "", ""
 		}
 		w.store.AddStep(n+1, step.do, check, source)
-		w.state.Steps[n].PartOf = step.partOf
+		w.state.Steps[n].PartOf, w.state.Steps[n].Away = step.partOf, step.away
 		if step.given != "" && !ruleOff("truth-stays") {
 			w.state.Steps[n].Given = strings.Split(step.given, "\n")
 		}

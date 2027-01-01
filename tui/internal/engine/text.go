@@ -346,6 +346,11 @@ func sentence(r row) (string, bool) {
 		return fmt.Sprintf("The model planned a step for %s, which the task does not ask for: the program makes it itself. Left out.", r.str("name")), false
 	case "renamed":
 		return fmt.Sprintf("%s has the name of a module of Python; it is called %s instead.", r.str("from"), r.str("to")), false
+	case "part_apart":
+		if !r.yes("apart") {
+			return fmt.Sprintf("Step %d: %s uses this part now, so it proves it.", r.count("step"), r.str("program")), false
+		}
+		return fmt.Sprintf("Step %d: %s does not use this part, so it does not prove it.", r.count("step"), r.str("program")), true
 	case "not_a_file":
 		return fmt.Sprintf("The model planned a step for %q, which is no file to write: left out.", r.str("name")), false
 	case "check_proposed":

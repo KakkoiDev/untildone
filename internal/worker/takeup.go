@@ -106,7 +106,7 @@ func (w *Worker) worksOn(step *task.Step, name string) bool {
 
 // Unproven: finished, and nobody looked at more than that a file is there, or that a program can be started (onlySeen).
 func Unproven(step *task.Step) bool {
-	return step.Status == "done" && step.NoWork == "" && (step.CheckFrom == "none" || step.CheckFrom == "file" || onlySeen(step))
+	return step.Status == "done" && step.NoWork == "" && !step.Away && (step.CheckFrom == "none" || step.CheckFrom == "file" || onlySeen(step))
 }
 
 // ProveIt takes up a step that is finished but unproven, to have a test written for it. Its files may well be right as they are.

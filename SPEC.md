@@ -1117,6 +1117,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P922** A part of a program (P195) is proven by its program only when the program uses it, or something that it uses does (the rule `part-is-used`). Else it is a program of its own that nothing tested: the run does not end as `SUCCESS` for it, and `--rework` has a test written for it. Where a program loads files by names that it works out (`importlib`, `import *`), and in Blood, every part counts as used.
 
+**P923** A file that the task says to delete or to move is not written by a step of a plan (the rule `ordered-away`). What the task plainly says to delete gets a step `Delete <file>.` behind the others, also when the model left it out of its plan; that step is done when the file is gone, which proves it. Not when the task also says to write the file, or the next sentence to make it again.
+
 **P630** The `__init__.py` of a package may be empty: where the check of a planned part is that its language can read it (P195), this file only has to be there and readable by Python.
 
 **P705** Commands do not get the keys that are set in the terminal of the person: what they print goes into prompts and transcripts, and the model may write any command. A variable whose name ends in `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD`, `PASSPHRASE`, `PASS`, `_PWD`, `CREDENTIAL(S)` or `PAT`, also with `_ID`, `_VALUE`, `_BASE` or a number behind it, is left out of their environment, unless the task, a step or a check of the person names it. `GIT_CONFIG_KEY_0` and the like stay: they hold the name of a setting, and git does nothing without them.
