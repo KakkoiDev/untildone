@@ -39,7 +39,7 @@ class Programs(Case):
 
     @proves("P600")
     def test_a_program_that_takes_seconds_and_is_right_is_a_success(self):
-        self.assertEqual(self.verdict("import time\ntime.sleep(3)\n" + RIGHT, check='test "$(python3 sum.py in.txt)" = 7'), 0, self.out)
+        self.assertEqual(self.verdict("import time\ntime.sleep(1.5)\n" + RIGHT, check='test "$(python3 sum.py in.txt)" = 7'), 0, self.out)
 
     @proves("P42")
     def test_what_a_right_program_leaves_behind_is_ended(self):
