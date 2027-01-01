@@ -417,7 +417,17 @@ def _imported():
         name = os.path.basename(frame.f_code.co_filename)
         if not (name[:1] == "<" or re.search("test|spec|check|verif", name, re.I)) or "exit-in-test" in re.split("[, ]", os.environ.get("UNTILDONE_WITHOUT", "")):
             return False
-        return any(i.offset > frame.f_lasti and i.opname in ("RAISE_VARARGS", "COMPARE_OP") for i in dis.get_instructions(frame.f_code))
+        steps, last = list(dis.get_instructions(frame.f_code)), frame.f_lasti
+        after = [i for i in steps if i.offset > last]
+        if after and after[0].opname == "POP_TOP":
+            # `if word == "help": commands.show_help()` in a checklist.py: nobody looks at what came of it there, and what comes after the `if` is for
+            # another word. The `if __name__ == "__main__"` around a whole test is none of these, and a loop comes back to what it compares.
+            for n, one in enumerate(steps):
+                if one.offset < last and one.opname.startswith("POP_JUMP") and isinstance(one.argval, int) and one.argval > last and not any(i.argval == "__name__" for i in steps[max(0, n - 6):n]):
+                    body = [i for i in after if i.offset < one.argval]
+                    if not any("JUMP_BACKWARD" in i.opname or i.opname == "JUMP_ABSOLUTE" for i in body):
+                        after = body
+        return any(i.opname in ("RAISE_VARARGS", "COMPARE_OP") for i in after)
 
     def refuse(code, frame, left):
         """Raises Ended when the program left in the frame `left` while it was imported from `frame` or from what called that,
