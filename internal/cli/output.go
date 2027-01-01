@@ -20,7 +20,9 @@ func say(text string) {
 }
 
 // printLine writes to a stream, and to nowhere from then on when that fails.
+// A file name on Linux can have bytes that are no text. What reads our output as UTF-8 broke off at one.
 func printLine(to **os.File, text string) {
+	text = strings.ToValidUTF8(text, "\uFFFD")
 	drawing.Lock()
 	defer drawing.Unlock()
 	erase()

@@ -29,6 +29,9 @@ func TestEveryLineOfABlockCounts(t *testing.T) {
 		"echo a |\ngrep a",
 		"true |&\ncat",
 	} {
+		if strings.Contains(block, "|&") && exec.Command("bash", "-c", "true |& cat").Run() != nil {
+			continue // the bash of macOS is from before that sign
+		}
 		if check := script(strings.Split(block, "\n")); exec.Command("bash", "-c", check).Run() != nil {
 			t.Errorf("%q fails as %q", block, check)
 		}

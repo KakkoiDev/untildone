@@ -45,6 +45,9 @@ func Back(all, written []string) func(string) string {
 	var pairs []string
 	seen := map[string]bool{}
 	for _, text := range all {
+		if !strings.ContainsAny(text, "<[") { // every mark begins with one of them, and the search for marks is slow
+			continue
+		}
 		for _, mark := range marks.FindAllString(text, -1) {
 			if spaced := Unmark(mark); !seen[mark] {
 				seen[mark] = true
