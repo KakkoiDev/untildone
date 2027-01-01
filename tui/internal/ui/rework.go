@@ -206,7 +206,7 @@ func (r *rework) keys() []key.Binding {
 
 // canAccept: everything passed, and only checks that the model thought up say so. The yes of a person is what is missing.
 func canAccept(t *engine.Task) bool {
-	if t.Project.Verdict != "UNPROVEN" || t.Status != engine.Finished || t.Project.Alive {
+	if t.Project.Verdict != "UNPROVEN" || t.Project.Beyond || t.Status != engine.Finished || t.Project.Alive {
 		return false
 	}
 	for _, s := range t.Project.Steps {
@@ -221,7 +221,13 @@ func canAccept(t *engine.Task) bool {
 
 // accept says that the result is right: what the model thought up as a check counts as the person's then.
 func (a *App) accept(t engine.Task) tea.Cmd {
-	if a.doing != "" || !canAccept(&t) {
+	if a.doing != "" {
+		return nil
+	}
+	if !canAccept(&t) {
+		if t.Project.Verdict == "UNPROVEN" && t.Project.Beyond { // the help names this key for what is not proven
+			a.say(plain, "Your yes would not prove this one: more is missing. The task says what (enter, then 4).")
+		}
 		return nil
 	}
 	a.ask = &question{

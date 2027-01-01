@@ -868,6 +868,31 @@ func TestTheVerdictOfTheReportIsKept(t *testing.T) {
 	}
 }
 
+// What a person can prove with their yes, and what stays unproven with it.
+func TestWhatAYesDoesNotProve(t *testing.T) {
+	const own = "every check passes, but the model thought them up itself."
+	for _, c := range []struct {
+		state, why string
+		beyond     bool
+	}{
+		{`"only_own_tests":true`, own, false},
+		{`"only_own_tests":true,"look_skipped":true`, own, false}, // the checks run once more, and it is looked at then
+		{`"unsure":"the rules of the task were not tried"`, "every check passes, but the rules of the task were not tried.", true},
+		{`"only_own_tests":true,"unsure":"2 rules of the task were not tried to the end"`, own, true},
+		{`"same_always":["a.csv"]`, "your example comes out right, but ...", true},
+		{`"empty_breaks":["a.csv"]`, "your example comes out right, but ...", true},
+		{`"not_compared":["a.out"]`, "every check passes, but none compares ...", true},
+		{`"only_own_tests":true`, "everything was made, but nothing tested what step 1 made.", true},
+	} {
+		l, dir := local(t), t.TempDir()
+		write(t, under(dir, "state.json"), `{"goal":"x","status":"done","steps":[{"id":1,"status":"done"}],`+c.state+`}`)
+		write(t, under(dir, "report.txt"), "UNPROVEN: "+c.why+"\n")
+		if p, err := l.Project(dir); err != nil || p.Verdict != "UNPROVEN" || p.Beyond != c.beyond {
+			t.Errorf("%s: %+v %v", c.state, p, err)
+		}
+	}
+}
+
 // The web search of a talk is on, unless somebody says no: here, in the environment, or in the file of the user.
 func TestTheSearchOfAPlan(t *testing.T) {
 	t.Setenv("UNTILDONE_SEARCH", "")

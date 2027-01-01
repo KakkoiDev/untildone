@@ -47,6 +47,7 @@ type Project struct {
 	Now     string // plain words: "waiting for the model", "running a command", ...
 	Rescues int    // times the harness stepped in
 	Drafted bool   // the checks of its TASK.md are from the model, and the person has not said that they are right
+	Beyond  bool   // more than the yes of a person is missing: with it, the result would be UNPROVEN as before
 	Verdict string // the first word of the report of the last run: SUCCESS, UNPROVEN, FAILED; "" while there is none
 	Why     string // and the reason that stands behind it; of a run that could not start: why
 }

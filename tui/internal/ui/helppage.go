@@ -247,7 +247,7 @@ func resultHelp(b *painter) {
 func repairHelp(b *painter) {
 	b.part("Press", [][2]string{
 		{"r", "repair. Say in your own words what is wrong; the best is an example: “for a,1 and b,2 it prints 12, it must print 3”. Without words, what did not pass is tried again"},
-		{"a", "it is right. For a task that is UNPROVEN: you have looked, and the checks of the model count as yours. They run once more, and it is a SUCCESS"},
+		{"a", "it is right. For a task that is UNPROVEN only because the model wrote its checks: you have looked, and they count as yours. They run once more, and it is a SUCCESS"},
 		{"f", "the files that were made"},
 		{"2, 3", "what happened, and every word of the model"},
 	})

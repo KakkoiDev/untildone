@@ -339,7 +339,11 @@ func readRecord(dir string, known *record) *record {
 func projectOf(r row) Project {
 	p := Project{Exists: true, Goal: r.str("goal"), Status: oneLine(r.str("status")), Model: oneLine(r.str("model")), Created: r.time("created"), Turns: r.count("turns"), Drafted: r.yes("drafted"),
 		Began: r.time("run_began"), Worked: time.Duration(max(0, min(1e9, r.num("worked"))) * float64(time.Second))}
-	if p.Status != "running" { // a task that goes on still has the end of its last run
+	for _, why := range []string{"not_compared", "same_always", "empty_breaks"} {
+		p.Beyond = p.Beyond || len(r.list(why)) > 0
+	}
+	p.Beyond = p.Beyond || r.str("unsure") != "" // look_skipped is not among them: the checks run once more, and it is made up for
+	if p.Status != "running" {                   // a task that goes on still has the end of its last run
 		p.Ended = r.time("ended")
 	}
 	if p.Status == "not started" {
@@ -389,6 +393,7 @@ func (l *Local) project(dir string, rec *record) Project {
 		}
 		if rec.verdict != nil {
 			p.Verdict, p.Why = rec.verdict[1], clip(rec.verdict[2], 400)
+			p.Beyond = p.Beyond || strings.HasPrefix(p.Why, "everything was made, but nothing tested")
 		}
 	}
 	return p

@@ -105,6 +105,25 @@ func TestWhatFailedCannotBeCalledRight(t *testing.T) {
 	}
 }
 
+// The rules of the task were not tried, because the window of the model is small. The screen offered "it is right", thanked for it, and the
+// task was UNPROVEN again, with nothing left to press.
+func TestAYesThatChangesNothingIsNotAskedFor(t *testing.T) {
+	f := fakeAt()
+	f.Update(func(f *engine.Fake) {
+		p := f.Projects[engine.FakeDone]
+		p.Verdict, p.Why, p.Beyond = "UNPROVEN", "every check passes, but the rules of the task were not tried", true
+		f.Projects[engine.FakeDone] = p
+	})
+	x := newSim(t, f, 100, 34)
+	x.see("UNPROVEN")
+	x.press("j", "j", "j", "j")
+	if strings.Contains(x.text(), "a it is right") {
+		t.Error("the yes of a person is asked for, and changes nothing")
+	}
+	x.press("a")
+	x.see("Your yes would not prove this one")
+}
+
 // Whoever only presses enter says nothing: the checks that the model thought up stay the model's.
 func TestUnreadChecksAreNotTakenForRead(t *testing.T) {
 	for _, c := range []struct {
