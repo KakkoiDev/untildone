@@ -798,3 +798,19 @@ func TestTheShortFormCountsInACheckOfThePerson(t *testing.T) {
 		t.Errorf("a file that the model wrote is no example: %+v", got)
 	}
 }
+
+func TestTheAnswerOfACaseKeepsWhatTheProgramPrintsAtTheEndOfALine(t *testing.T) {
+	folder := t.TempDir()
+	check := sameAsCase("rule-1.sh", "rule-1.out")
+	write(filepath.Join(folder, "rule-1.sh"), "cat printed\n")
+	write(filepath.Join(folder, "rule-1.out"), "note: \n\nc\n")
+	for printed, want := range map[string]int{"note: \nc\n": 0, "note: \n  \nc": 0, "note:\nc\n": 1, "note: \nc \n": 1, "note: \n": 1} {
+		write(filepath.Join(folder, "printed"), printed)
+		if exit, out := shellExit(t, folder, check); exit != want {
+			t.Errorf("%q: exit %d, want %d\n%s", printed, exit, want, out)
+		}
+	}
+	if found := comparisons(check); !slices.Equal(found, []compared{{"bash rule-1.sh", "rule-1.out"}}) {
+		t.Errorf("the comparison is not known: %q", found)
+	}
+}

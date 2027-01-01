@@ -468,20 +468,20 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 				os.Remove(under(w.space.Root, answer))
 			}
 		}()
-		check = sameAs("bash "+script, answer)
+		check = sameAsCase(script, answer)
 		limit := min(caseSeconds, w.cfg.CheckTimeout)
 		code, _ := w.space.Prove(check, limit, false)
-		ended, printed := w.space.Prove("bash "+script, limit, false)
+		ended, printed := w.runCase(script, limit)
 		asItWas := commands
 		if made := w.selfMade(found, startOf(blind), printed, must, func(other []string) (int, string) {
 			commands = strings.Join(other, "\n")
 			put()
-			return w.space.Prove("bash "+script, limit, false)
+			return w.runCase(script, limit)
 		}); made != nil {
 			w.log("case_self_made", "rule", py.Head(rule, 120), "script", script, "said", py.Head(printed[strings.LastIndex("\n"+strings.TrimRight(printed, "\n"), "\n"):], 200))
 			found, steps = made, w.caseSteps(made, startOf(blind))
 			code, _ = w.space.Prove(check, limit, false)
-			ended, printed = w.space.Prove("bash "+script, limit, false)
+			ended, printed = w.runCase(script, limit)
 		} else if commands != asItWas {
 			commands = asItWas
 			put()
@@ -517,7 +517,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 				}
 				commands = strings.Join(steps[:n], "\n")
 				put()
-				done, some := w.space.Prove("bash "+script, limit, false)
+				done, some := w.runCase(script, limit)
 				return some, done == 0
 			})
 			commands = whole
@@ -526,7 +526,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 			fails := func(n int) bool {
 				commands = strings.Join(steps[:n], "\n") + "\nexit $?"
 				put()
-				ended, _ := w.space.Prove("bash "+script, limit, false)
+				ended, _ := w.runCase(script, limit)
 				commands = strings.Join(steps, "\n")
 				put()
 				return ended != 0
@@ -574,7 +574,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		if whole := commands; !alone && code != 0 && ended == 0 && len(steps) > 1 && !ruleOff("whole-output") && !w.cfg.Over(0) {
 			commands = strings.Join(steps[:len(steps)-1], "\n")
 			put()
-			done, earlier := w.space.Prove("bash "+script, limit, false)
+			done, earlier := w.runCase(script, limit)
 			commands = whole
 			if full, is := withEarlier(must, printed, earlier); is && done == 0 {
 				must = full
@@ -587,7 +587,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 			for n := 1; n < len(steps) && !w.cfg.Over(0); n++ {
 				commands = strings.Join(steps[:n], "\n")
 				put()
-				done, some := w.space.Prove("bash "+script, limit, false)
+				done, some := w.runCase(script, limit)
 				if short, is := upToHere(must, printed, some); is && done == 0 {
 					must, printed = short, some
 					break
@@ -634,6 +634,23 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 	}
 	w.untried = append(w.untried, py.Head(rule, 120)) // no case came
 	return "", ""
+}
+
+var emptyAround = regexp.MustCompile(`^(?:[ \t\r\f\v]*\n)+|(?:\n[ \t\r\f\v]*)+$`)
+
+// runCase is what the script of a case prints, with the white space in front of its first line and behind its last one. Prove takes that away, and
+// from `  3 anna` it made `3 anna`: that was written into the answer, or held beside an answer that was right, and no program could pass.
+func (w *Worker) runCase(script string, limit float64) (int, string) {
+	const mark = "=== untildone: the case ==="
+	code, out := w.space.Prove("echo '"+mark+"'; bash "+script+"; code=$?; echo '"+mark+"'; exit $code", limit, false)
+	inside, begun := strings.CutPrefix(out, mark+"\n")
+	if end := strings.LastIndex(inside, mark); begun && end >= 0 && strings.HasSuffix(inside, mark) {
+		if out = inside[:end]; py.Strip(out) == "" {
+			return code, ""
+		}
+		return code, emptyAround.ReplaceAllString(out, "")
+	}
+	return code, py.Strip(strings.TrimPrefix(out, mark)) // it was stopped
 }
 
 // againstExample is the rule case-example: the case is the command of an example, on the same words and the same contents of files, and it
@@ -919,7 +936,7 @@ func (w *Worker) casesAgain(step *task.Step) (corrected bool) {
 		if !known || !seen || !there {
 			continue
 		}
-		code, printed := w.space.Prove("bash "+script, min(caseSeconds, w.cfg.CheckTimeout), false)
+		code, printed := w.runCase(script, min(caseSeconds, w.cfg.CheckTimeout))
 		wanted, printed = strings.TrimRight(wanted, "\n"), strings.TrimRight(printed, "\n")
 		if code != 0 || py.Strip(printed) == "" || printed == wanted || printed == first || crashIn(printed) != "" {
 			continue

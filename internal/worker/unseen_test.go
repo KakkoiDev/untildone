@@ -88,3 +88,11 @@ func TestWhereLinesThatTheCaseExpectsMayBeMissing(t *testing.T) {
 		}
 	}
 }
+
+func TestWhatACommandPrintsIsNotTakenApartInTheMiddleOfALine(t *testing.T) {
+	whole := []string{"", "a\x1cb\u2028c\n", "a\x1cb\u2028c\n  d \n"}
+	each, same := eachPrints(3, func(n int) (string, bool) { return whole[n-1], true })
+	if want := []string{"", "a\x1cb\u2028c", "  d "}; !same || !slices.Equal(each, want) {
+		t.Errorf("%q, want %q", each, want)
+	}
+}

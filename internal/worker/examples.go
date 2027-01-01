@@ -28,7 +28,7 @@ var (
 	comesOut = []string{".out", ".expected"}
 	runners  = map[string]string{".py": "python3", ".sh": "bash", ".js": "node", ".rb": "ruby", ".pl": "perl", ".php": "php"}
 	// the forms of a comparison with an example: the one that is written here, and the three that were written before it
-	exactRun   = py.Compile(`\{ (` + aStart + `)(?: 2>&1)?(?: && echo '[^']*')?(?: \|\| \[ \$\? (?:=|-lt) \d+ \])? && echo; \} \| sed -e '/\^\[\[:space:\]\]\*\$/d' \| diff - <\(\{ cat ((?:'[^']*'|"[^"]*")+|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
+	exactRun   = py.Compile(`\{ (` + aStart + `)(?: 2>&1)?(?: && echo '[^']*')?(?: \|\| \[ \$\? (?:=|-lt) \d+ \])? && echo; \} \| sed -e '/\^\[\[:space:\]\]\*\$/d' \| diff - <\(\{ cat ((?:'[^']*'|"[^"]*")+|\S+); echo; \} \| sed (?:-e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'|-e '/\^\[\[:space:\]\]\*\$/d')\)`)
 	strictRun  = py.Compile(`\{ ((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) && echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
 	exampleRun = py.Compile(`((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) \| diff (?:-wB|-w -I '\^\[\[:space:\]\]\*\$') - ('[^']*'|\S+)`)
 	// The rule plain-diff: the way a person writes it. A project in nine steps, each with an example of the person, was called done without one
@@ -82,6 +82,16 @@ func sameAs(command, answer string) string {
 		printed = tidy
 	}
 	return fmt.Sprintf(`{ %s && echo; } | %s | diff - <({ cat %s; echo; } | %s)`, command, printed, answer, tidy)
+}
+
+// sameAsCase is sameAs for the answer of a made-up case. No person left a space there without seeing it: most of its lines are what the program
+// itself printed before the command in question, such as `note: ` with nothing behind it. Without that space in the answer, no program could pass.
+func sameAsCase(script, answer string) string {
+	check := sameAs("bash "+script, answer)
+	if ruleOff("exact-ends") || ruleOff("strict-spaces") {
+		return check
+	}
+	return strings.Replace(check, `-e 's/[[:space:]]*$//' -e '/^$/d'`, `-e '/^[[:space:]]*$/d'`, 1)
 }
 
 // compared is a command of a check whose output is compared with a file of the user.

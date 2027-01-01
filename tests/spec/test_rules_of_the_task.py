@@ -757,3 +757,18 @@ class Rules(Case):
         tried = self.judged(mute, case, lambda text: ["c"] if "What must command 2" in text else ["d"], lambda n: {"1": ["> d", "d"], "2": ["> c c", "c"]})
         self.assertEqual(self.text("rule-1.out"), "> d\nd\n> c c\nc\n", tried)
         self.assertEqual(self.text("show.py"), ONCE, self.out)
+
+    @proves("P943")
+    def test_a_space_that_the_program_rightly_prints_at_the_end_of_a_line_is_no_mistake(self):
+        """`note: ` with nothing behind it came from a command before the mistake. The space was taken out of the answer and not out of what is printed:
+        no program could pass the case, and the one that was repaired was UNPROVEN."""
+        noted = "import sys\nif sys.argv[1] == 'note':\n    print(%r)\nelse:\n    print(*sorted(%s), sep='\\n')\n"
+        for line in ("note: ", "  3 notes"):                       # also in front of the first line: that was taken away before anybody saw it
+            with self.subTest(line=line):
+                right, wrong = noted % (line, "set(sys.argv[1:])"), noted % (line, "sys.argv[1:]")
+                case = {"case": "a note", "files": [], "commands": [["python3", "show.py", "note"], ["python3", "show.py", "c", "c"]], "must_print": [line, "c"]}
+                tried = [e for e in self.judged(wrong, case, lambda text: ["c"], lambda n: {"1": [line], "2": ["c"]}, repair=right) if e["case"]]
+                self.assertEqual([e["stands"] for e in tried[:1]], [True], tried)
+                self.assertEqual((self.text("show.py"), self.text("rule-1.out")), (right, line + "\nc\n"), self.out)
+                tried = self.judged(right, {**case, "commands": case["commands"][:1], "must_print": [line]}, lambda text: [line], lambda n: {"1": [line]})
+                self.assertFalse([e for e in tried if e["stands"]], tried)

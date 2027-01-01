@@ -121,7 +121,7 @@ func (w *Worker) tryPlace(about, blind string, place task.Place, number int) (ch
 			return "", false
 		}
 		put(steps[:n], "")
-		done, some := w.space.Prove("bash "+script, limit, false)
+		done, some := w.runCase(script, limit)
 		return some, done == 0
 	})
 	if !same {
@@ -158,7 +158,7 @@ func (w *Worker) tryPlace(about, blind string, place task.Place, number int) (ch
 	kept = true
 	note(words, "", steps, must, own, true)
 	w.firstPrinted(script, strings.TrimRight(strings.Join(keepIf(slices.Clone(each), func(s string) bool { return s != "" }), "\n"), "\n"))
-	return sameAs("bash "+script, answer), fmt.Sprintf("%s (%s): `%s` prints `%s`, and must print `%s`", py.Head(words, 200), script, py.Head(steps[last-1], 160), py.Head(own, 160), py.Head(said[0], 160))
+	return sameAsCase(script, answer), fmt.Sprintf("%s (%s): `%s` prints `%s`, and must print `%s`", py.Head(words, 200), script, py.Head(steps[last-1], 160), py.Head(own, 160), py.Head(said[0], 160))
 }
 
 // The rule plain-cases: with a shell at hand a 40B model began its cases with `cp -r project copy; cd copy`, which is not there, or forgot the
