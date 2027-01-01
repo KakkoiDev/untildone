@@ -2993,6 +2993,24 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The promises from P280 on in SPEC.md, about 60 of them.
 - **Lesson:** One agent that looks for one kind of mistake finds what a round with a model shows only by chance. What a repair breaks is found by the whole suite, so it has to run after every merge, not only the tests of the repair.
 
+### Twenty agents with one area each, and a review of the design: five more ways to a false success
+
+- **Question:** What do twenty readers find that two earlier groups (40 agents) and 49 working apps of 50 did not?
+- **Setup:** 1 January 2027, version `15dc618`. Twenty Sonnet agents, each with a copy of the repository and one area (verdicts, lists and files, pages and servers, other languages, empty input, refusals, the queue, kills, a broken server, rules of the task, examples, repair by a person, the screen, options, the person's files, time, small windows, replies, the bench, less code). Each repair needed a test that failed before. An Opus agent reviewed the design with the elephant and goldfish method: it had the design and not the history ([DESIGN-REVIEW.md](DESIGN-REVIEW.md)). Every change was read, and merged alone.
+- **Result:** All 20 merged at `29471ea`. Ends that were `SUCCESS` and false: a program that was never written (a check that also passes without it); a web server with a wrong answer (the last `kill` decided the check; or nobody looked at the answer); a program that waits 11 s and prints a typed answer; a project built in a new, empty folder because its own had been moved. Others: a file rewritten by a model that was not shown it, in a window of 8192; lines in the middle of a long file that no model could read; one hanging check that was run again and again after the limit (3.6 s became 56 s); a file of the person left overwritten when a run was stopped while it tried a command; keys of the terminal in reach of the model's commands. At `a4cfd6e` (15 of the 20 merged) 725 contract tests and 48 runs with random kills passed; two Go tests failed next to all others and passed alone.
+- **Verdict:** works.
+- **What it changed:** new promises from P620 to P709, `docs/DESIGN-REVIEW.md`.
+- **Lesson:** Two things went wrong. The first test run of one agent reached the Ollama server of the owner, because the tests took away the variables that said where the server is; it loaded a 40B model, and the model server of the bench broke at the same minute. A test now gets a dead address when it names none. And the clean-up of one agent gave a helper a new name that another agent used: each was right alone, and only the merged whole did not build.
+
+### Two thoughtful judges made the same mistake in arithmetic: a right program was worked on for ten minutes
+
+- **Question:** Why did the run for `08-colors` take 20 minutes and end `UNPROVEN`, when its program was right after 24 seconds?
+- **Setup:** Flint 1.1, version `7d76c4c`, one run. The journal was read.
+- **Result:** The model thought up four cases, and three of them stood. One never started the program, so its answer could not come. In the two others the expected answer was wrong: `#000008` was said to be bright, and 127.929 was rounded up. Two answers with thinking had agreed on each.
+- **Verdict:** failed.
+- **What it changed:** the rule `case-runs-it` (P709) for the first kind. For the second see the next entry when it is measured.
+- **Lesson:** Two answers of one model are not two witnesses when they work out the same sum by hand.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

@@ -53,7 +53,7 @@ says truly that it did not, and why.**
 - **The setting against doubt was promised on 2026-12-28 and not built.** Nor did we look at first what agentbench had already measured about it.
 - **Many results are from one run.** One run says little. Where it matters, this page says so.
 - **Several rules went into one version of the bigger projects**, so nobody can say which of them helped.
-
+- **A test of ours reached the Ollama server of the owner** and made it load a 40B model; the model server of the bench broke in the same minute. A test that names no server now gets a dead address.
 - **Two of the repairs made something worse**, one of them a false `SUCCESS`. Older tests caught both before they were used.
 
 ## Tried and put aside

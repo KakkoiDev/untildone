@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**255 experiments:** 102 worked, 65 failed or were refuted, 49 mixed, 29 inconclusive, 10 other.
+**257 experiments:** 102 worked, 66 failed or were refuted, 49 mixed, 29 inconclusive, 11 other.
 
 ## What failed or was refuted
 
@@ -76,6 +76,7 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [All twelve rules had their turn, and the mistake was still not found](EXPERIMENTS.md#all-twelve-rules-had-their-turn-and-the-mistake-was-still-not-found) | And one of the two "mistakes" was in the words of the task. The hidden check stays as it is. | What a sentence means only the person can say, and before the work. |
 | [The library in nine steps, once more: 10 minutes for the steps, and a false `SUCCESS`](EXPERIMENTS.md#the-library-in-nine-steps-once-more-10-minutes-for-the-steps-and-a-false-success) | A false `SUCCESS`, the fourth for this project. One run; how much of the speed is luck is not known. |  |
 | [A case for each sentence finds no more than a case for each rule](EXPERIMENTS.md#a-case-for-each-sentence-finds-no-more-than-a-case-for-each-rule) | Not built. The looks at the end stay as they are. | To find a mistake in a finished program by thinking up cases is luck for this model. An example that the person gives before the work is none. |
+| [Two thoughtful judges made the same mistake in arithmetic: a right program was worked on for ten minutes](EXPERIMENTS.md#two-thoughtful-judges-made-the-same-mistake-in-arithmetic-a-right-program-was-worked-on-for-ten-minutes) |  | Two answers of one model are not two witnesses when they work out the same sum by hand. |
 
 ## Everything, in the order it happened
 
@@ -428,3 +429,5 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [A repair is not an addition, and a case can be wrong too](EXPERIMENTS.md#a-repair-is-not-an-addition-and-a-case-can-be-wrong-too) | **other** Two faults of the harness, repaired; the next round shows what it does to the time. | Two answers that agree can share a mistake about what nobody asked. A question that names the difference is answered better than one that lets the model look for it. |
 | [The model knows the mistake and writes down a case that does not show it](EXPERIMENTS.md#the-model-knows-the-mistake-and-writes-down-a-case-that-does-not-show-it) | **other** Better, on one program and few tries. The next round has to show what it brings and what it costs in time. | That a case agrees with the program proves something only when it was made to differ. |
 | [Forty agents look for bugs in the harness](EXPERIMENTS.md#forty-agents-look-for-bugs-in-the-harness) | **worked** For finding bugs. Whether apps come out better is not measured here; that is what the next round of 50 is for. None of the new rules (`only-seen`, `data-afresh`, `shown-refusal`, `mend-earlier`, `mend-later`, `same-rows`, `not-as-it-is`, `script-input`) was measured alone with a real model. | One agent that looks for one kind of mistake finds what a round with a model shows only by chance. What a repair breaks is found by the whole suite, so it has to run after every merge, not only the tests of the repair. |
+| [Twenty agents with one area each, and a review of the design: five more ways to a false success](EXPERIMENTS.md#twenty-agents-with-one-area-each-and-a-review-of-the-design-five-more-ways-to-a-false-success) | **other** Works. | Two things went wrong. The first test run of one agent reached the Ollama server of the owner, because the tests took away the variables that said where the server is; it loaded a 40B model, and the model server of the bench broke at the same minute. A test now gets a dead address when it names none. And the clean-up of one agent gave a helper a new name that another agent used: each was right alone, and only the merged whole did not build. |
+| [Two thoughtful judges made the same mistake in arithmetic: a right program was worked on for ten minutes](EXPERIMENTS.md#two-thoughtful-judges-made-the-same-mistake-in-arithmetic-a-right-program-was-worked-on-for-ten-minutes) | **failed**  | Two answers of one model are not two witnesses when they work out the same sum by hand. |
