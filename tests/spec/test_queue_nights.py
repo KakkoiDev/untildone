@@ -9,6 +9,7 @@ import time
 import unittest
 
 from harness import WRITE, Case, head, proves, shell
+from harness import WRITE, Case, alive, head, proves
 
 OK, GOOD = "grep -q ok out.txt", "grep -q good out.txt"
 
@@ -150,6 +151,44 @@ class Night(Case):
         self.assertEqual(self.cli("queue", "run", *options)[0], 0, self.out)
         self.assertEqual(self.order(), ["one", "two", "three"], self.asked)                          # two goes on, one is not done again
         self.assertEqual([(row["status"], row["errors"], row["rounds"]) for row in self.rows()], [("finished", 0, 0)] * 3)
+
+    @proves("P712")
+    def test_a_later_task_in_the_same_folder_does_not_repair_a_failed_one(self):
+        self.model(lambda n, body: WRITE)                                                           # out.txt says ok, and never good
+        for goal, check in ("first", GOOD), ("second", OK):
+            self.cli("queue", "add", goal, "--check", check, "--dir", "a")
+        code = self.cli("queue", "run", *self.options("--quiet", "--effort", "2", "--rework", "0"))[0]
+        self.assertEqual([row["result"] for row in self.rows()], ["finished, some checks do not pass", "done, every check passed"])
+        self.assertEqual(code, 1, self.out)
+
+    def kill_the_runner_of_a_task_at_work(self):
+        """The run goes on by itself. Gives its process id."""
+        go = threading.Event()
+        self.addCleanup(go.set)
+
+        def act(name, turn):
+            go.wait(60)
+            return WRITE
+        self.model_by_project(act)
+        self.project("one")
+        options = self.options("--quiet", "--first-token-seconds", "60", "--turn-seconds", "90", "--idle-seconds", "60", "--hours", "0.1")
+        runner = self.start("queue", "run", *options)
+        self.wait_for(lambda: self.asked)
+        pid = int((self.root / "one/.untildone/lock").read_text())
+        self.addCleanup(lambda: alive(pid) and os.kill(pid, signal.SIGKILL))
+        runner.kill()
+        runner.wait()
+        return pid, options
+
+    @proves("P59")
+    def test_queue_stop_ends_a_run_that_a_second_runner_waits_for(self):
+        pid, options = self.kill_the_runner_of_a_task_at_work()
+        second = self.start("queue", "run", *options, stdout=(self.base / "second").open("w"))
+        self.wait_for(lambda: "waiting for it" in (self.base / "second").read_text())
+        self.assertEqual(self.cli("queue", "stop")[0], 0, self.out)
+        self.assertEqual(self.ended(second, 30), 130)
+        self.assertFalse(alive(pid), self.out)
+        self.assertEqual([row["status"] for row in self.rows()], ["waiting"])
 
     @proves("P640")
     def test_a_project_that_disappears_is_not_done_in_an_empty_folder(self):

@@ -313,6 +313,7 @@ func stopOrphans(line *task.Queue, limit time.Duration) int {
 				return row.ID
 			}
 		}
+		line.Update(row, func(row *task.Row) { row.Status, row.Begun = "waiting", true })
 		tell(fmt.Sprintf("task %d went on although its queue was killed; it is stopped now and loses nothing", row.ID))
 	}
 	return 0
@@ -339,12 +340,26 @@ func runQueue(line *task.Queue, options []string, hours float64, watch bool) int
 			}
 		})
 	}
+	// What says now that it runs is the run of a runner that was killed, and it works on.
+	type orphan struct {
+		id    int
+		added float64
+	}
+	orphans := []orphan{}
+	if rows, err := line.Rows(); err == nil {
+		for _, row := range rows {
+			if row.Status == "running" {
+				orphans = append(orphans, orphan{row.ID, row.Added})
+			}
+		}
+	}
 	r := &runner{line: line, options: options, hours: hours, watch: watch, stop: stop}
 	err = r.work()
 	if errors.Is(err, errStopped) {
 		line.Change(func(rows *[]*task.Row) {
 			for _, row := range *rows {
-				if row.Status == "running" {
+				// A run that is not ours and still works stays "running": `queue stop` looks for it by that.
+				if row.Status == "running" && (free(row.Dir) || !slices.Contains(orphans, orphan{row.ID, row.Added})) {
 					row.Status = "waiting"
 				}
 			}
