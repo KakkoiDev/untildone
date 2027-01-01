@@ -116,7 +116,16 @@ func (w *Worker) ask(q request) (llm.Reply, error) {
 			}
 			continue
 		}
+		failed := w.failures > 0
 		w.works()
+		// A server that failed may be another one now, with a smaller window, and Ollama cuts a prompt that is too long without a word.
+		if failed && w.cfg.CtxGiven == 0 {
+			if size := w.client.SizeNow(); 255 < size && size < w.cfg.Ctx {
+				smaller := llm.ContextOverflow{Reason: "the server has a smaller window than before", Window: size}
+				w.shrink(smaller)
+				return llm.Reply{}, smaller
+			}
+		}
 		if reply.FirstTokenS > 0 { // it was a hang then: the next one is not waited for as long
 			w.slowest = max(w.slowest, reply.FirstTokenS)
 			w.client.FirstTokenS = min(w.client.FirstTokenS, max(w.cfg.FirstTokenS, 2*w.slowest))

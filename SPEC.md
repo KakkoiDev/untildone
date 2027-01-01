@@ -283,7 +283,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `copied_part_left_out` | `step` `path` `check` `kept` | a file was tried without what was copied from the prompt |
 | `broke` | `step` `broken` | the step broke these finished steps |
 | `compact` | `step`? `before` `after` `kept_turns` `ms` | the conversation was shortened, in characters |
-| `overflow` | `error` `ctx` `was` | the server refused the prompt as too long; the window is now taken for `ctx` instead of `was` |
+| `overflow` | `error` `ctx` `was` | the server refused the prompt as too long, or came back with a smaller window (P652); the window is now taken for `ctx` instead of `was` |
 | `attempt_over` | `step` `n` `why` | |
 | `interrupted_attempt` | `step` `n` | the attempt before had been cut off by a crash or a stop |
 | `finished_work_restored` | `step` `files` `kept_in` | what was there is in the folder `kept_in` |
@@ -1104,6 +1104,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P650** A `FAILED` verdict says that the model server was not working whenever it was not when the run ended, also when every step had been given up by then.
 
 **P651** A server that refuses a prompt as too long although the window is taken as small as it gets (1024) is named as not working, with what it said.
+
+**P652** When a reply comes after the server had failed, the window is asked for again (unless `--ctx` gave it). A smaller one counts from then on, and the prompt is made smaller and asked again.
 
 ## Appendix: the texts of the prompts
 

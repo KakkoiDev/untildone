@@ -153,7 +153,12 @@ func (c *Client) Healthy() bool {
 //
 // Ollama silently drops the start of a prompt that is too long, so guessing high would lose the task itself: 4096, its default, if it
 // does not say.
-func (c *Client) ContextSize() int {
+func (c *Client) ContextSize() int { return c.contextSize(true) }
+
+// SizeNow is the same for a model that has just answered: it is loaded, and no request is made that would load it.
+func (c *Client) SizeNow() int { return c.contextSize(false) }
+
+func (c *Client) contextSize(load bool) int {
 	if status, body, err := c.ask("GET", "/props", "", quick); err == nil && status == http.StatusOK {
 		settings, _ := object(body).Get("default_generation_settings").(*py.Object)
 		if n := whole(settings.Get("n_ctx")); n > 0 {
@@ -163,9 +168,10 @@ func (c *Client) ContextSize() int {
 	if n := c.studioSize(); n > 0 {
 		return n
 	}
-	// an empty request loads the model without generating
-	if _, _, err := c.ask("POST", "/api/generate", py.Dumps(py.NewObject("model", c.Model), true), c.patient()); err != nil {
-		return 0
+	if load { // an empty request loads the model without generating; one that has just answered is loaded
+		if _, _, err := c.ask("POST", "/api/generate", py.Dumps(py.NewObject("model", c.Model), true), c.patient()); err != nil {
+			return 0
+		}
 	}
 	status, body, err := c.ask("GET", "/api/ps", "", quick)
 	loaded, isList := object(body).Get("models").([]any)

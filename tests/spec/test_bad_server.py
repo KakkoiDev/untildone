@@ -71,6 +71,22 @@ class BadServer(Case):
         self.assertIn("the model server was not working", self.out)
         self.assertIn("refuses every prompt as too long", self.out)
 
+    @proves("P652")
+    def test_a_server_that_comes_back_with_a_smaller_window_gets_smaller_prompts(self):
+        """Ollama does not refuse a prompt that is too long: it cuts off its start, and says nothing."""
+        self.settings(second=0.02)
+        loaded = [{"name": "bad", "context_length": 12000}]
+
+        def script(n, body):
+            if n:
+                return WRITE
+            loaded[0]["context_length"] = 5000                   # started again, with other settings
+            return ("drop",)
+        self.assertEqual(self.run_task(script, server={"props": False, "loaded": loaded}), 0, self.out)
+        self.assertEqual([r["ctx"] for r in self.journal("worker_start")], [12000])
+        self.assertEqual(self.state()["config"]["ctx"], 5000, self.out)
+        self.assertLessEqual(self.requests[-1]["max_tokens"], 5000 // 2)
+
 
 if __name__ == "__main__":
     unittest.main()
