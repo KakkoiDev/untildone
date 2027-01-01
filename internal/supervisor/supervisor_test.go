@@ -483,6 +483,23 @@ func TestAServerCommandThatNeverWorks(t *testing.T) {
 	}
 }
 
+// Its start was neither one that ended at once nor one that hangs, so nobody counted it: the run went on for ever.
+func TestAServerCommandThatEndsLateOrLeavesNothingIsGivenUp(t *testing.T) {
+	missPause = time.Millisecond
+	defer func() { missPause = time.Second }()
+	for command, starts := range map[string]int{"bash -c 'sleep 0.65; exit 1'": mostMisses, "true": mostHangs} {
+		t.Run(command, func(t *testing.T) {
+			r := prepare(t, "live")
+			r.keeper.Patient = true
+			r.keeper.Config.ServerCmd, r.keeper.Config.ServerWait = command, 0.4
+			r.ends(CannotRun)
+			if got := len(r.events("server_start")); got != starts {
+				t.Errorf("%d starts, %q", got, r.said)
+			}
+		})
+	}
+}
+
 func TestALongServerLogStartsAgain(t *testing.T) {
 	defer func(was int64) { mostLog = was }(mostLog)
 	mostLog = 5000

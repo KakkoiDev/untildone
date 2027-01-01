@@ -68,6 +68,7 @@ type Supervisor struct {
 	nextStart      time.Time   // not before
 	started        time.Time   // when the command of the server was started
 	answered       bool        // the server of that start has answered
+	counted        bool        // that start is known to have failed
 	hangs          int         // so many starts in a row stayed without an answer for all their time
 	sickAt         time.Time   // when it was last started again because it fails
 	promise        time.Time   // until when the worker is waited for. Measured here: the clock on the wall can jump, and while the machine sleeps nobody is late
@@ -225,8 +226,17 @@ func (s *Supervisor) serverUp(restart bool) error {
 		}
 		return nil // someone else's server is fine
 	}
-	if !restart && s.loading() {
+	if s.blamed || !restart && s.loading() {
 		return nil // `docker run -d`: the command has ended, and the server it started may still be loading
+	}
+	if !restart && s.server != nil && !s.answered && !s.counted { // it ended, and nothing came of it in all its time: else this went on for ever
+		s.counted = true
+		if !s.server.cmd.ProcessState.Success() {
+			return s.missed()
+		}
+		if err := s.hung(); err != nil {
+			return err
+		}
 	}
 	if time.Now().Before(s.nextStart) {
 		return nil
@@ -246,7 +256,7 @@ func (s *Supervisor) serverUp(restart bool) error {
 	if err != nil {
 		return err
 	}
-	s.server, s.started, s.answered = server, time.Now(), false
+	s.server, s.started, s.answered, s.counted = server, time.Now(), false, false
 	if s.atWork { // what the worker says of the server until it is there again is about the one before
 		defer func() { s.sickAt = time.Now() }()
 	}
@@ -277,6 +287,7 @@ func (s *Supervisor) serverUp(restart bool) error {
 	if s.blamed || s.server.running() || s.loading() {
 		return nil
 	}
+	s.counted = true
 	return s.missed()
 }
 
@@ -308,13 +319,21 @@ func (s *Supervisor) listen() error {
 	if !s.server.running() || s.loading() || s.blamed {
 		return nil
 	}
+	if err := s.hung(); err != nil {
+		return err
+	}
+	return s.serverUp(true)
+}
+
+// hung counts a start that had all its time and brought no answer.
+func (s *Supervisor) hung() error {
 	s.hangs++
 	why := fmt.Sprintf("--server-cmd was started %s ago and has not answered at %s", time.Since(s.started).Round(time.Second), s.Config.URL)
 	if s.hangs >= mostHangs && !s.served {
 		return fmt.Errorf("%s, the %dth start in a row that did not. The end of it is in %s/server.log", why, s.hangs, s.Store.Dir)
 	}
 	s.Say(why + ". Starting it again, and waiting twice as long")
-	return s.serverUp(true)
+	return nil
 }
 
 const mostMisses = 8 // about two minutes

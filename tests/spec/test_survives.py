@@ -466,6 +466,15 @@ class Server(Case):
         self.assertEqual((code, len(self.journal("server_start"))), (3, 4), out)
         self.assertIn("has not answered at", out)
 
+    @proves("P746")
+    def test_a_server_command_that_ends_well_and_leaves_no_server_ends_the_run(self):
+        """`docker run -d` with a container that dies. It was started again for ever, and nobody was told."""
+        self.settings(server_wait=0.5)
+        code, out = self.cli("run", "make out.txt say ok", "--check", "grep -q ok out.txt", "--url", f"http://127.0.0.1:{free_port()}/v1",
+                             "--server-cmd", "true", limit=60)
+        self.assertEqual((code, len(self.journal("server_start"))), (3, 4), out)
+        self.assertIn("has not answered at", out)
+
     @proves("P20")
     def test_somebody_elses_server_is_left_alone(self):
         self.assertEqual(self.run_task(lambda n, body: WRITE, "--server-cmd", f"touch {self.base}/started"), 0, self.out)
