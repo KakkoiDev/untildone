@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -41,7 +42,17 @@ func insist(action func() error, paths ...string) error {
 func inTheWay() string { return Dated("in-the-way") }
 
 // Dated is a name with the time on the clock of the person, who may look for what was there at a quarter past eight: changed-2027-01-01-08.15.02.417
-func Dated(why string) string { return why + "-" + time.Now().Format("2006-01-02-15.04.05.000") }
+// No two names of a process are the same: two files that were moved in the same millisecond had one name, and the second took the place of the first.
+func Dated(why string) string {
+	for {
+		last, now := dated.Load(), time.Now().UnixMilli()
+		if now = max(now, last+1); dated.CompareAndSwap(last, now) {
+			return why + "-" + time.UnixMilli(now).Format("2006-01-02-15.04.05.000")
+		}
+	}
+}
+
+var dated atomic.Int64 // the time in the last name, in milliseconds
 
 // OpenAll gives the owner back the rights in .untildone that `chmod -R a-w .` took: all rights on its folders, or `rm -r .untildone` would
 // fail, and writing on our own files, which are directly in it. Deeper files are copies, and keep the rights of the user's file.

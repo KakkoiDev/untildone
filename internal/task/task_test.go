@@ -507,3 +507,14 @@ func TestAnEmptyBoxIsNoStep(t *testing.T) {
 		t.Errorf("what stands below the box counts: %+v", steps)
 	}
 }
+
+func TestNoTwoThingsAreSetAsideUnderOneName(t *testing.T) {
+	seen := map[string]bool{}
+	for range 500 {
+		name := Dated("changed")
+		if seen[name] {
+			t.Fatalf("%s is given twice: the second file would take the place of the first", name)
+		}
+		seen[name] = true
+	}
+}
