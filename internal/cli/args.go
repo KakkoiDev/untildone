@@ -215,6 +215,7 @@ func env(name, otherwise string) string {
 }
 
 // tooSmall names an option of `run` whose number makes no sense: with it the run would end, or give up, before it began.
+// Of --hours, --attempts and --effort 0 means that there is no limit. Of the three below it would mean that nothing may take any time.
 func tooSmall(a *Args) string {
 	for _, o := range []struct {
 		name  string
@@ -222,6 +223,9 @@ func tooSmall(a *Args) string {
 	}{{"--hours", a.Hours}, {"--attempts", float64(a.Attempts)}, {"--effort", float64(a.Effort)}, {"--rework", float64(a.Rework)}, {"--ctx", float64(a.Ctx)}, {"--turns", float64(a.Turns)},
 		{"--stall-turns", float64(a.StallTurns)}, {"--command-seconds", a.CommandSeconds}, {"--check-seconds", a.CheckSeconds},
 		{"--first-token-seconds", a.FirstToken}, {"--idle-seconds", a.IdleSeconds}, {"--turn-seconds", a.TurnSecond}, {"--slice", a.Slice}} {
+		if o.value == 0 && slices.Contains([]string{"--turns", "--command-seconds", "--check-seconds"}, o.name) {
+			return o.name + " cannot be 0"
+		}
 		if o.value < 0 {
 			return fmt.Sprintf("%s cannot be less than 0, and it is %v", o.name, o.value)
 		}

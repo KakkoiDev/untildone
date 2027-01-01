@@ -73,6 +73,16 @@ class Limits(Case):
         self.assertLess(time.monotonic() - began, 27, self.out)
         self.assertIn("stopped after", self.out)
 
+    @proves("P685")
+    def test_a_limit_of_nothing_is_refused_before_anything_begins(self):
+        """--command-seconds 0 stopped every command after a tenth of a second, and --turns 0 with --effort 0 never asked the model and never ended."""
+        for option in ("--turns", "--command-seconds", "--check-seconds"):
+            with self.subTest(option):
+                code, out = self.cli("run", "x", "--check", "true", option, "0", "--url", "http://127.0.0.1:9/v1", "--hours", "0.001")
+                self.assertEqual(code, 2, out)
+                self.assertIn(option, out)
+                self.assertFalse((self.root / ".untildone").exists(), out)
+
 
 if __name__ == "__main__":
     unittest.main()
