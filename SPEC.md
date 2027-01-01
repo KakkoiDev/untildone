@@ -1057,6 +1057,10 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P664** A byte order mark in the answers of `--answers` is no part of an answer.
 
+**P670** A command that the report or a hint after it names can be typed as it stands, in the project folder or, with the `--dir` it names, from outside, once the words in capitals (`N`, `COMMAND`) and the quoted example are filled in. A command that would need the task again is not written out: it says to give the same command with `--fresh`.
+
+**P671** The first line of the report, the exit code, `report.txt`, `status`, `status --json` and the last line of `log` tell the same ending, and the new and changed files that the report names are exactly those.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

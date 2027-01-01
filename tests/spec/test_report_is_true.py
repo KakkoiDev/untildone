@@ -1,0 +1,140 @@
+"""The report at the end of a run, and everything else that tells how it ended, say the same and say what is true.
+
+One table of endings (ENDINGS): each is run once, and then the report, its first line, the exit code, report.txt, `status`, `status --json`
+and `log` are held against each other. The other tests hold the names of files, the reasons, the commands and the texts against what is there.
+"""
+import json
+import re
+import shlex
+import signal
+import subprocess
+import sys
+import unittest
+
+from harness import WRITE, Case, kind, proves, shell, wants_file
+
+GOAL, CHECK = "make out.txt say ok", "grep -q ok out.txt"
+NO_SERVER = "http://127.0.0.1:9/v1"
+right = lambda n, body: WRITE
+idle = lambda n, body: shell("ls")
+wrong = lambda n, body: {**WRITE, "content": f"no {n}\n"}
+
+# name: (exit code, word, status, what the first line says, how it is made)
+ENDINGS = {
+    "success": (0, "SUCCESS", "done", "every check passes", dict(script=right)),
+    "a_ticked_step": (4, "UNPROVEN", "done", "nothing tested what step 1 made", dict(script=right, steps="- [x] mine\n- [ ] make out.txt\n  check: `grep -q ok out.txt`\n")),
+    "a_check_that_does_not_pass": (5, "FAILED", "finished", "step 1 does not pass its check", dict(script=wrong)),
+    "nothing_made": (5, "FAILED", "finished", "step 1 does not pass its check", dict(script=idle)),
+    "one_of_two_steps": (5, "FAILED", "finished", "step 2 does not pass its check",
+                         dict(script=right, steps="- [ ] make out.txt\n  check: `grep -q ok out.txt`\n- [ ] make out.txt better\n  check: `grep -q better out.txt`\n")),
+    "a_program_that_is_not_installed": (5, "FAILED", "finished", "step 1 does not pass its check", dict(script=right, check="no-such-program-xyz out.txt")),
+    "out_of_tries": (2, "FAILED", "incomplete", "(--attempts 1) were used", dict(script=idle, extra=("--attempts", "1", "--turns", "3", "--effort", "30"))),
+    "out_of_time": (2, "FAILED", "incomplete", "(--hours) ran out before step 1", dict(script=lambda n, body: ("hang",), extra=("--hours", "0.0008"))),
+    "no_server": (2, "FAILED", "incomplete", "the model server was not working", dict(script=None, extra=("--url", NO_SERVER, "--hours", "0.0005"))),
+    "interrupted": (130, "", "running", "stopped: 0/1 steps", dict(script=lambda n, body: ("hang",), interrupt=True)),
+    "could_not_start": (3, "", "not started", "not started: 0/1 steps", dict(script=right, server=dict(key="secret"))),
+}
+
+# names of fields and of rules, which nobody who reads a report knows
+INNER = r"check_from|last_check|no_work|not_compared|same_always|look_skipped|turn-time|first-token|\bno_action\b|\bsettled\b"
+
+
+class Same(Case):
+    def end(self, script, steps="", check=CHECK, extra=(), interrupt=False, server=None):
+        """One run. Returns (exit code, what it printed)."""
+        if steps:
+            self.put("TASK.md", f"# {GOAL}\n\n## Steps\n{steps}")
+        task = ["TASK.md"] if steps else [GOAL, "--check", check]
+        model = self.model(script or right, **(server or {}))
+        words = ["run", *task, *self.options("--effort", "2", "--rework", "0", *extra)]
+        if not interrupt:
+            return self.cli(*words, limit=120)
+        proc = self.start(*words, "--first-token-seconds", "60", "--turn-seconds", "90")
+        self.wait_for(lambda: model.requests, why="the model was not asked")
+        proc.send_signal(signal.SIGINT)
+        return proc.wait(60), proc.communicate()[0].decode()
+
+    def told(self, name):
+        code, word, status, says, how = ENDINGS[name]
+        got, out = self.end(**how)
+        self.assertEqual(got, code, out)
+        report = self.two("status")
+        first = report.splitlines()[0]
+        self.assertTrue(first.startswith(word + ":") if word else not re.match("SUCCESS|UNPROVEN|FAILED", first), report)
+        self.assertIn(says, report)
+        machine = json.loads(self.two("status", "--json"))
+        self.assertEqual((machine["verdict"], machine["status"], machine["active"]), (word, status, False), report)
+        shown = "stopped" if status == "running" else status                                   # nobody works on it any more
+        self.assertRegex(report, rf"(?m)^{shown}(, not proven)?: \d+/\d+ steps, \d+ turns?\b")
+        self.assertEqual("not proven:" in report, word == "UNPROVEN")
+        self.assertEqual("WHAT WENT WRONG" in report, word == "FAILED")
+        self.assertNotRegex(report, INNER)
+        if code not in (3, 130):                                                                   # the run ended, and left its report
+            self.assertIn(report, out)
+            self.assertEqual((self.root / ".untildone/report.txt").read_text("utf-8"), report)
+            self.assertEqual(json.loads(self.two("log", "--json", "--last", "1"))["status"], status)
+        elif code == 130:
+            self.assertIn(report, out)
+            self.assertIn("interrupted", self.two("log", "--last", "1"))
+
+    def two(self, *args):
+        """What a command prints, without its hints; it must succeed."""
+        done = subprocess.run([*self.bin, *args], cwd=self.root, env=self.env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, (args, done.stdout, done.stderr))
+        return done.stdout
+
+
+for name in ENDINGS:
+    def test(self, name=name):
+        self.told(name)
+    test.__name__ = test.__qualname__ = "test_all_say_the_same_of_" + name
+    setattr(Same, test.__name__, proves("P671", "P160", "P57", "P103")(test))
+
+
+class Typed(Case):
+    def commands(self, report):
+        """The commands of a report, as a person types them: the words in capitals filled in."""
+        for line in report.splitlines():
+            found = re.search(r"(?:^|  )(untildone (?:run|rework|status|log)\b.*)$", line)
+            if found:
+                yield shlex.split(found[1].replace("--step N", "--step 1").replace('"COMMAND"', shlex.quote(CHECK))
+                                  .replace('"what should be different"', '"it must say ok"'))[1:]
+
+    @proves("P670")
+    def test_every_command_of_a_failed_report_works_from_outside_the_folder(self):
+        model_is_right = []
+        self.model(lambda n, body: WRITE if model_is_right else {**WRITE, "content": f"no {n}\n"})
+        code, _ = self.cli("run", GOAL, "--check", CHECK, "--dir", self.root, *self.options("--effort", "2", "--rework", "0"), cwd=self.base)
+        self.assertEqual(code, 5, self.out)
+        _, report = self.cli("status", "--dir", self.root, cwd=self.base)
+        named = list(self.commands(report))
+        self.assertGreaterEqual(len(named), 3, report)
+        model_is_right.append(True)
+        records = self.base / "records"
+        (self.root / ".untildone").rename(records)
+        for words in named:
+            with self.subTest(words=words):
+                self.assertIn("--dir", words)
+                subprocess.run(["rm", "-rf", self.root / ".untildone"])
+                subprocess.run(["cp", "-R", records, self.root / ".untildone"])
+                self.put("out.txt", "no\n")
+                code, out = self.cli(*words, "--hours", "0.02", cwd=self.base)
+                self.assertEqual(code, 0, out)
+
+
+class Files(Case):
+    @proves("P671", "P122", "P46")
+    def test_the_new_and_the_changed_files_are_exactly_those(self):
+        for name in ("keep.txt", "same.txt", "gone.txt", "sub/deep.txt"):
+            self.put(name, "as before\n")
+        does = "mkdir -p new && echo 1 > new/one.txt && echo 2 > two.txt && echo x >> keep.txt && echo 'as before' > same.txt && rm gone.txt && echo x >> sub/deep.txt && echo t > tmp.x && rm tmp.x"
+        self.asks_first()
+        self.assertEqual(self.run_task(lambda n, body: shell(does) if n == 0 else WRITE), 0, self.out)
+        new = re.search(r"(?m)^  new files: (.*)$", self.out)[1].split(", ")
+        changed = re.search(r"(?m)^  existing files changed: (.*) \(as they were", self.out)[1].split(", ")
+        self.assertEqual((sorted(new), sorted(changed)), (["new/one.txt", "out.txt", "two.txt"], ["gone.txt", "keep.txt", "sub/deep.txt"]), self.out)
+        self.assertEqual(sorted(json.loads(self.cli("status", "--json")[1])["changed"]), sorted(changed))
+
+
+if __name__ == "__main__":
+    unittest.main()
