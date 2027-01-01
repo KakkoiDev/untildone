@@ -273,7 +273,10 @@ func garbledFile(name string, steps []task.Item) string {
 
 // assignment is what the user wants: the goal, the steps, and the files the model may not change.
 func assignment(a *Args, root string) (goal string, steps []task.Item, protect []string, problem string) {
-	isFile, problem := goalOf(a.Task, a.Dir)
+	isFile, problem := false, ""
+	if !a.AGoal {
+		isFile, problem = goalOf(a.Task, a.Dir)
+	}
 	if problem == "" {
 		problem = garbledOption(a.Check)
 	}
@@ -578,6 +581,7 @@ func run(a *Args, root string) int {
 	if a.DryRun {
 		return rehearse(a, root)
 	}
+	a.AGoal = a.AGoal || os.Getenv(inLine) != "" && isGoal(a.Task)
 	wrong := unfit(root)
 	if !exists(filepath.Join(root, ".untildone")) && wrong == "" { // a mistake here leaves no folder behind
 		if wrong = nothingToGoOn; a.Task != "" {

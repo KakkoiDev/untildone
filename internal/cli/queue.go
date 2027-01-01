@@ -401,8 +401,16 @@ func recordOf(row *task.Row, state *task.State) bool {
 	if row.Record != 0 && row.Record == state.Created {
 		return true
 	}
-	goal, steps, _, wrong := assignment(&Args{Task: row.Task, Check: row.Check, Dir: row.Dir}, row.Dir)
+	goal, steps, _, wrong := assignment(ofRow(row), row.Dir)
 	return wrong == "" && same(state, goal, steps)
+}
+
+// isGoal: in the line a file has its full path, so anything else is a goal. `queue add snake --dir snake` made the folder, and when its turn came
+// "snake" was taken for the name of that folder, or of whatever is called so where the runner was started.
+func isGoal(words string) bool { return words != "" && !filepath.IsAbs(words) && !taskName(words) }
+
+func ofRow(row *task.Row) *Args {
+	return &Args{Task: row.Task, Check: row.Check, Dir: row.Dir, AGoal: isGoal(row.Task)}
 }
 
 // left is a task that says it runs, but nobody works in its folder. Only the runner may ask that, before its first task.
@@ -565,7 +573,7 @@ func whyNot(row *task.Row, code int) string {
 		}
 	} else if code == 3 && !isDir(row.Dir) {
 		return "its folder is not there any more"
-	} else if _, _, _, wrong := assignment(&Args{Task: row.Task, Check: row.Check}, row.Dir); code == 3 && wrong != "" { // the task file itself, before what a run of before found
+	} else if _, _, _, wrong := assignment(ofRow(row), row.Dir); code == 3 && wrong != "" { // the task file itself, before what a run of before found
 		return wrong
 	} else if state := task.ReadState(filepath.Join(folder, ".untildone", "state.json")); code == 3 && state != nil && state.Status == "not started" {
 		return py.Head(state.Why, 300)

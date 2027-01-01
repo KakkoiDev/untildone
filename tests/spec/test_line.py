@@ -110,6 +110,20 @@ class Morning(Case):
         self.assertEqual(self.cli("queue", "rework", "1")[0], 0, self.out)
         self.assertEqual(self.cli("queue", "run", *self.options())[0], 0, self.out)
 
+    @proves("P58")
+    def test_a_goal_that_is_called_like_its_folder(self):
+        """`queue add` makes the folder; at its turn the goal was taken for the name of it. And a file of that name is not its TASK.md."""
+        self.model(lambda n, body: WRITE)
+        elsewhere = self.base / "elsewhere"
+        elsewhere.mkdir()
+        (elsewhere / "tetris").write_text("write a poem")
+        for goal, where in ("snake", self.root), ("tetris", elsewhere):
+            self.assertEqual(self.cli("queue", "add", goal, "--dir", goal, "--check", "grep -q ok out.txt")[0], 0, self.out)
+            self.assertEqual(self.cli("queue", "run", *self.options("--quiet"), cwd=where)[0], 0, self.out)
+            self.assertEqual(self.rows()[-1]["result"], "done, every check passed")
+            self.assertEqual(json.loads((self.root / goal / ".untildone/state.json").read_text())["goal"], goal)
+        self.assertEqual(self.cli("queue", "rework", "2", "in red", cwd=elsewhere)[0], 0, self.out)
+
     @proves("P252")
     def test_a_task_file_that_is_gone_is_no_goal(self):
         self.put("my shop/TASK.md", "# Shop\n## Steps\n- write out.txt\n  check: `grep -q ok out.txt`\n")

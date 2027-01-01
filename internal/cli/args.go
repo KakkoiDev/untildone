@@ -29,6 +29,7 @@ type Args struct {
 
 	Task    string // run, check, queue add
 	HasTask bool
+	AGoal   bool // Task is the goal itself, whatever is called like that in this folder (isGoal)
 	Dir     string
 	Check   string
 	URL     string

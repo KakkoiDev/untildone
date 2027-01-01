@@ -101,7 +101,7 @@ func reopened(row *task.Row, a *Args, words bool) string {
 	if store, err = task.Open(row.Dir); err != nil {
 		return proc.Error(err)
 	}
-	goal, steps, _, wrong := assignment(&Args{Task: row.Task, Check: row.Check, Dir: row.Dir}, row.Dir)
+	goal, steps, _, wrong := assignment(ofRow(row), row.Dir)
 	if wrong != "" {
 		return wrong
 	}
