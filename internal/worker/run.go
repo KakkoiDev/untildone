@@ -109,6 +109,7 @@ func (w *Worker) open() []*task.Step {
 func (w *Worker) finishPassing(open []*task.Step) bool {
 	passing := slices.DeleteFunc(slices.Clone(open), func(s *task.Step) bool { return s.Check == "" || w.unsteady(s) || !w.check(s) })
 	for _, step := range passing {
+		w.hearLater(step) // P635: also when the time is over; the new step is then not done
 		w.finish(step, "check")
 	}
 	return len(passing) > 0
@@ -277,6 +278,14 @@ func (w *Worker) ownStep(said string) {
 	w.state.Steps[len(w.state.Steps)-1].Added = true
 }
 
+// hearLater: what a person has just said about a step that passes without work was not heard by anyone. As when nothing failed, it is a
+// step of its own.
+func (w *Worker) hearLater(step *task.Step) {
+	if step.Said != "" && step.Attempts == step.Earlier && !step.Added && !step.OwnCheck {
+		w.ownStep(step.Said)
+	}
+}
+
 // workOn gives a step one attempt, or ends it.
 func (w *Worker) workOn(step *task.Step) {
 	if step.Prove { // it was finished, and a test for it is wanted: without one it stays what it was, and nothing is changed
@@ -301,10 +310,7 @@ func (w *Worker) workOn(step *task.Step) {
 		if step.Turns == 0 {
 			how = "already passing"
 		}
-		// What a person has just said about it was not heard by anyone: as when nothing failed, it is a step of its own.
-		if step.Said != "" && step.Attempts == step.Earlier && !step.Added && !step.OwnCheck {
-			w.ownStep(step.Said)
-		}
+		w.hearLater(step)
 		w.finish(step, how)
 		return
 	}

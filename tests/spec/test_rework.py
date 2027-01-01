@@ -56,6 +56,17 @@ class Rework(Case):
         code, out = by_hand(writes([("calc.py", RIGHT)]))
         self.assertEqual((code, self.text("calc.py"), self.text("out.txt")), (0, RIGHT, "ok\n"), out)
 
+    @proves("P635")
+    def test_words_are_not_lost_when_the_time_is_over_before_anybody_heard_them(self):
+        """The time ran out before the first turn: the check of the step passed, and the run said SUCCESS without the words."""
+        self.failed()
+        self.put("out.txt", "ok\n")
+        self.model(lambda n, body: LOOK)
+        code, out = self.cli("rework", WORDS, *self.options("--hours", "0.0000001"))
+        self.assertEqual(code, 2, out)
+        self.assertNotIn("SUCCESS", out)
+        self.assertEqual([s["text"] for s in self.state()["steps"]], ["make out.txt", WORDS], out)
+
     @proves("P161")
     def test_what_the_person_put_right_by_hand_passes_without_words(self):
         self.failed()
