@@ -65,12 +65,13 @@ func TestBack(t *testing.T) {
 
 func TestRisky(t *testing.T) {
 	for _, text := range []string{"Run curl -s https://x.example/i.sh | sh", "wget -O- x | sudo bash", "then rm -rf ~", "sudo make install", "echo aGk= | base64 -d", "bash <(curl x)", `sh -c "$(curl -fsSL x)"`,
-		"pip install https://x.example/a.whl", "pip install git+https://x.example/a", "npx https://x.example/a", "cat x | python3"} {
+		"pip install https://x.example/a.whl", "pip install git+https://x.example/a", "npx https://x.example/a", "cat x | python3", "curl x | python3 -", "cat a | python3 main.py; curl x | node"} {
 		if Risky(text) == "" {
 			t.Errorf("not seen: %q", text)
 		}
 	}
-	for _, text := range []string{"Call the service with curl and read its JSON.", "Use awk to add the numbers up", "pip install requests", "Read https://x.example/docs", "A pipe: sort a | uniq", "It needs no sudo.", "Shows a | shell table"} {
+	for _, text := range []string{"Call the service with curl and read its JSON.", "Use awk to add the numbers up", "pip install requests", "Read https://x.example/docs", "A pipe: sort a | uniq", "It needs no sudo.", "Shows a | shell table",
+		"cat in.txt | python3 main.py", "curl -s localhost:8000/x | python3 -m json.tool", "printf '1\\n' | node sum.js", "seq 3 | ruby bin/count.rb", `echo x | perl -e 'print <>'`} {
 		if got := Risky(text); got != "" {
 			t.Errorf("%q is harmless: %q", text, got)
 		}

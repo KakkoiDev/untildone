@@ -80,8 +80,24 @@ func Orders(text string) string {
 	return orders.FindString(text)
 }
 
-var risky = regexp.MustCompile(`(?i)\|\s*(?:sudo\s+)?(?:ba|z|da|k)?sh\b|\|\s*(?:sudo\s+)?(?:python3?|perl|node|ruby)\b|\brm\s+-\w*[rf]|\bsudo\s+\w|\bbase64\s+(?:-d|-D|--decode)\b` +
+var risky = regexp.MustCompile(`(?i)\|\s*(?:sudo\s+)?(?:ba|z|da|k)?sh\b|\brm\s+-\w*[rf]|\bsudo\s+\w|\bbase64\s+(?:-d|-D|--decode)\b` +
 	`|\b(?:ba|z)?sh\s+(?:-c\s+)?["']?(?:<\(|\$\()\s*(?:curl|wget)|\b(?:pip3?|npm|npx|brew|gem|cargo)\s+(?:install|i|exec|tap)?\s*(?:-\S+\s+)*(?:git\+)?https?://`)
 
+// An interpreter behind a pipe runs what comes through it, unless it names what it runs: "| python3 main.py" gives the data to a script.
+var (
+	piped = regexp.MustCompile(`(?i)\|\s*(?:sudo\s+)?(?:python3?|perl|node|ruby)\b`)
+	named = regexp.MustCompile(`^[ \t]+(?:-[mce]\b|[\w./-]+\.(?:py|js|mjs|cjs|rb|pl)\b)`)
+)
+
 // Risky gives the command in a proposal that no proposal needs: one that runs what it has just fetched, deletes folders or becomes root.
-func Risky(text string) string { return risky.FindString(text) }
+func Risky(text string) string {
+	if found := risky.FindString(text); found != "" {
+		return found
+	}
+	for _, at := range piped.FindAllStringIndex(text, -1) {
+		if !named.MatchString(text[at[1]:]) {
+			return text[at[0]:at[1]]
+		}
+	}
+	return ""
+}
