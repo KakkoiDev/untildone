@@ -110,6 +110,11 @@ func (w *Worker) check(step *task.Step) bool {
 	return false
 }
 
+// stoppedLate: the time of the command ran out. 124 alone does not say it: a program can end with that itself.
+func stoppedLate(code int, output string) bool {
+	return code == workspace.TimedOut && strings.Contains(output, "[stopped after ")
+}
+
 // measure runs the check, and when it passes, sees whether the program used what goes in.
 func (w *Worker) measure(step *task.Step) bool {
 	if !w.runCheck(step) {

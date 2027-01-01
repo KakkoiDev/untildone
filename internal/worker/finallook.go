@@ -11,7 +11,6 @@ import (
 
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
-	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
 // The rule final-look is the end of a run that is done: the finished program itself, as a person would use it. It is not built again. It
@@ -161,7 +160,7 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 				if v.text == "" && ofEmpty.MatchString(w.state.Goal) && !ruleOff("empty-said") {
 					w.state.EmptyBreaks = append(w.state.EmptyBreaks, name)
 				}
-			} else if code == workspace.TimedOut {
+			} else if stoppedLate(code, said) {
 				saw = append(saw, fmt.Sprintf("Step %d: %s %s: it did not end in %d s", id, name, v.name, lookSeconds))
 			}
 		}

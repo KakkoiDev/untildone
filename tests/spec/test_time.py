@@ -52,6 +52,14 @@ class Programs(Case):
         for pid in pids:
             self.assertFalse(alive(pid), f"{pid} is still there")
 
+    @proves("P190")
+    def test_an_exit_code_of_the_program_is_not_taken_for_a_time_out(self):
+        """124 is what a command gives that was stopped. Here the program says it itself, on an empty file."""
+        program = "import sys\nif not open(sys.argv[1]).read():\n    sys.exit(124)\n" + RIGHT
+        self.assertEqual(self.verdict(program), 0, self.out)
+        self.assertIn("WHAT WAS TESTED", self.out)
+        self.assertNotIn("did not end", self.out)
+
 
 if __name__ == "__main__":
     unittest.main()
