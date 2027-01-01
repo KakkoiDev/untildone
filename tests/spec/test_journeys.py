@@ -4,7 +4,7 @@ import json
 import signal
 import unittest
 
-from harness import WRITE, Case, head, proves, step_of
+from harness import WRITE, Case, head, kind, proves, step_of
 
 OK, GOOD = "grep -q ok out.txt", "grep -q good out.txt"
 TWO = {**WRITE, "path": "two.txt"}
@@ -83,6 +83,31 @@ class WordsStay(Journey):
         self.stopped("rework", WORDS)
         self.assertEqual(self.added(lambda n, body: TWO, "--fresh"), 0, self.out)
         self.assertEqual(len(self.state()["steps"]), 2)
+
+
+class Drafted(Journey):
+    DRAFT = "<!-- untildone draft: the model thought up these checks. -->"
+
+    def draft(self, line):
+        self.put("TASK.md", f"# G\n\n{line}\n\n## Steps\n- write out.txt\n  check: `{OK}`\n")
+
+    @proves("P711")
+    def test_the_command_that_the_report_names_accepts_the_checks_of_a_draft(self):
+        """"Take that line out of TASK.md, then: untildone run". It was taken out, and the report said that it was still there, each time."""
+        self.draft(self.DRAFT)
+        self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 4, self.out)
+        self.assertRegex(self.out, r"take that line out of TASK\.md, then: untildone run\n")
+        self.assertEqual(self.run_task(lambda n, body: WRITE, task=None), 4, self.out)              # it is still there
+        self.draft("")
+        self.assertEqual(self.run_task(lambda n, body: WRITE, task=None), 0, self.out)
+
+    @proves("P711")
+    def test_a_line_that_a_command_of_the_model_takes_out_says_nothing(self):
+        self.draft(self.DRAFT)
+        out = {"thought": "", "tool": "run", "command": "sed -i.bak /draft:/d TASK.md; rm -f TASK.md.bak; echo ok > out.txt"}
+        self.asks_first()
+        self.assertEqual(self.run_task(lambda n, body: out if kind(body) == "action" else WRITE, task="TASK.md"), 4, self.out)
+        self.assertEqual(self.run_task(lambda n, body: WRITE, task=None), 4, self.out)
 
 
 class OneFolder(Journey):

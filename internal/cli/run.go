@@ -443,6 +443,22 @@ func lateTicks(old *task.State, steps []task.Item) string {
 	return fmt.Sprintf("The tick of step %s was changed after this task began, so it does not count: a model can write one too. To begin anew: add --fresh.", strings.Join(changed, ", "))
 }
 
+// accepted: the line of `untildone draft` was taken out of the task file, and nothing else in it was changed. The report says to do that and
+// then to type `untildone run`, which reads no task file otherwise. It is a protected file, so the model did not do it.
+func accepted(root string, state *task.State) bool {
+	return slices.ContainsFunc(state.Protect, func(name string) bool {
+		if !taskName(name) || !isFile(filepath.Join(root, name)) {
+			return false
+		}
+		text, err := task.ReadText(filepath.Join(root, name))
+		if err != nil || task.IsDraft(text) {
+			return false
+		}
+		goal, steps := task.ParseMarkdown(text)
+		return len(steps) > 0 && same(state, goal, steps)
+	})
+}
+
 // setAside keeps the record of another assignment.
 func setAside(store *task.Store) error {
 	now := int(task.Now())
@@ -674,6 +690,10 @@ func run(a *Args, root string) int {
 	}
 	if err == nil && a.Task != "" && a.Cmd != "rework" && store.State.Drafted != a.Drafted {
 		store.State.Drafted = a.Drafted
+		err = store.Save()
+	}
+	if err == nil && a.Task == "" && store.State.Drafted && accepted(root, store.State) {
+		store.State.Drafted = false
 		err = store.Save()
 	}
 	if err == nil {
