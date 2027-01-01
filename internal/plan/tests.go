@@ -193,6 +193,12 @@ func (e *Engine) named(text string) (file string, wait bool) {
 	return "", sample.MatchString(text) || dragged && sample.MatchString(strings.ReplaceAll(filepath.Base(name), " ", "_"))
 }
 
+// isFolder: the whole answer is the name of a folder of the project.
+func (e *Engine) isFolder(text string) bool {
+	info, err := os.Stat(filepath.Join(e.root, text))
+	return text != "" && err == nil && info.IsDir() && filepath.IsLocal(text) && filepath.Clean(text) != "."
+}
+
 func (e *Engine) isText(name string) bool {
 	data, err := os.ReadFile(filepath.Join(e.root, name))
 	return err == nil && len(py.Strip(string(data))) > 0 && strings.ToValidUTF8(string(data), "") == string(data) && !strings.Contains(string(data), "\x00")
@@ -267,6 +273,10 @@ func (e *Engine) takeTests(text string) error {
 		case wait:
 			e.note("There is no file %s in the project.", text)
 			return e.waitFor("input")
+		case e.isFolder(text): // its name was taken for the text that goes in
+			e.note("%s is a folder. Does all that is in it go in? Then press Enter now, and name the folder in the command that starts the program, as in `%s`. "+
+				"Should the program really be given this word, put it into a file and type its name.", text, started(step.File, filepath.Clean(text)))
+			return nil
 		case file != "":
 			e.note("The file %s goes in. It is used where it is.", file)
 			d.InputFile = file

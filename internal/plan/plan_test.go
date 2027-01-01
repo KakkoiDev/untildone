@@ -1054,3 +1054,23 @@ func TestAStepMakesTheFileThatItSaysToWrite(t *testing.T) {
 		}
 	}
 }
+
+// "notes", the name of a folder with what goes in, was taken for the text that goes in: the program got a file with this word.
+func TestTheNameOfAFolderIsNotTheText(t *testing.T) {
+	k := begin(t)
+	k.put("notes/a.md", "TODO one\n")
+	typed := append(slices.Clone(toTests), "kind: 1")
+	for _, name := range []string{"notes", "notes/", "./notes"} {
+		q := k.say(append(typed, "input: "+name)...)
+		typed = nil
+		if k.has(notes(q), "is a folder", "`python3 sum.py notes`"); q.Name != "input" {
+			t.Fatalf("%+v", q)
+		}
+	}
+	q := k.say("input: ", "output: notes/a.md:1:TODO one", "command: python3 sum.py notes")
+	k.has(q.Show, "`python3 sum.py notes`")
+	k = begin(t)
+	if q := k.say(append(slices.Clone(toTests), "kind: 1", "input: notes")...); q.Name != "output" {
+		t.Fatalf("%+v", q)
+	}
+}
