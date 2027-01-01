@@ -268,3 +268,23 @@ class OnATaskThatHasBegun(Case):
                 self.assertEqual(self.text("keep.txt"), "mine\n", out)
                 self.assertIn("keep.txt", self.state()["protect"])
                 self.assertNotEqual(code, 0, out)
+
+class WhatIsTypedOrSaved(Case):
+    def setUp(self):
+        super().setUp()
+        self.env["UNTILDONE_URL"] = "http://127.0.0.1:9/v1"
+
+    def test_a_byte_order_mark_is_not_part_of_what_is_said(self):
+        """A file saved by such an editor was read right by its name, but not from stdin, and a settings file had 'no setting \ufeffmodel'."""
+        code, out = self.cli("run", "-", "--dry-run", typed="\ufeff# The goal\n\n## Steps\n- [ ] one\n  check: `false`\n")
+        self.assertEqual(code, 0, out)
+        self.assertIn("goal    The goal\n", out)
+        self.put("untildone.conf", "\ufeffmodel = mine\n")
+        code, out = self.cli("run", "x", "--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertIn("model   mine\n", out)
+        (self.root / "untildone.conf").unlink()
+        self.put("key.txt", "\ufeffsecret\n")
+        model = self.model(lambda n, body: WRITE, key="secret")
+        code, out = self.cli("run", "make out.txt", "--check", "grep -q ok out.txt", "--api-key-file", "key.txt", *self.options(), limit=60)
+        self.assertEqual(code, 0, out)

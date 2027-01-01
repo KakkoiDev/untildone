@@ -21,7 +21,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/KakkoiDev/untildone/internal/proc"
-	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
 	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
@@ -207,7 +207,7 @@ func stdin(what, instead string) (string, error) {
 	if err != nil {
 		return "", errors.New(proc.Error(err))
 	}
-	return py.Decode(data), nil
+	return task.Decode(data), nil
 }
 
 // tidy is what `draft` and `check` have to end when they are stopped: the command that runs, and a folder.

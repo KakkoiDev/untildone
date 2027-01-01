@@ -34,12 +34,17 @@ var (
 	strictly   = py.Compile(`(?:^|[;&|({\n])[ \t]*set[ \t]+(?:-\w*e|-\w*o[ \t]+errexit)`) // a `set -e` anywhere in a check
 )
 
-// ReadText reads a TASK.md as people save them: with a byte order mark, as UTF-16, or with a letter that is not UTF-8.
+// ReadText reads a file as people save them: with a byte order mark, as UTF-16, or with a letter that is not UTF-8.
 func ReadText(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
 	}
+	return Decode(data), nil
+}
+
+// Decode is ReadText of what is read already: a TASK.md from stdin is the same as one that is named.
+func Decode(data []byte) string {
 	var order binary.ByteOrder
 	switch {
 	case bytes.HasPrefix(data, []byte{0xff, 0xfe}):
@@ -47,13 +52,13 @@ func ReadText(path string) (string, error) {
 	case bytes.HasPrefix(data, []byte{0xfe, 0xff}):
 		order = binary.BigEndian
 	default:
-		return py.Newlines(py.Decode(bytes.TrimPrefix(data, []byte("\ufeff")))), nil
+		return py.Newlines(py.Decode(bytes.TrimPrefix(data, []byte("\ufeff"))))
 	}
 	var units []uint16
 	for rest := data[2:]; len(rest) > 1; rest = rest[2:] {
 		units = append(units, order.Uint16(rest))
 	}
-	return py.Newlines(string(utf16.Decode(units))), nil
+	return py.Newlines(string(utf16.Decode(units)))
 }
 
 // checkBold is the command of a line "**check: x**", which ends with the marks that it begins with. Not one pattern for the whole

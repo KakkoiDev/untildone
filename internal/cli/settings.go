@@ -13,6 +13,7 @@ import (
 	"github.com/KakkoiDev/untildone/internal/meant"
 	"github.com/KakkoiDev/untildone/internal/proc"
 	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
 )
 
 // Options that are always the same can stand in two files, one `name = value` per line, with the names of the options of `run`.
@@ -131,7 +132,7 @@ func knownSettings(top *command) (known []option) {
 
 // settings sets the options that a file names, and says which.
 func settings(file string, known, wanted []option) (given []string, err error) {
-	text, err := py.ReadText(file)
+	text, err := task.ReadText(file)
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || file == "" {
 		return nil, nil
 	} else if err != nil {
@@ -207,7 +208,7 @@ func key(a *Args) (string, error) {
 		text, err := stdin("the key", "untildone "+a.Cmd+" ... --api-key-file - < key.txt")
 		return strings.TrimSpace(text), err
 	}
-	text, err := py.ReadText(a.KeyFile)
+	text, err := task.ReadText(a.KeyFile)
 	if err != nil {
 		return "", fmt.Errorf("--api-key-file: %s", proc.Error(err))
 	}
