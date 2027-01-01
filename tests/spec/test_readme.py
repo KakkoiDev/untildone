@@ -215,6 +215,49 @@ class Readme(Case):
         self.quiet("bench", "run", "bench/cases/sum", "--runs", "1", "--", "--effort", "1", "--rework", "0")
         self.assertTrue(self.requests)
 
+    # ---- the bench --------------------------------------------------------------------------------------------------
+    def bench(self, *args, codes=(0,), env=None):
+        return self.quiet("bench", "run", "cases", "--model", "qwen3:1.7b", *args, "--", "--effort", "1", "--rework", "0", codes=codes, env=env)
+
+    def one_case(self, hidden):
+        self.env["UNTILDONE_URL"] = self.model(script, models=MODELS).url
+        self.put("cases/hello/TASK.md", TASK)
+        self.put("cases/hello/hidden-check.txt", hidden)
+
+    @proves("P701")
+    def test_a_bench_run_again_does_only_what_is_missing(self):
+        """And never puts runs without a rule into a file of runs with it."""
+        self.one_case("python3 hello.py | grep -q Hello\n")
+        self.bench("--runs", "1")
+        first = self.text("bench-results.jsonl")
+        self.bench("--runs", "1")
+        self.assertEqual(self.text("bench-results.jsonl"), first)
+        said = self.bench("--runs", "3")
+        now = self.text("bench-results.jsonl")
+        self.assertEqual((now.startswith(first), len(now.splitlines())), (True, 3), said)
+        said = self.bench("--runs", "4", codes=(3,), env={"UNTILDONE_WITHOUT": "both-ways"})
+        self.assertIn("both-ways", said)
+        self.assertEqual(self.text("bench-results.jsonl"), now)
+
+    @proves("P703")
+    def test_a_hidden_check_that_changes_files_works_on_a_copy(self):
+        """The folder that is kept for the person is as the model left it."""
+        self.one_case("python3 hello.py | grep -q Hello\necho 'print(1)' > hello.py && rm README.md\n")
+        self.bench("--runs", "1")
+        kept = next((self.root / "bench-results.runs").iterdir())
+        self.assertEqual(((kept / "hello.py").read_text(), (kept / "README.md").exists()), (CONTENT["hello.py"], True))
+
+    @proves("P702")
+    def test_the_rules_that_the_document_lists_are_those_of_the_program(self):
+        listed = re.findall(r"`([a-z-]+)`", re.search(r"The rules that have a switch: (.*?)\. A name that is no rule", (CLONE / "docs/BENCH.md").read_text("utf-8")).group(1))
+        rules = re.findall(r'"([a-z-]+)"', re.search(r"^var Rules = \[\]string\{(.*)\}$", (CLONE / "internal/worker/without.go").read_text("utf-8"), re.M).group(1))
+        self.assertEqual((sorted(set(listed) - set(rules)), sorted(set(rules) - set(listed))), ([], []))
+        self.put("TASK.md", TASK)
+        self.env["UNTILDONE_WITHOUT"] = ",".join(listed)
+        self.quiet("run", "TASK.md", "--dry-run")
+        self.env["UNTILDONE_WITHOUT"] = "no-such-rule"
+        self.assertIn("no-such-rule", self.quiet("run", "TASK.md", "--dry-run", codes=(2,)))
+
 
 if __name__ == "__main__":
     unittest.main()

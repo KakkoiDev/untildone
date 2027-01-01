@@ -1115,6 +1115,12 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P700** Every command that `README.md`, `docs/AGENT-GUIDE.md`, `docs/BENCH.md` and the examples of the help show works as it is written there, with only the words that stand for something of the reader's own filled in.
 
+**P701** `bench run` with a results file that has runs in it does only the runs that are missing and changes none that are there. With another set of rules switched off it refuses the file (3).
+
+**P702** `docs/BENCH.md` lists every rule that has a switch, and no other name.
+
+**P703** The hidden check of a bench case works on a copy: the folder of the run that is kept is as the run left it.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
