@@ -50,6 +50,9 @@ KINDS = {
                            "add.py", READ + "print(sum(map(int, lines)))\n", [("sum(", "max(")]),
     "signs_in_quotes": ({"in.txt": "a b;c d\n", "in.out": "a b\nc d\n"}, "`python3 cut.py SIGN FILE` prints the parts of FILE between the signs. in.out is what is printed for `python3 cut.py ';' in.txt`.",
                         "cut.py", "import sys\nprint(*open(sys.argv[2]).read().strip().split(sys.argv[1]), sep='\\n')\n", [("sys.argv[1]", "None")]),
+    "how_it_is_used": ({"try.sh": "python3 hey.py\npython3 hey.py Ann\n", "try.out": "usage: hey.py NAME\nHello Ann\n"},
+                       "`python3 hey.py NAME` prints `Hello NAME`, and without a name how it is used. try.out is what is printed for `bash try.sh`.",
+                       "hey.py", "import sys\nprint('Hello ' + sys.argv[1] if sys.argv[1:] else 'usage: hey.py NAME')\n", [("'Hello ' + ", "")]),
 }
 SAID = ["a_pipe", "a_module", "python_without_a_3", "signs_in_quotes"]       # the command of the person, in the forms of P782
 

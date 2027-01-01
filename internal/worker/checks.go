@@ -67,12 +67,18 @@ func (w *Worker) judge(check string) string {
 	return judged.Useless
 }
 
+// wantedLine is a line of diff with what the answer has and the program did not print.
+var wantedLine = regexp.MustCompile(`(?m)^> .*$`)
+
 func tried(space *workspace.Space, command string, seconds float64) string {
 	before := space.Fingerprint()
 	code, output := space.Prove(command, seconds, false)
-	broken := ""
-	if found := cannotRun.Search(output); found != nil { // the line it is in; not one pattern with .* on both sides, that takes very long on a long line
-		broken = output[strings.LastIndex(output[:found.Start(0)], "\n")+1:]
+	broken, said := "", output
+	if strings.Contains(command, "diff") { // what the person wants to see printed: `usage: add.py FILE` in their example says nothing of the check
+		said = wantedLine.ReplaceAllString(output, "")
+	}
+	if found := cannotRun.Search(said); found != nil { // the line it is in; not one pattern with .* on both sides, that takes very long on a long line
+		broken = said[strings.LastIndex(said[:found.Start(0)], "\n")+1:]
 		broken, _, _ = strings.Cut(broken, "\n")
 	}
 	switch {

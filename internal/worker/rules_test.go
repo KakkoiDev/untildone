@@ -139,7 +139,8 @@ func TestRulesAsInPython(t *testing.T) {
 // TestJudgeWithTheShellOfThisSystem: what bash says differs between versions, what is concluded from it does not.
 func TestJudgeWithTheShellOfThisSystem(t *testing.T) {
 	space := project(t, rulesTable(t))
-	for command, want := range map[string]string{"grep -q 'x a.txt": "unexpected EOF", "nosuchcommand x": "command not found", "./a.txt": "ermission denied", "bash nofile.sh": "", "./nofile.sh": ""} {
+	for command, want := range map[string]string{"grep -q 'x a.txt": "unexpected EOF", "nosuchcommand x": "command not found", "./a.txt": "ermission denied", "bash nofile.sh": "", "./nofile.sh": "",
+		"echo no | diff - <(echo 'usage: add.py FILE')": "", "echo no | diff - <(echo 'sh: command not found')": "", "grep --nosuch x a.txt | diff - a.txt": "sage: grep"} {
 		got := Judge(space, command, 30, t.TempDir()).Useless
 		if want == "" && got != "" || want != "" && !(strings.HasPrefix(got, "it cannot run: ") && strings.Contains(got, want)) {
 			t.Errorf("%s: %q, want %q", command, got, want)
