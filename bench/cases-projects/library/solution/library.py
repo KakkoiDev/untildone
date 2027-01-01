@@ -2,6 +2,11 @@ import csv, sqlite3, sys
 from datetime import date, timedelta
 
 
+def number(text):
+    """An old file has columns without a type, and there the text '1' is not the number 1."""
+    return int(text) if text.isascii() and text.isdigit() else text
+
+
 def stop(m):
     print('error:', m)
     sys.exit(1)
@@ -24,7 +29,7 @@ def main():
             stop(f'{a[0]} is a member already')
         print('member', db.execute('INSERT INTO members(name) VALUES (?)', (a[0],)).lastrowid)
     elif c == 'lend':
-        b, n, d = a
+        b, n, d = number(a[0]), a[1], a[2]
         m = member(n)
         if not one('SELECT 1 FROM books WHERE id = ?', b):
             stop(f'no book {b}')
@@ -40,7 +45,7 @@ def main():
         db.execute('INSERT INTO loans(book, member, lent, due) VALUES (?, ?, ?, ?)', (int(b), m[0], d, due))
         print('due', due)
     elif c == 'return':
-        b, n, d = a
+        b, n, d = number(a[0]), a[1], a[2]
         m = member(n)
         l = m and one('SELECT id, due FROM loans WHERE book = ? AND member = ? AND back IS NULL', b, m[0])
         if not l:

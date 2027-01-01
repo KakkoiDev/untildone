@@ -3092,6 +3092,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** the rule `case-complete` (P717). The model is told once what is missing. A case is not thrown away for its file: the second one is tried as it is.
 - **Lesson:** What a program can see for certain should not be asked of a model.
 
+### The library program works, and the hidden check that said no was wrong
+
+- **Question:** Does the library program in nine steps work when every made-up test is kept?
+- **Setup:** 1 January 2027, Flint 1.1 (Q3), `bench/cases-parts/library`, version `35c2ea5` without the rule `unasked-input`, one run, at most one hour. File: `runs/library-35c2ea5-keeps-tests.jsonl`.
+- **Result:** All nine steps passed after about 26 minutes. The run ended after 60 minutes as `UNPROVEN` (exit 4), because of two made-up tests that were broken themselves (the entry before this one). The bench counted it as failed: 3 of 4 hidden checks. The fourth expected `error: not lent` for a book that the old database of the same check has as lent, and that the same check lists as 47 days late. The reference solution compared the text "1" with a number in a column without a type, and its output had been taken as the expected one. With the check corrected (`returned 47 days late, fee 9.40`) the program passes 4 of 4. The check was changed after this run was seen. The seven older runs were tried again with it: none of them passes, and the four that ended as `SUCCESS` (`609511c`, `e31205c`, `8567048`, `d13508f`) stay false ones.
+- **Verdict:** partly worked: the program is right, and untildone could not say so. The line in the results file stays as it was written.
+- **What it changed:** the expected output and the reference solution in `bench/cases-projects/library` and `bench/cases-parts/library`. Runs before and after this are not to be compared by the fourth check.
+- **Lesson:** An expected output that is printed by the reference solution proves only that the reference agrees with itself. A second look at it by hand, or a second solution, is needed.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
