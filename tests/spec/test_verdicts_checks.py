@@ -6,7 +6,7 @@ The model writes its program at once and has no other, as in test_verdicts.py. N
 import shutil
 import unittest
 
-from harness import WRITE, Case, kind, proves, wants_file
+from harness import WRITE, Case, kind, proves, step_of, wants_file
 
 RIGHT = "import sys\nprint(sum(int(x) for x in open(sys.argv[1])))\n"
 WRONG = "import sys\nprint(sum(int(x) for x in open(sys.argv[1])) - 1)\n"
@@ -125,6 +125,27 @@ def failing_pipe(self):
 
 
 add("test_a_program_that_prints_the_answer_and_then_fails_does_not_pass_the_pipe", ["P600"], failing_pipe)
+
+
+class Plans(Case):
+    """A plan of two steps whose checks, the person's own, say nothing of the program that must be there at the end."""
+    NOTES = {**WRITE, "path": "notes.txt", "content": "notes\n"}
+
+    def plan(self, first, second, turns, goal="`python3 sum.py FILE` prints the sum of the numbers in FILE."):
+        self.put("TASK.md", f"# {goal}\n\n## Steps\n" + first + second)
+
+        def script(n, body):
+            if kind(body) == "action" or wants_file(body):
+                return turns(step_of(body), body)
+            return {"command": "none"}
+        return self.run_task(script, "--rework", "0", "--effort", "2", "--hours", "0.1", task="TASK.md")
+
+    @proves("P734")
+    def test_the_program_that_the_task_starts_is_there_after_the_last_step(self):
+        steps = ("- [ ] Write notes.txt\n  check: `test -s notes.txt`\n", "- [ ] Look at the numbers\n  check: `! python3 sum.py in.txt | grep -q Error`\n")
+        self.assertNotEqual(self.plan(*steps, lambda step, body: self.NOTES), 0, self.out)
+        self.assertIn("Required file missing: sum.py", self.state()["steps"][1]["last_check"])
+
 
 if __name__ == "__main__":
     unittest.main()

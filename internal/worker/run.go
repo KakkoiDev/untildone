@@ -177,7 +177,7 @@ func (w *Worker) lastLook() string {
 			if s.Regressed >= 3 {
 				files = w.space.Fingerprint()
 			}
-			passes := s.Check == "" || w.check(s)
+			passes := s.Check == "" && w.stillThere(s) || s.Check != "" && w.check(s)
 			switch {
 			case s.Status == "settled": // it had its chance; later work may have repaired it
 				if passes && s.Check != "" && !w.unsteady(s) {
