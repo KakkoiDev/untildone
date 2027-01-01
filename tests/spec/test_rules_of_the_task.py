@@ -572,6 +572,27 @@ class Rules(Case):
         self.model(script)
         self.assertEqual(self.cli("rework", "say words", "--check", "python3 show.py c | grep -q words", *self.options(*OPTIONS, "--effort", "6"))[0], 5, self.out)
         self.assertEqual(self.text("show.py"), ONCE, self.out)
+    @proves("P291", "P718", "P670")
+    def test_who_stopped_the_look_at_the_rules_twice_gets_it_in_the_next_run(self):
+        """The report said "To have the rules tried: untildone run", and no run tried them ever again."""
+        plain, now = self.writer(lambda rule: TWICE if "once" in rule else UNREADABLE), {"hangs": True}
+
+        def script(n, body):
+            if now["hangs"] and RULE in body["messages"][-1]["content"]:
+                now["there"] = True
+                return ("hang",)
+            return plain(n, body)
+        self.put("TASK.md", TASK)
+        self.model(script)
+        for _ in range(2):
+            now["there"] = False
+            proc = self.start("run", "TASK.md", *self.options(*OPTIONS, "--first-token-seconds", "60", "--turn-seconds", "90"))
+            self.wait_for(lambda: now["there"], why="no rule was tried")
+            proc.send_signal(signal.SIGINT)
+            self.assertEqual(proc.wait(60), 130)
+        now["hangs"] = False
+        self.assertEqual(self.cli("run", *self.options(*OPTIONS))[0], 0, self.out)
+        self.assertEqual((self.text("show.py"), "NOT tried" in self.out), (ONCE, False), self.out)
 
     @proves("P719")
     def test_a_case_without_an_answer_is_asked_for_once_more(self):

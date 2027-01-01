@@ -300,6 +300,15 @@ func (w *Worker) tryRound() bool {
 
 const turnNotCome = "NOT TRIED to the end"
 
+// RulesAgain: a run that a person begins may try the rules that no run has tried, once at least, however often the ones before were stopped
+// there. The count is for a worker that dies over them by itself. It stays above 0, which says that files of cases may have been left.
+func RulesAgain(state *task.State) {
+	if state.RulesBegan > 2 && len(state.RulesLeft) == 0 {
+		state.RulesTried = false
+	}
+	state.RulesBegan = min(state.RulesBegan, 1)
+}
+
 // noTurn keeps the rules that nobody came to, or whose case was run and not judged. The rule rest-of-rules: the look at the rules ends with the third case that stands, and with
 // its time. Of a program with many mistakes three were repaired, all checks passed, and it was a SUCCESS: the rules after the third were never
 // tried. Of 12 rules in a task of several parts 8 or 9 had their turn, and "8 of the 12 rules: none was found broken" did not say which.
