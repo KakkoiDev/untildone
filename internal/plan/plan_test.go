@@ -1074,3 +1074,25 @@ func TestTheNameOfAFolderIsNotTheText(t *testing.T) {
 		t.Fatalf("%+v", q)
 	}
 }
+
+func TestARefusalThatOnlyTheStepSpeaksOfIsCompared(t *testing.T) {
+	const words = "Write sum.py: when the file is no JSON, it prints `not JSON` to standard error and ends with 1"
+	checks := func(k *talk) string { return k.State.Steps[0].check() }
+	k := atTests(t)
+	k.State.Steps[0].Text = words
+	k.say("kind: 1", "input: {", "output: not JSON", "command: ")
+	if !strings.Contains(checks(k), "2>&1") || !strings.Contains(checks(k), "[ $? = 1 ]") {
+		t.Errorf("said in the step: %s", checks(k))
+	}
+	k = atTests(t)
+	k.say("kind: 1", "input: {", "output: not JSON", "command: ")
+	if k.say("another: n", "kind: back", "list: edit 1 "+words); !strings.Contains(checks(k), "2>&1") {
+		t.Errorf("said in the step after the example: %s", checks(k))
+	}
+	k = atTests(t)
+	k.State.Problem = strings.Repeat("It is for the office. ", 160) + "When it is no JSON, it prints `not JSON` to standard error and ends with 1. " + strings.Repeat("It is for the office. ", 160)
+	k.say("kind: 1", "input: {", "output: not JSON", "command: ")
+	if !strings.Contains(checks(k), "2>&1") {
+		t.Errorf("said in the middle of a long text: %s", checks(k))
+	}
+}

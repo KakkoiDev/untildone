@@ -508,6 +508,10 @@ func (e *Engine) edit(number int, words string) bool {
 		e.dropTests(step)
 		step.File = file
 	}
+	for n := range step.Tests { // the new words can say how the program refuses what the example shows
+		test := &step.Tests[n]
+		test.Check = e.compare(*step, test.Command, test.Output)
+	}
 	return true
 }
 

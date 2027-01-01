@@ -106,6 +106,16 @@ class PlanToWork(Case):
                 self.assertEqual((code != 0, self.text("examples/step1-1.out")), (True, "1: ann\n"), self.out)
                 del self.models[:]
 
+    @proves("P411", "P660")
+    def test_a_refusal_that_only_the_step_speaks_of_can_be_passed(self):
+        """`not JSON` on the standard error and exit code 1 were said in the step and not in the problem: no right program could pass its example."""
+        step = {"text": "prints the names of a JSON list; when the file is no JSON, it prints `not JSON` to standard error and ends with 1", "file": "number.py"}
+        self.plan(ANSWERS.replace(IN + "\n\n" + OUT, '["ann", "bob"]\n\nann\nbob\n\n\ny\n1\n{\n\nnot JSON'), script=lambda n, body: {"steps": [step]} if kind(body) == "plan" else self.script(n, body))
+        right = ("import json, sys\ntry:\n    print('\\n'.join(json.load(open(sys.argv[1]))))\nexcept ValueError:\n"
+                 "    print('not JSON', file=sys.stderr)\n    sys.exit(1)\n")
+        self.assertEqual(self.work(right), 0, self.out)
+        self.assertIn(self.work(right.replace("not JSON", "no")), (4, 5), self.out)
+
     @proves("P660", "P132")
     def test_what_goes_in_cannot_be_changed_however_the_command_names_it(self):
         """`number.py <FILE` and `--file=FILE`: the input was not seen in such a word. The model wrote the answer into it, and the run ended as SUCCESS."""

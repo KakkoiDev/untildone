@@ -68,7 +68,9 @@ func lines(value any, most int) []string {
 }
 
 // about is what the person has said and confirmed so far. It comes first in every question.
-func (e *Engine) about() string {
+func (e *Engine) about() string { return e.said(clip) }
+
+func (e *Engine) said(clip func(text string, most int) string) string {
 	s := e.State
 	out := "THE PROBLEM, in the words of the person\n" + clip(s.Problem, 4000) + "\n"
 	if len(s.Wrong) > 0 {

@@ -404,6 +404,14 @@ func (e *Engine) settle() {
 	}
 }
 
+// compare is the check for an example. That a message goes to the standard error, and with which exit code the program then ends, may be said
+// anywhere: in the sentence of the step, too, and in the middle of a text that is too long for a question to the model.
+func (e *Engine) compare(step Step, command, answerIn string) string {
+	answer, _ := os.ReadFile(filepath.Join(e.root, answerIn))
+	whole := func(text string, _ int) string { return text }
+	return worker.CompareShown(e.said(whole)+step.Text, command, answerIn, string(answer))
+}
+
 // makeTest writes the files of the example and runs the comparison now, before there is any work: it has to fail. One that passes
 // already would call the step done before it was begun.
 func (e *Engine) makeTest() error {
@@ -436,8 +444,7 @@ func (e *Engine) makeTest() error {
 		}
 		made = append(made, file[0])
 	}
-	answer, _ := os.ReadFile(filepath.Join(e.root, d.AnswerIn))
-	check := worker.CompareShown(e.about(), d.Command, d.AnswerIn, string(answer))
+	check := e.compare(*e.step(), d.Command, d.AnswerIn)
 	if why := e.Try(check); why != "" {
 		for _, name := range made {
 			e.putAway(name)
