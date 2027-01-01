@@ -29,6 +29,7 @@ var (
 	heading    = py.Compile(`^(#+)\s`)
 	hashes     = py.Compile(`^#+\s*`)
 	fence      = py.Compile("^(\\s*)(```+|~~~+)")
+	opens      = py.Compile("^(```+|~~~+)\\s*[\\w.+-]*$") // "```bash" behind "check:" or a list mark
 	emptyBox   = regexp.MustCompile(`^\[[ xX]?\]$`)
 	needsRoom  = py.Compile(`\|\||;|\n|#|&\s*$`)
 	strictly   = py.Compile(`(?:^|[;&|({\n])[ \t]*set[ \t]+(?:-\w*e|-\w*o[ \t]+errexit)`) // a `set -e` anywhere in a check
@@ -234,6 +235,12 @@ func ParseMarkdown(text string) (string, []Item) {
 		}
 		head, title := heading.Match(line), stepsTitle.Match(line)
 		found, check := proof(line)
+		if item != nil && (awaited || listed == indent(item.Group(1))) && opens.Match(item.Group(4)) != nil { // "- ```bash" below "check:"
+			if below(lines, n, item.Group(4)) {
+				n, awaited = n-1, true
+				continue
+			}
+		}
 		switch {
 		case head != nil || title != nil:
 			depth := 6
@@ -251,6 +258,12 @@ func ParseMarkdown(text string) (string, []Item) {
 			goal = append(goal, hashes.Sub("", line))
 		case check && len(steps) > 0 && !over:
 			steps[len(steps)-1].NoCommand = true
+			if opens.Match(found) != nil { // "check: ```bash": the command is the code block that begins here, or the line below
+				if below(lines, n, found) {
+					n--
+				}
+				found = ""
+			}
 			awaited, blank, listed = found == "", false, -1
 			if !awaited {
 				prove(command(found))
@@ -293,6 +306,18 @@ func ParseMarkdown(text string) (string, []Item) {
 		}
 	}
 	return whole, steps
+}
+
+// below leaves of the line before n only the fence that it ends with, when that fence is closed: then it is read once more, as the start
+// of a code block.
+func below(lines []string, n int, mark string) bool {
+	line := lines[n-1]
+	lines[n-1] = line[:len(line)-len(py.Lstrip(line))] + mark
+	if _, _, end := block(lines, n); end > 0 {
+		return true
+	}
+	lines[n-1] = line
+	return false
 }
 
 func last(text string) string { return text[len(text)-1:] }
