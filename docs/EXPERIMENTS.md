@@ -3147,6 +3147,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** the sentence that the model quoted as broken was the one that says what to print for such a value. Such a case is not doubted any more (P759, the rule `told-refusal`); not yet measured with Flint.
 - **Lesson:** a task that says what happens with bad input describes that input, and does not rule it out.
 
+### The books of the shop, in steps
+
+- **Question:** does `bench/cases-parts/shop` end as a correct `SUCCESS` with Flint?
+- **Setup:** Flint 1.1, `d20d579`, context 32768, thinking on, no time limit, one run (`runs/shop-d20d579.jsonl`).
+- **Result:** `SUCCESS` after 37 minutes and 28 turns, all 9 hidden lines pass. The seven steps of the task were done after 8 minutes with 11 turns. Then four of eight made-up cases, three of which went into the repair, had their files beside the folder `data` and ran the program on `data`. No right program passes them. Flint made them pass in 17 turns: the program now takes files of the same names from the folder in which it is started, before those of the folder that it is given. The hidden checks do not see that.
+- **Verdict:** partly worked. The run ended by itself and the first version was right, but the repair for wrong cases made the program worse, and the report says `SUCCESS`.
+- **What it changed:** the repairs of two agents of the swarm for exactly this cause (P1054 and P1087) come in with the merge; then the same project again.
+- **Lesson:** a passed hidden check is not the end of the look: what a repair changed has to be read, above all when the case was wrong.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

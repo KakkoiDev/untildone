@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**272 experiments:** 109 worked, 67 failed or were refuted, 51 mixed, 30 inconclusive, 15 other.
+**273 experiments:** 109 worked, 67 failed or were refuted, 51 mixed, 30 inconclusive, 16 other.
 
 ## What failed or was refuted
 
@@ -447,3 +447,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [A file written whole, with the request to change little, or only the places](EXPERIMENTS.md#a-file-written-whole-with-the-request-to-change-little-or-only-the-places) | **inconclusive** Blocks leave more of a file alone, as wanted, but they cost almost twice the tokens: these files are short, and a block has its lines twice. A request alone hardly changes anything. All 25 are moments in which the real run failed as well, so what passes tells little. | Take moments in which the real reply was right as well, or the trial cannot tell harm from help. |
 | [The book-lending project with edits in places (`1efd18d`)](EXPERIMENTS.md#the-book-lending-project-with-edits-in-places-1efd18d) | **other** Partly worked. The steps were done quickly and the edits helped; the look at the rules cost most of the time and found no mistake that had to be repaired. | a case of the model needs the same suspicion as its program. What can be settled by running (leave the file out, run the lines one by one) needs no model. |
 | [The book-lending project with cases judged command by command](EXPERIMENTS.md#the-book-lending-project-with-cases-judged-command-by-command) | **other** Partly worked. No wrong case stood this time (at least 3 of 5 in the run before), and two real mistakes were found and repaired; still no `SUCCESS`. | a task that says what happens with bad input describes that input, and does not rule it out. |
+| [The books of the shop, in steps](EXPERIMENTS.md#the-books-of-the-shop-in-steps) | **other** Partly worked. The run ended by itself and the first version was right, but the repair for wrong cases made the program worse, and the report says `SUCCESS`. | a passed hidden check is not the end of the look: what a repair changed has to be read, above all when the case was wrong. |
