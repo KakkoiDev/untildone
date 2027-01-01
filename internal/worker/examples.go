@@ -49,7 +49,7 @@ const (
 	// a command as the harness writes it into a check, and as the person showed it (the rule said-commands)
 	aStart = `(?:python3|bash|node|ruby|perl|php|blood run|\./[\w./-]+) ` + oneCommand + `+?`
 
-	aRun  = `((?:cat\s+[^\s|&;<>(){}]+\s*\|\s*)?(?:python3?|bash|sh|node|ruby|perl|php|blood run|\./[\w./-]+) [^|&;{}()>]+?)`
+	aRun  = `((?:cat\s+[^\s|&;<>(){}]+\s*\|\s*)?(?:python3?|bash|sh|node|ruby|perl|php|blood run|\./[\w./-]+) ` + onePlain + `+?)`
 	quiet = `(?:\s*2>\s*(?:&1|/dev/null))?` // where the messages for standard error go: with it an answer that was typed in was not seen
 	aPipe = `(?:-|/dev/stdin)`
 	flags = `(?:-\S*\w\S*\s+)*`
@@ -132,7 +132,7 @@ func (c compared) writes(check string) (to string, folder bool) {
 // out && diff -r expected out`. Only what a program prints was known in that form, so for these there was no last look: a program that writes
 // the typed answer, or adds to its output at each start, was a SUCCESS.
 var (
-	writtenPlain = py.Compile(aRun + `(?:\s*>\s*/dev/null)?\s*(?:&&|;|\n)\s*(?:diff|cmp)\s+(` + flags + `)` + aFile + `\s+` + aFile + `(?=\s*(?:$|[;&|)\n]))`)
+	writtenPlain = py.Compile(aRun + quiet + `(?:\s*>\s*/dev/null)?` + quiet + `\s*(?:&&|;|\n)\s*(?:diff|cmp)\s+(` + flags + `)` + aFile + `\s+` + aFile + `(?=\s*(?:$|[;&|)\n]))`)
 	recursive    = regexp.MustCompile(`(?:^|\s)(?:-[a-zA-Z]*r|--recursive\b)`)
 	takenAway    = regexp.MustCompile(`\brm\s[^;&|\n]*`)
 )
@@ -240,6 +240,10 @@ func comparisons(check string) (out []compared) {
 // oneCommand is a part of a command that cannot join a second one to it: a quoted word, or a sign that is none of the shell. A file of a
 // person may be called `Q&A.txt`: its check was not seen as a comparison, and the model wrote its own answer into the example.
 const oneCommand = `(?:'[^']*'|"(?:\\.|[^"\\])*"|\\.|[^|&;{}'"\\])`
+
+// onePlain is the same in a check as a person writes it: `python3 order.py 'report (1).csv' | diff - want.txt` was not seen as a comparison either, and
+// the input was free to be changed. Not the program in the quotes after -c or -e.
+const onePlain = `(?:(?<!-[ce] )(?:'[^']*'|"(?:\\.|[^"\\$]|\$(?!\())*")|(?<=-[ce] )(?:'[^'|&;{}()>]*'|"[^"|&;{}()>]*")|\\.|[^|&;{}()>'"\\])`
 
 // fileOf is the name of the file that a word of a check stands for: bob's.txt is written 'bob'"'"'s.txt'.
 func fileOf(word string) string {

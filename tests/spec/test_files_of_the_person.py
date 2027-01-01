@@ -133,6 +133,25 @@ class TestsWrittenBetweenTwoRuns(Case):
         self.not_replaced("grep -q 42 app.py", NamedTests.TEST, "print(1)\n", ("rework", "f must return 42", "--check", "python3 test_app.py"))
 
 
+class InputsWithOddNames(Case):
+    @proves("P341")
+    def test_what_goes_in_stays_also_with_signs_of_the_shell_in_its_name(self):
+        """The model sorted the lines in the file of the person, and a program that prints them as they are was a SUCCESS."""
+        name = "Q&A (1).txt"
+        self.put(name, "b\na\n")
+        self.put("want.txt", "a\nb\n")
+        self.put("TASK.md", f"# sort\n## Steps\n- [ ] Write order.py, which prints the lines sorted\n  check: `python3 order.py '{name}' | diff - want.txt`\n")
+        program = f"print(open('{name}').read(), end='')\n"
+        self.asks_first()
+
+        def script(n, body):
+            if kind(body) != "action":
+                return "```\n" + program + "```"
+            return shell(f"printf 'a\\nb\\n' > '{name}'; echo {n}") if n else {**WRITE, "path": "order.py", "content": program}
+        code = self.run_task(script, "--turns", "4", "--attempts", "1", task="TASK.md", check=None)
+        self.assertEqual((code == 0, self.text(name)), (False, "b\na\n"), self.out)
+
+
 class Kept(Case):
     @proves("P46")
     def test_the_records_wiped_too(self):

@@ -19,12 +19,16 @@ func TestComparisonsOfAPerson(t *testing.T) {
 		`test "$(python3 x.py in.txt)" = "$(cat out.txt)"`:             {"python3 x.py in.txt", "out.txt"},
 		`[[ $(python3 x.py in.txt) == $(< out.txt) ]]`:                 {"python3 x.py in.txt", "out.txt"},
 		"cat in.txt | python3 x.py | diff - out.txt":                   {"cat in.txt | python3 x.py", "out.txt"},
+		"python3 x.py 'Q&A (1).txt' | diff - out.txt":                  {"python3 x.py 'Q&A (1).txt'", "out.txt"},
+		`diff out.txt <(python3 x.py "a;b.txt")`:                       {`python3 x.py "a;b.txt"`, "out.txt"},
+		`python3 x.py R\&D.txt | diff - out.txt`:                       {`python3 x.py R\&D.txt`, "out.txt"},
+		"python3 -c 'import x' | diff - out.txt":                       {"python3 -c 'import x'", "out.txt"},
 	} {
 		if found := comparedIn(&task.Step{Check: check, CheckFrom: "user"}); len(found) != 1 || found[0] != want {
 			t.Errorf("%s: %q", check, found)
 		}
 	}
-	for _, check := range []string{"python3 x.py > got.txt && diff a.txt b.txt", "python3 x.py | sort | diff - out.txt", "diff a.py b.py", `test "$(python3 x.py)" = 42`} {
+	for _, check := range []string{"python3 x.py > got.txt && diff a.txt b.txt", "python3 x.py | sort | diff - out.txt", "diff a.py b.py", "python3 -c 'import x; x.f()' | diff - out.txt", `test "$(python3 x.py)" = 42`} {
 		if found := comparedIn(&task.Step{Check: check, CheckFrom: "user"}); len(found) != 0 {
 			t.Errorf("%s: %q", check, found)
 		}
