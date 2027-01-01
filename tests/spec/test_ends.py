@@ -147,10 +147,13 @@ class Ends(Case):
         wrong, right = "def add(a, b):\n    return a - b\n", "def add(a, b):\n    return a + b\n"
         test = "import unittest\nfrom calc import add\n\nclass T(unittest.TestCase):\n    def test_add(self):\n        self.assertEqual(add(2, 3), 5)\n"
         hollow = "import unittest\n\nclass T(unittest.TestCase):\n    def test_add(self):\n        self.assertTrue(True)\n"
-        for name, made, tests, end in (("it was right", right, [test], 0), ("it was wrong", wrong, [test], 0),
-                                       ("a hollow test first", right, [hollow, right, test], 0), ("only hollow ones", right, [hollow], 4)):
+        # By the rule own-proof (P711) a test of the model alone leaves the whole UNPROVEN. It was a SUCCESS, because this test was taken for one of the person.
+        for name, made, tests, end, off in (("it was right", right, [test], 0, "own-proof"), ("it was wrong", wrong, [test], 0, "own-proof"),
+                                            ("a hollow test first", right, [hollow, right, test], 0, "own-proof"), ("only hollow ones", right, [hollow], 4, "own-proof"),
+                                            ("only the model has tested it", right, [test], 4, ""), ("nor when it was wrong", wrong, [test], 4, "")):
             with self.subTest(name):
                 self.again()
+                self.env["UNTILDONE_WITHOUT"] = off
                 (self.root / "test_rework_1.py").unlink(missing_ok=True)
                 self.put("calc.py", made)
                 self.steps("calc.py has a function add that adds two numbers | test -s calc.py")
@@ -170,7 +173,8 @@ class Ends(Case):
                 code, out = self.cli("rework", *self.options("--effort", "4"))
                 self.assertEqual((code, self.text("calc.py")), (end, right), out)
                 self.assertIn("UNPROVEN" if end else "SUCCESS", out)
-                self.assertEqual((self.root / "test_rework_1.py").exists(), not end)
+                self.assertEqual((self.root / "test_rework_1.py").exists(), tests != [hollow])
+                self.assertEqual("the model thought them up itself" in out, not off, out)
 
     @proves("P180", "P160")
     def test_the_report_lists_what_was_tested_and_a_document_is_left_to_the_person(self):
@@ -527,9 +531,11 @@ class Ends(Case):
     def test_what_nothing_tested_gets_its_test_without_being_asked(self):
         made = "def add(a, b):\n    return a + b\n"
         test = "import unittest\nfrom calc import add\n\nclass T(unittest.TestCase):\n    def test_add(self):\n        self.assertEqual(add(2, 3), 5)\n"
-        for options, end in ((("--rework", "0"), 4), ((), 0)):
-            with self.subTest(options):
+        for options, end, off in ((("--rework", "0"), 4, "own-proof"), ((), 0, "own-proof"), ((), 4, "")):  # without it: as in P166
+            with self.subTest(options=options, off=off):
                 self.again()
+                (self.root / "test_rework_1.py").unlink(missing_ok=True)
+                self.env["UNTILDONE_WITHOUT"] = off
                 self.put("calc.py", made)
                 self.steps("calc.py has a function add that adds two numbers | test -s calc.py")
                 self.run_task(lambda n, body: WRITE, "--rework", "0", task="TASK.md")
@@ -540,6 +546,7 @@ class Ends(Case):
                                      "--hours", "0", *options, task=None)
                 self.assertEqual(code, end, self.out)
                 self.assertIn("UNPROVEN" if end else "SUCCESS", self.out)
+                self.assertEqual((self.root / "test_rework_1.py").exists(), not options)
 
     @proves("P6")
     def test_strict_never_settles_but_lets_the_others_have_their_turn(self):
