@@ -329,7 +329,7 @@ func TestAMovedFileWithoutACopyIsMovedBackWhenNewFilesStay(t *testing.T) {
 
 // Two files of one size and time: which is which cannot be told by that, unless the name says it.
 func TestOfTwoAlikeTheNameDecides(t *testing.T) {
-	s := newSpace(t, "head -c 6000000 /dev/zero > a.bin; head -c 6000000 /dev/urandom > b.bin; touch -d @1000000000 a.bin b.bin")
+	s := newSpace(t, "head -c 6000000 /dev/zero > a.bin; head -c 6000000 /dev/urandom > b.bin; touch -t 200109090146.40 a.bin b.bin")
 	a, b := read(t, s.at("a.bin")), read(t, s.at("b.bin"))
 	snap, aside := s.at(".untildone/s"), s.at(".untildone/aside")
 	if err := s.Save(snap); err != nil {
