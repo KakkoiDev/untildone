@@ -11,7 +11,8 @@ import (
 
 // What a made-up case hides in its shape: commands in a script of its own, and a file that the program makes itself.
 
-var notUnfolded = regexp.MustCompile(`<<|\$0|BASH_SOURCE|\b(?:exit|exec|trap|return)\b|(?m)^\s*set\s`)
+// Only where a command begins: `return` and `exit` may be words that the program knows.
+var notUnfolded = regexp.MustCompile(`(?m)<<|\$0|BASH_SOURCE|(?:^|[;&|({]|\b(?:then|do|else)\b)\s*(?:exit|exec|trap|set)\b`)
 
 // unfolded, the rule case-script: the command of a case is `bash try.sh`, and try.sh came along with the case. Then the lines of the script are the
 // commands. As one command that prints seven lines nobody could be asked what each of them must print: of a library that was right, two cases
