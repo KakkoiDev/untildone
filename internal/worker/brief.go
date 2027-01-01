@@ -169,7 +169,8 @@ func (w *Worker) brief(step *task.Step, way string) briefing {
 		if way == "command" && len(ledger) == 0 {
 			out = append(out, "This time do it with one shell command (cp, mv, mkdir, grep, sed, python3 ...).")
 		}
-		return strings.Join(append(out, "Reply with your next action."), "\n\n")
+		// half of the room stays for the turns: a brief that fills it is packed again at every turn
+		return w.wholeTask(step, append(out, "Reply with your next action."), part(0.18), part(0.12), share(budget, 0.5))
 	}
 }
 
@@ -257,7 +258,38 @@ func (w *Worker) job(step *task.Step, last, path string) string {
 			out = append(out, known)
 		}
 	}
-	return strings.Join(append(out, last), "\n\n")
+	return w.wholeTask(step, append(out, last), share(room, 0.12), share(room, 0.12), room)
+}
+
+// wholeTask joins the parts of a prompt. The task and the step have fixed shares of the room, and what is over them was cut out of their middle also
+// when most of the room was left: of a task of 3,900 characters in a window of 8,192 tokens, who wrote the file saw 18 of 40 rules, and three
+// quarters of the prompt were empty. What no other part has used goes to the step, then to the task (the rule whole-task).
+//
+// It is counted in bytes: a letter that is more than one is about a token, and a prompt that is too long makes the window smaller for good.
+func (w *Worker) wholeTask(step *task.Step, parts []string, goalHas, stepHas, room int) string {
+	spare := room - 2*(len(parts)-1)
+	for _, part := range parts {
+		spare -= len(part)
+	}
+	give := func(at int, text string, has int) {
+		if ruleOff("whole-task") || at < 0 || py.Len(text) <= has || spare <= 0 {
+			return
+		}
+		cut, more := clipHead(text, has), text
+		if len(text)-len(cut) > spare {
+			more = clipHead(text, has+spare*py.Len(text)/len(text))
+		}
+		parts[at] = strings.Replace(parts[at], cut, more, 1)
+		spare -= len(more) - len(cut)
+	}
+	begins := func(head string) int {
+		return slices.IndexFunc(parts, func(part string) bool { return strings.HasPrefix(part, head) })
+	}
+	give(max(begins("WHAT TO DO\n"), begins("YOUR STEP NOW (")), step.Text, stepHas)
+	if step.Text != w.state.Goal { // the same words need to be whole only once
+		give(begins("TASK\n"), w.state.Goal, goalHas)
+	}
+	return strings.Join(parts, "\n\n")
 }
 
 // sourcesSaid is sources, and the names of the files that there was no room for. It is for who writes a file: that message has no

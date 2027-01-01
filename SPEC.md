@@ -1225,6 +1225,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P753** A file that is there can be changed in places (the rule `small-edits`). `change_file` is offered when one of the files that may be written has 10 lines or more, is no protected one and can be shown whole to the one who changes it; it names only such files. Its request shows the file and asks for blocks: `<<<<<<< OLD`, the lines as they stand, `=======`, the lines that take their place, `>>>>>>> NEW`. The old lines must be whole lines that are in the file exactly once; white space at their ends does not count. All other lines keep their ends, those of Windows too. Either all places are put in or none: when one does not fit, the reply was cut off or nothing would change, the whole file is asked for as with `write_file`. All that is done with a written file is done with the changed one. The model is told how many places were changed and that the marks of its reply are not in the file.
 **P1030** When a change passes the check of its step and breaks a finished one, the next prompts say so too, and not only the answer to that turn: the request for the content of a file and a new brief name the finished step, its check and what it says now (the rule `broke-stays-said`). "It is right when this command succeeds: ... Now it fails: exit 0" is never said.
 
+**P1031** The task and the step are not cut in a prompt that has room for them (the rule `whole-task`). Their shares are what they have at least: what the other parts leave goes to the step, then to the task, up to the room of the job for who writes a file and up to half of the room in a brief.
+
 **P753** A file that is there can be changed in places (the rule `small-edits`). `change_file` is offered when one of the files that may be written has 10 lines or more, is no protected one and can be shown whole to the one who changes it; it names only such files. Its request shows the file and asks for blocks: `<<<<<<< OLD`, the lines as they stand, `=======`, the lines that take their place, `>>>>>>> NEW`. The old lines must be whole lines that are in the file exactly once; white space at their ends does not count. Either all places are put in or none: when one does not fit, the reply was cut off or nothing would change, the whole file is asked for as with `write_file`. All that is done with a written file is done with the changed one. The model is told how many places were changed and that the marks of its reply are not in the file.
 
 **P754** A case is not doubted for what goes in (P715) when the program itself calls that value an error, in a line that names it and that the case expects too: what else the program does with the value is its own work, and it is repaired (the rule `own-refusal`). "error: bad date not-a-date", and the date is entered all the same.
@@ -1334,14 +1336,14 @@ done(): say the step is finished; the check decides
 
 ```
 TASK
-<goal, 18%>
+<goal, 18%, or more where there is room (P1031)>
 
 ALREADY FINISHED (leave it as it is | it has to stay right: change it only as far as YOUR STEP says, when the step names or repairs a file of a finished one)
 [x] <id>. <first line>
     `<command piped into grep>` prints: <output>
 
 YOUR STEP NOW (<id>)
-<step, 12%>
+<step, 12%, or more where there is room (P1031)>
 CHECK: <check, or: none; use done when finished>
 
 CHECK OUTPUT NOW

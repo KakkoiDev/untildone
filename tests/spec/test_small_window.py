@@ -88,6 +88,21 @@ class Shown(Case):
                     self.assertIn(part, told)
                 self.assertRegex(told, CUT)
 
+    @proves("P1031")
+    def test_a_task_is_not_cut_in_a_prompt_that_has_room_for_it(self):
+        """A task of 1000 tokens in a window of 8192: who wrote the file saw the half of it, in a prompt that was three quarters empty."""
+        rules = [f"Rule {n}: the command c{n} prints the word w{n} and ends with exit code {n} when it is given nothing." for n in range(40)]
+        for window in (8192, 32768):
+            for off in ("", "whole-task"):
+                with self.subTest(window=window, off=off):
+                    self.steps("Write out.txt | grep -q ok out.txt", goal="\n".join(rules))
+                    self.env["UNTILDONE_WITHOUT"] = off
+                    self.again()
+                    self.run_task(writes("out.txt", "ok\n"), "--ctx", str(window), server={"n_ctx": window}, task="TASK.md")
+                    asked = [said(r) for r in self.requests if wants_file(r, "out.txt")]
+                    self.assertTrue(asked)
+                    self.assertEqual(all(rule in asked[0] for rule in rules), not off or window > 8192, asked[0])
+
     @proves("P34")
     def test_the_old_output_of_a_check_is_not_shown_as_the_one_of_now(self):
         check = "cat out.txt; grep -q ok out.txt"
