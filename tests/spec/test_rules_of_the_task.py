@@ -6,6 +6,7 @@ import re
 import signal
 import threading
 
+import time
 
 from harness import WRITE, Case, kind, proves, wants_file
 
@@ -167,6 +168,35 @@ class Rules(Case):
         self.assertIn("The rules of the task were NOT tried: there was not enough time", self.out)
         self.assertEqual(self.cli("run", *self.options(*OPTIONS))[0], 0, self.out)       # with time for them they are tried
         self.assertEqual((self.text("show.py"), "NOT tried" in self.out), (ONCE, False), self.out)
+
+    @proves("P58", "P718")
+    def test_a_task_of_the_line_whose_share_of_the_time_ended_before_its_rules_were_tried_goes_on_later(self):
+        """The line had all night, and the project stayed UNPROVEN because its hour was over two minutes after the program was finished."""
+        write = self.writer(lambda rule: TWICE)
+        slow = []
+
+        def script(n, body):
+            if wants_file(body) and not slow:
+                slow.append(time.sleep(27))                                    # of 144 seconds fewer than the 120 are left that the look at the rules needs
+            return write(n, body)
+        self.model(script)
+        self.put("TASK.md", TASK)
+        self.assertEqual(self.cli("queue", "add", "TASK.md")[0], 0, self.out)
+        share = ("--slice", "0.04", "--first-token-seconds", "60", "--turn-seconds", "60", "--idle-seconds", "60")
+        self.assertEqual(self.cli("queue", "run", *[o for o in self.options("--ctx", "16384", "--rework", "0") if o not in ("--hours", "0.03")], *share, limit=200)[0], 0, self.out)
+        row = json.loads((self.base / "line/queue.json").read_text())[0]
+        self.assertEqual((row["status"], row["result"], row["rounds"]), ("finished", "done, every check passed", 1), self.out)
+        self.assertEqual(self.text("show.py"), ONCE, self.out)                 # the look found what the example did not reach
+
+    @proves("P58")
+    def test_a_share_of_the_time_that_is_always_too_short_for_the_rules_does_not_go_round_for_ever(self):
+        self.model(self.writer(lambda rule: TWICE))
+        self.put("TASK.md", TASK)
+        self.cli("queue", "add", "TASK.md")
+        self.assertEqual(self.cli("queue", "run", *self.options("--ctx", "16384", "--rework", "0", "--hours", "0.032"), limit=200)[0], 0, self.out)
+        row = json.loads((self.base / "line/queue.json").read_text())[0]
+        self.assertEqual((row["status"], row["rounds"], self.asked()), ("finished", 1, 0), self.out)
+        self.assertIn("not proven", row["result"])
 
     @proves("P229")
     def test_the_files_of_a_case_do_not_stay_in_the_folder_of_the_person(self):

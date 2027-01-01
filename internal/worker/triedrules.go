@@ -119,11 +119,24 @@ const RoomForRules = roomToAgree
 
 const (
 	notTried = "The rules of the task were NOT tried: "
+	noTime   = "there was not enough time left for it (--hours)"
 	noRoom   = "the programs are too long for the context window of the model (--ctx)"
 )
 
 // TooLongForRules: the rules were not tried because the programs do not fit into the window.
 func TooLongForRules(state *task.State) bool { return slices.Contains(state.Looked, notTried+noRoom) }
+
+// LookLeft is how much of the last look at a finished program a run with more time would still do: the rules whose turn did not come, or more
+// than all of them when it was not begun. 0: nothing, or time is not what it wants.
+func LookLeft(state *task.State) int {
+	switch {
+	case state.Status != "done":
+		return 0
+	case state.LookSkipped || slices.Contains(state.Looked, notTried+noTime):
+		return 1 + len(state.Goal) // no task has so many rules
+	}
+	return len(state.RulesLeft)
+}
 
 func (w *Worker) tryRound() bool {
 	rules := rulesOf(w.state.Goal)
@@ -154,7 +167,7 @@ func (w *Worker) tryRound() bool {
 		return untried(fmt.Sprintf("that needs a context window of %d, and the model had %d (--ctx)", roomToAgree, w.cfg.Ctx))
 	}
 	if w.cfg.Left() < 120 {
-		return untried("there was not enough time left for it (--hours)")
+		return untried(noTime)
 	}
 	programs := keepIf(w.programs(), func(name string) bool { return !isTest(name) && !w.space.IsProtected(name) })
 	room := int(float64(w.cfg.Ctx-w.cfg.ReplyTokens-1024)*2.5) - 9000
