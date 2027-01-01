@@ -592,6 +592,13 @@ func run(a *Args, root string) int {
 			}
 		}
 	}
+	if err == nil { // --protect counts also when the task goes on, and not only where it began
+		for _, pattern := range a.Protect {
+			if !slices.Contains(store.State.Protect, pattern) {
+				store.State.Protect = append(store.State.Protect, pattern)
+			}
+		}
+	}
 	if err == nil && a.Task != "" && a.Cmd != "rework" && store.State.Drafted != a.Drafted {
 		store.State.Drafted = a.Drafted
 		err = store.Save()

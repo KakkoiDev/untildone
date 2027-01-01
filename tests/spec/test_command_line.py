@@ -253,3 +253,18 @@ class OnATaskThatHasBegun(Case):
                 self.assertIn("--check goes with the task", out)
                 self.assertNotIn("SUCCESS", out)
         self.assertEqual(self.state(), before)
+
+    def test_what_is_protected_when_a_task_goes_on_is_not_changed(self):
+        """--protect counted only in the run that began the task: later it was dropped without a word, and the model changed the file."""
+        for task in (["TASK.md"], []):
+            with self.subTest(task=task):
+                self.again()
+                self.put("keep.txt", "mine\n")
+                self.steps("say changed | grep -q changed keep.txt")
+                self.model(lambda n, body: ("hang",))
+                self.assertEqual(self.cli("run", "TASK.md", *self.options("--hours", "0.001"))[0], 2, self.out)
+                self.model(lambda n, body: {"thought": "", "tool": "write_file", "path": "keep.txt", "content": "changed\n"})
+                code, out = self.cli("run", *task, *self.options("--protect", "keep.txt", "--effort", "2", "--rework", "0"))
+                self.assertEqual(self.text("keep.txt"), "mine\n", out)
+                self.assertIn("keep.txt", self.state()["protect"])
+                self.assertNotEqual(code, 0, out)
