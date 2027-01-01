@@ -471,6 +471,17 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 			w.untried = append(w.untried, py.Head(rule, 120))
 			return "", ""
 		}
+		if name, folder := w.besideFolder(found); name != "" {
+			if refused == "" && given == nil && !ruleOff("second-case") && !w.cfg.Over(0) && time.Now().Before(w.casesUntil) {
+				w.log("case_again_written", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "why", "its files are not read")
+				return w.tryCase(about, blind, rule, fmt.Sprintf("\n\nYou wrote this case before: %s\nIts commands were:\n%s\n\nBut its commands read the folder %s, and %s of the case is not in it: "+
+					"the program would see the %s that is there, and nothing of the case. Give the files of the case a new folder, as part of their names, and name that folder in the commands.",
+					found.Get("case"), commands, folder, name, filepath.Base(name)), nil, later, number)
+			}
+			w.log("rule_tried", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "must", must, "got", "", "stands", false, "why", "its files are not read")
+			w.untried = append(w.untried, py.Head(rule, 120))
+			return "", ""
+		}
 		if w.againstExample(found, startOf(blind)) {
 			w.log("rule_tried", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "must", must, "got", "", "stands", false, "why", "the example says otherwise")
 			return "", ""

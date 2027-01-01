@@ -2,6 +2,7 @@ package worker
 
 import (
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -79,6 +80,50 @@ func (w *Worker) selfMade(found *py.Object, start []string, printed, must string
 		return nil
 	}
 	return now
+}
+
+// besideFolder, the rule case-in-folder: a file that the case makes, and the folder of the project that its commands read instead, with a file of
+// that name in it. The case of a model had its own products.csv, and its command was `shop.py data stock`: the program printed what is right for
+// data/products.csv, that was held against the answer for the other file, and no repair could help. Nothing of the case was ever tried.
+func (w *Worker) besideFolder(found *py.Object) (name, folder string) {
+	if ruleOff("case-in-folder") {
+		return "", ""
+	}
+	var made, words []string
+	files, _ := found.Get("files").([]any)
+	for _, one := range files {
+		if f, ok := one.(*py.Object); ok && f.String("name") != "" {
+			made = append(made, filepath.Clean(f.String("name")))
+		}
+	}
+	commands, _ := found.Get("commands").([]any)
+	for _, one := range commands {
+		said := stringsOf(one)
+		if line, ok := one.(string); ok {
+			said, _ = py.ShlexSplit(line)
+		}
+		for _, word := range said {
+			words = append(words, filepath.Clean(word))
+		}
+	}
+	// a command names the file, or a folder that it is in
+	used := func(file string) bool {
+		return slices.ContainsFunc(words, func(word string) bool { return word == "." || word == file || strings.HasPrefix(file, word+"/") })
+	}
+	if slices.ContainsFunc(made, used) {
+		return "", ""
+	}
+	for _, word := range words {
+		if !filepath.IsLocal(word) {
+			continue
+		}
+		for _, file := range made {
+			if isFile(under(w.space.Root, filepath.Join(word, filepath.Base(file)))) {
+				return file, word
+			}
+		}
+	}
+	return "", ""
 }
 
 // withFiles is the case with these files only.
