@@ -49,7 +49,7 @@ func (w *Worker) Run() string {
 		}
 		step := open[max(0, slices.IndexFunc(open, func(s *task.Step) bool { return s.Status == "active" }))]
 		step.Final = true
-		w.settle(step, "the worker crashed on it again and again")
+		w.leave(step, "the worker crashed on it again and again")
 	}
 	for {
 		w.lookAround()
@@ -328,7 +328,7 @@ func (w *Worker) workOn(step *task.Step) {
 		return
 	}
 	if w.spent(step) { // also here: a worker that is killed again and again never reaches the end of an attempt
-		w.settle(step, fmt.Sprintf("%d turns, %d attempts", step.Turns, step.Attempts))
+		w.leave(step, fmt.Sprintf("%d turns, %d attempts", step.Turns, step.Attempts))
 		return
 	}
 	w.prepare(step)
@@ -386,6 +386,19 @@ func (w *Worker) workOn(step *task.Step) {
 		step.Check, step.CheckFrom, step.LastCheck = "", "", ""
 	}
 	w.save()
+}
+
+// leave settles a step before an attempt. When a worker died in the middle of the last one, that attempt is put right first, as at the end of every
+// other: the best version comes back, and what was finished. The state is saved before, because a check that kills the worker would do it each time.
+func (w *Worker) leave(step *task.Step, why string) {
+	if step.Status == "active" && step.Saved == step.ID {
+		step.Status = "settled"
+		w.save()
+		step.Status = "active"
+		w.clearScratch(step)
+		w.repair(step)
+	}
+	w.settle(step, why)
 }
 
 // prepare puts down what the attempt starts from.

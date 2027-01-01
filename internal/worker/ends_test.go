@@ -1,0 +1,44 @@
+package worker
+
+import (
+	"testing"
+
+	"github.com/KakkoiDev/untildone/internal/task"
+)
+
+// The ways in which a step ends, after something came in between.
+
+// TestAStepThatIsGivenUpAfterAKillKeepsItsBestVersion: the worker died in the middle of an attempt that had made the files worse. With no tries
+// left the step was given up at once: the worse files stayed, a finished step stayed broken, and the copies of both were deleted.
+func TestAStepThatIsGivenUpAfterAKillKeepsItsBestVersion(t *testing.T) {
+	for how, next := range map[string]func(*Worker, *task.Step){
+		"no tries are left": func(w *Worker, step *task.Step) { step.Turns = w.cfg.Effort; w.workOn(step) },
+		"it crashed again and again": func(w *Worker, step *task.Step) {
+			putFiles(t, w, map[string]string{".untildone/skip": ""})
+			w.cfg.Rework = 0
+			w.Run()
+		},
+	} {
+		w := loop(t, task.Item{Text: "Write a.txt", Check: "grep -q 1 a.txt && grep -q 2 a.txt && grep -q 3 a.txt"}, task.Item{Text: "Write b.txt", Check: "grep -q b b.txt"})
+		w.cfg.Effort = 30
+		putFiles(t, w, map[string]string{"b.txt": "b\n"})
+		step, other := w.state.Steps[0], w.state.Steps[1]
+		other.Status = "done"
+		a := began(w, step)
+		step.Status, step.Attempts = "active", 1
+		a.writes("a.txt", "1 2\n")
+		a.writes("a.txt", "nothing\n")
+		putFiles(t, w, map[string]string{"b.txt": "x\n"})
+
+		next(w, step)
+		if step.Status != "settled" {
+			t.Errorf("%s: the step is %s", how, step.Status)
+		}
+		if text := whatIsIn(w, "a.txt"); text != "1 2\n" {
+			t.Errorf("%s: a.txt is %q, the best version is lost", how, text)
+		}
+		if text := whatIsIn(w, "b.txt"); text != "b\n" {
+			t.Errorf("%s: b.txt is %q, finished work stays broken", how, text)
+		}
+	}
+}
