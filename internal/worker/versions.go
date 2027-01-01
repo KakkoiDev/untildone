@@ -241,7 +241,7 @@ func (w *Worker) version(step *task.Step, system, start, name string, n int) (st
 		if also := w.also(step, name); also != "" {
 			asked = also + "\n\n" + asked
 		}
-		if theory := w.diagnose(step, heat, seed); theory != "" {
+		if theory := w.diagnose(step, heat, seed); theory != "" && (theory != noAnswer || ruleOff("answer-came")) {
 			reply = w.content(w.conversation(system, w.brief(step, "")), []string{theory, asked}, start, heat, seed)
 		} else { // the facts of the check are in the brief; the question follows them at once
 			brief := w.brief(step, "")

@@ -674,3 +674,14 @@ class NoTheory(Case):
         shown = [m["content"] for r in self.requests for m in r["messages"]]
         self.assertNotIn("(no answer)", shown)
         self.assertFalse([t for t in shown if t.startswith("Now act on that")])
+
+    @proves("P880")
+    def test_the_note_of_no_answer_is_not_shown_when_other_versions_are_drawn(self):
+        """The same file again: other versions of it are drawn, and before some of them what is wrong is asked too. "(no answer)" stood there
+        as words of the model, in front of the question for the file."""
+        self.put("out.txt", "no\n")
+        script = lambda n, body: {"thought": "", "tool": "write_file", "path": "out.txt"} if kind(body) == "action" else "```\nno\n```" if wants_file(body) else ""
+        self.run_task(script, "--attempts", "3", "--turns", "3", "--rework", "0", check='test "$(cat out.txt)" = ok')
+        self.assertTrue([r for r in self.journal("diagnosis") if r["text"] == ""])
+        self.assertTrue([r for r in self.requests if r["messages"][-1]["content"].startswith("```") and len(r["messages"]) > 2])
+        self.assertEqual([m for r in self.requests for m in r["messages"] if m["content"] == "(no answer)"], [])
