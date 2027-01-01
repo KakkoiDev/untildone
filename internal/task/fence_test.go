@@ -1,6 +1,9 @@
 package task
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // "check: ```bash" opens a code block below the line. It was read as the command `bash`, which passes before any work.
 func TestAFenceBehindTheWordCheckOpensTheCommand(t *testing.T) {
@@ -62,6 +65,16 @@ func TestTheCheckOfAGoalWithoutAList(t *testing.T) {
 		}
 		if got != want || len(steps) > 1 || want == "" && len(steps) > 0 {
 			t.Errorf("%q: %+v, not %q", text, steps, want)
+		}
+	}
+}
+
+// "---" and "* * *" are lines across the page. They became the steps "- -" and "* *".
+func TestALineAcrossThePageIsNoStep(t *testing.T) {
+	for _, rule := range []string{"- - -", "* * *", "   -  -  -  -", "---", "***", "___"} {
+		_, steps := ParseMarkdown("# G\n## Steps\n- a\n  check: `test -f a`\n\n" + rule + "\n\n- b\n" + rule + "\n")
+		if len(steps) != 2 || !strings.HasPrefix(steps[0].Text, "a") || steps[1].Check != "" {
+			t.Errorf("%q: %+v", rule, steps)
 		}
 	}
 }

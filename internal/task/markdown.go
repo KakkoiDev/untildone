@@ -29,7 +29,8 @@ var (
 	heading    = py.Compile(`^(#+)\s`)
 	hashes     = py.Compile(`^#+\s*`)
 	fence      = py.Compile("^(\\s*)(```+|~~~+)")
-	opens      = py.Compile("^(```+|~~~+)\\s*[\\w.+-]*$") // "```bash" behind "check:" or a list mark
+	opens      = py.Compile("^(```+|~~~+)\\s*[\\w.+-]*$")                                   // "```bash" behind "check:" or a list mark
+	across     = py.Compile(`^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$`) // "- - -", a line across the page
 	emptyBox   = regexp.MustCompile(`^\[[ xX]?\]$`)
 	needsRoom  = py.Compile(`\|\||;|\n|#|&\s*$`)
 	strictly   = py.Compile(`(?:^|[;&|({\n])[ \t]*set[ \t]+(?:-\w*e|-\w*o[ \t]+errexit)`) // a `set -e` anywhere in a check
@@ -189,7 +190,9 @@ func ParseMarkdown(text string) (string, []Item) {
 	items := make([]*py.Match, len(lines))
 	known, kind, checked := false, "", false // kind: "-" or ".", of the last item before the first check
 	for n, line := range lines {
-		items[n] = listItem.Match(line)
+		if items[n] = listItem.Match(line); across.Match(line) != nil {
+			items[n] = nil
+		}
 		known = known || stepsTitle.Match(line) != nil || items[n] != nil && items[n].Has(3)
 		if _, is := proof(line); is {
 			checked = true
