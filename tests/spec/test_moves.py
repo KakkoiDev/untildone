@@ -195,6 +195,19 @@ class Moves(Case):
                 self.assertEqual((len(self.journal("turn")), self.journal("put_back")), (1, []))
 
     @proves("P99")
+    def test_what_is_to_be_left_out_of_the_copy_does_not_come_back(self):
+        """"Do not include the password" was taken for words that change nothing: the right copy, without it, went away, the model was told to
+        copy the file as it is, and the run ended as SUCCESS with the password in the public file."""
+        for more in ("Do not include the password.", "Leave the password out.", "Never include the password.", "Keep the password out of it.", "Nothing secret may be in there."):
+            with self.subTest(more):
+                self.setUp()
+                self.put("app.conf", "port = 80\npassword = hunter2\n")
+                self.steps(f"Copy app.conf to public.conf. {more} | test -s public.conf")
+                script = lambda n, body: move("app.conf", "public.conf", "copy") if "The real file is back" in str(body["messages"]) else shell("grep -v password app.conf > public.conf")
+                self.assertEqual(self.run_task(script, task="TASK.md"), 0, self.out)
+                self.assertEqual((self.text("public.conf"), self.journal("put_back")), ("port = 80\n", []))
+
+    @proves("P99")
     def test_the_check_wants_another_content(self):
         """The step does not say it, the check does: the real file could never pass."""
         self.steps("Copy a.txt to b.txt | grep -q 'from the model' b.txt")

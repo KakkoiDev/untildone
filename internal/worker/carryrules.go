@@ -51,10 +51,17 @@ var (
 	carryDeletes = rule(`(?:\W|\d)*(?:(?:then|finally|now)\s+)?(?:delete|remove|erase)\s+(?:(?:the|all|now|old|empty|original|left-?over|remaining|source|whole|entire)\s+)*(?:`+folderIs+`|originals?|files?|`+oneFile+`|`+somewhere+`/|<Q>`+somewhere+
 		`<Q>\s+`+folderIs+`)(?:\s+<Q>`+somewhere+`/?<Q>)?(?:`+list+`<Q>`+somewhere+`<Q>)*(?:\s+(?:itself|completely|too|as\s+well|afterwards))?[\s.!]*$`, py.I)
 	carryFolders = rule(`(?:\W|\d)*(?:(?:first|then)\s+)?(?:create|make)\s+(?:(?:a|an|the|new|empty)\s+)*`+folderIs+`\s+(?:(?:called|named)\s+)?<Q>`+somewhere+`/?<Q>[\s.!]*$`, py.I)
-	carryKeeps   = rule(`(?:\W|\d)*(?:keep|leave|do\s+not|don't|never|nothing)\b(?!.*\b(?:only|lines?|rows?|first|last|header|columns?|words?|text|titles?)\b).*$`, py.I, py.S)
-	carryWrites  = rule(`(?:\W|\d)*(?:(?:then|finally|also)\s+)?(?:write|create|make|generate|add|list|save)\b.*?FILE.*$`, py.I, py.S)
-	carryOther   = rule(`(?:\W|\d)*(?:(?:then|finally|also)\s+)?(?:update|change|edit|fix|adapt|adjust|modify)\s+(?:the\s+)?(?:`+oneFile+`(?!'s).*|(?:(?!FILE|\b(?:it|its|them|their|each)\b).)*\sin\s+(?:the\s+)?`+oneFile+`[\s.!]*)$`, py.I, py.S)
-	refersBack   = rule(`\b(?:it|its|them|their|each|every\s+(?:copy|one|file)|both|copies|there|(?:moved|copied|renamed)\s+(?:files?|ones?)|the\s+(?:file|cop(?:y|ies)))\b|それ|各|コピー先|移動先`, py.I)
+	// "Keep index.html as it is", "do not delete the original", "nothing else changes". What is left out of the copy, or how long or how
+	// else it may be ("don't include the password", "keep it short"), is a change: then the real file is not put in the place of the new one.
+	carryKeeps = rule(`(?:\W|\d)*(?!.*\b(?:only|lines?|rows?|first|last|header|columns?|words?|text|titles?|out|off|but|except)\b)(?:`+
+		`(?:keep|leave)\b.*\b(?:unchanged|untouched|unmodified|intact|alone|in\s+place|as\s+is|(?:as|where)\s+(?:it|they)\s+(?:is|are|was|were)|t?here)|`+
+		`(?:keep|leave)\s+(?:(?:the|a|an|all|any|both|its|their|other|old|same|original|source|existing|backup)\s+)*(?:it|them|everything|rest|originals?|cop(?:y|ies)|(?:file\s*|folder\s*)?names?|files?|contents?|structure|`+folderIs+`s?(?:\s+structure)?|<Q>`+somewhere+`/?<Q>(?:`+list+`<Q>`+somewhere+`/?<Q>)*)(?:\s+(?:too|as\s+well|of\s+(?:it|them|the\s+(?:originals?|files?))))?|`+
+		`(?:do\s+not|don't|never)\s+(?:(?:change|modify|edit|touch|alter|delete|remove|rename|move|overwrite|replace|rewrite|damage|lose)\b.*|(?:create|write|make|add|do)\s+(?:any\s+(?:other|new)|anything|other|new)\b.*)|`+
+		`nothing\s+(?:else|more|other)\b.*|nothing\b.*\b(?:changes?|changed|lost)`+
+		`)[\s.!]*$`, py.I, py.S)
+	carryWrites = rule(`(?:\W|\d)*(?:(?:then|finally|also)\s+)?(?:write|create|make|generate|add|list|save)\b.*?FILE.*$`, py.I, py.S)
+	carryOther  = rule(`(?:\W|\d)*(?:(?:then|finally|also)\s+)?(?:update|change|edit|fix|adapt|adjust|modify)\s+(?:the\s+)?(?:`+oneFile+`(?!'s).*|(?:(?!FILE|\b(?:it|its|them|their|each)\b).)*\sin\s+(?:the\s+)?`+oneFile+`[\s.!]*)$`, py.I, py.S)
+	refersBack  = rule(`\b(?:it|its|them|their|each|every\s+(?:copy|one|file)|both|copies|there|(?:moved|copied|renamed)\s+(?:files?|ones?)|the\s+(?:file|cop(?:y|ies)))\b|それ|各|コピー先|移動先`, py.I)
 
 	// "and add the line: buy tea": what was in the file stays in it. All of that part has to be understood: what is added, its text, and where.
 	// "a line in place of the first one", "the text in German" and "5 to each number" say something else.
@@ -89,7 +96,7 @@ var (
 		`(?:(?:新しい|新規の?)?` + jaQ + `(FILE)` + jaQ + `(?:という(?:名前|ファイル名?))?|(?:新しい|新規の?)?(?:` + jaPlace + jaQ + `(` + jaName + `)/?` + jaQ + `|` + jaQ + `(` + jaName + `)(?:/` + jaQ + `|` + jaQ + `(?:という)?(?:名前の)?(?:新しい)?` + jaPlace + `)))` +
 		`(?:の中|内)?(?:に|へ|として|と)(?:名前を)?(移動|リネーム|改名|変更|コピー|複製|バックアップ|入れ|移)(?:させ)?(?:する|して|し|します|した後|してから|すること|る|て|す)?(?:ください|下さい)?\s*$`)
 	jaDeletes = rule(`(?:(?!から|[行語文]|内容|ヘッダ|コメント).)*(?:を|は)(?:削除|消去|消)[ぁ-ん]*(?:ください|下さい)?\s*$`)
-	jaHarm    = rule(`(?:(?!中身|内容).)*(?:` + jaPlace + `.{0,12}を(?:作|用意)|(?:残|そのまま)).*$`)
+	jaHarm    = rule(`(?:(?!中身|内容).)*(?:` + jaPlace + `.{0,12}を(?:作|用意)|(?:残(?!さ(?:な|ず))|そのまま)).*$`)
 	jaWrites  = rule(`.*FILE` + jaQ + `(?:を|に|へ).*(?:書|作|保存|出力|まとめ|記録)[ぁ-ん成]*(?:ください|下さい)?\s*$`)
 	kana      = rule(`[ぁ-んァ-ヶ一-龠]`)
 
