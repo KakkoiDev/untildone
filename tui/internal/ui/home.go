@@ -163,7 +163,7 @@ func (h *home) update(msg tea.Msg) tea.Cmd {
 
 func (h *home) remove() tea.Cmd {
 	t, a := h.selected(), h.app
-	if t == nil {
+	if t == nil || a.doing != "" { // the "yes" would be dropped: one thing at a time
 		return nil
 	}
 	if t.Status == engine.Running && a.running {
