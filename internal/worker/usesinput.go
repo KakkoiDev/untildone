@@ -28,6 +28,9 @@ func (w *Worker) inputs(command string) (names []string) {
 	}
 	for _, name := range words {
 		name = strings.TrimPrefix(name, "file://$PWD/")
+		if !ruleOff("spoken-input") {
+			name = ofOption.ReplaceAllString(name, "") // --file=nums.txt
+		}
 		if w.isOfPerson(name) && !w.writtenByCheck(name) && !filepath.IsAbs(name) && filepath.IsLocal(name) && w.isText(name) && !slices.Contains(names, name) {
 			names = append(names, name)
 		}
@@ -78,6 +81,62 @@ func stillHas(path, text string) bool {
 	return err == nil && string(now) == text
 }
 
+// The rule spoken-input: "`python3 total.py` prints the sum of the numbers in nums.txt". The command names nothing that goes in, so nothing was ever changed, and
+// a program that is only the typed answer was a SUCCESS. The task says where the numbers are. A file is taken only when the words say that
+// something is read from it: "as told in rules.txt" and "in the style of old.txt" do not.
+var (
+	ofOption = regexp.MustCompile(`^--?[A-Za-z][\w-]*=`)
+	readFrom = regexp.MustCompile("(?i)\\b(?:(?:reads?|opens?|loads?|parses) (?:the )?(?:\\w+ ){0,2}|(?:lines?|numbers?|words?|rows?|entries|names|values|records|amounts|prices|things|items|orders|columns?|letters|characters|data|text|content|contents) (?:of|in|from) (?:the )?(?:file )?)[`\"']?([\\w./-]*\\w\\.\\w{1,8})")
+)
+
+// spokenInputs are the texts that were there when the task began and that it says are read by this command. When it shows more than one way to
+// start the program, only the sentences with this one count: what `total.py --help` or `total.py units` prints may be the same for all files.
+func (w *Worker) spokenInputs(command string) (names []string) {
+	began := w.space.Began(filepath.Join(w.store.Dir, "original"))
+	if ruleOff("spoken-input") || began == nil {
+		return nil
+	}
+	words, err := py.ShlexSplit(command)
+	start := slices.IndexFunc(words, isProgramName)
+	if err != nil || start < 0 {
+		return nil
+	}
+	told, others := "", false
+	for _, sentence := range split(sentenceEnd, flat(w.state.Goal)) {
+		for _, span := range inBackticks.FindAllStringSubmatch(sentence, -1) {
+			usage := strings.Fields(span[1])
+			if len(usage) < 2 || !slices.ContainsFunc(usage, func(word string) bool { return filepath.Clean(word) == filepath.Clean(words[start]) }) {
+				continue
+			}
+			fits := len(usage) == len(words)
+			for n := 0; fits && n < len(words); n++ {
+				fits = usage[n] == words[n] || n > start && standsFor.MatchString(usage[n])
+			}
+			if fits {
+				told += sentence + "\n"
+			} else {
+				others = true
+			}
+		}
+	}
+	if !others {
+		told = flat(w.state.Goal)
+	}
+	var answers []string
+	for _, s := range w.state.Steps {
+		for _, c := range comparedIn(s) {
+			answers = append(answers, fileOf(c.answer))
+		}
+	}
+	for _, m := range readFrom.FindAllStringSubmatch(told, -1) {
+		if name := strings.TrimPrefix(m[1], "./"); began.File(name) && w.isOfPerson(name) && filepath.IsLocal(name) && w.isText(name) &&
+			!w.ordered(name) && !w.writtenByCheck(name) && !slices.Contains(answers, name) && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
 const mostFed = 20 // texts of a folder that goes in
 
 // goesInto are the files and folders of the person that a command gets, and all texts in them.
@@ -96,6 +155,10 @@ func (w *Worker) goesInto(command string) (names, texts []string) {
 		if len(held) > 0 && len(held) <= mostFed {
 			names, texts = append(names, name), append(texts, held...)
 		}
+	}
+	if len(names) == 0 && w.scriptOf(command) == "" {
+		names = w.spokenInputs(command)
+		texts = slices.Clone(names)
 	}
 	return names, unique(texts)
 }

@@ -146,6 +146,27 @@ class WrongPrograms(Case):
             with self.subTest(name):
                 self.assertEqual(self.ends("times.py", program, task, {"want.txt": want, "notes.txt": "b\na\n"}), 0, self.out)
 
+    @proves("P938")
+    @aside_from("to-the-end")
+    def test_what_goes_in_stands_in_the_words_of_the_task(self):
+        """`python3 times.py` prints the sum of the numbers in nums.txt: nothing was changed there, and the typed answer was a SUCCESS."""
+        nums, words = {"nums.txt": "3\n4\n5\n", "want.txt": "12\n"}, {"w.txt": "pear\nfig\n", "want.txt": "fig\npear\n"}
+        says = " want.txt is what is printed for `python3 times.py`."
+        in_words, option = "`python3 times.py` prints the sum of the numbers in nums.txt." + says, "`python3 times.py --file=FILE` prints the sum. want.txt is what is printed for `python3 times.py --file=nums.txt`."
+        sort = "`python3 times.py` prints the words in w.txt, sorted." + says
+        for task, files, right, typed, code in (
+                (in_words, nums, "print(sum(map(int, open('nums.txt').read().split())))\n", "print(12)\n", 4),
+                (option, nums, "import sys\nprint(sum(map(int, open(sys.argv[1].split('=')[1]).read().split())))\n", "print(12)\n", 4),
+                (sort, words, "print(*sorted(open('w.txt').read().split()), sep='\\n')\n", "print('fig')\nprint('pear')\n", 5)):
+            with self.subTest(task=task):
+                self.assertEqual(self.ends("times.py", right, task, files), 0, self.out)
+                self.assertEqual(self.ends("times.py", typed, task, files), code, self.out)
+                self.assertEqual(self.ends("times.py", typed, task, files, without="spoken-input"), 0, self.out)
+        self.assertEqual(self.ends("times.py", "print('HELLO pear')\n", "`python3 times.py` prints the banner as told in w.txt." + says, {**words, "want.txt": "HELLO pear\n"}), 0, self.out)
+        usage = sort + " `python3 times.py --help` prints how it is used. help.txt is what is printed for `python3 times.py --help`."
+        both = "import sys\nprint('usage: pear' if sys.argv[1:] else '\\n'.join(sorted(open('w.txt').read().split())))\n"
+        self.assertEqual(self.ends("times.py", both, usage, {**words, "help.txt": "usage: pear\n"}), 0, self.out)
+
 
 if __name__ == "__main__":
     unittest.main()
