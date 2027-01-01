@@ -264,7 +264,10 @@ func garbledOption(check string) string {
 
 // garbledFile is the same for a check in a task file.
 func garbledFile(name string, steps []task.Item) string {
-	n := task.GarbledCheck(name, steps)
+	return garbledStep(task.GarbledCheck(name, steps), name)
+}
+
+func garbledStep(n int, name string) string {
 	if n == 0 {
 		return ""
 	}
@@ -285,7 +288,10 @@ func assignment(a *Args, root string) (goal string, steps []task.Item, protect [
 	}
 	goal, protect = a.Task, inProject(a.Protect, root)
 	if a.Task == "-" && !isFile {
-		goal, steps = task.ParseMarkdown(a.Text)
+		goal, steps = task.ParseMarkdown(task.Decode(a.Text))
+		if problem := garbledStep(task.GarbledIn(a.Text, steps), "the text from stdin"); problem != "" {
+			return "", nil, nil, problem
+		}
 		isFile = true
 	} else if isFile {
 		text, err := task.ReadText(a.Task)

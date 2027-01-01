@@ -21,7 +21,6 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/KakkoiDev/untildone/internal/proc"
-	"github.com/KakkoiDev/untildone/internal/task"
 	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
@@ -199,15 +198,15 @@ func page(a *Args, text string) {
 }
 
 // stdin is all of it, for a word `-`. Nothing is read from a terminal, where it would look as if the program hung.
-func stdin(what, instead string) (string, error) {
+func stdin(what, instead string) ([]byte, error) {
 	if isTerminal(os.Stdin) {
-		return "", fmt.Errorf("- reads %s from another program or a file, and nothing is connected: %s", what, instead)
+		return nil, fmt.Errorf("- reads %s from another program or a file, and nothing is connected: %s", what, instead)
 	}
 	data, err := io.ReadAll(os.Stdin)
 	if err != nil {
-		return "", errors.New(proc.Error(err))
+		return nil, errors.New(proc.Error(err))
 	}
-	return task.Decode(data), nil
+	return data, nil
 }
 
 // tidy is what `draft` and `check` have to end when they are stopped: the command that runs, and a folder.

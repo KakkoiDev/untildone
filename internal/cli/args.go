@@ -70,7 +70,7 @@ type Args struct {
 	JSON, DryRun, NoInput, NoColor bool
 	KeyFile                        string // --api-key-file; APIKey is what is in it, or in the environment
 	APIKey                         string
-	Text                           string   // what came through stdin, when Task is "-"
+	Text                           []byte   // what came through stdin, when Task is "-"
 	Outside                        []string // everything behind `bench` or `ui`
 
 	empty string                // --check or --dir that was given with nothing in it

@@ -650,7 +650,15 @@ func block(raw, lines []string, n int) (code []string, mark string, end int) {
 // 0: every check is the one that the person wrote.
 func GarbledCheck(path string, steps []Item) int {
 	data, err := os.ReadFile(path)
-	if err != nil || utf8.Valid(data) || bytes.HasPrefix(data, []byte{0xff, 0xfe}) || bytes.HasPrefix(data, []byte{0xfe, 0xff}) {
+	if err != nil {
+		return 0
+	}
+	return GarbledIn(data, steps)
+}
+
+// GarbledIn is GarbledCheck for a text that was read already.
+func GarbledIn(data []byte, steps []Item) int {
+	if utf8.Valid(data) || bytes.HasPrefix(data, []byte{0xff, 0xfe}) || bytes.HasPrefix(data, []byte{0xfe, 0xff}) {
 		return 0
 	}
 	return slices.IndexFunc(steps, func(s Item) bool { return strings.ContainsRune(s.Check, utf8.RuneError) }) + 1

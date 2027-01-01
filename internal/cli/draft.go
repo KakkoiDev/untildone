@@ -197,7 +197,12 @@ func prepare(a *Args, root string) int {
 		return problem("a run works in this folder now, and trying the checks would disturb it. See how far it is: untildone status %s", py.Quote(root))
 	}
 	if a.Cmd == "check" && a.Task == "-" && !exists(path) {
-		if tryChecks(root, a.Text, 60) > 0 {
+		text := task.Decode(a.Text)
+		_, steps := task.ParseMarkdown(text)
+		if wrong := garbledStep(task.GarbledIn(a.Text, steps), "the text from stdin"); wrong != "" {
+			return problem("%s", wrong)
+		}
+		if tryChecks(root, text, 60) > 0 {
 			return 1
 		}
 		return 0
