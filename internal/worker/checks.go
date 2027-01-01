@@ -619,10 +619,11 @@ func (w *Worker) inside(name string) string {
 	return rel
 }
 
-// brokenBy lists the finished steps whose checks fail now. Only the cheap ones are watched all the time; the end checks them all.
+// brokenBy lists the finished steps whose checks fail now. Only the cheap ones are watched all the time; the end checks them all, also when
+// there is no last look (step nil).
 func (w *Worker) brokenBy(step *task.Step) []*task.Step {
 	var out []*task.Step
-	limit, all := min(20, w.cfg.CheckTimeout), step != nil && guess(step)
+	limit, all := min(20, w.cfg.CheckTimeout), step == nil || guess(step)
 	if all { // a guess must not undo what a slow check proves
 		limit = w.cfg.CheckTimeout
 	}
@@ -634,7 +635,8 @@ func (w *Worker) brokenBy(step *task.Step) []*task.Step {
 					code = 0
 				}
 			}
-			if code != 0 {
+			// after the limit of the run a command has little time: a slow check that was cut off says nothing
+			if code != 0 && !(step == nil && other.Cost >= 3 && w.cfg.Over(0) && stoppedLate(code, said)) {
 				if w.brokeSays == nil {
 					w.brokeSays = map[int]string{}
 				}

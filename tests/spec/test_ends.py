@@ -27,6 +27,17 @@ class Ends(Case):
         self.assertEqual(len(self.requests), 0)
 
     @proves("P160")
+    def test_a_slow_check_that_unfinished_work_broke_is_not_reported_as_passing(self):
+        """Only checks under 3 s were run again when there is no last look: the report said `this passes` of one that fails."""
+        self.steps("make out.txt | sleep 3.2; grep -q ok out.txt\nmake b.txt | grep -q hello b.txt")
+
+        def script(n, body):
+            return {**WRITE, "content": "ok\n" if step_of(body) == 1 else f"bad {n}\n"}
+        self.assertEqual(self.run_task(script, "--attempts", "1", task="TASK.md"), 2, self.out)
+        self.assertEqual([s["status"] for s in self.state()["steps"]], ["todo", "todo"], self.out)
+        self.assertNotIn("Step 1: this passes", self.out)
+
+    @proves("P160")
     def test_the_verdict_is_the_first_word(self):
         self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
         self.assertRegex(self.out, r"(?m)^SUCCESS: every check passes\.\ndone: 1/1 steps")
