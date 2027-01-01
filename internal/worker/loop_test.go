@@ -263,7 +263,6 @@ func TestTheBestVersionIsKeptAsideWhenAReworkBeginsFromTheFiles(t *testing.T) {
 	}
 }
 
-
 // TestTheBestVersionIsKnownAfterAKill: the worker died after a turn that got farther, before that version was copied or in the middle of it. The
 // next worker went on from the files, did not know that they were the best, and could not go back to them when the next turn spoiled them.
 func TestTheBestVersionIsKnownAfterAKill(t *testing.T) {
