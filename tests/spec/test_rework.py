@@ -134,6 +134,17 @@ class Rework(Case):
         self.assertEqual((code, self.text("out.txt")), (0, "ok\n"), out)
         self.assertIn(words, json.dumps(self.requests))
 
+    @proves("P636")
+    def test_the_same_words_again_do_not_make_a_second_step(self):
+        """The server wanted a key. The command typed again added the words once more, and one of the two had no test: UNPROVEN for ever."""
+        self.put("calc.py", WRONG)
+        self.steps("make out.txt | grep -q ok out.txt")
+        self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
+        self.model(lambda n, body: WRITE, key="secret")
+        self.assertEqual(self.cli("rework", WORDS, "--step", "1", *self.options())[0], 3, self.out)
+        code, out = self.rework(writes([("calc.py", RIGHT)]), WORDS, "--step", "1")
+        self.assertEqual((code, len(self.state()["steps"])), (0, 2), out)
+
 
 if __name__ == "__main__":
     import unittest

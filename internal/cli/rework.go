@@ -44,6 +44,12 @@ func rework(store *task.Store, a *Args) (problem string) {
 		}
 		if about.Status != "done" {
 			again = append(again, about)
+		} else if said != "" { // the same words once more, after a try that did not get to the end of them: no second step
+			for _, s := range state.Steps {
+				if s.Added && s.Status != "done" && strings.HasPrefix(s.Text, said+"\nThis is about what was made for: "+firstLine(about.Text)) {
+					again = append(again, s)
+				}
+			}
 		}
 	} else {
 		// Of cases that the model thought up the person has said nothing yet: what they do say is no part of that repair, whose check knows

@@ -1067,6 +1067,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P635** What `rework` is given in words is not taken as done because the check of an open step passes by itself, for example after the person repaired the file by hand. When no attempt has been made since the words were said, they become a step of their own at the end, as when nothing had failed (P161), with its own test.
 
+**P636** The same words of `rework --step N` typed again, while the step that was made of them is not done (the server could not be reached, say), take up that step. They do not make a second one.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
