@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -55,6 +57,27 @@ func TestTheStartOfARunIsNoProblem(t *testing.T) {
 	now("starting") // it is from the run before
 	_ = os.Chtimes(beat, time.Now(), time.Now())
 	now("starting again after a problem") // a worker of this run has broken its promise
+}
+
+// The word behind "cut off:" has to say something to a person, also when the program learned a new one.
+func TestEveryReasonToCutAReplyHasWords(t *testing.T) {
+	files, _ := filepath.Glob("../../../internal/*/*.go")
+	var found []string
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		data, _ := os.ReadFile(file)
+		for _, m := range regexp.MustCompile(`(?:\bCut: |\bCut = |\.cut\()"([\w-]+)"`).FindAllStringSubmatch(string(data), -1) {
+			found = append(found, m[1])
+			if why(m[1]) == m[1] {
+				t.Errorf("%s cuts a reply with %q, for which there are no words", file, m[1])
+			}
+		}
+	}
+	if !slices.Contains(found, "echo") || !slices.Contains(found, "repetition") {
+		t.Error("the places were not found:", found)
+	}
 }
 
 // "It is right" is no wish for more work.

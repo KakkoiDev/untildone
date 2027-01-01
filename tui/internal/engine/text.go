@@ -200,6 +200,7 @@ var cutWords = map[string]string{
 	"stall": "it went silent", "first-token": "it did not begin", "repetition": "it repeated itself", "length": "it got too long",
 	"thinking": "it only thought and did not act", "turn-time": "it took too long", "echo": "it copied its instructions",
 	"copying": "it copied other files", "server": "the server failed",
+	"long": "it was longer than an action can be",
 }
 
 func why(cut string) string {
