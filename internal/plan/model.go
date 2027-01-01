@@ -300,13 +300,23 @@ func saysNothing(step Step) bool {
 	if step.File != "" {
 		rest = strings.ReplaceAll(rest, step.File, " ")
 	}
-	return len(regexp.MustCompile(`[\pL\pN]{2,}`).FindAllString(onlyMakes.ReplaceAllString(rest, " "), -1)) < 3
+	words := 0
+	for _, word := range regexp.MustCompile(`[\pL\pM\pN]{2,}`).FindAllString(onlyMakes.ReplaceAllString(rest, " "), -1) {
+		words++
+		if noBlanks.MatchString(word) { // about three letters are a word there
+			words += (py.Len(word) - 1) / 3
+		}
+	}
+	return words < 3
 }
+
+// noBlanks: writing without blanks between the words. A whole sentence in Japanese counted as one word, so it "said nothing".
+var noBlanks = regexp.MustCompile(`[\p{Han}\p{Hiragana}\p{Katakana}\p{Thai}\p{Lao}\p{Khmer}\p{Myanmar}]`)
 
 var (
 	ending    = regexp.MustCompile(`^[^\s*?"'<>|]*\.[A-Za-z][A-Za-z0-9]{0,9}$|^([^\s]*/)?(Makefile|Dockerfile|LICENSE)$`)
-	fileNames = regexp.MustCompile(`[\pL\pN_./-]*\.[A-Za-z][A-Za-z0-9]{0,9}\b|\b(?:Makefile|Dockerfile|LICENSE)\b`)
-	toWrite   = regexp.MustCompile(`(?i)\b(?:write|create|make|add|change|update|extend|build|save|put|generate)\b(?:\s+[\pL\pN_-]+){0,3}[\s` + "`" + `'"]+$`)
+	fileNames = regexp.MustCompile(`[\pL\pM\pN_./-]*\.[A-Za-z][A-Za-z0-9]{0,9}\b|\b(?:Makefile|Dockerfile|LICENSE)\b`)
+	toWrite   = regexp.MustCompile(`(?i)\b(?:write|create|make|add|change|update|extend|build|save|put|generate)\b(?:\s+[\pL\pM\pN_-]+){0,3}[\s` + "`" + `'"]+$`)
 )
 
 // isName: the text is the name of a file in the project, and nothing else.

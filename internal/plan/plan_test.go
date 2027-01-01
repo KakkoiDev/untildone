@@ -685,7 +685,8 @@ func TestTheFileOfAStepIsToldByItsWords(t *testing.T) {
 // of the checklist was "Create a file named sum.py." The person has nothing to say yes to in such a step.
 func TestAStepThatOnlyNamesItsFile(t *testing.T) {
 	for text, nothing := range map[string]bool{"Create a file named count.py.": true, "Write count.py": true, "a new Python script": true,
-		"Write count.py: prints the ten most frequent words of a text file": false, "count.py reads numbers and prints their sum": false} {
+		"Write count.py: prints the ten most frequent words of a text file": false, "count.py reads numbers and prints their sum": false,
+		"合計を計算して表示する。": false, "count.pyを書く": true, "count.py: คำนวณผลรวมแล้วแสดง": false} {
 		if got := saysNothing(Step{Text: text, File: "count.py"}); got != nothing {
 			t.Errorf("%q: %v", text, got)
 		}
