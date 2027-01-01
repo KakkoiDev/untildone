@@ -497,7 +497,8 @@ func accepted(root string, state *task.State) bool {
 }
 
 // setAside keeps the record of another assignment. back undoes that: when the new record cannot be written, the folder must not be left
-// without one (a full disk: the records were moved away, and the next run began anew and wrote over the finished work).
+// without one (a full disk: the records were moved away, and the next run began anew and wrote over the finished work). state.json also stays in
+// its place until the new one takes it: a run that was killed in between left nothing to go on from.
 func setAside(store *task.Store) (back func(), err error) {
 	now := int(task.Now())
 	aside := filepath.Join(store.Dir, fmt.Sprintf("previous-%d", now))
@@ -514,9 +515,20 @@ func setAside(store *task.Store) (back func(), err error) {
 		for _, name := range moved {
 			os.Rename(filepath.Join(aside, name), filepath.Join(store.Dir, name))
 		}
+		os.Remove(filepath.Join(aside, "state.json"))
 		os.Remove(aside) // only when it is empty
 	}
-	for _, name := range []string{"state.json", "journal.jsonl", "original"} {
+	if data, err := os.ReadFile(store.Path); err == nil {
+		err = task.WriteText(filepath.Join(aside, "state.json"), string(data))
+		if err != nil {
+			back()
+			return func() {}, err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		back()
+		return func() {}, err
+	}
+	for _, name := range []string{"journal.jsonl", "original"} {
 		if err := os.Rename(filepath.Join(store.Dir, name), filepath.Join(aside, name)); err == nil {
 			moved = append(moved, name)
 		} else if !errors.Is(err, os.ErrNotExist) {
@@ -713,11 +725,11 @@ func run(a *Args, root string) int {
 				}
 				back, err = setAside(store)
 			}
-			if err == nil {
-				err = store.Create(goal, steps, protect, cfg)
-			}
-			if err == nil && before != nil && !a.Fresh && before.Goal == goal {
-				carryOver(store.State, before, kept, asked)
+			if err == nil { // in one save: killed between two, the run had lost what the person had asked for, and ended as SUCCESS
+				store.Begin(goal, steps, protect, cfg)
+				if before != nil && !a.Fresh && before.Goal == goal {
+					carryOver(store.State, before, kept, asked)
+				}
 				err = store.Save()
 			}
 			if err != nil {

@@ -305,6 +305,31 @@ func TestASecondRunLeavesTheFirstAlone(t *testing.T) {
 	}
 }
 
+// Killed between the old record and the new one, the folder had none: the next run began anew, without what the person had asked for with rework,
+// and ended as SUCCESS.
+func TestTheRecordStaysUntilTheNewOneTakesItsPlace(t *testing.T) {
+	p := newProject(t)
+	store, _ := task.Open(p.root)
+	if err := store.Create("first", []task.Item{{Text: "a", Check: "false"}}, []string{}, task.Config{}); err != nil {
+		t.Fatal(err)
+	}
+	store.Log("turn")
+	before := p.text(".untildone/state.json")
+	back, err := setAside(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, _ := filepath.Glob(filepath.Join(p.root, ".untildone/previous-*/*"))
+	if p.text(".untildone/state.json") != before || len(kept) != 2 {
+		t.Error("the folder has no record now, or the copy of it is not whole:", kept)
+	}
+	back()
+	kept, _ = filepath.Glob(filepath.Join(p.root, ".untildone/previous-*"))
+	if p.text(".untildone/state.json") != before || len(store.Journal()) != 1 || len(kept) != 0 {
+		t.Error("not as before:", kept)
+	}
+}
+
 func TestTheTerminalMayGoAway(t *testing.T) {
 	p := newProject(t)
 	url, _ := model(t, slowly(300*time.Millisecond))

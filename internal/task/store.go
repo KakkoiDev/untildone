@@ -116,6 +116,12 @@ func Open(root string) (*Store, error) {
 }
 
 func (s *Store) Create(goal string, steps []Item, protect []string, config Config) error {
+	s.Begin(goal, steps, protect, config)
+	return s.Save()
+}
+
+// Begin is Create without the save: what else belongs into the new record goes into the file with it, in one piece.
+func (s *Store) Begin(goal string, steps []Item, protect []string, config Config) {
 	s.State = &State{Goal: goal, Created: Now(), Status: "running", Protect: protect, Config: config, Seed: int(rand.Int32())}
 	for n, step := range steps {
 		source := ""
@@ -128,7 +134,6 @@ func (s *Store) Create(goal string, steps []Item, protect []string, config Confi
 			last.Ticked, last.Status, last.CheckFrom = true, "done", "none"
 		}
 	}
-	return s.Save()
 }
 
 func (s *Store) AddStep(number int, text, check, source string) {
