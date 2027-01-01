@@ -71,6 +71,7 @@ class WrongPrograms(Case):
                 ("empties its input", prints + "open(sys.argv[1], 'w').close()\n", PRINTS, "destroys what it reads"),
                 ("deletes its input, writes", writes.format("'w'") + "os.remove(sys.argv[1])\n", WRITES, "destroys what it reads"),
                 ("crashes over its output", writes.format("'x'"), WRITES, "it crashes: FileExistsError"),
+                ("crashes over its output, and has no words for it", SORT + "assert not os.path.exists(sys.argv[2])\nopen(sys.argv[2], 'w').writelines(lines)\n", WRITES, "it crashes: AssertionError"),
                 ("adds to its output", writes.format("'a'"), WRITES, "out.txt is not what it was after the first time")):
             with self.subTest(name):
                 self.assertEqual(self.ends("order.py", program, task, LINES), 5, self.out)
