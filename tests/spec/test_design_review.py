@@ -44,12 +44,12 @@ class DesignReview(Case):
 
     @proves("P706")
     def test_the_report_says_that_the_rules_were_not_tried_and_why(self):
-        self.assertEqual(self.add(ALL, "", "--ctx", "8192", task=RULES), 0, self.out)
+        self.assertEqual(self.add(ALL, "", "--ctx", "8192", task=RULES), 4, self.out)
         self.assertIn("The rules of the task were NOT tried: that needs a context window of 16384, and the model had 8192", self.out)
         self.tearDown()
         self.setUp()
         self.put("tables.py", "".join(f"# remark number {n * n} is about {n}\n" for n in range(900)))
-        self.assertEqual(self.add(ALL, "", "--ctx", "16384", task=RULES), 0, self.out)
+        self.assertEqual(self.add(ALL, "", "--ctx", "16384", task=RULES), 4, self.out)
         self.assertIn("The rules of the task were NOT tried: the programs are too long", self.out)
 
     @proves("P707")

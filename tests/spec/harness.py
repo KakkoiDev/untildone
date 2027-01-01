@@ -43,6 +43,15 @@ def proves(*promises):
     return mark
 
 
+def aside_from(*rules):
+    """The test is about something else than these rules, which would change how its runs end. `to-the-end`: the model server of the tests has
+    a window of 8192, too small to try the rules of a task, so a right program ends as UNPROVEN and not as SUCCESS."""
+    def mark(test):
+        test.aside = rules
+        return test
+    return mark
+
+
 def head(body):
     """The message that says what to do."""
     return body["messages"][1]["content"]
@@ -184,6 +193,9 @@ class Case(unittest.TestCase):
 
     def start(self, *args, cwd=None, **options):
         options = {"stdout": subprocess.PIPE, "stderr": subprocess.STDOUT, "stdin": subprocess.DEVNULL, "env": self.env, **options}
+        if aside := getattr(getattr(self, self._testMethodName), "aside", ()):
+            env = options["env"]
+            options["env"] = {**env, "UNTILDONE_WITHOUT": ",".join(filter(None, [env.get("UNTILDONE_WITHOUT", ""), *aside]))}
         options["env"] = self.safe(args, options["env"])
         self.started.append(subprocess.Popen([*self.bin, *map(str, args)], cwd=cwd or self.root, **options))
         return self.started[-1]
