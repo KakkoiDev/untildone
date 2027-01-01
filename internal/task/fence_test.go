@@ -20,3 +20,26 @@ func TestAFenceBehindTheWordCheckOpensTheCommand(t *testing.T) {
 		t.Errorf("never closed: %+v", steps)
 	}
 }
+
+// A step that no one saw any more was not worked on, and the run ended with SUCCESS.
+func TestNoStepIsSwallowedByWhatOnlyLooksLikeACodeBlock(t *testing.T) {
+	last := "- b\n  check:\n  ```\n  test -f b\n  ```\n"
+	for _, text := range []string{
+		"- a\n  ```npm test``` must pass\n",
+		"- a\n```a``` and ```b``` are names\n",
+		"- a\n- ```\n  some code\n  ```\n",
+		"- a\n1. ```bash\n   some code\n   ```\n",
+		"- ```bash\n  some code\n  ```\n",
+		"- a\n  - ~~~\n    - no step\n    check: `no`\n    ~~~\n",
+	} {
+		_, steps := ParseMarkdown("# G\n## Steps\n" + text + last)
+		if n := len(steps); n == 0 || steps[n-1].Text != "b" || steps[n-1].Check != "test -f b" || n > 1 && steps[0].Check != "" {
+			t.Errorf("%q: %+v", text, steps)
+		}
+	}
+	// and in the goal
+	_, steps := ParseMarkdown("# G\n- ```\n  x\n  ```\n## Steps\n- b\n  check: `test -f b`\n```\ny\n```\n")
+	if len(steps) != 1 || steps[0].Check != "test -f b" {
+		t.Errorf("goal: %+v", steps)
+	}
+}

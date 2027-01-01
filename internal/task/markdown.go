@@ -288,6 +288,17 @@ func ParseMarkdown(text string) (string, []Item) {
 			goal = append(goal, line)
 		}
 		awaited, blank, listed = false, false, -1
+		// "- ```bash": the item opens a code block, and the marks that close it must not open another one
+		if item != nil && opens.Match(item.Group(4)) != nil && below(lines, n, item.Group(4)) {
+			code, mark, end := block(lines, n)
+			rows := strings.Join(append(code, mark), "\n")
+			if len(steps) > 0 && !over {
+				steps[len(steps)-1].Text += "\n" + rows
+			} else {
+				goal = append(goal, rows)
+			}
+			n = end
+		}
 	}
 	for n := range steps {
 		steps[n].Text = py.Strip(steps[n].Text)
@@ -330,6 +341,9 @@ func block(lines []string, n int) (code []string, mark string, end int) {
 		return nil, "", 0
 	}
 	space, mark := open.Group(1), open.Group(2)
+	if mark[0] == '`' && strings.Contains(lines[n-1][len(open.Group(0)):], "`") { // "```npm test``` must pass" is a sentence
+		return nil, "", 0
+	}
 	for k := n; k < len(lines); k++ {
 		if py.Strip(lines[k]) == mark {
 			return code, mark, k + 1
