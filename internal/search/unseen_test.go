@@ -39,3 +39,21 @@ func TestACommentOfAReadmeIsNotReadWhateverIsInIt(t *testing.T) {
 		}
 	}
 }
+
+// HTML lets a <p> end without a mark, and a "/" at the end of <div hidden/> means nothing (P714).
+func TestWhatIsHiddenIsNotReadWhereverItEnds(t *testing.T) {
+	for page, want := range map[string]string{
+		"<p hidden>secret<p>seen</p>":                                      "seen",
+		"<div>a<p hidden>secret</div>b":                                    "a\nb",
+		"a<p hidden>secret <b>too</b><br>secret<ul><li>b</ul>":             "a\n- b",
+		"a<p hidden>secret</i></div>secret</p>b":                           "a\nb",
+		"a<div hidden/>secret</div>b":                                      "a\nb",
+		"<div hidden>a<div hidden>secret</div>b":                           "a\nb",
+		`<p>a <i class="icon" aria-hidden="true"/> b</p><p><i>c</i> d</p>`: "a b\nc d",
+		"a<hr hidden/>b": "a\nb",
+	} {
+		if got := pageText(page); got != want {
+			t.Errorf("%q: %q, not %q", page, got, want)
+		}
+	}
+}

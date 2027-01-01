@@ -50,7 +50,7 @@ func (t *token) hidden() bool {
 		case "hidden":
 			return true
 		case "aria-hidden":
-			return strings.EqualFold(a[1], "true")
+			return strings.EqualFold(a[1], "true") && !t.closed // for those who listen; <i aria-hidden="true"/> is a picture, and people see what follows
 		case "style":
 			if unseen.MatchString(html.UnescapeString(a[1])) {
 				return true
@@ -232,14 +232,19 @@ func (s *scanner) inside(name string) string {
 
 // ends is where each tag that is closed has its end: from the place behind the one tag to the place behind the other. One walk over
 // the page finds them all; to look for each end on its own, a page of tags that are never closed would be read again for every one.
+// A <p> also ends, without a mark, where a block begins or where the block that it is in ends.
 func ends(page string) map[int]int {
 	s, out, open := &scanner{page: page}, map[int]int{}, map[string][]int{}
 	for {
+		at := s.pos
 		t, more := s.next()
 		if !more {
 			return out
 		}
-		if t.kind == '<' && !t.closed {
+		if p := open["p"]; len(p) > 0 && blocks[t.name] && (t.kind == '<' || t.name != "p" && len(open[t.name]) > 0) {
+			out[p[len(p)-1]], open["p"] = at, p[:len(p)-1]
+		}
+		if t.kind == '<' && (!t.closed || t.hidden()) { // a browser takes the "/" of <div hidden/> for nothing
 			open[t.name] = append(open[t.name], s.pos)
 		} else if stack := open[t.name]; t.kind == '/' && len(stack) > 0 {
 			out[stack[len(stack)-1]], open[t.name] = s.pos, stack[:len(stack)-1]
@@ -261,6 +266,9 @@ var (
 	// these begin a line
 	lines = set(`p div br li ul ol dl dt dd tr table h1 h2 h3 h4 h5 h6 section article main aside figure figcaption pre blockquote hr
 		form fieldset details summary address option body`)
+	// these end a <p>
+	blocks = set(`p div ul ol li dl dt dd table h1 h2 h3 h4 h5 h6 section article main aside figure figcaption pre blockquote hr form fieldset details
+		summary address nav header footer`)
 	// a word can go on through these; all others are a space
 	inline = set("a b i u s em strong span code sub sup font mark small abbr var kbd samp cite q ins del big tt wbr time data bdi bdo")
 )
@@ -296,7 +304,7 @@ func pageText(page string) string {
 			if title == "" {
 				title = oneLine(html.UnescapeString(t.text))
 			}
-		case t.kind == '<' && (dropped[t.name] || t.hidden()) && !t.closed && !open[t.name]:
+		case t.kind == '<' && (dropped[t.name] && !t.closed && !open[t.name] || t.hidden() && (!open[t.name] || closed[s.pos] > 0)):
 			if closed == nil {
 				closed = ends(page)
 			}
