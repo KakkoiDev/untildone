@@ -179,6 +179,7 @@ func (c *create) title() string {
 func (c *create) typing() bool  { return c.stage == asking || c.stage == editing }
 func (c *create) working() bool { return c.stage == drafting || c.stage == checking }
 func (c *create) tick() tea.Cmd { return nil }
+func (c *create) oneLine() bool { return c.stage == asking && oneLiner(c.form) }
 
 func (c *create) open() tea.Cmd {
 	switch c.stage {
@@ -207,6 +208,9 @@ func (c *create) resize(w, h int) {
 	c.what.Description(about).Lines(max(least, min(6, h-13)))
 	c.who.Height(1 + map[bool]int{true: 2, false: c.ways}[h < 14]) // the list scrolls in a low window: what is typed needs the room
 	c.form.WithWidth(w - 2).WithHeight(h)
+	if c.form.GetFocusedField().GetKey() != "dir" {
+		c.where.field.Value(&c.dir) // else it goes on showing the end that a narrower window had room for
+	}
 	c.form.Update(nil) // draws the fields again
 	c.steps.SetWidth(w)
 	c.steps.SetHeight(max(1, h))

@@ -11,16 +11,16 @@
      qwen3:0.6b
      llama3.2:3b
 
+   Search the web while you plan?
+   › Yes, and show me what is looked up
+     No, nothing leaves this machine
+
    Longest turn of one task, in hours
    If it is not finished by then, the next task has a turn. It goes on later; nothing is lost.
    1
 
    Command that starts the model server
    Only if untildone is to start it for you. With Ollama, leave it empty.
-
-
-
-
 
 
 

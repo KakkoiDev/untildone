@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 )
@@ -66,4 +68,24 @@ func hints(show bool, fields ...hinted) {
 			f.field.Description("")
 		}
 	}
+}
+
+// oneLiner says whether the field in use has one line only. Pasted lines were joined with spaces there, without a word.
+func oneLiner(f *huh.Form) bool {
+	_, yes := f.GetFocusedField().(*huh.Input)
+	return yes
+}
+
+// firstLine is the first line with something in it. more: there are others.
+func firstLine(text string) (first string, more bool) {
+	for l := range strings.Lines(text) {
+		if l = strings.TrimSpace(l); l == "" {
+			continue
+		}
+		if first != "" {
+			return first, true
+		}
+		first = l
+	}
+	return first, false
 }

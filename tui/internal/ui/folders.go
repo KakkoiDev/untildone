@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -17,6 +18,7 @@ type folders struct {
 	app  *App
 	back screen
 	path string
+	rest string // what was typed and is not there yet: it can be made in any folder
 	list list.Model
 	err  string
 	busy bool
@@ -29,13 +31,17 @@ type (
 		names []string
 		err   error
 	}
-	folderRow string // "" = this one
+	folderRow string // "" = this one, makeHere = a new one in it
 )
+
+// makeHere is no name that a folder can have.
+const makeHere folderRow = "/"
 
 func (f folderRow) FilterValue() string { return string(f) }
 
 func newFolders(a *App, back screen, start string) *folders {
-	f := &folders{app: a, back: back, path: start, list: list.New(nil, folderPainter{a.theme}, 80, 10)}
+	f := &folders{app: a, back: back, path: start}
+	f.list = list.New(nil, folderPainter{a.theme, f}, 80, 10)
 	l := &f.list
 	l.SetShowTitle(false)
 	l.SetShowFilter(false)
@@ -96,8 +102,19 @@ func (f *folders) update(msg tea.Msg) tea.Cmd {
 			f.err = sentence(msg.err)
 			return nil
 		}
+		if f.rest == "" && msg.path != f.path { // the first look went up to what is there
+			if rest, err := filepath.Rel(msg.path, f.path); err == nil && !strings.HasPrefix(rest, "..") && f.list.Items() == nil {
+				f.rest = rest
+			}
+		}
 		f.path = msg.path
-		items := []list.Item{folderRow("")}
+		items := []list.Item{}
+		if f.rest != "" {
+			items = append(items, makeHere)
+		}
+		if f.path != f.app.opt.Home && f.path != "/" { // the model runs commands there: a folder inside, please
+			items = append(items, folderRow(""))
+		}
 		for _, n := range msg.names {
 			items = append(items, folderRow(n))
 		}
@@ -116,6 +133,10 @@ func (f *folders) update(msg tea.Msg) tea.Cmd {
 			r, ok := f.list.SelectedItem().(folderRow)
 			switch {
 			case !ok:
+				return nil
+			case r == makeHere && msg.String() == "enter":
+				return f.leave(filepath.Join(f.path, f.rest))
+			case r == makeHere:
 				return nil
 			case r != "":
 				return f.read(filepath.Join(f.path, string(r)), false)
@@ -143,14 +164,24 @@ func (f *folders) note() note {
 	if f.err != "" {
 		return note{bad, f.err}
 	}
-	return note{dim, "For a new folder, go back and type its name."}
+	at := ""
+	if n := len(f.list.Items()); n > f.list.Paginator.PerPage && f.list.Paginator.PerPage > 0 {
+		at = fmt.Sprintf("%d of %d. ", f.list.Index()+1, n)
+	}
+	if f.path == f.app.opt.Home || f.path == "/" {
+		return note{dim, at + "Open a folder in here: this one itself is too big to be worked in."}
+	}
+	return note{dim, at + "For a new folder, go back and type its name."}
 }
 
 func (f *folders) keys() []key.Binding {
 	return []key.Binding{bind("enter", "open or take", "enter"), bind("esc", "back", "esc"), bind("←", "folder above", "left"), bind("↑↓", "move", "up")}
 }
 
-type folderPainter struct{ theme *theme }
+type folderPainter struct {
+	theme *theme
+	of    *folders
+}
 
 func (p folderPainter) Height() int                         { return 1 }
 func (p folderPainter) Spacing() int                        { return 0 }
@@ -159,8 +190,11 @@ func (p folderPainter) Update(tea.Msg, *list.Model) tea.Cmd { return nil }
 func (p folderPainter) Render(out io.Writer, m list.Model, index int, item list.Item) {
 	r, _ := item.(folderRow)
 	text, style := oneLine(string(r))+"/", p.theme.plain
-	if r == "" {
+	switch r {
+	case "":
 		text, style = "Take this folder", p.theme.good
+	case makeHere:
+		text, style = "Make “"+oneLine(p.of.rest)+"” in here", p.theme.good
 	}
 	bar := "   "
 	if index == m.Index() {

@@ -123,13 +123,13 @@ func TestTypingAheadInTheSettings(t *testing.T) {
 	s.see("Server up")
 	s.press("o", "ctrl+u")
 	s.write("localhost:7000/v1")
-	s.press("enter", "enter", "ctrl+u")
+	s.press("enter", "enter", "down", "enter", "ctrl+u")
 	s.write("3")
 	s.press("enter")
 	s.write("sh serve it")
 	s.press("enter")
 	s.see("Settings saved.")
-	if got := f.Settings(); got.URL != "http://localhost:7000/v1" || got.Hours != 3 || got.ServerCmd != "sh serve it" {
+	if got := f.Settings(); got.URL != "http://localhost:7000/v1" || got.Hours != 3 || got.ServerCmd != "sh serve it" || !got.NoSearch {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -220,9 +220,9 @@ func TestHalfWrittenTaskIsKept(t *testing.T) {
 	if s.settle(20 * time.Millisecond); s.quit {
 		t.Fatal("the text is lost")
 	}
-	s.press("esc") // any other key goes on
-	s.not("Press ctrl+c again")
-	s.press("q")
+	s.press("q") // any other key goes on, and does nothing else
+	s.not("Press ctrl+c again", "lose what you wrote?")
+	s.press("esc", "q")
 	s.see("lose what you wrote?")
 	s.press("n")
 	s.not("lose what you wrote?")
@@ -277,17 +277,17 @@ func TestFolderPicker(t *testing.T) {
 	s.a.opt.Dir = filepath.Join(root, "garden", "not", "there") // opens at the nearest one that is there
 	s.press("n")
 	s.press("ctrl+o")
-	s.see("Pick a folder", "Take this folder", "beds/", "tools/")
+	s.see("Pick a folder", "Make “not/there” in here", "Take this folder", "beds/", "tools/")
 	s.not(".hidden")
-	s.press("down", "enter")
+	s.press("down", "down", "enter")
 	s.until("beds", func() bool { return strings.HasSuffix(s.a.current.(*folders).path, "/garden/beds") })
 	s.press("left")
 	s.see("tools/")
 	s.press("left")
 	s.see("garden/")
-	s.press("down", "enter")
+	s.press("down", "down", "enter")
 	s.see("tools/")
-	s.press("enter")
+	s.press("down", "enter")
 	s.see("What do you want?")
 	if got, want := s.a.create.path(), filepath.Join(root, "garden"); got != want {
 		t.Fatalf("%q, not %q", got, want)
@@ -833,7 +833,7 @@ func TestEveryFieldCanBeReachedInASmallWindow(t *testing.T) {
 		s.press("o")
 		page := s.a.current.(*setup)
 		s.until("the models", func() bool { return page.server.Up })
-		for _, step := range [][2]string{{"url", "http://127"}, {"model", "qwen2.5-coder"}, {"hours", "1"}, {"command", "my-own-server"}} {
+		for _, step := range [][2]string{{"url", "http://127"}, {"model", "qwen2.5-coder"}, {"search", "Yes, and show me"}, {"hours", "1"}, {"command", "my-own-server"}} {
 			s.until("the field "+step[0], func() bool { return page.form.GetFocusedField().GetKey() == step[0] })
 			s.settle(20 * time.Millisecond)
 			if body := ansi.Strip(page.view()); !strings.Contains(body, step[1]) || !strings.Contains(body, "┃") {

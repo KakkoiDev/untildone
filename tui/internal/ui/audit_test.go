@@ -1,10 +1,14 @@
 package ui
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/KakkoiDev/untildone/tui/internal/engine"
 )
 
@@ -86,4 +90,68 @@ func TestStartLooksAtTheLineAndNotAtItsPicture(t *testing.T) {
 	s.press("s")
 	s.see("Queue running")
 	wasCalled(t, f, "StartQueue()")
+}
+
+func TestTheHomeFolderIsNotOfferedAndWhatWasTypedIsKept(t *testing.T) {
+	home := t.TempDir()
+	for n := range 40 {
+		if err := os.Mkdir(filepath.Join(home, fmt.Sprintf("d%02d", n)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := newSim(t, fakeAt(), 80, 24)
+	s.see("Server up")
+	s.a.opt.Home, s.a.opt.Dir = home, filepath.Join(home, "picked")
+	s.press("n", "ctrl+o")
+	s.see("Make “picked” in here", "d00/", "1 of 41")
+	s.not("Take this folder")
+	s.press("down", "enter")
+	s.see("Take this folder")
+	s.press("enter")
+	s.see("What do you want?")
+	if got, want := s.a.create.path(), filepath.Join(home, "d00", "picked"); got != want {
+		t.Errorf("%q, not %q", got, want)
+	}
+}
+
+func TestSeveralLinesInAFieldWithOne(t *testing.T) {
+	s := newSim(t, fakeAt(), 80, 24)
+	s.see("Server up")
+	s.press("n")
+	s.write("x")
+	s.press("enter", "ctrl+u")
+	s.send(tea.PasteMsg{Content: "\n ~/one \n~/two\n"})
+	s.see("Only the first line was pasted")
+	if got := s.a.create.dir; got != "~/one" {
+		t.Errorf("%q", got)
+	}
+	s.press("shift+tab")
+	s.send(tea.PasteMsg{Content: "a\nb"}) // there is room for more here
+	if got := s.a.create.goal; !strings.Contains(got, "a\nb") {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestTheCursorStaysOnItsTaskWhenTheFilterEnds(t *testing.T) {
+	s := newSim(t, fakeAt(), 100, 30)
+	s.see("Server up")
+	s.press("j", "j")
+	id, word := s.a.home.selected().ID, strings.ToLower(s.a.home.selected().Goal[:9])
+	s.press("/")
+	s.write(word)
+	s.press("enter")
+	s.press("esc")
+	if got := s.a.home.selected(); got == nil || got.ID != id {
+		t.Errorf("%d, not %d", got.ID, id)
+	}
+}
+
+func TestAFolderFieldShowsItsBeginningAgain(t *testing.T) {
+	s := newSim(t, fakeAt(), 40, 20)
+	s.see("Server up")
+	s.a.opt.Dir = "/srv/a/rather/long/way/down/to/the/garden"
+	s.press("n")
+	s.see("garden")
+	s.send(tea.WindowSizeMsg{Width: 90, Height: 24})
+	s.see("/srv/a/rather/long/way/down/to/the/garden")
 }

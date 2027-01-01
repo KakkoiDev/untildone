@@ -15,6 +15,7 @@ import (
 )
 
 type home struct {
+	last int // the task that the cursor was at last
 	app  *App
 	list list.Model
 	want int // go to this task when it is there
@@ -183,10 +184,14 @@ func (h *home) update(msg tea.Msg) tea.Cmd {
 		}
 	}
 	before := h.list.FilterValue()
+	if t := h.selected(); t != nil && !h.typing() { // while one types, the list jumps to its first
+		h.last = t.ID
+	}
 	var cmd tea.Cmd
 	h.list, cmd = h.list.Update(msg)
 	if h.list.FilterValue() != before {
 		h.set(h.list.Items())
+		h.choose(h.last) // the task one was at, and not the first
 		return nil
 	}
 	return cmd

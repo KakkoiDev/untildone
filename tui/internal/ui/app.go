@@ -357,6 +357,12 @@ func (a *App) handle(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		msg.Content = clean(msg.Content)
+		if p, ok := a.current.(interface{ oneLine() bool }); ok && p.oneLine() {
+			if first, more := firstLine(msg.Content); more {
+				msg.Content = first
+				a.say(warn, "Only the first line was pasted: there is room for one here.")
+			}
+		}
 		return a.current.update(msg)
 	}
 	return a.current.update(msg)
@@ -424,7 +430,10 @@ func (a *App) key(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		return tea.Quit
 	}
-	a.leaving = false
+	if a.leaving { // "any other key goes on", and does nothing else
+		a.leaving = false
+		return nil
+	}
 	if msg.String() == "ctrl+z" {
 		return tea.Suspend
 	}

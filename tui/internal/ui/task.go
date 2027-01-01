@@ -545,6 +545,7 @@ func (p *taskPage) resultLines(w int) []line {
 			// A command is there to be copied: ~ keeps it short, and it leaves its label when both do not fit on one line.
 			if home != "" && home != "/" {
 				l = strings.ReplaceAll(l, " --dir "+home+"/", " --dir ~/")
+				l = strings.ReplaceAll(l, " --dir '"+home+"/", " --dir ~/'") // in quotes a shell would not know what ~ is
 			}
 			if at := strings.Index(l, "untildone r"); at > 0 && width(l) > b.w-4 {
 				b.add("   ", plain, strings.TrimRight(l[:at], " "), plain)

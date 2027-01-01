@@ -25,6 +25,7 @@ type setup struct {
 	w, h   int
 
 	url, model, hours, command string
+	search                     bool
 
 	tried   string // the address that was tested last
 	testing bool
@@ -42,7 +43,7 @@ type (
 
 func newSetup(a *App) *setup {
 	s := a.settings
-	p := &setup{app: a, old: s, url: s.URL, model: s.Model, hours: strconv.FormatFloat(s.Hours, 'f', -1, 64), command: s.ServerCmd}
+	p := &setup{app: a, old: s, url: s.URL, model: s.Model, hours: strconv.FormatFloat(s.Hours, 'f', -1, 64), command: s.ServerCmd, search: !s.NoSearch}
 	if s.Hours <= 0 {
 		p.hours = "1"
 	}
@@ -59,6 +60,9 @@ func (p *setup) ask() {
 	p.form = huh.NewForm(huh.NewGroup(
 		where.field.Key("url").Title("Address of the model server").Value(&p.url).Validate(goodURL),
 		p.pick,
+		huh.NewSelect[bool]().Key("search").Title("Search the web while you plan?").Options(
+			huh.NewOption("Yes, and show me what is looked up", true),
+			huh.NewOption("No, nothing leaves this machine", false)).Value(&p.search),
 		hours.field.Key("hours").Title("Longest turn of one task, in hours").Value(&p.hours).Validate(goodHours),
 		command.field.Key("command").Title("Command that starts the model server").Value(&p.command),
 	)).WithShowHelp(false).WithShowErrors(false).WithTheme(p.app.theme.huh()).WithKeyMap(formKeys())
@@ -116,13 +120,14 @@ func (p *setup) now() engine.Settings {
 	if err != nil {
 		h = p.old.Hours
 	}
-	return engine.Settings{URL: address(p.url), Model: p.model, Hours: h, ServerCmd: strings.TrimSpace(p.command)}
+	return engine.Settings{URL: address(p.url), Model: p.model, Hours: h, ServerCmd: strings.TrimSpace(p.command), NoSearch: !p.search}
 }
 
 func (p *setup) title() string { return "Settings" }
 func (p *setup) typing() bool  { return true }
 func (p *setup) working() bool { return p.testing }
 func (p *setup) tick() tea.Cmd { return nil }
+func (p *setup) oneLine() bool { return oneLiner(p.form) }
 func (p *setup) open() tea.Cmd { return tea.Batch(p.form.Init(), p.test()) }
 
 func (p *setup) test() tea.Cmd {
@@ -263,7 +268,7 @@ func (p *setup) note() note {
 func (p *setup) keys() []key.Binding {
 	keys := []key.Binding{bind("enter", "next", "enter"), bind("ctrl+s", "save", "ctrl+s"), bind("esc", "leave", "esc"),
 		bind("shift+tab", "back", "shift+tab"), bind("ctrl+t", "test", "ctrl+t"), bind("f1", "help", "f1")}
-	if p.form.GetFocusedField().GetKey() == "model" {
+	if at := p.form.GetFocusedField().GetKey(); at == "model" || at == "search" {
 		keys = slices.Insert(keys, 1, bind("↑↓", "choose", "up", "down"))
 	}
 	return keys

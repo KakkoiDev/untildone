@@ -119,6 +119,7 @@ func (r *rework) ask() {
 func (r *rework) title() string { return fmt.Sprintf("Task %d  Repair", r.task.ID) }
 func (r *rework) open() tea.Cmd { return r.form.Init() }
 func (r *rework) tick() tea.Cmd { return nil }
+func (r *rework) oneLine() bool { return oneLiner(r.form) }
 func (r *rework) typing() bool  { return !r.sending }
 func (r *rework) working() bool { return r.sending }
 
