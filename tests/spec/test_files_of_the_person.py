@@ -76,6 +76,10 @@ class NamedTests(Case):
         self.not_replaced("test app.py", "python3 'test app.py'")
 
     @proves("P802")
+    def test_with_a_space_in_the_name_and_a_sign_right_behind_it(self):
+        self.not_replaced("test app.py", '(python3 "test app.py") 2>&1')
+
+    @proves("P802")
     def test_with_the_folder_before_it(self):
         self.not_replaced("test_app.py", 'python3 "$PWD/test_app.py"')
 

@@ -16,7 +16,7 @@ import (
 // the model put `print(1)` in its place, and the run ended with 0.
 
 var (
-	cdTo     = py.Compile(`(?:^|[;&|(]|\bthen\b|\bdo\b)\s*(?:cd|pushd)\s+("[^"]*"|'[^']*'|[^\s;&|)]+)`)
+	cdTo     = py.Compile(`(?:^|[;&|(]|\bthen\b|\bdo\b)\s*(?:cd|pushd)\s+("[^"]*"|'[^']*'|(?:\\.|[^\s;&|)\\])+)`)
 	modules  = py.Compile(`(?:\s-m|\bimport|\bfrom)\s+([\w.]+)`)
 	testName = py.Compile(`(^|\.)(tests?($|_|\d|\.)|\w+_tests?($|\.))`, py.I) // not check_out or checkers: that can be the program
 	patterns = py.Compile(`[\w./\[\]-]*[*?][\w./*?\[\]-]*`)
@@ -46,7 +46,7 @@ func (s *Space) named(checks []string) func(rel string) bool {
 			found = append(found, m.Group(0))
 		}
 		whole, _ := shlex.Split(text) // 'test app.py', test\ app.py
-		found = append(found, whole...)
+		found = append(append(found, whole...), shellWords(text)...)
 		for _, m := range modules.FindIter(text) {
 			if name := m.Group(1); testName.Search(name) != nil {
 				file := strings.ReplaceAll(name, ".", "/")
@@ -63,6 +63,9 @@ func (s *Space) named(checks []string) func(rel string) bool {
 		folders, inside := []string{""}, ""
 		for _, m := range cdTo.FindIter(text) {
 			to := strings.Trim(m.Group(1), `"'`)
+			if to == m.Group(1) { // tests/a\ b
+				to = strings.ReplaceAll(to, `\`, "")
+			}
 			inside = path.Join(inside, to)
 			folders = append(folders, to, inside)
 		}
@@ -78,4 +81,52 @@ func (s *Space) named(checks []string) func(rel string) bool {
 	return func(rel string) bool {
 		return words[rel] || slices.ContainsFunc(globs, func(p string) bool { return fnmatch(rel, p) })
 	}
+}
+
+// shellWords are the words of a command without their quotes, each ended where the shell ends it: shlex leaves the sign that follows at the word,
+// so `python3 'test app.py'; echo` and `(python3 "test app.py")` named no file. What is in "$(...)" counts too.
+func shellWords(text string) (words []string) {
+	var word strings.Builder
+	end := func() {
+		if word.Len() > 0 {
+			words = append(words, word.String())
+			word.Reset()
+		}
+	}
+	double := []bool{false} // in double quotes? One for each $( that is open
+	for i := 0; i < len(text); i++ {
+		in, c := &double[len(double)-1], text[i]
+		switch {
+		case c == '\\' && i+1 < len(text):
+			i++
+			word.WriteByte(text[i])
+		case c == '"':
+			*in = !*in
+		case strings.HasPrefix(text[i:], "$("):
+			end()
+			double = append(double, false)
+			i++
+		case *in:
+			word.WriteByte(c)
+		case c == '\'':
+			inside, _, closed := strings.Cut(text[i+1:], "'")
+			if !closed {
+				return words
+			}
+			word.WriteString(inside)
+			i += len(inside) + 1
+		case c == '#' && word.Len() == 0:
+			line, _, _ := strings.Cut(text[i:], "\n")
+			i += len(line) - 1
+		case strings.IndexByte(" \t\r\n;&|()<>`", c) >= 0:
+			end()
+			if c == ')' && len(double) > 1 {
+				double = double[:len(double)-1]
+			}
+		default:
+			word.WriteByte(c)
+		}
+	}
+	end()
+	return words
 }
