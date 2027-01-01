@@ -100,7 +100,8 @@ func (w *Worker) findOld(step *task.Step, limit float64) string {
 	}
 	gone := w.clearWrote(twin)
 	code, output := twin.Prove(step.Check, limit, true)
-	if code == 0 || stoppedLate(code, output) {
+	lost := func(name string) bool { return !exists(under(twin.Root, name)) }
+	if code == 0 || stoppedLate(code, output) || !slices.ContainsFunc(gone, lost) { // all is there again: it fails for another reason, perhaps by chance
 		return ""
 	}
 	for _, other := range w.state.Steps { // one step makes what the next one reads
@@ -108,7 +109,7 @@ func (w *Worker) findOld(step *task.Step, limit float64) string {
 			twin.Prove(other.Check, limit, false)
 		}
 	}
-	missing := keepIf(gone, func(name string) bool { return !exists(under(twin.Root, name)) })
+	missing := keepIf(gone, lost)
 	if code, _ := twin.Prove(step.Check, limit, false); code == 0 || len(missing) == 0 {
 		return ""
 	}
