@@ -271,7 +271,7 @@ func (w *Worker) tryRound() bool {
 	}
 	// In 36 of 62 runs with a real model a case was empty or could not be run, and the report said that its rule had been tried.
 	if tried -= len(w.untried); len(rules) > 0 && (tried > 0 || len(told) > 0) {
-		w.state.Looked = append(w.state.Looked, fmt.Sprintf("%d of the %d rules in the task, each with a case that the model thought up: %s", tried, all,
+		w.state.Looked = append(w.state.Looked, fmt.Sprintf("%d of the %d rules in the task%s%s", tried, all, ThoughtUpCases,
 			cmp.Or(strings.Join(told, "; "), "none was found broken")))
 	}
 	if len(w.untried) > 0 {
@@ -408,6 +408,9 @@ type caseLater struct {
 	found *py.Object
 	spare int // 1: another case was written for the same rule after this one
 }
+
+// ThoughtUpCases stands in Looked before what came of the cases.
+const ThoughtUpCases = ", each with a case that the model thought up: "
 
 // tryCase gives the check of a case that stands, and the case in words. The case is thought up, or given; what looks right goes into later.
 func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, later *[]caseLater, number int) (check, tale string) {

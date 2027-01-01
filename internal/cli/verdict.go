@@ -281,7 +281,7 @@ func whatWasTested(root string, state *task.State, same string) (out []string) {
 		return nil
 	}
 	for _, line := range state.Looked {
-		out = append(out, "  "+line+repaired(state, line))
+		out = append(out, "  "+repaired(state, line))
 	}
 	for _, s := range untested {
 		out = append(out, fmt.Sprintf("  Step %d: NOT TESTED", s.ID)+onlyLooked(s))
@@ -299,20 +299,25 @@ func whatWasTested(root string, state *task.State, same string) (out []string) {
 	return append(out, "  Nothing else was tried. If something that matters to you is missing here, say it: untildone rework \"...\""+same)
 }
 
-// repaired names the cases of this line that come out right by now. The line was written when they did not, and tells what the program did then.
+// repaired says of a line which of its cases come out right by now. It was written when they did not, and tells what the program did then: a SUCCESS
+// said "so the program prints the wrong average". When all of them are right, that stands in front of it.
 func repaired(state *task.State, line string) string {
-	var names []string
+	all, right := ruleScript.FindAllString(line, -1), []string{}
 	for _, s := range state.Steps {
 		for _, name := range ruleScript.FindAllString(s.Check, -1) {
-			if s.Suspected && s.Status == "done" && strings.Contains(line, "("+name+")") && !slices.Contains(names, name) {
-				names = append(names, name)
+			if s.Suspected && s.Status == "done" && strings.Contains(line, "("+name+")") && !slices.Contains(right, name) {
+				right = append(right, name)
 			}
 		}
 	}
-	if len(names) == 0 {
-		return ""
+	if len(right) == 0 {
+		return line
 	}
-	return ". Repaired since, and right now: " + strings.Join(names, ", ")
+	before, cases, found := strings.Cut(line, worker.ThoughtUpCases)
+	if !found || slices.ContainsFunc(all, func(name string) bool { return !slices.Contains(right, name) }) {
+		return line + ". Repaired since, and right now: " + strings.Join(right, ", ")
+	}
+	return before + strings.TrimSuffix(worker.ThoughtUpCases, ": ") + ". Not right at first, and right now: " + cases
 }
 
 // onlyLooked says what the check of an unproven step did, when it has one of its own.

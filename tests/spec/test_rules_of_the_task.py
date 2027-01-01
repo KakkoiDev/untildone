@@ -63,6 +63,14 @@ class Rules(Case):
         self.assertIn("WHAT WAS TESTED", self.out)
         self.assertNotIn("rules in the task", self.out)                       # they were tried on the program from before these words
 
+    @proves("P655", "P330")
+    def test_what_a_rule_had_broken_is_not_said_as_if_it_were_so_still(self):
+        """Real: a SUCCESS whose report said "so the program prints the wrong average". It had, until it was repaired."""
+        self.assertEqual(self.run_task(self.writer(lambda rule: TWICE if "once" in rule else UNREADABLE), *OPTIONS, task=TASK, check=""), 0, self.out)
+        self.assertEqual(self.text("show.py"), ONCE, self.out)
+        line = [line for line in self.out.splitlines() if "rules in the task, each with a case" in line][0]
+        self.assertRegex(line, r"thought up\. Not right at first, and right now: .*rule-1\.sh")
+
     @proves("P706")
     def test_rules_that_are_not_tried_for_the_size_of_the_program_are_said_to_be_not_tried(self):
         """Half a program cannot be judged. The report said nothing of the rules, and read as if all had been done."""
