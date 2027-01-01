@@ -2,7 +2,7 @@
  ▶ Queue running   ✓ Server up   Model qwen2.5-coder:1.5b
 
  ▶ A command that counts words in text files
-   working: the model is writing, for 38 min   ~/projects/wordcount
+   working: the model is writing, step 2 of 4, for 38 min   ~/projects/wordcount
  [Steps]   Activity   Conversation   Result
 
    Plain Python, no packages.

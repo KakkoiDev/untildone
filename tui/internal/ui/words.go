@@ -96,6 +96,29 @@ func atWork(now string) state {
 // onServer: what goes on is that the model server is waited for.
 func onServer(now string) bool { return strings.Contains(now, "model server") }
 
+// atStep is the number of the step that is worked on, or 0.
+func atStep(steps []engine.Step) int {
+	for _, s := range steps {
+		if s.Status == "active" {
+			return s.ID
+		}
+	}
+	return 0
+}
+
+// onlyCases: all that did not pass are cases that the model thought up.
+func onlyCases(steps []engine.Step) (is bool) {
+	for _, s := range steps {
+		if s.Status != "done" {
+			if !s.Suspected {
+				return false
+			}
+			is = true
+		}
+	}
+	return is
+}
+
 // workedOnAlone is a task that the queue is through with and that a run works on all the same.
 func workedOnAlone(t *engine.Task) bool {
 	return t.Project.Alive && (t.Status == engine.Finished || t.Status == engine.Failed)
@@ -120,6 +143,12 @@ func stepState(s engine.Step) state {
 	case "settled":
 		if s.Empty {
 			return state{"!", bad, "given up: the model produced nothing for it"}
+		}
+		if s.Suspected && s.Turns == 0 && s.Attempts == 0 {
+			return state{"~", warn, "the model's own case does not come out right; the program was not changed for it, because the case may be wrong"}
+		}
+		if s.Suspected {
+			return state{"~", warn, "the model's own case still does not come out right; the case may be what is wrong"}
 		}
 		return state{"~", warn, "finished, but its check does not pass; the best version was kept"}
 	case "active":

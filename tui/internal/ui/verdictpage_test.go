@@ -25,7 +25,7 @@ func nine(ended bool) *engine.Fake {
 		}
 		if ended {
 			p.Steps = append(p.Steps, engine.Step{ID: 10, Text: "Repair the program for cases that the model thought up: rule-1.sh", Check: "bash rule-1.sh | diff - rule-1.out",
-				CheckFrom: "model", Status: "settled"})
+				CheckFrom: "model", Status: "settled", Suspected: true})
 			p.Status, p.Alive, p.Now, p.Ended, p.Verdict = "finished", false, "", noon, "UNPROVEN"
 			p.Why = "your example comes out right, but the model thought up cases for the rules of the task, and they do not come out right: rule-1.sh. Look at them yourself"
 			f.TaskList[2].Status = engine.Finished
@@ -33,6 +33,27 @@ func nine(ended bool) *engine.Fake {
 		}
 		f.Projects[engine.FakeWorking] = p
 	})()
+}
+
+// The step that is worked on is off the screen in a long task, so the line on top says which it is.
+func TestTheStepAtWorkIsNamed(t *testing.T) {
+	t.Parallel()
+	x := start(t, nine(false), 80, 24)
+	open("counts")(x)
+	x.see("step 6 of 9")
+}
+
+// Nobody changed the program for a doubted case: the page does not say that a best version was kept, and says what the person can do.
+func TestADoubtedCaseSaysWhatToDo(t *testing.T) {
+	t.Parallel()
+	x := start(t, nine(true), 80, 24)
+	open("counts")(x)
+	x.see("press r and leave the box empty", "If it is wrong, do nothing")
+	x.press("end")
+	s := x.see("10. Repair the program", "the program was not changed for it")
+	if strings.Contains(s, "best version") {
+		t.Errorf("nothing was made for it:\n%s", s)
+	}
 }
 
 // The verdict stood three times on the page of the result: above, below the tabs, and again at the head of the report.

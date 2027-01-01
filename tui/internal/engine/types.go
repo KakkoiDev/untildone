@@ -58,6 +58,7 @@ type Step struct {
 	CheckFrom string // user, model, file, none, ""
 	Status    string // todo, active, done, settled
 	Empty     bool   // settled without any answer
+	Suspected bool   // its check is a case that the model thought up for a rule of the task; the case may be what is wrong
 	Attempts  int
 	Turns     int
 	LastCheck string

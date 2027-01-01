@@ -68,13 +68,15 @@ func report(store *task.Store, active bool) string {
 		}
 	}
 	slices.Sort(cuts)
-	done, settled, unchecked, empty := 0, 0, 0, 0
+	done, settled, unchecked, empty, unworked := 0, 0, 0, 0, 0
 	for _, s := range state.Steps {
 		switch {
 		case s.Status == "done":
 			done++
 		case s.Status == "settled" && s.Empty:
 			empty++
+		case s.Status == "settled" && s.Suspected && s.Turns == 0 && s.Attempts == 0:
+			unworked++
 		case s.Status == "settled" && s.Check == "":
 			unchecked++
 		case s.Status == "settled":
@@ -143,6 +145,8 @@ func report(store *task.Store, active bool) string {
 	}
 	if settled > 0 {
 		out = append(out, "  [~] = worked on and finished, but the check does not pass: the model's best version was kept")
+	} else if unworked > 0 {
+		out = append(out, "  [~] = the check does not pass; the program was not changed for it")
 	}
 	if unchecked > 0 {
 		out = append(out, "  [~] = worked on, but never said to be done, and there is no check to tell: the model's best version was kept")
