@@ -143,9 +143,16 @@ func ofTheLine(said string, row *task.Row) string {
 		"untildone status", "untildone status "+py.Quote(row.Dir), "untildone run", "untildone queue run").Replace(said)
 }
 
-// accept makes the checks that the model thought up those of the person, who has looked at the result and says that it is right.
+// accept makes the checks that the model thought up, and that the program passes, those of the person, who has looked at the result and says that
+// it is right.
 func accept(store *task.Store, row *task.Row) string {
 	state, ids := store.State, []int{}
+	// The rule yes-counts: what the program does not pass of the cases that the model thought up is then wrong. They stayed, and the same UNPROVEN
+	// came again: a right program could never be called so once the model had one wrong idea.
+	open := worker.OnlySuspected(state)
+	if worker.RuleOff("yes-counts") {
+		open = nil
+	}
 	for _, s := range state.Steps {
 		if s.Status == "done" && py.Strip(s.Check) != "" && (s.CheckFrom == "model" || s.CheckFrom == "user" && state.Drafted) {
 			ids = append(ids, s.ID)
@@ -153,6 +160,11 @@ func accept(store *task.Store, row *task.Row) string {
 				worker.TakeUp(s, "", s.Check)
 			}
 		}
+	}
+	if len(open) > 0 {
+		state.Looked = append(state.Looked, "You said that the result is right, so these cases do not count: "+strings.Join(suspects(state), ", "))
+		state.Steps = slices.DeleteFunc(state.Steps, func(s *task.Step) bool { return slices.Contains(open, s.ID) })
+		ids = append(ids, open...)
 	}
 	if len(ids) == 0 {
 		return "no check of the model waits for your yes here. To see what proves the work: untildone status " + py.Quote(row.Dir)

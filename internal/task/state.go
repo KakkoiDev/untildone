@@ -120,7 +120,12 @@ type Step struct {
 	OwnCheck       bool     `json:"own_check,omitempty"` // so is its check
 	Replaced       string   `json:"replaced,omitempty"`  // the check of the TASK.md in whose place OwnCheck is
 	PartOf         string   `json:"part_of,omitempty"`   // the program that puts this part together with others
+	Apart          bool     `json:"apart,omitempty"`     // a part that its program does not use, so that the program proves nothing of it
+	Away           bool     `json:"away,omitempty"`      // a step of a plan that only deletes a file: that it is gone proves it
+	OnlyEnd        bool     `json:"only_end,omitempty"`  // what its check compares is right; it fails because a command in front of its | ended with an error
 	NoWork         string   `json:"no_work,omitempty"`   // why there is nothing to do for it: the step is done, and nobody worked on it
+
+	Wrote map[string][]string `json:"wrote,omitempty"` // by its check: the files that the check has written
 
 	read *py.Object
 }

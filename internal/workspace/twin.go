@@ -22,15 +22,15 @@ func (s *Space) Twin(where string) (*Space, error) {
 	if err := RemoveAll(where); err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
-	files := s.FilesN(twinFiles + 1)
-	if len(files) > twinFiles {
+	if s.TooManyToCopy() {
 		return nil, errors.New("too many files")
 	}
+	files := s.FilesN(twinFiles)
 	if err := os.MkdirAll(where, 0o777); err != nil {
 		return nil, err
 	}
 	twin := New(where, s.Prefix, s.Timeout)
-	twin.Named, twin.NoVenv, twin.OwnSed, twin.OwnWords, twin.home = s.Named, s.NoVenv, s.OwnSed, s.OwnWords, cmp.Or(s.home, s.Root)
+	twin.Named, twin.NoVenv, twin.OwnSed, twin.OwnWords, twin.OldNot, twin.home = s.Named, s.NoVenv, s.OwnSed, s.OwnWords, s.OldNot, cmp.Or(s.home, s.Root)
 	twin.Beat, twin.Running, twin.OnChild, twin.Left = s.Beat, s.Running, s.OnChild, s.Left
 	for _, folder := range s.Folders() {
 		if err := os.MkdirAll(twin.at(folder), 0o777); err != nil {
@@ -55,6 +55,9 @@ func (s *Space) Twin(where string) (*Space, error) {
 	}
 	return twin, nil
 }
+
+// TooManyToCopy: there is no Twin of this project.
+func (s *Space) TooManyToCopy() bool { return len(s.FilesN(twinFiles+1)) > twinFiles }
 
 // Leads: does this text name the project by a full path, or by one like ~/project? What does so works on the real files, also from a copy.
 func (s *Space) Leads(text string) bool {

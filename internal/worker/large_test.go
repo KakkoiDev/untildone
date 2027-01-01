@@ -1,11 +1,13 @@
 package worker
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/KakkoiDev/untildone/internal/task"
 	"github.com/KakkoiDev/untildone/internal/workspace"
@@ -45,5 +47,32 @@ func TestAFileTooLongToBeShownIsNotReadToLearnThat(t *testing.T) {
 	runtime.ReadMemStats(&after)
 	if used := after.TotalAlloc - before.TotalAlloc; can || !short || !blind || used > 2_000_000 {
 		t.Errorf("can be changed: %v (the short one: %v), blind: %v, %d bytes taken", can, short, blind, used)
+	}
+}
+
+// A project with more than 1000 files is not copied, so nothing is spoiled there. What was looked up before that took half a minute without a sign of life.
+func TestNoLookForWeakChecksWhereThereIsNoCopy(t *testing.T) {
+	steps := []task.Item{}
+	for n := range 60 {
+		steps = append(steps, task.Item{Text: fmt.Sprintf("Write o%d.txt", n), Check: fmt.Sprintf("grep -q ok o%d.txt", n)})
+	}
+	w, _ := idle(t, steps, nil)
+	rows := make([]string, 100_000)
+	for n := range rows {
+		rows[n] = fmt.Sprintf(`"data/%d.txt": true`, n)
+	}
+	for n := range 1001 {
+		must(os.WriteFile(filepath.Join(w.space.Root, fmt.Sprintf("o%d.txt", n)), []byte("ok\n"), 0o666))
+	}
+	original := filepath.Join(w.store.Dir, "original")
+	must(os.MkdirAll(original, 0o777))
+	must(os.WriteFile(filepath.Join(original, "list.json"), []byte(`{"files": {`+strings.Join(rows, ", ")+`}, "folders": [], "without": {}}`), 0o666))
+	for _, step := range w.state.Steps {
+		step.Status = "done"
+	}
+	began := time.Now()
+	w.FindWeakChecks()
+	if took := time.Since(began); took > 3*time.Second || w.state.Spoiled != 0 {
+		t.Errorf("%s, %d", took, w.state.Spoiled)
 	}
 }

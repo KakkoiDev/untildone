@@ -1,6 +1,9 @@
 package worker
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // TestAnExampleOfARefusal: which outputs and which exit code count is told by the task and by what the example shows.
 func TestAnExampleOfARefusal(t *testing.T) {
@@ -30,6 +33,13 @@ func TestAnExampleOfARefusal(t *testing.T) {
 		check := sameAs(command, "try.out")
 		if got := comparisons(check); len(got) != 1 || got[0] != (compared{"bash try.sh", "try.out"}) || !shownRefusal(check, got[0]) {
 			t.Errorf("%s: %+v", command, got)
+		}
+	}
+	t.Setenv("UNTILDONE_WITHOUT", "strict-spaces") // it is about white space: what is right for a refusal stays, and is found in the check again
+	for _, command := range []string{"bash try.sh 2>&1", "bash try.sh 2>&1 || [ $? = 1 ]", asShown(json, "bash try.sh ';'", "not JSON\n")} {
+		check := sameAs(command, "try.out")
+		if got := comparisons(check); len(got) != 1 || got[0].answer != "try.out" || !strings.HasPrefix(command, got[0].command) || strings.Contains(got[0].command, "2>&1") {
+			t.Errorf("%s: %+v", check, got)
 		}
 	}
 	t.Setenv("UNTILDONE_WITHOUT", "shown-refusal")

@@ -1715,6 +1715,7 @@ class Tasks(Case):
                     code = self.run_task(lambda n, body: {**WRITE, "path": "add.py", "content": program} if kind(body) == "action" or wants_file(body) else "?",  # noqa: B023
                                          "--rework", "0", "--effort", "1", "--hours", "0.1", task="Write add.py. `python3 add.py FILE` prints the sum of the numbers in FILE.", check=check)
                     self.assertEqual(code, end, self.out)
+
     @proves("P1048")
     def test_a_program_that_printed_the_right_lines_and_ended_with_an_error_is_not_told_that_the_comparison_failed(self):
         """The last program of an example has to end with 1. The report said "the command that failed: diff - wrong.out", and there was no difference.
@@ -1742,6 +1743,25 @@ class Tasks(Case):
                     self.assertIn("what is printed is right", text)
                     self.assertNotIn("the one that failed", text)
                     self.assertNotIn("the command that failed", text)
+
+    @proves("P190")
+    def test_why_an_example_could_not_be_tried_on_other_input_is_true(self):
+        """Real: `for c in ...; do python3 shop.py data $c | diff - ...` ended at once, for outside the loop $c is empty. The report said that
+        it does not come to its end in 10 s."""
+        self.put("data/a.txt", "4\n")
+        self.put("data/b.txt", "9\n")
+        self.put("a.out", "4\n")
+        self.put("b.out", "9\n")
+        program = "import sys\nprint(open(sys.argv[1] + '/' + sys.argv[2] + '.txt').read().strip())\n"
+        for loop, why in (("for n in a b", ""), ("ls data | cut -d. -f1 | while read n", "only in the whole check does `python3 show.py data $n` get a value for $n")):
+            with self.subTest(loop=loop):
+                shutil.rmtree(self.root / ".untildone", ignore_errors=True)
+                (self.root / "show.py").unlink(missing_ok=True)
+                self.put("TASK.md", f"# Show\n## Steps\n- [ ] Write show.py\n  check: `{loop}; do python3 show.py data $n | diff - $n.out || exit 1; done`\n")
+                self.assertEqual(self.run_task(lambda n, body: program if kind(body) == "text" else {**WRITE, "path": "show.py", "content": program},
+                                               "--hours", "0.1", task="TASK.md"), 0, self.out)
+                self.assertNotIn("does not come to its end", self.out)
+                self.assertEqual("could not be tried on other input: " + why in self.out, bool(why), self.out)     # in the first loop $n has its value
 
     @proves("P217")
     def test_an_end_that_the_check_goes_on_after_may_be_right(self):

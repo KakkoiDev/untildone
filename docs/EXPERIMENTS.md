@@ -3147,6 +3147,25 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** rule `unseen-signs` (P913). What a program printed is also no longer cut into lines at a form feed.
 - **Lesson:** what the harness shows to a model as raw text, the model may not see. A hidden check that passes says nothing about this: the case `05-patch` was counted as right.
 
+### What who judges a case cannot see (`signs-shown`, `looks-alike`)
+
+- **Question:** two finished projects of an unattended night were right and were then changed for a case that was judged wrongly: an interpreter threw carriage returns away, a library took two names for one. Does it help to show the characters that nobody can see or tell apart?
+- **Setup:** 1 January 2027, a small hosted model at low effort. The very questions of that night ("what must command N print?"), asked again as they were and with such characters shown as a sign (`␍`) or a number (`⟨U+0308⟩`).
+- **Result:** carriage return: 0 of 8 right as it was, 8 of 8 with the sign. `Zoë` with its mark as a character of its own: 0 of 6 right, 6 of 6 with the number.
+- **Verdict:** worked on the questions themselves. Not measured on whole runs, and not with a local model.
+- **What it changed:** the rules `signs-shown` (P1081) and `looks-alike` (P1083). Each has a test that fails without it.
+- **Merged:** the rule `unseen-signs` (P913), made the same night for the same bug, stays in their place; it writes these characters as `\u000d` and `\u0308`, which was measured only for U+000C and its like.
+- **Lesson:** a judge that is sure twice may have been asked something else than the harness thought. Both verdicts were SUCCESS and both hidden checks passed: only reading the program showed the harm.
+
+### A look at the rules that is killed (`rules-go-on`)
+
+- **Question:** what is lost when a run is killed while it tries the rules of the task?
+- **Setup:** the same night: the whole line was killed in the look at the rules of a library project. Then a contract test with a fake model that kills the run in the same place twice.
+- **Result:** in the night two cases that were already judged were lost, and the look began again with the first rule (7 minutes of work). In the test, without the rule: a program that a case had proved wrong stays as it is, and the run ends UNPROVEN with "NOT tried: interrupted there twice". With it, the run goes on with the next rule and repairs the program.
+- **Verdict:** worked in the test. Not measured with a real model: that night ran without the rule.
+- **What it changed:** the rule `rules-go-on` (P1082).
+- **Lesson:** what took minutes to find out is written down when it is found, not when the round is over.
+
 ### The example that the model proposes in `plan` was a command line
 
 - **Goal:** a test that a right program can pass.
@@ -3233,6 +3252,14 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **Verdict:** partly worked. The program is right by all that the task says; the verdict is not.
 - **What it changed:** A text of several lines that a case only prints is left out, and run as a script when nothing else starts the program (`case-script`, P757).
 - **Lesson:** Before a case is held against a program, every line of its output must come from the program.
+### A whole night with trouble, set 10, and three rules out of it
+- **Question:** does a line of ten projects survive kills through the night, and is every verdict true?
+- **Setup:** `bench/night/night.py`, set 10, `--trouble 10`, Claude Haiku at low effort behind `bench/haiku/serve.py`, context 32768, thinking off, 4 cores. One night, so one run for each project. The night ran on `618bfe31`, without the rules below.
+- **Result:** the line ended by itself after 1 h 22 min. 9 of 10 `SUCCESS`, all 9 right by the hidden checks; `02-shop` right and `UNPROVEN`. The line, one run and one worker were killed: each time the work went on. In `02-shop` the model had thought up a case that no program can pass (its files lay beside the folder that the command reads), and 60 turns went into it. `rework --accept` changed nothing there. `rework --step 7 --check` removed the case: the program is `SUCCESS` with `618bfe31`, and `UNPROVEN` with `left-example`, which names two example files that no check compares.
+- **Verdict:** mixed: the promise held, but a right program stayed unproven. The rules `case-beside`, `left-stays` and `left-example` are shown by contract tests only; none was measured alone with a bench.
+- **What it changed:** the three rules (P1087, P1088, P1089), and two plain repairs: the line forgets failed starts of a run that got further, and the report names only the thought-up cases that do not pass.
+- **Merged:** other agents had repaired two of these in the same night: `case-in-folder` (P1054) stands for `case-beside`, and what P718 says for `left-stays`; that a case knows what the person said since is now the rule `said-since` (P1088).
+- **Lesson:** `left-example` takes the `SUCCESS` from a right program whose task names example files without a command that is checked; whether that price is right has to be measured.
 
 ## What is still open at the end of this part
 

@@ -1,7 +1,6 @@
 package workspace
 
 import (
-	"bytes"
 	"os"
 	"path/filepath"
 	"time"
@@ -18,10 +17,10 @@ import (
 func GiveBack(root string, later bool) (undone, users, kept []string) {
 	UndoTrial(root, later)
 	s := New(root, nil, 0)
-	frozen := s.at(".untildone/protected")
-	names, ok := readNames(filepath.Join(frozen, "list.json"))
+	from := s.at(".untildone/protected")
+	names, ok := readNames(filepath.Join(from, "list.json"))
 	if !ok {
-		RemoveAll(frozen)
+		RemoveAll(from)
 		return nil, nil, nil
 	}
 	alive := int64(0) // without a sign of life nobody can say whose a change is. Then it is undone: nothing is lost
@@ -33,14 +32,16 @@ func GiveBack(root string, later bool) (undone, users, kept []string) {
 	folder := aside("protected")
 	aside, whole := s.at(folder), true
 	for _, rel := range names {
-		one, err := freeze(filepath.Join(frozen, "files", rel))
-		if err != nil {
+		copied := filepath.Join(from, "files", rel)
+		info, err := os.Stat(copied)
+		if err != nil || !info.Mode().IsRegular() {
 			whole = false
 			continue
 		}
+		one := frozen{onDisk(copied), info.Size(), info.Mode().Perm()}
 		path := s.at(rel)
 		if normal(path) && s.block(rel) == "" {
-			if sameAs(path, bytes.NewReader(one.body)) {
+			if sameAs(path, one.read()) {
 				continue
 			}
 			if alive > 0 && changed(path) > alive {
@@ -53,7 +54,7 @@ func GiveBack(root string, later bool) (undone, users, kept []string) {
 			err = s.makeWay(rel, aside)
 		}
 		if err == nil {
-			err = put(path, bytes.NewReader(one.body), one.mode, time.Now())
+			err = put(path, one.read(), one.mode, time.Now())
 		}
 		if err != nil {
 			whole = false
@@ -62,7 +63,7 @@ func GiveBack(root string, later bool) (undone, users, kept []string) {
 		undone = append(undone, rel)
 	}
 	made := s.at(Settings)
-	if _, err := os.Lstat(made); err == nil && exists(filepath.Join(frozen, noSettings)) {
+	if _, err := os.Lstat(made); err == nil && exists(filepath.Join(from, noSettings)) {
 		if alive > 0 && changed(made) > alive {
 			users = append(users, Settings)
 		} else if s.newSettingsAside() == nil {
@@ -72,7 +73,7 @@ func GiveBack(root string, later bool) (undone, users, kept []string) {
 		}
 	}
 	if whole { // else there is a next time
-		RemoveAll(frozen)
+		RemoveAll(from)
 	}
 	return undone, users, s.in(folder, append(undone, Settings))
 }
@@ -107,6 +108,9 @@ func (s *Space) in(folder string, names []string) []string {
 }
 
 // changed is when the file last changed, 0 if it is not there. Not the time that `touch` and `cp -p` can set.
+// Changed is the time of the last change of any kind to a file; no command can set it.
+func Changed(path string) int64 { return changed(path) }
+
 func changed(path string) int64 {
 	var stat unix.Stat_t
 	if unix.Lstat(path, &stat) != nil {

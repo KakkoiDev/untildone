@@ -144,6 +144,16 @@ func (e *Engine) write() error {
 		e.State.Ask = "replace"
 		return nil
 	}
+	if e.Alone != nil { // a run that began since puts TASK.md back, and the next one would do the old plan and call it done
+		release, ok := e.Alone()
+		if !ok {
+			e.State.Ask = "approve"
+			e.note("Nothing was written: a run works in this folder now, and it keeps TASK.md as it was when it began. "+
+				"Your plan is kept. Approve it again when that run has ended: untildone status %s", py.Quote(e.root))
+			return nil
+		}
+		defer release()
+	}
 	text, err := e.Task()
 	if err != nil {
 		e.note("Nothing was written: %s.", err)

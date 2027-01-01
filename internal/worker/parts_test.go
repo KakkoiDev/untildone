@@ -229,3 +229,36 @@ func TestARepairMayWriteWhatEarlierStepsMade(t *testing.T) {
 		t.Errorf("without the rule: %q", got)
 	}
 }
+
+// TestAPartThatTheProgramDoesNotUse (rule part-is-used).
+func TestAPartThatTheProgramDoesNotUse(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		files map[string]string
+		apart bool
+	}{
+		{"not used", map[string]string{"main.py": "print('encode'.encode())\n"}, true},
+		{"imported", map[string]string{"main.py": "import os, encode\n"}, false},
+		{"over lines", map[string]string{"main.py": "from . import (\n    a,\n    encode,\n)\n"}, false},
+		{"by another one", map[string]string{"main.py": "import mid\n", "mid.py": "from encode import x\n"}, false},
+		{"by one that is not used", map[string]string{"main.py": "print(1)\n", "mid.py": "from encode import x\n"}, true},
+		{"by a name that is worked out", map[string]string{"main.py": "import importlib\nfor n in names(): importlib.import_module(n)\n"}, false},
+		{"started", map[string]string{"main.py": "import subprocess\nsubprocess.run(['python3', 'encode.py'])\n"}, false},
+		{"no program yet", nil, false},
+	} {
+		w, _ := idle(t, []task.Item{{Text: "Write encode.py"}, {Text: "Write main.py"}}, func(int, *asked) answer { return answer{} })
+		part := w.state.Steps[0]
+		part.PartOf, part.Creates = "main.py", []string{"encode.py"}
+		putFiles(t, w, map[string]string{"encode.py": "x = 1\n"})
+		putFiles(t, w, c.files)
+		if w.partsApart(); part.Apart != c.apart {
+			t.Errorf("%s: %v", c.name, part.Apart)
+		}
+	}
+	w, _ := idle(t, []task.Item{{Text: "Write shop/__init__.py"}, {Text: "Write main.py"}}, func(int, *asked) answer { return answer{} })
+	w.state.Steps[0].PartOf, w.state.Steps[0].Creates = "main.py", []string{"shop/__init__.py"}
+	putFiles(t, w, map[string]string{"shop/__init__.py": "", "shop/money.py": "x = 1\n", "main.py": "from shop.money import x\n"})
+	if w.partsApart(); w.state.Steps[0].Apart {
+		t.Error("the package is used")
+	}
+}

@@ -311,6 +311,8 @@ func sentence(r row) (string, bool) {
 		return fmt.Sprintf("The case %s gave the program a file that it makes itself. It is tried without that file.", r.str("script")), false
 	case "case_again_written":
 		return "A case that the model thought up showed nothing, so it writes another.", false
+	case "cases_parted":
+		return fmt.Sprintf("Some of the cases in step %.0f pass now. They are in step %.0f, and the report names only the others.", r.num("step"), r.num("done")), false
 	case "case_again":
 		if r["right"] == true {
 			return fmt.Sprintf("The case %s was wrong, not the program: it is corrected.", r.str("script")), false
@@ -346,6 +348,11 @@ func sentence(r row) (string, bool) {
 		return fmt.Sprintf("The model planned a step for %s, which the task does not ask for: the program makes it itself. Left out.", r.str("name")), false
 	case "renamed":
 		return fmt.Sprintf("%s has the name of a module of Python; it is called %s instead.", r.str("from"), r.str("to")), false
+	case "part_apart":
+		if !r.yes("apart") {
+			return fmt.Sprintf("Step %d: %s uses this part now, so it proves it.", r.count("step"), r.str("program")), false
+		}
+		return fmt.Sprintf("Step %d: %s does not use this part, so it does not prove it.", r.count("step"), r.str("program")), true
 	case "not_a_file":
 		return fmt.Sprintf("The model planned a step for %q, which is no file to write: left out.", r.str("name")), false
 	case "check_proposed":
@@ -473,6 +480,8 @@ func sentence(r row) (string, bool) {
 		return "Files that were changed by hand since the last run stay as they are: " + files + ".", false
 	case "goal_instead":
 		return "The plan named only files that are there already, so the whole task is the step.", false
+	case "old_output":
+		return fmt.Sprintf("Step %d passed its check only because of files that an earlier version of the program had written: %s. The program does not write them now.", r.count("step"), r.names("files", 3)), true
 	case "from_before":
 		if r.yes("once") {
 			return step + " is right only once: the second time the program dies" + because(clip(r.str("died"), 120)) + ".", false

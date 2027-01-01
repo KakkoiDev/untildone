@@ -8,8 +8,7 @@ import threading
 import time
 import unittest
 
-from harness import WRITE, Case, head, proves, shell
-from harness import WRITE, Case, alive, head, proves
+from harness import WRITE, Case, alive, head, proves, shell, step_of
 
 OK, GOOD = "grep -q ok out.txt", "grep -q good out.txt"
 
@@ -152,6 +151,68 @@ class Night(Case):
         self.assertEqual(self.order(), ["one", "two", "three"], self.asked)                          # two goes on, one is not done again
         self.assertEqual([(row["status"], row["errors"], row["rounds"]) for row in self.rows()], [("finished", 0, 0)] * 3)
 
+    @proves("P59", "P60")
+    def test_a_run_that_is_killed_but_gets_further_each_time_is_not_given_up(self):
+        """A machine that runs out of memory now and then: three kills in a long night, each after more work was done, were three times "could not run"."""
+        names, hung = ["a", "b", "c", "d", "e"], []
+        self.put("p/TASK.md", "# Project many\n## Steps\n" + "".join(f"- write {n}.txt\n  check: `grep -q ok {n}.txt`\n" for n in names))
+
+        def act(n, body):
+            left = [name for name in names if not (self.root / f"p/{name}.txt").exists()]
+            if len(names) - len(left) > len(hung) and len(hung) < 3:
+                hung.append(left[0])
+                return ("hang",)
+            return {"thought": "", "tool": "write_file", "path": f"{left[0]}.txt", "content": "ok\n"}
+        self.model(act)
+        self.assertEqual(self.cli("queue", "add", "p/TASK.md")[0], 0, self.out)
+        runner = self.start("queue", "run", *self.options("--quiet", "--first-token-seconds", "60", "--hours", "0.1"))
+        for kills in 1, 2, 3:
+            self.wait_for(lambda: len(hung) >= kills, 30)
+            os.kill(int((self.root / "p/.untildone/lock").read_text()), signal.SIGKILL)
+        self.assertEqual(self.ended(runner, 60), 0, self.out)
+        row, = self.rows()
+        self.assertEqual((row["status"], row["result"], row["errors"], row["rounds"]), ("finished", "done, every check passed", 0, 3))
+        self.assertEqual(self.there(*(f"p/{name}.txt" for name in names)), [True] * 5)
+
+    @proves("P60")
+    def test_a_run_that_is_killed_at_the_same_place_each_time_is_given_up(self):
+        """The line must not go round for ever with it, and it says what happened."""
+        self.model(lambda n, body: ("hang",))
+        self.project("one")
+        runner = self.start("queue", "run", *self.options("--quiet", "--first-token-seconds", "60", "--hours", "0.1"))
+        for kills in 1, 2, 3:
+            self.wait_for(lambda: len(self.requests) >= kills, 30)
+            os.kill(int((self.root / "one/.untildone/lock").read_text()), signal.SIGKILL)
+        self.assertEqual(self.ended(runner, 60), 1, self.out)
+        row, = self.rows()
+        self.assertEqual((row["status"], row["errors"]), ("failed", 3), row)
+        self.assertIn("killed", row["result"])
+
+    @proves("P59", "P500")
+    def test_a_task_that_gets_further_after_each_kill_is_not_given_up(self):
+        """Its run is killed four times in a night, each time after one more step: that is no task that could not run."""
+        here, going, on = [], threading.Event(), [1]
+
+        def act(n, body):
+            step = step_of(body)
+            if step > on[0]:
+                here.append(step)
+                going.wait(60)
+            return {"thought": "", "tool": "write_file", "path": f"part{step}.txt", "content": "ok\n"}
+        self.addCleanup(going.set)
+        self.model(act)
+        self.put("long/TASK.md", "# A long task\n## Steps\n" + "".join(f"- write part{k}.txt with ok.\n  check: `grep -q ok part{k}.txt`\n" for k in range(1, 7)))
+        self.assertEqual(self.cli("queue", "add", "long/TASK.md")[0], 0, self.out)
+        runner = self.start("queue", "run", *self.options("--quiet", "--first-token-seconds", "60", "--turn-seconds", "90", "--idle-seconds", "60", "--hours", "0.1"))
+        for kill in range(1, 5):
+            self.wait_for(lambda: kill + 1 in here, 12, f"step {kill + 1} did not begin")
+            on[0] = kill + 1
+            os.kill(int((self.root / "long/.untildone/lock").read_text()), signal.SIGKILL)
+            if kill == 4:
+                on[0] = 9
+        self.assertEqual(self.ended(runner, 60), 0, self.out)
+        self.assertEqual([(row["status"], row["result"]) for row in self.rows()], [("finished", "done, every check passed")])
+
     @proves("P712")
     def test_a_later_task_in_the_same_folder_does_not_repair_a_failed_one(self):
         self.model(lambda n, body: WRITE)                                                           # out.txt says ok, and never good
@@ -284,6 +345,22 @@ class Night(Case):
         self.put(".untildone-notes", "mine\n")
         self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
         self.assertEqual(self.there(".untildone-123456789", "src/.untildone-42", ".untildone-notes"), [False, False, True])
+
+    @proves("P93")
+    def test_a_run_that_is_killed_now_and_then_but_works_in_between_is_not_given_up(self):
+        killed = []
+        self.model_by_project(lambda name, turn: WRITE if len(killed) == 4 else shell(f"echo {turn} >> notes.txt"))
+        self.project("long")
+        runner = self.start("queue", "run", *self.options("--quiet", "--effort", "40", "--hours", "0.1"))
+        for _ in range(4):
+            turns = len(self.asked) + 3                                        # it works before each kill
+            self.wait_for(lambda: len(self.asked) >= turns or runner.poll() is not None, 40)
+            self.assertIsNone(runner.poll(), f"the line ended after {len(killed)} kills: {self.rows()}")
+            pid = int((self.root / "long/.untildone/lock").read_text())
+            killed.append(pid)
+            os.kill(pid, signal.SIGKILL)
+        self.assertEqual(self.ended(runner, 60), 0, self.rows())
+        self.assertEqual([(row["status"], row["result"]) for row in self.rows()], [("finished", "done, every check passed")])
 
     @proves("P641")
     def test_the_line_says_which_project_a_task_is(self):

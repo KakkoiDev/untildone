@@ -51,9 +51,10 @@ func (w *Worker) FindWeakChecks() {
 	w.state.Spoiled++
 	w.save()
 	until := time.Now().Add(min(weakTime, time.Duration(max(0, min(1e6, w.cfg.Left()))*float64(time.Second)))) // --hours holds here too
+	none := w.space.TooManyToCopy()                                                                            // asked once: what is looked up for each step before its copy took 35 s for 100 steps among 50,000 files
 	for _, step := range w.state.Steps {
 		step.Weak = nil
-		if left := time.Until(until).Seconds(); left > 0 && !w.cfg.Over(0) {
+		if left := time.Until(until).Seconds(); left > 0 && !w.cfg.Over(0) && !none {
 			step.Weak = w.weakness(step, where, until)
 		}
 		if len(step.Weak) > 0 {
@@ -91,8 +92,18 @@ func (w *Worker) weakness(step *task.Step, where string, until time.Time) (found
 	// git must not find the repository of the user from there
 	guard := "unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY; export GIT_CEILING_DIRECTORIES=" + py.Quote(filepath.Dir(where)) + "; "
 	limit := func() float64 { return max(1, min(30, 5*step.Cost+5, time.Until(until).Seconds())) }
-	passes := func() bool { code, _ := twin.Prove(guard+step.Check, limit(), false); return code == 0 }
-	if !passes() { // it needs something that is not in the copy
+	clear := true // else what an earlier run wrote is found in place of what the spoiled program does not write
+	passes := func() bool {
+		if clear {
+			w.clearWrote(twin, results...)
+		}
+		code, _ := twin.Prove(guard+step.Check, limit(), false)
+		return code == 0
+	}
+	if clear = passes(); !clear {
+		twin, err = w.space.Twin(where)
+	}
+	if err != nil || !clear && !passes() { // it needs something that is not in the copy
 		return nil
 	}
 	for _, name := range keepIf(unique(fileNames(step.Check)), isTest) {

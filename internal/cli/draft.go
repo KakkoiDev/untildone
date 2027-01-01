@@ -181,6 +181,19 @@ func tryChecks(root, text string, seconds float64) int {
 	return problems
 }
 
+// givenToRun says that a run works by this file now. It would put the file back as it was.
+func givenToRun(root, path string) string {
+	inside, err := filepath.Rel(root, resolve(path))
+	if err != nil || !exists(path) || free(root) {
+		return ""
+	}
+	state := task.ReadState(filepath.Join(root, ".untildone", "state.json"))
+	if state == nil || !slices.Contains(state.Protect, inside) {
+		return ""
+	}
+	return fmt.Sprintf("a run works by %s now and keeps it as it was when it began, so nothing was written. Wait for its end: untildone status %s. Or give another name: --out", path, py.Quote(root))
+}
+
 // prepare is `draft` and `check`: the way to a TASK.md that the harness can use.
 func prepare(a *Args, root string) int {
 	endAtOnce()
@@ -242,6 +255,9 @@ func prepare(a *Args, root string) int {
 	if isDir(path) {
 		return problem("%s is a folder; --out takes the name of a file", path)
 	}
+	if wrong := givenToRun(root, path); wrong != "" && !print {
+		return problem("%s", wrong)
+	}
 	if exists(path) && !a.Force && !print && !confirm(a, "%s exists. Replace it?", path) {
 		return problem("%s exists; use --force to replace it, or --out for another name", path)
 	}
@@ -267,6 +283,9 @@ func prepare(a *Args, root string) int {
 	if print {
 		os.Stdout.WriteString(text)
 		return 0
+	}
+	if wrong := givenToRun(root, path); wrong != "" { // it began while the model thought
+		return problem("%s", wrong)
 	}
 	if err := workspace.Overwrite(path, text); err != nil {
 		return problem("%s", proc.Error(err))

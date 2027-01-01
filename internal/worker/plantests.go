@@ -224,6 +224,82 @@ func (w *Worker) forgotten(steps []part) (more []part) {
 	return more
 }
 
+var (
+	takesJa  = rule(`削除|消[すしせ]|移動|リネーム|名前を変`)
+	listMark = py.Compile(`^\s*(?:[-*+•]|\d+[.)])\s`)
+)
+
+// takenAway, the rule ordered-away: a file that the task wants deleted or moved is nothing to write. A plan has one step for each file "to make
+// or change", so the step for "Delete old.py." became "Write old.py as the task says", and the model wrote the file that was to go. Where the plan
+// had no step for it, nobody deleted it, and the run was a SUCCESS.
+//
+// What the task plainly says to delete gets a step that says so, behind the others: something may be read from it first. Not for a line of a
+// list that the plan has no step for: under "these commands:" the line "- delete a.txt" is one that a program gets. For a file that the task speaks
+// of less plainly ("Write new.py that prints 1, and delete old.py") the step is what the task says, and there is none when a step for the new name
+// has that already ("Rename a.py to b.py").
+func (w *Worker) takenAway(steps []part) []part {
+	if ruleOff("ordered-away") {
+		return steps
+	}
+	planned := func(name string) bool {
+		return slices.ContainsFunc(steps, func(s part) bool { return s.key != s.do && filepath.Clean(s.key) == name })
+	}
+	said := map[string]string{} // for each file that is to go the sentence of the task that says so
+	var plainly []string
+	for _, line := range strings.Split(w.state.Goal, "\n") {
+		sentences := split(sentenceEnd, line)
+		for n, sentence := range sentences {
+			if n+1 < len(sentences) && madeAnew.Search(sentences[n+1]) != nil { // "Delete cache.db. Then create it again."
+				continue
+			}
+			for _, name := range unique(fileNames(sentence)) {
+				if said[name] != "" || !isFile(under(w.space.Root, name)) || w.unwritable(name) || w.toBeWritten(name) || !ordersAway(sentence, name) ||
+					listMark.Search(line) != nil && !planned(name) {
+					continue
+				}
+				said[name] = py.Strip(sentence)
+				if slices.Contains(toDelete(sentence), name) {
+					plainly = append(plainly, name)
+				}
+			}
+		}
+	}
+	var out []part
+	for _, step := range steps {
+		name := filepath.Clean(step.key)
+		switch order := said[name]; {
+		case order == "" || step.key == step.do:
+			out = append(out, step)
+		case slices.Contains(plainly, name):
+		case !moves(order, name) || !slices.ContainsFunc(steps, func(s part) bool { return s.key != step.key && s.do == order }):
+			out = append(out, part{key: order, do: order})
+		}
+	}
+	for _, name := range plainly {
+		order := "Delete " + name + "."
+		out = append(out, part{key: order, do: order, away: true})
+	}
+	return out
+}
+
+// toBeWritten: a sentence of the task plainly says to write just this file, and not one of the same name in another folder.
+func (w *Worker) toBeWritten(name string) bool {
+	return slices.ContainsFunc(split(sentenceEnd, w.state.Goal), func(sentence string) bool { return slices.Contains(asksFor(sentence), name) })
+}
+
+// ordersAway: an order in the sentence takes this file away. "It deletes old.py" says what a program does.
+func ordersAway(sentence, name string) bool {
+	return slices.ContainsFunc(split(nextOrder, sentence), func(clause string) bool {
+		verb := firstVerb.Match(clause)
+		return (verb != nil && slices.Contains([]string{"delete", "remove", "erase", "move", "rename"}, py.Lower(verb.Group(1))) || takesJa.Search(clause) != nil) && mayGo(clause, name)
+	})
+}
+
+// moves: the sentence gives this file another name or place.
+func moves(sentence, name string) bool {
+	return slices.ContainsFunc(orders(sentence), func(o order) bool { return (o.verb == "rename" || o.verb == "move") && speaksIn(o.whole, name) })
+}
+
 // testCheck is the check for a step that writes tests, "" for any other, and while a program is still to be written by a later step.
 func (w *Worker) testCheck(step *task.Step) string {
 	for _, name := range asksFor(step.Text) {

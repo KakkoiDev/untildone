@@ -3,6 +3,8 @@ is what the work is measured with. The model and the person are played here."""
 import json
 import re
 import shutil
+import subprocess
+import threading
 import unittest
 
 from harness import WRITE, Case, kind, proves, wants_file
@@ -56,6 +58,50 @@ class PlanToWork(Case):
         """What the talk left for the person and for the work, without the day."""
         names = sorted(p.relative_to(self.root).as_posix() for p in self.root.rglob("*") if p.is_file() and ".untildone" not in p.parts)
         return {name: re.sub(r"\d{4}-\d\d-\d\d", "DAY", self.text(name)) for name in names}
+
+    def test_a_plan_that_is_approved_while_a_run_works_is_not_lost(self):
+        """The run put the old TASK.md back. The line then did the old plan a second time, and called the new one done."""
+        self.plan("".join(TALK[:-1]) + "y\n")
+        go, server = threading.Event(), self.models[0]
+        self.addCleanup(go.set)
+
+        def script(n, body):
+            go.wait(60)
+            return {**WRITE, "path": "number.py", "content": RIGHT} if kind(body) == "action" or wants_file(body) else {"command": "none"}
+        self.model(script)
+        talk = self.start("plan", "--url", server.url, "--no-search", "--answers", "-", stdin=subprocess.PIPE)
+        talk.stdin.write(b"change\nback\n")
+        talk.stdin.flush()
+        self.wait_for(lambda: '"stage": "TESTS"' in self.text(".untildone/plan.json"))            # the talk began before the run
+        options = self.options("--first-token-seconds", "60", "--hours", "0.1", "--effort", "1", "--rework", "0", "--quiet")
+        line = self.start("queue", "run", *options)
+        self.wait_for(lambda: self.requests)
+        old = self.text("TASK.md")
+        said = talk.communicate(b"back\nedit 1 Write number.py: prints each name with its number, from 1 on\nok\nok\nyes\nyes\nyes\n", timeout=40)[0].decode()
+        self.assertEqual(self.text("TASK.md"), old, said)
+        self.assertIn("a run works in this folder now", said)
+        go.set()
+        self.ended(line, 60)
+        self.plan("yes\nyes\nyes\ny\n", script=self.script)                                      # again, when it has ended
+        self.assertIn("from 1 on", self.text("TASK.md"))
+        self.model(script)
+        self.assertEqual(self.cli("queue", "run", "--url", self.models[-1].url, *options[2:])[0], 0, self.out)
+        self.assertIn("from 1 on", self.cli("status")[1])
+
+    def test_a_draft_does_not_replace_the_task_of_a_run_at_work(self):
+        go = threading.Event()
+        self.addCleanup(go.set)
+        self.model(lambda n, body: go.wait(60) and WRITE)
+        self.steps("write out.txt | grep -q ok out.txt")
+        run = self.start("run", "TASK.md", *self.options("--first-token-seconds", "60", "--hours", "0.1"))
+        self.wait_for(lambda: self.requests)
+        old = self.text("TASK.md")
+        self.assertEqual(self.cli("draft", "--force")[0], 3, self.out)
+        self.assertEqual(self.cli("draft", "--out", "NEXT.md")[0], 0, self.out)
+        self.assertEqual(self.text("TASK.md"), old)
+        go.set()
+        self.assertEqual(self.ended(run, 60), 0)
+        self.assertEqual(self.cli("draft", "--force")[0], 0, self.out)
 
     @proves("P660", "P132")
     def test_an_example_is_kept_and_measured_letter_by_letter(self):

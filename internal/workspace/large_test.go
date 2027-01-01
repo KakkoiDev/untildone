@@ -5,6 +5,8 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -73,4 +75,44 @@ func TestAChangeAfterThousandsOfFilesIsSeen(t *testing.T) {
 	if space.Fingerprint() == before {
 		t.Error("the change was not seen")
 	}
+}
+
+// With 1 GB of data among the tests the worker and the supervisor held 1 GB each, as long as the run went on.
+func TestLargeProtectedFilesAreNotHeldInMemory(t *testing.T) {
+	s := newSpace(t, "mkdir tests; head -c 60000000 /dev/zero > tests/data.bin; echo 1 > tests/small.txt; printf '1\\n2\\n' > tests/z.txt")
+	used := func() int64 {
+		var now runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&now)
+		return int64(now.HeapAlloc)
+	}
+	kept := s.at(".untildone/protected")
+	for _, who := range []string{"the first worker", "the next one"} {
+		before := used()
+		one := New(s.Root, nil, 10)
+		if err := one.ProtectFrom(kept, nil, []string{"tests/*"}); err != nil {
+			t.Fatal(err)
+		}
+		if more := used() - before; more > 30_000_000 {
+			t.Errorf("%s holds %d bytes", who, more)
+		}
+		// all of them come back as they were, also when the copies in .untildone are spoiled
+		bash(t, s.Root, "printf x | dd of=tests/data.bin bs=1 seek=59999999 conv=notrunc 2> /dev/null; rm tests/small.txt; echo 3 >> tests/z.txt")
+		if changed, err := one.RestoreProtected(); err != nil || !slices.Equal(changed, []string{"tests/data.bin", "tests/small.txt", "tests/z.txt"}) {
+			t.Errorf("%s: %v %v", who, changed, err)
+		}
+		if changed, err := one.RestoreProtected(); err != nil || len(changed) > 0 {
+			t.Errorf("%s, again: %v %v", who, changed, err)
+		}
+		for name, text := range map[string]string{"data.bin": strings.Repeat("\x00", 60_000_000), "small.txt": "1\n", "z.txt": "1\n2\n"} {
+			if now, _ := os.ReadFile(s.at("tests/" + name)); string(now) != text {
+				t.Errorf("%s: %s did not come back as it was", who, name)
+			}
+		}
+	}
+	bash(t, s.Root, "echo 3 >> tests/data.bin")
+	if undone, _, _ := GiveBack(s.Root, false); !slices.Equal(undone, []string{"tests/data.bin"}) {
+		t.Errorf("at the end: %v", undone)
+	}
+	bash(t, s.Root, "test $(wc -c < tests/data.bin) -eq 60000000; test ! -e .untildone/protected")
 }

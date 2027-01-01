@@ -507,7 +507,8 @@ func (r *runner) work() error {
 			}
 			continue
 		}
-		looked := cutInLook(row.Dir)   // it was finished before, and this whole share is for the look at it: enough or not, that is the end
+		look, record := cutInLook(row.Dir)
+		before := gotTo(row.Dir)
 		watch, code := task.Since(), 3 // its folder is gone: a run would do the work in a new, empty one, and say done
 		if isDir(row.Dir) {
 			if code, err = r.one(row); err != nil {
@@ -528,7 +529,7 @@ func (r *runner) work() error {
 			}
 			_, good := results[code]
 			switch {
-			case code == 4 && limit > 0 && !looked && cutInLook(row.Dir): // only its share was over: once more, for the look
+			case code == 4 && limit > 0 && looksOn(row.Dir, look, record): // only its share was over: it goes on with the look
 				row.Back()
 				return
 			case good:
@@ -540,6 +541,11 @@ func (r *runner) work() error {
 			}
 			row.Back()
 			row.Errors, row.Result = row.Errors+1, ""
+			// It ran, and something killed it, as the system does when the memory is full, or the server was gone later: what comes after work does not
+			// count. --attempts (2) ends each run after some work: it would go round for ever.
+			if code != 2 && gotTo(row.Dir) != before {
+				row.Errors = 0
+			}
 			if row.Errors >= 3 {
 				row.Status, row.Result = "failed", fmt.Sprintf("could not run (exit %d)", code)
 				if code == 2 { // --attempts, for example: it would go round for ever
@@ -565,10 +571,35 @@ func (r *runner) work() error {
 }
 
 // cutInLook: everything passes, and the time was too short to try the finished program, or all rules of the task (that look ends 120 s before the
-// limit).
-func cutInLook(folder string) bool {
+// limit). It is how much of that look is left, and of which record; 0: nothing that more time would do.
+func cutInLook(folder string) (left int, record float64) {
 	state := task.ReadState(filepath.Join(folder, ".untildone", "state.json"))
-	return state != nil && state.Status == "done" && (state.LookSkipped || state.Unsure != "" && len(state.RulesLeft) > 0 && state.Config.Deadline-state.Ended < 125)
+	if state == nil || !state.LookSkipped && state.Config.Deadline-state.Ended >= 125 {
+		return 0, 0
+	}
+	return worker.LookLeft(state), state.Created
+}
+
+// looksOn: each share of the time has to get on with that look. One that is always too short does not go round for ever.
+func looksOn(folder string, before int, record float64) bool {
+	left, now := cutInLook(folder)
+	return left > 0 && (before == 0 || now != record || left < before)
+}
+
+// gotTo is how far the work in a folder is. Each of these has an end, so a task that gets farther before each kill does not go round for ever.
+func gotTo(folder string) (at struct{ turns, plans, over, looks, looked, rounds int }) {
+	state := task.ReadState(filepath.Join(folder, ".untildone", "state.json"))
+	if state == nil {
+		return at
+	}
+	at.turns, at.plans, at.looks, at.rounds = state.Turns, state.Plans, state.RulesBegan, state.Reworks
+	for _, step := range state.Steps {
+		if step.Status == "done" || step.Status == "settled" {
+			at.over++
+		}
+	}
+	at.looked = worker.RoundSoFar(filepath.Join(folder, ".untildone"))
+	return at
 }
 
 // resultOf is what the line says of a task that is over. "Not proven" (4) has more reasons than a step without a check: then it is the one
@@ -586,6 +617,9 @@ func resultOf(folder string, code int) string {
 // whyNot is what kept a task from running, as far as its folder tells: a mistake in its settings, a task file that cannot be read, or what the run found out at the server.
 func whyNot(row *task.Row, code int) string {
 	folder := row.Dir
+	if code < 0 {
+		return fmt.Sprintf("its run was killed (signal %d) three times at the same place; perhaps the memory of the machine was full", -code)
+	}
 	if code == 2 {
 		known := runOptions()
 		_, err := settings(filepath.Join(folder, projectFile), knownSettings(commands(&Args{})), known)

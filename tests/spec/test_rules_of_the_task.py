@@ -1,9 +1,12 @@
 """The look at the rules of the task after the example is right (P201): what a person takes for granted of it."""
 import hashlib
 import json
+import os
 import re
 import signal
 import threading
+
+import time
 
 from harness import WRITE, Case, kind, proves, wants_file
 
@@ -71,6 +74,68 @@ class Rules(Case):
         line = [line for line in self.out.splitlines() if "rules in the task, each with a case" in line][0]
         self.assertRegex(line, r"thought up\. Not right at first, and right now: .*rule-1\.sh")
 
+    @proves("P655", "P234")
+    def test_a_rule_whose_first_case_was_judged_is_not_called_untried(self):
+        """The program was right for the first case of a rule, the second one was no case, and the first was judged: it held. The report said of this
+        rule that no case could be run for it."""
+        plain = {"case": "two words", "files": [], "commands": [["python3", "show.py", "c"]], "must_print": ["c"]}
+        cases = []
+
+        def case(rule):
+            cases.append(rule)
+            return {**plain, "must_print": []} if cases.count(rule) > 1 else plain
+        self.assertEqual(self.run_task(self.writer(case, first=ONCE), *OPTIONS, task=TASK, check=""), 0, self.out)
+        self.assertEqual(len(cases), 6, self.out)
+        held = {e["rule"] for e in self.journal("rule_tried") if e["why"] == "holds"}
+        self.assertEqual(len(held), 3, self.out)
+        self.assertIn("3 of the 3 rules in the task, each with a case", self.out)
+        self.assertNotIn("NOT TRIED", self.out)
+
+    @proves("P1088", "P718")
+    def test_rules_that_were_never_tried_are_not_forgotten_over_the_words_of_a_rework(self):
+        """The look was killed twice, so the run was UNPROVEN. One sentence of the person about something else, and it was a SUCCESS: the program
+        broke a rule that nobody had ever tried."""
+        killed = []
+
+        def kills():
+            if len(killed) < 2 and self.worker_pid() not in killed:
+                killed.append(self.worker_pid())
+                os.kill(killed[-1], signal.SIGKILL)
+        for off in "", "said-since":
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                killed.clear()
+                self.env["UNTILDONE_WITHOUT"] = off
+                script = self.writer(lambda rule: TWICE, before=kills)
+                self.assertEqual(self.run_task(script, *OPTIONS, task=TASK, check=""), 4, self.out)
+                self.assertIn("The rules of the task were NOT tried", self.out)
+                self.assertEqual(self.text("show.py"), PLAIN)
+                self.assertEqual(self.cli("rework", "print nothing for no words", "--check", "python3 show.py c | grep -q c", *self.options(*OPTIONS))[0], 0, self.out)
+                self.assertEqual(self.text("show.py"), ONCE, self.out)
+                asked = [r["messages"][-1]["content"] for r in self.requests if RULE in r["messages"][-1]["content"]]
+                self.assertEqual("print nothing for no words" in asked[-1], not off)                 # what the person said since counts for the case, too
+
+    @proves("P230")
+    def test_a_case_that_passes_now_is_not_said_to_be_wrong(self):
+        """Two cases in one step: the first is a wrong guess, the second a mistake that was repaired. The report said that neither comes out right."""
+        guess = {"case": "two words", "files": [], "commands": [["python3", "show.py", "x", "y"]], "must_print": ["y"]}
+        plain = self.writer(lambda rule: TWICE if "sorted" in rule else guess if "once" in rule else UNREADABLE)
+
+        def script(n, body):
+            text = body["messages"][-1]["content"]
+            if "show.py x y" in text and "What must command" in text:
+                return {"because": "the last one", "prints": ["y"]}
+            if "show.py x y" in text and "What does each command print" in text:
+                return {"1": {"command": "x", "because": "the last one", "prints": ["y"]}}
+            return plain(n, body)
+        self.assertEqual(self.run_task(script, *OPTIONS, "--effort", "3", task=TASK, check=""), 4, self.out)
+        self.assertEqual(self.text("show.py"), ONCE, self.out)
+        said = self.out.split("do not come out right: ")[1].split("\n")[0]
+        self.assertEqual(said, "rule-1.sh. Look at them yourself.", self.out)
+        self.assertRegex(self.out.split("WHAT WAS TESTED")[1], r"Step \d: `bash rule-2.sh` prints what is in rule-2.out")
+        self.assertEqual([(s["status"], "rule-1.sh" in s["check"], "rule-2.sh" in s["check"]) for s in self.state()["steps"][1:]], [("settled", True, False), ("done", False, True)])
+
     @proves("P706")
     def test_rules_that_are_not_tried_for_the_size_of_the_program_are_said_to_be_not_tried(self):
         """Half a program cannot be judged. The report said nothing of the rules, and read as if all had been done."""
@@ -103,6 +168,104 @@ class Rules(Case):
         self.assertIn("The rules of the task were NOT tried: there was not enough time", self.out)
         self.assertEqual(self.cli("run", *self.options(*OPTIONS))[0], 0, self.out)       # with time for them they are tried
         self.assertEqual((self.text("show.py"), "NOT tried" in self.out), (ONCE, False), self.out)
+
+    @proves("P58", "P718")
+    def test_a_task_of_the_line_whose_share_of_the_time_ended_before_its_rules_were_tried_goes_on_later(self):
+        """The line had all night, and the project stayed UNPROVEN because its hour was over two minutes after the program was finished."""
+        write = self.writer(lambda rule: TWICE)
+        slow = []
+
+        def script(n, body):
+            if wants_file(body) and not slow:
+                slow.append(time.sleep(27))                                    # of 144 seconds fewer than the 120 are left that the look at the rules needs
+            return write(n, body)
+        self.model(script)
+        self.put("TASK.md", TASK)
+        self.assertEqual(self.cli("queue", "add", "TASK.md")[0], 0, self.out)
+        share = ("--slice", "0.04", "--first-token-seconds", "60", "--turn-seconds", "60", "--idle-seconds", "60")
+        self.assertEqual(self.cli("queue", "run", *[o for o in self.options("--ctx", "16384", "--rework", "0") if o not in ("--hours", "0.03")], *share, limit=200)[0], 0, self.out)
+        row = json.loads((self.base / "line/queue.json").read_text())[0]
+        self.assertEqual((row["status"], row["result"], row["rounds"]), ("finished", "done, every check passed", 1), self.out)
+        self.assertEqual(self.text("show.py"), ONCE, self.out)                 # the look found what the example did not reach
+
+    @proves("P58")
+
+    def killed_there(self, times, pid, *command):
+        """A run that is killed `times` times while the rules are tried; `pid()` is whom to kill. Gives its exit code."""
+        killed = []
+
+        def before():
+            if len(killed) < times:
+                killed.append(pid())
+                os.kill(killed[-1], signal.SIGKILL)
+                time.sleep(1)
+        self.model(self.writer(lambda rule: TWICE, before=before))
+        return self.cli(*command, *self.options(*OPTIONS), limit=200)[0]
+
+    @proves("P291")
+    def test_a_look_at_the_rules_that_was_interrupted_twice_is_taken_by_the_next_run(self):
+        """The report said "To have the rules tried: untildone run", and that run did nothing, however often it was typed."""
+        self.assertEqual(self.killed_there(2, self.worker_pid, "run", TASK), 4, self.out)
+        self.assertIn("The rules of the task were NOT tried: the run was interrupted there twice", self.out)
+        self.assertRegex(self.out, "To have the rules tried: +untildone run")
+        self.assertEqual(self.text("show.py"), PLAIN)
+        self.assertEqual(self.cli("run", *self.options(*OPTIONS))[0], 0, self.out)
+        self.assertEqual((self.text("show.py"), "NOT tried" in self.out), (ONCE, False), self.out)
+
+    @proves("P93")
+    def test_a_run_that_is_killed_in_the_look_at_the_rules_is_not_called_one_that_could_not_run(self):
+        """The turns do not grow in that look, which takes the longest of all on a slow machine."""
+        pid, killed = lambda: int((self.root / ".untildone/lock").read_text()), []
+
+        def before():
+            if len(killed) in (1, 2):
+                killed.append(pid())
+                os.kill(killed[-1], signal.SIGKILL)
+                time.sleep(1)
+        self.model(self.writer(lambda rule: TWICE, before=before))
+        self.put("TASK.md", TASK)
+        self.put("example.sh", "sleep 0.4\npython3 show.py a b\n")
+        self.cli("queue", "add", "TASK.md")
+        runner = self.start("queue", "run", *self.options(*OPTIONS))
+        self.wait_for(lambda: self.journal("step_done"))                       # once before the look, while the example is run again, and twice in it
+        killed.append(pid())
+        os.kill(killed[-1], signal.SIGKILL)
+        self.assertEqual(self.ended(runner, 90), 0)
+        row = json.loads((self.base / "line/queue.json").read_text())[0]
+        self.assertEqual((len(killed), row["status"]), (3, "finished"), row)
+        self.assertEqual(self.text("show.py"), ONCE)                           # and the look came to its end
+
+    @proves("P1095")
+    def test_who_says_that_the_result_is_right_says_that_the_open_cases_are_wrong(self):
+        """The person had looked and said so with --accept: the run began again and ended with the same UNPROVEN, over the same case."""
+        for off, result in (("", "done, every check passed"), ("yes-counts", "finished, not proven")):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.model(self.writer(lambda rule: TWICE if "once" in rule else UNREADABLE, repair=PLAIN))
+                self.put("TASK.md", TASK)
+                self.cli("queue", "add", "TASK.md")
+                run = lambda: self.cli("queue", "run", *self.options(*OPTIONS, "--effort", "3"))[0]
+                row = lambda: json.loads((self.base / "line/queue.json").read_text())[0]
+                self.assertEqual(run(), 0, self.out)
+                self.assertIn("they do not come out right: rule-1.sh", row()["result"])
+                self.assertEqual(self.cli("queue", "rework", "1", "--accept")[0], 0, self.out)
+                self.assertEqual(run(), 0, self.out)
+                self.assertTrue(row()["result"].startswith(result), row())
+                self.assertEqual("You said that the result is right, so these cases do not count: rule-1.sh" in self.out, not off, self.out)
+                self.assertEqual(self.text("show.py"), PLAIN)
+                self.assertEqual(self.cli("queue", "rework", "1", "--accept")[0], 3, self.out)        # nothing waits for a yes any more
+
+    @proves("P58")
+    def test_a_share_of_the_time_that_is_always_too_short_for_the_rules_does_not_go_round_for_ever(self):
+        self.model(self.writer(lambda rule: TWICE))
+        self.put("TASK.md", TASK)
+        self.cli("queue", "add", "TASK.md")
+        self.assertEqual(self.cli("queue", "run", *self.options("--ctx", "16384", "--rework", "0", "--hours", "0.032"), limit=200)[0], 0, self.out)
+        row = json.loads((self.base / "line/queue.json").read_text())[0]
+        self.assertEqual((row["status"], row["rounds"], self.asked()), ("finished", 1, 0), self.out)
+        self.assertIn("not proven", row["result"])
 
     @proves("P229")
     def test_the_files_of_a_case_do_not_stay_in_the_folder_of_the_person(self):
@@ -372,6 +535,42 @@ class Rules(Case):
         self.setUp()
         self.assertEqual(self.run_task(self.judges(PLAIN, wrong, many), *OPTIONS, "--effort", "3", task=TASK, check=""), 4, self.out)
         self.assertEqual(self.text("rule-1.out"), "\n".join(many) + "\n")
+
+    @proves("P913", "P212")
+    def test_a_carriage_return_is_shown_to_who_says_what_must_be_printed(self):
+        """Seen with a real model: it read `XB` where X, a carriage return and B stood. A right program was UNPROVEN, or deleted every carriage return."""
+        keeps = "import sys\nsys.stdout.write(open(sys.argv[1], newline='').read().upper())\n"
+        changes, deletes = keeps.replace(", newline=''", ""), keeps.replace(".upper()", ".upper().replace('\\r', '')")
+        task = "`python3 show.py FILE` prints FILE in capital letters. in.out is what is printed for `python3 show.py in.txt`.\n\n- It changes the letters.\n- All else stays.\n- FILE is a text."
+        case = {"case": "a carriage return", "files": [{"name": "c.txt", "content": "x\rb\n"}], "commands": [["python3", "show.py", "c.txt"]], "must_print": ["X\rB"]}
+
+        def reply(n, body):
+            text = body["messages"][-1]["content"]
+            if RULE in text:
+                return case
+            right = [r"X\u000dB" if r"X\u000dB" in text else "XB"]            # what it cannot see it does not write
+            if "What must command" in text:
+                return {"because": "all else stays", "prints": right}
+            if "What does each command print" in text:
+                return {"1": {"command": "x", "because": "all else stays", "prints": right}}
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "prints FILE", "file": "show.py", "do": "Print FILE", "contains": ["print"]}]}
+            if kind(body) == "action" or wants_file(body):
+                if "do not hold yet" in str(body["messages"]):
+                    return {**WRITE, "path": "show.py", "content": keeps if b"\r" in (self.root / "rule-1.out").read_bytes() else deletes}
+                return {**WRITE, "path": "show.py", "content": first}
+            return {"command": "none", "file": "none"}
+        for first, off, code, left in ((keeps, "", 0, keeps), (changes, "", 0, keeps), (changes, "unseen-signs", 0, deletes)):
+            with self.subTest(first=first, off=off):
+                self.tearDown()
+                self.setUp()
+                self.put("in.txt", "a b\n")
+                self.put("in.out", "A B\n")
+                self.env["UNTILDONE_WITHOUT"] = off + ",plain-input"            # with it nobody is asked about a sign that nobody types
+                self.assertEqual(self.run_task(reply, *OPTIONS, task="Write show.py. " + task, check=""), code, self.out)
+                self.assertEqual(self.text("show.py"), left, self.journal("rule_tried"))
+                if first == keeps:
+                    self.assertEqual([e["why"] for e in self.journal("rule_tried")], ["holds"] * 3)
 
     @proves("P791")
     def test_what_belongs_to_a_shell_is_no_word_for_the_program(self):
@@ -886,6 +1085,44 @@ class Rules(Case):
                 tried = self.judged(quiet, case, lambda text: ["(nothing)"], lambda n: {"1": ["a"], "2": ["c"]}, off=off, code=code, repair=quiet)
                 self.assertEqual([e["stands"] for e in tried[-1:]], [stands], tried)
 
+    @proves("P913")
+    def test_who_judges_a_case_sees_a_character_that_cannot_be_seen(self):
+        """Real: a text with a carriage return was printed as it was. Who judged read `ab`, twice, and the program was made to throw the character away."""
+        case = {"case": "a carriage return", "files": [], "commands": [["python3", "show.py", "a\rb"]], "must_print": ["a\rb"]}
+        drops = ONCE.replace("set(sys.argv[1:])", "set(w.replace('\\r', '') for w in sys.argv[1:])")
+        ends = ONCE + "if 'c' in sys.argv:\n    print('more')\n"
+
+        def sees(text):
+            """A model reads what is shown: a number as the number, a control character as nothing."""
+            return ["a\\u000db"] if "a\\u000db" in text else ["ab"]
+        for program, off, code, stands, left in ((ONCE, "", 0, False, ONCE), (ONCE, "unseen-signs", 0, True, drops), (drops, "", 0, True, ONCE)):
+            with self.subTest(off=off, drops=program is drops):
+                tried = self.judged(program, case, sees, lambda n: {"1": sees(self.requests[-1]["messages"][-1]["content"])}, off=off + ",plain-input", code=code, repair=left)
+                self.assertEqual([e["stands"] for e in tried[-1:]] if not stands else [e["stands"] for e in tried[:1]], [stands], tried)
+                self.assertEqual(self.text("show.py"), left, self.out)
+        self.assertEqual((self.root / "rule-1.out").read_bytes(), b"a\rb\n")
+        # no program passes an answer with such a character at the end of a line, because no check looks there
+        tried = self.judged(ends, {**case, "commands": [["python3", "show.py", "c"]], "must_print": ["d"]}, lambda text: ["c\r"], lambda n: {"1": ["c"]}, off="plain-input")
+        self.assertFalse([e for e in tried if e["stands"]], tried)
+
+    @proves("P913")
+    def test_who_judges_a_case_can_tell_apart_what_looks_the_same(self):
+        """Real: `Zo\u00eb` in one character and in two are two names. Who judged read one name, each time, and the program was made to take them for one."""
+        one, two = "Zo\u00eb", "Zoe\u0308"
+        case = {"case": "two names", "files": [], "commands": [["python3", "show.py", one, two]], "must_print": [two, one]}
+        joins = "import sys, unicodedata\n" + ONCE.replace("set(sys.argv[1:])", "set(unicodedata.normalize('NFC', w) for w in sys.argv[1:])")
+
+        def sees(text):
+            """A model reads what is shown: a number as a number, and a letter with a mark as the letter."""
+            return ["Zoe\\u0308", one] if "Zoe\\u0308" in text else [one]
+        votes = lambda n: {"1": sees(self.requests[-1]["messages"][-1]["content"])}
+        for program, off, stands, left in ((ONCE, "", False, ONCE), (ONCE, "unseen-signs", True, joins), (joins, "", True, ONCE)):
+            with self.subTest(off=off, joins=program is joins):
+                tried = self.judged(program, case, sees, votes, off=off, repair=left)
+                self.assertEqual([e["stands"] for e in tried[:1 if stands else None][-1:]], [stands], tried)
+                self.assertEqual(self.text("show.py"), left, self.out)
+        self.assertEqual(self.text("rule-1.out"), f"{two}\n{one}\n")
+
     @proves("P212")
     def test_an_empty_line_between_is_no_mistake(self):
         """An empty line does not count in any check, and a right program was said to break every rule because of one."""
@@ -933,3 +1170,24 @@ class Rules(Case):
                 self.assertEqual(self.text("show.py"), mute if stands else first, self.out)
                 if stands:
                     self.assertNotIn("printed exactly what you say", str(self.requests))
+
+    @proves("P212")
+    def test_a_line_with_a_strange_space_in_it_is_one_line(self):
+        """Real: a name with U+2028 in it was printed as it is, on one line. untildone cut that line in two before it showed it, both judges called
+        the two lines wrong, and the right program was changed until it printed another name."""
+        for strange in "\u2028", "\x0c", "\x85":
+            with self.subTest(ascii(strange)):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = "plain-input"                  # with it nobody is asked about a sign that nobody types
+                word = f"c{strange}d"
+                case = {"case": "a word with a strange space", "files": [], "commands": [["python3", "show.py", word]], "must_print": [word]}
+                writer = self.writer(lambda rule: case, first=ONCE, repair="import sys\nprint(*sorted({' '.join(w.split()) for w in sys.argv[1:]}), sep='\\n')\n")
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if "What does each command print" in text:
+                        return {"1": {"command": "x", "because": "as it is", "prints": [word]}}
+                    return {"because": "it is one word", "prints": ["c d"]} if "What must command" in text else writer(n, body)
+                self.assertEqual(self.run_task(script, *OPTIONS, task=TASK, check=""), 0, self.out)
+                self.assertEqual((self.text("show.py"), self.there("rule-1.sh")), (ONCE, [False]), self.out)

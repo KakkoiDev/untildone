@@ -111,6 +111,34 @@ class LastLooks(Case):
                 self.assertEqual(self.there("rule-1.sh", "rule-1.out", "rule-2.sh", "rule-2.out"), [there, there, False, False])
                 self.assertEqual("rules of the task were NOT tried" in self.out, times == 2, self.out)
 
+    @proves("P1082")
+    def test_a_look_at_the_rules_that_is_killed_goes_on_where_it_was(self):
+        """A night with a kill now and then: each took away all that was found of the rules, and after the second the broken program was left as it was."""
+        rules = [line[2:] for line in SHOW.split("\n") if line.startswith("- ")]
+        for off, left in (("", ONCE), ("rules-go-on", DOUBLE)):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                script, asked, killed = self.show(), [], []
+
+                def kills(n, body):
+                    text = body["messages"][-1]["content"]
+                    if RULE in text and "You wrote this case before" not in text:
+                        asked.append(text.split(RULE)[1].split("\n")[0])
+                        if asked[-1] in rules[1:] and asked[-1] not in killed:
+                            killed.append(asked[-1])
+                            os.kill(self.worker_pid(), signal.SIGKILL)
+                    return script(n, body)
+                self.assertEqual(self.run_task(kills, *LOOKS, task=SHOW, check=""), 0, self.out)
+                self.assertEqual(killed, rules[1:])
+                self.assertEqual(self.text("show.py"), left, self.out)
+                self.assertEqual("rules of the task were NOT tried" in self.out, bool(off), self.out)
+                if not off:
+                    self.assertEqual([asked.count(rule) for rule in rules], [1, 2, 2], asked)
+                    self.assertIn("3 of the 3 rules in the task", self.out)
+                self.assertEqual(self.there(".untildone/rules.json"), [False])
+
     @proves("P201")
     def test_rules_for_which_no_case_could_be_tried_are_not_said_to_hold(self):
         script = self.show()
@@ -143,7 +171,7 @@ class LastLooks(Case):
         self.assertEqual(self.run_task(reply, *LOOKS, task=SHOW, check=""), 0, self.out)
         self.assertEqual(self.text("show.py"), ONCE, self.out)
 
-    @proves("P733")
+    @proves("P330", "P733")
     def test_a_case_that_says_otherwise_than_the_example_is_dropped(self):
         """The example says what `a b` prints. A case that wants another thing of the same words was kept, and a right program worked on."""
         script = self.show()
@@ -177,6 +205,7 @@ class LastLooks(Case):
                     code = self.run_task(reply, *LOOKS, task=SHOW, check="")
                     self.assertEqual((self.root / "rule-1.sh").exists(), kept, self.out)
                     self.assertEqual(code == 0, not kept, self.out)
+                    self.assertEqual("NOT TRIED: no case could be run for 3 of the 3 rules" in self.out, not kept, self.out)     # it said that none was found broken
                     self.env["UNTILDONE_WITHOUT"] = ""
 
     @proves("P733")
@@ -209,6 +238,105 @@ class LastLooks(Case):
                 self.run_task(script, *LOOKS, task=SHOW, check="")
                 self.assertEqual(self.text("show.py"), right, self.out)
                 self.assertFalse([e for e in self.journal("rule_tried") if e["why"] == "the example says otherwise"])
+
+    @proves("P330")
+    def test_a_rule_of_which_one_of_two_cases_was_run_is_tried(self):
+        script = self.show(repaired=DOUBLE)
+
+        def reply(n, body):
+            text = body["messages"][-1]["content"]
+            if RULE in text:                                                    # the second one says otherwise than the example
+                second = "You wrote this case before" in text
+                return {"case": "some words", "files": [], "commands": [["python3", "show.py", *("ab" if second else "cd")]], "must_print": ["b", "a"] if second else ["c", "d"]}
+            return script(n, body)
+        self.assertEqual(self.run_task(reply, *LOOKS, task=SHOW, check=""), 0, self.out)
+        self.assertEqual([row["why"] for row in self.journal("rule_tried")], ["the example says otherwise"] * 3 + ["holds"] * 3)
+        self.assertIn("3 of the 3 rules in the task, each with a case that the model thought up: none was found broken", self.out)
+        self.assertNotIn("NOT TRIED", self.out)
+
+    @proves("P733", "P201")
+    def test_a_case_with_other_files_is_not_what_the_example_says(self):
+        """`count.py box` of the example and of a case are not the same when the case has other files in box, or another file that the program reads by
+        itself. Such cases were dropped without being run, the report said that no rule was found broken, and the run was a false SUCCESS."""
+        folder = ("`python3 count.py FOLDER` counts words. box.out is what is printed for `python3 count.py box`.\n\n- It counts each word once.\n- It reads all files.\n- It prints one number.",
+                  {"box/a.txt": "a b\n", "box.out": "2\n"}, "box", "import os, sys\nwords = [w for f in os.listdir(sys.argv[1]) for w in open(sys.argv[1] + '/' + f).read().split()]\n")
+        fixed = ("`python3 count.py` counts the words in words.txt. box.out is what is printed for `python3 count.py`.\n\n- It counts each word once.\n- It reads all lines.\n- It prints one number.",
+                 {"words.txt": "a b\n", "box.out": "2\n"}, "", "words = open('words.txt').read().split()\n")
+        for task, files, argument, reads in (folder, fixed):
+            for content, kept in (("c c\n", True), ("a b\n", False)):         # with the same files the person is right, whatever the model says
+                with self.subTest(argument=argument, content=content):
+                    self.tearDown()
+                    self.setUp()
+                    for name, text in files.items():
+                        self.put(name, text)
+                    command = ["python3", "count.py", *([argument] if argument else [])]
+
+                    def more(text, body, argument=argument, command=command, content=content):
+                        if RULE in text:
+                            return {"case": "a word twice", "files": [{"name": "box/a.txt" if argument else "words.txt", "content": content}], "commands": [command], "must_print": ["1"]}
+                        if "What must command" in text:
+                            return {"because": "each word once", "prints": ["1"]}
+                        if "What does each command print" in text:
+                            return {"1": {"command": "x", "because": "it is so", "prints": ["1"]}}
+                    script = self.writer("count.py", lambda text, reads=reads: reads + ("print(len(set(words)))\n" if "do not hold yet" in text else "print(len(words))\n"), more)
+                    self.assertEqual(self.run_task(script, *LOOKS, task="Write count.py. " + task, check=""), 0, self.out)
+                    self.assertEqual("set(words)" in self.text("count.py"), kept, self.out)
+                    self.assertEqual(any(row.get("why") == "the example says otherwise" for row in self.journal("rule_tried")), not kept)
+
+    @proves("P1054")
+    def test_a_case_beside_the_folder_that_the_program_reads_is_written_again(self):
+        """`total.py shop` reads shop/n.txt. A case that wrote n.txt beside it was judged by its own n.txt, and no right program could pass it."""
+        goal = "`python3 total.py FOLDER` prints the sum of the numbers in FOLDER/n.txt. example.out is what is printed for `python3 total.py shop`.\n\n- It adds all numbers.\n- An empty line counts as nothing.\n- It prints one line."
+        right = "import sys\nprint(sum(int(l) for l in open(sys.argv[1] + '/n.txt') if l.strip()))\n"
+        wrong = right.replace(" if l.strip()", "").replace("int(l)", "int(l.strip() or 1)")                     # the example has no empty line
+        for program, learns, code in ((right, False, 0), (right, True, 0), (wrong, True, 0)):
+            with self.subTest(right=program == right, learns=learns):
+                self.tearDown()
+                self.setUp()
+                self.put("shop/n.txt", "4\n9\n")
+                self.put("example.out", "13\n")
+                told = []
+
+                def more(text, body):
+                    if RULE in text:
+                        if "is not in it" in text:
+                            told.append(text)
+                        folder = "case/" if learns and "is not in it" in text else ""
+                        return {"case": "an empty line", "files": [{"name": folder + "n.txt", "content": "5\n\n2\n"}],
+                                "commands": [["python3", "total.py", folder.strip("/") or "shop"]] * 2, "must_print": ["7", "7"]}
+                    if "What must command" in text:
+                        return {"because": "5 and 2", "prints": ["7"]}
+                    if "What does each command print" in text:
+                        return {k: {"command": "x", "because": "5 and 2", "prints": ["7"]} for k in "12"}
+                script = self.writer("total.py", lambda text: right if "do not hold yet" in text else program, more, what="Print the sum")
+                self.assertEqual(self.run_task(script, *LOOKS, task=goal, check=""), code, self.out)
+                self.assertTrue(told and "shop" in told[0], self.out)
+                self.assertEqual(self.text("total.py"), right, self.out)
+                self.assertEqual(self.there("rule-1.sh"), [program == wrong], self.out)
+                self.assertEqual("NOT TRIED: no case could be run" in self.out, not learns, self.out)
+
+    @proves("P1089")
+    def test_an_example_that_no_check_looked_at_is_named_and_not_passed_over(self):
+        """Seven files with what must be printed, four were compared. The program was wrong in a fifth one, the run a SUCCESS, and nothing was said."""
+        goal = ("`python3 calc.py FILE WORD` prints the sum or the largest of the numbers in FILE. The folder expected has what is printed for in.txt: expected/sum.txt is what is "
+                "printed for `python3 calc.py in.txt sum`, and for largest it is largest.txt.")
+        program = "import sys\nn = [int(l) for l in open(sys.argv[1]) if l.strip()]\nprint({'sum': sum(n), 'largest': min(n)}[sys.argv[2]])\n"
+        for without, code in (("", 4), ("left-example", 0)):
+            with self.subTest(without=without):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = ",".join(filter(None, ("tried-rules", without)))
+                self.put("in.txt", "4\n9\n")
+                self.put("expected/sum.txt", "13\n")
+                self.put("expected/largest.txt", "9\n")
+                self.put("expected/notes.txt", "mine, and the task does not speak of it\n")
+                script = self.writer("calc.py", lambda text: program, what="Print the sum")
+                self.assertEqual(self.run_task(script, *LOOKS, task=goal, check=""), code, self.out)
+                self.assertEqual("none compares the result with your example expected/largest.txt." in self.out, code == 4, self.out)
+        self.env["UNTILDONE_WITHOUT"] = "tried-rules"
+        both = "for w in sum largest; do python3 calc.py in.txt $w | diff - expected/$w.txt || exit 1; done"
+        self.assertEqual(self.cli("rework", "--step", "1", "--check", both, *self.options(*LOOKS, "--effort", "3"))[0], 5, self.out)     # a check of the person looks at all of them
+        self.assertNotIn("none compares", self.out)
 
     def show_second(self):
         script = self.show()

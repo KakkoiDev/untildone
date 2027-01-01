@@ -141,7 +141,7 @@ func (w *Worker) decided(about, command string, number int, expected, printed st
 		}
 		return clip(out, mostPrinted)
 	}
-	many, longest := answerRoom(expected, printed)
+	many, longest := answerRoom(asSpelled(expected), asSpelled(printed))
 	var answers []string
 	for _, pair := range [][2]string{{expected, printed}, {printed, expected}} {
 		prompt := about + fmt.Sprintf("\nTwo programs were written for this TASK. They print the same up to command %d. For command %d, `%s`,\n\nA prints:\n%s\n\nB prints:\n%s\n\n"+
@@ -154,6 +154,9 @@ func (w *Worker) decided(about, command string, number int, expected, printed st
 				return 0, ""
 			}
 			right := withoutEmpty(strings.Join(said, "\n"))
+			if right != printed && endsUnseen(right) {
+				return 0, ""
+			}
 			// The rule nothing-said: the harness writes "(nothing)" for an output without a line, and who judges says it back in these words.
 			if right == nothingShown && (expected == "" || printed == "") && !strings.Contains(w.state.Goal, nothingShown) && !ruleOff("nothing-said") {
 				right = ""
@@ -214,7 +217,7 @@ func eachPrints(many int, so func(n int) (string, bool)) ([]string, bool) {
 	var out, before []string
 	for n := 1; n <= many; n++ {
 		text, good := so(n)
-		rows := rowsOf(strings.TrimRight(text, "\n"))
+		rows := printedLines(text)
 		if !good || len(rows) < len(before) || !slices.Equal(rows[:len(before)], before) {
 			return nil, false
 		}

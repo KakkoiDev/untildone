@@ -84,10 +84,11 @@ func (w *Worker) runsItsTests(name, check string) bool {
 }
 
 // madeHere says of a file whether this run made or changed it: a step, or a command that made it or wrote it anew: `cat > test_stack.py`.
+// A test that the person wrote or changed between two runs came later as well, and is theirs.
 func (w *Worker) madeHere() func(name string) bool {
 	began := w.space.Began(filepath.Join(w.store.Dir, "original"))
 	return func(name string) bool {
-		return began != nil && (!began.File(name) || !began.Is(name, name)) ||
+		return began != nil && !slices.Contains(w.state.Theirs, filepath.Clean(name)) && (!began.File(name) || !began.Is(name, name)) ||
 			slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool { return slices.Contains(s.Creates, name) || slices.Contains(s.Touched, name) })
 	}
 }

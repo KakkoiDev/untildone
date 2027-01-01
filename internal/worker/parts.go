@@ -5,6 +5,7 @@ import (
 	"github.com/KakkoiDev/untildone/internal/actions"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -261,9 +262,65 @@ func (w *Worker) partsOpen(step *task.Step) {
 	}
 }
 
+var (
+	inBrackets = regexp.MustCompile(`\([^()]*\)`) // "from shop import (", and the names in the lines after it
+	loadsAny   = regexp.MustCompile(`\b(?:importlib|__import__|pkgutil|runpy|exec|execfile)\b|\bimport\s*\*`)
+)
+
+// partsApart, the rule part-is-used: a plan does not say which program uses which. "Write encode.py, which prints a text backwards, and
+// count.py" with a command for count.py alone made encode.py a part of count.py. It was only looked at, a right count.py "proved" it, and the
+// run with a wrong encode.py was a SUCCESS. Now that all is there, it can be seen: a part that the program does not use, nor anything
+// that it uses, is not proven by it. Where files are loaded by names that the program works out, all of them count as used.
+func (w *Worker) partsApart() {
+	for _, s := range w.state.Steps {
+		if s.PartOf == "" || ruleOff("part-is-used") {
+			continue
+		}
+		files := keepIf(append(slices.Clone(s.Creates), w.named(s)...), func(name string) bool { return isProgramName(name) && w.exists(name) })
+		used := w.uses(s.PartOf)
+		if apart := used != nil && len(files) > 0 && !slices.ContainsFunc(files, func(name string) bool { return used[name] }); apart != s.Apart {
+			s.Apart = apart
+			w.log("part_apart", "step", s.ID, "program", s.PartOf, "apart", apart)
+		}
+	}
+}
+
+// uses are the programs that this one uses, and those that they use. nil when that cannot be said.
+func (w *Worker) uses(program string) map[string]bool {
+	if !w.exists(program) || isBlood(program) { // the files of a package of Blood see each other without a word
+		return nil
+	}
+	var all []string
+	for _, path := range w.space.FilesN(300) {
+		if name := w.space.Rel(path); filepath.Ext(name) == filepath.Ext(program) && name != program {
+			all = append(all, name)
+		}
+	}
+	used, next := map[string]bool{program: true}, []string{program}
+	for len(next) > 0 {
+		text, good := readStrict(under(w.space.Root, next[0]))
+		next = next[1:]
+		if !good || loadsAny.MatchString(text) {
+			return nil
+		}
+		text = inBrackets.ReplaceAllStringFunc(text, func(names string) string { return strings.ReplaceAll(names, "\n", " ") })
+		for _, name := range all {
+			as := name
+			if filepath.Base(name) == "__init__.py" && strings.Contains(name, "/") { // it is used when something of its folder is
+				as = filepath.Dir(name) + ".py"
+			}
+			if !used[name] && usesProgram(as).Search(text) != nil {
+				used[name] = true
+				next = append(next, name)
+			}
+		}
+	}
+	return used
+}
+
 // provenByProgram: a part whose program was compared with something and passed.
 func provenByProgram(state *task.State, part *task.Step) bool {
-	return part.PartOf != "" && slices.ContainsFunc(state.Steps, func(s *task.Step) bool {
+	return part.PartOf != "" && !part.Apart && slices.ContainsFunc(state.Steps, func(s *task.Step) bool {
 		return s.PartOf == "" && s.Status == "done" && slices.Contains(s.Creates, part.PartOf) && !Unproven(s)
 	})
 }

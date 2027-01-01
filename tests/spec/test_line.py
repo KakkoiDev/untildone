@@ -4,7 +4,7 @@ import re
 import shutil
 import unittest
 
-from harness import WRITE, Case, proves
+from harness import WRITE, Case, kind, proves, wants_file
 
 
 class Below(Case):
@@ -129,6 +129,26 @@ class Morning(Case):
             self.assertIn("stands for", self.out)
             self.assertEqual(self.cli("queue", "rework", "1", *words)[0], 3, self.out)
         self.assertEqual((self.text(".untildone/state.json"), self.rows()), (before, rows))
+
+    @proves("P713")
+    def test_rules_that_were_not_tried_are_tried_when_the_task_is_put_back_without_words(self):
+        """The window was too small to try the rules, so the task ended as not proven. `queue rework 1` said that nothing had failed, and for a
+        task of the queue there was no other way to have them tried."""
+        self.put("c/in.csv", "a,1\nb,2\n")
+        self.put("c/sum.txt", "3\n")
+        self.put("c/TASK.md", "# Write sum.py. It prints the sum of the second column of a file. Lines without anything in them are left out.\n\n"
+                              "## Steps\n- write sum.py\n  check: `python3 sum.py in.csv | diff - sum.txt`\n")
+        program = "import sys\nprint(sum(int(l.split(',')[1]) for l in open(sys.argv[1]) if l.strip()))\n"
+        self.model(lambda n, body: {**WRITE, "path": "sum.py", "content": program} if kind(body) == "action" or wants_file(body) else {"command": "none"})
+        run = lambda *more: self.cli("queue", "run", *self.options("--effort", "2", "--hours", "0.1", *more))[0]
+        self.cli("queue", "add", "c/TASK.md")
+        self.assertEqual(run(), 0, self.out)
+        self.assertIn("the rules of the task were not tried", self.rows()[0]["result"])
+        self.assertEqual(self.cli("queue", "rework", "1")[0], 0, self.out)
+        self.assertEqual(self.rows()[0]["status"], "waiting")
+        self.assertEqual(run("--ctx", "16384"), 0, self.out)
+        self.assertNotIn("the rules of the task were not tried", self.rows()[0]["result"])
+        self.assertEqual(len([r for r in self.journal("rules_tried", self.root / "c")]), 1)
 
     @proves("P713")
     def test_a_task_that_could_not_run_is_tried_again(self):

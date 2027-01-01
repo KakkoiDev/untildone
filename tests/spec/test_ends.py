@@ -204,6 +204,60 @@ class Ends(Case):
         self.model(lambda n, body: {**WRITE, "path": "lib.py"})
         self.assertEqual(self.cli("rework", "lib.py has to say ok", "--check", "grep -q ok lib.py", *self.options())[0], 0)
         self.assertEqual(self.journal("straight_to_file")[-1]["path"], "lib.py")
+
+    @proves("P1085")
+    def test_a_check_that_only_an_exit_code_fails_is_not_worked_on_for_ever(self):
+        """Real: the program has to end with exit code 1 after an error, the script of the person ends with such a call, and `bash try.sh | diff - try.out`
+        finds no difference. It passes in their shell, never here, and took 72 turns; the report did not say why."""
+        ends = "import sys\nif len(sys.argv) < 2:\n    print('error: no word')\n    sys.exit(1)\nprint(sys.argv[1])\n"
+        self.put("try.sh", "python3 p.py a\npython3 p.py\n")
+        self.put("try.out", "a\nerror: no word\n")
+        self.steps("write p.py | bash try.sh | diff - try.out")
+
+        def model(n, body):                                                            # another file each time: no attempt ends for want of news
+            return f"{ends}# {n}\n" if wants_file(body) else {**WRITE, "path": "p.py", "content": f"{ends}# {n}\n"}
+        for off, attempts in ("", 2), ("only-the-end", 4):
+            with self.subTest(off=off):
+                self.again()
+                (self.root / "p.py").unlink(missing_ok=True)
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.assertEqual(self.run_task(model, "--turns", "2", "--attempts", "4", task="TASK.md"), 5 if not off else 2, self.out)
+                self.assertEqual(self.state()["steps"][0]["attempts"], attempts)
+                self.assertEqual("What it compares comes out right" in self.out, not off, self.out)
+        self.env["UNTILDONE_WITHOUT"] = ""
+        self.again()
+        (self.root / "p.py").unlink()
+        self.assertEqual(self.run_task(model, "--turns", "2", task="TASK.md"), 5, self.out)
+        better = "{ bash try.sh || true; } | diff - try.out"
+        self.assertIn(f"untildone rework --step 1 --check '{better}'", self.out)       # it is never a SUCCESS by itself, and the person can say so
+        self.assertEqual(self.cli("rework", "--step", "1", "--check", better, *self.options("--rework", "0"))[0], 0, self.out)
+
+    @proves("P1085")
+    def test_a_program_that_breaks_off_after_the_right_output_is_repaired(self):
+        """That says something, so it is worked on as before."""
+        self.put("try.out", "a\n")
+        self.steps("write p.py | python3 p.py | diff - try.out")
+        self.run_task(lambda n, body: f"print('a')\n1 / {int(n > 6)}\n" if wants_file(body) else {**WRITE, "path": "p.py"}, "--turns", "2", "--rework", "0", task="TASK.md")
+        self.assertEqual(self.state()["steps"][0]["status"], "done", self.out)
+        self.assertGreater(self.state()["steps"][0]["attempts"], 2)
+
+    @proves("P1084")
+    def test_a_name_that_only_stands_for_others_becomes_no_file(self):
+        """Real: a repair quoted the rule "for each post NAME.md the page NAME.html", and both were asked for and lay in the finished project."""
+        def asked(words, *files):
+            self.again()
+            self.put("lib.py", "old\n")
+            self.steps("make out.txt | grep -q ok out.txt")
+            self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
+            self.model(lambda n, body: ("no\n" if n < 3 else "ok\n") if wants_file(body) else {**WRITE, "path": "lib.py"})
+            self.assertEqual(self.cli("rework", words, "--check", "grep -q ok lib.py", *self.options())[0], 0, self.out)
+            return list(dict.fromkeys(r["path"] for r in self.journal("straight_to_file") if r["path"] != "out.txt"))
+        words = "lib.py has to say ok. For each post NAME.md there is the page NAME.html."
+        self.assertEqual(asked(words), ["lib.py"])
+        self.assertEqual(self.there("NAME.md", "NAME.html"), [False, False])
+        self.assertEqual(asked("lib.py has to say ok. Write other.py for the rest."), ["lib.py", "other.py"])      # one that is to be made is
+        self.env["UNTILDONE_WITHOUT"] = "real-names"
+        self.assertEqual(asked(words), ["lib.py", "NAME.md", "NAME.html"])
         self.assertEqual(self.text("lib.py"), "ok\n")
 
     @proves("P161")

@@ -265,6 +265,13 @@ func planTools(a *Args, root string, client *llm.Client) plan.Tools {
 			}
 			return err
 		},
+		Alone: func() (func(), bool) {
+			lock, err := task.LockSoon(filepath.Join(root, ".untildone", "lock"))
+			if err != nil {
+				return func() {}, !errors.Is(err, task.ErrLocked)
+			}
+			return func() { lock.Close() }, true
+		},
 		Say: say,
 		Now: task.Clock,
 	}

@@ -3,7 +3,7 @@ last step that runs the whole. Every test has the right thing and a wrong one: t
 """
 import shlex
 
-from harness import WRITE, Case, aside_from, kind, offered, proves, shell, step_of, wants_file
+from harness import WRITE, Case, aside_from, head, kind, offered, proves, shell, step_of, wants_file
 
 LOOK_AGAIN = {"thought": "", "tool": "read_file", "path": "a.txt"}
 
@@ -143,6 +143,105 @@ class Project(Case):
                     return writes(n, body)
                 code = self.run_task(script, "--rework", "0", "--effort", "3", task=goal, check="")
                 self.assertEqual((code == 0, "SUCCESS" in self.out), (right, right), self.out)
+
+
+class Apart(Case):
+    """Two programs in one task, and the task shows a command for one of them only."""
+    COUNT = "import sys\nprint(len(open(sys.argv[1]).read().strip()))\n"
+
+    def work(self, files):
+        self.put("case.in", "abc\n")
+        self.put("case.out", "3\n")
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": file, "file": file, "do": "Write " + file, "contains": ["print"]} for file in files]}
+            for file in files:
+                if wants_file(body, file):
+                    return f"```\n{files[file]}```"
+            if kind(body) != "action":
+                return {"command": "none", "check": "none"}
+            may = offered(body).get("write_file", {}).get("path", {}).get("enum", [])
+            path = ([p for p in may if p in files and not (self.root / p).exists()] or list(files))[0]
+            return {**WRITE, "path": path, "content": files[path]}
+        return self.run_task(script, "--rework", "0", "--effort", "2", "--turns", "4", "--hours", "0.5", check="",
+                             task="Write two programs in Python. encode.py prints its first argument backwards. count.py prints how many letters are in a file. "
+                                  "`python3 count.py case.in` prints what is in case.out.")
+
+    @proves("P922")
+    @aside_from("to-the-end")
+    def test_a_program_that_the_other_one_does_not_use_is_not_proven_by_it(self):
+        self.assertEqual(self.work({"encode.py": "import sys\nprint(sys.argv[1])\n", "count.py": self.COUNT}), 4, self.out)
+        self.assertNotIn("SUCCESS", self.out)
+        self.assertIn("nothing tested what step 1 made", self.out)
+
+    @proves("P922", "P195")
+    @aside_from("to-the-end")
+    def test_a_part_that_is_used_through_another_one_is_proven(self):
+        files = {"encode.py": "def size(text):\n    return len(text)\n", "between.py": "from encode import size\n",
+                 "count.py": "import sys\nfrom between import (\n    size,\n)\nprint(size(open(sys.argv[1]).read().strip()))\n"}
+        self.assertEqual(self.work(files), 0, self.out)
+
+
+class OrderedAway(Case):
+    """The task says to delete a file that is there; the plan of the model leaves that out, or has a step for the file."""
+
+    def work(self, files, deletes):
+        self.put("case.in", "abc\n")
+        self.put("case.out", "3\n")
+        self.put("old.py", "x = 1\n")
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": file, "file": file, "do": "Change the file " + file, "contains": ["print"]} for file in files]}
+            if wants_file(body, "old.py"):
+                return "```\nx = 2\n```"
+            if kind(body) not in ("action", "text"):
+                return {"command": "none", "check": "none"}
+            if kind(body) == "action" and "old.py" in head(body).split("YOUR STEP NOW")[1].split("\n\n")[0]:
+                return shell("rm old.py") if deletes else LOOK_AGAIN
+            return {**WRITE, "path": "count.py", "content": Apart.COUNT} if kind(body) == "action" else f"```\n{Apart.COUNT}```"
+        return self.run_task(script, "--rework", "0", "--effort", "2", "--turns", "4", "--hours", "0.5", check="",
+                             task="Write count.py, which prints how many letters are in a file. `python3 count.py case.in` prints what is in case.out. Delete old.py.")
+
+    @proves("P923")
+    @aside_from("to-the-end")
+    def test_a_file_that_is_to_go_is_deleted_and_not_written(self):
+        for files in (["count.py"], ["count.py", "old.py"]):
+            with self.subTest(files):
+                self.again()
+                (self.root / "count.py").unlink(missing_ok=True)
+                self.assertEqual(self.work(files, deletes=True), 0, self.out)
+                self.assertEqual(self.there("old.py", "count.py"), [False, True], self.out)
+
+    @proves("P923")
+    @aside_from("to-the-end")
+    def test_a_run_that_leaves_the_file_there_is_no_success(self):
+        self.assertEqual(self.work(["count.py"], deletes=False), 5, self.out)
+        self.assertEqual(self.text("old.py"), "x = 1\n")
+        self.assertNotIn("SUCCESS", self.out)
+
+
+class NameOfTheTask(Case):
+    """The task names the program with its folder, the plan of the model without it."""
+
+    @proves("P924")
+    @aside_from("to-the-end")
+    def test_the_program_is_made_once_and_where_the_task_wants_it(self):
+        self.put("case.in", "abc\n")
+        self.put("case.out", "3\n")
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "the program", "file": "count.py", "do": "Print how many letters there are", "contains": ["print"]}]}
+            if kind(body) not in ("action", "text"):
+                return {"command": "none", "check": "none"}
+            may = offered(body).get("write_file", {}).get("path", {}).get("enum", []) if kind(body) == "action" else []
+            return {**WRITE, "path": (may or ["src/count.py"])[0], "content": Apart.COUNT} if kind(body) == "action" else f"```\n{Apart.COUNT}```"
+        code = self.run_task(script, "--rework", "0", "--effort", "2", "--turns", "4", "--hours", "0.5", check="",
+                             task="Write src/count.py, which prints how many letters are in a file. `python3 src/count.py case.in` prints what is in case.out.")
+        self.assertEqual((code, self.there("src/count.py", "count.py")), (0, [True, False]), self.out)
+        self.assertEqual(len(self.state()["steps"]), 1, self.out)
 
 
 class Unplanned(Case):

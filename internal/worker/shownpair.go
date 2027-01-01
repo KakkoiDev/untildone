@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -95,6 +96,52 @@ func (w *Worker) notCompared() (missing []string) {
 			continue
 		}
 		missing = append(missing, e.input, e.answer)
+	}
+	return append(missing, w.leftBeside(missing)...)
+}
+
+// leftBeside is the rule left-example: a folder has what must be printed for several commands, the task names the files in it, and the check that
+// was made compares some of them. A program that was wrong in another one was a SUCCESS, and nothing said that nobody had looked at that file. Only
+// what the task names counts. A check that goes over the files of the folder by itself looks at all of them.
+func (w *Worker) leftBeside(known []string) (missing []string) {
+	if ruleOff("left-example") {
+		return nil
+	}
+	checks, folders, made, answers, commands := "", []string{}, map[string]bool{}, map[string]bool{}, ""
+	for _, s := range w.state.Steps {
+		for _, name := range slices.Concat(s.Creates, s.Touched) {
+			made[name] = true
+		}
+		if s.Status != "done" {
+			continue
+		}
+		checks += s.Check + "\n"
+		for _, c := range comparedIn(s) {
+			commands += c.command + "\n" + w.scriptOf(c.command) + "\n"
+			if name := fileOf(c.answer); w.exists(name) && filepath.Dir(name) != "." {
+				answers[filepath.Dir(name)+filepath.Ext(name)] = true
+				if !slices.Contains(folders, filepath.Dir(name)) {
+					folders = append(folders, filepath.Dir(name))
+				}
+			}
+		}
+	}
+	checks += commands
+	for _, folder := range folders {
+		if strings.Contains(commands, folder+"/") { // what goes in is there as well: another file may be read without being named
+			continue
+		}
+		if regexp.MustCompile(`(?:^|[\s"'=(/])` + py.Literal(folder) + `(?:/?(?:[\s"');|&]|$)|/\S*[$*?{\[])`).MatchString(checks) {
+			continue
+		}
+		inside, _ := os.ReadDir(under(w.space.Root, folder))
+		for _, f := range inside {
+			name := filepath.Join(folder, f.Name())
+			named := regexp.MustCompile(`(?:^|[^\w.-])` + py.Literal(f.Name()) + `(?:[^\w.-]|[.-]?(?:\W|$))`)
+			if f.Type().IsRegular() && answers[folder+filepath.Ext(name)] && !made[name] && !isProgramName(name) && named.MatchString(w.state.Goal) && !named.MatchString(checks) && !slices.Contains(known, name) && !w.ordered(name) {
+				missing = append(missing, name)
+			}
+		}
 	}
 	return missing
 }

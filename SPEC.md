@@ -148,7 +148,7 @@ The file is `$UNTILDONE_QUEUE`, else `~/.untildone/queue.json`: a JSON list, in 
 | `dir`, `check` | text | |
 | `status` | text | `waiting`, `running`, `finished`, `failed` |
 | `rounds` | number | how often it went back in line |
-| `errors` | number | how often it could not run |
+| `errors` | number | how often in a row it could not run, without getting further |
 | `result` | text | for people |
 | `first` | true/false | |
 | `place` | number | below 0: the order that somebody made with `queue move`; 0: none. Missing in old files |
@@ -169,7 +169,8 @@ added later comes behind them; one with `--first` goes before all that are not u
 tasks that are not over in the order in which they run. The next task gets `run <options> --dir DIR --hours <slice> TASK`; an `--hours` among the options is the slice; a task, `--check` or `--dir` among them is a mistake (2).
 While another run holds the lock of DIR (that of a runner that was killed works on), the runner waits for it, at most one slice, and then starts its own,
 which finds the work done. Exit codes 0, 4 and 5 finish the task. 2 puts it back in line if it used its time (90% of the slice). 130 ends the runner
-and the task waits. Anything else, also 2 before its time, is an error: back in line, and `failed` at the third, with the reason in `result`.
+and the task waits. Anything else, also 2 before its time, is an error: back in line, and `failed` at the third in a row, with the reason in `result`. A run
+that got further (a turn, a plan, a step, a look at the rules) before something killed it or it could not go on begins the count anew; one that ended with 2 before its time does not.
 
 ## 5. The records: `.untildone/`
 
@@ -251,12 +252,14 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `case_doubted` | `rule`, `script`, `value`, `says` | the task seems to rule out what goes into the case: it stays, and the program is not changed for it (P715) |
 | `case_self_made` | `rule`, `script`, `said` | a case gave the program a file that it makes itself; it is tried without that file |
 | `case_again_written` | `rule`, `case`, `commands`, `why` | a case showed nothing, or could not be run, so the model writes another (P234) |
+| `cases_parted` | `step`, `done` | the repair of thought-up cases ended, and some of them pass: they are in the step `done` now (P230) |
 | `rules_tried` | `rules`, `tried`, `broken`, `untried` | after the last checks passed, the rules of the task were tried; `untried`: how many of them had no case that could be run; `left`: how many were not tried to the end (P725) |
 | `scratch_removed` | `name` `kept_in` | the file for trying things out was moved out of the project when the work on the step ended; `kept_in` is its place in `set-aside/` |
 | `small_edit` | `step` `attempt` `turn` `path` `places` `lines` `tokens` `s` `problem` | a file was changed in places (P753); `problem`: why the places could not be used, and the file was asked for whole |
 | `unplanned` | `name` | the plan had no step for a program that the task shows a command for; it got one (P772) |
 | `not_asked` | `name` | the plan had a step for a database that the task does not name; the program makes it |
-| `renamed` | `from`, `to` | a planned file had the name of a module of Python and got another one |
+| `part_apart` | `step`, `program`, `apart` | when all was there, the program did not use this part, nor did anything that it uses (P922); `apart` false: now it does |
+| `renamed` | `from`, `to` | a planned file had the name of a module of Python and got another one, or it got the name that the task has for it (P924) |
 | `not_a_file` | `name` | the plan had a step for something that is no file to write: words and no name, or the file that holds the task |
 | `check_proposed` | `step` `check` `rejected` | the model proposed a check; `rejected`: why not, empty when taken |
 | `proposal_undone` | `check` `files` `lost` `kept_in` | trying a proposed check, or one in a plan, had changed files; they are as before again. `lost`: those that could not be put back. What it wrote is in `kept_in` |
@@ -284,6 +287,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `data_afresh` | `step` `without` `as_before` `passes` | the check of an example failed and was run again on the data of the beginning, without these files and with those as they were (P410) |
 | `from_before` | `step` `without` `died` `once` | a check passed although a program died in it, and fails in a copy without these files, which earlier runs of programs had left (P973); `once`: only the folders of the first run make it die |
 | `typed_in` | `step` `files` | the program prints the answer of the example without using what goes in (P191) |
+| `old_output` | `step` `files` | the check passed only because of files that an earlier version of the program wrote (P925) |
 | `given_restored` | | `state.json` said another goal, setting, or text, check or tick of a step than the person had given, and was repaired (P868) |
 | `copies_restored` | `files` | a command had changed the records, and they were repaired from the second copy (8.5); `files`: how many |
 | `copies_not_restored`, `copies_not_kept`, `no_second_copy` | `error` | that failed; the work goes on |
@@ -610,7 +614,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P57** `status` prints the same report as `run`; `log` prints one line per event, `log --full` every word.
 
-**P58** The queue works in the order of 4: urgent ones first, a task without an answer after `--slice` hours lets the others go first and continues later, one that is finished but had too little of its time left for the look at the finished program or at the rules of the task does so once, for that look, tasks of one folder never overtake each other, unless a person moves them (P130).
+**P58** The queue works in the order of 4: urgent ones first, a task without an answer after `--slice` hours lets the others go first and continues later, one that is finished but had too little of its time left for the look at the finished program or at the rules of the task does so too and goes on with that look, as long as each share leaves less of it than the one before, tasks of one folder never overtake each other, unless a person moves them (P130).
 
 **P59** Tasks can be added while the queue runs; `--watch` waits for more. There is one runner, and every change of the queue file waits for its lock. When the runner is stopped (SIGINT, SIGTERM, `queue stop`) its task waits and loses nothing.
 
@@ -734,7 +738,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P712** `queue run` ends with exit code 1 when a task of the line could not run, or ended `FAILED` and was not repaired since with `rework`; a task that is `UNPROVEN` is no failure. The tasks behind a failed one are worked on all the same.
 
-**P713** `queue rework ID` puts a task that is over back in line, with the same number. What did not pass is taken up again, and the words, the step and the check of the person count as for `rework` (P161, P165, P166). A task that could not run is tried again. A task that runs is left alone, and so is one that waits when nothing is said (2); one that has begun and waits takes the words and keeps its place. It goes behind a later task that has begun in the same folder and whose record is there, so that this one does not begin again. A task whose own record is in the folder goes before those that wait for the same folder: else the first of them would put it away, with the words in it. When everything passed and nothing is said, or a later task has worked in the folder and something is said, nothing is changed and the reason is given (3). `--accept`: the person has looked at the result and says that it is right. The checks that the model wrote are theirs from then on, the line of `untildone draft` is taken out of the TASK.md, and the checks run once more; it goes with no words, step or check, and without such a check nothing is changed (3).
+**P713** `queue rework ID` puts a task that is over back in line, with the same number. What did not pass is taken up again, and the words, the step and the check of the person count as for `rework` (P161, P165, P166). A task that could not run is tried again. A task that runs is left alone, and so is one that waits when nothing is said (2); one that has begun and waits takes the words and keeps its place. It goes behind a later task that has begun in the same folder and whose record is there, so that this one does not begin again. A task whose own record is in the folder goes before those that wait for the same folder: else the first of them would put it away, with the words in it. When all that is missing is the look at the finished program or at the rules of the task (`look_skipped`, `unsure`), it goes back without words as well, and that look is made up for. When everything else passed and nothing is said, or a later task has worked in the folder and something is said, nothing is changed and the reason is given (3). `--accept`: the person has looked at the result and says that it is right. The checks that the model wrote are theirs from then on, the line of `untildone draft` is taken out of the TASK.md, and the checks run once more; it goes with no words, step or check, and without such a check nothing is changed (3).
 
 **P124** The line says why a task could not run, and has `[~]` in front of one that ended with a check that does not pass. A task that is added twice is noted.
 
@@ -910,7 +914,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P212** What a case of P201 must print is not taken from the model that saw the program. The task, the example and the commands alone are given to the model three times without thinking, and it says for each command what it prints. At the first command where two of the three expect something else than the program printed, that command is asked about twice more, with both outputs in sight. The case stands, up to that command, when both answers are the same lines and not those of the program (the rule `unseen-program`; without it, and when the commands print something else each time, P201 and P211 hold).
 
-**P913** A character that cannot be seen (a form feed, U+2028, a zero-width space) is not lost when a case is judged: in the questions on what a program must print it stands as `\u000c`, with the sentence that says so, and it is read back in the answer. What a program printed is cut into lines only where a line ends. A right program is not repaired until it deletes such characters (the rule `unseen-signs`).
+**P913** A character that cannot be seen or looks like another (a form feed, U+2028, a zero-width space, a carriage return in the middle of a line, a mark of its own after a letter, a space that is not the plain one) is not lost when a case is judged: in the questions on what a program must print it stands as `\u000c`, with the sentence that says so, and it is read back in the answer. What a program printed is cut into lines only where a line ends. With such an answer the check of the case has the last word on what was really printed, and an answer with such white space at the end of a line counts for nothing, for no check looks there. A right program is not repaired until it deletes such characters (the rule `unseen-signs`).
 
 **P213** A file of the user that the check of a later step names, and neither the task nor this step or its check, is not shown with its content in the prompt of this step. One line names such files as not needed now (the rule `later-examples`).
 
@@ -948,7 +952,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P229** The model gives the cases of P201 and P227 as files with their content and commands as lists of words. Files are only written into the copy in which a case runs (without a folder for it nothing runs, and a link that leads out of it is a copy there of what it leads to, up to 1000 files and 50 MB), and a folder of which the case brings files holds only those, a program that is there already is left as it is, and a case with a file outside of the copy is not tried. A case of which nothing at all must be printed does not stand. A command that begins with no program gets the start of the program from the example put in front of it (the rule `plain-cases`).
 
-**P230** The repair of cases that the model thought up (P201, P227) gets two attempts, and one more for each further case; it ends sooner when three times the cases passed and a check of another step did not. A repair with which such a check fails is never kept. Then the program that passes the checks of the other steps stays, `--rework` does not take the repair up again, and the run ends as `UNPROVEN` with the scripts of the cases. It ends so as well when the time or the attempts are over during the repair and every other check passes (the rule `doubt-ends`). Then the advice of the report is about these cases, whatever else was left open.
+**P230** The repair of cases that the model thought up (P201, P227) gets two attempts, and one more for each further case; it ends sooner when three times the cases passed and a check of another step did not. A repair with which such a check fails is never kept. Then the program that passes the checks of the other steps stays, `--rework` does not take the repair up again, and the run ends as `UNPROVEN` with the scripts of the cases. It ends so as well when the time or the attempts are over during the repair and every other check passes (the rule `doubt-ends`). Then the advice of the report is about these cases, whatever else was left open. The cases that do pass when the repair ends become a finished step of their own, so the report names only those that do not.
 
 **P231** Before the end, each finished step whose program is compared with an example is checked once more with a standard input that is open and silent. When it is only right after that input has ended, there is one step more, which repairs it: in a terminal the program would stand still. This is left out when the task speaks of the standard input, the keyboard or typing, and when a program of the project asks whether its input is a terminal (the rule `hands-free`).
 
@@ -979,6 +983,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P330** A rule of the task counts as tried in the report only when a case for it was run (P201). When the model wrote no case for a rule, or one that could not be run, the report says `NOT TRIED: no case could be run for N of the M rules in the task`, with the words of these rules. The verdict stays what it is.
 
 **P291** A worker that is killed while the rules of the task are tried (P201, P227) does not end the look at them: the files of cases that no check uses yet are taken away, and all rules are tried again, once. When that is interrupted too, the report says that the rules were not tried. The count begins again with each run that a person starts: who stopped the look twice gets it in the next run.
+
+**P1082** What a round of the look at the rules (P291) has found is written down after each rule and each case (`rules.json`, gone when the round is over). A worker that is killed there does not cost it: the next one goes on behind the last rule that had its turn, and the cases that stood stay, as long as the programs and the rules are the same. "Once" in P291 counts only the interruptions between which no rule had its turn (the rule `rules-go-on`).
 
 **P292** A check that the person gives with `--step N --check` takes the place of the cases: when it does not pass, the run has failed, and is not unproven.
 
@@ -1113,6 +1119,12 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P698** `null` for a path or a command is a missing argument: the model is told which one, and no file `null` is written. `null` for the content of a file is no content: it is asked for.
 
 **P699** A server that does not hold the model to the format still gets the action done: with words around it, in a code block, as `<tool_call>` with `name` and `arguments`, with the line ends of Windows, or as a `bash` block alone.
+
+**P922** A part of a program (P195) is proven by its program only when the program uses it, or something that it uses does (the rule `part-is-used`). Else it is a program of its own that nothing tested: the run does not end as `SUCCESS` for it, and `--rework` has a test written for it. Where a program loads files by names that it works out (`importlib`, `import *`), and in Blood, every part counts as used.
+
+**P923** A file that the task says to delete or to move is not written by a step of a plan (the rule `ordered-away`). What the task plainly says to delete gets a step `Delete <file>.` behind the others, also when the model left it out of its plan; that step is done when the file is gone, which proves it. Not when the task also says to write the file, or the next sentence to make it again.
+
+**P924** A file of a plan that the task orders, or starts, by a name with its folder or with other capitals has the name that the task has for it (the rule `name-as-told`): for `src/calc.py` in the task and `calc.py` in the plan there is one step and one file. Not when one of the two files is there already, when the task has the planned name too, or when it has two files of that name.
 
 **P630** The `__init__.py` of a package may be empty: where the check of a planned part is that its language can read it (P195), this file only has to be there and readable by Python.
 
@@ -1313,6 +1325,19 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P1048** When a check fails without a word, the last command of its pipe found nothing wrong, and a command before it ended with another exit code than 0, then this is what the model and the report are told (the rule `earlier-part`): which command, its code, and that what it printed is right; not that the last command failed. `bash wrong.sh | diff - wrong.out` fails like this when the last program in `wrong.sh` has to end with 1, and the task does not tie that code to the last line (then it passes: P930). The check is not made looser: it does not pass, and the text names the form of a check in which that code does not count.
 
 **P1012** When a check fails only because a command in front of a `|` ends with an error code, and what is printed passes it, the model is told just that, and that such an end is right when the TASK asks for it. `WHAT WENT WRONG` tells the person that a program which is meant to end like that is right and cannot pass this check, and how to write the check (the rule `only-exit`). Checks run with `pipefail` (8.9), so this check still fails and the step is not done. It is tried by running the check once more without `pipefail`, as a proposed check is tried (everything is put back, and nothing is said when it changes files), when every `|` leads into `diff`, `cmp` or `grep`, no line differs, and the check takes less than 5 seconds.
+
+**P925** A check that passes only because of a file that an earlier version of the program wrote has failed (the rule `old-output`). Which files the checks of the steps write is noted (`wrote` in the step), without those of the person. When there are any and a check passes, it is run once more in a copy of the project without them. When it fails there, the checks of the other steps run in that copy, in their order, and it is asked again: one step may make what the next one reads. It has failed when it fails then too, one of these files has not come back, it passes in a copy with them, and it fails in a copy with the data of the beginning. The output names the files that the program does not write, and the journal has `old_output` (`step`, `files`). The look for weak checks takes these files out of its copy as well, before each try.
+**P1013** A pipe behind a `!` in a check is judged without `pipefail` (the rule `not-in-pipe`): `! python3 app.py 2>&1 | grep -q Traceback` does not pass for a program that prints a traceback, although the program ends with an error too. This can only make a check stricter. It holds for the commands that are joined with `&&` at the end of the check; not within `if`, brackets or a script, and not when the check has a `||`.
+
+**P1084** A name that only stands for others becomes no file (the rule `real-names`). Of the files that P161 asks for at once, one that is not there is asked for only when the step says to make it: a repair that quotes "for each post NAME.md the page NAME.html" makes neither of them.
+
+**P1085** A check in which a command in front of a `|` ends with an error does not pass (8.9), also when what it compares is right. When nothing else is wrong and nothing was printed, more tries do not help: the step is given up after two attempts and is not taken up again by itself (the rule `only-the-end`). It is not done, the run ends as `FAILED`, and the report says that what the check compares comes out right, and how to write the check when the program is meant to end so.
+
+**P1088** What the person said of the finished work (`rework`) counts when the rules of the task are tried after it (P718): the task in these questions goes on with these words, and says that they count before what stands above (the rule `said-since`). Without them a case wants back what the person had changed.
+
+**P1089** When a passing check compares with a file in a folder of the project, every other file of the person in that folder with the same ending that the task names, and that no passing check names, is an example that nothing was compared with (the rule `left-example`; state: `not_compared`): the run is `UNPROVEN` and the report names it. A check that goes over the folder by itself (`expected/$c.txt`, `diff -r expected out`) looks at all of them, and a folder that also has what goes into a command is left alone.
+
+**P1095** `queue rework ID --accept` (P713) also answers the cases that the model thought up and that the program does not pass (P201), when nothing else is open: the person says that the result is right, so these cases are wrong. They do not count any more, and the report names them (the rule `yes-counts`).
 
 ## Appendix: the texts of the prompts
 

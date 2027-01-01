@@ -3,6 +3,7 @@ package worker
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -118,11 +119,24 @@ const RoomForRules = roomToAgree
 
 const (
 	notTried = "The rules of the task were NOT tried: "
+	noTime   = "there was not enough time left for it (--hours)"
 	noRoom   = "the programs are too long for the context window of the model (--ctx)"
 )
 
 // TooLongForRules: the rules were not tried because the programs do not fit into the window.
 func TooLongForRules(state *task.State) bool { return slices.Contains(state.Looked, notTried+noRoom) }
+
+// LookLeft is how much of the last look at a finished program a run with more time would still do: the rules whose turn did not come, or more
+// than all of them when it was not begun. 0: nothing, or time is not what it wants.
+func LookLeft(state *task.State) int {
+	switch {
+	case state.Status != "done":
+		return 0
+	case state.LookSkipped || slices.Contains(state.Looked, notTried+noTime):
+		return 1 + len(state.Goal) // no task has so many rules
+	}
+	return len(state.RulesLeft)
+}
 
 func (w *Worker) tryRound() bool {
 	rules := rulesOf(w.state.Goal)
@@ -153,7 +167,7 @@ func (w *Worker) tryRound() bool {
 		return untried(fmt.Sprintf("that needs a context window of %d, and the model had %d (--ctx)", roomToAgree, w.cfg.Ctx))
 	}
 	if w.cfg.Left() < 120 {
-		return untried("there was not enough time left for it (--hours)")
+		return untried(noTime)
 	}
 	programs := keepIf(w.programs(), func(name string) bool { return !isTest(name) && !w.space.IsProtected(name) })
 	room := int(float64(w.cfg.Ctx-w.cfg.ReplyTokens-1024)*2.5) - 9000
@@ -169,15 +183,24 @@ func (w *Worker) tryRound() bool {
 		return untried(noRoom)
 	}
 	// Once more when the worker was killed in the middle, and not for ever. Without that a case that stood was forgotten: SUCCESS.
-	w.forgetCases()
+	r := w.goneOn(rules)
+	w.forgetCases(r.checks...)
+	if r.farther() { // what gets farther each time comes to its end
+		w.state.RulesBegan = min(w.state.RulesBegan, 1)
+	}
 	if w.state.RulesBegan++; w.state.RulesBegan > 2 && again {
+		w.forgetCases()
+		w.endRound(r)
 		w.save()
 		return false
 	} else if w.state.RulesBegan > 2 { // not noted as tried: the next run of a person tries them
+		w.forgetCases()
+		w.endRound(r)
 		w.state.Looked = append(w.state.Looked, notTried+"the run was interrupted there twice")
 		w.save()
 		return false
 	}
+	w.keepRound(r)
 	w.save()
 	used := command
 	for _, word := range pathWord.FindAll(command) {
@@ -193,17 +216,19 @@ func (w *Worker) tryRound() bool {
 			}
 		}
 	}
-	about := fmt.Sprintf("TASK\n%s\n\nTHE PROGRAM\n%s\nHOW IT IS USED\n%s\n\n", clipHead(w.state.Goal, 6000), code, used)
-	blind := fmt.Sprintf("TASK\n%s\n\nHOW IT IS USED\n%s\n\n", clipHead(w.state.Goal, 6000), used)
+	about := fmt.Sprintf("TASK\n%s\n\nTHE PROGRAM\n%s\nHOW IT IS USED\n%s\n\n", w.goalNow(), code, used)
+	blind := fmt.Sprintf("TASK\n%s\n\nHOW IT IS USED\n%s\n\n", w.goalNow(), used)
 	until := time.Now().Add(time.Duration(min(rulesMinutes*60, w.cfg.Left()/2) * float64(time.Second)))
-	var checks, told []string
-	if !again {
-		checks, told = w.tryPlaces(about, blind, until)
+	if w.casesUntil = until; r.done == 0 {
+		w.untried, w.doubted = nil, nil
 	}
-	var waiting []caseLater
-	tried := 0
-	w.untried, w.casesUntil, w.doubted = nil, until, nil
-	broken := map[string]bool{}
+	if !again && !r.places {
+		r.checks, r.told = w.tryPlaces(about, blind, until)
+		r.places = true
+		w.further(r)
+	}
+	checks, told, waiting, tried, broken := r.checks, r.told, r.waiting, r.tried, r.broken
+	judged := r.known // also by the first of two cases, when the second could not be run
 	// A case whose judges were cut off by the limit of the run was said to hold: a rule that the program broke, the last one, was a SUCCESS.
 	cutOff := func(check string, untried int) bool {
 		if check != "" || !w.cfg.Over(0) {
@@ -212,7 +237,7 @@ func (w *Worker) tryRound() bool {
 		w.untried = w.untried[:untried]
 		return true
 	}
-	for _, rule := range firstOf(rules, mostRules) {
+	for _, rule := range firstOf(rules, mostRules)[min(tried, mostRules):] {
 		if len(checks) >= mostCases || time.Now().After(until) || w.cfg.Over(0) {
 			break
 		}
@@ -229,6 +254,9 @@ func (w *Worker) tryRound() bool {
 			tried--
 			break
 		}
+		judged[py.Head(rule, 120)] = len(w.untried) == untried && len(waiting) == others
+		r.checks, r.told, r.waiting, r.tried = checks, told, waiting, tried
+		w.further(r)
 	}
 	left, why := rules[tried:], "the time for it was over"
 	if len(checks) >= mostCases {
@@ -240,7 +268,10 @@ func (w *Worker) tryRound() bool {
 		why = ""
 	}
 	slices.SortStableFunc(waiting, func(a, b caseLater) int { return cmp.Compare(a.spare, b.spare) })
-	for _, c := range waiting {
+	for n, c := range waiting {
+		if n < r.judged { // by a worker that was killed then
+			continue
+		}
 		same := func(o caseLater) bool {
 			return o.spare == 0 && o.rule == c.rule && fmt.Sprint(o.found.Get("commands")) == fmt.Sprint(c.found.Get("commands"))
 		}
@@ -264,8 +295,13 @@ func (w *Worker) tryRound() bool {
 			checks, told, broken[c.rule] = append(checks, check), append(told, tale), true
 		} else if c.spare == 0 && cutOff(check, untried) {
 			left, tried = append(slices.Clone(left), c.rule), tried-1
+		} else if check != "" || !w.cfg.Over(0) { // else the limit of the run cut its judges off
+			judged[py.Head(c.rule, 120)] = judged[py.Head(c.rule, 120)] || len(w.untried) == untried
 		}
+		r.checks, r.told, r.judged = checks, told, n+1
+		w.further(r)
 	}
+	w.untried = slices.DeleteFunc(unique(w.untried), func(rule string) bool { return judged[rule] })
 	if why == "" && len(checks) >= mostCases {
 		why = fmt.Sprintf("%d others were found broken before", mostCases)
 	} else if why == "" {
@@ -281,6 +317,7 @@ func (w *Worker) tryRound() bool {
 	}
 	w.noTurn(left, all, why)
 	w.state.RulesTried = true
+	w.endRound(r)
 	w.log("rules_tried", "rules", all, "tried", tried, "broken", len(checks), "untried", len(w.untried), "left", len(left))
 	if len(checks) == 0 {
 		w.save()
@@ -332,7 +369,29 @@ func RulesOfBefore(state *task.State) {
 	if ruleOff("to-the-end") {
 		state.RulesLeft = nil
 	}
+	if slices.ContainsFunc(state.Looked, func(line string) bool { return strings.HasPrefix(line, notTried) }) {
+		state.RulesTried = false // an older version noted a look that was given up as made
+	}
 	state.Looked = keepIf(state.Looked, func(line string) bool { return len(state.RulesLeft) > 0 && strings.HasPrefix(line, turnNotCome) })
+}
+
+// goalNow is the task with what the person said since (the rule said-since): the rules are tried after these words too, and a case must not want
+// back what the person had changed.
+func (w *Worker) goalNow() string {
+	goal, said := clipHead(w.state.Goal, 6000), []string{}
+	for _, s := range w.state.Steps {
+		words := s.Said
+		if s.Added && !s.Suspected && !s.Waits {
+			words = s.Text
+		}
+		if words != "" && !slices.Contains(said, words) {
+			said = append(said, words)
+		}
+	}
+	if len(said) == 0 || ruleOff("said-since") {
+		return goal
+	}
+	return goal + "\n\nSINCE THEN THE PERSON SAID, and it counts before what stands above:\n- " + clipHead(strings.Join(said, "\n- "), 1500)
 }
 
 // noTurn keeps the rules that nobody came to, or whose case was run and not judged. The rule rest-of-rules: the look at the rules ends with the third case that stands, and with
@@ -360,7 +419,7 @@ var caseFile = regexp.MustCompile(`^rule-\d+\.sh$`)
 const caseNote = "# Start it in the project folder. It works on a copy. What it must print is in "
 
 // forgetCases takes away the files of cases that a worker was killed over: no check uses them, and they were not there when the task began.
-func (w *Worker) forgetCases() {
+func (w *Worker) forgetCases(but ...string) {
 	began := w.space.Began(filepath.Join(w.store.Dir, "original"))
 	if w.state.RulesBegan == 0 || began == nil {
 		return
@@ -376,6 +435,7 @@ func (w *Worker) forgetCases() {
 		}
 		for _, name := range []string{answer, script} {
 			if !began.File(name) && !w.space.IsProtected(name) &&
+				!slices.ContainsFunc(but, func(check string) bool { return strings.Contains(check, name) }) &&
 				!slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool { return strings.Contains(s.Check, name) }) {
 				os.Remove(under(w.space.Root, name))
 			}
@@ -484,6 +544,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		}
 		if w.againstExample(found, startOf(blind)) {
 			w.log("rule_tried", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "must", must, "got", "", "stands", false, "why", "the example says otherwise")
+			w.untried = append(w.untried, py.Head(rule, 120)) // it was not run, so it says nothing of the rule
 			return "", ""
 		}
 		head := w.caseHead(rule, answer)
@@ -602,6 +663,10 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 				code = 0
 			}
 			put()
+			// What a program prints is read as text, where a carriage return is the end of a line; the check compares what it really printed.
+			if code != 0 && hasUnseeable(must) {
+				code, _ = w.space.Prove(check, limit, false)
+			}
 		}
 		if whole := commands; !alone && code != 0 && ended == 0 && len(steps) > 1 && !ruleOff("whole-output") && !w.cfg.Over(0) {
 			commands = strings.Join(steps[:len(steps)-1], "\n")
@@ -713,12 +778,18 @@ func (w *Worker) againstExample(found *py.Object, start []string) bool {
 			if !ok && filepath.IsLocal(word) {
 				text, ok = readStrict(under(w.space.Root, word))
 			}
+			if !ok {
+				text, ok = w.folderAs(word, made)
+			}
 			if ok {
 				word = "\x00" + strings.TrimRight(text, "\n")
 			}
 			out = append(out, word)
 		}
 		return out
+	}
+	if w.bringsOther(words, made) {
+		return false
 	}
 	tidy := func(text string) string {
 		var out []string
@@ -728,9 +799,6 @@ func (w *Worker) againstExample(found *py.Object, start []string) bool {
 			}
 		}
 		return strings.Join(out, "\n")
-	}
-	if w.bringsOther(made, words) {
-		return false
 	}
 	mine, must := meaning(words, made), tidy(strings.Join(stringsOf(found.Get("must_print")), "\n"))
 	against := false
@@ -758,27 +826,74 @@ func (w *Worker) againstExample(found *py.Object, start []string) bool {
 	return against
 }
 
-// bringsOther: the case has files that its command does not name, and they are not as in the project: another file in the folder that the
-// command names, or data that the program opens by itself. Then it is not the example. With a folder as the example each case of a program was
-// dropped for the example, none was ever run, and the report said that all rules were tried.
-func (w *Worker) bringsOther(made map[string]string, words []string) bool {
+// folderAs is what is in a folder that a command names, as text: the names in it and their contents. A folder of which the case brings files holds
+// only those (P229). Compared by its name alone, every case with other files in the folder of the example was dropped without being run.
+func (w *Worker) folderAs(folder string, made map[string]string) (text string, ok bool) {
+	folder = filepath.Clean(folder)
+	if !filepath.IsLocal(folder) || folder == "." {
+		return "", false
+	}
+	held := map[string]string{}
+	top, _, _ := strings.Cut(folder, "/")
+	brought := false
+	for name, content := range made {
+		brought = brought || strings.HasPrefix(name, top+"/")
+		if inside, in := strings.CutPrefix(name, folder+"/"); in {
+			held[inside] = content
+		}
+	}
+	if !brought {
+		if !isFolder(under(w.space.Root, folder)) {
+			return "", false
+		}
+		for _, name := range w.filesOf([]string{folder}) {
+			held[strings.TrimPrefix(name, folder+"/")], _ = readStrict(under(w.space.Root, name))
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(held)) {
+		text += name + "\x00" + strings.TrimRight(held[name], "\n") + "\x00"
+	}
+	return text, true
+}
+
+var listsFolder = regexp.MustCompile(`\b(?:listdir|scandir|iterdir|r?glob|walk|readdir(?:Sync)?|ls|find)\b`)
+
+// bringsOther: the case has files that its command does not name, and that the program may read all the same: one of the project with something
+// else in it, a new one that the task or a program speaks of or finds in a folder, or a folder from which one is gone. Then it is not the example.
+func (w *Worker) bringsOther(words []string, made map[string]string) bool {
+	named := func(name string) bool { // what it holds is compared with what the example names (meaning)
+		return slices.ContainsFunc(words, func(word string) bool {
+			word = filepath.Clean(word)
+			return word == name || word != "." && strings.HasPrefix(name, word+"/")
+		})
+	}
+	texts := []string{w.state.Goal}
+	for _, program := range w.programs() {
+		source, _ := readStrict(under(w.space.Root, program))
+		texts = append(texts, source)
+	}
 	var folders []string
-	for name, text := range made {
-		if slices.ContainsFunc(words, func(word string) bool { return filepath.Clean(word) == name }) {
+	for name, content := range made {
+		if named(name) {
 			continue
 		}
-		theirs, ok := readStrict(under(w.space.Root, name))
-		if !ok || strings.TrimRight(theirs, "\n") != strings.TrimRight(text, "\n") {
+		top, _, in := strings.Cut(name, "/")
+		if now, there := readStrict(under(w.space.Root, name)); there {
+			if strings.TrimRight(now, "\n") != strings.TrimRight(content, "\n") {
+				return true
+			}
+		} else if in && isFolder(under(w.space.Root, top)) || slices.ContainsFunc(texts, func(text string) bool { return speaksIn(text, name) || in && speaksIn(text, top) }) ||
+			slices.ContainsFunc(texts[1:], listsFolder.MatchString) {
 			return true
 		}
-		if top, _, in := strings.Cut(filepath.ToSlash(name), "/"); in {
+		if in {
 			folders = append(folders, top+"/")
 		}
 	}
 	return slices.ContainsFunc(w.space.Files(), func(path string) bool { // caseSteps empties the folder first: a file that the case leaves out is gone
 		name := w.space.Rel(path)
 		_, kept := made[name]
-		return !kept && slices.ContainsFunc(folders, func(top string) bool { return strings.HasPrefix(name, top) })
+		return !kept && !named(name) && slices.ContainsFunc(folders, func(top string) bool { return strings.HasPrefix(name, top) })
 	})
 }
 
@@ -787,7 +902,7 @@ func (w *Worker) bringsOther(made map[string]string, words []string) bool {
 // output of all seven both looked wrong, the case was dropped, and the run ended with a SUCCESS that was false (the rule whole-output).
 // It is only done when must has as many lines as the last command prints, and does not begin like the output of all of them.
 func withEarlier(must, printed, earlier string) (string, bool) {
-	wanted, got, before := py.Splitlines(must), py.Splitlines(strings.TrimRight(printed, "\n")), py.Splitlines(strings.TrimRight(earlier, "\n"))
+	wanted, got, before := printedLines(must), printedLines(printed), printedLines(earlier)
 	if len(wanted) == 0 || len(before) == 0 || len(before)+len(wanted) != len(got) || !slices.Equal(before, got[:len(before)]) || wanted[0] == before[0] {
 		return "", false
 	}
@@ -798,7 +913,7 @@ func withEarlier(must, printed, earlier string) (string, bool) {
 // 40B model found a real mistake with its fifth command, and its ninth asked for what the task does not say: no program could pass both.
 // It is only cut when both print as many lines, so that it is known which line belongs to which command.
 func upToHere(must, printed, some string) (string, bool) {
-	wanted, got, part := py.Splitlines(must), py.Splitlines(strings.TrimRight(printed, "\n")), py.Splitlines(strings.TrimRight(some, "\n"))
+	wanted, got, part := printedLines(must), printedLines(printed), printedLines(some)
 	if len(wanted) != len(got) || len(part) >= len(got) || !slices.Equal(part, got[:len(part)]) || slices.Equal(part, wanted[:len(part)]) {
 		return "", false
 	}
@@ -835,7 +950,7 @@ func (w *Worker) votes(commands, must, got, question string) int {
 		}
 		prompt := fmt.Sprintf("TASK\n%s\n\nTwo programs were written for this task. These commands were run with each:\n%s\n\nA printed:\n%s\n\nB printed:\n%s\n\n%s "+
 			"Work out each line that is not the same from the words of the task, step by step. `neither` when both are wrong or the task does not decide it.",
-			clipHead(w.state.Goal, 6000), commands, clip(a, 2500), clip(b, 2500), question)
+			w.goalNow(), commands, clip(a, 2500), clip(b, 2500), question)
 		for said := range w.judged(request{}, prompt, shape, 1) {
 			switch said.Get("right") {
 			case mine:
@@ -951,6 +1066,37 @@ func (w *Worker) letStand(step *task.Step) {
 	w.settle(step, "the cases that the model thought up may be wrong")
 }
 
+// partPassing gives the cases of a given-up repair that pass now a finished step of their own. The check of all of them ends at the first that does
+// not pass, and the report said of every one that it does not come out right, also of a mistake that had been found and repaired.
+func (w *Worker) partPassing(step *task.Step) {
+	scripts := unique(ruleCase.FindAllString(step.Check, -1))
+	if !step.Suspected || len(scripts) < 2 {
+		return
+	}
+	var passing, open, all []string
+	for _, script := range scripts {
+		check := sameAsCase(script, strings.TrimSuffix(script, ".sh")+".out")
+		all = append(all, check)
+		if code, _ := w.space.Prove(check, min(caseSeconds, w.cfg.CheckTimeout), false); code == 0 {
+			passing = append(passing, check)
+		} else {
+			open = append(open, check)
+		}
+	}
+	if len(passing) == 0 || len(open) == 0 || strings.Join(all, " && ") != step.Check {
+		return
+	}
+	last := 0
+	for _, s := range w.state.Steps {
+		last = max(last, s.ID)
+	}
+	w.store.AddStep(last+1, step.Text, strings.Join(passing, " && "), "model")
+	done := w.state.Steps[len(w.state.Steps)-1]
+	done.Added, done.Suspected, done.Creates, done.Status = true, true, slices.Clone(step.Creates), "done"
+	step.Check = strings.Join(open, " && ")
+	w.log("cases_parted", "step", step.ID, "done", done.ID)
+}
+
 // firstPrinted keeps what the program printed for a case when that was thought up.
 func (w *Worker) firstPrinted(script, printed string) {
 	if w.store != nil {
@@ -984,7 +1130,7 @@ func (w *Worker) casesAgain(step *task.Step) (corrected bool) {
 		}
 		_, commands, _ := strings.Cut(text, "|| exit 1\n\n")
 		question := "Which output is what the TASK says?"
-		if a, b := py.Splitlines(printed), py.Splitlines(wanted); slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b))) {
+		if a, b := printedLines(printed), printedLines(wanted); slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b))) {
 			question = "Both print the same lines, only in another order. Which order does the TASK say?" // told so it was right 4 times of 4, else once of 2
 		}
 		right := w.votes(strings.TrimSuffix(strings.TrimRight(commands, "\n"), "\ntrue"), printed, wanted, question) == 2

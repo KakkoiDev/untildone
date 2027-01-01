@@ -69,7 +69,7 @@ var (
 	// and what it writes into a file: "FILE is what must be in OUT", "`COMMAND` writes what is in FILE into OUT"
 	saidInto = regexp.MustCompile(saidFile + ` is what (?:(?:must|should) be |is (?:written )?)(?:in|into|to) ` + saidFile + `\b|` +
 		`\bwrites (?:exactly )?what is in ` + saidFile + ` (?:in)?to ` + saidFile + `\b`)
-	writtenRun = py.Compile(`rm -f -- ('[^']*'|\S+) && (` + aStart + `) > /dev/null && \{ cat \1 && echo; \} \| sed -e '[^']*' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \}`)
+	writtenRun = py.Compile(`rm -f -- ('[^']*'|\S+) && (` + aStart + `) > /dev/null && (?:\{ cat \1 && echo; \} \|(?: sed| -e '[^']*')+ \| diff - <\(\{ cat |cat \1 \| diff -w -I '[^']*' - )('[^']*'|\S+?)(?:; echo; \}|(?= |$))`)
 )
 
 // saidCheck is the check that the task itself says for a program, or "".

@@ -35,10 +35,19 @@ var crashes = regexp.MustCompile(`(?m)^(?:blood trap: (.*)|(?:[\w.]*(?:Error|Exc
 // A program in Python also dies of what has no message, as `next` of an empty file does: the last line is then `StopIteration` alone.
 var traceback = regexp.MustCompile(`(?m)^Traceback \(most recent call last\):\n(?:(?:[ \t].*)?\n)+(\S.*)$`)
 
+// "Error: milk is there already" is how a program refuses in its own words, and also the last line of an uncaught Error in JavaScript or of an
+// Exception in Python. Only those two print how they got there.
+var (
+	plainError = regexp.MustCompile(`^(?:Error|Exception): `)
+	cameFrom   = regexp.MustCompile(`(?m)^Traceback \(most recent call last\):|^\s+at \S`)
+)
+
 // crashIn is the line with which a program has died in what it printed, else "".
 func crashIn(said string) string {
-	if m := crashes.FindString(said); m != "" {
-		return m
+	for _, m := range crashes.FindAllString(said, -1) {
+		if !plainError.MatchString(m) || cameFrom.MatchString(said) {
+			return m
+		}
 	}
 	if m := traceback.FindStringSubmatch(said); m != nil {
 		return m[1]

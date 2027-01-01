@@ -159,7 +159,7 @@ func (w *Worker) rework() bool {
 			TakeUp(s, "", "")
 			s.Dropped, s.DroppedSaid, s.Reached, s.Rounds = dropped, said, best, 1
 			again = append(again, s.ID)
-		case slices.Contains(unproven, s) && Provable(s) && s.Rounds == 0 && !s.Ticked && (w.cfg.MaxAttempts <= 0 || s.Attempts < w.cfg.MaxAttempts) && (s.PartOf == "" || ruleOff("mend-parts")): // the program proves its parts
+		case slices.Contains(unproven, s) && Provable(s) && s.Rounds == 0 && !s.Ticked && (w.cfg.MaxAttempts <= 0 || s.Attempts < w.cfg.MaxAttempts) && (s.PartOf == "" || s.Apart || ruleOff("mend-parts")): // the program proves its parts
 			ProveIt(s)
 			s.Rounds = 1
 			untested = append(untested, s.ID)
@@ -198,6 +198,7 @@ func (w *Worker) lastLook() string {
 			if passes && s.Status == "settled" && w.unsteady(s) { // that it passes now is not why it was given up
 				s.LastCheck = said
 			}
+			s.OnlyEnd = s.OnlyEnd && !passes && w.onlyTheEnd(s) // later work may have changed what it compares
 			switch {
 			case s.Status == "settled": // it had its chance; later work may have repaired it
 				if passes && s.Check != "" && !earned(s) { // as in finish: the tests that it did not pass decide
@@ -221,6 +222,9 @@ func (w *Worker) lastLook() string {
 		if len(broken) > 0 || w.space.Fingerprint() == before {
 			break
 		}
+	}
+	if len(broken) == 0 {
+		w.partsApart()
 	}
 	if len(broken) == 0 && w.rework() {
 		return ""
@@ -351,6 +355,11 @@ func (w *Worker) workOn(step *task.Step) {
 	}
 	if w.spent(step) { // also here: a worker that is killed again and again never reaches the end of an attempt
 		w.leave(step, fmt.Sprintf("%d turns, %d attempts", step.Turns, step.Attempts))
+		return
+	}
+	if step.OnlyEnd = step.Attempts-step.Earlier >= triesForTheEnd && w.onlyTheEnd(step); step.OnlyEnd {
+		step.Final = true
+		w.settle(step, "what its check compares is right, and more tries do not change how the program ends")
 		return
 	}
 	w.prepare(step)

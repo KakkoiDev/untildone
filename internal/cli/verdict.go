@@ -205,6 +205,10 @@ func wentWrong(state *task.State, ended map[string]string) (out []string) { // e
 			}
 			out = append(out, "    Why the work on it ended: "+why+".")
 		}
+		if s.OnlyEnd {
+			out = append(out, "    What it compares comes out right. It fails because a command in front of its | ended with an error, which counts here and not in "+
+				"your shell. Is the program meant to end so, then the check has to allow it: see below.")
+		}
 		if s.Clashes > 0 {
 			out = append(out, "    What passed its check broke a step that had passed, and was taken back. Perhaps the two ask for things that cannot "+
 				"both be true: look at them.")
@@ -221,7 +225,7 @@ func wentWrong(state *task.State, ended map[string]string) (out []string) { // e
 		if s.Check != "" && (s.Suspected || worker.ThoughtUp(s)) {
 			out = append(out, "    The model thought up this check, so the check itself may be wrong.")
 		}
-		if strings.Contains(s.LastCheck, worker.OnlyExit) { // only a person can change their check
+		if strings.Contains(s.LastCheck, worker.OnlyExit) && !s.OnlyEnd { // only a person can change their check
 			out = append(out, "    If the program is meant to end with an error there, it is right and this check cannot pass. Write the check so that the "+
 				"error is allowed: `{ COMMAND || true; } | ...`")
 		}
@@ -373,7 +377,7 @@ func whatNow(word string, state *task.State, same string) (out []string) {
 	}()
 	if word == "UNPROVEN" && len(worker.OnlySuspected(state)) > 0 { // first, as in the verdict: what else the last look left open is said of a program that is done
 		return []string{"  If these cases are right:       untildone rework",
-			"  If they are wrong:              nothing, the program is finished as it is",
+			"  If they are wrong:              nothing, the program is finished as it is (to have it said for a task of the line: untildone queue rework ID --accept)",
 			"  If something else is wrong:     untildone rework \"what should be different\""}
 	}
 	if word == "UNPROVEN" && len(state.NotCompared)+len(state.SameAlways)+len(state.EmptyBreaks) > 0 && len(first(worker.Untested(state))) == 0 {
@@ -405,6 +409,14 @@ func whatNow(word string, state *task.State, same string) (out []string) {
 	if untested, _ := worker.Untested(state); word == "UNPROVEN" && state.LookSkipped && len(untested) == 0 {
 		return []string{"  To have it tried:               untildone run",
 			"  If something in it is wrong:    untildone rework \"what should be different\""}
+	}
+	for _, s := range state.Steps {
+		if s.OnlyEnd && s.Status != "done" {
+			out = append(out, fmt.Sprintf("  If the program of step %d may end so:  untildone rework --step %d --check %s", s.ID, s.ID, py.Quote(cmp.Or(worker.EndsAsItMay(s.Check), "{ COMMAND || true; } | ..."))))
+		}
+	}
+	if len(out) > 0 {
+		return append(out, "  If something in it is wrong:    untildone rework \"what should be different\"")
 	}
 	switch word {
 	case "FAILED":

@@ -434,7 +434,7 @@ func carryOver(state, old *task.State, kept, asked []*task.Step) {
 			continue
 		}
 		now := &task.Step{ID: n + 1, Text: s.Text, Check: s.Check, CheckFrom: s.CheckFrom, Status: "done", Attempts: s.Attempts, Turns: s.Turns, Draws: s.Draws,
-			Creates: s.Creates, Touched: s.Touched, Prints: s.Prints, Weak: s.Weak, Given: s.Given, Ticked: s.Ticked, NoWork: s.NoWork, PartOf: s.PartOf, Spared: s.Spared,
+			Creates: s.Creates, Touched: s.Touched, Prints: s.Prints, Weak: s.Weak, Given: s.Given, Ticked: s.Ticked, NoWork: s.NoWork, PartOf: s.PartOf, Spared: s.Spared, Wrote: s.Wrote,
 			Added: s.Added, OwnCheck: s.OwnCheck, Replaced: s.Replaced, Said: s.Said, Earlier: s.Attempts, Before: max(float64(s.Turns)+s.Draws, float64(s.Attempts))}
 		if n < len(state.Steps) {
 			state.Steps[n] = now

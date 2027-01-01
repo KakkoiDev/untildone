@@ -3,6 +3,7 @@ package workspace
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -23,8 +24,33 @@ const noSettings = "no-settings" // in the folder with the protected files: the 
 
 // frozen is a file of the check as it has to stay.
 type frozen struct {
-	body []byte
+	body io.ReaderAt
+	size int64
 	mode fs.FileMode
+}
+
+func (one frozen) read() io.Reader { return io.NewSectionReader(one.body, 0, one.size) }
+
+// onDisk is a file that is only open while it is read: there can be thousands.
+type onDisk string
+
+func (name onDisk) ReadAt(into []byte, from int64) (int, error) {
+	file, err := os.Open(string(name))
+	if err != nil {
+		return 0, err
+	}
+	defer file.Close()
+	return file.ReadAt(into, from)
+}
+
+const mostHeld = 20_000_000 // bytes of protected files in memory
+
+// held is what the protected files have to be. It is out of reach of every command: in memory, and what is too much for that in an open file
+// without a name. With a file of 1 GB among the tests the worker and the supervisor took 1 GB each, and the model had no room.
+type held struct {
+	inMemory int64
+	file     *os.File
+	end      int64
 }
 
 var (
@@ -40,7 +66,7 @@ func (s *Space) Protect(checks, patterns []string) { s.protect(checks, patterns,
 // began: what the task began with; nil: not known. A test that came later is the work of the model, and perhaps not finished.
 func (s *Space) protect(checks, patterns []string, began *snapshot) {
 	isTest, linked := s.testsOf(checks), s.behindLinks(checks)
-	if one, err := freeze(s.at(Settings)); err == nil && normal(s.at(Settings)) {
+	if one, err := s.freeze(s.at(Settings)); err == nil && normal(s.at(Settings)) {
 		s.protected[Settings] = one
 	}
 	for _, file := range s.FilesN(knownMany) { // not only the first 4000: with more data than that before it, the test of the person was free to change
@@ -51,9 +77,10 @@ func (s *Space) protect(checks, patterns []string, began *snapshot) {
 			later = !old && !began.unseen(rel) && !slices.Contains(s.Theirs, rel)
 		}
 		link, behind := linked[rel]
-		free := later || s.Ordered != nil && (s.Ordered(rel) || behind && s.Ordered(link))
-		if !free && (behind || isTest(rel)) || slices.ContainsFunc(patterns, func(p string) bool { return fits(rel, p) }) {
-			if one, err := freeze(file); err == nil { // what cannot be read cannot be guarded, and the model cannot read it either
+		ofCheck := !later && (behind || isTest(rel))
+		if slices.ContainsFunc(patterns, func(p string) bool { return fits(rel, p) }) ||
+			ofCheck && !(s.Ordered != nil && (s.Ordered(rel) || behind && s.Ordered(link))) { // asked last: it reads each step, and with 50,000 files and 100 steps that took 20 s
+			if one, err := s.freeze(file); err == nil { // what cannot be read cannot be guarded, and the model cannot read it either
 				s.protected[rel] = one
 			}
 		}
@@ -84,13 +111,45 @@ func (s *Space) testsOf(checks []string) func(rel string) bool {
 	}
 }
 
-func freeze(file string) (frozen, error) {
-	info, err := os.Stat(file)
+func (s *Space) freeze(name string) (frozen, error) {
+	file, err := os.Open(name)
 	if err != nil {
 		return frozen{}, err
 	}
-	body, err := os.ReadFile(file)
-	return frozen{body, info.Mode().Perm()}, err
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return frozen{}, err
+	}
+	mode := info.Mode().Perm()
+	if h := &s.held; h.inMemory+info.Size() > mostHeld {
+		if h.file == nil {
+			h.file, _ = nameless()
+		}
+		if h.file != nil {
+			if size, err := io.Copy(io.NewOffsetWriter(h.file, h.end), s.beating(file)); err == nil {
+				h.end += size
+				return frozen{io.NewSectionReader(h.file, h.end-size, size), size, mode}, nil
+			}
+			file.Seek(0, io.SeekStart) // no room on the disk: then in memory
+		}
+	}
+	body, err := io.ReadAll(file)
+	s.held.inMemory += int64(len(body))
+	return frozen{bytes.NewReader(body), int64(len(body)), mode}, err
+}
+
+// beating gives signs of life while a large file is read.
+func (s *Space) beating(from io.Reader) io.Reader { return beating{from, s} }
+
+type beating struct {
+	io.Reader
+	s *Space
+}
+
+func (b beating) Read(into []byte) (int, error) {
+	b.s.Beat(15, "tool")
+	return b.Reader.Read(into)
 }
 
 // ProtectFrom is Protect for a worker that may not be the first: when an earlier one died, the model may have changed the files already.
@@ -101,7 +160,7 @@ func (s *Space) ProtectFrom(kept string, checks, patterns []string) error {
 	if names, ok := readNames(list); ok {
 		all := map[string]frozen{}
 		for _, rel := range names {
-			one, err := freeze(filepath.Join(kept, "files", rel))
+			one, err := s.freeze(filepath.Join(kept, "files", rel))
 			if err != nil {
 				ok = false
 				break
@@ -122,7 +181,7 @@ func (s *Space) ProtectFrom(kept string, checks, patterns []string) error {
 		if err := os.MkdirAll(filepath.Dir(file), 0o777); err != nil {
 			return err
 		}
-		if err := put(file, bytes.NewReader(one.body), one.mode, time.Now()); err != nil {
+		if err := put(file, one.read(), one.mode, time.Now()); err != nil {
 			return err
 		}
 	}
@@ -163,7 +222,7 @@ func (s *Space) ProtectAlso(kept string, names []string) error {
 		if s.IsProtected(rel) {
 			continue
 		}
-		one, err := freeze(s.at(rel))
+		one, err := s.freeze(s.at(rel))
 		if err != nil {
 			return err
 		}
@@ -171,7 +230,7 @@ func (s *Space) ProtectAlso(kept string, names []string) error {
 		if err := os.MkdirAll(filepath.Dir(file), 0o777); err != nil {
 			return err
 		}
-		if err := put(file, bytes.NewReader(one.body), one.mode, time.Now()); err != nil {
+		if err := put(file, one.read(), one.mode, time.Now()); err != nil {
 			return err
 		}
 		s.protected[rel] = one
@@ -205,17 +264,17 @@ func (s *Space) RestoreProtected() ([]string, error) {
 	for _, rel := range s.Protected() {
 		file, want := s.at(rel), s.protected[rel]
 		if info, err := os.Lstat(file); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&want.mode == want.mode && s.block(rel) == "" &&
-			info.Size() == int64(len(want.body)) && sameAs(file, bytes.NewReader(want.body)) {
+			info.Size() == want.size && sameAs(file, s.beating(want.read())) {
 			continue
 		}
 		delete(s.setAside, rel)
 		// Writing through a link would change another file.
 		err := s.makeWay(rel, s.at(aside("in-the-way")))
 		if err == nil {
-			err = s.keepChanged(rel, want.body)
+			err = s.keepChanged(rel, want)
 		}
 		if err == nil {
-			err = put(file, bytes.NewReader(want.body), want.mode, time.Now())
+			err = put(file, want.read(), want.mode, time.Now())
 		}
 		if err != nil {
 			return changed, err
@@ -240,13 +299,13 @@ func (s *Space) mendKept() error {
 	inTheWay := s.at(aside("in-the-way"))
 	for _, rel := range s.Protected() {
 		file, want := filepath.Join(s.keptIn, "files", rel), s.protected[rel]
-		if info, err := os.Lstat(file); err == nil && info.Mode() == want.mode && s.block(s.Rel(file)) == "" && sameAs(file, bytes.NewReader(want.body)) {
+		if info, err := os.Lstat(file); err == nil && info.Mode() == want.mode && s.block(s.Rel(file)) == "" && sameAs(file, want.read()) {
 			continue
 		}
 		if err := s.makeWay(s.Rel(file), inTheWay); err != nil {
 			return err
 		}
-		if err := put(file, bytes.NewReader(want.body), want.mode, time.Now()); err != nil {
+		if err := put(file, want.read(), want.mode, time.Now()); err != nil {
 			return err
 		}
 	}
@@ -263,9 +322,9 @@ func (s *Space) mendKept() error {
 const mostChanged = 100 // versions of one file: a program can write another text at every check
 
 // keepChanged copies what stands in a protected file now to set-aside: it may be the work of the person, who has it open in an editor.
-func (s *Space) keepChanged(rel string, want []byte) error {
+func (s *Space) keepChanged(rel string, want frozen) error {
 	file := s.at(rel)
-	if !normal(file) || sameAs(file, bytes.NewReader(want)) {
+	if !normal(file) || sameAs(file, want.read()) {
 		return nil
 	}
 	if info, err := os.Lstat(file); err != nil || info.Size() > copyAll || info.Mode().Perm()&0o400 == 0 {

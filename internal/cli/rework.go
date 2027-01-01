@@ -90,7 +90,7 @@ func rework(store *task.Store, a *Args) (problem string) {
 	var unproven []*task.Step
 	untested, _ := worker.Untested(state)
 	for _, s := range untested {
-		if a.Check == "" && worker.Provable(s) && (about == nil && s.PartOf == "" || about == s && said == "") { // a part is proven by its program
+		if a.Check == "" && worker.Provable(s) && (about == nil && (s.PartOf == "" || s.Apart) || about == s && said == "") { // a part is proven by its program
 			unproven = append(unproven, s)
 		}
 	}
@@ -146,6 +146,10 @@ func rework(store *task.Store, a *Args) (problem string) {
 			case len(untested) > 0 && untested[0].NoTests && !worker.Provable(untested[0]):
 				return fmt.Sprintf("nothing failed here, but your own check of step %d runs the tests, and there are none. Have some written, or say what proves it: untildone rework --step %d --check \"COMMAND\", "+
 					"or what is wrong: untildone rework \"what should be different\"", untested[0].ID, untested[0].ID)
+			case state.Status == "done" && len(untested) == 0 && (state.LookSkipped || state.Unsure != ""):
+				// What is not right yet is the look at the finished program. A task of the queue has no other command that makes up for it.
+				store.Log("rework", "steps", []int{}, "said", "")
+				return ""
 			case len(untested) > 0 && !slices.ContainsFunc(untested, worker.Provable):
 				return fmt.Sprintf("nothing failed here, but your own check of step %d only looks whether the program is there. Say what proves it: untildone rework --step %d --check \"COMMAND\", "+
 					"or what is wrong: untildone rework \"what should be different\"", untested[0].ID, untested[0].ID)

@@ -43,6 +43,8 @@ type Worker struct {
 	recheckCost float64           // seconds the last check took
 	ways        map[string]string // see failure
 	passedAgain bool              // see passedSecond
+	old         map[string]string // see oldOutput: the answers by check, for the files as they were at oldAt
+	oldAt       string
 	typed       map[string]string // see typedIn: the last answer, by check and files
 	needless    *bool             // the example is right without the data that it left, see withoutKept; nil: not tried yet
 	needlessToo bool              // only without the folders that programs have made as well
@@ -71,7 +73,7 @@ func New(store *task.Store, space *workspace.Space, client *llm.Client, cfg *tas
 		client.Rows = llm.SameRows
 	}
 	if space != nil {
-		space.Left, space.OwnSed, space.NoVenv, space.OwnWords = cfg.Left, ruleOff("linux-sed"), ruleOff("own-venv"), ruleOff("plain-messages")
+		space.Left, space.OwnSed, space.NoVenv, space.OwnWords, space.OldNot = cfg.Left, ruleOff("linux-sed"), ruleOff("own-venv"), ruleOff("plain-messages"), ruleOff("not-in-pipe")
 		space.MarkCuts = !ruleOff("long-line-marked")
 	}
 	kept := llm.NewKept(filepath.Join(store.Dir, "replies.json"))

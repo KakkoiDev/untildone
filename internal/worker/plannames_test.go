@@ -94,3 +94,87 @@ func TestTheProgramThatTheTaskStartsHasAStep(t *testing.T) {
 		t.Errorf("without the rule: %q", texts)
 	}
 }
+
+// TestWhatIsToGoIsNotWritten (rule ordered-away).
+func TestWhatIsToGoIsNotWritten(t *testing.T) {
+	for _, c := range []struct {
+		goal, without string
+		files, want   []string
+	}{
+		{"Write new.py that prints 1. Delete old.py.", "", []string{"new.py", "old.py"}, []string{"Write new.py that prints 1.", "Delete old.py."}},
+		{"Write new.py that prints 1. Delete old.py.", "", []string{"new.py"}, []string{"Write new.py that prints 1.", "Delete old.py."}},
+		{"Write new.py that prints 1, and delete old.py.", "", []string{"new.py", "old.py"}, []string{"Write new.py that prints 1, and delete old.py.", "Write new.py that prints 1, and delete old.py."}},
+		{"Rename old.py to new.py.", "", []string{"old.py"}, []string{"Rename old.py to new.py."}},
+		{"Move old.py to lib/old.py.", "", []string{"old.py", "lib/old.py"}, []string{"Move old.py to lib/old.py."}},
+		// nothing of the person is to go here
+		{"Write new.py that prints 1. Never delete old.py.", "", []string{"new.py"}, []string{"Write new.py that prints 1."}},
+		{"Write new.py. It deletes old.py.", "", []string{"new.py"}, []string{"Write new.py."}},
+		{"Write new.py with these commands:\n- delete old.py\n- show", "", []string{"new.py"}, []string{"Write new.py with these commands:"}},
+		{"Delete old.py. Then create it again. Write new.py that prints 1.", "", []string{"new.py"}, []string{"Write new.py that prints 1."}},
+		{"Remove the debug line from old.py.", "", []string{"old.py"}, []string{"Write old.py as the task says"}},
+		{"Write new.py that prints 1. Delete gone.py.", "", []string{"new.py"}, []string{"Write new.py that prints 1."}},
+		{"Write new.py that prints 1. Delete old.py.", "ordered-away", []string{"new.py"}, []string{"Write new.py that prints 1."}},
+	} {
+		t.Setenv("UNTILDONE_WITHOUT", c.without)
+		w, _ := idle(t, nil, func(_ int, q *asked) answer {
+			if strings.Contains(q.last, "as few as possible") || strings.Contains(q.last, "from its first word") {
+				var rows []row
+				for _, file := range c.files {
+					rows = append(rows, row{"x", file, "changes it"})
+				}
+				return planAnswer(rows)
+			}
+			return answer{text: `{}`}
+		})
+		putFiles(t, w, map[string]string{"old.py": "x = 1\n"})
+		w.state.Goal = c.goal
+		w.Plan(true)
+		var got []string
+		for _, step := range w.state.Steps {
+			got = append(got, step.Text)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s (%q): %q", c.goal, c.files, got)
+		}
+	}
+}
+
+// TestAFileHasTheNameOfTheTask (rule name-as-told).
+func TestAFileHasTheNameOfTheTask(t *testing.T) {
+	calc := "Write the program src/calc.py that adds. `python3 src/calc.py 1 2` prints 3."
+	both := "Write the program in src/calc.py and the tests in tests/test_calc.py."
+	for _, c := range []struct {
+		goal, without string
+		files, want   []string
+	}{
+		{calc, "", []string{"calc.py"}, []string{"src/calc.py"}},
+		{calc, "", []string{"calc.py", "src/calc.py"}, []string{"src/calc.py"}},
+		{calc, "name-as-told", []string{"calc.py"}, []string{"calc.py", "src/calc.py"}},
+		{both, "", []string{"calc.py", "test_calc.py"}, []string{"src/calc.py", "tests/test_calc.py"}},
+		{"Write README.md. Write calc.py that prints 3.", "", []string{"Readme.md", "calc.py"}, []string{"README.md", "calc.py"}},
+		// another file
+		{"Write site.py, which writes out/index.html.", "", []string{"site.py", "index.html"}, []string{"site.py", "index.html"}},
+		{"Make a page that looks like old/index.html.", "", []string{"index.html"}, []string{"index.html"}},
+		{"Write a/calc.py that prints 1. Write b/calc.py that prints 2.", "", []string{"calc.py"}, []string{"calc.py", "a/calc.py", "b/calc.py"}},
+		{"Write src/main.py that prints 1. Write main.py that starts it.", "", []string{"main.py"}, []string{"main.py", "src/main.py"}},
+	} {
+		t.Setenv("UNTILDONE_WITHOUT", c.without)
+		w, _ := idle(t, nil, func(_ int, q *asked) answer {
+			var rows []row
+			for _, file := range c.files {
+				rows = append(rows, row{"x", file, "the thing"})
+			}
+			return planAnswer(rows)
+		})
+		putFiles(t, w, map[string]string{"old/index.html": "x\n"})
+		w.state.Goal = c.goal
+		w.Plan(true)
+		var got []string
+		for _, step := range w.state.Steps {
+			got = append(got, w.named(step)[0])
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s (%q): %q", c.goal, c.files, got)
+		}
+	}
+}
