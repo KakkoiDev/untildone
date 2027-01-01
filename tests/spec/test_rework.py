@@ -116,6 +116,26 @@ class Rework(Case):
         self.assertEqual(self.text("out.txt"), "ok\n", out)
         self.assertIn(code, (0, 4), out)
 
+    def no_server(self, *args):
+        """`rework` while no model server answers: it waits until the time is over, and the command is typed again."""
+        self.model(lambda n, body: WRITE)
+        self.assertEqual(self.cli("rework", *args, *self.options("--url", "http://127.0.0.1:9/v1", "--first-token-seconds", "1", "--hours", "0.0015"))[0], 2, self.out)
+
+    def unproven(self):
+        """A step without a check, finished on the model's word; `rework` began to have a test written for it, and no server answered."""
+        self.steps("make calc.py")
+        self.assertEqual(self.run_task(writes([("calc.py", WRONG)]), "--rework", "0", task="TASK.md"), 4, self.out)
+        self.no_server()
+
+    @proves("P161", "P166")
+    def test_the_check_of_the_person_is_not_replaced_by_a_test_that_was_still_to_be_written(self):
+        """`rework --step 1 --check CMD` after that: the model wrote a test, and it took the place of CMD, which never ran."""
+        self.unproven()
+        check = "python3 -c 'from calc import add; assert add(2, 3) == 5'"
+        code, out = self.rework(writes([("calc.py", WRONG)]), "--step", "1", "--check", check)
+        step = self.state()["steps"][0]
+        self.assertEqual((code, step["check"], step["check_from"]), (5, check, "user"), out)
+
     @proves("P161", "P160")
     def test_the_report_speaks_of_this_rework(self):
         self.failed("make out.txt | cat out.txt; grep -qx ok out.txt", lambda n, body: {**WRITE, "content": "the first try\n"})
