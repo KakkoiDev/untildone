@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 
-from harness import WRITE, Case, alive, kind, proves, wants_file
+from harness import WRITE, Case, alive, aside_from, kind, proves, wants_file
 from test_lastlooks import LOOKS, ONCE, RULE, SHOW, LastLooks
 
 # The program of the person's task keeps what it is given in box.txt: an interrupted check leaves half of it behind.
@@ -23,6 +23,7 @@ WAYS = ("ctrl_c", "kill", "kill_9_of_the_worker", "kill_9_of_the_supervisor", "k
 
 
 class Interrupted(Case):
+    aside = ("to-the-end",)           # not about the rules of a task, for which the window of these runs is too small
     def fresh_folder(self):
         self.tearDown()
         self.setUp()
@@ -182,6 +183,7 @@ class Rules(Interrupted):
 
 class Anew(Interrupted):
     @proves("P123", "P645")
+    @aside_from("to-the-end")
     def test_fresh_after_a_run_that_was_killed(self):
         self.fresh_folder()
         script, reached = self.model_pause(self.writer(self.box(True)), lambda n, body: kind(body) == "action" or wants_file(body))

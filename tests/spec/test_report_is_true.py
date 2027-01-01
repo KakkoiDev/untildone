@@ -12,7 +12,7 @@ import sys
 import unittest
 
 import test_people
-from harness import WRITE, Case, kind, proves, shell, wants_file
+from harness import WRITE, Case, aside_from, kind, proves, shell, wants_file
 
 GOAL, CHECK = "make out.txt say ok", "grep -q ok out.txt"
 NO_SERVER = "http://127.0.0.1:9/v1"
@@ -198,6 +198,7 @@ class Words(Case):
 
     @proves("P673", "P226")
     @unittest.skipIf(sys.version_info < (3, 12), "the lines that a check runs are noted with Python 3.12 or later")
+    @aside_from("to-the-end")
     def test_one_message_more_than_are_shown_is_not_called_messages(self):
         self.put("try.sh", "python3 show.py a\n")
         self.put("try.out", "a\n")

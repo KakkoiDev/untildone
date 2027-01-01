@@ -21,6 +21,7 @@ ANSWERS = "".join(TALK)
 
 
 class PlanToWork(Case):
+    aside = ("to-the-end",)           # not about the rules of a task, for which the window of these runs is too small
     def script(self, n, body):
         return {"questions": RESTATED, "options": OPTIONS, "plan": STEPS, "output": {"input": "ann\n", "output": "1: ann\n"}, "missing": {"missing": []},
                 "command": {"command": "python3 number.py " + (re.findall(r"examples/step\d-\d\.in", str(body["messages"])) or ["x"])[-1]}}[kind(body)]

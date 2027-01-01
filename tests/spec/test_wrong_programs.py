@@ -5,7 +5,7 @@ The model writes its program at once and has no other, as in test_verdicts.py. N
 """
 import unittest
 
-from harness import WRITE, Case, kind, proves, wants_file
+from harness import WRITE, Case, aside_from, kind, proves, wants_file
 
 ADD = "from add import add\nassert add(2, 3) == 5\nassert add(-1, 1) == 0\n"
 SORT = "import os, sys\nlines = sorted(open(sys.argv[1]))\n"
@@ -82,6 +82,7 @@ class WrongPrograms(Case):
         self.assertEqual(self.ends("order.py", writes.format("'a'"), WRITES, LINES, without="second-start"), 0, self.out)
 
     @proves("P785")
+    @aside_from("to-the-end")
     def test_a_second_start_that_may_be_another(self):
         moves = "import os, sys\nos.makedirs('old', exist_ok=True)\nos.rename(sys.argv[1], 'old/' + sys.argv[1])\nprint('moved', sys.argv[1])\n"
         for name, program, task, want in (
@@ -108,6 +109,7 @@ class WrongPrograms(Case):
                     self.assertEqual(self.ends("times.py", program, task, {"want.txt": want}, without="other-arguments"), 0, self.out)
 
     @proves("P786")
+    @aside_from("to-the-end")
     def test_arguments_that_may_change_nothing(self):
         show = "print(*sorted(open('notes.txt').read().split()), sep='\\n')\n"
         prime = "import sys\nn = int(sys.argv[1])\nprint('prime' if n > 1 and all(n % i for i in range(2, n)) else 'not prime')\n"

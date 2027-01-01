@@ -1,5 +1,5 @@
 """What a reader without any history found in the design (docs/DESIGN-REVIEW.md): places where the report or the verdict said less than was known."""
-from harness import WRITE, Case, kind, proves, wants_file
+from harness import WRITE, Case, aside_from, kind, proves, wants_file
 
 ALL = "import sys\nprint(sum(int(l) for l in open(sys.argv[1])))\n"
 FIRST = "import sys\nn = [int(l) for l in open(sys.argv[1])]\nprint(n[0] + sum(n[1:]))\n"          # breaks off on an empty file
@@ -53,6 +53,7 @@ class DesignReview(Case):
         self.assertIn("The rules of the task were NOT tried: the programs are too long", self.out)
 
     @proves("P707")
+    @aside_from("to-the-end")
     def test_an_empty_file_counts_when_the_task_speaks_of_one(self):
         said = " For an empty file it prints 0."
         bare = ALL.replace("import sys\n", "import sys\nnext(open(sys.argv[1]))\n")       # it dies with `StopIteration`, a crash without a message

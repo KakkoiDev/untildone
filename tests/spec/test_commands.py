@@ -13,13 +13,14 @@ import threading
 import time
 import unittest
 
-from harness import CLONE, LOOK, WRITE, Case, head, kind, proves, shell, step_of, wants_file, offered
+from harness import CLONE, LOOK, WRITE, Case, aside_from, head, kind, offered, proves, shell, step_of, wants_file
 
 
 SAME = "{ %s && echo; } | sed -e '/^[[:space:]]*$/d' | diff - <({ cat %s; echo; } | sed -e 's/[[:space:]]*$//' -e '/^$/d')"
 
 class Tasks(Case):
     """The plan and the checks when the user gives none."""
+    aside = ("to-the-end",)           # not about the rules of a task, for which the window of these runs is too small
 
     def own_check(self, task, proposal, act):
         """A step without a check: the model never has words, and proposes the command `proposal` whenever it is asked for one."""
@@ -2880,6 +2881,7 @@ class Blood(Case):
         self.env["PATH"] = f"{tools}{os.pathsep}{os.environ['PATH']}"
 
     @proves("P140")
+    @aside_from("to-the-end")
     def test_a_blood_program_is_compared_with_the_examples(self):
         """It is started as Blood starts a program, with -- before its arguments; not only looked at with `test -s`."""
         self.blood()

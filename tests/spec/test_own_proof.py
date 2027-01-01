@@ -1,5 +1,5 @@
 """Work that only the tests of the model prove is UNPROVEN (P711), a decision of the owner. One proof of the person is enough."""
-from harness import WRITE, Case, kind, proves, wants_file
+from harness import WRITE, Case, aside_from, kind, proves, wants_file
 
 ADD = "import sys\nprint(int(sys.argv[1]) + int(sys.argv[2]))\n"
 TEST = "import subprocess, unittest\n\n\nclass Add(unittest.TestCase):\n    def test_add(self):\n        self.assertEqual(subprocess.check_output(['python3', 'add.py', '2', '3']), b'5\\n')\n"
@@ -33,6 +33,7 @@ class Proof(Case):
         self.assertIn("SUCCESS", self.out)
 
     @proves("P711")
+    @aside_from("to-the-end")
     def test_a_check_an_example_or_a_test_of_the_person_is_a_proof(self):
         self.assertEqual(self.run_task(self.script(), task=TASK, check=OWN), 0, self.out)
         for files, check in (({"in.sh": "python3 add.py 2 3\n", "in.out": "5\n"}, OWN), ({"test_add.py": TEST}, "python3 -m unittest test_add.py")):

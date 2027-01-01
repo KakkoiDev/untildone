@@ -3,7 +3,7 @@ last step that runs the whole. Every test has the right thing and a wrong one: t
 """
 import shlex
 
-from harness import WRITE, Case, kind, offered, proves, shell, step_of, wants_file
+from harness import WRITE, Case, aside_from, kind, offered, proves, shell, step_of, wants_file
 
 LOOK_AGAIN = {"thought": "", "tool": "read_file", "path": "a.txt"}
 
@@ -121,6 +121,7 @@ class Project(Case):
         self.assertEqual((code, self.text("shop/money.py")), (0, signs), out)
 
     @proves("P195", "P630")
+    @aside_from("to-the-end")
     def test_a_planned_package_may_have_an_empty_init_and_a_broken_one_is_no_success(self):
         goal = "Build a shop as a package. `python3 main.py` prints the price of tea. want.out is what is printed for `bash try.sh`."
         plan = [("main.py", "Print the price of tea"), ("shop/__init__.py", "Make the folder shop a package"), ("shop/money.py", "Write show"), ("shop/stock.py", "Write line")]
