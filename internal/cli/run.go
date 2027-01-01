@@ -459,8 +459,9 @@ func accepted(root string, state *task.State) bool {
 	})
 }
 
-// setAside keeps the record of another assignment.
-func setAside(store *task.Store) error {
+// setAside keeps the record of another assignment. back undoes that: when the new record cannot be written, the folder must not be left
+// without one (a full disk: the records were moved away, and the next run began anew and wrote over the finished work).
+func setAside(store *task.Store) (back func(), err error) {
 	now := int(task.Now())
 	aside := filepath.Join(store.Dir, fmt.Sprintf("previous-%d", now))
 	for exists(aside) {
@@ -468,15 +469,25 @@ func setAside(store *task.Store) error {
 		aside = filepath.Join(store.Dir, fmt.Sprintf("previous-%d", now))
 	}
 	if err := os.Mkdir(aside, 0o777); err != nil {
-		return err
+		return func() {}, err
 	}
 	os.Remove(filepath.Join(store.Dir, "skip")) // meant for a step of the old one
+	var moved []string
+	back = func() { // renaming needs no room
+		for _, name := range moved {
+			os.Rename(filepath.Join(aside, name), filepath.Join(store.Dir, name))
+		}
+		os.Remove(aside) // only when it is empty
+	}
 	for _, name := range []string{"state.json", "journal.jsonl", "original"} {
-		if err := os.Rename(filepath.Join(store.Dir, name), filepath.Join(aside, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
+		if err := os.Rename(filepath.Join(store.Dir, name), filepath.Join(aside, name)); err == nil {
+			moved = append(moved, name)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			back()
+			return func() {}, err
 		}
 	}
-	return nil
+	return back, nil
 }
 
 const nothingToGoOn = `nothing to continue here; give a task, for example: untildone run "make hello.txt". Or write one with: untildone draft`
@@ -635,7 +646,7 @@ func run(a *Args, root string) int {
 			tell("the records here were damaged; they are kept as " + kept)
 		}
 		if a.Fresh || !same(store.State, goal, steps) {
-			before, kept, asked := store.State, []*task.Step(nil), []*task.Step(nil)
+			before, kept, asked, back := store.State, []*task.Step(nil), []*task.Step(nil), func() {}
 			if before != nil {
 				if !a.Fresh {
 					kept, asked = finished(before, goal, steps), askedFor(before, goal, steps)
@@ -655,7 +666,7 @@ func run(a *Args, root string) int {
 				if store.State.Config.APIKey != "" { // from an older version, which kept it there
 					store.Save()
 				}
-				err = setAside(store)
+				back, err = setAside(store)
 			}
 			if err == nil {
 				err = store.Create(goal, steps, protect, cfg)
@@ -663,6 +674,9 @@ func run(a *Args, root string) int {
 			if err == nil && before != nil && !a.Fresh && before.Goal == goal {
 				carryOver(store.State, before, kept, asked)
 				err = store.Save()
+			}
+			if err != nil {
+				back()
 			}
 		} else if note := lateTicks(store.State, steps); note != "" {
 			tell(note)

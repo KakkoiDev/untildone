@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import resource
 import shlex
 import signal
 import socket
@@ -220,6 +221,30 @@ class Worker(Case):
             turns.append(self.state()["turns"])              # raises when half a file is there
         self.assertEqual((proc.returncode, turns), (0, sorted(turns)))
         self.assertGreater(len(set(turns)), 5)
+
+
+class Records(Case):
+    """What is in .untildone when it cannot be written, or cannot be read."""
+
+    @proves("P12")
+    def test_a_new_task_that_cannot_be_saved_leaves_the_records_where_they_were(self):
+        """On a full disk the records of the task before were moved away, the new ones could not be written, and the folder said that
+        nothing had run here. A limit on the size of a file stands in for the disk: the record of the changed task is larger than it."""
+        def small_disk():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)                    # then writing past the limit is an error, as a full disk is
+            resource.setrlimit(resource.RLIMIT_FSIZE, (16000, 16000))
+
+        self.steps("say ok | grep -q ok out.txt")
+        self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
+        before = self.state()
+        for change in ("the same goal, one step more", "another goal"):
+            with self.subTest(change):
+                self.steps("say ok | grep -q ok out.txt\n" + "x" * 20000 + " | true", goal="A goal" if "same" in change else "Another")
+                code, out = self.cli("run", "TASK.md", *self.options(), preexec_fn=small_disk)
+                self.assertEqual(code, 3, out)
+                self.assertEqual(self.state(), before, out)
+                self.assertEqual(list(self.root.glob(".untildone/previous-*")), [], out)
+                self.assertTrue((self.root / ".untildone/original/list.json").is_file() and self.journal("end"), out)
 
 
 class Server(Case):
