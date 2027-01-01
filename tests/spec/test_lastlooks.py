@@ -163,6 +163,23 @@ class LastLooks(Case):
                 self.again()
                 (self.root / "sum.py").unlink()
 
+    @proves("P781")
+    def test_a_right_program_whose_answer_survives_a_missing_line_is_a_success(self):
+        """Nothing that was tried touched the title, and the person read that the program prints the same whatever is in the file."""
+        head = "import re, sys\nm = re.search('<title>(.*?)</title>', open(sys.argv[1]).read())\n"
+        typed, real = head + "print('My page' if m else '')\n", head + "print(m[1] if m else '')\n"
+        goal = "Write title.py: `python3 title.py FILE` prints the title of the page in FILE. p.out is what is printed for `python3 title.py p.html`."
+        for program, without, code in ((real, "", 0), (real, "other-lines", 4), (typed, "", 4)):
+            with self.subTest(program=program, without=without):
+                self.put("p.html", "<title>My page</title>\n<p>text</p>\n<p>more</p>\n")
+                self.put("p.out", "My page\n")
+                self.env["UNTILDONE_WITHOUT"] = without
+                self.assertEqual(self.run_task(self.writer("title.py", lambda text: program, what="Print the title"), "--rework", "0", "--hours", "0.05", task=goal, check=""), code, self.out)
+                self.assertEqual("prints the same whatever is in p.html" in self.out, code == 4, self.out)
+                self.assertEqual(self.text("p.html"), "<title>My page</title>\n<p>text</p>\n<p>more</p>\n")
+                self.again()
+                (self.root / "title.py").unlink()
+
     @proves("P191")
     def test_words_that_the_task_gives_the_program_are_not_typed_in(self):
         """`no mistakes` for a file that has the word no in it: the right program failed its check for ever."""

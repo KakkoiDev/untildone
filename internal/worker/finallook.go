@@ -103,6 +103,57 @@ func otherLines(text string) (out []variation) {
 	return out
 }
 
+// otherTexts is the rule other-lines: a text of several lines, changed in what it says. An empty line, the last line twice and the first line
+// alone are still the same title, the same column names, the same set of words: a right program printed the same for all of them, and the person
+// was told that it prints the same "whatever is in" the file. First the words that the answer took from the text are others, then all
+// digits or letters, then each line stands twice on its line, then the text ends too early.
+func otherTexts(text, printed string) (out []string) {
+	body := strings.TrimRight(text, "\n")
+	if !strings.Contains(body, "\n") {
+		return nil // otherLines
+	}
+	next := func(r rune) rune {
+		switch {
+		case r >= '0' && r <= '9':
+			return '0' + (r-'0'+1)%10
+		case r >= 'a' && r <= 'z':
+			return 'a' + (r-'a'+1)%26
+		case r >= 'A' && r <= 'Z':
+			return 'A' + (r-'A'+1)%26
+		}
+		return r
+	}
+	shown := anyWord.FindAllString(strings.ToLower(printed), -1)
+	twice := strings.Split(body, "\n")
+	for n, line := range twice {
+		twice[n] = line + " " + line
+	}
+	letters := []rune(body)
+	for _, changed := range []string{
+		anyWord.ReplaceAllStringFunc(body, func(word string) string {
+			if slices.Contains(shown, strings.ToLower(word)) {
+				return strings.Map(next, word)
+			}
+			return word
+		}),
+		strings.Map(func(r rune) rune {
+			if r >= '0' && r <= '9' {
+				return next(r)
+			}
+			return r
+		}, body),
+		strings.Map(next, body),
+		strings.Join(twice, "\n"),
+		string(letters[:len(letters)-1]),
+		string(letters[:len(letters)/2]),
+	} {
+		if changed += "\n"; changed != text && !slices.Contains(out, changed) {
+			out = append(out, changed)
+		}
+	}
+	return out
+}
+
 var anyWord = regexp.MustCompile(`[\pL\pN]+`)
 
 // answersInItsWords: the answer is one of a few words that the task itself names, as `yes`, `valid` or `not balanced` are. A right program
@@ -268,7 +319,31 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 	if guarded && firstOnly {
 		same++
 	}
-	if tried > 1 && same >= tried && !(refuses && w.showsAnswer()) && (whole || len(texts) == len(names)) && !ruleOff("uses-input") { // "ok" for all of them may be right; that it is, the example does not show
+	// Before that is said of it, the texts say something else. Only another answer counts: nothing printed, or a crash, can come from a typed one too.
+	follows := func() bool {
+		if ruleOff("other-lines") {
+			return false
+		}
+		for _, name := range texts {
+			path := under(twin.Root, name)
+			was, err := os.ReadFile(path)
+			if err != nil || !twin.Holds(path) {
+				continue
+			}
+			for _, text := range otherTexts(string(was), usual) {
+				if time.Now().After(until) || os.WriteFile(path, []byte(text), 0o666) != nil {
+					break
+				}
+				code, said := twin.Run(c.shows(check), limit, false)
+				if py.Strip(said) != "" && said != usual && !crashes.MatchString(said) && !stoppedLate(code, said) && (w.scriptOf(c.command) == "" || stillHas(path, text)) {
+					return true
+				}
+			}
+			_ = os.WriteFile(path, was, 0o666)
+		}
+		return false
+	}
+	if tried > 1 && same >= tried && !(refuses && w.showsAnswer()) && (whole || len(texts) == len(names)) && !ruleOff("uses-input") && !follows() { // "ok" for all of them may be right; that it is, the example does not show
 		w.state.SameAlways = names
 		saw = append(saw, fmt.Sprintf("Step %d: whatever is in %s, the program prints the same", id, strings.Join(names, " and ")))
 	}
