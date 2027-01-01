@@ -1213,6 +1213,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P795** When the case of P201 expects every line that the program printed, and more lines somewhere between or at the end, the program did not print what the case expects, and the model is not told that it did (P234). It is not known which command these lines are missing from, so up to three are asked about as in P212: the last one before them that printed something, the one that printed nothing since then (when there is only one), and the one after them. When none of these is found wrong, the three answers of P212 without the program decide, other than in P222 (the rule `lines-missing`).
 
 **P794** Where a command of a case printed nothing, or nothing is expected of it, the question of P212 shows that as `(nothing)`. An answer of just these words then means that nothing must be printed, unless the TASK has them (the rule `nothing-said`).
+**P880** When the question what is wrong, which is asked before a retry, got nothing usable, the next conversation begins with the brief alone (the rule `answer-came`). The model is not shown a note of the harness in the place of the answer, nor told to act on it.
 
 ## Appendix: the texts of the prompts
 
@@ -1322,7 +1323,7 @@ In the same conversation instead: `Now write the complete content of {path}: the
 
 **What is wrong?** (at most 140 tokens): `You find mistakes. Answer in one or two short plain sentences. No code block, no JSON.`, then the same job with `Which line is wrong or what is missing, and what must it be instead?` as its last sentence.
 Before it stands what is known: `<files> passed the checks of finished steps: the mistake is not there. Look for it in <files of this step>.` It is said only of files whose step is done by a check that can tell right from wrong: one of the user that runs something, a comparison with the user's examples, or tests that ran and passed.
-Never after a check that only looks (the file is there, it can be read as a program, a word is in it), nor after any other check that the model made up. The second sentence is left out when a program of another ended step has no such proof. The answer comes first in the new conversation, then `Now act on that. Reply with one JSON object for one tool.`
+Never after a check that only looks (the file is there, it can be read as a program, a word is in it), nor after any other check that the model made up. The second sentence is left out when a program of another ended step has no such proof. The answer, when one came (P880), comes first in the new conversation, then `Now act on that. Reply with one JSON object for one tool.`
 
 **One line** (at most 80 tokens), system message `You edit files one line at a time.`: the test files, `To do: <step>`, `Now this fails: <check and output>`, the file with line numbers, and one of
 

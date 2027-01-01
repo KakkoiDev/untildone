@@ -629,3 +629,17 @@ class Repairs(Case):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NoTheory(Case):
+    @proves("P880")
+    def test_the_model_is_not_told_to_act_on_no_answer(self):
+        """What is wrong is asked before a retry. When nothing usable came back, the note of the harness about that, "(no answer)", was
+        given to the model as its own words, followed by "Now act on that"."""
+        self.put("out.txt", "no\n")
+        script = lambda n, body: {**WRITE, "content": f"no {n}\n"} if kind(body) == "action" else ""
+        self.run_task(script, "--attempts", "3", "--turns", "2", "--rework", "0", check='test "$(cat out.txt)" = ok')
+        self.assertTrue([r for r in self.requests if r["messages"][0]["content"].startswith("You find mistakes")])
+        shown = [m["content"] for r in self.requests for m in r["messages"]]
+        self.assertNotIn("(no answer)", shown)
+        self.assertFalse([t for t in shown if t.startswith("Now act on that")])

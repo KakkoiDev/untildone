@@ -158,7 +158,7 @@ func (w *Worker) otherThan(step *task.Step, path, change string) string {
 		return ""
 	}
 	out := ""
-	if change = py.Strip(flat(change)); change != "" && change != "(stopped)" && change != "(no answer)" {
+	if change = py.Strip(flat(change)); change != "" && change != "(stopped)" && change != noAnswer {
 		out = "THE CHANGE TO MAKE: " + py.Head(change, 400) + "\n"
 	}
 	return out + "With " + path + " as it is under FILES the check fails: your answer must differ from it.\n\n"
@@ -170,6 +170,10 @@ func lacks(step *task.Step, path string) string {
 	}
 	return " The text " + step.Aim.Text + " is missing in it: put it in, exactly like that."
 }
+
+// noAnswer says that the model was asked what is wrong and nothing usable came. It is a note of the harness, not words of the model, and
+// is not shown to it (the rule answer-came): it was, followed by "Now act on that".
+const noAnswer = "(no answer)"
 
 // diagnose: one or two sentences on what is wrong, as plain text.
 func (w *Worker) diagnose(step *task.Step, temperature float64, seed int64) string {
@@ -189,7 +193,7 @@ func (w *Worker) diagnose(step *task.Step, temperature float64, seed int64) stri
 	}
 	reply, err := w.ask(request{messages: dialog(finder, w.job(step, w.known(step)+question, ""), ""), temperature: temperature, seed: seed, tokens: 140, quiet: shortAnswer()})
 	if err != nil {
-		return "(no answer)"
+		return noAnswer
 	}
 	text := ""
 	if reply.Cut == "" {
@@ -197,7 +201,7 @@ func (w *Worker) diagnose(step *task.Step, temperature float64, seed int64) stri
 	}
 	w.log("diagnosis", "step", step.ID, "text", py.Head(text, 300), "cut", reply.Cut, "s", py.Round(reply.Seconds, 1))
 	if text == "" {
-		return "(no answer)"
+		return noAnswer
 	}
 	if w.found == nil {
 		w.found = map[int][]string{}

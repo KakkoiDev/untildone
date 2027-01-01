@@ -75,7 +75,7 @@ func (w *Worker) attempt(step *task.Step) string {
 	a.talk = newConversation(w.inBlood(fmt.Sprintf(system, a.toolbox())), w.brief(step, a.way), w.cfg.Ctx, w.cfg.ReplyTokens)
 	// The first try acts at once. A retry first says in plain text what is wrong, in one bounded reply.
 	if len(step.Tried) > 0 { // not after a crash: then nothing has failed yet
-		if a.diagnosed = w.diagnose(step, 0.4, int64(step.Attempts)); a.diagnosed != "" {
+		if a.diagnosed = w.diagnose(step, 0.4, int64(step.Attempts)); a.diagnosed != "" && (a.diagnosed != noAnswer || ruleOff("answer-came")) {
 			a.talk.add([]string{a.diagnosed, "Now act on that. Reply with one JSON object for one tool."}, "said what is wrong")
 		}
 	}
