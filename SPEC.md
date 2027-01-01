@@ -27,7 +27,7 @@ commit is `bfac128`); this describes the one in Go that took its place.
 | `rework [WHAT IS WRONG] [--step N] [--check CMD] [options of run]` | Has what failed, or what the person says is wrong, repaired (P161) | as `run`; 3: nothing to repair, or no such step |
 | `draft [GOAL] [--out TASK.md] [--force] [--dir] [--url] [--model]` | Asks the model for steps and checks and writes them as a TASK.md. Without GOAL: a template | 0; 3: the file exists (and no `--force`), or no server |
 | `plan [PROBLEM] [--dir] [--search auto] [--search-url] [--no-search] [--answers FILE] [--url] [--model]` | A talk with a person that ends in PLAN.md and TASK.md, and in the line if they want; below | 0: approved and written; 2: a mistake, or nobody can answer; 3: no server; 130: stopped, everything is kept |
-| `check [TASK.md] [--dir]` | Tries every check on the files as they are, 60 s each | 0; 1: some check has a problem; 3: no such file |
+| `check [TASK.md] [--dir]` | Tries every check on the files as they are, 60 s each | 0; 1: some check has a problem; 3: no such file, or a run works in the folder now |
 | `queue` | Shows the line | 0 |
 | `queue add TASK [--dir] [--check] [--first]` | Puts a task in line | 0; 3: no such file, or home folder |
 | `queue run [--slice 1] [--watch] [options of run]` | Works through the line | 0: all finished, none `FAILED`; 1: some failed (P712); 3: a runner exists; 130: stopped |
