@@ -103,10 +103,7 @@ func (w *Worker) holds(check, name string) bool {
 }
 
 // given: the command gets this file.
-func given(command, name string) bool {
-	words, err := py.ShlexSplit(command)
-	return err == nil && slices.Contains(words, name)
-}
+func given(command, name string) bool { return slices.Contains(handedTo(command), name) }
 
 var checkWord = py.Compile(`[\w./-]+`)
 

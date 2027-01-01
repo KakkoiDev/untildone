@@ -613,8 +613,12 @@ func (w *Worker) keepInputs(found []compared) {
 	if ruleOff("own-answers") {
 		return
 	}
+	stays := func(name string) bool { return !w.ordered(name) && !w.toWrite(name) && !w.toChange(name) }
 	for _, c := range found {
-		w.keep(keepIf(w.inputs(c.command), func(name string) bool { return !w.ordered(name) && !w.toWrite(name) && !w.toChange(name) }))
+		names, texts := w.goesInto(c.command) // a folder that goes in: the texts in it
+		w.keep(keepIf(texts, func(text string) bool {
+			return stays(text) && !slices.ContainsFunc(names, func(name string) bool { return strings.HasPrefix(text, filepath.Clean(name)+"/") && !stays(name) })
+		}))
 	}
 }
 

@@ -551,8 +551,7 @@ func Examples(steps []task.Item) (names []string) {
 	}
 	for _, step := range steps {
 		for _, c := range comparisons(step.Check) {
-			words, _ := py.ShlexSplit(c.command)
-			for _, word := range words {
+			for _, word := range handedTo(c.command) {
 				add(word)
 			}
 			add(fileOf(c.answer))

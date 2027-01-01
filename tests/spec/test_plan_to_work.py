@@ -107,6 +107,49 @@ class PlanToWork(Case):
                 del self.models[:]
 
     @proves("P660", "P132")
+    def test_what_goes_in_cannot_be_changed_however_the_command_names_it(self):
+        """`number.py <FILE` and `--file=FILE`: the input was not seen in such a word. The model wrote the answer into it, and the run ended as SUCCESS."""
+        program = "import sys\ntext = open(sys.argv[1].split('=')[-1]).read() if sys.argv[1:] else sys.stdin.read()\nprint(text.strip())\n"
+        for own in (False, True):
+            name = "names.txt" if own else "examples/step1-1.in"
+            for command in (f"python3 number.py <{name}", f"python3 number.py --file={name}"):
+                with self.subTest(command=command):
+                    del self.models[:]
+                    shutil.rmtree(self.root)
+                    self.root.mkdir()
+                    if own:
+                        self.put(name, "ann\n")
+                    self.plan(f"{PROBLEM}yes\n1\nok\n1\n{name if own else 'ann'}\n\n1: ann\n\n{command}\nyes\nn\nyes\nn\n")
+                    self.assertIn(command, self.checks()[0])
+                    writes = []
+
+                    def script(n, body):
+                        if not (kind(body) == "action" or wants_file(body)):
+                            return {"command": "none"}
+                        writes.append(1)
+                        path, content = ("number.py", program) if len(writes) == 1 else (name, "1: ann\n")
+                        return {**WRITE, "path": path, "content": content}
+                    code = self.run_task(script, "--rework", "0", "--effort", "1", "--hours", "0.1", task="TASK.md")
+                    self.assertEqual((code != 0, self.text(name)), (True, "ann\n"), self.out)
+
+    @proves("P660", "P132")
+    def test_a_folder_that_goes_in_cannot_be_changed(self):
+        """The files in it were free: the model wrote the answer into one of them, its wrong program printed that, and the run ended as SUCCESS."""
+        program = "import os, sys\nfor name in sorted(os.listdir(sys.argv[1])):\n    print(open(os.path.join(sys.argv[1], name)).read().strip())\n"
+        self.put("lists/a.txt", "ann\n")
+        self.plan(PROBLEM + "yes\n1\nok\n1\n\n1: ann\n\npython3 number.py lists\nyes\nn\nyes\nn\n")
+        writes = []
+
+        def script(n, body):
+            if not (kind(body) == "action" or wants_file(body)):
+                return {"command": "none"}
+            writes.append(1)
+            path, content = ("number.py", program) if len(writes) == 1 else ("lists/a.txt", "1: ann\n")
+            return {**WRITE, "path": path, "content": content}
+        code = self.run_task(script, "--rework", "0", "--effort", "1", "--hours", "0.1", task="TASK.md")
+        self.assertEqual((code != 0, self.text("lists/a.txt")), (True, "ann\n"), self.out)
+
+    @proves("P660", "P132")
     def test_an_output_that_says_usage_is_a_test(self):
         """"Not taken as a test: it cannot run: > usage: number.py FILE": the shell did not say that, the example did."""
         out = self.plan(ANSWERS.replace(IN + "\n\n" + OUT, "\nusage: number.py FILE"))

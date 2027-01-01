@@ -20,13 +20,27 @@ import (
 // wordsOf a text: of one letter or digit there is one in most answers.
 var wordsOf = regexp.MustCompile(`[\pL\pN]{2,}`)
 
-// inputs are the texts of the person that a command gets.
-func (w *Worker) inputs(command string) (names []string) {
+// handedTo are the words of a command, and the names of files that are one word with a sign of the shell or an option: `<FILE`, `--file=FILE`.
+func handedTo(command string) (out []string) {
 	words, err := py.ShlexSplit(command)
 	if err != nil {
 		return nil
 	}
-	for _, name := range words {
+	for _, word := range words {
+		if file, is := strings.CutPrefix(word, "<"); is {
+			word = file
+		}
+		out = append(out, word)
+		if _, value, is := strings.Cut(word, "="); is && strings.HasPrefix(word, "-") {
+			out = append(out, value)
+		}
+	}
+	return out
+}
+
+// inputs are the texts of the person that a command gets.
+func (w *Worker) inputs(command string) (names []string) {
+	for _, name := range handedTo(command) {
 		name = strings.TrimPrefix(name, "file://$PWD/")
 		if !ruleOff("spoken-input") {
 			name = ofOption.ReplaceAllString(name, "") // --file=nums.txt
