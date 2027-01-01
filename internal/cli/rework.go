@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -16,6 +17,11 @@ import (
 // own: its check passes, so nothing would be done for it otherwise.
 func rework(store *task.Store, a *Args) (problem string) {
 	state, said := store.State, py.Strip(a.Said)
+	// The rule fine-is-fine. "that is fine" asks for nothing, but as a step of its own it made a finished task FAILED, after all the tries
+	// of one step, and every later rework worked on that step again.
+	if a.Check == "" && onlyApproves(said) && !worker.RuleOff("fine-is-fine") {
+		return nothingAsked(state)
+	}
 	if len(state.Steps) == 0 { // the words would become the only step, and when it passes nobody misses the task
 		return "nothing was made here yet, not even a plan, so there is nothing to repair. Go on with the task: untildone run"
 	}
@@ -144,4 +150,36 @@ func rework(store *task.Store, a *Args) (problem string) {
 	}
 	store.Log("rework", "steps", ids, "said", said)
 	return ""
+}
+
+var (
+	praise = regexp.MustCompile(`^(ok|okay|fine|good|great|perfect|nice|thanks|thank|lgtm|works)$`)
+	filler = regexp.MustCompile(`^(all|and|everything|is|it|it's|its|like|looks|look|no|now|so|that|that's|thats|the|this|very|well|yes|you|i)$`)
+	aWord  = regexp.MustCompile(`[^\s.,;:!()-]+`)
+)
+
+// onlyApproves: every word says that the result is good, or is a little word around one that does. Any other word may ask for something,
+// so then the words are work: "it is not fine" and "make it look good" are.
+func onlyApproves(said string) bool {
+	good := false
+	for _, word := range aWord.FindAllString(strings.ToLower(strings.ReplaceAll(said, "\u2019", "'")), -1) {
+		if praise.MatchString(word) {
+			good = true
+		} else if !filler.MatchString(word) {
+			return false
+		}
+	}
+	return good
+}
+
+// nothingAsked says what was done with words that only approve, and what may be typed next.
+func nothingAsked(state *task.State) string {
+	next := "If something is wrong, say what: untildone rework \"what should be different\""
+	switch {
+	case len(worker.OnlySuspected(state)) > 0:
+		next = "If the cases that the report lists are right, and the program has to do them: untildone rework. If they are wrong, there is nothing to do"
+	case slices.ContainsFunc(state.Steps, func(s *task.Step) bool { return s.Status != "done" }):
+		next = "Some steps are not done. To have them worked on: untildone rework"
+	}
+	return "your words ask for no change, so nothing was changed. " + next
 }

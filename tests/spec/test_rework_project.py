@@ -2,7 +2,7 @@
 import signal
 
 import test_projects
-from harness import WRITE, Case, kind, proves, shell, wants_file
+from harness import LOOK, WRITE, Case, kind, proves, shell, wants_file
 from test_projects import MAIN, MONEY, STOCK
 
 TOTAL = MAIN + "print('total 2.50')\n"
@@ -77,6 +77,36 @@ class ReworkProject(Case):
     def test_without_the_rule_one_file_is_shown(self):
         _, _, asked = self.below("test-of-all")
         self.assertNotIn("shop/money.py", asked[0])
+
+    @proves("P749")
+    def test_words_that_only_approve_change_nothing(self):
+        self.made()
+        for words in ("that is fine", "OK", "looks good, thanks!", "No, it is fine.", "Perfect, everything works"):
+            with self.subTest(words):
+                code, out = self.rework(lambda n, body: WRITE, words)
+                self.assertEqual((code, len(self.requests), len(self.state()["steps"])), (3, 0, 4), out)
+                self.assertIn('say what: untildone rework "', out)
+        self.assertEqual(self.cli("run", *self.options())[0], 0, self.out)          # the task is as finished as before
+
+    @proves("P749")
+    def test_words_that_approve_and_ask_are_work(self):
+        for words, off in (("it is fine but the total is missing", ""), ("make it look good", ""), ("it is not fine", ""), ("that is fine", "fine-is-fine")):
+            with self.subTest(words):
+                self.again()
+                self.made()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.rework(lambda n, body: LOOK, words)
+                self.assertEqual(self.state()["steps"][-1]["text"], words, self.out)
+                self.env["UNTILDONE_WITHOUT"] = ""
+                for file in FILES:
+                    (self.root / file).unlink()
+
+    @proves("P749")
+    def test_approval_of_a_result_with_a_step_left_names_the_command_for_it(self):
+        self.made({**FILES, "shop/stock.py": SMALL}, 5)
+        code, out = self.rework(lambda n, body: WRITE, "that is fine")
+        self.assertEqual((code, len(self.requests)), (3, 0), out)
+        self.assertIn("To have them worked on: untildone rework", out)
 
     @proves("P161")
     def test_after_the_time_limit_twice_and_while_another_run_goes_on(self):
@@ -153,6 +183,10 @@ class ReworkDoubtedCase(Case):
         more = ["--ctx", "16384", "--rework", "0", "--effort", "4", "--hours", "0.1", "--think", "on"]
         self.assertEqual(self.run_task(self.model_of(WORDFILES), *more, task="TASK.md"), 4, self.out)
         self.assertIn("If these cases are right:       untildone rework", self.out)
+        self.model(self.model_of(WORDFILES))
+        code, out = self.cli("rework", "that is fine", *self.options(*more))
+        self.assertEqual((code, len(self.requests), self.text("order.py")), (3, 0, WORDFILES["order.py"]), out)
+        self.assertIn("If the cases that the report lists are right", out)
         self.model(self.model_of({**WORDFILES, "order.py": ANY_CASE}))
         code, out = self.cli("rework", *self.options(*more))
         self.assertEqual((code, self.text("order.py")), (0, ANY_CASE), out)
