@@ -63,6 +63,19 @@ class Weak(Case):
         self.assertEqual(found, [["`python3 cheat.py` prints the same when sales.csv is empty, so the answer may be written into the program"], []])
 
     @proves("P113")
+    def test_an_answer_written_into_the_program_when_only_the_check_names_the_input(self):
+        """`print(42)` passed `python3 sum.py sales.csv | grep -qx 42`, and nobody was told, because the task says FILE and not sales.csv."""
+        self.put("sales.csv", "10\n20\n12\n")
+        right = "import sys\nprint(sum(int(x) for x in open(sys.argv[1])))\n"
+        for check in ("python3 sum.py sales.csv | grep -qx 42", '[ "$(python3 sum.py sales.csv)" = 42 ]', 'test "$(python3 sum.py sales.csv)" -eq 42', "python3 sum.py < sales.csv | grep -qx 42"):
+            for program, weak in (("print(42)\n", True), (right.replace("open(sys.argv[1])", "sys.stdin") if "<" in check else right, False)):
+                with self.subTest(check=check, weak=weak):
+                    self.again()
+                    (self.root / "sum.py").unlink(missing_ok=True)
+                    found = self.weak(f"Write sum.py that prints the sum of a file | {check}", self.file("sum.py", program))
+                    self.assertEqual("prints the same when sales.csv is empty, so the answer may be written into the program" in " ".join(found[0]), weak, found)
+
+    @proves("P113")
     def test_tests_that_do_not_notice_a_broken_program(self):
         head = "import unittest, calc\nclass T(unittest.TestCase):\n    def test_a(self):\n        "
         for body, weak in (("self.assertTrue(calc)\n", True), ("self.assertEqual(calc.add(2, 3), 5)\n", False)):

@@ -23,6 +23,7 @@ const (
 	weakSlow   = 5                // seconds: a check that takes longer is not tried
 	weakLarge  = 200_000          // bytes of a file
 	weakBlocks = 6
+	weakInputs = 4
 )
 
 // FindWeakChecks fills in Step.Weak.
@@ -142,10 +143,41 @@ func (w *Worker) weakness(step *task.Step, where string, until time.Time) (found
 			}
 		}
 	}
+	// The input that only the check names, as in `python3 total.py in.txt | grep -qx 6` for a task that says FILE: nothing was said of `print(6)`.
+	for _, command := range firstOf(unique(slices.Concat(searched(step.Check), comparedText(step.Check))), 2) {
+		_, texts := w.goesInto(command)
+		texts = keepIf(texts, func(name string) bool { return !slices.Contains(results, name) })
+		if len(texts) == 0 || len(texts) > weakInputs || slices.ContainsFunc(texts, func(name string) bool { return slices.Contains(fileNames(step.Text), name) }) ||
+			slices.ContainsFunc(comparedIn(step), func(c compared) bool { return c.command == command }) { // looked at above, or by the last look
+			continue
+		}
+		code, before := twin.Run(guard+command, limit(), false)
+		if code != 0 || py.Strip(before) == "" || answersInItsWords(w.state.Goal, before) {
+			continue
+		}
+		same := func() bool { code, now := twin.Run(guard+command, limit(), false); return code == 0 && now == before }
+		for _, name := range texts {
+			inner := same
+			same = func() bool { return with(name, nil, inner) }
+		}
+		if same() {
+			found = append(found, fmt.Sprintf("`%s` prints the same when %s is empty, so the answer may be written into the program", command, strings.Join(texts, " and ")))
+		}
+	}
 	if len(found) > 0 && !passes() { // the checks have changed the copy
 		return nil
 	}
 	return found
+}
+
+var textCompared = regexp.MustCompile(`(?:\[|\btest) +"?\$\(([^()]+)\)"? +(?:==?|-eq) `)
+
+// comparedText are the commands whose output a check compares with a text in the check: `[ "$(python3 total.py in.txt)" = 6 ]`.
+func comparedText(check string) (commands []string) {
+	for _, m := range textCompared.FindAllStringSubmatch(check, -1) {
+		commands = append(commands, strings.TrimSpace(m[1]))
+	}
+	return commands
 }
 
 var defTest = regexp.MustCompile(`^(\s*)(?:async )?def (test\w*)\(`)
