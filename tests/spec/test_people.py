@@ -26,7 +26,7 @@ COMMANDS = ("run", "draft", "plan", "check", "status", "log", "queue", "queue ad
 class People(Case):
     def setUp(self):
         super().setUp()
-        for name in ("NO_COLOR", "PAGER", "LESS", "XDG_CONFIG_HOME"):
+        for name in ("NO_COLOR", "FORCE_COLOR", "PAGER", "LESS", "XDG_CONFIG_HOME"):
             self.env.pop(name, None)
         self.env["TERM"] = "xterm"
 
@@ -96,13 +96,19 @@ class People(Case):
                             (["TASK.md"], "To work on a task: untildone run TASK.md\n"), (["make a page"], "untildone run 'make a page'\n"), (["darft", "x"], "Did you mean: untildone draft\n"),
                             (["run", "x", "--hors", "1"], "Did you mean: --hours\n"), (["queue", "run", "--sliec", "2"], "Did you mean: --slice\n"),
                             (["queue", "run", "--modle", "x"], "Did you mean: --model\n"), (["run", "make", "x"], "needs quotes"), (["run", "x", "--hours", "soon"], "--hours takes a number, not 'soon'"),
-                            (["run", "x", "--check"], "--check needs a value"), (["queue", "add"], "EXAMPLES\n"), (["queue", "mv", "1", "up"], "Did you mean: untildone queue move\n"),
+                            (["run", "x", "--check"], "--check needs a value"), (["queue", "add"], "EXAMPLES\n"), (["queue", "mv", "1", "up"], "Did you mean: untildone queue move\n"), (["queue", "retry", "1"], "Did you mean: untildone queue rework\n"), (["queue", "rework", "1", "too", "blue"], "What is wrong needs quotes"),
                             (["queue", "move", "1", "frist"], "Did you mean: first\n"), (["queue", "move", "1"], "PLACE is missing"), (["queue", "move", "1", "before"], "OTHER ID is missing"),
                             (["queue", "move", "1", "up", "2"], "OTHER ID goes only with before and after"), (["zzz"], "There are: run, rework, draft, plan, check, queue, log, status, bench, ui\n"), (["benhc"], "Did you mean: untildone bench\n"),
                             (["queue", "pause"], "Did you mean: untildone queue stop\n"), (["queue", "resume"], "Did you mean: untildone queue run\n"), (["tui"], "Did you mean: untildone ui\n"), (["bench", "rnu"], "did you mean: untildone bench run\n"), (["ui", "--foo"], "--foo")):
             out, err = self.two(*words, code=2)
             self.assertEqual((out, said in err, "--help" in err, "Traceback" in err), ("", True, True, False), (words, err))
         self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["a.txt"])
+
+    @proves("P104")
+    def test_colours_in_a_pipe_only_when_they_are_asked_for(self):
+        for env, colours in (({}, False), ({"FORCE_COLOR": "1"}, True), ({"FORCE_COLOR": "0"}, False), ({"FORCE_COLOR": "1", "NO_COLOR": "1"}, False)):
+            self.env.update({"FORCE_COLOR": "", "NO_COLOR": "", **env})
+            self.assertEqual("\x1b[" in self.two("help", "queue")[0], colours, env)
 
     @proves("P101")
     def test_options_may_stand_before_the_command(self):
@@ -177,7 +183,7 @@ class People(Case):
         rows = json.loads(self.two("queue", "--json")[0])
         self.assertAlmostEqual(rows[0].pop("added"), time.time(), delta=60)
         self.assertEqual(rows, [{"id": 1, "task": "x", "dir": str(self.root), "check": "a && b", "status": "waiting", "rounds": 0, "errors": 0,
-                                 "result": "", "first": False, "place": 0, "begun": False}])
+                                 "result": "", "first": False, "place": 0, "begun": False, "record": 0}])
 
     @proves("P103")
     def test_json_has_the_ticks_and_what_the_run_waits_for(self):

@@ -49,6 +49,10 @@ func lineUp(a *Args, options []string) int {
 			tell("the runner has not stopped within a minute: it may be ending a command. Type the same again; the number of its process is in " + task.WithSuffix(line.Path, ".running"))
 			return 1
 		}
+		if id := stopOrphans(line, time.Minute); id != 0 {
+			tell(fmt.Sprintf("task %d has not stopped within a minute: it may be ending a command. Type the same again", id))
+			return 1
+		}
 		say("no runner works on the queue now. To start one: untildone queue run")
 		return 0
 	case "run":
@@ -290,6 +294,28 @@ func stopRunner(line *task.Queue, limit time.Duration) bool {
 	}
 }
 
+// stopOrphans ends the runs whose queue was killed: they go on by themselves, and nobody could end them from here. It returns the task
+// that does not stop, or 0.
+func stopOrphans(line *task.Queue, limit time.Duration) int {
+	rows, _ := line.Rows()
+	for _, row := range rows {
+		if row.Status != "running" || free(row.Dir) {
+			continue
+		}
+		for end := time.Now().Add(limit); !free(row.Dir); time.Sleep(200 * time.Millisecond) {
+			text, _ := os.ReadFile(filepath.Join(row.Dir, ".untildone", "lock"))
+			if pid, _ := strconv.Atoi(py.Strip(string(text))); pid > 1 && !free(row.Dir) { // held, so this process is alive
+				syscall.Kill(pid, supervisor.Stop)
+			}
+			if time.Now().After(end) {
+				return row.ID
+			}
+		}
+		tell(fmt.Sprintf("task %d went on although its queue was killed; it is stopped now and loses nothing", row.ID))
+	}
+	return 0
+}
+
 func runQueue(line *task.Queue, options []string, hours float64, watch bool) int {
 	lock, err := runnerLock(line)
 	if errors.Is(err, task.ErrLocked) {
@@ -427,7 +453,14 @@ func (r *runner) work() error {
 		if code == 3 && !free(row.Dir) { // somebody was faster
 			continue
 		}
+		wrote := float64(0)
+		if state := task.ReadState(filepath.Join(row.Dir, ".untildone", "state.json")); state != nil {
+			wrote = state.Created
+		}
 		err = r.line.Update(row, func(row *task.Row) {
+			if code != 3 && wrote != 0 { // 3: it did not run, so the record may be the one of another task
+				row.Record = wrote
+			}
 			_, good := results[code]
 			switch {
 			case good:

@@ -41,7 +41,7 @@ model in `untildone.conf`, unless you choose one on the page. The output of the 
 | Where | Key | Does |
 |---|---|---|
 | Everywhere | `↑` `↓` or `j` `k`, `enter`, `esc` | move, open, back |
-| | `?` | help |
+| | `?`, `f1` | help: a menu of topics; `f1` also while you type |
 | | `q`, `ctrl+c` | quit; the queue goes on |
 | Tasks | `n` | new task |
 | | `s` | start or stop the queue; stopping loses nothing |
@@ -54,10 +54,11 @@ model in `untildone.conf`, unless you choose one on the page. The output of the 
 | | `o` | settings: server and model |
 | New task | `enter`, `ctrl+s` | next field, go on from the steps |
 | | | Instead of a goal you can give the path of a `TASK.md`. “We talk it through first” is `untildone plan`, in the same terminal; the screen comes back after it |
+| | `I can't tell` | on the last page, when the model wrote the checks: the work is done, and ends as “not proven” until you have looked and press `a`. `Yes, they are right`: it is a SUCCESS when they pass |
 | Repair | `enter`, `shift+tab`, `esc` | next field, back, leave. What is wrong, which step, and a command that proves it; the last two can stay as they are |
 | A task | `tab` or `1` to `4` | Steps, Activity, Conversation, Result |
 | | `r`, `f`, `x`, `s` | repair, files, remove, start or stop, as in the list |
-| | `a` | the test that the model wrote is right: it counts as yours, and the step is proven by it |
+| | `a` | the result is right: you have looked at it. The checks that the model wrote count as yours, and run once more (in the list, too) |
 | | `/`, `n`, `N` | search, next, previous |
 | | `g`, `G` | top, end |
 

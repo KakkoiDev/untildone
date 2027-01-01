@@ -279,6 +279,21 @@ func (f *Fake) Rework(id int, said string, step int, check string) error {
 	return fmt.Errorf("there is no task %d", id)
 }
 
+func (f *Fake) Accept(id int) error {
+	err := f.enter(context.Background(), "Accept", fmt.Sprint(id))
+	defer f.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	f.TaskList = slices.Clone(f.TaskList)
+	for i := range f.TaskList {
+		if f.TaskList[i].ID == id {
+			f.TaskList[i].Status, f.TaskList[i].Result = Waiting, ""
+		}
+	}
+	return nil
+}
+
 func (f *Fake) Plan(goal, dir string) (*exec.Cmd, error) {
 	err := f.enter(context.Background(), "Plan", goal+", "+dir)
 	defer f.mu.Unlock()

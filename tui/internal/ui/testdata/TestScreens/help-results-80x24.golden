@@ -1,0 +1,24 @@
+ Help  What the results mean                                          untildone
+ ▶ Queue running   ✓ Server up   Model qwen2.5-coder:1.5b
+
+ How a task ends
+   SUCCESS    every check passes, and somebody other than the model stands
+              behind them: you, or your example
+   UNPROVEN   everything was made, and nothing proves that it is right. Look at
+              the files (f), then press a for “it is right”, or r
+   FAILED     a check does not pass. The best version was kept; the task says
+              what is wrong. Press r to have it repaired
+   no start   the work did not begin, for example without a server. Press r to
+              try again
+
+ Marks
+   ✓          done, and its check passes
+   ?          finished, but not proven: look at it yourself
+   ~          finished, but a check does not pass
+   !          given up, or it could not run
+   ▶          being worked on
+   ·          waiting
+   ↻          untildone stepped in, so that the work went on
+
+
+ esc all topics  tab next topic  ↑↓ scroll  ? close

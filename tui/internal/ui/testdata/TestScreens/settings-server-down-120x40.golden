@@ -2,19 +2,19 @@
  ▶ Queue running   ! No server   Model qwen2.5-coder:1.5b
 
  ┃ Address of the model server
- ┃ Ollama: http://127.0.0.1:11434/v1
+ ┃ The model runs there. With Ollama: http://127.0.0.1:11434/v1
  ┃ http://127.0.0.1:11434/v1
 
    Model
      The first one the server has
    › qwen2.5-coder:1.5b
 
-   Hours for one task before the next one
-   After this long, a task without an answer lets the next one go first.
+   Longest turn of one task, in hours
+   If it is not finished by then, the next task has a turn. It goes on later; nothing is lost.
    1
 
-   Command that starts the server
-   Leave it empty if you start the server yourself, as with Ollama.
+   Command that starts the model server
+   Only if untildone is to start it for you. With Ollama, leave it empty.
 
 
 
@@ -37,4 +37,4 @@
 
  ! Ollama does not answer at http://127.0.0.1:11434/v1. Start it, then press ctrl+t to try again.
 
- enter next  ctrl+s save  esc leave  shift+tab back  ctrl+t test
+ enter next  ctrl+s save  esc leave  shift+tab back  ctrl+t test  f1 help

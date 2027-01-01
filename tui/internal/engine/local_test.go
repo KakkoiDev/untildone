@@ -328,7 +328,7 @@ func TestARecordBelongsToOneTask(t *testing.T) {
 	a := write(t, filepath.Join(dir, "TASK.md"), "# First\n\n## Steps\n- [ ] Write a\n  check: `test -s a`\n")
 	b := write(t, filepath.Join(dir, "TASK-2.md"), "# Second\n\n## Steps\n- [ ] Write b\n")
 	state := func(goal, status, step string) {
-		write(t, under(dir, "state.json"), `{"goal":"`+goal+`","status":"`+status+`","steps":[{"id":1,"text":"`+step+`"}]}`)
+		write(t, under(dir, "state.json"), `{"goal":"`+goal+`","status":"`+status+`","created":1.5e9,"steps":[{"id":1,"text":"`+step+`"}]}`)
 	}
 	shown := func() string {
 		list, err := l.Tasks()
@@ -356,9 +356,19 @@ func TestARecordBelongsToOneTask(t *testing.T) {
 		t.Error(shown())
 	}
 	state("First", "done", "Write another a")
-	if rows("finished", "waiting"); shown() != "First||" {
+	queueOf(t, l, map[string]any{"id": 1, "task": a, "dir": dir, "status": "finished", "record": 1.5e9}, map[string]any{"id": 2, "task": b, "dir": dir, "status": "waiting"})
+	if shown() != "First||" {
 		t.Error("TASK.md was edited afterwards, but only this task has worked here:", shown())
 	}
+	// Found by an audit: a later task of this folder was removed from the list, and the failed one showed its SUCCESS.
+	state("Second", "done", "Write b")
+	for _, record := range []float64{0, 1.4e9} {
+		if queueOf(t, l, map[string]any{"id": 1, "task": a, "dir": dir, "status": "finished", "record": record}); shown() != "|" {
+			t.Error("the record of a task that was removed is shown as that of another one:", shown())
+		}
+	}
+	state("First", "done", "Write another a")
+	queueOf(t, l, map[string]any{"id": 1, "task": a, "dir": dir, "status": "finished", "record": 1.5e9})
 	_ = os.Remove(a)
 	list, _ := l.Tasks()
 	if list[0].Goal != "First" {

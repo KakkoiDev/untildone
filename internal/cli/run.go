@@ -605,6 +605,7 @@ func run(a *Args, root string) int {
 				hint("What was given up stays given up. To have it repaired: untildone rework. To begin this task anew: %s", anew(a.Task))
 			}
 		}
+		store.BeginRun()
 		store.State.Config, store.State.Status, store.State.Trouble = cfg, "running", ""
 		err = store.Save()
 	}

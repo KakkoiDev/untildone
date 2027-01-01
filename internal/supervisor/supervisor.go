@@ -437,6 +437,10 @@ func Lock(store *task.Store) (file *os.File, err error) {
 		file, err = task.Lock(path, false)
 		return err
 	})
+	if err == nil { // for `queue stop`, when the queue that started it was killed
+		file.Truncate(0)
+		file.WriteString(strconv.Itoa(os.Getpid()))
+	}
 	return file, err
 }
 

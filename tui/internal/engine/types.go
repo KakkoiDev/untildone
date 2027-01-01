@@ -38,12 +38,15 @@ type Project struct {
 	Status  string // running, done, finished, incomplete, interrupted, ...
 	Model   string
 	Created time.Time
-	Ended   time.Time // zero while it is not over
+	Ended   time.Time     // zero while it is not over
+	Began   time.Time     // the run of now, or the last one; zero in a record of an older version
+	Worked  time.Duration // all runs before that one
 	Turns   int
 	Steps   []Step
 	Alive   bool   // a worker shows life now
 	Now     string // plain words: "waiting for the model", "running a command", ...
 	Rescues int    // times the harness stepped in
+	Drafted bool   // the checks of its TASK.md are from the model, and the person has not said that they are right
 	Verdict string // the first word of the report of the last run: SUCCESS, UNPROVEN, FAILED; "" while there is none
 	Why     string // and the reason that stands behind it
 }
@@ -120,6 +123,8 @@ type Engine interface {
 	Move(id int, place string) error // first, last, up, down among those that wait; `untildone queue move`
 	// Rework puts a task that is over back in line: with what is wrong, for one step (0: all), with a command that proves it. All may be empty.
 	Rework(id int, said string, step int, check string) error
+	// Accept: the person has looked and says that the result is right. The checks of the model count as theirs, and run once more.
+	Accept(id int) error
 	// Plan is the talk of `untildone plan` about this goal. It needs the terminal for itself.
 	Plan(goal, dir string) (*exec.Cmd, error)
 	StartQueue() error // detached: survives the screen, its terminal and its shell

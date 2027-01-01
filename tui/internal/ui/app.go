@@ -4,6 +4,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -329,10 +330,18 @@ func (a *App) handle(msg tea.Msg) tea.Cmd {
 		return nil
 	case doneMsg:
 		a.doing = ""
-		if msg.err != nil {
+		var id alone
+		if errors.As(msg.err, &id) {
+			a.ask = &question{fmt.Sprintf("Task %d is still being worked on, although its queue was killed. Stop it? Nothing is lost.", int(id)), "stop it", func() tea.Cmd {
+				return a.act("Stopping the task; it saves its work first", func() (string, error) { return queueIsStopped, a.engine.StopQueue() })
+			}}
+		} else if msg.err != nil {
 			a.say(bad, sentence(msg.err))
 		} else {
 			a.say(good, msg.say)
+			if msg.say == nothingWaits {
+				a.notice.tone = warn
+			}
 			switch msg.say { // the head says so at once, and the next look at the queue has the last word
 			case queueRuns:
 				a.running = true
@@ -385,11 +394,18 @@ func (a *App) snapshot(m snapshotMsg) tea.Cmd {
 	if m.err == nil || len(m.tasks) > 0 {
 		a.tasks = m.tasks
 	}
+	if a.notice.text == nothingWaits && a.count(engine.Waiting) > 0 { // handed in from somewhere else meanwhile
+		a.notice = note{}
+	}
 	a.loaded = true
 	a.home.fill()
 	cmds := []tea.Cmd{a.current.update(m)}
 	if moved {
 		cmds = append(cmds, a.probe(true))
+	} else if early := a.now().Add(probeDown); a.server.Up && a.probeAt.After(early) && slices.ContainsFunc(a.tasks, func(t engine.Task) bool {
+		return t.Status == engine.Running && strings.Contains(t.Project.Now, "keeps failing")
+	}) { // "Server up" stood in the head for half a minute after the server was gone
+		a.probeAt = early
 	}
 	if slices.ContainsFunc(a.tasks, func(t engine.Task) bool { return t.Unread }) {
 		cmds = append(cmds, tea.Tick(100*time.Millisecond, func(time.Time) tea.Msg { return restMsg{} }))
@@ -422,6 +438,9 @@ func (a *App) key(msg tea.KeyPressMsg) tea.Cmd {
 			a.ask = nil
 		}
 		return nil
+	}
+	if _, open := a.current.(*helpPage); !open && msg.String() == "f1" && !a.current.working() {
+		return a.goTo(newHelp(a, a.current))
 	}
 	if !a.current.typing() {
 		switch msg.String() {
@@ -684,11 +703,15 @@ func (a *App) toggle() tea.Cmd {
 		a.say(bad, a.missing)
 		return nil
 	}
-	if a.count(engine.Waiting, engine.Running) == 0 {
-		a.say(warn, "Nothing waits in line. Press n to hand in a task.")
-		return nil
-	}
 	return a.act(startingQueue, func() (string, error) {
+		// what is on the screen can be older than the line: right after "it is right" its task still looked finished
+		list, err := e.Tasks()
+		if at := slices.IndexFunc(list, engine.Task.Orphan); err == nil && at >= 0 {
+			return "", alone(list[at].ID)
+		}
+		if err == nil && !slices.ContainsFunc(list, func(t engine.Task) bool { return t.Status == engine.Waiting || t.Status == engine.Running }) {
+			return nothingWaits, nil
+		}
 		if s.ServerCmd == "" {
 			ctx, stop := context.WithTimeout(context.Background(), probeLimit)
 			defer stop()
@@ -699,6 +722,13 @@ func (a *App) toggle() tea.Cmd {
 		return queueRuns, e.StartQueue()
 	})
 }
+
+// alone is a task that works on although its queue was killed.
+type alone int
+
+func (id alone) Error() string { return fmt.Sprintf("task %d is still being worked on", int(id)) }
+
+const nothingWaits = "Nothing waits in line. Press n to hand in a task."
 
 // sentence makes an error a line for people.
 func sentence(err error) string {

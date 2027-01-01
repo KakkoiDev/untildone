@@ -1,0 +1,24 @@
+ Help  All keys                                                       untildone
+ ▶ Queue running   ✓ Server up   Model qwen2.5-coder:1.5b
+
+ Everywhere
+   ↑↓ or j k  move
+   enter      open, or the next field
+   esc        back
+   ? or f1    help; f1 also while you type
+   q          quit; the queue goes on
+   ctrl+c     quit, also while you type
+
+ Tasks
+   n          new task
+   s          start or stop the queue
+   r          repair, or try again
+   a          the result is right
+   f          the files of the task
+   x          remove from the list; the files stay
+   K J        move up or down; shift+↑↓ too
+   F L        the first or the last one
+
+ There is more below.
+
+ esc all topics  tab next topic  ↑↓ scroll  ? close

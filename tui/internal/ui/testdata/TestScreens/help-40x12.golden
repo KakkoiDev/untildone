@@ -1,12 +1,12 @@
  Help                         untildone
  ▶ Queue running   ✓ Server up
- You hand in a task. A model on your
- machine works on it in small steps,
- and a command checks every step. The
- queue takes one task after the other,
- also while this screen is closed.
+ ▌ 1  First steps
+   2  A new task
+   3  What the results mean
+   4  When something is wrong
+   5  Good checks
+   6  The queue
+   7  Model and server
+   8  All keys
 
- Marks
-   ✓          done
- There is more below.
- esc back  ↑↓ scroll  q quit
+ enter read  ↑↓ choose  esc close …

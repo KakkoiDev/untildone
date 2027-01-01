@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
@@ -192,36 +193,36 @@ func (r *rework) note() note {
 }
 
 func (r *rework) keys() []key.Binding {
-	return []key.Binding{bind("enter", "next", "enter"), bind("esc", "leave", "esc"), bind("ctrl+j", "new line", "ctrl+j"), bind("shift+tab", "back", "shift+tab")}
+	return []key.Binding{bind("enter", "next", "enter"), bind("esc", "leave", "esc"), bind("ctrl+j", "new line", "ctrl+j"), bind("shift+tab", "back", "shift+tab"), bind("f1", "help", "f1")}
 }
 
-// ownTest is the first step that only a test of the model proves, or nil.
-func (p *taskPage) ownTest() *engine.Step {
-	t := &p.task
-	if t.Project.Verdict != "UNPROVEN" || t.Status == engine.Running || t.Project.Alive {
-		return nil
+// canAccept: everything passed, and only checks that the model thought up say so. The yes of a person is what is missing.
+func canAccept(t *engine.Task) bool {
+	if t.Project.Verdict != "UNPROVEN" || t.Status != engine.Finished || t.Project.Alive {
+		return false
 	}
-	for i, s := range t.Project.Steps {
-		if s.Status == "done" && s.CheckFrom == "model" && strings.TrimSpace(s.Check) != "" {
-			return &t.Project.Steps[i]
+	for _, s := range t.Project.Steps {
+		if s.Status != "done" {
+			return false
 		}
 	}
-	return nil
+	return slices.ContainsFunc(t.Project.Steps, func(s engine.Step) bool {
+		return strings.TrimSpace(s.Check) != "" && (s.CheckFrom == "model" || s.CheckFrom == "user" && t.Project.Drafted)
+	})
 }
 
-// accept makes the test of the model the one of the person: what it proves is proven then.
-func (p *taskPage) accept() tea.Cmd {
-	s, a := p.ownTest(), p.app
-	if s == nil || a.doing != "" {
+// accept says that the result is right: what the model thought up as a check counts as the person's then.
+func (a *App) accept(t engine.Task) tea.Cmd {
+	if a.doing != "" || !canAccept(&t) {
 		return nil
 	}
-	p.tab = steps
-	id, step, check := p.task.ID, s.ID, s.Check
 	a.ask = &question{
-		text: fmt.Sprintf("Does this prove step %d?  %s", step, cut(oneLine(clean(check)), 120)),
+		text: "Have you looked at the result, and is it what you wanted? Then its checks count as yours.",
 		yes:  "it is right",
 		do: func() tea.Cmd {
-			return a.act("Taking over the test", func() (string, error) { return a.again(), a.engine.Rework(id, "", step, check) })
+			return a.act("Taking over the checks", func() (string, error) {
+				return strings.Replace(a.again(), "It is in line again.", "Thank you. The checks run once more.", 1), a.engine.Accept(t.ID)
+			})
 		},
 	}
 	return nil

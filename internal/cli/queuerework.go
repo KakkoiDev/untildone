@@ -3,12 +3,14 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 
 	"github.com/KakkoiDev/untildone/internal/proc"
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/supervisor"
 	"github.com/KakkoiDev/untildone/internal/task"
+	"github.com/KakkoiDev/untildone/internal/worker"
 )
 
 // putBack gives a task that is over back to the line: what `untildone rework` does, but it waits for its turn, and whoever asks for it can
@@ -25,7 +27,7 @@ func putBack(line *task.Queue, a *Args) int {
 			row = one
 		}
 	}
-	words := py.Strip(a.Said) != "" || a.Check != "" || a.Step != 0
+	words := py.Strip(a.Said) != "" || a.Check != "" || a.Step != 0 || a.Accept
 	switch {
 	case row == nil:
 		tell(noTask(a.ID))
@@ -103,12 +105,50 @@ func reopened(row *task.Row, a *Args, words bool) string {
 	if !words && row.Status == "failed" { // it could not run: it goes on where it was
 		return ""
 	}
-	if wrong := rework(store, a); wrong != "" {
+	if a.Accept {
+		if py.Strip(a.Said) != "" || a.Check != "" || a.Step != 0 {
+			return "--accept says that the result is right, so it goes alone: without words, --step and --check"
+		}
+		if wrong := accept(store, row); wrong != "" {
+			return wrong
+		}
+	} else if wrong := rework(store, a); wrong != "" {
 		return wrong
 	}
 	state.Status, state.Trouble = "running", "" // as when it was stopped: the next run goes on
 	if err := store.Save(); err != nil {
 		return proc.Error(err)
 	}
+	return ""
+}
+
+// accept makes the checks that the model thought up those of the person, who has looked at the result and says that it is right.
+func accept(store *task.Store, row *task.Row) string {
+	state, ids := store.State, []int{}
+	for _, s := range state.Steps {
+		if s.Status == "done" && py.Strip(s.Check) != "" && (s.CheckFrom == "model" || s.CheckFrom == "user" && state.Drafted) {
+			ids = append(ids, s.ID)
+			if s.CheckFrom == "model" {
+				worker.TakeUp(s, "", s.Check)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return "no check of the model waits for your yes here. To see what proves the work: untildone status " + py.Quote(row.Dir)
+	}
+	if state.Drafted {
+		if isFile(row.Task) { // the next run reads it again
+			text, err := task.ReadText(row.Task)
+			if err == nil && task.IsDraft(text) {
+				err = os.WriteFile(row.Task, []byte(task.Accepted(text)), 0o666)
+			}
+			if err != nil {
+				return proc.Error(err)
+			}
+		}
+		state.Drafted = false
+	}
+	state.Reworks = 0
+	store.Log("rework", "steps", ids, "said", "")
 	return ""
 }

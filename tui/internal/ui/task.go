@@ -186,7 +186,7 @@ func (p *taskPage) key(msg tea.KeyPressMsg) tea.Cmd {
 	case "r":
 		return a.rework(p.task)
 	case "a":
-		return p.accept()
+		return a.accept(p.task)
 	case "f":
 		return a.goTo(newFiles(a, p))
 	case "x", "delete":
@@ -326,6 +326,9 @@ func (p *taskPage) empty() string {
 	case p.over() && (p.tab == talk && len(p.talk.items) == 0 || p.tab == activity && len(p.events.items) == 0):
 		return "Nothing was written down for this task."
 	case p.tab == talk && len(p.talk.items) == 0:
+		if p.task.Project.Alive {
+			return "The model is being asked. Its first answer appears here."
+		}
 		return "The model has not been asked anything yet."
 	case p.tab == activity && len(p.events.items) == 0:
 		return "Nothing has happened yet."
@@ -357,8 +360,8 @@ func (p *taskPage) note() note {
 			return note{dim, fmt.Sprintf("Line %d of %d. Press G for the newest.", at.top+at.h, len(at.lines))}
 		}
 	case p.over() && p.tab == steps && p.task.Project.Exists:
-		if p.ownTest() != nil {
-			return note{plain, "Only a test of the model proves this. Press a when that test is right, or r to say what is wrong."}
+		if canAccept(&p.task) {
+			return note{plain, "Only you can say whether it is right. Look at the files (f), then press a for yes, or r to say what is wrong."}
 		}
 		return note{dim, "Press 4 for the result, f for the files, r when something is wrong."}
 	}
@@ -389,8 +392,8 @@ func (p *taskPage) keys() []key.Binding {
 	if canRework(&p.task) {
 		keys = slices.Insert(keys, 1, bind("r", "repair", "r"))
 	}
-	if p.ownTest() != nil {
-		keys = slices.Insert(keys, 1, bind("a", "its test is right", "a"))
+	if canAccept(&p.task) {
+		keys = slices.Insert(keys, 1, bind("a", "it is right", "a"))
 	}
 	return append(keys, bind("f", "files", "f"), bind("x", "remove", "x"), bind("?", "help", "?"), bind("q", "quit", "q"))
 }
@@ -446,6 +449,9 @@ func (p *taskPage) stepLines(w int) []line {
 			b.gap()
 		}
 		st := stepState(s)
+		if s.Status == "active" && p.over() && !pr.Alive {
+			st = state{"~", warn, "not finished: the work stopped here"}
+		}
 		textTone := plain
 		if s.Status == "active" {
 			textTone = bold
@@ -527,6 +533,10 @@ func (p *taskPage) resultLines(w int) []line {
 	if canRework(t) {
 		b.add("   ", plain, "Something is wrong or missing?", bold)
 		b.add("   ", plain, "Press r and say what: the model repairs it.", plain)
+		if canAccept(t) {
+			b.add("   ", plain, "Is it right?", bold)
+			b.add("   ", plain, "Look at the files (f), then press a. Until then it stays unproven.", plain)
+		}
 	}
 	if p.report != "" {
 		b.gap()

@@ -44,7 +44,13 @@ func size(file *os.File) (rows, columns int, terminal bool) {
 func isTerminal(file *os.File) bool { _, _, yes := size(file); return yes }
 
 func colourful(file *os.File) bool {
-	return isTerminal(file) && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb"
+	if os.Getenv("NO_COLOR") != "" {
+		return false
+	}
+	if force := os.Getenv("FORCE_COLOR"); force != "" && force != "0" { // for a pipe into a program that shows colours, such as `less -R`
+		return true
+	}
+	return isTerminal(file) && os.Getenv("TERM") != "dumb"
 }
 
 var paints = []struct {
@@ -58,7 +64,7 @@ var paints = []struct {
 // dressed is a text as it goes to file. On a terminal it gets its colours, and control characters are made visible: what a model wrote
 // must not steer the terminal of the person who reads it.
 func dressed(text string, file *os.File) string {
-	if !isTerminal(file) {
+	if !isTerminal(file) && !colourful(file) {
 		return text
 	}
 	text = strings.Map(func(c rune) rune {

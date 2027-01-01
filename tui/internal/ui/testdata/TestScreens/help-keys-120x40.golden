@@ -1,0 +1,40 @@
+ Help  All keys                                                                                               untildone
+ ▶ Queue running   ✓ Server up   Model qwen2.5-coder:1.5b
+
+ Everywhere
+   ↑↓ or j k  move
+   enter      open, or the next field
+   esc        back
+   ? or f1    help; f1 also while you type
+   q          quit; the queue goes on
+   ctrl+c     quit, also while you type
+
+ Tasks
+   n          new task
+   s          start or stop the queue
+   r          repair, or try again
+   a          the result is right
+   f          the files of the task
+   x          remove from the list; the files stay
+   K J        move up or down; shift+↑↓ too
+   F L        the first or the last one
+   /          show only some tasks
+   o          settings
+
+ A task
+   tab, 1-4   Steps, Activity, Conversation, Result
+   r a f x s  as in the list
+   /          search in Activity and Conversation
+   n N        next and previous find
+   g G        top, and end (new lines appear by themselves)
+
+ New task, repair, settings
+   shift+tab  the field before
+   ctrl+s     go on from the steps, or save the settings
+   ctrl+o     pick a folder
+   ctrl+j     a new line in a text
+   ctrl+t     try the address of the server
+
+
+
+ esc all topics  tab next topic  ↑↓ scroll  ? close

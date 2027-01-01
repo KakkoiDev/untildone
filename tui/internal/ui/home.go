@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -22,7 +23,18 @@ type home struct {
 
 type row struct{ engine.Task }
 
-func (r row) FilterValue() string { return r.Goal + " " + r.Dir }
+func (r row) FilterValue() string { return r.Goal + " " + filepath.Base(r.Dir) }
+
+// holds finds what contains the words. The list would also take letters that are strewn over the text, and "after" found almost everything.
+func holds(term string, targets []string) (out []list.Rank) {
+	term = strings.ToLower(strings.TrimSpace(term))
+	for i, t := range targets {
+		if strings.Contains(strings.ToLower(t), term) {
+			out = append(out, list.Rank{Index: i})
+		}
+	}
+	return out
+}
 
 func newHome(a *App) *home {
 	h := &home{app: a, list: list.New(nil, rowPainter{a, 1}, 80, 20)}
@@ -36,6 +48,7 @@ func newHome(a *App) *home {
 	l.KeyMap.ShowFullHelp.SetEnabled(false)
 	l.KeyMap.CloseFullHelp.SetEnabled(false)
 	l.FilterInput.Prompt = ""
+	l.Filter = holds
 	return h
 }
 
@@ -149,6 +162,11 @@ func (h *home) update(msg tea.Msg) tea.Cmd {
 				return a.rework(*t)
 			}
 			return nil
+		case "a":
+			if t := h.selected(); t != nil {
+				return a.accept(*t)
+			}
+			return nil
 		case "f":
 			if t := h.selected(); t != nil {
 				return a.goTo(newFiles(a, newTaskPage(a, *t)))
@@ -177,6 +195,10 @@ func (h *home) update(msg tea.Msg) tea.Cmd {
 // remove takes a task out of the list, after a question. from is the page of that task, which is left then, or nil.
 func (a *App) remove(t engine.Task, from *taskPage) tea.Cmd {
 	if a.doing != "" { // the "yes" would be dropped: one thing at a time
+		return nil
+	}
+	if !a.running && t.Orphan() {
+		a.say(warn, "This task is still being worked on. Press s to stop it, then remove it.")
 		return nil
 	}
 	if t.Status == engine.Running && a.running {
@@ -240,6 +262,9 @@ func (h *home) keys() []key.Binding {
 		return []key.Binding{bind("n", "new task", "n"), bind("o", "settings", "o"), bind("?", "help", "?"), bind("q", "quit", "q")}
 	}
 	start.SetEnabled(h.app.running || h.app.count(engine.Waiting) > 0)
+	if !h.app.running && slices.ContainsFunc(h.app.tasks, engine.Task.Orphan) {
+		start = bind("s", "stop", "s")
+	}
 	keys := []key.Binding{bind("enter", "open", "enter"), bind("n", "new", "n"), start, bind("?", "help", "?"), bind("q", "quit", "q"),
 		bind("x", "remove", "x"), bind("/", "filter", "/"), bind("o", "settings", "o")}
 	if t := h.selected(); t != nil && t.Status == engine.Waiting && h.app.count(engine.Waiting) > 1 {
@@ -248,6 +273,9 @@ func (h *home) keys() []key.Binding {
 	}
 	if t := h.selected(); t != nil && canRework(t) {
 		keys = slices.Insert(keys, 2, bind("r", "repair", "r"))
+	}
+	if t := h.selected(); t != nil && canAccept(t) {
+		keys = slices.Insert(keys, 2, bind("a", "it is right", "a"))
 	}
 	if h.list.IsFiltered() {
 		keys = append([]key.Binding{bind("esc", "show all", "esc")}, keys...)
@@ -276,6 +304,8 @@ func (h *home) note() note {
 		text := "The server does not have the model " + a.model() + ". Press o to choose one that it has"
 		if strings.Contains(a.settings.URL, ":11434") {
 			text += ", or get it with: ollama pull " + a.model()
+		} else {
+			text += "."
 		}
 		return note{warn, text}
 	case len(a.tasks) == 0:
@@ -284,6 +314,10 @@ func (h *home) note() note {
 		return note{plain, fmt.Sprintf("Only tasks with “%s”: %d of %d.", h.list.FilterValue(), len(h.list.VisibleItems()), len(a.tasks))}
 	case !a.running && slices.ContainsFunc(a.tasks, func(t engine.Task) bool { return workedOnAlone(&t) }):
 		return note{dim, "A task is being worked on without the queue. You may close this screen (q): the work goes on."}
+	case !a.running && slices.ContainsFunc(a.tasks, engine.Task.Orphan):
+		return note{warn, "The queue was killed, and its task works on alone. Press s to stop it."}
+	case a.unsaved():
+		return note{plain, "Your new task is not in line yet. Press n to go on with it."}
 	case !a.running && waiting > 0:
 		return note{plain, "The queue is stopped, and " + engine.Plural(waiting, "task") + " wait" + map[bool]string{true: "s"}[waiting == 1] + ". Press s to start."}
 	case a.running:

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -51,15 +52,15 @@ func newSetup(a *App) *setup {
 
 func (p *setup) ask() {
 	p.pick = huh.NewSelect[string]().Key("model").Title("Model").Options(p.models()...).Value(&p.model)
-	where := newHinted("Ollama: http://127.0.0.1:11434/v1")
-	hours := newHinted("After this long, a task without an answer lets the next one go first.")
-	command := newHinted("Leave it empty if you start the server yourself, as with Ollama.")
+	where := newHinted("The model runs there. With Ollama: http://127.0.0.1:11434/v1")
+	hours := newHinted("If it is not finished by then, the next task has a turn. It goes on later; nothing is lost.")
+	command := newHinted("Only if untildone is to start it for you. With Ollama, leave it empty.")
 	p.hinted = []hinted{where, hours, command}
 	p.form = huh.NewForm(huh.NewGroup(
 		where.field.Key("url").Title("Address of the model server").Value(&p.url).Validate(goodURL),
 		p.pick,
-		hours.field.Key("hours").Title("Hours for one task before the next one").Value(&p.hours).Validate(goodHours),
-		command.field.Key("command").Title("Command that starts the server").Value(&p.command),
+		hours.field.Key("hours").Title("Longest turn of one task, in hours").Value(&p.hours).Validate(goodHours),
+		command.field.Key("command").Title("Command that starts the model server").Value(&p.command),
 	)).WithShowHelp(false).WithShowErrors(false).WithTheme(p.app.theme.huh()).WithKeyMap(formKeys())
 	p.w = 0
 }
@@ -138,12 +139,24 @@ func (p *setup) test() tea.Cmd {
 	})
 }
 
+// goodCommand finds a program that is not there now, and not when the server is gone in the night.
+func goodCommand(text string) error {
+	words := strings.Fields(text)
+	if len(words) == 0 || strings.ContainsAny(words[0], "'\"\\$=~") {
+		return nil
+	}
+	if _, err := exec.LookPath(words[0]); err != nil {
+		return errors.New("The command that starts the server cannot run: there is no program " + words[0] + " here.")
+	}
+	return nil
+}
+
 func (p *setup) save() tea.Cmd {
 	a := p.app
 	if a.doing != "" {
 		return nil
 	}
-	for _, err := range []error{goodURL(p.url), goodHours(p.hours)} {
+	for _, err := range []error{goodURL(p.url), goodHours(p.hours), goodCommand(p.command)} {
 		if err != nil {
 			p.problem = err.Error()
 			return nil
@@ -192,6 +205,10 @@ func (p *setup) update(msg tea.Msg) tea.Cmd {
 			return p.save()
 		case "ctrl+t":
 			p.tried = ""
+			if err := goodURL(address(p.url)); err != nil {
+				p.problem = err.Error()
+				return nil
+			}
 			return p.test()
 		}
 	}
@@ -245,7 +262,7 @@ func (p *setup) note() note {
 
 func (p *setup) keys() []key.Binding {
 	keys := []key.Binding{bind("enter", "next", "enter"), bind("ctrl+s", "save", "ctrl+s"), bind("esc", "leave", "esc"),
-		bind("shift+tab", "back", "shift+tab"), bind("ctrl+t", "test", "ctrl+t")}
+		bind("shift+tab", "back", "shift+tab"), bind("ctrl+t", "test", "ctrl+t"), bind("f1", "help", "f1")}
 	if p.form.GetFocusedField().GetKey() == "model" {
 		keys = slices.Insert(keys, 1, bind("↑↓", "choose", "up", "down"))
 	}

@@ -62,7 +62,8 @@ Every section of [clig.dev](https://clig.dev), tried with the real program (`u` 
 | **Environment.** Own names, one line | ok | ok | `UNTILDONE_...` |
 | NO_COLOR, TERM, PAGER, HOME, TMPDIR, size of the terminal | part | ok | see above; a stopped `u draft` leaves nothing in `TMPDIR` |
 | HTTP_PROXY | partly | partly | Ignored on purpose for the model server: the prompts go to the server you named, and to nobody else. Used by the web search of `plan`, which goes out of the machine anyway ([SEARCH.md](SEARCH.md)) |
-| DEBUG, FORCE_COLOR | no | no | `.untildone/worker.log` and `u log --full` have everything. Left |
+| FORCE_COLOR | no | ok | `FORCE_COLOR=1 u status \| cat` has colours; `NO_COLOR` comes first |
+| DEBUG | no | no | `.untildone/worker.log` and `u log --full` have everything. Left |
 | `.env` | no | no | Left: the model can write in the folder. For the same reason `untildone.conf` cannot set address, key or programs |
 | **Naming** | ok | ok | one word, lowercase |
 | **Distribution.** One program | ok | ok | `go build`: one file |
@@ -92,12 +93,27 @@ They came later and read their own words. *Before* is commit `7465d6d`. Tests: `
 | Pager | no | part | `u bench show`, 10 lines: as for `u log`; not in a pipe, with `--json` or `--no-input`. `run` and `compare` print as they are |
 | `ui` without a terminal | ok | ok | `u ui \| cat`: 1, `needs a terminal window. In scripts, use the command untildone instead` |
 
+## `untildone queue rework`
+
+It came on 1 January 2027, and every rule of clig.dev was gone through again. Tests: `tests/spec/test_line.py` (P713), `test_people.py`.
+
+| Rule | Now | Tried, and what it printed |
+|---|---|---|
+| Help by `-h`, by `help queue rework`, and short when an argument is missing | ok | `u queue rework`: `ID is missing`, then two examples (2) |
+| Suggest, do not do | ok | `u queue rewrok 1`, `u queue retry 1`, `u queue repair 1`: `Did you mean: untildone queue rework`; `--acept`: `Did you mean: --accept` |
+| Words without quotes | ok | `u queue rework 1 a b`: `'b' is one word too many. What is wrong needs quotes: ...` |
+| Check input early | ok | `--step x`, `--check ""`, a task that waits or runs: 2, and nothing is changed |
+| Say what was changed, suggest the next command | ok | `task 1 is in line again`; at a terminal: `Work through the line with: untildone queue run` |
+| Never need a prompt | ok | It never asks. Nothing is lost by it: the files stay as they are |
+| A process that nobody can end | ok | `u queue stop` also ends a task whose queue was killed, and says so |
+
 ## `untildone plan`
 
 It came later. Tests: `tests/spec/test_plan.py`, and the two in `test_people.py`.
 
 | Rule | Now | Tried, and what it printed |
 |---|---|---|
+| The problem as an argument | ok | `u plan "sum sales.csv by month"` begins with it; without quotes: 2, and how to write it |
 | Never need a prompt | part | It is a talk, so it needs one. A script gives `--answers FILE` or `-`; without a terminal and without that, or with `--no-input`: 2, with that option named |
 | Let the user out | ok | `quit`, Ctrl-D and Ctrl-C: `Your answers are kept. Go on with: untildone plan` (130) |
 | Same command goes on | ok | `Going on with the plan of ..., where you stopped`, at the same question |

@@ -102,8 +102,8 @@ func TestFromGoalToResult(t *testing.T) {
 	p.Type(" nicely")
 	p.See("nicely")
 	p.Press("ctrl+s")
-	p.See("3 of 3", "nicely", "Put it in line")
-	p.Press("enter")
+	p.See("3 of 3", "nicely", "Do these checks prove")
+	p.Press("enter") // "I can't tell"
 	p.See("Your task is in line", "Press s")
 	text, err := os.ReadFile(filepath.Join(w.Home, "first", "TASK.md"))
 	if err != nil || !strings.Contains(string(text), " nicely\n") {
@@ -111,7 +111,18 @@ func TestFromGoalToResult(t *testing.T) {
 	}
 	p.Press("s")
 	p.See("Queue running")
-	p.Until("the finished task", long, func(s string) bool { return missing(s, []string{"✓", "SUCCESS: every check passes", "2/2"}) == "" })
+	p.Until("the finished task", long, func(s string) bool { return missing(s, []string{"?", "UNPROVEN: every check passes", "2/2"}) == "" })
+	w.Wait("the queue has ended", patience, func() bool { return len(w.Runners()) == 0 })
+	p.Until("a stopped queue", patience, func(s string) bool { return strings.Contains(s, "Queue stopped") })
+	p.Press("a")
+	p.See("is it what you wanted?")
+	p.Press("y")
+	p.See("The checks run once more")
+	p.Press("s")
+	p.Until("the result that the person found right", long, func(s string) bool { return missing(s, []string{"✓", "SUCCESS: every check passes", "2/2"}) == "" })
+	if text, err := os.ReadFile(filepath.Join(w.Home, "first", "TASK.md")); err != nil || strings.Contains(string(text), "untildone draft:") {
+		t.Errorf("the task still says that nobody has read its checks: %v\n%s", err, text)
+	}
 	p.Press("enter")
 	p.See("Write hello.txt", "Steps", "Activity", "Conversation", "Result")
 	p.Press("tab")
@@ -778,6 +789,7 @@ func TestRunnerKilled(t *testing.T) {
 	p.See("Queue stopped")
 	p.Press("s") // its task still runs, without a queue; a second one beside it would only fail
 	p.See("still being worked on")
+	p.Press("n")
 	w.Model.Set(fakemodel.Good)
 	w.Wait("the end of the task", long, func() bool { return len(w.Processes()) == 1 })
 	if _, err := os.Stat(filepath.Join(dir, "hello.txt")); err != nil {
@@ -910,5 +922,33 @@ func TestRepairInTheScreen(t *testing.T) {
 	p.Press("enter")
 	p.See("right")
 	p.Press("esc", "esc", "esc")
+	p.QuitClean()
+}
+
+// The queue was killed, and its task worked on. Nobody could end it from the screen: "stop the queue first", and no queue was there.
+func TestATaskWithoutItsQueueCanBeStopped(t *testing.T) {
+	t.Parallel()
+	w := NewWorld(t)
+	w.Model.Set(fakemodel.Hold)
+	w.Line("alpha")
+	p := w.Screen()
+	p.See("alpha", "Server up")
+	p.Press("s")
+	p.See("Queue running")
+	w.Wait("the model is asked", patience, w.busy)
+	for _, pid := range w.Runners() {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+	}
+	p.See("Queue stopped", "works on alone")
+	p.Press("s")
+	p.See("Stop it?")
+	p.Press("y")
+	p.See("Nothing is lost")
+	w.Wait("the end of the run", patience, func() bool { return len(w.Processes()) == 1 })
+	p.See("waiting", "1 task waits")
+	p.Press("x")
+	p.See("Remove")
+	p.Press("y")
+	p.See("No tasks yet")
 	p.QuitClean()
 }

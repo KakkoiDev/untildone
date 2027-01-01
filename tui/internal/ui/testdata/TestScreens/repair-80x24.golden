@@ -1,0 +1,24 @@
+ Task 2  Repair                                                       untildone
+ ▶ Queue running   ✓ Server up   Model qwen2.5-coder:1.5b
+
+ ┃ What is wrong, or missing? (Empty: try again what is not right yet)
+ ┃ A comma in quotes splits the cell; it must not
+ ┃
+ ┃
+
+   Which step is it about?
+   › All of it
+     ✓ 1. Write index.html with a list of all recipes
+     ~ 2. Write one page for each recipe
+     ? 3. Describe the site in README.md
+     ! 4. Draw a logo
+
+   A command that succeeds when it is right
+   You may leave it empty: then the model writes a test from your words.
+
+
+
+
+ The files stay as they are now; the model repairs them when its turn comes.
+
+ enter next  esc leave  ctrl+j new line  shift+tab back  f1 help

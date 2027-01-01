@@ -41,6 +41,7 @@ type Args struct {
 	Strict, NoConstrain, Quiet, Fresh   bool
 	Protect                             []string
 	CommandSeconds, CheckSeconds        float64
+	Accept                              bool // queue rework: the checks that are there are right
 	Drafted                             bool // the TASK.md is from `untildone draft`, and nobody said that its checks are right
 	OwnCommand, OwnCheck                bool // the person set these limits
 	FirstToken, IdleSeconds, TurnSecond float64
@@ -312,7 +313,7 @@ func commands(a *Args) *command {
 		{name: "stop"},
 		{name: "remove", words: []option{{name: "id", set: number(&a.ID)}}, options: []option{force, dry}},
 		{name: "rework", words: []option{{name: "id", set: number(&a.ID)}, {name: "what is wrong", set: text(&a.Said), need: func() bool { return false }}},
-			options: []option{{name: "--step", full: true, set: number(&a.Step)}, check}},
+			options: []option{{name: "--step", full: true, set: number(&a.Step)}, check, {name: "--accept", full: true, flag: &a.Accept}}},
 		{name: "move", words: []option{{name: "id", set: number(&a.ID)}, {name: "place", set: place(&a.Place)},
 			{name: "other id", set: func(value string) error {
 				if !a.beside() {

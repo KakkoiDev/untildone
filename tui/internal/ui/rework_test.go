@@ -70,7 +70,7 @@ func TestATaskThatCouldNotRunIsTriedAgainAtOnce(t *testing.T) {
 	wasCalled(t, f, "Rework(5, , 0,)")
 }
 
-func TestTheTestOfTheModelIsTakenOver(t *testing.T) {
+func TestAPersonSaysThatTheResultIsRight(t *testing.T) {
 	f := fakeAt()
 	f.Update(func(f *engine.Fake) {
 		p := f.Projects[engine.FakeDone]
@@ -79,13 +79,74 @@ func TestTheTestOfTheModelIsTakenOver(t *testing.T) {
 	})
 	x := start(t, f, 100, 34)
 	x.see("UNPROVEN")
-	x.press("j", "j", "j", "j", "enter")
-	x.see("Press a when that test is right")
+	x.press("j", "j", "j", "j")
+	x.see("a it is right")
+	x.press("enter")
+	x.see("Only you can say whether it is right")
 	x.press("a")
-	x.see("Does this prove step 2?", "grep -q Bonjour")
+	x.see("Have you looked at the result")
 	x.press("y")
-	x.see("It is in line again")
-	wasCalled(t, f, "Rework(1, , 2, python3 hello.py | grep -q Bonjour)")
+	x.see("Thank you. The checks run once more.")
+	wasCalled(t, f, "Accept(1)")
+}
+
+func TestWhatFailedCannotBeCalledRight(t *testing.T) {
+	task := engine.Task{Status: engine.Finished, Project: engine.Project{Verdict: "UNPROVEN", Steps: []engine.Step{{Status: "done", Check: "x", CheckFrom: "user"}}}}
+	if canAccept(&task) {
+		t.Error("the check is the person's already")
+	}
+	task.Project.Drafted = true
+	if !canAccept(&task) {
+		t.Error("the check is from a draft")
+	}
+	task.Project.Steps = append(task.Project.Steps, engine.Step{Status: "settled", Check: "y", CheckFrom: "user"})
+	if canAccept(&task) {
+		t.Error("a step did not pass")
+	}
+}
+
+// Whoever only presses enter says nothing: the checks that the model thought up stay the model's.
+func TestUnreadChecksAreNotTakenForRead(t *testing.T) {
+	for _, c := range []struct {
+		keys   []string
+		typed  string
+		unread bool
+	}{{[]string{"enter"}, "", true}, {[]string{"down", "enter"}, "", false}, {[]string{"enter"}, "  check: `grep -q 3 out.txt`\n", false}} {
+		f := fakeAt()
+		f.Checks = nil
+		s := newSim(t, f, 100, 30)
+		s.toEditor()
+		if c.typed != "" {
+			s.a.create.steps.MoveToEnd()
+			s.a.create.steps.InsertString("- [ ] Write out.txt\n" + c.typed)
+		}
+		s.press("ctrl+s")
+		s.see("Do these checks prove")
+		s.press(c.keys...)
+		s.see("Your task is in line")
+		for _, text := range f.Saved {
+			if strings.Contains(text, "<!-- untildone draft:") != c.unread {
+				t.Errorf("%v %q: %s", c.keys, c.typed, text)
+			}
+		}
+	}
+}
+
+func TestHelpIsAMenuAndKnowsWhereOneComesFrom(t *testing.T) {
+	s := newSim(t, fakeAt(), 100, 34)
+	s.see("Server up")
+	s.press("?")
+	s.see("First steps", "What the results mean", "All keys")
+	s.press("down", "enter")
+	s.see("A new task", "Who writes the steps?")
+	s.press("esc", "esc")
+	s.see("Queue running")
+	s.press("n")
+	s.write("Sum?")
+	s.press("f1", "enter")
+	s.see("Who writes the steps?")
+	s.press("esc", "esc")
+	s.see("Sum?", "1 of 3")
 }
 
 func TestTheFilesOfATaskCanBeRead(t *testing.T) {

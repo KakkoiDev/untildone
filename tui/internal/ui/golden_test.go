@@ -110,16 +110,16 @@ var scenes = []scene{
 	}},
 	{"new-steps", fakeAt, toSteps},
 	{"new-checking", with(func(f *engine.Fake) { f.SetDelay("Check", day) }), func(x *terminal) { toSteps(x); x.press("ctrl+s").see("Trying every check") }},
-	{"new-checked", fakeAt, func(x *terminal) { toSteps(x); x.press("ctrl+s").see("Put it in line") }},
+	{"new-checked", fakeAt, func(x *terminal) { toSteps(x); x.press("ctrl+s").see("Do these checks prove") }},
 	{"new-not-added", with(func(f *engine.Fake) { f.SetError("SaveTask", errors.New("no space left on device")) }), func(x *terminal) {
 		toSteps(x)
-		x.press("ctrl+s").see("Put it in line")
-		x.press("enter").see("It is not in line")
+		x.press("ctrl+s").see("Do these checks prove")
+		x.press("up", "up", "enter").see("It is not in line")
 	}},
 	{"new-added", with(func(f *engine.Fake) { f.StopQueue() }), func(x *terminal) {
 		toSteps(x)
-		x.press("ctrl+s").see("Put it in line")
-		x.press("enter").see("Your task is in line", "Count words")
+		x.press("ctrl+s").see("Do these checks prove")
+		x.press("up", "up", "enter").see("Your task is in line", "Count words")
 	}},
 
 	{"settings", fakeAt, func(x *terminal) { x.see("Server up"); x.press("o").see("It has 3 models") }},
@@ -136,7 +136,13 @@ var scenes = []scene{
 		x.press("enter", "down").still()
 		x.press("ctrl+s").see("Settings saved")
 	}},
-	{"help", fakeAt, func(x *terminal) { x.see("Server up"); x.press("?").see("Marks") }},
+	{"help", fakeAt, func(x *terminal) { x.see("Server up"); x.press("?").see("What the results mean") }},
+	{"help-results", fakeAt, func(x *terminal) { x.see("Server up"); x.press("?", "3").see("UNPROVEN") }},
+	{"help-keys", fakeAt, func(x *terminal) { x.see("Server up"); x.press("?", "8").see("Everywhere") }},
+	{"repair", fakeAt, func(x *terminal) { x.see("Server up"); x.press("j", "j", "j", "r").see("What is wrong") }},
+	{"new-asked", with(func(f *engine.Fake) {
+		f.Checks = []engine.CheckResult{{Step: "Write main.py", Check: "python3 main.py"}}
+	}), func(x *terminal) { toSteps(x); x.press("ctrl+s").see("Do these checks prove") }},
 }
 
 func TestScreens(t *testing.T) {

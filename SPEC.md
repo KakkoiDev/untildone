@@ -31,9 +31,9 @@ commit is `bfac128`); this describes the one in Go that took its place.
 | `queue` | Shows the line | 0 |
 | `queue add TASK [--dir] [--check] [--first]` | Puts a task in line | 0; 3: no such file, or home folder |
 | `queue run [--slice 1] [--watch] [options of run]` | Works through the line | 0: all finished, none `FAILED`; 1: some failed (P712); 3: a runner exists; 130: stopped |
-| `queue stop` | Ends the runner, from anywhere | 0: none runs now; 1: it did not stop within 60 s |
+| `queue stop` | Ends the runner, from anywhere; also a task that works on after its runner was killed | 0: none runs now; 1: it did not stop within 60 s |
 | `queue remove ID` | Takes a task out | 0; 1: no such ID |
-| `queue rework ID [WORDS] [--step N] [--check COMMAND]` | Puts a task that is over back in line: what `rework` does, when its turn comes (P713) | 0; 2: no such ID, or it is not over; 3: nothing to repair |
+| `queue rework ID [WORDS] [--step N] [--check COMMAND] [--accept]` | Puts a task that is over back in line: what `rework` does, when its turn comes (P713) | 0; 2: no such ID, or it is not over; 3: nothing to repair |
 | `queue move ID PLACE` | Gives a waiting task another place: `first`, `last`, `up`, `down`, `before ID`, `after ID` | 0, also when it is there already; 2: no such ID, or it cannot be moved |
 | `log [--dir] [--full] [--last N]` | The journal, one event per line; `--full`: the transcript | 0; 1: nothing has run here |
 | `status [DIR]` | The report | 0; 1: nothing has run here |
@@ -152,6 +152,7 @@ The file is `$UNTILDONE_QUEUE`, else `~/.untildone/queue.json`: a JSON list, in 
 | `first` | true/false | |
 | `place` | number | below 0: the order that somebody made with `queue move`; 0: none. Missing in old files |
 | `begun` | true/false | a runner has taken it at least once. Missing in old files |
+| `record` | number | `created` of the `state.json` that its last run wrote: tasks may share a folder, and only this one says how the task ended. 0: none yet. Missing in old files |
 
 All fields may be read by other programs. A program that writes MUST hold an exclusive `flock` on the same path with the suffix `.lock`, read the
 file, and replace it whole (write another file, then rename). The runner holds a `flock` on the suffix `.running` as long as it lives; that file
@@ -200,6 +201,7 @@ do not know.
 | `status` | text | `running`, `done` (exit 0 or 4), `finished` (5), `incomplete` (2), `not started` (something only a person can repair: address, key, model). It stays `running` after an interruption and a crash: see `heartbeat.json` |
 | `goal` | text | |
 | `created`, `ended` | number | `ended`: of the last end, also while the work goes on again |
+| `run_began`, `worked` | number | when the run of now, or the last one, began; and the seconds of all runs before it. The pauses between them are no work. Missing in old files |
 | `model` | text | after the first contact with the server |
 | `turns` | number | all steps together |
 | `notes` | list of text | the last 30 |
@@ -679,7 +681,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P103** `--json` of `status`, `log` and `queue` has the form of section 2.
 
-**P104** Colours, a moving line, hints, questions and a pager appear only at a terminal (the questions of `plan` also with `--answers`); colours not with `NO_COLOR`, `TERM=dumb` or `--no-color`. Control characters in a text are not sent to a terminal.
+**P104** Colours, a moving line, hints, questions and a pager appear only at a terminal (the questions of `plan` also with `--answers`); colours not with `NO_COLOR`, `TERM=dumb` or `--no-color`, and with `FORCE_COLOR` in a pipe, too. Control characters in a text are not sent to a terminal.
 
 **P105** At a terminal `run` and `draft` show at once that they work. Ctrl-C ends every command at once, also while a server does not answer, together with what it started.
 
@@ -721,7 +723,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P712** `queue run` ends with exit code 1 when a task of the line could not run, or ended `FAILED` and was not repaired since with `rework`; a task that is `UNPROVEN` is no failure. The tasks behind a failed one are worked on all the same.
 
-**P713** `queue rework ID` puts a task that is over back in line, with the same number. What did not pass is taken up again, and the words, the step and the check of the person count as for `rework` (P161, P165, P166). A task that could not run is tried again. A task that runs is left alone, and so is one that waits when nothing is said (2); one that has begun and waits takes the words and keeps its place; when everything passed and nothing is said, or a later task has worked in the folder and something is said, nothing is changed and the reason is given (3).
+**P713** `queue rework ID` puts a task that is over back in line, with the same number. What did not pass is taken up again, and the words, the step and the check of the person count as for `rework` (P161, P165, P166). A task that could not run is tried again. A task that runs is left alone, and so is one that waits when nothing is said (2); one that has begun and waits takes the words and keeps its place; when everything passed and nothing is said, or a later task has worked in the folder and something is said, nothing is changed and the reason is given (3). `--accept`: the person has looked at the result and says that it is right. The checks that the model wrote are theirs from then on, the line of `untildone draft` is taken out of the TASK.md, and the checks run once more; it goes with no words, step or check, and without such a check nothing is changed (3).
 
 **P124** The line says why a task could not run, and has `[~]` in front of one that ended with a check that does not pass. A task that is added twice is noted.
 
@@ -1131,7 +1133,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P710** Where the task calculates something (it has a formula, or speaks of an average, a median or a percentage) and is one program, a case of the model (P201) that the program does not pass stands only when other programs do not agree with the program (the rule `second-programs`): the model writes the program three times more from the task alone, and when two of them print what the program printed, the expected output was wrong, and the case is dropped.
 
-**P711** Work that only the tests of the model itself prove is not proven (the rule `own-proof`, a decision of the project owner; state: `only_own_tests`): when all is done, and no finished step has a check of the person, a check that compares with a file of the person, or tests that were there before the work and are unchanged, the run ends as `UNPROVEN` with exit code 4. The report shows how the person accepts the last of these checks as their own. The checks of a TASK.md from `untildone draft` are the model's until the line that says so is taken out of it. The screen takes it out: there the person has the draft in an editor and saves it.
+**P711** Work that only the tests of the model itself prove is not proven (the rule `own-proof`, a decision of the project owner; state: `only_own_tests`): when all is done, and no finished step has a check of the person, a check that compares with a file of the person, or tests that were there before the work and are unchanged, the run ends as `UNPROVEN` with exit code 4. The report shows how the person accepts the last of these checks as their own. The checks of a TASK.md from `untildone draft` are the model's until the line that says so is taken out of it. The screen asks before the work whether these checks are right: with "I cannot tell", which is proposed, the line stays in the TASK.md; with "yes" it is taken out. Afterwards the person can say there that the result is right (`queue rework --accept`).
 
 **P709** A case that the model thinks up for a rule (P201) and whose commands never start the program is no case (the rule `case-runs-it`): the model is told so once, and when its next one does not start it either, the rule counts as not tried. What such a case expects of a command that only prepares files (`printf`, `mkdir`) is no mistake of the program either.
 

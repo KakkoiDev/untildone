@@ -1,24 +1,24 @@
  Help                                                                 untildone
  ▶ Queue running   ✓ Server up   Model qwen2.5-coder:1.5b
 
- You hand in a task. A model on your machine works on it in small steps, and a
- command checks every step. The queue takes one task after the other, also
- while this screen is closed.
+ ▌ 1  First steps               from a wish to a result
+   2  A new task                three ways to hand one in
+   3  What the results mean     SUCCESS, UNPROVEN, FAILED, and the marks
+   4  When something is wrong   repair, try again, say that it is right
+   5  Good checks               how the work is proven
+   6  The queue                 order, start, stop, leave
+   7  Model and server          what has to run on your machine
+   8  All keys
 
- Marks
-   ✓          done
-   ?          finished, but not proven: look at it yourself
-   ~          finished, but a check does not pass
-   !          given up, or it could not run
-   ▶          being worked on
-   ·          waiting
-   ↻          untildone stepped in, so that the work went on
 
- Everywhere
-   ↑↓ or j k  move
-   enter      open
-   esc        back
 
- There is more below.
 
- esc back  ↑↓ scroll  q quit
+
+
+
+
+
+
+
+
+ enter read  ↑↓ choose  esc close  q quit

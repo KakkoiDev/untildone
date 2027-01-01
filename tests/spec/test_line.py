@@ -54,6 +54,23 @@ class Morning(Case):
         self.assertEqual((step["check"], step["check_from"], step["status"]), ("grep -q fine out.txt", "user", "done"))
 
     @proves("P713")
+    def test_a_person_who_has_looked_says_that_it_is_right(self):
+        note = "<!-- untildone draft: the model thought up these checks. Read them, and take this line out when they are right. -->"
+        self.put("c/TASK.md", f"# G\n\n{note}\n\n## Steps\n- write out.txt\n  check: `grep -q ok out.txt`\n")
+        self.model(lambda n, body: WRITE)
+        run = lambda: self.cli("queue", "run", *self.options("--effort", "2", "--rework", "0"))[0]
+        self.cli("queue", "add", "c/TASK.md")
+        self.assertEqual(run(), 0, self.out)
+        self.assertIn("not proven", self.rows()[0]["result"])
+        self.assertEqual(self.rows()[0]["record"], json.loads((self.root / "c/.untildone/state.json").read_text())["created"])
+        self.assertEqual(self.cli("queue", "rework", "1", "it is fine", "--accept")[0], 3, self.out)
+        self.assertEqual(self.cli("queue", "rework", "1", "--accept")[0], 0, self.out)
+        self.assertEqual(run(), 0, self.out)
+        self.assertEqual(self.rows()[0]["result"], "done, every check passed")
+        self.assertEqual((self.root / "c/TASK.md").read_text(), "# G\n\n## Steps\n- write out.txt\n  check: `grep -q ok out.txt`\n")
+        self.assertEqual(self.cli("queue", "rework", "1", "--accept")[0], 3, self.out)              # nothing waits for a yes any more
+
+    @proves("P713")
     def test_a_task_that_could_not_run_is_tried_again(self):
         self.put("b/TASK.md", "# G\n## Steps\n- write out.txt\n  check: `grep -q ok out.txt`\n")
         self.cli("queue", "add", "b/TASK.md")

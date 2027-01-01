@@ -13,11 +13,11 @@ import (
 
 // other words that people type for our commands
 var synonyms = map[string]map[string]string{
-	"top": {"start": "run", "begin": "run", "go": "run", "continue": "run", "resume": "run", "fix": "rework", "repair": "rework", "retry": "rework", "redo": "rework", "init": "draft", "new": "plan", "think": "plan",
+	"top": {"start": "run", "begin": "run", "go": "run", "continue": "run", "resume": "run", "fix": "rework", "repair": "rework", "retry": "rework", "redo": "rework", "accept": "queue rework", "init": "draft", "new": "plan", "think": "plan",
 		"create": "draft", "test": "check", "verify": "check", "validate": "check", "list": "queue", "ls": "queue", "tasks": "queue", "add": "queue add",
 		"stop": "queue stop", "pause": "queue stop", "remove": "queue remove", "journal": "log", "history": "log", "show": "status", "report": "status", "progress": "status", "version": "--version",
 		"benchmark": "bench", "measure": "bench", "compare": "bench compare", "tui": "ui", "gui": "ui", "screen": "ui", "open": "ui"},
-	"queue": {"list": "", "ls": "", "show": "", "status": "", "log": "", "new": "add", "put": "add", "push": "add", "start": "run", "work": "run",
+	"queue": {"retry": "rework", "redo": "rework", "again": "rework", "repair": "rework", "fix": "rework", "reopen": "rework", "accept": "rework", "list": "", "ls": "", "show": "", "status": "", "log": "", "new": "add", "put": "add", "push": "add", "start": "run", "work": "run",
 		"continue": "run", "resume": "run", "pause": "stop", "kill": "stop", "cancel": "stop", "rm": "remove", "delete": "remove", "del": "remove", "drop": "remove",
 		"mv": "move", "reorder": "move", "order": "move", "sort": "move", "up": "move", "down": "move", "first": "move", "last": "move"},
 }
@@ -50,6 +50,12 @@ func (c *command) unknown(rest []string, more []option) error {
 		text := fmt.Sprintf("%s is one word too many", py.Repr(word))
 		if c.file == "rework" {
 			text += `. What is wrong needs quotes: untildone rework "the seconds are missing"`
+		}
+		if c.file == "queue-rework" {
+			text += `. What is wrong needs quotes: untildone queue rework 3 "the seconds are missing"`
+		}
+		if c.file == "plan" {
+			text += `. A problem of more than one word needs quotes: untildone plan "sum sales.csv by month"`
 		}
 		if c.file == "run" || c.file == "draft" || c.file == "queue-add" {
 			text += ". A goal of more than one word needs quotes: " + c.prog + ` "make hello.txt"`

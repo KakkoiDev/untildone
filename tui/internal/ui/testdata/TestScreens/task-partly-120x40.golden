@@ -16,7 +16,7 @@
    │ exit 1
    │ AssertionError: 11 pages, but there are 12 recipes
 
- ✓ 3. Describe the site in README.md
+ ? 3. Describe the site in README.md
    done, but nothing checked it: only the model says so
 
  ! 4. Draw a logo

@@ -4,6 +4,7 @@ EXAMPLES
   untildone queue rework 3
   untildone queue rework 3 "the total has to be in euros"
   untildone queue rework 3 --step 1 --check "python3 sum.py a.csv | grep -qx 18"
+  untildone queue rework 3 --accept
 
 USAGE
   untildone queue rework ID [WHAT IS WRONG] [options]
@@ -15,6 +16,8 @@ waits for its turn. One that could not run is tried again. Say what is wrong
 when every check passed.
 
 OPTIONS
+  --accept         you have looked, and the result is right: the checks that the
+                   model wrote count as yours, and run once more
   --step N         only this step; its number is in: untildone status
   --check COMMAND  exits with 0 when it is right: your proof, for one step
   -h, --help       show this help

@@ -152,6 +152,11 @@ func indent(space string) int {
 // DraftNote stands in a TASK.md of `untildone draft`. Who takes it out says that the checks are theirs now.
 const DraftNote = "<!-- untildone draft: the model thought up these checks. Read them, and take this line out when they are right. -->"
 
+var draftLine = regexp.MustCompile(`(?m)^[ \t]*<!-- untildone draft:.*(?:\n|$)\n?`)
+
+// Accepted is the text without that line.
+func Accepted(text string) string { return draftLine.ReplaceAllString(text, "") }
+
 // IsDraft: the line is still there.
 func IsDraft(text string) bool { return strings.Contains(text, "<!-- untildone draft:") }
 

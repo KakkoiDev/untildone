@@ -4,6 +4,7 @@ The commands are read from those files, so a change of the program that breaks o
 documents that cannot be typed. Only what stands for something else is filled in (FILL), the server is a fake one, and the runs of a bench
 are cut short. The model writes right files at once. The install lines are not tried.
 """
+import json
 import os
 import re
 import shlex
@@ -108,7 +109,7 @@ class Readme(Case):
             for n in range(1, 7):
                 file = self.root / f"q{n}/.untildone/state.json"
                 state = json.loads(file.read_text())
-                state["steps"][0].update(status="done", check="true", check_from="user")
+                state["steps"][0].update(status="done", check_from="user")
                 state["drafted"] = True
                 file.write_text(json.dumps(state))
         elif command == "queue rework":                          # only what is over can be repaired

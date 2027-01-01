@@ -29,8 +29,9 @@ type Row struct {
 	Errors int     `json:"errors"`
 	Result string  `json:"result"`
 	First  bool    `json:"first"`
-	Place  int     `json:"place"` // set by a move, below 0; 0: behind those, in the order of the other fields
-	Begun  bool    `json:"begun"` // a runner has taken it at least once
+	Place  int     `json:"place"`  // set by a move, below 0; 0: behind those, in the order of the other fields
+	Begun  bool    `json:"begun"`  // a runner has taken it at least once
+	Record float64 `json:"record"` // when the record in the folder began that its last run wrote; 0: none yet, or an older version
 
 	read *py.Object
 }

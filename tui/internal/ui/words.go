@@ -98,9 +98,9 @@ func stepState(s engine.Step) state {
 		}
 		switch s.CheckFrom {
 		case "none":
-			return state{"✓", warn, "done, but nothing checked it: only the model says so"}
+			return state{"?", warn, "done, but nothing checked it: only the model says so"}
 		case "file":
-			return state{"✓", warn, "done; checked only that the file or folder is there, or gone"}
+			return state{"?", warn, "done; checked only that the file or folder is there, or gone"}
 		}
 		if len(s.Weak) > 0 {
 			return state{"✓", warn, "done, but its check is weak: a wrong result could pass it too"}
@@ -140,12 +140,16 @@ func progress(p *engine.Project) string {
 // howLong is the time a task took, or has taken so far while it is being worked on.
 func howLong(t *engine.Task, now time.Time) string {
 	p := &t.Project
+	began := p.Began
+	if began.IsZero() {
+		began = p.Created
+	}
 	switch {
 	case p.Created.IsZero():
 	case !p.Ended.IsZero() && t.Status != engine.Running:
-		return span(p.Ended.Sub(p.Created))
+		return span(p.Worked + max(0, p.Ended.Sub(began)))
 	case t.Status == engine.Running:
-		return span(now.Sub(p.Created))
+		return span(p.Worked + max(0, now.Sub(began)))
 	}
 	return ""
 }

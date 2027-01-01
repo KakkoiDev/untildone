@@ -29,7 +29,8 @@ COMMANDS
 OPTIONS
   -h, --help    show this help; works behind every command
   --version     show the version
-  --no-color    no colours (also: NO_COLOR=1, TERM=dumb)
+  --no-color    no colours (also: NO_COLOR=1, TERM=dumb);
+                FORCE_COLOR=1: colours in a pipe, too
   --no-input    never ask a question, never open a pager
 
 EXIT CODES

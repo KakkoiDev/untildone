@@ -64,8 +64,9 @@ func NewLocal(program string, user func() ([]string, error)) *Local {
 // lineFile is the queue file as it was last read.
 type lineFile struct {
 	info os.FileInfo
-	list []Task         // without what the folders say
-	ran  map[string]int // tasks that have worked in this folder
+	list []Task            // without what the folders say
+	ran  map[string]int    // tasks that have worked in this folder
+	made map[int]time.Time // by task: when the record of its last run began
 	err  error
 }
 
@@ -104,9 +105,17 @@ func (l *Local) Tasks() ([]Task, error) {
 			// Several tasks may work in one folder, one after the other; the record there belongs to one of them.
 			rec := l.record(t.Dir)
 			ours := rec.project.Exists && rec.err == nil && rec.goal == about.goal && (len(about.steps) == 0 || slices.Equal(about.steps, rec.steps))
-			only := worked(t) && l.line.ran[t.Dir] == 1 && (t.Status == Finished || t.Status == Running && rec.project.Status == "running")
-			if ours || only {
+			// The file of a task may have been edited since. Then the queue says which record is its own; that no other task of this folder is
+			// in the list says nothing: a later one was removed, and a task that had failed showed the SUCCESS of that one.
+			made := l.line.made[t.ID]
+			only := t.Status == Finished && !made.IsZero() && made.Equal(rec.project.Created) ||
+				t.Status == Running && l.line.ran[t.Dir] == 1 && rec.project.Status == "running"
+			damaged := rec.err != nil && worked(t) && l.line.ran[t.Dir] == 1 // nobody can say whose it was; that it is damaged has to be seen
+			if ours || only || damaged {
 				t.Project = l.project(t.Dir, rec)
+			}
+			if damaged {
+				t.Project.Verdict, t.Project.Why = "", ""
 			}
 			if about.info == nil && filepath.IsAbs(t.Source) && t.Project.Goal != "" {
 				t.Goal = title(t.Project.Goal) // its file is gone
@@ -133,7 +142,7 @@ func (l *Local) readLine() {
 	if same(l.line.info, info) {
 		return
 	}
-	l.line = lineFile{info: info, ran: map[string]int{}}
+	l.line = lineFile{info: info, ran: map[string]int{}, made: map[int]time.Time{}}
 	data, err := readAll(l.queue, largest)
 	if err != nil {
 		l.line.err = err
@@ -150,6 +159,7 @@ func (l *Local) readLine() {
 		}
 		t := Task{ID: r.count("id"), Source: r.str("task"), Dir: r.str("dir"), Status: Status(cmp.Or(oneLine(r.str("status")), string(Waiting))),
 			Result: oneLine(r.str("result")), Rounds: r.count("rounds"), First: r.yes("first"), Place: r.count("place")}
+		l.line.made[t.ID] = r.time("record")
 		if worked(t) {
 			l.line.ran[t.Dir]++
 		}
@@ -303,7 +313,8 @@ func readRecord(dir string, known *record) *record {
 }
 
 func projectOf(r row) Project {
-	p := Project{Exists: true, Goal: r.str("goal"), Status: oneLine(r.str("status")), Model: oneLine(r.str("model")), Created: r.time("created"), Turns: r.count("turns")}
+	p := Project{Exists: true, Goal: r.str("goal"), Status: oneLine(r.str("status")), Model: oneLine(r.str("model")), Created: r.time("created"), Turns: r.count("turns"), Drafted: r.yes("drafted"),
+		Began: r.time("run_began"), Worked: time.Duration(max(0, min(1e9, r.num("worked"))) * float64(time.Second))}
 	if p.Status != "running" { // a task that goes on still has the end of its last run
 		p.Ended = r.time("ended")
 	}

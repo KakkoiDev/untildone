@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -217,7 +218,21 @@ func (l *Local) Draft(ctx context.Context, goal, dir string) (string, error) {
 	return draftNote.ReplaceAllString(strings.ToValidUTF8(string(data), "\uFFFD"), ""), err
 }
 
-// draftNote says that nobody has read the checks of this TASK.md (P711). Here it is opened in an editor, and the person saves it: they have.
+// Unread puts the line back that says so, for a person who cannot tell whether the checks are right.
+func Unread(markdown string) string {
+	const line = "<!-- untildone draft: the model thought up these checks. Read them, and take this line out when they are right. -->\n"
+	if at := regexp.MustCompile(`(?m)^##? .*[Ss]teps`).FindStringIndex(markdown); at != nil {
+		return markdown[:at[0]] + line + "\n" + markdown[at[0]:]
+	}
+	return strings.TrimRight(markdown, "\n") + "\n\n" + line
+}
+
+// Read takes it out, and says whether it was there.
+func Read(markdown string) (string, bool) {
+	return draftNote.ReplaceAllString(markdown, ""), draftNote.MatchString(markdown)
+}
+
+// draftNote says that nobody has read the checks of this TASK.md (P711). It is not shown in the editor: the last page asks.
 var draftNote = regexp.MustCompile(`(?m)^<!-- untildone draft:.*\n\n?`)
 
 func positional(text string) []string {
@@ -417,6 +432,16 @@ func (l *Local) Rework(id int, said string, step int, check string) error {
 	return err
 }
 
+func (l *Local) Accept(id int) error {
+	ctx, stop := context.WithTimeout(context.Background(), time.Minute)
+	defer stop()
+	out, code, err := l.run(ctx, "queue", "rework", strconv.Itoa(id), "--accept")
+	if err == nil && code != 0 {
+		err = failure(out, code)
+	}
+	return err
+}
+
 // talk waits for a key after a mistake: the screen comes back at once, and nobody could read it.
 const talk = `"$@"; code=$?; case $code in 0|130) ;; *) printf '\nPress enter to go back to the screen. '; read -r line;; esac; exit $code`
 
@@ -525,7 +550,10 @@ func (l *Local) StopQueue() error {
 	l.runner.Lock()
 	defer l.runner.Unlock()
 	if !l.queueRunning() {
-		return nil
+		list, _ := l.Tasks()
+		if !slices.ContainsFunc(list, Task.Orphan) {
+			return nil
+		}
 	}
 	ctx, stop := context.WithTimeout(context.Background(), 90*time.Second)
 	defer stop()

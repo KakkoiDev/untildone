@@ -18,7 +18,7 @@ func TestEnterTwiceAddsOneTask(t *testing.T) {
 	s.press("enter", "enter", "enter")
 	s.see("## Steps")
 	s.press("ctrl+s")
-	s.see("Put it in line")
+	s.see("Do these checks prove")
 	s.press("enter", "enter", "enter")
 	s.see("Your task is in line.")
 	s.settle(100 * 1e6)

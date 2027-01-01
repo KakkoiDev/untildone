@@ -14,7 +14,7 @@ class First(Case):
 
     def setUp(self):
         super().setUp()
-        for name in ("NO_COLOR", "PAGER", "LESS", "XDG_CONFIG_HOME"):
+        for name in ("NO_COLOR", "FORCE_COLOR", "PAGER", "LESS", "XDG_CONFIG_HOME"):
             self.env.pop(name, None)
         self.env["TERM"] = "xterm"
 

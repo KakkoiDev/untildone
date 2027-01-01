@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -54,6 +55,7 @@ type create struct {
 	job   int // answers to an earlier job are ignored
 
 	steps    textarea.Model
+	drafted  []string // the checks that the model thought up
 	problem  string
 	results  []engine.CheckResult
 	tried    bool
@@ -267,12 +269,31 @@ func (c *create) edit(text string) tea.Cmd {
 }
 
 func (c *create) toPlace() tea.Cmd {
-	c.stage, c.place = placing, "last"
-	c.placeAsk = huh.NewForm(huh.NewGroup(huh.NewSelect[string]().Key("place").Options(
-		huh.NewOption("Put it in line", "last"),
-		huh.NewOption("Put it first in line", "first"),
-		huh.NewOption("Change the steps", "back"),
-	).Value(&c.place))).WithShowHelp(false).WithShowErrors(false).WithTheme(c.app.theme.huh()).WithKeyMap(formKeys()).WithWidth(max(10, c.w-2))
+	place := "last"
+	if kept, changed := c.ofModel(); kept && !changed { // proposed is what is never untrue, for somebody who only presses enter
+		place = unsure
+	}
+	if c.problems() > 0 {
+		place = "back" // what the note advises
+	}
+	return c.askPlace(place)
+}
+
+func (c *create) askPlace(place string) tea.Cmd {
+	c.stage, c.place = placing, place
+	ask := huh.NewSelect[string]().Key("place")
+	if kept, _ := c.ofModel(); kept {
+		ask.Title("Do these checks prove what you want?").Options(
+			huh.NewOption("I can't tell: do the work, and I judge the result", unsure),
+			huh.NewOption("Yes, they are right", "last"),
+			huh.NewOption("No, I change them", "back"))
+	} else {
+		ask.Options(
+			huh.NewOption("Put it in line", "last"),
+			huh.NewOption("Put it first in line", "first"),
+			huh.NewOption("Change the steps", "back"))
+	}
+	c.placeAsk = huh.NewForm(huh.NewGroup(ask.Value(&c.place))).WithShowHelp(false).WithShowErrors(false).WithTheme(c.app.theme.huh()).WithKeyMap(formKeys()).WithWidth(max(10, c.w-2))
 	c.showResults()
 	c.report.goTo(max(0, slices.IndexFunc(c.report.lines, func(l line) bool { return l.leadTone == bad })))
 	return c.placeAsk.Init()
@@ -280,6 +301,9 @@ func (c *create) toPlace() tea.Cmd {
 
 func (c *create) add() tea.Cmd {
 	a, text, dir, first := c.app, c.steps.Value(), c.path(), c.place == "first"
+	if c.place == unsure {
+		text = engine.Unread(text)
+	}
 	a.doing, a.notice, c.problem = "Putting it in line", note{}, ""
 	return to(c, func() tea.Msg {
 		path, err := a.engine.SaveTask(text, dir)
@@ -302,10 +326,14 @@ func (c *create) update(msg tea.Msg) tea.Cmd {
 		}
 		c.stop = nil
 		if msg.err != nil {
+			if a.known() && !a.server.Up { // the command speaks of options that nobody sees here
+				msg.err = errors.New(noServer(a.settings.URL, a.server))
+			}
 			c.problem = "No steps came. " + sentence(msg.err) + " Then try again, or choose “I write them myself”."
 			c.ask()
 			return c.form.Init()
 		}
+		c.drafted = checksIn(msg.text)
 		return c.edit(msg.text)
 	case checkMsg:
 		if msg.job != c.job {
@@ -329,7 +357,11 @@ func (c *create) update(msg tea.Msg) tea.Cmd {
 			return c.form.Init()
 		}
 		c.dir = shortPath(filepath.Dir(msg.path), a.opt.Home, 0)
-		return c.edit(msg.text)
+		text, draft := engine.Read(msg.text)
+		if c.drafted = nil; draft {
+			c.drafted = checksIn(text)
+		}
+		return c.edit(text)
 	case talkedMsg:
 		return c.talked(msg.err)
 	case folderMsg:
@@ -371,10 +403,7 @@ func (c *create) update(msg tea.Msg) tea.Cmd {
 
 // toPlaceAgain puts the question back, for the case that the task cannot be put in line.
 func (c *create) toPlaceAgain() tea.Cmd {
-	place := c.place
-	cmd := c.toPlace()
-	c.place = place
-	return cmd
+	return c.askPlace(c.place)
 }
 
 // taskFile is the file that somebody names where the goal is asked, or "".
@@ -412,6 +441,7 @@ func (c *create) answered() tea.Cmd {
 		}
 		return tea.Batch(c.form.Init(), tea.ExecProcess(cmd, func(err error) tea.Msg { return pageMsg{c, talkedMsg{err}} }))
 	case byHand:
+		c.drafted = nil
 		title, rest, _ := strings.Cut(strings.TrimSpace(clean(c.goal)), "\n")
 		text := "# " + title + "\n"
 		if rest = strings.TrimSpace(rest); rest != "" {
@@ -512,11 +542,11 @@ func (c *create) keys() []key.Binding {
 	switch c.stage {
 	case asking:
 		return []key.Binding{bind("enter", "next", "enter"), bind("esc", "leave", "esc"), bind("ctrl+o", "folders", "ctrl+o"),
-			bind("ctrl+j", "new line", "ctrl+j"), bind("shift+tab", "back", "shift+tab")}
+			bind("ctrl+j", "new line", "ctrl+j"), bind("shift+tab", "back", "shift+tab"), bind("f1", "help", "f1")}
 	case drafting:
 		return []key.Binding{bind("esc", "cancel", "esc")}
 	case editing:
-		return []key.Binding{bind("ctrl+s", "go on", "ctrl+s"), bind("esc", "back", "esc")}
+		return []key.Binding{bind("ctrl+s", "go on", "ctrl+s"), bind("esc", "back", "esc"), bind("f1", "help", "f1")}
 	case checking:
 		return []key.Binding{bind("esc", "skip this", "esc")}
 	}
@@ -549,6 +579,12 @@ func (c *create) note() note {
 		if n := c.together(); n != "" {
 			return note{dim, "“" + n + "” works in the same folder. Tasks in one folder run one after the other."}
 		}
+		if c.place == unsure {
+			return note{dim, "It ends as “not proven” until you have looked at the result and said that it is right."}
+		}
+		if kept, _ := c.ofModel(); kept && c.place == "last" {
+			return note{dim, "When they pass, the result is called a SUCCESS. Nobody asks you again."}
+		}
 		if slices.ContainsFunc(c.results, func(r engine.CheckResult) bool { return r.Check != "" }) {
 			return note{dim, "Every check was tried: it can run, and does not pass yet, as it should be before the work."}
 		}
@@ -574,12 +610,48 @@ func (c *create) problems() (n int) {
 	return n
 }
 
+const unsure = "unsure"
+
+var checkLine = regexp.MustCompile(`(?m)^\s*(?:[-*]\s+)?check:\s*(.+?)\s*$`)
+
+func checksIn(markdown string) (out []string) {
+	for _, m := range checkLine.FindAllStringSubmatch(markdown, -1) {
+		out = append(out, m[1])
+	}
+	return out
+}
+
+// ofModel: a check that the model thought up is still there, and whether the person has changed or added one.
+func (c *create) ofModel() (kept, changed bool) {
+	now := checksIn(c.steps.Value())
+	for _, check := range c.drafted {
+		kept = kept || slices.Contains(now, check)
+		changed = changed || !slices.Contains(now, check)
+	}
+	for _, check := range now {
+		changed = changed || len(c.drafted) > 0 && !slices.Contains(c.drafted, check)
+	}
+	return kept, changed
+}
+
+// below is the room that the question needs under the checks.
+func (c *create) below() int {
+	if kept, _ := c.ofModel(); kept {
+		return 4 + len(wrap("Do these checks prove what you want?", max(10, c.w-6)))
+	}
+	return 4
+}
+
 func (c *create) showResults() {
 	if c.placeAsk == nil {
 		return
 	}
-	c.report.resize(c.w, max(0, c.h-4))
-	c.report.set(checkLines(c.results, c.tried, c.w))
+	c.report.resize(c.w, max(0, c.h-c.below()))
+	lines := checkLines(c.results, c.tried, c.w)
+	if kept, _ := c.ofModel(); kept && c.tried && c.h >= 14 {
+		lines = append([]line{{text: " The model wrote these checks:", tone: dim}, {}}, lines...)
+	}
+	c.report.set(lines)
 }
 
 func checkLines(results []engine.CheckResult, tried bool, w int) []line {
@@ -609,7 +681,7 @@ func checkLines(results []engine.CheckResult, tried bool, w int) []line {
 			add("   ", plain, oneLine(r.Problem), bad)
 		case r.Check == "":
 			add(" · ", dim, step, plain)
-			add("   ", plain, "no check: the model will propose one", dim)
+			add("   ", plain, "no check: the model will propose one, and the result is not proven then", dim)
 		default:
 			add(" · ", good, step, plain) // not ✓: that is a step that is done
 			add("   ", plain, "check: "+oneLine(r.Check), dim)

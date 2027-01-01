@@ -29,7 +29,7 @@ func TestASmallWindowNamesTheWayOut(t *testing.T) {
 	s.press("enter", "enter", "enter")
 	s.see("## Steps")
 	s.press("ctrl+s")
-	s.see("Put it in line", "esc back")
+	s.see("Do these checks prove", "esc back")
 }
 
 // What was typed stays in sight when it goes over the end of the line.

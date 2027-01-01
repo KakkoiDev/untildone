@@ -201,6 +201,7 @@ func (g *guard) Rework(id int, said string, step int, check string) error {
 	g.look("Rework")
 	return g.Engine.Rework(id, said, step, check)
 }
+func (g *guard) Accept(id int) error                  { g.look("Accept"); return g.Engine.Accept(id) }
 func (g *guard) Add(a, b string, f bool) (int, error) { g.look("Add"); return g.Engine.Add(a, b, f) }
 func (g *guard) Remove(id int) error                  { g.look("Remove"); return g.Engine.Remove(id) }
 func (g *guard) Move(id int, p string) error          { g.look("Move"); return g.Engine.Move(id, p) }

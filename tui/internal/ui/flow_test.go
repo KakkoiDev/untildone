@@ -58,11 +58,11 @@ func TestCreatePutsTheTaskInLine(t *testing.T) {
 	s := newSim(t, f, 80, 24)
 	s.toEditor()
 	s.press("ctrl+s")
-	s.see("Put it in line")
-	s.press("down", "enter")
+	s.see("Do these checks prove")
+	s.press("up", "enter") // it begins at "No, I change them", because one of the checks has a problem
 	s.see("Your task is in line.", "Count words")
 	const file = "/home/ada/projects/garden/TASK.md"
-	if !called(f, "Add("+file+", /home/ada/projects/garden, true)") {
+	if !called(f, "Add("+file+", /home/ada/projects/garden, false)") {
 		t.Fatal(f.Calls())
 	}
 	if got := s.a.home.selected().Goal; got != "Count words" {
@@ -126,10 +126,10 @@ func TestTypingAheadInTheSettings(t *testing.T) {
 	s.press("enter", "enter", "ctrl+u")
 	s.write("3")
 	s.press("enter")
-	s.write("serve it")
+	s.write("sh serve it")
 	s.press("enter")
 	s.see("Settings saved.")
-	if got := f.Settings(); got.URL != "http://localhost:7000/v1" || got.Hours != 3 || got.ServerCmd != "serve it" {
+	if got := f.Settings(); got.URL != "http://localhost:7000/v1" || got.Hours != 3 || got.ServerCmd != "sh serve it" {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -199,7 +199,7 @@ func TestChecksCanBeSkipped(t *testing.T) {
 	s.press("ctrl+s")
 	s.see("Trying every check")
 	s.press("esc")
-	s.see("The checks were not tried.", "Put it in line")
+	s.see("The checks were not tried.", "Do these checks prove")
 	s.press("enter")
 	s.see("Your task is in line.")
 }
@@ -239,8 +239,8 @@ func TestNotAddedKeepsTheText(t *testing.T) {
 	s := newSim(t, f, 80, 24)
 	s.toEditor()
 	s.press("ctrl+s")
-	s.see("Put it in line")
-	s.press("enter")
+	s.see("Do these checks prove")
+	s.press("up", "up", "enter")
 	s.see("It is not in line: No space left on device.")
 	f.SetError("Add", nil)
 	s.press("enter")
@@ -793,7 +793,7 @@ func TestResizingAtAnyMoment(t *testing.T) {
 		"result":       func(s *sim) { s.openTask("recipe", "4") },
 		"form":         func(s *sim) { s.press("n") },
 		"editor":       func(s *sim) { s.toEditor() },
-		"placing":      func(s *sim) { s.toEditor(); s.press("ctrl+s"); s.see("Put it in line") },
+		"placing":      func(s *sim) { s.toEditor(); s.press("ctrl+s"); s.see("Do these checks prove") },
 		"settings":     func(s *sim) { s.press("o") },
 		"help":         func(s *sim) { s.press("?") },
 		"question":     func(s *sim) { s.press("down", "x") },

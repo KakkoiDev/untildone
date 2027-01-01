@@ -49,3 +49,6 @@ func sooner(x, y *Task) int {
 	}
 	return cmp.Or(cmp.Compare(x.Place, y.Place), cmp.Compare(x.Rounds, y.Rounds), cmp.Compare(late(x), late(y)), cmp.Compare(x.ID, y.ID))
 }
+
+// Orphan is a task that works on although its queue is not there any more: it was killed. It means something only when no queue runs.
+func (t Task) Orphan() bool { return t.Status == Running && t.Project.Alive }
