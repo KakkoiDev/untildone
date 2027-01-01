@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**268 experiments:** 109 worked, 66 failed or were refuted, 51 mixed, 29 inconclusive, 13 other.
+**268 experiments:** 109 worked, 67 failed or were refuted, 51 mixed, 29 inconclusive, 12 other.
 
 ## What failed or was refuted
 
@@ -77,6 +77,7 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [The library in nine steps, once more: 10 minutes for the steps, and a false `SUCCESS`](EXPERIMENTS.md#the-library-in-nine-steps-once-more-10-minutes-for-the-steps-and-a-false-success) | A false `SUCCESS`, the fourth for this project. One run; how much of the speed is luck is not known. |  |
 | [A case for each sentence finds no more than a case for each rule](EXPERIMENTS.md#a-case-for-each-sentence-finds-no-more-than-a-case-for-each-rule) | Not built. The looks at the end stay as they are. | To find a mistake in a finished program by thinking up cases is luck for this model. An example that the person gives before the work is none. |
 | [Two thoughtful judges made the same mistake in arithmetic: a right program was worked on for ten minutes](EXPERIMENTS.md#two-thoughtful-judges-made-the-same-mistake-in-arithmetic-a-right-program-was-worked-on-for-ten-minutes) |  | Two answers of one model are not two witnesses when they work out the same sum by hand. |
+| [The library once more: a false SUCCESS, because rules counted as tried that nobody had judged](EXPERIMENTS.md#the-library-once-more-a-false-success-because-rules-counted-as-tried-that-nobody-had-judged) | The look at the rules ran out of its 20 minutes. For four rules the case had been run and not judged, the one about `return` among them, and the journal says `holds` for each. | One run says little of how often this happens. But a limit of time inside a proof has to show in the verdict, or the verdict is a guess. And the exit code had a list of reasons of its own: the first version of P718 said UNPROVEN and ended with 0. It now comes from the word. |
 
 ## Everything, in the order it happened
 
@@ -441,4 +442,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [`sed -i` as on Linux, on a Mac](EXPERIMENTS.md#sed--i-as-on-linux-on-a-mac) | **worked** What it saves in whole runs was not measured alone; it is at most a turn or two in one run of twenty. | Count a fault over all saved runs before repairing it. In the same step a second suspect, the markup of another tool format at the end of a command, turned out to be cut off already. |
 | [Made-up tests that lack their file or never start the program](EXPERIMENTS.md#made-up-tests-that-lack-their-file-or-never-start-the-program) | **worked** In the tests. Not yet measured in a whole run. | What a program can see for certain should not be asked of a model. |
 | [The library program works, and the hidden check that said no was wrong](EXPERIMENTS.md#the-library-program-works-and-the-hidden-check-that-said-no-was-wrong) | **other** Partly worked: the program is right, and untildone could not say so. The line in the results file stays as it was written. | An expected output that is printed by the reference solution proves only that the reference agrees with itself. A second look at it by hand, or a second solution, is needed. |
-| [The library once more: a false SUCCESS, because rules counted as tried that nobody had judged](EXPERIMENTS.md#the-library-once-more-a-false-success-because-rules-counted-as-tried-that-nobody-had-judged) | **other**  |  |
+| [The library once more: a false SUCCESS, because rules counted as tried that nobody had judged](EXPERIMENTS.md#the-library-once-more-a-false-success-because-rules-counted-as-tried-that-nobody-had-judged) | **failed** The look at the rules ran out of its 20 minutes. For four rules the case had been run and not judged, the one about `return` among them, and the journal says `holds` for each. | One run says little of how often this happens. But a limit of time inside a proof has to show in the verdict, or the verdict is a guess. And the exit code had a list of reasons of its own: the first version of P718 said UNPROVEN and ended with 0. It now comes from the word. |
