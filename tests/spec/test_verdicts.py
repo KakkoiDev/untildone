@@ -28,6 +28,14 @@ KINDS = {
                          "words.py", READ + "for line in lines:\n    print(len(line.split()))\n", [("line.split()", "line")]),
     "other_letters": ({"in.txt": "Zoë\n日本\n", "in.out": "ëoZ\n本日\n"}, "`python3 back.py FILE` prints each line backwards. in.out is what is printed for `python3 back.py in.txt`.",
                       "back.py", READ + "for line in lines:\n    print(line[::-1])\n", [("[::-1]", "")]),
+    "a_folder_with_its_slash": ({"box/b.txt": "22\n", "box/a.txt": "1\n", "box.out": "a.txt\nb.txt\n"}, "`python3 names.py FOLDER` prints the names of the files in FOLDER, sorted. box.out is what is printed for `python3 names.py ./box/`.",
+                                "names.py", "import os, sys\nprint(*sorted(os.listdir(sys.argv[1])), sep='\\n')\n", [("sorted(os.listdir(sys.argv[1]))", "sorted(os.listdir(sys.argv[1]), reverse=True)")]),
+    # the second wrong one has the answer typed in, behind a question whether there is anything at all
+    "one_digit": ({"in.txt": "7\n", "in.out": "49\n"}, "`python3 square.py FILE` prints the square of the number in FILE. in.out is what is printed for `python3 square.py in.txt`.",
+                  "square.py", READ + "print(int(lines[0]) ** 2 if lines and lines[0] else 'nothing')\n", [("** 2", "** 3"), ("int(lines[0]) ** 2", "49")]),
+    "two_files_that_may_be_empty": ({"a.txt": "7\n3\n", "b.txt": "4\n5\n", "ab.out": "19\n"}, "`python3 both.py ONE TWO` prints the sum of all numbers in both files. ab.out is what is printed for `python3 both.py a.txt b.txt`.",
+                                    "both.py", "import sys\na, b = [open(name).read().split() for name in sys.argv[1:]]\nprint(sum(map(int, a + b)) if a and b else 'nothing')\n",
+                                    [("a + b", "a"), ("sum(map(int, a + b))", "19")]),
     "json": ({"in.json": '{"b": 1, "a": 2}\n', "in.out": '{"a": 2, "b": 1}\n'}, "`python3 tidy.py FILE` prints the JSON object of FILE on one line with its keys sorted. in.out is what is printed for `python3 tidy.py in.json`.",
              "tidy.py", "import json, sys\nprint(json.dumps(json.load(open(sys.argv[1])), sort_keys=True))\n", [(", sort_keys=True", "")]),
     "a_shell_script": ({"in.txt": "b\na\nb\n", "in.out": "a\nb\n"}, "`bash once.sh FILE` prints each line of FILE once, sorted. in.out is what is printed for `bash once.sh in.txt`.",
@@ -148,3 +156,4 @@ for name in KINDS:
     repair.__name__ = repair.__qualname__ = "test_rework_of_" + name
     setattr(Verdicts, repair.__name__, proves("P600", "P161")(repair))
     setattr(Verdicts, test.__name__, proves("P600", *{"a_folder": ["P348"], "a_refusal": ["P411"], **{kind_: ["P782"] for kind_ in SAID}}.get(name, []))(test))
+    setattr(Verdicts, test.__name__, proves("P600", *{"a_folder": ["P348"], "a_folder_with_its_slash": ["P348"], "one_digit": ["P731"], "two_files_that_may_be_empty": ["P191"], "a_refusal": ["P411"]}.get(name, []))(test))
