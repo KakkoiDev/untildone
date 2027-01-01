@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -13,6 +12,7 @@ import (
 	"github.com/KakkoiDev/untildone/internal/supervisor"
 	"github.com/KakkoiDev/untildone/internal/task"
 	"github.com/KakkoiDev/untildone/internal/worker"
+	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
 // putBack gives a task that is over back to the line: what `untildone rework` does, but it waits for its turn, and whoever asks for it can
@@ -154,7 +154,7 @@ func accept(store *task.Store, row *task.Row) string {
 		if isFile(row.Task) { // the next run reads it again
 			text, err := task.ReadText(row.Task)
 			if err == nil && task.IsDraft(text) {
-				err = os.WriteFile(row.Task, []byte(task.Accepted(text)), 0o666)
+				err = workspace.Overwrite(row.Task, task.Accepted(text))
 			}
 			if err != nil {
 				return proc.Error(err)

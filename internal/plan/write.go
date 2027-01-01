@@ -10,6 +10,7 @@ import (
 
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
+	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
 // The last stage: the plan as a whole, the yes of the person, and the files.
@@ -149,10 +150,10 @@ func (e *Engine) write() error {
 		e.enter(Checklist)
 		return nil
 	}
-	if err := os.WriteFile(filepath.Join(e.root, "PLAN.md"), []byte(e.Markdown()+"\n"), 0o666); err != nil {
+	if err := workspace.Overwrite(filepath.Join(e.root, "PLAN.md"), e.Markdown()+"\n"); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(e.root, "TASK.md"), []byte(text), 0o666); err != nil {
+	if err := workspace.Overwrite(filepath.Join(e.root, "TASK.md"), text); err != nil {
 		return err
 	}
 	for n := range e.State.Steps {

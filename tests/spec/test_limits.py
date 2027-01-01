@@ -191,6 +191,18 @@ class NoLife(Case):
         self.assertGreater(len(self.journal("worker_restart")), 17)
 
 
+class NoDisk(Case):
+    def test_half_of_a_task_file_is_none(self):
+        """No room for the whole draft: the TASK.md of before stays, and without one there is none. Half of it is a task with fewer steps."""
+        import resource
+        for before in ("# Mine\n\n- [ ] one\n  check: `true`\n", None):
+            with self.subTest(before):
+                self.put("TASK.md", before) if before else (self.root / "TASK.md").unlink()
+                code, out = self.cli("draft", "--force", preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (200, resource.RLIM_INFINITY)))
+                self.assertEqual((code, "File too large" in out), (3, True), out)
+                self.assertEqual(self.text("TASK.md") if (self.root / "TASK.md").exists() else None, before)
+
+
 class Mistakes(Case):
     @proves("P75")
     def test_an_error_inside_the_harness_costs_one_attempt(self):

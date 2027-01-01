@@ -262,7 +262,7 @@ func prepare(a *Args, root string) int {
 		os.Stdout.WriteString(text)
 		return 0
 	}
-	if err := os.WriteFile(path, []byte(text), 0o666); err != nil {
+	if err := workspace.Overwrite(path, text); err != nil {
 		return problem("%s", proc.Error(err))
 	}
 	name := path

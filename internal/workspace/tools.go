@@ -202,8 +202,13 @@ func mkdir(folder string) error {
 	return err
 }
 
-// overwrite puts text into the file. When that fails half way (a full disk), what was there comes back.
+// Overwrite is overwrite for a file of the person, such as TASK.md.
+func Overwrite(path, text string) error { return overwrite(path, text) }
+
+// overwrite puts text into the file. When that fails half way (a full disk), what was there comes back, and half of a new file goes: of a
+// TASK.md it is a task with fewer steps, and of a program something that a check can take for the whole.
 func overwrite(path, text string) error {
+	_, missing := os.Lstat(path)
 	var before []byte
 	old := errors.New("too large to keep")
 	if info, err := os.Stat(path); err != nil || info.Size() <= tooLarge {
@@ -212,6 +217,8 @@ func overwrite(path, text string) error {
 	err := os.WriteFile(path, []byte(text), 0o666)
 	if old == nil && err != nil && !errors.Is(err, fs.ErrPermission) {
 		os.WriteFile(path, before, 0o666)
+	} else if err != nil && errors.Is(missing, fs.ErrNotExist) {
+		os.Remove(path)
 	}
 	return err
 }
