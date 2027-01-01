@@ -76,7 +76,7 @@ func (w *Worker) clearWrote(twin *workspace.Space, but ...string) (gone []string
 
 // oldOutput is what to tell the model when the check of a step passes only because of files that an earlier version of the program wrote, else "".
 func (w *Worker) oldOutput(step *task.Step, limit float64) string {
-	if w.store == nil || ruleOff("old-output") || len(w.wrote()) == 0 {
+	if w.store == nil || ruleOff("old-output") || len(w.wrote()) == 0 || w.onTheReal(step) {
 		return ""
 	}
 	now := w.space.Fingerprint()
@@ -91,6 +91,11 @@ func (w *Worker) oldOutput(step *task.Step, limit float64) string {
 	return said
 }
 
+// onTheReal: this check works on the real files, also from a copy.
+func (w *Worker) onTheReal(step *task.Step) bool {
+	return leavesFolder.MatchString(step.Check) || w.space.Leads(step.Check) || slices.ContainsFunc(os.Environ(), w.leads)
+}
+
 func (w *Worker) findOld(step *task.Step, limit float64) string {
 	folder := filepath.Join(w.store.Dir, "old-output")
 	defer os.RemoveAll(folder)
@@ -98,25 +103,26 @@ func (w *Worker) findOld(step *task.Step, limit float64) string {
 	if err != nil {
 		return ""
 	}
+	check := w.asRun(step)
 	gone := w.clearWrote(twin)
-	code, output := twin.Prove(step.Check, limit, true)
+	code, output := twin.Prove(check, limit, true)
 	lost := func(name string) bool { return !exists(under(twin.Root, name)) }
 	if code == 0 || stoppedLate(code, output) || !slices.ContainsFunc(gone, lost) { // all is there again: it fails for another reason, perhaps by chance
 		return ""
 	}
 	for _, other := range w.state.Steps { // one step makes what the next one reads
-		if other != step && other.Check != "" {
-			twin.Prove(other.Check, limit, false)
+		if other != step && other.Check != "" && !w.onTheReal(other) {
+			twin.Prove(w.asRun(other), limit, false)
 		}
 	}
 	missing := keepIf(gone, lost)
-	if code, _ := twin.Prove(step.Check, limit, false); code == 0 || len(missing) == 0 {
+	if code, _ := twin.Prove(check, limit, false); code == 0 || len(missing) == 0 {
 		return ""
 	}
 	if twin, err = w.space.Twin(folder); err != nil {
 		return ""
 	}
-	if code, _ := twin.Prove(step.Check, limit, false); code != 0 { // it needs something that is not in the copy
+	if code, _ := twin.Prove(check, limit, false); code != 0 { // it needs something that is not in the copy
 		return ""
 	}
 	made, changed := w.leftOver()
@@ -132,7 +138,7 @@ func (w *Worker) findOld(step *task.Step, limit float64) string {
 		}
 	}
 	w.clearWrote(twin)
-	if code, _ := twin.Prove(step.Check, limit, false); code == 0 { // a program that keeps notes of what it has made already
+	if code, _ := twin.Prove(check, limit, false); code == 0 { // a program that keeps notes of what it has made already
 		return ""
 	}
 	names := strings.Join(firstOf(missing, 5), ", ")

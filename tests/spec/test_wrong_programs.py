@@ -221,5 +221,66 @@ class WrongPrograms(Case):
         self.assertNotIn("could not be tried", self.out)
 
 
+class OldPages(Case):
+    """The example is a script that starts the program and then shows the file that it wrote."""
+    not_about = ("to-the-end", "own-proof")
+    SHOW = "python3 p.py one out\ncat out/r.txt\n"
+    RIGHT = "import os, sys\nos.makedirs(sys.argv[2], exist_ok=True)\nopen(sys.argv[2] + '/r.txt', 'w').write(open(sys.argv[1] + '/a.txt').read().upper())\n"
+    VERSION = "import sys\nif '--version' in sys.argv:\n    sys.exit(print('1.0'))\n"
+    FIRST = "write p.py that writes the text of SOURCE/a.txt in capitals to OUT/r.txt | bash show.sh | diff - right.txt\n"
+
+    def ends(self, second, programs, without=""):
+        """Step 1 gets a right program. Step 2 is `second`, and the model writes one of `programs` after the other for it."""
+        self.tearDown()
+        self.setUp()
+        for path, text in {"show.sh": self.SHOW, "one/a.txt": "a\nb\n", "right.txt": "A\nB\n"}.items():
+            self.put(path, text)
+        self.env["UNTILDONE_WITHOUT"] = without
+        self.steps(self.FIRST + second)
+        left = list(programs)
+
+        def script(n, body):
+            if "write p.py that writes" in str(body["messages"]) and not self.journal("step_done"):
+                return {**WRITE, "path": "p.py", "content": self.RIGHT}
+            path, text = left.pop(0) if len(left) > 1 else left[0]
+            for name in ("p.py", "build.py"):
+                if wants_file(body, name) and name != path:
+                    return "```\n" + next((c for p, c in programs if p == name), self.RIGHT) + "```"
+            return {**WRITE, "path": path, "content": text}
+        self.model(script, n_ctx=32768)
+        return self.cli("run", "TASK.md", *self.options("--effort", "6", "--rework", "0", "--hours", "0.05"))[0]
+
+    @proves("P925")
+    def test_a_program_that_writes_nothing_any_more_does_not_pass_on_its_old_file(self):
+        """Step 2 broke the program. The check of step 1 showed the file of the version before: SUCCESS, and the program crashed at once."""
+        second = "add a --version option to p.py | python3 p.py --version | grep -q 1.0"
+        broken, right = self.VERSION + "nope\n", self.VERSION + self.RIGHT
+        self.assertEqual(self.ends(second, [("p.py", broken)], without="old-output,not-from-before"), 0, self.out)
+        self.assertEqual(self.ends(second, [("p.py", broken)]), 5, self.out)
+        self.assertEqual(self.text("p.py"), self.RIGHT)                                             # what was right is back
+        self.assertEqual(self.ends(second, [("p.py", broken), ("p.py", right)]), 0, self.out)
+        self.assertNotIn("when p.py is empty", self.out)                                            # the check is a good one
+
+    @proves("P925")
+    def test_a_page_that_a_program_makes_is_no_page_that_somebody_wrote(self):
+        """A page may be written by hand. This one is written by the check itself, each time it runs."""
+        for name in ("SHOW", "RIGHT", "FIRST"):
+            setattr(self, name, getattr(self, name).replace("r.txt", "r.html"))
+        second = "add a --version option to p.py | python3 p.py --version | grep -q 1.0"
+        self.assertEqual(self.ends(second, [("p.py", self.VERSION + "nope\n")]), 5, self.out)
+        self.assertEqual(self.text("p.py"), self.RIGHT)
+        self.assertEqual(self.ends(second, [("p.py", self.VERSION + self.RIGHT)]), 0, self.out)
+        self.assertNotIn("when p.py is empty", self.out)
+
+    @proves("P925")
+    def test_a_file_that_another_step_makes_now_is_no_old_one(self):
+        """Since step 2 the program reads an index that build.py makes: both are right."""
+        index = "text = open('one/a.txt').read().upper()\nopen('index.txt', 'w').write(text)\n"
+        reads = "import os, sys\nos.makedirs(sys.argv[2], exist_ok=True)\nopen(sys.argv[2] + '/r.txt', 'w').write(open('index.txt').read())\n"
+        second = "write build.py that writes index.txt, and let p.py read that | python3 build.py && grep -q A index.txt && grep -q index.txt p.py"
+        self.assertEqual(self.ends(second, [("build.py", index), ("p.py", reads)]), 0, self.out)
+        self.assertEqual(self.text("p.py"), reads)
+
+
 if __name__ == "__main__":
     unittest.main()
