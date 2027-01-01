@@ -103,7 +103,7 @@ func isMessage(line, message string) bool {
 // asShown is a command of an example as its answer shows it: with ` 2>&1` when a message for standard error is in the answer, and with the exit
 // code of the task when the answer ends with the message of such an end.
 func asShown(goal, command, answer string) string {
-	if ruleOff("shown-refusal") || ruleOff("strict-spaces") {
+	if ruleOff("shown-refusal") {
 		return command
 	}
 	var lines []string

@@ -67,7 +67,7 @@ var (
 // Tried says in words what the check of a finished step tried. What it has no words for it shows as it is.
 func Tried(root string, step *task.Step) (out []string) {
 	rest := step.Check
-	for _, form := range []*py.Regexp{exactRun, strictRun, exampleRun} {
+	for _, form := range []*py.Regexp{exactRun, strictRun, exampleRun, refusedRun} {
 		for _, m := range form.FindIter(step.Check) {
 			out = append(out, "`"+strings.TrimSpace(m.Group(1))+"` prints what is in "+m.Group(2))
 			rest = strings.Replace(rest, m.Group(0), "", 1)

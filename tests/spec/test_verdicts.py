@@ -115,6 +115,15 @@ class Verdicts(Case):
                 self.without = "said-commands"
                 self.assertEqual(self.verdict(name, KINDS[name][3]), 4, self.out)
 
+    @proves("P411", "P702")
+    def test_without_a_rule_about_spaces_only_spaces_are_judged_otherwise(self):
+        """`strict-spaces` off took away what makes a refusal right too: a program that ended with 0 was a SUCCESS, and the right one FAILED. And
+        the comparison as it is written without these rules was not known again: the report said that the model had thought it up."""
+        for self.without in ("strict-spaces", "exact-ends"):
+            for name in ("a_refusal", "signs_in_quotes"):
+                with self.subTest(name=name, without=self.without):
+                    self.both_ways(name)
+
     @proves("P782")
     def test_a_script_that_is_started_by_its_own_name(self):
         """It is right only when it can be started like that: without the right to run it no SUCCESS."""

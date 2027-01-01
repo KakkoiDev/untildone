@@ -48,6 +48,16 @@ class WrongPrograms(Case):
         self.assertTrue(self.told)
         self.assertEqual(self.ends("add.py", wrong.format("sys.exit(0)"), task, {"test_add.py": ADD}, "python3 test_add.py", without="exit-in-test"), 0, self.out)
 
+    @proves("P615", "P702")
+    def test_what_is_written_into_a_file_is_known_again_without_the_rules_about_spaces(self):
+        """A right program was UNPROVEN, "the model thought them up itself", when `strict-spaces` or `exact-ends` was off alone."""
+        right = SORT + "open(sys.argv[2], 'w').write(''.join(lines))\n"
+        for without in ("", "strict-spaces", "exact-ends"):
+            for program, codes in ((right, (0,)), (right.replace("join(lines)", "join(lines[::-1])"), (5,)), ("import sys\nopen(sys.argv[2], 'w').write('a\\nb\\n')\n", (4, 5))):
+                with self.subTest(without=without, program=program):
+                    self.assertIn(self.ends("order.py", program, WRITES, LINES, without=f"{without},to-the-end"), codes, self.out)
+                    self.assertNotIn("the model thought", self.out)
+
     @proves("P784")
     def test_a_program_that_may_end_itself(self):
         ends = "import sys\ndef add(a, b):\n    return a + b\ndef main(args=()):\n    print('usage: add A B')\n    sys.exit(0)\n"

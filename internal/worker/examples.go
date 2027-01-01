@@ -28,9 +28,10 @@ var (
 	comesOut = []string{".out", ".expected"}
 	runners  = map[string]string{".py": "python3", ".sh": "bash", ".js": "node", ".rb": "ruby", ".pl": "perl", ".php": "php"}
 	// the forms of a comparison with an example: the one that is written here, and the three that were written before it
-	exactRun                  = py.Compile(`\{ (` + aStart + `)(?: 2>&1)?(?: && echo '[^']*')?(?: \|\| \[ \$\? (?:=|-lt) \d+ \])? && echo; \} \| sed -e '/\^\[\[:space:\]\]\*\$/d' \| diff - <\(\{ cat ((?:'[^']*'|"[^"]*")+|\S+); echo; \} \| sed (?:-e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'|-e '/\^\[\[:space:\]\]\*\$/d')\)`)
-	strictRun                 = py.Compile(`\{ ((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) && echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
-	exampleRun                = py.Compile(`((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) \| diff (?:-wB|-w -I '\^\[\[:space:\]\]\*\$') - ('[^']*'|\S+)`)
+	exactRun                  = py.Compile(`\{ (` + aStart + `)` + aEnd + ` && echo; \} \| sed -e '/\^\[\[:space:\]\]\*\$/d' \| diff - <\(\{ cat ((?:'[^']*'|"[^"]*")+|\S+); echo; \} \| sed (?:-e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'|-e '/\^\[\[:space:\]\]\*\$/d')\)`)
+	strictRun                 = py.Compile(`\{ (` + aStart + `)` + aEnd + ` && echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d' \| diff - <\(\{ cat ((?:'[^']*'|"[^"]*")+|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
+	exampleRun                = py.Compile(`(` + aStart + `) \| diff (?:-wB|-w -I '\^\[\[:space:\]\]\*\$') - ((?:'[^']*'|"[^"]*")+|\S+)`)
+	refusedRun                = py.Compile(`\{ (` + aStart + `)` + aEnd + `; \} \| diff -w -I '\^\[\[:space:\]\]\*\$' - ((?:'[^']*'|"[^"]*")+|\S+)`) // the same with an end that the task shows
 	plainForms, oldPlainForms = plainOf(aRun(`|\b(?:` + otherStarts + `)`)), plainOf(aRun(""))
 )
 
@@ -74,7 +75,8 @@ const (
 	// a command as the harness writes it into a check, and as the person showed it (the rule said-commands)
 	aStart = `(?:python3|bash|sh|node|ruby|perl|php|blood run|` + otherStarts + `|\./[\w./-]+) ` + oneCommand + `+?`
 
-	quiet = `(?:\s*2>\s*(?:&1|/dev/null))?` // where the messages for standard error go: with it an answer that was typed in was not seen
+	aEnd  = `(?: 2>&1)?(?: && echo '[^']*')?(?: \|\| \[ \$\? (?:=|-lt) \d+ \])?` // what asShown puts behind it
+	quiet = `(?:\s*2>\s*(?:&1|/dev/null))?`                                      // where the messages for standard error go: with it an answer that was typed in was not seen
 	aPipe = `(?:-|/dev/stdin)`
 	flags = `(?:-\S*\w\S*\s+)*`
 	aFile = `('[^']*'|"[^"$]*"|[^\s<>'"()&;|-][^\s;&|()<>]*)`
@@ -109,6 +111,9 @@ func aRun(others string) string {
 func sameAs(command, answer string) string {
 	const tidy = `sed -e 's/[[:space:]]*$//' -e '/^$/d'`
 	if ruleOff("strict-spaces") {
+		if strings.Contains(command, " || [ $? ") || strings.HasSuffix(command, " 2>&1") { // what is right for a refusal (asShown) has nothing to do with spaces
+			command = "{ " + command + "; }"
+		}
 		return command + ` | diff -w -I '^[[:space:]]*$' - ` + answer
 	}
 	printed := `sed -e '/^[[:space:]]*$/d'`
@@ -257,7 +262,7 @@ func comparedIn(step *task.Step) []compared {
 }
 
 func comparisons(check string) (out []compared) {
-	for _, form := range []*py.Regexp{exactRun, strictRun, exampleRun} {
+	for _, form := range []*py.Regexp{exactRun, strictRun, exampleRun, refusedRun} {
 		for _, m := range form.FindIter(check) {
 			out = append(out, compared{m.Group(1), m.Group(2)})
 		}
