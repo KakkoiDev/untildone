@@ -774,6 +774,19 @@ class CannotRun(Case):
         self.assertEqual((code, "already running in this folder" in out), (3, True), out)
         self.assertEqual(len(self.requests), 1)
 
+    @proves("P25")
+    def test_one_run_per_folder_also_when_a_command_deleted_the_lock(self):
+        """Without a lock a second run begins beside the first, and both write the same state and the same files."""
+        for what in ("rm .untildone/lock", "rm -rf .untildone"):
+            with self.subTest(what):
+                self.again()
+                self.model(lambda n, body: shell(what) if n == 0 else ("hang",))
+                self.start("run", "x", "--check", "false", *self.options("--first-token-seconds", "60"))
+                self.wait_for(lambda: len(self.requests) == 2 and (self.root / ".untildone/lock").exists())
+                code, out = self.cli("run", *self.options())
+                self.assertEqual((code, "already running in this folder" in out), (3, True), out)
+                self.assertEqual(len(self.requests), 2)
+
 
 class Stopped(Case):
     @proves("P10")
