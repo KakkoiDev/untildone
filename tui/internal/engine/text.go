@@ -473,6 +473,8 @@ func sentence(r row) (string, bool) {
 		return "Files that were changed by hand since the last run stay as they are: " + files + ".", false
 	case "goal_instead":
 		return "The plan named only files that are there already, so the whole task is the step.", false
+	case "from_before":
+		return "The check of " + strings.ToLower(step[:1]) + step[1:] + " passed only because of files that an earlier run of the program had left (" + r.names("without", 4) + "). Now the program dies" + because(clip(r.str("died"), 120)) + ".", false
 	case "data_afresh":
 		if r.yes("passes") {
 			return step + " passes its check when what earlier runs of the program had saved is left out.", false

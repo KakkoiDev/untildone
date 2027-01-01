@@ -231,6 +231,7 @@ func TestSentences(t *testing.T) {
 		{`{"event":"settled","step":3,"why":"37 turns","empty":false}`, "Step 3 stays as it is: its check does not pass, the best version was kept (37 turns).", false, true},
 		{`{"event":"settled","step":3,"why":"37 turns","empty":true}`, "Step 3 is given up: the model made nothing for it (37 turns).", false, true},
 		{`{"event":"weak_check","step":2,"why":["it also passes when a.txt is empty"]}`, "Step 2: its check is weak, a wrong result could pass it too (it also passes when a.txt is empty).", false, true},
+		{`{"event":"from_before","step":2,"without":["one.out"],"died":"NameError: name 'x' is not defined"}`, "The check of step 2 passed only because of files that an earlier run of the program had left (one.out). Now the program dies (NameError: name 'x' is not defined).", false, false},
 		{`{"event":"regressed","step":2}`, "Step 2 was done, but its check does not pass any more. It is open again.", true, true},
 		{`{"event":"contradiction","why":"checks contradict each other"}`, "Needs a look: checks contradict each other.", false, true},
 		{`{"event":"harness_error","step":1,"error":"Traceback\n  File x\nIsADirectoryError: a"}`, "A mistake inside untildone (IsADirectoryError: a). It costs one try; the work goes on.", false, true},

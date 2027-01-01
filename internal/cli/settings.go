@@ -210,7 +210,7 @@ func settings(file string, known, wanted []option) (given []string, err error) {
 func key(a *Args) (string, error) {
 	switch a.KeyFile {
 	case "":
-		return sendable(strings.TrimSpace(os.Getenv("UNTILDONE_API_KEY")), "UNTILDONE_API_KEY")
+		return sendable(os.Getenv("UNTILDONE_API_KEY"), "UNTILDONE_API_KEY")
 	case "-":
 		text, err := stdin("the key", "untildone "+a.Cmd+" ... --api-key-file - < key.txt")
 		if err != nil {
