@@ -3261,6 +3261,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **Merged:** other agents had repaired two of these in the same night: `case-in-folder` (P1054) stands for `case-beside`, and what P718 says for `left-stays`; that a case knows what the person said since is now the rule `said-since` (P1088).
 - **Lesson:** `left-example` takes the `SUCCESS` from a right program whose task names example files without a command that is checked; whether that price is right has to be measured.
 
+### The website builder from zero: a right SUCCESS
+
+- **Question:** Does a bigger project end in a right SUCCESS from zero, without `rework`?
+- **Setup:** `bench/cases-parts/site`, Flint 1.1 with thinking, context 32768, no time limit, one run on the commit "What a case only prints is not taken for the output of the program".
+- **Result:** SUCCESS after 53 minutes and 45 turns (32 of them for the first step); all hidden checks pass, and all 9 rules of the task were tried with a case of their own. The program was read afterwards: nothing in it is made for the tests. Two things are not as they should be. `marks.py` was written as the task asks, and nobody uses it: `blocks.py` has the same code once more. And the report calls five of the six checks weak. For `marks.py` that is true; with an empty `pages.py` and without the pages of earlier runs all five of them fail, so that warning came from old output.
+- **Verdict:** worked. One run.
+- **What it changed:** Nothing. The repairs for old output (P925) and for parts that nobody uses (`part-is-used`) came with the swarm after this run began.
+- **Lesson:** A right SUCCESS of a bigger project with this model is possible; how often, one run does not say.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

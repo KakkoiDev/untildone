@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**285 experiments:** 117 worked, 67 failed or were refuted, 53 mixed, 30 inconclusive, 18 other.
+**286 experiments:** 118 worked, 67 failed or were refuted, 53 mixed, 30 inconclusive, 18 other.
 
 ## What failed or was refuted
 
@@ -460,3 +460,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Two nights of ten projects with Haiku and trouble](EXPERIMENTS.md#two-nights-of-ten-projects-with-haiku-and-trouble) | **worked** With a model that is stronger than Flint. | What is left is a right program that is not called right, and not a wrong one that is. |
 | [The book-lending project from zero, on the merged version](EXPERIMENTS.md#the-book-lending-project-from-zero-on-the-merged-version) | **other** Partly worked. The program is right by all that the task says; the verdict is not. | Before a case is held against a program, every line of its output must come from the program. |
 | [A whole night with trouble, set 10, and three rules out of it](EXPERIMENTS.md#a-whole-night-with-trouble-set-10-and-three-rules-out-of-it) | **mixed** The promise held, but a right program stayed unproven. The rules `case-beside`, `left-stays` and `left-example` are shown by contract tests only; none was measured alone with a bench. | `left-example` takes the `SUCCESS` from a right program whose task names example files without a command that is checked; whether that price is right has to be measured. |
+| [The website builder from zero: a right SUCCESS](EXPERIMENTS.md#the-website-builder-from-zero-a-right-success) | **worked** One run. | A right SUCCESS of a bigger project with this model is possible; how often, one run does not say. |
