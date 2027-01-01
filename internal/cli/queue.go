@@ -247,6 +247,12 @@ func putInLine(line *task.Queue, source, folder, check string, first bool) (int,
 	if wrong := unfit(folder); wrong != "" {
 		return 0, errors.New(wrong)
 	}
+	if !exists(folder) { // from now on a folder that is not there is one that is gone, and no run makes an empty one for it
+		if err := os.MkdirAll(folder, 0o777); err != nil {
+			return 0, err
+		}
+		tell("made the folder " + folder)
+	}
 	rows, _ := line.Rows()
 	for _, row := range rows {
 		if row.Task == source && row.Dir == folder && row.Check == check && (row.Status == "waiting" || row.Status == "running") {
@@ -396,10 +402,11 @@ func (r *runner) work() error {
 			}
 			continue
 		}
-		watch := task.Since()
-		code, err := r.one(row)
-		if err != nil {
-			return err
+		watch, code := task.Since(), 3 // its folder is gone: a run would do the work in a new, empty one, and say done
+		if isDir(row.Dir) {
+			if code, err = r.one(row); err != nil {
+				return err
+			}
 		}
 		took, pause := watch(), time.Duration(0)
 		if code == 3 && !free(row.Dir) { // somebody was faster
@@ -463,7 +470,7 @@ func whyNot(row *task.Row, code int) string {
 		if errors.As(err, &wrong) {
 			return wrong.text
 		}
-	} else if code == 3 && filepath.IsAbs(row.Task) && !exists(row.Task) && !isDir(row.Dir) {
+	} else if code == 3 && !isDir(row.Dir) {
 		return "its folder is not there any more"
 	} else if _, _, _, wrong := assignment(&Args{Task: row.Task, Check: row.Check}, row.Dir); code == 3 && wrong != "" { // the task file itself, before what a run of before found
 		return wrong

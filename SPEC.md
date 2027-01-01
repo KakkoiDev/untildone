@@ -1125,6 +1125,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P709** A case that the model thinks up for a rule (P201) and whose commands never start the program is no case (the rule `case-runs-it`): the model is told so once, and when its next one does not start it either, the rule counts as not tried.
 
+**P640** A project whose folder is not there when its turn comes is not done in a new, empty one: `queue add` makes a folder that is not there yet and says so, and a task whose folder is gone later is tried three times and failed with that reason.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

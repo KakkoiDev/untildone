@@ -115,6 +115,21 @@ class Night(Case):
         self.assertEqual(self.order(), ["one", "two", "three"], self.asked)                          # two goes on, one is not done again
         self.assertEqual([(row["status"], row["errors"], row["rounds"]) for row in self.rows()], [("finished", 0, 0)] * 3)
 
+    @proves("P640")
+    def test_a_project_that_disappears_is_not_done_in_an_empty_folder(self):
+        self.model_by_project()
+        self.project("stays")
+        (self.root / "proj").mkdir()
+        self.put("proj/mine.txt", "work of a month\n")
+        self.assertEqual(self.cli("queue", "add", "write out.txt for goal.", "--check", OK, "--dir", "proj")[0], 0, self.out)
+        self.assertEqual(self.cli("queue", "add", "write out.txt for new.", "--check", OK, "--dir", "new")[0], 0, self.out)
+        self.assertIn("made the folder", self.out)                                                  # a folder for a new project is made at once
+        shutil.rmtree(self.root / "proj")                                                           # the person moves it away
+        self.assertEqual(self.cli("queue", "run", *self.options("--quiet"))[0], 1, self.out)
+        self.assertEqual([(row["status"], row["result"]) for row in self.rows()],
+                         [("finished", "done, every check passed"), ("failed", "could not run (exit 3): its folder is not there any more"), ("finished", "done, every check passed")])
+        self.assertEqual((self.order(), self.there("proj", "new")), (["stays", "new"], [False, True]))
+
 
 if __name__ == "__main__":
     unittest.main()
