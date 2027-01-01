@@ -47,8 +47,8 @@ func TestALineIsChangedInWhatItSays(t *testing.T) {
 		return out
 	}
 	for line, want := range map[string][]string{
-		"add 7 39\n": {"add 8 40\n", "39\n", "add 7 39 add 7 39\n"},
-		"Zoe\n":      {"Apf\n", "Zoe Zoe\n"},
+		"add 7 39\n": {"add 8 40\n", "39\n", "add 7 39 add 7 39\n", "add 7 3\n", "add \n", "93 7 dda\n"},
+		"Zoe\n":      {"Apf\n", "Zoe Zoe\n", "Zo\n", "Z\n", "eoZ\n"},
 		"a 1\nb 2\n": nil,
 		"\n":         nil,
 	} {

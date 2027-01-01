@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
@@ -92,7 +93,26 @@ func otherLines(text string) (out []variation) {
 	}, line))
 	add("with only its last word", words[len(words)-1])
 	add("twice on its line", line+" "+line)
+	// and in its shape: brackets and dots have no other letters, and a line of them is balanced twice as well
+	letters := []rune(line)
+	add("without its last character", string(letters[:len(letters)-1]))
+	add("with only its first half", string(letters[:len(letters)/2]))
+	backwards := slices.Clone(letters)
+	slices.Reverse(backwards)
+	add("backwards", string(backwards))
 	return out
+}
+
+var anyWord = regexp.MustCompile(`[\pL\pN]+`)
+
+// answersInItsWords: the answer is one of a few words that the task itself names, as `yes`, `valid` or `not balanced` are. A right program
+// gives such a word for most other lines as well, so that it stays the same says nothing. An answer with a number in it is never one.
+func answersInItsWords(task, printed string) bool {
+	words := anyWord.FindAllString(strings.ToLower(printed), -1)
+	named := anyWord.FindAllString(strings.ToLower(task), -1)
+	return len(words) > 0 && len(words) <= 3 && !slices.ContainsFunc(words, func(word string) bool {
+		return !strings.ContainsFunc(word, unicode.IsLetter) || !slices.Contains(named, word)
+	})
 }
 
 // ofEmpty: the task says what is to happen with an empty file, so that is no case that nobody asked about.
@@ -189,7 +209,7 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 		if len(others) > 0 { // right after the empty file, and without the "first line", which is the text itself
 			tries = slices.Concat([]variation{{name: "empty"}}, others, slices.DeleteFunc(variations(string(was)), func(v variation) bool { return v.text == "" }))
 		}
-		bare, probed := false, false
+		bare, probed := false, 0
 		for _, v := range tries {
 			if time.Now().After(until) {
 				whole, late = false, true
@@ -201,7 +221,9 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 			code, said := twin.Run(c.shows(check), limit, false)
 			if w.scriptOf(c.command) == "" || stillHas(under(twin.Root, name), v.text) {
 				tried++
-				probed = probed || v.probe
+				if v.probe {
+					probed++
+				}
 				switch alike := said == usual && py.Strip(said) != ""; {
 				case alike:
 					same++
@@ -222,7 +244,8 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 			}
 		}
 		_ = os.WriteFile(under(twin.Root, name), was, 0o666)
-		if bare && probed { // that the empty file gives another answer is no more than for the first line alone, below
+		// that the empty file gives another answer is no more than for the first line alone, below
+		if bare && probed == len(others) && !answersInItsWords(w.state.Goal, usual) {
 			same++
 		}
 	}
