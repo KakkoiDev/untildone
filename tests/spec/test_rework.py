@@ -106,6 +106,37 @@ class Rework(Case):
         code, out = self.rework(lambda n, body: LOOK, "it must say yes", "--step", "1", "--check", "grep -q yes out.txt")
         self.assertEqual((code, len(self.state()["steps"]), len(self.requests)), (0, 1, 0), out)
 
+    def stopped(self, *args):
+        """`rework`, and Ctrl-C while the model thinks about its first action."""
+        self.model(lambda n, body: ("hang",))
+        proc = self.start("rework", *args, *self.options("--first-token-seconds", "60", "--idle-seconds", "60", "--turn-seconds", "90"))
+        self.wait_for(lambda: self.requests)
+        proc.send_signal(signal.SIGINT)
+        proc.communicate(timeout=30)
+
+    @proves("P161")
+    def test_words_that_nobody_heard_are_not_replaced_by_the_next_ones(self):
+        """The person stopped `rework "A"` to say B as well. Only B was said to the model, and the run ended as SUCCESS."""
+        for before in (self.no_server, self.stopped):
+            with self.subTest(before.__name__):
+                self.anew()
+                self.failed()
+                before("the header is missing")
+                before("the footer is missing")
+                before("the footer is missing")
+                code, out = self.rework(lambda n, body: WRITE, "the footer is missing")
+                self.assertEqual((code, self.state()["steps"][0]["said"]), (0, "the header is missing\nthe footer is missing"), out)
+                self.assertIn("the header is missing\\nthe footer is missing", json.dumps(self.requests))
+
+    @proves("P635")
+    def test_words_of_a_rework_that_was_stopped_at_once_are_not_taken_as_done(self):
+        self.failed()
+        self.stopped(WORDS)
+        self.put("out.txt", "ok\n")
+        code, out = self.rework(lambda n, body: LOOK)
+        self.assertNotIn("SUCCESS", out)
+        self.assertEqual([s["text"] for s in self.state()["steps"]], ["make out.txt", WORDS], out)
+
     @proves("P161")
     def test_what_the_person_put_right_by_hand_passes_without_words(self):
         self.failed()

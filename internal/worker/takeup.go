@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/task"
 )
@@ -16,9 +17,16 @@ import (
 func TakeUp(step *task.Step, said, check string) {
 	step.Status, step.Before, step.Empty, step.Final = "todo", tries(step), false, false
 	step.Rounds, step.Regressed, step.Fails, step.Reached = 0, 0, 0, nil
+	waiting := Unheard(step)
 	step.Clashes, step.Earlier = 0, step.Attempts
 	if said != "" {
-		step.Said, step.Heard = said, 0
+		if waiting && !strings.Contains("\n"+step.Said+"\n", "\n"+said+"\n") { // no server answered, or the person stopped it to say more
+			said = step.Said + "\n" + said
+		}
+		if !waiting || len(said) > len(step.Said) {
+			step.Said = said
+		}
+		step.Heard = 0
 	}
 	known := !ThoughtUp(step)
 	switch {
@@ -27,7 +35,9 @@ func TakeUp(step *task.Step, said, check string) {
 			step.Replaced = step.Check
 		}
 		step.Check, step.CheckFrom, step.LastCheck = check, "user", ""
-		step.Earlier = -1 // what was said is proven by it. Only what is said later, without a check, is not
+		if !waiting || said == "" {
+			step.Earlier = -1 // what was said is proven by it. Only what is said later, without a check, is not
+		}
 		step.OwnCheck = true
 		step.Prove = false                                              // a test that was still to be written would take its place
 		step.Best, step.Record, step.Far = nil, nil, ""                 // how far another check came says nothing about this one
