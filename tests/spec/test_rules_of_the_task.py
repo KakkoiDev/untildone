@@ -2,6 +2,8 @@
 import hashlib
 import json
 import re
+import signal
+import threading
 
 from harness import WRITE, Case, kind, proves, wants_file
 
@@ -477,6 +479,30 @@ class Rules(Case):
         self.assertEqual(self.cli("run", *self.options(*small))[0], 4, self.out)
         self.assertEqual(self.cli("run", *self.options(*OPTIONS))[0], 0, self.out)      # what the report says to do
         self.assertEqual(self.text("show.py"), ONCE, self.out)
+
+    @proves("P718")
+    def test_a_person_who_stopped_the_look_at_the_rules_twice_can_still_have_them_tried(self):
+        """Ctrl-C twice in the look, which can take 20 minutes: "interrupted there twice", and every later run said UNPROVEN and told them to run it again."""
+        held = {}
+        plain = self.writer(lambda rule: TWICE)
+
+        def script(n, body):
+            if RULE in body["messages"][-1]["content"] and held["stop"]:
+                held["here"].set()
+                held["go"].wait(30)
+            return plain(n, body)
+        self.model(script)
+        for _ in range(2):
+            held.update(stop=True, here=threading.Event(), go=threading.Event())
+            proc = self.start("run", TASK, *self.options(*OPTIONS, "--first-token-seconds", "60", "--turn-seconds", "90"))
+            self.wait_for(held["here"].is_set, 40, "the rules were not tried")
+            proc.send_signal(signal.SIGINT)
+            held["stop"] = False
+            held["go"].set()
+            self.assertEqual(self.ended(proc, 30), 130)
+        self.assertEqual(self.cli("run", *self.options(*OPTIONS))[0], 0, self.out)
+        self.assertEqual(self.text("show.py"), ONCE, self.out)
+        self.assertNotIn("NOT tried", self.out)
 
     @proves("P719")
     def test_a_case_without_an_answer_is_asked_for_once_more(self):

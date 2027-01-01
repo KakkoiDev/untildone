@@ -165,8 +165,7 @@ func (w *Worker) tryRound() bool {
 	if w.state.RulesBegan++; w.state.RulesBegan > 2 && again {
 		w.save()
 		return false
-	} else if w.state.RulesBegan > 2 {
-		w.state.RulesTried = true
+	} else if w.state.RulesBegan > 2 { // not noted as tried: the next run of a person tries them
 		w.state.Looked = append(w.state.Looked, notTried+"the run was interrupted there twice")
 		w.save()
 		return false
