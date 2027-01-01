@@ -161,16 +161,31 @@ class First(Case):
     def test_a_task_whose_check_does_not_pass_has_no_tick_in_the_line(self):
         self.two("queue", "add", "make out.txt", "--check", "false")
         self.model(lambda n, body: WRITE)
-        seen = self.terminal("queue", "run", *self.options("--effort", "2"), limit=60)
+        seen = self.terminal("queue", "run", *self.options("--effort", "2"), code=1, limit=60)
         self.assertRegex(self.two("queue")[0], r"\[~\] 1\. .*some checks do not pass")
         self.assertNotIn("untildone log", seen)                                                                 # one voice says what to do next: the queue
+
+    @proves("P712")
+    def test_the_line_ends_with_1_when_a_project_failed(self):
+        self.model(lambda n, body: WRITE)
+        run = ("queue", "run", *self.options("--effort", "2", "--rework", "0"))
+        self.two("queue", "add", "make out.txt", "--dir", "unproven")
+        self.two(*run, code=0)                                                                                  # not proven is not failed
+        self.two("queue", "add", "make out.txt", "--check", "test -e fine", "--dir", "bad")
+        self.two("queue", "add", "make out.txt", "--check", "grep -q ok out.txt", "--dir", "good")
+        self.two(*run, code=1)
+        self.assertRegex(self.two("queue")[0], r"\[x\] 3\. ")                                                   # the one behind it was worked on
+        self.two(*run, code=1)                                                                                  # it has failed still
+        (self.root / "bad" / "fine").touch()
+        self.two("rework", "--dir", "bad", *self.options("--effort", "2"), code=0)
+        self.two(*run, code=0)
 
     @proves("P502")
     def test_the_line_says_where_to_see_what_a_finished_task_still_needs(self):
         self.model(lambda n, body: WRITE)
         self.two("queue", "add", "make out.txt", "--check", "grep -q ok out.txt", "--dir", "good")
         self.two("queue", "add", "make out.txt", "--check", "false", "--dir", "bad")
-        self.two("queue", "run", *self.options("--effort", "2", "--rework", "0"), code=0)
+        self.two("queue", "run", *self.options("--effort", "2", "--rework", "0"), code=1)
         seen = self.terminal("queue")
         self.assertRegex(seen, r"untildone status \S*bad")
         self.assertNotRegex(seen, r"untildone status \S*good")

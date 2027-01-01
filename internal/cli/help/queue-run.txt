@@ -18,7 +18,8 @@ OPTIONS
   --no-input  never ask a question (queue run never does)
 
 All other options go to every run: untildone run --help
-Exit codes: 0 all finished; 1 some failed; 3 it runs already; 130 stopped.
+Exit codes: 0 all finished, none FAILED (UNPROVEN is no failure); 1 some failed;
+3 it runs already; 130 stopped.
 
 MORE
   https://github.com/KakkoiDev/untildone#many-tasks-one-machine

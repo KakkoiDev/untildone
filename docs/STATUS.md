@@ -92,4 +92,4 @@ exists; it has not been measured with real users.
 ## Exit codes of a run
 
 0 done, every check passed. 4 done, but not everything was checked. 5 finished, a step was given up (its best version was kept).
-2 not finished (time limit). 3 cannot run. 130 interrupted. The queue runner: 0, 1, 3, 130.
+2 not finished (time limit). 3 cannot run. 130 interrupted. The queue runner: 0, 1 (some project failed), 3, 130.

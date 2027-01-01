@@ -30,7 +30,7 @@ commit is `bfac128`); this describes the one in Go that took its place.
 | `check [TASK.md] [--dir]` | Tries every check on the files as they are, 60 s each | 0; 1: some check has a problem; 3: no such file |
 | `queue` | Shows the line | 0 |
 | `queue add TASK [--dir] [--check] [--first]` | Puts a task in line | 0; 3: no such file, or home folder |
-| `queue run [--slice 1] [--watch] [options of run]` | Works through the line | 0: all finished; 1: some failed; 3: a runner exists; 130: stopped |
+| `queue run [--slice 1] [--watch] [options of run]` | Works through the line | 0: all finished, none `FAILED`; 1: some failed (P712); 3: a runner exists; 130: stopped |
 | `queue stop` | Ends the runner, from anywhere | 0: none runs now; 1: it did not stop within 60 s |
 | `queue remove ID` | Takes a task out | 0; 1: no such ID |
 | `queue move ID PLACE` | Gives a waiting task another place: `first`, `last`, `up`, `down`, `before ID`, `after ID` | 0, also when it is there already; 2: no such ID, or it cannot be moved |
@@ -717,6 +717,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P122** The report names the new files, and the steps whose check passed without any work. `status` says `stopped` when nobody works on a task that has no end yet, and why a run could not start.
 
 **P123** `run TASK --fresh` begins the same task anew: files stay as they are, the old records go to `previous-<unix time>/`.
+
+**P712** `queue run` ends with exit code 1 when a task of the line could not run, or ended `FAILED` and was not repaired since with `rework`; a task that is `UNPROVEN` is no failure. The tasks behind a failed one are worked on all the same.
 
 **P124** The line says why a task could not run, and has `[~]` in front of one that ended with a check that does not pass. A task that is added twice is noted.
 

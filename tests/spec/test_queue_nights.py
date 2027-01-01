@@ -59,7 +59,7 @@ class Night(Case):
         self.assertEqual(self.cli("queue", "move", "6", "first")[0], 0, self.out)
         self.assertEqual(self.shown(), [(1, "running"), (6, "waiting"), (2, "waiting"), (3, "waiting"), (4, "waiting")])
         go.set()
-        self.assertEqual(self.ended(runner, 90), 0, self.out)
+        self.assertEqual(self.ended(runner, 90), 1, self.out)                 # one of them failed: P712
         rows = {row["id"]: row for row in self.rows()}
         self.assertEqual({k: row["status"] for k, row in rows.items()}, {k: "finished" for k in (1, 2, 3, 4, 6)})
         self.assertEqual([rows[k]["result"] for k in (1, 4, 6)], ["done, every check passed"] * 3)

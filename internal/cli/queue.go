@@ -333,11 +333,24 @@ func runQueue(line *task.Queue, options []string, hours float64, watch bool) int
 	rows, err := line.Rows()
 	afterFailure(rows)
 	for _, row := range rows {
-		if row.Status != "finished" {
+		if row.Status != "finished" || failedStill(row) {
 			return 1
 		}
 	}
 	return 0
+}
+
+// failedStill: its run ended FAILED, and nothing repaired it since; `untildone rework` in its folder does not change the line.
+func failedStill(row *task.Row) bool {
+	if row.Result != results[5] {
+		return false
+	}
+	state := task.ReadState(filepath.Join(row.Dir, ".untildone", "state.json"))
+	if state == nil {
+		return true
+	}
+	word, _ := verdict(state)
+	return word == "FAILED"
 }
 
 // left is a task that says it runs, but nobody works in its folder. Only the runner may ask that, before its first task.
