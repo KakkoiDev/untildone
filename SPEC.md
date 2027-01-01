@@ -1195,7 +1195,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P721** No other versions (8.6) are drawn of a file that uses, or is used by, another program that this run made and that belongs to the same step or to one before it (the rule `no-blind-draws`): what one of them lacks may be in the other, and the check does not say in which.
 
-**P733** A case that the model thinks up for a rule (P201) and that says otherwise than an example of the person is dropped (the rule `case-example`): a case of one command that has the words of the command of the example, where a file of the same contents may have another name, and that expects another output than the file of the person holds.
+**P733** A case that the model thinks up for a rule (P201) and that says otherwise than an example of the person is dropped (the rule `case-example`): a case of one command that has the words of the command of the example, where a file of the same contents may have another name, and that expects another output than the file of the person holds. A case that brings other files than the project has, in the folder that the command names or for the program to open by itself, is not that example, and is run.
 
 **P640** A project whose folder is not there when its turn comes is not done in a new, empty one: `queue add` makes a folder that is not there yet and says so, and a task whose folder is gone later is tried three times and failed with that reason.
 

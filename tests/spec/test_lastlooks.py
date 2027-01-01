@@ -179,6 +179,37 @@ class LastLooks(Case):
                     self.assertEqual(code == 0, not kept, self.out)
                     self.env["UNTILDONE_WITHOUT"] = ""
 
+    @proves("P733")
+    def test_a_case_with_other_files_in_the_folder_of_the_example_is_no_example(self):
+        """The example names a folder, and so does the case, with other files in it. Each such case was dropped as the example itself, and the run was a
+        SUCCESS with every rule tried. Data that the program opens by itself is the same."""
+        for reads in ("sys.argv[1] + '/a.txt'", "'words/a.txt'", "'a.txt'"):
+            with self.subTest(reads=reads):
+                self.tearDown()
+                self.setUp()
+                named = ["words"] if "argv" in reads else ["all"]
+                file = "a.txt" if reads == "'a.txt'" else "words/a.txt"
+                self.put("example.sh", f"python3 show.py {named[0]}\n")
+                self.put("example.out", "a\nb\n")
+                (self.root / file).parent.mkdir(exist_ok=True)
+                self.put(file, "a b\n")
+                wrong = f"import sys\nprint(*sorted(open({reads}).read().split()), sep='\\n')\n"
+                right = wrong.replace("sorted(", "sorted(set(").replace("split())", "split()))")
+
+                def more(text, body):
+                    if RULE in text:
+                        return {"case": "a word twice", "files": [{"name": file, "content": "c c\n"}], "commands": [["python3", "show.py", *named]], "must_print": ["c"]}
+                    if "What must command" in text:
+                        return {"because": "each word once", "prints": ["c"]}
+                    if "What does each command print" in text:
+                        return {"1": {"command": "x", "because": "it is so", "prints": ["c"]}}
+                    if "Which output is what the TASK says" in text:
+                        return {"because": "so", "right": "A" if text.index("c\nc") > text.index("\nc\n") else "B"}
+                script = self.writer("show.py", lambda text: right if "do not hold yet" in text else wrong, more)
+                self.run_task(script, *LOOKS, task=SHOW, check="")
+                self.assertEqual(self.text("show.py"), right, self.out)
+                self.assertFalse([e for e in self.journal("rule_tried") if e["why"] == "the example says otherwise"])
+
     def show_second(self):
         script = self.show()
 

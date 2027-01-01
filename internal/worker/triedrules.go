@@ -661,6 +661,9 @@ func (w *Worker) againstExample(found *py.Object, start []string) bool {
 		}
 		return strings.Join(out, "\n")
 	}
+	if w.bringsOther(made, words) {
+		return false
+	}
 	mine, must := meaning(words, made), tidy(strings.Join(stringsOf(found.Get("must_print")), "\n"))
 	against := false
 	for _, step := range w.state.Steps {
@@ -685,6 +688,30 @@ func (w *Worker) againstExample(found *py.Object, start []string) bool {
 		}
 	}
 	return against
+}
+
+// bringsOther: the case has files that its command does not name, and they are not as in the project: another file in the folder that the
+// command names, or data that the program opens by itself. Then it is not the example. With a folder as the example each case of a program was
+// dropped for the example, none was ever run, and the report said that all rules were tried.
+func (w *Worker) bringsOther(made map[string]string, words []string) bool {
+	var folders []string
+	for name, text := range made {
+		if slices.ContainsFunc(words, func(word string) bool { return filepath.Clean(word) == name }) {
+			continue
+		}
+		theirs, ok := readStrict(under(w.space.Root, name))
+		if !ok || strings.TrimRight(theirs, "\n") != strings.TrimRight(text, "\n") {
+			return true
+		}
+		if top, _, in := strings.Cut(filepath.ToSlash(name), "/"); in {
+			folders = append(folders, top+"/")
+		}
+	}
+	return slices.ContainsFunc(w.space.Files(), func(path string) bool { // caseSteps empties the folder first: a file that the case leaves out is gone
+		name := w.space.Rel(path)
+		_, kept := made[name]
+		return !kept && slices.ContainsFunc(folders, func(top string) bool { return strings.HasPrefix(name, top) })
+	})
 }
 
 // withEarlier puts what the commands before the last one print in front of what must be printed, when that is only for the last command. A
