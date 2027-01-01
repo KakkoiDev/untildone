@@ -27,7 +27,7 @@
      [!] = given up: the model produced nothing for it
      [~] = worked on and finished, but the check does not pass (1): the model's best version was kept
      existing files changed: notes.txt (as they were: .untildone/original/files)
-     the harness stepped in: 6 fresh conversations; 2 repeats refused; 1 worker restarts
+     the harness stepped in: 6 fresh conversations; 2 repeats refused; 1 restart after a crash or a freeze
 
 
 

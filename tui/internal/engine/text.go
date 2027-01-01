@@ -230,9 +230,9 @@ func sentence(r row) (string, bool) {
 	}
 	switch r.str("event") {
 	case "worker_start":
-		return "The worker starts with the model " + modelName(r.str("model")) + ".", false
+		return "The work starts with the model " + modelName(r.str("model")) + ".", false
 	case "worker_restart":
-		return "The worker stopped" + because(stopped(reason)) + " and is started again; nothing is lost.", false
+		return "The work stopped unexpectedly" + because(stopped(reason)) + " and is started again; nothing is lost.", false
 	case "server_start":
 		if r.yes("again") {
 			return "The model server is started again.", false

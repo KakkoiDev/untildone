@@ -374,7 +374,7 @@ func TestRealQueueFromStartToEnd(t *testing.T) {
 	for _, e := range events {
 		texts += e.Text + "\n"
 	}
-	for _, want := range []string{"The worker starts with the model fake-small.", "The work was stopped.", "Step 1 is done: its check passes.", "The work is over: every step is done."} {
+	for _, want := range []string{"The work starts with the model fake-small.", "The work was stopped.", "Step 1 is done: its check passes.", "The work is over: every step is done."} {
 		if !strings.Contains(texts, want) {
 			t.Errorf("%q is missing in\n%s", want, texts)
 		}

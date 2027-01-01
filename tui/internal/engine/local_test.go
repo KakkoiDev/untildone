@@ -157,10 +157,10 @@ func TestSentences(t *testing.T) {
 		row, want   string
 		rescue, bad bool
 	}{
-		{`{"event":"worker_start","model":"/models/qwen3-1.7b-q4_K_M.gguf"}`, "The worker starts with the model qwen3-1.7b-q4_K_M.", false, false},
-		{`{"event":"worker_restart","why":"exit -9","n":3}`, "The worker stopped (it was killed) and is started again; nothing is lost.", true, false},
-		{`{"event":"worker_restart","why":"exit 1","n":3}`, "The worker stopped (it ended with an error) and is started again; nothing is lost.", true, false},
-		{`{"event":"worker_restart","why":"no sign of life (last: tool)"}`, "The worker stopped (it gave no sign of life) and is started again; nothing is lost.", true, false},
+		{`{"event":"worker_start","model":"/models/qwen3-1.7b-q4_K_M.gguf"}`, "The work starts with the model qwen3-1.7b-q4_K_M.", false, false},
+		{`{"event":"worker_restart","why":"exit -9","n":3}`, "The work stopped unexpectedly (it was killed) and is started again; nothing is lost.", true, false},
+		{`{"event":"worker_restart","why":"exit 1","n":3}`, "The work stopped unexpectedly (it ended with an error) and is started again; nothing is lost.", true, false},
+		{`{"event":"worker_restart","why":"no sign of life (last: tool)"}`, "The work stopped unexpectedly (it gave no sign of life) and is started again; nothing is lost.", true, false},
 		{`{"event":"server_start","again":false}`, "The model server is started.", false, false},
 		{`{"event":"server_start","again":true}`, "The model server is started again.", true, false},
 		{`{"event":"server_error","n":1,"error":"the stream ended early"}`, "The model server has a problem (the stream ended early); waiting for it.", true, true},

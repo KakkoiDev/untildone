@@ -664,7 +664,7 @@ func (s *Supervisor) watch() (int, error) {
 		}
 		crashes++
 		s.Store.Log("worker_restart", "why", why, "n", s.restarts)
-		s.Say("worker restarted: " + why)
+		s.Say("started again after a problem: " + why)
 		noDisk := full(s.Store.Dir)
 		if noDisk && !toldDisk {
 			s.Say(s.noDisk() + ". Make some room, and the work goes on by itself; stop with Ctrl-C.")
@@ -679,8 +679,8 @@ func (s *Supervisor) watch() (int, error) {
 				s.Say(GivingUp + s.noDisk() + ". Make some room; the same command then continues the work.")
 				return CannotRun, nil
 			}
-			s.noWork(fmt.Sprintf("the worker crashes before it can do anything; see %s/worker.log", s.Store.Dir))
-			s.Say(fmt.Sprintf(GivingUp+"the worker crashes before it can do anything; see %s/worker.log. The same command continues the work.", s.Store.Dir))
+			s.noWork(fmt.Sprintf("it crashes at once, before it can do anything; see %s/worker.log", s.Store.Dir))
+			s.Say(fmt.Sprintf(GivingUp+"it crashes at once, before it can do anything; see %s/worker.log. The same command continues the work.", s.Store.Dir))
 			return CannotRun, nil
 		}
 		if crashes == s.Config.MaxCrashes && alive && !noDisk { // perhaps it is this step: leave it, go on with the next

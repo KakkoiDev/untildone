@@ -59,22 +59,22 @@ func NewFake() *Fake {
 				"  [~] 2. Write one page for each recipe  attempts 4, turns 30 (the model wrote this check)\n        last check: exit 1 AssertionError: 11 pages, but there are 12 recipes\n" +
 				"  [x] 3. Describe the site in README.md  attempts 1, turns 2 (no check: only the model's word)\n  [!] 4. Draw a logo  attempts 3, turns 20 (checked only that the file or folder is there, or gone)\n" +
 				"  [!] = given up: the model produced nothing for it\n  [~] = worked on and finished, but the check does not pass (1): the model's best version was kept\n" +
-				"  existing files changed: notes.txt (as they were: .untildone/original/files)\n  the harness stepped in: 6 fresh conversations; 2 repeats refused; 1 worker restarts\n",
+				"  existing files changed: notes.txt (as they were: .untildone/original/files)\n  the harness stepped in: 6 fresh conversations; 2 repeats refused; 1 restart after a crash or a freeze\n",
 		},
 		EventLog: map[string][]Event{
 			FakeWorking: {
-				{Time: ago(38), Kind: "worker_start", Text: "The worker starts with the model " + model + "."},
+				{Time: ago(38), Kind: "worker_start", Text: "The work starts with the model " + model + "."},
 				{Time: ago(37), Kind: "action", Step: 1, Text: "The model wrote wc.py."},
 				{Time: ago(37), Kind: "check", Step: 1, Text: "The check of step 1 does not pass yet: NameError: name 'sys' is not defined", Bad: true},
 				{Time: ago(35), Kind: "repeat_refused", Step: 1, Text: "The model wanted to do the same thing again; it was told to try something else.", Rescue: true},
 				{Time: ago(33), Kind: "step_done", Step: 1, Text: "Step 1 is done: its check passes."},
 				{Time: ago(20), Kind: "server_error", Step: 2, Text: "The model server had a problem; waiting for it.", Rescue: true, Bad: true},
-				{Time: ago(12), Kind: "worker_restart", Text: "The worker had stopped and was started again; nothing is lost.", Rescue: true},
+				{Time: ago(12), Kind: "worker_restart", Text: "The work had stopped and was started again; nothing is lost.", Rescue: true},
 				{Time: ago(3), Kind: "attempt_over", Step: 2, Text: "No progress, so the model starts step 2 again with a fresh mind.", Rescue: true},
 				{Time: ago(1), Kind: "check", Step: 2, Text: "The check of step 2 does not pass yet: expected 'total 18', got ''", Bad: true},
 			},
 			FakeDone: {
-				{Time: ago(95), Kind: "worker_start", Text: "The worker starts with the model " + model + "."},
+				{Time: ago(95), Kind: "worker_start", Text: "The work starts with the model " + model + "."},
 				{Time: ago(94), Kind: "step_done", Step: 1, Text: "Step 1 is done: its check passes."},
 				{Time: ago(88), Kind: "end", Text: "The work is over: every check passes."},
 			},

@@ -210,7 +210,7 @@ func report(store *task.Store, active bool) string {
 		{"reply that was no action", "replies that were no action", count["no_action"]},
 		{"reply cut (" + strings.Join(cuts, ", ") + ")", "replies cut (" + strings.Join(cuts, ", ") + ")", cut}, {"compaction", "compactions", count["compact"]},
 		{"server error waited out", "server errors waited out", count["server_error"] + count["no_first_token"]},
-		{"long wait for a failing server", "long waits for a failing server", count["server_fails"]}, {"worker restart", "worker restarts", count["worker_restart"]},
+		{"long wait for a failing server", "long waits for a failing server", count["server_fails"]}, {"restart after a crash or a freeze", "restarts after a crash or a freeze", count["worker_restart"]},
 		{"server restart", "server restarts", servers}, {"check file restored", "check files restored", count["protected_restored"]},
 		{"finished step reopened", "finished steps reopened", count["regressed"]}, {"time finished work was restored", "times finished work was restored", count["finished_work_restored"]},
 		{"other version of a file tried", "other versions of a file tried", count["version"]},

@@ -54,7 +54,7 @@ class Worker(Case):
             stop.set()
         self.assertEqual(code, 0, self.out)
         self.assertGreaterEqual(len(self.journal("worker_restart")), 1)
-        self.assertIn("worker restarts", self.out)
+        self.assertIn("restarts after a crash or a freeze", self.out)
 
     @proves("P14")
     def test_a_frozen_worker_is_replaced(self):

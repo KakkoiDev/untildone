@@ -169,6 +169,7 @@ func TestReportAndLogAsPythonShowsThem(t *testing.T) {
 		if command == "status" { // the first version left out the options that a command of the report needs
 			text = regexp.MustCompile(`(?m)(untildone rework.*)$`).ReplaceAllString(text, "$1 --url u")
 		}
+		text = strings.Replace(text, "1 worker restart;", "1 restart after a crash or a freeze;", 1) // people do not know what a worker is
 		if got := p.says(0, strings.Fields(command)...); got != text {
 			t.Errorf("%s:\n%s\nwant:\n%s", command, got, text)
 		}

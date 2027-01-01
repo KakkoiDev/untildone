@@ -159,7 +159,7 @@ class NoLife(Case):
         self.in_minutes_or_with(max_wait=0.05)
         code, out = self.run_killed("make something", limit=600)
         self.assertEqual((code, len(self.journal("worker_restart")), len(self.journal("gave_up"))), (3, 9, 1), out)
-        self.assertIn("giving up: the worker crashes before it can do anything", out)
+        self.assertIn("giving up: it crashes at once, before it can do anything", out)
 
     @proves("P74")
     def test_seventeen_crashes_without_progress(self):

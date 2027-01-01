@@ -1215,7 +1215,7 @@ class Ends(Case):
             model.close()
             (self.root / "d").chmod(0o700)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertNotIn("worker restarted", done.stdout)
+        self.assertNotIn("started again after a problem", done.stdout)
         self.assertIn("existing files changed: a.txt", done.stdout)
 
     def test_a_name_that_is_too_long_does_not_stop_the_work(self):
