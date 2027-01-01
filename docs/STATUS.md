@@ -1,21 +1,21 @@
 # Where untildone is
 
-State of 1 January 2027, branch `blood`. Update this file when a number or a branch changes. The plan is in [ROADMAP.md](ROADMAP.md),
+State of 1 January 2027, evening, branches `blood` and `main`. Update this file when a number or a branch changes. The plan is in [ROADMAP.md](ROADMAP.md),
 the history of every experiment in [EXPERIMENTS.md](EXPERIMENTS.md), and how to work on the code in [AGENTS.md](../AGENTS.md).
 
 ## In one paragraph
 
 All work happens on the branch `blood`, which holds everything of `next`. The model for the first release is Flint 1.1 (40B) on a Mac mini
-with 32 GB, and programs are written in Python unless the task asks for Blood. Runs end by themselves. Small programs mostly work. What is not
-good enough is that `SUCCESS` can still be said for a program with a mistake, in a rule that the example does not reach. Version 0.1.0 is not
-released; `main` still holds the first version, written in Python.
+with 32 GB, and programs are written in Python unless the task asks for Blood. Runs end by themselves. Small programs work: 50 of
+50 in the last round, without a false `SUCCESS`. What is not good enough yet: bigger projects, and three right programs of the 50 that ended as `UNPROVEN`.
+Version 0.1.0 is not released.
 
 ## What stands between this and a release (1 January 2027)
 
 | Needed ([the bar](ROADMAP.md)) | State |
 |---|---|
-| 40 of the 50 small apps work, in one round on one version | reached: 49 of 50 (`8778ce3`); before that 47 of 50 (`bd17215`) |
-| no false `SUCCESS` in that round | **not reached**: 1 of 50 (`8778ce3`); before that 2 of 50 (`bd17215`; a third one, `27-downloads`, was right: its hidden input was unclear and was corrected on 30 December). Each broke a sentence of the task that the example does not reach |
+| 40 of the 50 small apps work, in one round on one version | **reached: 50 of 50** (`869bc1f`, `bench/history/stars-python-869bc1f.jsonl`); before that 49 (`8778ce3`) and 47 (`bd17215`) |
+| no false `SUCCESS` in that round | **reached: 0 of 50** (`869bc1f`); before that 1 of 50 (`8778ce3`) and 2 of 50 (`bd17215`; a third one, `27-downloads`, was right: its hidden input was unclear and was corrected on 30 December). Each broke a sentence of the task that the example does not reach |
 | one project of several parts works | **not reached**: the library in nine steps passes 3 of 4 hidden checks (`d13508f`) and said `SUCCESS` |
 | `rework` repairs real failures of Python programs | not tried |
 | a queue runs unattended over a night | not tried |

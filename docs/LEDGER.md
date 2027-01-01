@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**261 experiments:** 105 worked, 66 failed or were refuted, 50 mixed, 29 inconclusive, 11 other.
+**262 experiments:** 106 worked, 66 failed or were refuted, 50 mixed, 29 inconclusive, 11 other.
 
 ## What failed or was refuted
 
@@ -435,3 +435,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [A web search for everybody: SearXNG in the package, or our own](EXPERIMENTS.md#a-web-search-for-everybody-searxng-in-the-package-or-our-own) | **worked** Our own search finds what a plan needs: projects with stars and dates, answered questions, what programmers say. Whether the plans of a small model get better by it was not measured. | What is packed has to be kept up to date on every machine. For one narrow job a small part of our own can be less work than the big one that does everything. |
 | [Context7 in the place of DuckDuckGo](EXPERIMENTS.md#context7-in-the-place-of-duckduckgo) | **worked** Slower by about two seconds, and there is documentation now. Whether plans get better was not measured. | That an API answers does not say that its owner agrees. Read the rules, too. |
 | [Words from the web that want to command the model](EXPERIMENTS.md#words-from-the-web-that-want-to-command-the-model) | **worked** For the wordings that are known; other ones and other languages get past the list. | A list of bad words is the weakest wall. What the model is able to do with what it reads counts more. |
+| [The round that reached the bar: 50 of 50](EXPERIMENTS.md#the-round-that-reached-the-bar-50-of-50) | **worked** One run per app: another round can come out a little different. The 50 apps were used to find faults, so they say less about tasks that nobody has tried. | The three warnings had one source: cases that the model thought up and that were wrong, one of them with broken quotes in its script. A case that is broken itself should be thrown away before anybody works on it. |

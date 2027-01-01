@@ -81,8 +81,9 @@ Today: `untildone plan`, `untildone run`, `untildone queue ...`, `untildone benc
 | `docs/PYTHON-OR-BLOOD.md`, `docs/DOUBT.md` | which language to choose, with the numbers; the recipe against useless doubt in a model |
 | `docs/` | BENCH, GUARDRAILS, CLIG, SEARCH, RESULTS, STATUS, ROADMAP, EXPERIMENTS, LEDGER (index of the experiments), SPEED (the model speed-up, with its failures) |
 
-Branches: `main` still holds the first version, written in Python (it stays until the Go version is released). `next` is the Go
-version as it was before the work of the last days of 2026. **`blood` is where all work happens now**: the Go version with everything since, and support for the Blood programming language ([docs/BLOOD.md](docs/BLOOD.md)). It goes into `main` once a round of the 50 small apps passes without a false `SUCCESS`.
+Branches: `main` is the Go version since 1 January 2027, when a round of the 50 small apps passed without a false `SUCCESS`; it gets what has been
+tested. **`blood` is where all work happens**: the same, and what is new, with support for the Blood programming language ([docs/BLOOD.md](docs/BLOOD.md)).
+`next` is an older state of the Go version. The first version, written in Python, is in the history of `main`, up to `7c73fa8`.
 `go-engine`, `tui`, `mac-try` are old working branches.
 
 ## Build and test

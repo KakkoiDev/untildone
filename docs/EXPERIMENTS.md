@@ -3047,6 +3047,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** `internal/guard`, promise P714. Such a page is left out and the person is told.
 - **Lesson:** A list of bad words is the weakest wall. What the model is able to do with what it reads counts more.
 
+### The round that reached the bar: 50 of 50
+
+- **Question:** Do at least 40 of the 50 small apps work in one round on one version, without a false `SUCCESS`?
+- **Setup:** 1 January 2027, version `869bc1f`, Flint 1.1 (Q3) on the Mac mini, Python, one run per app, at most 20 minutes each, context 16,384, thinking on. Beginning with app 8 and coming round to 7. Other work was done on the Mac meanwhile. Results: `bench/history/stars-python-869bc1f.jsonl`.
+- **Result:** 50 of 50 pass the hidden check. 47 ended as `SUCCESS`, 3 as `UNPROVEN` although they were right (`04-routes`, `07-skills`, `50-format`). No false `SUCCESS`. 368 minutes, median 6.7 a run, longest 19.8. Rounds before: 47 of 50 with two false ones, 49 of 50 with one.
+- **Verdict:** worked. One run per app: another round can come out a little different. The 50 apps were used to find faults, so they say less about tasks that nobody has tried.
+- **What it changed:** the condition for the merge into `main` is met. What came after `869bc1f` (the screen, the web search, the protection of P714) is not part of this round; it has its own tests.
+- **Lesson:** The three warnings had one source: cases that the model thought up and that were wrong, one of them with broken quotes in its script. A case that is broken itself should be thrown away before anybody works on it.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

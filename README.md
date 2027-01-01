@@ -279,6 +279,11 @@ forced to be one action, so the model cannot hesitate. After each action the che
 
 ## How well does it work?
 
+With a bigger local model, Flint 1.1 (40B, 3-bit) on a Mac mini with 32 GB: **50 of 50 small Python apps worked** in one round on 1 January 2027, each given as a few
+sentences with one example and checked by tests that neither the model nor untildone saw. 47 ended as `SUCCESS`, 3 as `UNPROVEN` although they were right, and none said
+`SUCCESS` wrongly. Half of them took less than 7 minutes. One run per app; untildone was improved on these same apps before, so expect less on a task of your own.
+Bigger projects with several parts do not work reliably yet. With much smaller models:
+
 Twenty small tasks (1 to 11 steps) on a 4-core CPU without a graphics card, one run each. "Really right" is judged by commands that neither the model nor
 untildone ever sees.
 
