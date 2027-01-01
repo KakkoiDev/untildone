@@ -101,6 +101,20 @@ class Rules(Case):
                 self.assertEqual(self.run_task(judged, *OPTIONS, task=TASK, check=""), 0, self.out)
                 self.assertEqual(self.left(), sorted(["a.txt", "example.out", "example.sh", "show.py", *there]), self.out)
 
+    @proves("P229")
+    def test_a_case_without_a_folder_for_its_copy_does_nothing_to_the_files_of_the_person(self):
+        """`mktemp` failed (a full disk, a TMPDIR that is not there), `cd ""` stayed in the project, and the case emptied a folder of the person."""
+        case = {"case": "words from a file", "files": [{"name": "data/words.txt", "content": "c c"}],
+                "commands": [["cat", "data/words.txt"], ["python3", "show.py", "c", "c"]], "must_print": ["c c", "c"]}
+        self.put("data/mine.txt", "my own words\n")
+        (self.base / "bin").mkdir()
+        (self.base / "bin/mktemp").write_text("#!/bin/sh\necho 'mktemp: No space left on device' >&2\nexit 1\n")
+        (self.base / "bin/mktemp").chmod(0o755)
+        self.env["PATH"] = f"{self.base / 'bin'}:{self.env['PATH']}"
+        self.run_task(self.writer(lambda rule: case), *OPTIONS, task=TASK, check="")
+        self.assertTrue(self.journal("rule_tried"), self.out)
+        self.assertEqual(sorted(p.name for p in (self.root / "data").iterdir()), ["mine.txt"], self.out)
+
     @proves("P230")
     def test_a_repair_of_a_guess_that_breaks_the_example_is_not_what_is_left(self):
         """The tries are over in the middle of the repair: the program that did its example is there again, and the run is not FAILED."""

@@ -828,10 +828,11 @@ func (w *Worker) votes(commands, must, got, question string) int {
 	return votes
 }
 
-// caseHead begins the script of a case.
+// caseHead begins the script of a case. Without a folder for the copy it ends there: `cd ""` stays where it is, and what the case does to its
+// copy was done to the files of the person.
 func (w *Worker) caseHead(title, answer string) string {
 	return "# " + strings.ReplaceAll(title, "\n", " ") + "\n" + caseNote + answer + ".\n" +
-		"exec 2>&1\nfolder=$(mktemp -d); trap 'rm -rf \"$folder\"' EXIT\ncp -R ./* \"$folder\"; " + w.hidden() + w.withoutKept() + "cd \"$folder\" || exit 1\n\n"
+		"exec 2>&1\nfolder=$(mktemp -d) || exit 1; trap 'rm -rf \"$folder\"' EXIT\ncp -R ./* \"$folder\"; " + w.hidden() + w.withoutKept() + "cd \"$folder\" || exit 1\n\n"
 }
 
 // hidden copies what the person had in the project under a name with a dot in front, which `./*` leaves out. A right program that reads such a
