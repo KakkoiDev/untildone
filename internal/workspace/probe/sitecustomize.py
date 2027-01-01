@@ -73,6 +73,8 @@ def _where(kind, error):
     """A name that is not there, and where this machine has it: a small model writes `import ImageOps` for ever."""
     import importlib.util
     name = getattr(error, "name", None) or ""
+    if not name and issubclass(kind, NameError) and "name '" in str(error):  # the Python of a Mac (3.9) has the name in the message only
+        name = str(error).split("name '")[1].split("'")[0]
     if issubclass(kind, ImportError) and " from '" in str(error):            # cannot import name 'g' from 'package.module'
         module, name = str(error).split(" from '")[1].split("'")[0], str(error).split("'")[1]
         holders = sorted(m for m, value in list(sys.modules.items()) if m.split(".")[0] == module.split(".")[0] and m != module and hasattr(value, name))
