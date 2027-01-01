@@ -453,6 +453,52 @@ class Rules(Case):
                 self.assertEqual(self.text("show.py"), program, self.out)
                 self.assertEqual("NOT TRIED: no case could be run for 3 of the 3 rules" in self.out, then is silent, self.out)
 
+    @proves("P232")
+    def test_the_repair_of_a_case_asks_for_the_whole_program(self):
+        """Real: asked for "only the NEW code", a model that knew the wrong word gave the file back as it was, four times."""
+        for off in ("", "mend-not-add"):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                whole = self.writer(lambda rule: TWICE)
+
+                def script(n, body):             # it chooses the file, and is then asked for the content
+                    said = whole(n, body)
+                    return {k: v for k, v in said.items() if k != "content"} if kind(body) == "action" else said
+                self.assertEqual(self.run_task(script, *OPTIONS, task=TASK.replace("It prints", "show.py prints"), check=""), 0, self.out)
+                asked = [str(r["messages"]) for r in self.requests if "do not hold yet" in str(r["messages"]) and kind(r) == "text"]
+                self.assertTrue(asked)
+                self.assertEqual(["It does not do this yet" in text for text in asked], [bool(off)] * len(asked))
+
+    @proves("P1054")
+    def test_a_case_whose_files_the_program_never_reads_is_no_case(self):
+        """Real: a case had its own products.csv, and its command was `shop.py data stock`. What is right for the example stood as a mistake, and no repair could help."""
+        task = ("`python3 show.py FOLDER` shows the words in FOLDER/words.txt. The folder data is an example, and example.out is what is printed for `bash example.sh`."
+                "\n\n- It prints each word once.\n- The words are sorted.\n- Each word is on a line of its own.")
+        plain = "import sys\nprint(*sorted(open(sys.argv[1] + '/words.txt').read().split()), sep='\\n')\n"
+        once = plain.replace("sorted(open(sys.argv[1] + '/words.txt').read().split())", "sorted(set(open(sys.argv[1] + '/words.txt').read().split()))")
+        beside = {"case": "a word twice", "files": [{"name": "words.txt", "content": "c\nc\n"}], "commands": [["python3", "show.py", "more"]], "must_print": ["c"]}
+        inside = {**beside, "files": [{"name": "mine/words.txt", "content": "c\nc\n"}], "commands": [["python3", "show.py", "mine"]]}
+        for first, then, off, code, left in ((once, beside, "", 0, once), (plain, inside, "", 0, once), (once, beside, "case-in-folder", 4, once)):
+            with self.subTest(then=then["files"][0]["name"], off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                told = []
+
+                def case(rule):
+                    told.append("its commands read the folder more" in self.requests[-1]["messages"][-1]["content"])
+                    return then if told[-1] else beside
+                script = self.writer(case, first=first, repair=once)
+                self.put("data/words.txt", "b\na\n")
+                self.put("more/words.txt", "d\n")
+                self.put("example.sh", "python3 show.py data\n")
+                self.assertEqual(self.run_task(script, *OPTIONS, task=task, check=""), code, self.out)
+                self.assertEqual(True in told, not off)
+                self.assertEqual(self.text("show.py"), left, self.out)
+                self.assertEqual("NOT TRIED: no case could be run for 3 of the 3 rules" in self.out, then is beside and not off, self.out)
+
     @proves("P709")
     def test_an_answer_given_for_the_command_that_makes_a_file_is_no_mistake(self):
         """Judges gave the answer of the program for the `printf` in front of it. The rest was cut off, and nothing could pass what was left."""
