@@ -43,6 +43,14 @@ func TestOneFileIsOneStepHoweverItIsWritten(t *testing.T) {
 	}
 }
 
+// TestFilesThatOneStepNamesGetNoStepOfTheirOwn: a model that names three files in one step had three more steps for them.
+func TestFilesThatOneStepNamesGetNoStepOfTheirOwn(t *testing.T) {
+	texts, _, _ := planned2(t, "Write index.html, style.css and script.js.", []row{{"x", "index.html, style.css, script.js", "the site"}})
+	if len(texts) != 1 {
+		t.Errorf("%q", texts)
+	}
+}
+
 func planAnswer(rows []row) answer {
 	var out []any
 	for _, r := range rows {

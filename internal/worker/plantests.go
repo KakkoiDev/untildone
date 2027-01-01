@@ -197,7 +197,9 @@ func (w *Worker) forgotten(steps []part) (more []part) {
 	for _, line := range strings.Split(w.state.Goal, "\n") {
 		for _, sentence := range split(sentenceEnd, line) {
 			for _, name := range asksFor(sentence) {
-				known := slices.ContainsFunc(slices.Concat(steps, more), func(s part) bool { return s.key == name })
+				known := slices.ContainsFunc(slices.Concat(steps, more), func(s part) bool { // also one of "a.html, a.css" in one step
+					return s.key == name || s.key != s.do && slices.Contains(fileNames(s.key), name)
+				})
 				if !known && !w.exists(name) && !w.unwritable(name) && len(more) < 6 {
 					more = append(more, part{key: name, do: py.Strip(sentence)})
 				}
