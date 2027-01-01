@@ -283,6 +283,38 @@ class LastLooks(Case):
                     self.assertEqual("set(words)" in self.text("count.py"), kept, self.out)
                     self.assertEqual(any(row.get("why") == "the example says otherwise" for row in self.journal("rule_tried")), not kept)
 
+    @proves("P1054")
+    def test_a_case_beside_the_folder_that_the_program_reads_is_written_again(self):
+        """`total.py shop` reads shop/n.txt. A case that wrote n.txt beside it was judged by its own n.txt, and no right program could pass it."""
+        goal = "`python3 total.py FOLDER` prints the sum of the numbers in FOLDER/n.txt. example.out is what is printed for `python3 total.py shop`.\n\n- It adds all numbers.\n- An empty line counts as nothing.\n- It prints one line."
+        right = "import sys\nprint(sum(int(l) for l in open(sys.argv[1] + '/n.txt') if l.strip()))\n"
+        wrong = right.replace(" if l.strip()", "").replace("int(l)", "int(l.strip() or 1)")                     # the example has no empty line
+        for program, learns, code in ((right, False, 0), (right, True, 0), (wrong, True, 0)):
+            with self.subTest(right=program == right, learns=learns):
+                self.tearDown()
+                self.setUp()
+                self.put("shop/n.txt", "4\n9\n")
+                self.put("example.out", "13\n")
+                told = []
+
+                def more(text, body):
+                    if RULE in text:
+                        if "is not in it" in text:
+                            told.append(text)
+                        folder = "case/" if learns and "is not in it" in text else ""
+                        return {"case": "an empty line", "files": [{"name": folder + "n.txt", "content": "5\n\n2\n"}],
+                                "commands": [["python3", "total.py", folder.strip("/") or "shop"]] * 2, "must_print": ["7", "7"]}
+                    if "What must command" in text:
+                        return {"because": "5 and 2", "prints": ["7"]}
+                    if "What does each command print" in text:
+                        return {k: {"command": "x", "because": "5 and 2", "prints": ["7"]} for k in "12"}
+                script = self.writer("total.py", lambda text: right if "do not hold yet" in text else program, more, what="Print the sum")
+                self.assertEqual(self.run_task(script, *LOOKS, task=goal, check=""), code, self.out)
+                self.assertTrue(told and "shop" in told[0], self.out)
+                self.assertEqual(self.text("total.py"), right, self.out)
+                self.assertEqual(self.there("rule-1.sh"), [program == wrong], self.out)
+                self.assertEqual("NOT TRIED: no case could be run" in self.out, not learns, self.out)
+
     def show_second(self):
         script = self.show()
 
