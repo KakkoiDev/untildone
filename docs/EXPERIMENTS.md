@@ -3129,6 +3129,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **Seen in its first real run:** the first edit was right (3 places of `library.py`), but the answer said "wrote library.py (46 lines)" below the blocks. Flint took the marks for lines of the file ("I made a mess with merge markers") and wrote all of it again. The answer now says how many places were changed and that the marks are not in the file.
 - **Lesson:** Take moments in which the real reply was right as well, or the trial cannot tell harm from help.
 
+### The book-lending project with edits in places (`1efd18d`)
+
+- **Question:** do `small-edits`, `own-refusal`, `real-data` and `looks-on` bring the book-lending project (`cases-parts/library`) to a proven end?
+- **Setup:** Flint 1.1, one run, no time limit, `--ctx 32768 --think on`.
+- **Result:** 112 minutes, `UNPROVEN`, all 9 steps done after 32 minutes, hidden checks 3 of 4. Flint was offered `change_file` and used it: in step 4 three edits of `reports.py` in 2 minutes, and the step passed. The other 80 minutes went into the cases that the model thought up for the rules of the task, and into repairs for them. Of five cases that stood, at least three were mistakes of the case: an empty file given as the database ("no such table"), and two scripts for which only the output of a few commands was expected. The one hidden check that fails has a database whose columns have no type: the program looks for the text `'1'` and does not find the number 1. The task does not speak of such columns.
+- **Verdict:** partly worked. The steps were done quickly and the edits helped; the look at the rules cost most of the time and found no mistake that had to be repaired.
+- **What it changed:** rules `case-script` and `self-made` (P757, P758), and the answer after an edit says that its marks are not in the file.
+- **Lesson:** a case of the model needs the same suspicion as its program. What can be settled by running (leave the file out, run the lines one by one) needs no model.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

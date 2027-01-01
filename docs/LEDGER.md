@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**270 experiments:** 109 worked, 67 failed or were refuted, 51 mixed, 30 inconclusive, 13 other.
+**271 experiments:** 109 worked, 67 failed or were refuted, 51 mixed, 30 inconclusive, 14 other.
 
 ## What failed or was refuted
 
@@ -445,3 +445,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [The library once more: a false SUCCESS, because rules counted as tried that nobody had judged](EXPERIMENTS.md#the-library-once-more-a-false-success-because-rules-counted-as-tried-that-nobody-had-judged) | **failed** The look at the rules ran out of its 20 minutes. For four rules the case had been run and not judged, the one about `return` among them, and the journal says `holds` for each. | One run says little of how often this happens. But a limit of time inside a proof has to show in the verdict, or the verdict is a guess. And the exit code had a list of reasons of its own: the first version of P718 said UNPROVEN and ended with 0. It now comes from the word. |
 | [The book-lending project without a time limit: an honest UNPROVEN, and the real mistake found and left alone](EXPERIMENTS.md#the-book-lending-project-without-a-time-limit-an-honest-unproven-and-the-real-mistake-found-and-left-alone) | **other** Partly worked. The run ended by itself and said the truth, but the harness refused a right repair, made a wrong one, and stopped looking too early. | A made-up case can do harm: look at what a repair for it does to files of a person. And a doubt needs a second witness; here the program itself was one. |
 | [A file written whole, with the request to change little, or only the places](EXPERIMENTS.md#a-file-written-whole-with-the-request-to-change-little-or-only-the-places) | **inconclusive** Blocks leave more of a file alone, as wanted, but they cost almost twice the tokens: these files are short, and a block has its lines twice. A request alone hardly changes anything. All 25 are moments in which the real run failed as well, so what passes tells little. | Take moments in which the real reply was right as well, or the trial cannot tell harm from help. |
+| [The book-lending project with edits in places (`1efd18d`)](EXPERIMENTS.md#the-book-lending-project-with-edits-in-places-1efd18d) | **other** Partly worked. The steps were done quickly and the edits helped; the look at the rules cost most of the time and found no mistake that had to be repaired. | a case of the model needs the same suspicion as its program. What can be settled by running (leave the file out, run the lines one by one) needs no model. |
