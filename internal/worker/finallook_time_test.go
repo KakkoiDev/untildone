@@ -47,3 +47,20 @@ func TestASlowProgramHasTimeToShowWhetherItUsesItsInput(t *testing.T) {
 		}
 	}
 }
+
+// One command out of a loop had no value for its variable when it ran alone, and ended with an error at once. The report of a check that took 0.3 s
+// said that it "does not come to its end in 10 s". It has the value of the first turn now (inLoop); one that fails with that as well is not slow either.
+func TestACommandThatFailsInTheCopyIsNotCalledSlow(t *testing.T) {
+	root := t.TempDir()
+	must(os.WriteFile(filepath.Join(root, "in.txt"), []byte("a\n"), 0o666))
+	store, err := task.Open(root)
+	must(err)
+	must(store.Create("x", nil, []string{}, task.Config{}))
+	w := &Worker{store: store, state: store.State, space: workspace.New(root, nil, 30)}
+	for first, fails := range map[string]bool{"a": false, "b": true} {
+		said := strings.Join(w.vary(1, "for c in "+first+"; do grep $c in.txt | diff - $c.out; done", compared{command: "grep $c in.txt", answer: "$c.out"}, time.Now().Add(time.Minute)), "\n")
+		if strings.Contains(said, "come to its end") || strings.Contains(said, "`grep $c in.txt` ends with exit code 1") != fails || strings.Contains(said, "could not be tried") != fails {
+			t.Errorf("%s: %s", first, said)
+		}
+	}
+}

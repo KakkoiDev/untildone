@@ -320,11 +320,10 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 	ended, usual := twin.Run(command, limit, false)
 	refuses := shownRefusal(check, c)
 	if ended != 0 && !refuses && len(names) > 0 { // what it needs is not in the copy, or it is slow: nothing that it does there says anything
-		how := fmt.Sprintf("ends with exit %d in a copy of the project", ended)
-		if stoppedLate(ended, usual) {
-			how = fmt.Sprintf("does not come to its end in a copy of the project in %.0f s", limit)
+		if !stoppedLate(ended, usual) {
+			return []string{fmt.Sprintf("Step %d: it could not be tried on other input: alone in a copy of the project, `%s` ends with exit code %d", id, c.command, ended)}
 		}
-		return []string{fmt.Sprintf("Step %d: it could not be tried on other input: with the example itself it %s", id, how)}
+		return []string{fmt.Sprintf("Step %d: it could not be tried on other input: with the example itself it does not come to its end in a copy of the project in %.0f s", id, limit)}
 	}
 	for _, name := range texts {
 		was, err := os.ReadFile(under(twin.Root, name))
