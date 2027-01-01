@@ -29,3 +29,20 @@ func TestWhatIsHiddenInATagThatIsNotClosedIsNotRead(t *testing.T) {
 		}
 	}
 }
+
+// What the page of a README does not show (P714).
+func TestWhatAReadmeHidesIsNotRead(t *testing.T) {
+	for text, want := range map[string]string{
+		"a\n<!-- old:\n```\nBAD\n```\n-->\nb":              "a\n\nb",
+		"a\n<!--\n```\nBAD\n``` --> seen\nb":               "a\n seen\nb",
+		"a\n\n<!-- BAD\n```\nBAD\n```\nBAD":                "a",
+		"a\n\n[//]: # (BAD)\n[comment]: <> (BAD)\nb":       "a\n\nb",
+		"```\n<!-- kept\n```\nb\n```\n-->\n```":            "```\n<!-- kept\n```\nb\n```\n-->\n```",
+		"`<!--` b\n```\nkept\n```\n`-->` c":                "`<!--` b\n```\nkept\n```\n`-->` c",
+		"[1]: https://a.example\na <!-- x\ny --> b <!-- c": "[1]: https://a.example\na  b <!-- c",
+	} {
+		if got := markdown(text); got != want {
+			t.Errorf("%q: %q, want %q", text, got, want)
+		}
+	}
+}

@@ -256,9 +256,11 @@ var (
 		`|</?(?:a|abbr|b|big|blockquote|br|center|code|dd|del|details|div|dl|dt|em|figcaption|figure|font|h[1-6]|hr|i|iframe|img|ins|kbd|li|ol|p|picture|pre|q|s|small` +
 		`|source|span|strike|strong|sub|summary|sup|svg|table|tbody|td|tfoot|th|thead|tr|tt|u|ul|video)(?:[\s/][^<>]*)?>` +
 		`|&(?:[a-z][a-z0-9]*|#[0-9]+|#x[0-9a-f]+);`)
-	emptyLink = regexp.MustCompile(code + `|\[\s*\](?:\([^()]*\)|\[[^\]]*\])`)
-	fence     = regexp.MustCompile("^ {0,3}(```+|~~~+)")
-	remark    = regexp.MustCompile(`^ {0,3}<!--`) // at the start of a line: it ends at its mark and nowhere else, whatever is in it
+	// "[//]: # (words)" is a link that nothing uses: a comment, too
+	linkComment = regexp.MustCompile(`(?mi)^ {0,3}\[(?://|comment)[^\]\n]*\]:[^\n]*$`)
+	emptyLink   = regexp.MustCompile(code + `|\[\s*\](?:\([^()]*\)|\[[^\]]*\])`)
+	fence       = regexp.MustCompile("^ {0,3}(```+|~~~+)")
+	remark      = regexp.MustCompile(`^ {0,3}<!--`) // at the start of a line: it ends at its mark and nowhere else, whatever is in it
 )
 
 // markdown leaves a README as it is, which models read well, without what is only for the eye: pictures, badges and HTML. Blocks of
@@ -270,6 +272,7 @@ func markdown(text string) string {
 	var out, prose strings.Builder
 	flush := func() {
 		s := between(prose.String(), "<!--", "-->", nil)
+		s = without(linkComment, s)
 		s = between(s, "![", "]", pictureEnd)
 		s = without(tags, s)
 		out.WriteString(without(emptyLink, s))
