@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
 )
 
 // story shows the journal, one line per event, or with full every word of the transcript.
@@ -17,36 +18,40 @@ func story(a *Args, root string) int {
 	if full {
 		name = "transcript.jsonl"
 	}
-	data, err := os.ReadFile(filepath.Join(root, ".untildone", name))
+	path := filepath.Join(root, ".untildone", name)
+	file, err := os.Open(path)
 	if err != nil {
 		return nothingHere(root)
 	}
-	var rows []*py.Object
-	for _, line := range strings.Split(py.Decode(data), "\n") {
-		value, _ := py.Loads(line)
-		if row, good := value.(*py.Object); good { // else the last line, cut off by a crash
-			rows = append(rows, row)
-		}
-	}
-	switch {
-	case last > 0:
-		rows = rows[max(0, len(rows)-last):]
-	case last < 0:
-		rows = rows[min(len(rows), -last):]
-	}
-	var out []string
-	for _, row := range rows {
+	file.Close()
+	line := func(row *py.Object) string {
 		if a.JSON {
-			out = append(out, py.Dumps(row, false))
-			continue
+			return py.Dumps(row, false)
 		}
 		when := clock(supervisor.Float(row.Get("t")))
 		row.Delete("t")
 		if full {
-			out = append(out, words(when, row))
-		} else {
-			out = append(out, event(when, row))
+			return words(when, row)
 		}
+		return event(when, row)
+	}
+	// One row at a time, and of the rows not asked for nothing is kept: see task.Rows.
+	var out []string
+	var tail []*py.Object // the last `last` rows
+	n := 0
+	for row := range task.Rows(path) {
+		switch {
+		case last > 0:
+			if tail = append(tail, row); len(tail) > last {
+				tail = tail[1:]
+			}
+		case n >= -last:
+			out = append(out, line(row))
+		}
+		n++
+	}
+	for _, row := range tail {
+		out = append(out, line(row))
 	}
 	if len(out) > 0 {
 		page(a, strings.Join(out, "\n"))

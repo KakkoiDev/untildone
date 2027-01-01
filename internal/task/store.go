@@ -1,8 +1,9 @@
 package task
 
 import (
-	"bytes"
+	"bufio"
 	"io/fs"
+	"iter"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -219,13 +220,30 @@ func Transcript[M any](s *Store, messages []M, pairs ...any) error {
 
 // Journal is every event so far, without lines that were cut.
 func (s *Store) Journal() []*py.Object {
-	data, _ := readFile(filepath.Join(s.Dir, "journal.jsonl"))
-	rows := []*py.Object{}
-	for _, line := range slices.Collect(bytes.Lines(data)) {
-		value, _ := py.Loads(string(line))
-		if row, ok := value.(*py.Object); ok {
-			rows = append(rows, row)
+	return slices.Collect(Rows(filepath.Join(s.Dir, "journal.jsonl")))
+}
+
+// Rows are the lines of a journal or transcript, one at a time: parsed all at once, 100 MB of journal took 900 MB of memory.
+// A line that was cut is left out. A file that cannot be opened has none.
+func Rows(path string) iter.Seq[*py.Object] {
+	return func(yield func(*py.Object) bool) {
+		if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() { // a pipe would be waited for without an end
+			return
+		}
+		file, err := os.Open(path)
+		if err != nil {
+			return
+		}
+		defer file.Close()
+		for in := bufio.NewReader(file); ; {
+			line, err := in.ReadBytes('\n')
+			value, _ := py.Loads(py.Decode(line))
+			if row, ok := value.(*py.Object); ok && !yield(row) {
+				return
+			}
+			if err != nil {
+				return
+			}
 		}
 	}
-	return rows
 }

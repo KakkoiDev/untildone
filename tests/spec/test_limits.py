@@ -1,4 +1,5 @@
 """A machine that is short of something, a clock that jumps, a worker that cannot live, a mistake in the harness itself."""
+import json
 import os
 import shutil
 import signal
@@ -286,6 +287,20 @@ class Clock(Case):
         os.kill(self.worker_pid(), signal.SIGSTOP)
         self.assertEqual(self.ended(proc, 80), 0)
         self.assertIn("no sign of life", self.journal("worker_restart")[0]["why"])
+
+class LongJournal(Case):
+    def test_status_and_the_last_lines_of_a_long_journal_take_little_memory(self):
+        self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
+        row = json.dumps({"t": 1.0, "event": "turn", "step": 1, "tool": "run", "call": "python3 -m pytest -q", "ok": False, "changed": True}) + "\n"
+        with open(self.root / ".untildone/journal.jsonl", "a") as out:
+            out.write(row * (40_000_000 // len(row)))
+        for args in (["status"], ["log", "--last", "3"]):
+            with self.subTest(args):
+                proc = self.start(*args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                _, status, used = os.wait4(proc.pid, 0)
+                proc.returncode = os.waitstatus_to_exitcode(status)
+                megabytes = used.ru_maxrss // (1024 * 1024 if sys.platform == "darwin" else 1024)
+                self.assertEqual((proc.returncode, megabytes < 150), (0, True), f"{megabytes} MB")
 
 
 if __name__ == "__main__":

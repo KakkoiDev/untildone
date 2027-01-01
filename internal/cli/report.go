@@ -35,7 +35,7 @@ func report(store *task.Store, active bool) string {
 	}
 	count, cuts, cut, servers, settings, undone, kept := map[string]int{}, []string{}, 0, 0, false, []string{}, map[string]string{}
 	ended := map[string]string{} // why the work on a step was given up
-	for _, row := range store.Journal() {
+	for row := range task.Rows(filepath.Join(store.Dir, "journal.jsonl")) {
 		event := row.String("event")
 		count[event]++
 		if event == "settled" {
