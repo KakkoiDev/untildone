@@ -138,7 +138,10 @@ func both(first, second string) string {
 }
 
 var (
-	goesOn = py.Compile(`(?:\\|[|&({])\s*$|<<|\$[?!]|PIPESTATUS|^\s*(?:[|&)}]|(?:if|then|elif|else|fi|for|while|until|do|done|case|esac|select|function)\b)`)
+	goesOn = py.Compile(`(?:\\|\||&&|\|&|[({])\s*$|<<|\$[?!]|PIPESTATUS|^\s*(?:[|&)}]|(?:then|elif|else|fi|do|done|esac|function)\b)`)
+	opens  = py.Compile(`(?:^|[;&|({]|\b(?:do|then|else))\s*(?:if|for|while|until|case|select)\b`)
+	closes = py.Compile(`[;&]\s*(?:fi|done|esac)\b`)
+	begins = py.Compile(`^(?:if|for|while|until|case|select)\b`)
 	remark = py.Compile(`^\s*#`)
 	ends   = py.Compile(`^\s*set\s+(?:-\w*e|-\w*o\s+errexit)`) // the shell itself ends the script at the first command that fails
 	ready  = py.Compile(`^(?:mkdir|rm)\s[^;&|<>()#]*$`)
@@ -146,6 +149,7 @@ var (
 
 // script is the command in a code block. Where every line is a command of its own, all of them must pass: bash would only tell how the last
 // one ended. What belongs together over several lines (a loop, a long text, a line that asks how the one before ended) stays as it is.
+// A loop or a condition that is closed on its own line is a command of its own, and so is one that ends in `&`.
 // A folder that is made for the program is there when the check runs again, and a file that is cleared away is not there at first: that
 // such a line fails says nothing about the work, unless it is the last one.
 func script(code []string) string {
@@ -157,7 +161,8 @@ func script(code []string) string {
 			continue
 		}
 		odd := func(mark string) bool { return strings.Count(line, mark)%2 == 1 }
-		if goesOn.Search(line) != nil || odd("'") || odd(`"`) || odd("`") ||
+		open := begins.Search(line) != nil && len(closes.FindAll(line)) != len(opens.FindAll(line))
+		if open || goesOn.Search(line) != nil || odd("'") || odd(`"`) || odd("`") ||
 			strings.Count(line, "(") != strings.Count(line, ")") || strings.Count(line, "{") != strings.Count(line, "}") {
 			return whole
 		}

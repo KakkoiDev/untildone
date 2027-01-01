@@ -17,6 +17,17 @@ class Below(Case):
         code, out = self.cli("run", "TASK.md", *self.options("--effort", "2", "--rework", "0"))
         self.assertEqual((code, "FAILED" in out), (5, True), out)
 
+    @proves("P250")
+    def test_a_line_that_starts_something_in_the_background_or_closes_its_own_loop_is_one_command_of_its_own(self):
+        for block in ("sleep 1 &\n  grep -q good out.txt\n  kill %1",
+                      "grep -q good out.txt\n  for f in out.txt; do test -s $f; done",
+                      "grep -q good out.txt\n  if test -s out.txt; then true; fi"):
+            with self.subTest(block=block):
+                self.put("TASK.md", f"# G\n## Steps\n- write out.txt\n  check:\n  ```bash\n  {block}\n  ```\n")
+                self.put("out.txt", "ok\n")                                                                   # never says good
+                code, out = self.cli("check", "TASK.md")
+                self.assertIn("fails now", out)
+
     @proves("P251")
     def test_a_list_below_the_word_check(self):
         self.put("TASK.md", "# G\n## Steps\n1. write out.txt\n   **Check:**\n   - `test -s out.txt`\n   - `grep -q ok out.txt`\n")
