@@ -449,7 +449,7 @@ func (p *taskPage) stepLines(w int) []line {
 			b.gap()
 		}
 		st := stepState(s)
-		if s.Status == "active" && p.over() && !pr.Alive {
+		if s.Status == "active" && !pr.Alive && p.task.Status != engine.Running { // also when the queue was stopped
 			st = state{"~", warn, "not finished: the work stopped here"}
 		}
 		textTone := plain
