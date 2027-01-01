@@ -249,6 +249,32 @@ func (w *Worker) finalLook() (unsteady *task.Step, why string) {
 	return unsteady, why
 }
 
+// A command out of `for c in sum max; do python3 calc.py data $c | diff - $c.out || exit 1; done` has no $c when it runs alone. Of a right
+// program that then prints how it is called, the report said that it prints the same whatever goes in.
+var (
+	variable = regexp.MustCompile(`\$\{?([A-Za-z_]\w*)`)
+	bareWord = regexp.MustCompile(`^[\w./-]+$`)
+)
+
+// inLoop gives the variables of a command the first value that they have in the loops of its check. missing: the name of one that gets its value
+// there in another way.
+func inLoop(check, command string) (begin, missing string) {
+	var names []string
+	for _, m := range variable.FindAllStringSubmatch(command, -1) {
+		name := m[1]
+		if slices.Contains(names, name) || !regexp.MustCompile(`\bfor\s+`+name+`\b|\b`+name+`=|\bread\b[^;|&]*\b`+name+`\b`).MatchString(check) {
+			continue // not one of the check: from the environment
+		}
+		names = append(names, name)
+		loop := regexp.MustCompile(`\bfor\s+` + name + `\s+in\s+([^\s;]+)`).FindStringSubmatch(check)
+		if loop == nil || !bareWord.MatchString(loop[1]) {
+			return "", name
+		}
+		begin += name + "=" + loop[1] + "; "
+	}
+	return begin, ""
+}
+
 // vary runs a command of an example on variations of each text that goes in, in a copy of the project: what the program writes there
 // spoils nothing.
 func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []string) {
@@ -261,10 +287,19 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 	names, texts := w.goesInto(c.command)
 	tried, same, whole, late := 0, 0, true, false
 	limit := w.lookFor()
-	ended, usual := twin.Run(c.shows(check), limit, false)
+	begin, missing := inLoop(check, c.command)
+	if missing != "" {
+		return []string{fmt.Sprintf("Step %d: it could not be tried on other input: only in the whole check does `%s` get a value for $%s", id, c.command, missing)}
+	}
+	command := begin + c.shows(check)
+	ended, usual := twin.Run(command, limit, false)
 	refuses := shownRefusal(check, c)
 	if ended != 0 && !refuses && len(names) > 0 { // what it needs is not in the copy, or it is slow: nothing that it does there says anything
-		return []string{fmt.Sprintf("Step %d: it could not be tried on other input: with the example itself it does not come to its end in a copy of the project in %.0f s", id, limit)}
+		how := fmt.Sprintf("ends with exit %d in a copy of the project", ended)
+		if stoppedLate(ended, usual) {
+			how = fmt.Sprintf("does not come to its end in a copy of the project in %.0f s", limit)
+		}
+		return []string{fmt.Sprintf("Step %d: it could not be tried on other input: with the example itself it %s", id, how)}
 	}
 	for _, name := range texts {
 		was, err := os.ReadFile(under(twin.Root, name))
@@ -293,7 +328,7 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 			if os.WriteFile(under(twin.Root, name), []byte(v.text), 0o666) != nil {
 				break
 			}
-			code, said := twin.Run(c.shows(check), limit, false)
+			code, said := twin.Run(command, limit, false)
 			if w.scriptOf(c.command) == "" || stillHas(under(twin.Root, name), v.text) {
 				tried++
 				if v.probe {
@@ -335,7 +370,7 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 		if held := keepIf(texts, func(file string) bool { return strings.HasPrefix(file, filepath.Clean(name)+"/") }); isFolder(at) && len(held) > 0 && !time.Now().After(until) {
 			more := under(twin.Root, filepath.Join(filepath.Dir(held[0]), "one-more"+filepath.Ext(held[0])))
 			if text, err := os.ReadFile(under(twin.Root, held[0])); err == nil && os.WriteFile(more, text, 0o666) == nil {
-				if _, said := twin.Run(c.shows(check), limit, false); said == usual && py.Strip(said) != "" {
+				if _, said := twin.Run(command, limit, false); said == usual && py.Strip(said) != "" {
 					same++
 				}
 				tried++
@@ -358,7 +393,7 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 				if time.Now().After(until) || os.WriteFile(path, []byte(text), 0o666) != nil {
 					break
 				}
-				code, said := twin.Run(c.shows(check), limit, false)
+				code, said := twin.Run(command, limit, false)
 				if py.Strip(said) != "" && said != usual && crashIn(said) == "" && !stoppedLate(code, said) && (w.scriptOf(c.command) == "" || stillHas(path, text)) {
 					return true
 				}

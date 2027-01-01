@@ -61,6 +61,25 @@ class LastLooks(Case):
                 if repairs:
                     self.assertEqual(self.text("top.py"), right)
 
+    @proves("P190", "P191")
+    def test_a_command_in_a_loop_of_the_check_is_tried_with_a_value_of_the_loop(self):
+        """Alone it had no $c. A right program then printed how it is called, whatever was in the files: UNPROVEN. Of one that ended with an error the report
+        said that it does not come to its end in 10 s."""
+        usage = "import sys\nif len(sys.argv) < 3:\n    print('usage: calc.py FOLDER sum|max')\n    sys.exit()\n"
+        work = "n = [int(x) for x in open(sys.argv[1] + '/n.txt').read().split()] or [0]\nprint({'sum': sum, 'max': max}[sys.argv[2]](n))\n"
+        typed = "import sys\nprint({'sum': 7, 'max': 4}[sys.argv[2]])\n"
+        for program, loop, code, said in ((usage + work, "for c in sum max", 0, "no crash"), ("import sys\n" + work, "for c in sum max", 0, "no crash"),
+                                          (typed, "for c in sum max", 4, "prints the same"), (usage + work, "for c in $(echo sum max)", 0, "a value for $c")):
+            with self.subTest(program=program, loop=loop):
+                self.tearDown()
+                self.setUp()
+                for name, text in (("data/n.txt", "3\n4\n"), ("sum.out", "7\n"), ("max.out", "4\n")):
+                    self.put(name, text)
+                self.steps(f"Write calc.py | {loop}; do python3 calc.py data $c | diff - $c.out || exit 1; done")
+                self.assertEqual(self.run_task(self.writer("calc.py", lambda text: program), "--effort", "2", "--hours", "0.05", task="TASK.md"), code, self.out)
+                self.assertIn(said, self.out)
+                self.assertNotIn("does not come to its end", self.out)
+
     @proves("P201")
     def test_scripts_of_an_earlier_task_do_not_stop_the_look_at_the_rules(self):
         """rule-1.sh was there: no case could be tried, the report said that none was found broken, and the run was a false SUCCESS."""
