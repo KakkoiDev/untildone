@@ -53,7 +53,8 @@ func (a *App) rework(t engine.Task) tea.Cmd {
 	case t.Unread:
 		return nil
 	case t.Status == engine.Failed || len(t.Project.Steps) == 0:
-		return a.act("Putting it back in line", func() (string, error) { return a.again(), a.engine.Rework(t.ID, "", 0, "") })
+		said := a.again() // here: what follows runs beside the screen
+		return a.act("Putting it back in line", func() (string, error) { return said, a.engine.Rework(t.ID, "", 0, "") })
 	}
 	return a.goTo(newRework(a, a.current, t))
 }
@@ -166,7 +167,8 @@ func (r *rework) send() tea.Cmd {
 	}
 	step, check, said := r.step, strings.TrimSpace(r.check), strings.TrimSpace(r.said)
 	r.sending, a.doing, a.notice = true, "Putting it back in line", note{}
-	return to(r, func() tea.Msg { return reworkedMsg{a.engine.Rework(r.task.ID, said, step, check)} })
+	id := r.task.ID
+	return to(r, func() tea.Msg { return reworkedMsg{a.engine.Rework(id, said, step, check)} })
 }
 
 func (r *rework) resize(w, h int) {
@@ -220,9 +222,8 @@ func (a *App) accept(t engine.Task) tea.Cmd {
 		text: "Have you looked at the result, and is it what you wanted? Then its checks count as yours.",
 		yes:  "it is right",
 		do: func() tea.Cmd {
-			return a.act("Taking over the checks", func() (string, error) {
-				return strings.Replace(a.again(), "It is in line again.", "Thank you. The checks run once more.", 1), a.engine.Accept(t.ID)
-			})
+			said := strings.Replace(a.again(), "It is in line again.", "Thank you. The checks run once more.", 1) // here: what follows runs beside the screen
+			return a.act("Taking over the checks", func() (string, error) { return said, a.engine.Accept(t.ID) })
 		},
 	}
 	return nil
