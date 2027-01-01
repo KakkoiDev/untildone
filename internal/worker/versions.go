@@ -24,6 +24,11 @@ func (a *attempt) otherVersions(step *task.Step, system, start string, action *a
 	if len(w.partFiles(step)) > 0 {
 		return base, false // the mistake may be in any of the parts, and the check does not say in which: the model looks for it
 	}
+	// The same holds for the steps of a person (the rule no-blind-draws). In the saved projects of several files 109 versions were drawn in 34
+	// rounds of about a minute, and not one passed: what one file lacks was often in the other.
+	if !ruleOff("no-blind-draws") && slices.Contains(w.together(step), filepath.Clean(name)) {
+		return base, false
+	}
 	focus := w.named(step)
 	if len(step.Creates) > 0 && len(focus) > 0 && !slices.Contains(focus, name) && name != step.Aim.File {
 		return base, false // finished work, or an input: other versions of it do not help this step

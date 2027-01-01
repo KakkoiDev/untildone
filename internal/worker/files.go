@@ -80,6 +80,33 @@ func (w *Worker) idle(step *task.Step, name string) bool {
 	})
 }
 
+// together are the programs of this run that a step with a check works on and that use each other: those it names or has changed, and what
+// was made in the same run and uses one of them or is used by it. None when it is one program alone. It is for the steps of a person, where no
+// plan of untildone says what the parts of a program are; where one does, partFiles has them.
+func (w *Worker) together(step *task.Step) []string {
+	if step.Check == "" {
+		return nil
+	}
+	good := func(name string) bool { return isProgramName(name) && !isTest(name) && w.exists(name) }
+	texts := map[string]string{}
+	for _, s := range w.state.Steps {
+		for _, name := range keepIf(append(slices.Clone(s.Creates), s.Touched...), good) {
+			texts[name], _ = readStrict(under(w.space.Root, name))
+		}
+	}
+	files := keepIf(unique(append(w.named(step), step.Touched...)), func(name string) bool { _, made := texts[name]; return made })
+	var out []string
+	for name := range texts {
+		for _, other := range files {
+			if name != other && (usesProgram(name).Search(texts[other]) != nil || usesProgram(other).Search(texts[name]) != nil) {
+				out = append(out, name, other)
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
 // usesProgram finds the use of a program in a check or in another program. Of a Python file the bare word says nothing: `python3 trip.py data
 // balance | diff - expected/balance.txt` asks for a command and does not use balance.py, and a list of commands in trip.py does not either.
 func usesProgram(name string) *py.Regexp {

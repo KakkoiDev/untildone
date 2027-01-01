@@ -1508,6 +1508,30 @@ class Tasks(Case):
         self.assertEqual(self.run_task(script, "--attempts", "2", "--turns", "5", task="TASK.md"), 0, self.out)
         self.assertEqual([s["attempts"] for s in self.state()["steps"]], [1, 1])
 
+    @proves("P721")
+    def test_no_other_versions_of_one_of_two_files_that_use_each_other(self):
+        """Real: 109 versions in 34 rounds of about a minute in projects of several files, and not one passed: the mistake can be in the other file."""
+        for off in ("", "no-blind-draws"):
+            for alone in (False, True):
+                with self.subTest(off=off, alone=alone):
+                    self.tearDown()
+                    self.setUp()
+                    self.env["UNTILDONE_WITHOUT"] = off
+                    self.put("TASK.md", "# A library\n## Steps\n- [ ] Write rules.py\n  check: `python3 -c 'import rules'`\n"
+                                        "- [ ] Write main.py\n  check: `python3 main.py | grep -q right`\n")
+                    use = "" if alone else "import rules\n"
+
+                    def script(n, body):
+                        if kind(body) == "line":
+                            return {"line": 1}
+                        if step_of(body) == 1 or wants_file(body, "rules.py"):
+                            return {**WRITE, "path": "rules.py", "content": "price = 3\n"}
+                        if kind(body) == "action":
+                            return {"thought": "", "tool": "write_file", "path": "main.py"}
+                        return f"```python\n{use}print('wrong')  # {body['temperature']}\n```"
+                    self.run_task(script, "--attempts", "1", "--turns", "4", "--rework", "0", task="TASK.md")
+                    self.assertEqual(bool(self.journal("version")), alone or bool(off), self.out)
+
     @proves("P214")
     def test_what_a_loop_in_the_check_compares_with_is_not_changed(self):
         """A last step with all commands in one loop. The model wrote what its wrong program prints into the answers: it was a false SUCCESS."""
