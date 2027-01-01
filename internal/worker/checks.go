@@ -54,6 +54,9 @@ func (w *Worker) judge(check string) string {
 	for n := 1; aside == "" || w.Aside == "" && exists(aside); n++ { // one folder per time
 		aside = filepath.Join(w.space.Root, ".untildone", "set-aside", fmt.Sprintf("proposal-%d", n))
 	}
+	trying := filepath.Join(w.space.Root, workspace.Trying) // what Judge keeps is gone with a worker that is killed
+	_ = w.space.Save(trying)                                // no room: then Judge alone puts back
+	defer os.RemoveAll(trying)
 	judged := Judge(w.space, check, 30, aside)
 	if len(judged.Undone)+len(judged.Lost) > 0 {
 		w.log("proposal_undone", "check", check, "files", firstOf(judged.Undone, 20), "lost", firstOf(judged.Lost, 20), "kept_in", aside)

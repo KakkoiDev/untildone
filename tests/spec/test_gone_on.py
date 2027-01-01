@@ -129,6 +129,27 @@ for phase, body in PHASES.items():
         setattr(GoneOn, test.__name__, proves("P645")(test))
 
 
+class Proposals(Interrupted):
+    def proposed(self, way):
+        self.fresh_folder()
+        self.put("TASK.md", "# A goal\n\n## Steps\n- [ ] make the greeting right\n")
+        script_ran = self.base / "here"
+        tried = f"echo ruined > a.txt; echo x > made.txt; test -e '{script_ran}' || {{ echo $$ > '{script_ran}'; sleep 40; }}; grep -q ok out.txt"
+
+        def script(n, body):
+            return {"check": tried} if kind(body) == "command" else {**WRITE} if kind(body) == "action" or wants_file(body) else {"command": "none"}
+        self.release = lambda: None
+        self.interrupted(script, way, lambda: script_ran.exists() and script_ran.read_text(), task="TASK.md")
+        self.assertEqual((self.text("a.txt"), self.there("made.txt")), ("a\n", [False]), self.out)
+
+
+for way in WAYS[:-1]:
+    def test(self, way=way):
+        self.proposed(way)
+    test.__name__ = test.__qualname__ = f"test_{way}_while_a_proposed_check_is_tried"
+    setattr(Proposals, test.__name__, proves("P52")(test))
+
+
 class OtherVersions(Interrupted):
     def versions(self, way):
         """The first program is wrong, and the run is ended while the model is asked for another one."""

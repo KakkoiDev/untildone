@@ -16,6 +16,7 @@ import (
 // of life is the user's and stays. Both are named, and kept
 // is where the changed versions are.
 func GiveBack(root string, later bool) (undone, users, kept []string) {
+	UndoTrial(root, later)
 	s := New(root, nil, 0)
 	frozen := s.at(".untildone/protected")
 	names, ok := readNames(filepath.Join(frozen, "list.json"))
@@ -74,6 +75,24 @@ func GiveBack(root string, later bool) (undone, users, kept []string) {
 		RemoveAll(frozen)
 	}
 	return undone, users, s.in(folder, append(undone, Settings))
+}
+
+// Trying holds the files as they were while a check that the model proposed is tried in a run: the run can be stopped or killed in the middle.
+const Trying = ".untildone/trying"
+
+// UndoTrial undoes what such a trial did when it was cut off. With later, what was changed after the last sign of life is the user's (Between).
+func UndoTrial(root string, later bool) {
+	s := New(root, nil, 0)
+	where := s.at(Trying)
+	if _, ok := readSnapshot(where); !ok {
+		return
+	}
+	if later {
+		s.Renew(where, s.Between(true))
+	}
+	if _, err := s.BackTo(where, s.at(aside("trial")), true); err == nil { // else there is a next time
+		removeAll(where)
+	}
 }
 
 // In are those of the names that are in this folder of the project, each with it.
