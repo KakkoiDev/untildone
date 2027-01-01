@@ -341,7 +341,7 @@ func commands(a *Args) *command {
 		{name: "check", words: task, optional: true, options: []option{dir}},
 		queue,
 		{name: "log", options: []option{dir, {name: "--full", flag: &a.Full}, {name: "--last", set: number(&a.Last)}, asJSON}},
-		{name: "status", words: []option{{name: "dir", set: text(&a.Dir)}}, optional: true, options: []option{dir, asJSON}},
+		{name: "status", words: []option{{name: "dir", set: filled("FOLDER", text(&a.Dir))}}, optional: true, options: []option{dir, asJSON}},
 		{name: "bench", outside: true},
 		{name: "ui", outside: true},
 		{name: "_work", words: []option{{name: "dir", set: text(&a.Dir)}}},

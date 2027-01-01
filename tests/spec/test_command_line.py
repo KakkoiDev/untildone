@@ -295,3 +295,11 @@ class WhatIsTypedOrSaved(Case):
                 code, out = self.cli(*line)
                 self.assertEqual(code, 2, out)
                 self.assertIn("--step is the number of a step, from 1 on", out)
+
+    def test_an_empty_word_is_not_taken_for_none(self):
+        """`untildone status "$FOLDER"` with no FOLDER showed this folder; `check ""` named a way out that ran into the next error."""
+        for line, said in ((["check", ""], "the task is empty"), (["status", ""], "FOLDER is empty")):
+            with self.subTest(line=line):
+                code, out = self.cli(*line)
+                self.assertEqual(code, 2, out)
+                self.assertIn(said, out)
