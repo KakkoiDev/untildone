@@ -115,6 +115,24 @@ class Rules(Case):
         self.assertTrue(self.journal("rule_tried"), self.out)
         self.assertEqual(sorted(p.name for p in (self.root / "data").iterdir()), ["mine.txt"], self.out)
 
+    @proves("P229")
+    def test_a_case_does_not_write_through_a_link_into_a_file_outside(self):
+        theirs, folder = self.base / "theirs.txt", self.base / "shared"
+        theirs.write_text("my own words\n")
+        folder.mkdir()
+        (folder / "b.txt").write_text("my own words\n")
+        (self.root / "words.txt").symlink_to(theirs)
+        (self.root / "near.txt").symlink_to("../theirs.txt")
+        (self.root / "shared").symlink_to(folder)
+        add = "import sys\nfor name in ('near.txt', 'shared/b.txt'):\n    assert 'own' in open(name).read()\n    open(name, 'a').write(sys.argv[1])\n"
+        self.put("add.py", add)
+        case = {"case": "words from a file", "files": [{"name": "words.txt", "content": "c c"}],
+                "commands": [["cat", "words.txt"], ["python3", "add.py", "x"], ["python3", "show.py", "c", "c"]], "must_print": ["c c", "", "c"]}
+        self.run_task(self.writer(lambda rule: case), *OPTIONS, task=TASK, check="")
+        self.assertTrue(self.journal("rule_tried"), self.out)
+        self.assertEqual([theirs.read_text(), (folder / "b.txt").read_text()], ["my own words\n"] * 2, self.out)
+        self.assertNotIn("Error", str([r["got"] for r in self.journal("rule_tried")]))
+
     @proves("P230")
     def test_a_repair_of_a_guess_that_breaks_the_example_is_not_what_is_left(self):
         """The tries are over in the middle of the repair: the program that did its example is there again, and the run is not FAILED."""

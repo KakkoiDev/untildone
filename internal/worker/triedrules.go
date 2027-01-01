@@ -832,7 +832,7 @@ func (w *Worker) votes(commands, must, got, question string) int {
 // copy was done to the files of the person.
 func (w *Worker) caseHead(title, answer string) string {
 	return "# " + strings.ReplaceAll(title, "\n", " ") + "\n" + caseNote + answer + ".\n" +
-		"exec 2>&1\nfolder=$(mktemp -d) || exit 1; trap 'rm -rf \"$folder\"' EXIT\ncp -R ./* \"$folder\"; " + w.hidden() + w.withoutKept() + "cd \"$folder\" || exit 1\n\n"
+		"exec 2>&1\nfolder=$(mktemp -d) || exit 1; trap 'rm -rf \"$folder\"' EXIT\ncp -R ./* \"$folder\"; " + w.hidden() + w.linked() + w.withoutKept() + "cd \"$folder\" || exit 1\n\n"
 }
 
 // hidden copies what the person had in the project under a name with a dot in front, which `./*` leaves out. A right program that reads such a
@@ -853,6 +853,14 @@ func (w *Worker) hidden() (commands string) {
 	}
 	for _, name := range names {
 		commands += "cp -R " + py.Quote("./"+name) + ` "$folder"; `
+	}
+	return commands
+}
+
+// linked puts the files themselves into the copy where it has a link that leads out of it: a case wrote through the link into a file of the person.
+func (w *Worker) linked() (commands string) {
+	for _, name := range firstOf(w.space.LinksOut(), 20) {
+		commands += `rm -f -- "$folder"/` + py.Quote(name) + " && cp -RH " + py.Quote("./"+name) + ` "$folder"/` + py.Quote(name) + "; "
 	}
 	return commands
 }

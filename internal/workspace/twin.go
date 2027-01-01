@@ -3,9 +3,11 @@ package workspace
 import (
 	"cmp"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/py"
 )
@@ -59,6 +61,48 @@ func (s *Space) Leads(text string) bool {
 	const before, after = `(^|[^\w./-])`, `($|[^\w.-])`
 	root, name := py.Literal(s.Root), py.Literal(filepath.Base(s.Root))
 	return regexp.MustCompile(before+root+after).MatchString(text) || regexp.MustCompile(before+`[~$/][^\s:;]*/`+name+after).MatchString(text)
+}
+
+// LinksOut are the links that `cp -R` leaves as links, and that lead out of the copy: to a place outside of the project, or by a full path back into
+// it. Not those to more than a twin may hold, to nothing, or below a name with a dot in front.
+func (s *Space) LinksOut() (names []string) {
+	for _, folder := range append([]string{"."}, s.Folders()...) {
+		entries, _ := os.ReadDir(s.at(folder))
+		for _, e := range entries {
+			name := filepath.Join(folder, e.Name())
+			if e.Type()&fs.ModeSymlink == 0 || strings.HasPrefix(name, ".") || skip[e.Name()] {
+				continue
+			}
+			to, _ := os.Readlink(s.at(name))
+			real := realpath(s.at(name))
+			if _, inside := s.under(real); (filepath.IsAbs(to) || !inside) && small(real) {
+				names = append(names, name)
+			}
+		}
+	}
+	return names
+}
+
+func small(path string) bool {
+	files, room := 0, int64(twinBytes)
+	return filepath.WalkDir(path, func(_ string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := e.Info()
+		if err != nil {
+			return err
+		}
+		if files++; e.Type().IsRegular() {
+			room -= info.Size()
+		} else if !e.IsDir() && e.Type()&fs.ModeSymlink == 0 {
+			return errors.New("a pipe or a socket")
+		}
+		if room < 0 || files > twinFiles {
+			return errors.New("too large")
+		}
+		return nil
+	}) == nil
 }
 
 // Holds: is this a file in here, and no link?
