@@ -134,14 +134,7 @@ func span(d time.Duration) string {
 
 // shortPath writes the home folder as ~ and keeps the end of a path that is too long.
 func shortPath(path, home string, w int) string {
-	path = oneLine(path)
-	if home != "" && home != "/" {
-		if path == home {
-			path = "~"
-		} else if rest, ok := strings.CutPrefix(path, home+"/"); ok {
-			path = "~/" + rest
-		}
-	}
+	path = homely(oneLine(path), home)
 	if w <= 0 || width(path) <= w {
 		return path
 	}
@@ -150,6 +143,19 @@ func shortPath(path, home string, w int) string {
 		path = path[n:]
 	}
 	return "…" + strings.TrimLeft(path, "\u200d\ufe0f")
+}
+
+// homely writes the home folder as ~ and leaves the name as it is: this is what goes into a field, and is used again. Two spaces,
+// or the wide space of Japanese text, are part of a folder's name.
+func homely(path, home string) string {
+	if home != "" && home != "/" {
+		if path == home {
+			return "~"
+		} else if rest, ok := strings.CutPrefix(path, home+"/"); ok {
+			return "~/" + rest
+		}
+	}
+	return path
 }
 
 // fullPath is what the person meant: ~ is the home folder, anything else starts at base.

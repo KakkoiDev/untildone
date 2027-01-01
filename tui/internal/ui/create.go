@@ -109,7 +109,7 @@ func startDir(o Options) string {
 		}
 		return "~/" + name
 	}
-	return shortPath(o.Dir, o.Home, 0)
+	return homely(o.Dir, o.Home)
 }
 
 func (c *create) dirty() bool {
@@ -360,7 +360,7 @@ func (c *create) update(msg tea.Msg) tea.Cmd {
 			c.ask()
 			return c.form.Init()
 		}
-		c.dir = shortPath(filepath.Dir(msg.path), a.opt.Home, 0)
+		c.dir = homely(filepath.Dir(msg.path), a.opt.Home)
 		text, draft := engine.Read(msg.text)
 		if c.drafted = nil; draft {
 			c.drafted = checksIn(text)
@@ -370,7 +370,7 @@ func (c *create) update(msg tea.Msg) tea.Cmd {
 		return c.talked(msg.err)
 	case folderMsg:
 		if c.stage == asking {
-			c.dir = shortPath(msg.path, a.opt.Home, 0)
+			c.dir = homely(msg.path, a.opt.Home)
 			c.ask()
 			return tea.Batch(c.form.Init(), c.form.NextField())
 		}
