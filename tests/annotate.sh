@@ -2,6 +2,7 @@
 # tests/annotate.sh TITLE COMMAND ...: run it; when it fails, GitHub shows the end of its output on the page of the commit, without a login.
 title=$1
 shift
+[ "$1 $2" = "go test" ] && set -- tests/gotest.sh "$@"
 out=$(mktemp)
 "$@" 2>&1 | tee "$out"
 code=${PIPESTATUS[0]}

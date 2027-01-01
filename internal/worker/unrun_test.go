@@ -99,7 +99,18 @@ func TestACaseIsFilesAndListsOfWords(t *testing.T) {
 	if got := give([]any{file("a.py", "print(2)"), file("b.txt", "x")}, run[:2]); got != "printf '%s' 'x\n' > b.txt; python3 a.py" {
 		t.Errorf("the program stays as it is, and the case is kept: %s", got)
 	}
+	// real: taken apart in the wrong place, it printed its own quotes and made no file
+	if got := give(nil, []any{"printf", "'%s'", "'travel: hotel\n' >", "skills.txt"}, run[:2]); got != "" {
+		t.Errorf("a garbled command cannot be tried: %s", got)
+	}
+	t.Setenv("UNTILDONE_WITHOUT", "garbled-case")
+	if got := give(nil, []any{"printf", "'%s'", "'travel: hotel\n' >", "skills.txt"}, run[:2]); got == "" {
+		t.Error("the rule cannot be switched off")
+	}
+	t.Setenv("UNTILDONE_WITHOUT", "")
 	for want, words := range map[string][]any{
+		`python3 a.py 'say "x" >' b`:        {"python3", "a.py", `say "x" >`, "b"}, // a value of the program
+		"printf %s 'a > b' ok":              {"printf", "%s", "a > b", "ok"},
 		"printf %s '- a = 1\n' > b.txt":     {"printf", "%s", "- a = 1\n", ">", "b.txt"}, // real: the sign was printed, and a right program was called wrong
 		"cat b.txt | sort":                  {"cat", "b.txt", "|", "sort"},
 		"python3 a.py x > out.txt":          {"python3", "a.py", "x", ">", "out.txt"},

@@ -164,8 +164,9 @@ var (
 )
 
 var (
-	signs    = []string{">", ">>", "<", "|"}
-	fileLike = regexp.MustCompile(`^[\pL_./][\pL\pN_./ -]*\.[\pL\pN]+$`)
+	signs     = []string{">", ">>", "<", "|"}
+	signAtEnd = regexp.MustCompile(`['"]\s*(?:>>?|<|\|)$`)
+	fileLike  = regexp.MustCompile(`^[\pL_./][\pL\pN_./ -]*\.[\pL\pN]+$`)
 )
 
 // isSign says that a word is a sign of the shell and no value. Told that nothing of a shell works, a 40B model still wrote
@@ -176,6 +177,16 @@ func isSign(words []string, n int, start []string) bool {
 		return false
 	}
 	return len(start) > 0 && words[0] != start[0] || words[n] != "|" && fileLike.MatchString(words[n+1])
+}
+
+// garbled says that a command of a case was meant for a shell and was taken apart in the wrong place: ["printf", "'%s'", "'travel: hotel\n' >",
+// "skills.txt"] prints the sign and the quotes, and the file is never written. A right program was worked on for 8 minutes for it (the rule
+// garbled-case). What is given to the program itself can be any text.
+func garbled(words, start []string) bool {
+	if len(words) < 2 || len(start) > 0 && words[0] == start[0] {
+		return false
+	}
+	return slices.ContainsFunc(words[1:len(words)-1], func(word string) bool { return signAtEnd.MatchString(word) })
 }
 
 // caseSteps are the commands of a case as lines of a shell; the files that it needs are written before the first one. nil: it cannot be tried.
@@ -227,6 +238,9 @@ func (w *Worker) caseSteps(found *py.Object, start []string) (steps []string) {
 		}
 		var quoted []string
 		words := w.started(stringsOf(one), start)
+		if !ruleOff("garbled-case") && garbled(words, start) {
+			return nil
+		}
 		for n, word := range words {
 			if isSign(words, n, start) {
 				quoted = append(quoted, word)
