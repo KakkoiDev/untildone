@@ -42,6 +42,15 @@ class DesignReview(Case):
         seen = self.text("seen.txt")
         self.assertEqual([name for name, value in keys.items() if value in seen], ["COMPAT"])
 
+    @proves("P705")
+    def test_the_other_names_that_programs_give_to_a_password_are_known(self):
+        keys = {"MYSQL_PWD": "pw-1", "DB_PASS": "pw-2", "SSHPASS": "pw-3", "OPENAI_API_KEY_2": "key-4", "SECRET_KEY_BASE": "sec-5", "GITHUB_TOKEN1": "tok-6",
+                "INIT_PWD_FILE": "fine-7", "PASSES": "fine-8"}
+        self.env.update(keys)
+        self.assertEqual(self.run_task(lambda n, body: WRITE, check='env > seen.txt; test "$PWD" && grep -q ok out.txt'), 0, self.out)
+        seen = self.text("seen.txt")
+        self.assertEqual([name for name in keys if name + "=" in seen], ["INIT_PWD_FILE", "PASSES"])
+
     @proves("P706")
     def test_the_report_says_that_the_rules_were_not_tried_and_why(self):
         self.assertEqual(self.add(ALL, "", "--ctx", "8192", task=RULES), 4, self.out)

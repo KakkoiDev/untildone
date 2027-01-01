@@ -1114,7 +1114,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P630** The `__init__.py` of a package may be empty: where the check of a planned part is that its language can read it (P195), this file only has to be there and readable by Python.
 
-**P705** Commands do not get the keys that are set in the terminal of the person: what they print goes into prompts and transcripts, and the model may write any command. A variable whose name ends in `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD`, `PASSPHRASE`, `CREDENTIAL(S)` or `PAT` is left out of their environment, unless the task, a step or a check of the person names it.
+**P705** Commands do not get the keys that are set in the terminal of the person: what they print goes into prompts and transcripts, and the model may write any command. A variable whose name ends in `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD`, `PASSPHRASE`, `PASS`, `_PWD`, `CREDENTIAL(S)` or `PAT`, also with `_ID`, `_VALUE`, `_BASE` or a number behind it, is left out of their environment, unless the task, a step or a check of the person names it.
 
 **P706** When the rules of the task are not tried (P201) because the context window is smaller than 16384, the programs are too long for it, or less than two minutes are left, the report says so and why, under `WHAT WAS TESTED` (the rule `says-untried`).
 
