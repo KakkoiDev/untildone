@@ -45,6 +45,7 @@ type Space struct {
 	MarkCuts bool                  // a line that a page of a long file shows only in part says so (the rule long-line-marked)
 
 	protected map[string]frozen
+	held      held
 
 	noSettings bool     // the run began without untildone.conf
 	keptIn     string   // the folder in .untildone with the copies of the protected files

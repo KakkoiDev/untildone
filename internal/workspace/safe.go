@@ -107,14 +107,23 @@ func (s *Space) keepSince(original string) error {
 	return errors.Join(problems...)
 }
 
-func (safe *Safe) fill(folders ...string) error {
+// nameless is an open file that no command can find.
+func nameless() (*os.File, error) {
 	file, err := os.CreateTemp("/var/tmp", "untildone-") // /tmp can be memory
 	if err != nil {
 		if file, err = os.CreateTemp("", "untildone-"); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	os.Remove(file.Name())
+	return file, nil
+}
+
+func (safe *Safe) fill(folders ...string) error {
+	file, err := nameless()
+	if err != nil {
+		return err
+	}
 	at := int64(0)
 	for _, folder := range folders {
 		err := filepath.WalkDir(folder, func(path string, e fs.DirEntry, err error) error {
