@@ -161,6 +161,19 @@ class Rules(Case):
                 if not off:
                     self.assertEqual({(e["must"], e["got"]) for e in self.journal("rule_tried")}, {("c", "c\nc")})
 
+    @proves("P201")
+    def test_a_case_finds_the_hidden_files_of_the_person(self):
+        """The copy in which a case runs had no file with a dot in front. A right program read its settings from one, and was UNPROVEN."""
+        task = TASK.replace("The words are sorted.", "The words are sorted, backwards when the file .order says reverse.")
+        program = "import os, sys\nback = os.path.exists('.order') and 'reverse' in open('.order').read()\nprint(*sorted(set(sys.argv[1:]), reverse=back), sep='\\n')\n"
+        case = {"case": "two words", "files": [], "commands": [["python3", "show.py", "c", "d"]], "must_print": ["d", "c"]}
+        script = self.judges(program, case, ["d", "c"])
+        self.put("example.out", "b\na\n")
+        self.put(".order", "reverse\n")
+        self.assertEqual(self.run_task(script, *OPTIONS, "--effort", "3", task=task, check=""), 0, self.out)
+        self.assertEqual([e["got"] for e in self.journal("rule_tried")], ["d\nc"] * 3)
+        self.assertEqual(self.text(".order"), "reverse\n")
+
     @proves("P709")
     def test_a_case_that_never_starts_the_program_is_no_case(self):
         """It only made a file. Nothing was printed, its answer never came, and a right program was worked on for ten minutes."""

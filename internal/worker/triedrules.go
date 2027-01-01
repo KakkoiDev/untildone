@@ -710,7 +710,29 @@ func (w *Worker) votes(commands, must, got, question string) int {
 // caseHead begins the script of a case.
 func (w *Worker) caseHead(title, answer string) string {
 	return "# " + strings.ReplaceAll(title, "\n", " ") + "\n# Start it in the project folder. It works on a copy. What it must print is in " + answer + ".\n" +
-		"exec 2>&1\nfolder=$(mktemp -d); trap 'rm -rf \"$folder\"' EXIT\ncp -R ./* \"$folder\"; " + w.withoutKept() + "cd \"$folder\" || exit 1\n\n"
+		"exec 2>&1\nfolder=$(mktemp -d); trap 'rm -rf \"$folder\"' EXIT\ncp -R ./* \"$folder\"; " + w.hidden() + w.withoutKept() + "cd \"$folder\" || exit 1\n\n"
+}
+
+// hidden copies what the person had in the project under a name with a dot in front, which `./*` leaves out. A right program that reads such a
+// file printed something else in the copy than in the project, and was worked on for that.
+func (w *Worker) hidden() (commands string) {
+	if w.store == nil {
+		return ""
+	}
+	began := w.space.Began(filepath.Join(w.store.Dir, "original"))
+	if began == nil {
+		return ""
+	}
+	var names []string
+	for _, name := range began.Files() {
+		if top, _, _ := strings.Cut(name, "/"); strings.HasPrefix(top, ".") && top != ".untildone" && !slices.Contains(names, top) && w.exists(top) {
+			names = append(names, top)
+		}
+	}
+	for _, name := range names {
+		commands += "cp -R " + py.Quote("./"+name) + ` "$folder"; `
+	}
+	return commands
 }
 
 func (w *Worker) guardCase(names ...string) {
