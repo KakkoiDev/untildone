@@ -319,15 +319,20 @@ func same(old *task.State, goal string, steps []task.Item) bool {
 		if s.Added {
 			continue
 		}
-		check := s.Check
-		if s.OwnCheck {
-			check = s.Replaced
-		} else if s.CheckFrom != "user" {
-			check = ""
-		}
-		before = append(before, task.Item{Text: s.Text, Check: check})
+		before = append(before, task.Item{Text: s.Text, Check: checkInFile(s)})
 	}
 	return len(steps) == 0 || slices.EqualFunc(steps, before, func(a, b task.Item) bool { return a.Text == b.Text && a.Check == b.Check })
+}
+
+// checkInFile is the check that the TASK.md had for a step: not the one of the model, nor the one that came later with rework --check.
+func checkInFile(s *task.Step) string {
+	switch {
+	case s.OwnCheck:
+		return s.Replaced
+	case s.CheckFrom == "user":
+		return s.Check
+	}
+	return ""
 }
 
 // finished are the steps of the task before that are done and stand in the changed one word for word, with the same check. Nil when the goal
@@ -342,7 +347,7 @@ func finished(old *task.State, goal string, steps []task.Item) (kept []*task.Ste
 	used := map[*task.Step]bool{}
 	for n, item := range steps {
 		for _, s := range old.Steps {
-			if used[s] || s.Added || s.Status != "done" || s.Text != item.Text || item.Check != "" && s.Check != item.Check || (item.Check != "") != (s.CheckFrom == "user" && !s.OwnCheck) {
+			if used[s] || s.Added || s.Status != "done" || s.Text != item.Text || item.Check != checkInFile(s) || s.Replaced != "" && worker.RuleOff("words-stay") {
 				continue
 			}
 			used[s] = true
@@ -357,20 +362,26 @@ func finished(old *task.State, goal string, steps []task.Item) (kept []*task.Ste
 }
 
 // carryOver puts what was finished before the steps were changed into the new record: with its check, which is looked at again at the end,
-// and with what is known of its files. What a person had asked for with rework is not in TASK.md, and stays behind the others.
-func carryOver(state, old *task.State, kept []*task.Step) {
-	for _, s := range old.Steps {
-		if s.Added && s.Status == "done" && !s.Suspected && !s.Waits {
-			kept = append(kept, s)
-		}
-	}
-	for n, s := range kept {
+// and with what is known of its files. What a person had asked for with rework is not in TASK.md, and stays behind the others (asked), also
+// when nobody had worked on it yet: it got lost there, and the run ended as SUCCESS.
+func carryOver(state, old *task.State, kept, asked []*task.Step) {
+	stay := make([]*task.Step, len(state.Steps))
+	copy(stay, kept)
+	for n, s := range append(stay, asked...) {
 		if s == nil {
+			if !worker.RuleOff("words-stay") {
+				saidOf(state.Steps[n], old)
+			}
+			continue
+		}
+		if s.Status != "done" {
+			state.Steps = append(state.Steps, &task.Step{ID: n + 1, Text: s.Text, Check: s.Check, CheckFrom: s.CheckFrom, Status: "todo", RejectedChecks: s.RejectedChecks,
+				Creates: s.Creates, Touched: s.Touched, Prints: s.Prints, Given: s.Given, Said: s.Said, Prove: s.Prove, Added: true, OwnCheck: s.OwnCheck, Replaced: s.Replaced})
 			continue
 		}
 		now := &task.Step{ID: n + 1, Text: s.Text, Check: s.Check, CheckFrom: s.CheckFrom, Status: "done", Attempts: s.Attempts, Turns: s.Turns, Draws: s.Draws,
 			Creates: s.Creates, Touched: s.Touched, Prints: s.Prints, Weak: s.Weak, Given: s.Given, Ticked: s.Ticked, NoWork: s.NoWork, PartOf: s.PartOf,
-			Added: s.Added, OwnCheck: s.OwnCheck, Said: s.Said, Earlier: s.Attempts, Before: max(float64(s.Turns)+s.Draws, float64(s.Attempts))}
+			Added: s.Added, OwnCheck: s.OwnCheck, Replaced: s.Replaced, Said: s.Said, Earlier: s.Attempts, Before: max(float64(s.Turns)+s.Draws, float64(s.Attempts))}
 		if n < len(state.Steps) {
 			state.Steps[n] = now
 		} else {
@@ -378,7 +389,44 @@ func carryOver(state, old *task.State, kept []*task.Step) {
 		}
 		state.Turns += s.Turns
 	}
-	state.Guarded = old.Guarded
+	if len(kept) > 0 {
+		state.Guarded = old.Guarded
+	}
+}
+
+// saidOf gives a step that was not done, and begins anew, what the person had said about it with rework: their words, and their check while the
+// one of TASK.md, in whose place it came, is the same.
+func saidOf(step *task.Step, old *task.State) {
+	for _, s := range old.Steps {
+		if s.Added || s.Status == "done" || s.Text != step.Text {
+			continue
+		}
+		if step.Said = s.Said; s.Attempts != s.Earlier {
+			step.Earlier = -1 // it was worked on with these words: they become no step of their own when its check passes now (Worker.work)
+		}
+		if s.OwnCheck && s.Replaced == step.Check {
+			step.Check, step.CheckFrom, step.OwnCheck, step.Replaced = s.Check, "user", true, s.Replaced
+		}
+		return
+	}
+}
+
+// askedFor are the steps that came with rework and stay when the person changes TASK.md. A step of before has to be in the new one: else it
+// is other work. What the person has written into TASK.md since then is there already.
+func askedFor(old *task.State, goal string, steps []task.Item) (asked []*task.Step) {
+	all := !worker.RuleOff("words-stay")
+	inFile := func(s *task.Step) bool {
+		return slices.ContainsFunc(steps, func(item task.Item) bool { return item.Text == s.Text })
+	}
+	if old.Goal != goal || !slices.ContainsFunc(old.Steps, func(s *task.Step) bool { return !s.Added && inFile(s) }) || !all && finished(old, goal, steps) == nil {
+		return nil
+	}
+	for _, s := range old.Steps {
+		if s.Added && !s.Suspected && !s.Waits && (s.Status == "done" || all && !inFile(s)) {
+			asked = append(asked, s)
+		}
+	}
+	return asked
 }
 
 // lateTicks: a tick counts when the task begins. Later nobody knows whether the user or a command of the model wrote it.
@@ -571,15 +619,22 @@ func run(a *Args, root string) int {
 			tell("the records here were damaged; they are kept as " + kept)
 		}
 		if a.Fresh || !same(store.State, goal, steps) {
-			before, kept := store.State, []*task.Step(nil)
+			before, kept, asked := store.State, []*task.Step(nil), []*task.Step(nil)
 			if before != nil {
 				if !a.Fresh {
-					kept = finished(before, goal, steps)
+					kept, asked = finished(before, goal, steps), askedFor(before, goal, steps)
 				}
-				if len(kept) == 0 {
+				if len(kept) == 0 && len(asked) > 0 {
+					tell("the steps were changed since the last run, and begin anew. The records before that are kept in .untildone/previous-*")
+				} else if len(kept) == 0 {
 					tell("a new task begins here; the records of the one before are kept in .untildone/previous-*")
 				} else {
 					tell("the steps were changed since the last run; what was finished stays finished. The records before that are kept in .untildone/previous-*")
+				}
+				for _, s := range asked {
+					if s.Status != "done" { // it is not in TASK.md, and somebody who has written it there in other words wants to know
+						tell("what you asked for with rework is still to be done: " + py.Head(firstLine(s.Text), 160))
+					}
 				}
 				if store.State.Config.APIKey != "" { // from an older version, which kept it there
 					store.Save()
@@ -589,8 +644,8 @@ func run(a *Args, root string) int {
 			if err == nil {
 				err = store.Create(goal, steps, protect, cfg)
 			}
-			if err == nil && len(kept) > 0 {
-				carryOver(store.State, before, kept)
+			if err == nil && before != nil && !a.Fresh && before.Goal == goal {
+				carryOver(store.State, before, kept, asked)
 				err = store.Save()
 			}
 		} else if note := lateTicks(store.State, steps); note != "" {

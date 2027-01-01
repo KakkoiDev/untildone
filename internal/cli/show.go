@@ -224,12 +224,19 @@ func rehearse(a *Args, root string) int {
 		for _, s := range state.Steps {
 			steps = append(steps, task.Item{Text: map[string]string{"done": "(done) ", "settled": "(given up) "}[s.Status] + s.Text, Check: s.Check, Ticked: s.Ticked})
 		}
-	case state != nil && !a.Fresh && finished(state, goal, steps) != nil:
+	case state != nil && !a.Fresh && len(finished(state, goal, steps))+len(askedFor(state, goal, steps)) > 0:
+		asked := askedFor(state, goal, steps)
 		how = "goes on with the changed steps; the records of the other ones here move to .untildone/previous-*"
 		for n, s := range finished(state, goal, steps) {
 			if s != nil {
 				steps[n].Text = "(done) " + s.Text
+				if s.OwnCheck {
+					steps[n].Check = s.Check
+				}
 			}
+		}
+		for _, s := range asked {
+			steps = append(steps, task.Item{Text: map[bool]string{true: "(done) "}[s.Status == "done"] + s.Text, Check: s.Check})
 		}
 	case state != nil:
 		how = "begins a new task; the records of the other one here move to .untildone/previous-*"
