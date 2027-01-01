@@ -36,7 +36,7 @@ func NewSafe(root string, state *task.State) (*Safe, error) { return NewSafeBut(
 // NewSafeBut is NewSafe without the tests that the task orders to be changed, see Space.Ordered.
 func NewSafeBut(root string, state *task.State, ordered func(rel string) bool) (*Safe, error) {
 	safe := &Safe{space: New(root, nil, 0)}
-	safe.space.Ordered = ordered
+	safe.space.Ordered, safe.space.Theirs = ordered, state.Theirs
 	texts, checks := []string{}, []string{}
 	for _, step := range state.Steps {
 		texts = append(texts, step.Text, step.Check)

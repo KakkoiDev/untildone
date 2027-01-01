@@ -26,7 +26,7 @@ func (w *Worker) Run() string {
 	if original := filepath.Join(w.store.Dir, "original"); !exists(filepath.Join(original, "list.json")) {
 		must(w.space.SaveOriginal(original)) // stays: whatever the model does to a file of yours can be undone
 	}
-	w.space.Ordered = w.mayChange
+	w.space.Ordered, w.space.Theirs = w.mayChange, state.Theirs
 	must(w.space.ProtectFrom(filepath.Join(w.store.Dir, "protected"), checks, state.Protect))
 	w.forgetCases() // also when the look at the rules does not come again: a case that nobody judged is no part of the work
 	w.yoursStays()

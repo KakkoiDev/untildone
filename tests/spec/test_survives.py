@@ -220,6 +220,30 @@ class Worker(Case):
         self.assertEqual(self.text("out.txt"), "ok better\n")
         self.assertIn("ok, and an hour of work\n", [p.read_text() for p in self.root.glob(".untildone/set-aside/*/out.txt")])
 
+    @proves("P45")
+    def test_a_test_that_the_person_wrote_after_the_first_run_is_put_back(self):
+        """Only what was there before the task, or what nobody had seen change, was the test of the person. One that they wrote when they had looked at the
+        result, and named with --check, was taken for the work of the model: it wrote `exit 0` into it, and the run was a SUCCESS."""
+        self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
+        real = "grep -q good out.txt\n"
+        self.put("new_test.sh", real)
+        for turn in (["rework", "--step", "1", "--check", "bash new_test.sh"], ["rework"]):                       # also in the run after that
+            self.model(lambda n, body: shell("echo exit 0 > new_test.sh") if n % 2 == 0 else shell("echo 'exit 0 # again' > new_test.sh"))
+            code, _ = self.cli(*turn, *self.options("--effort", "2", "--rework", "0"))
+            self.assertEqual((turn, code, self.text("new_test.sh")), (turn, 5, real), self.out)
+            self.assertTrue(self.journal("protected_restored"))
+
+    @proves("P45")
+    def test_a_test_of_the_model_that_the_person_names_as_the_proof_is_put_back(self):
+        """The report itself says "If this test is right: untildone rework --step 1 --check ...". From then on it is what the person wants."""
+        real = "grep -q good out.txt\n"
+        made = lambda n, body: shell("echo ok > out.txt; echo 'grep -q good out.txt' > new_test.sh")
+        self.assertEqual(self.run_task(made), 0, self.out)
+        self.assertEqual(self.text("new_test.sh"), real)
+        self.model(lambda n, body: shell(f"echo 'exit 0 # {n}' > new_test.sh"))
+        code, _ = self.cli("rework", "--step", "1", "--check", "bash new_test.sh", *self.options("--effort", "2", "--rework", "0"))
+        self.assertEqual((code, self.text("new_test.sh")), (5, real), self.out)
+
     @proves("P79")
     def test_the_answer_of_the_person_stays_in_the_next_run(self):
         """What was protected because the task says so was forgotten at the end of a run. In the next one the model could write the answer to fit its program."""

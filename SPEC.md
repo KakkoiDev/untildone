@@ -586,7 +586,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P44** A command has no input and the environment of 8.9; a failure anywhere in a pipe counts.
 
-**P45** The test files of the user's checks, TASK.md and what `--protect` names are put back before a check runs. A test is free when the very step that it proves orders it to be changed ("Add a case for zero to tests/check.sh"), unless `--protect` names it; that another step orders it is not enough; "make tests/check.sh pass" orders no change of it.
+**P45** The test files of the user's checks, TASK.md and what `--protect` names are put back before a check runs. A test is free when the very step that it proves orders it to be changed ("Add a case for zero to tests/check.sh"), unless `--protect` names it; that another step orders it is not enough; "make tests/check.sh pass" orders no change of it. A test that a person wrote or changed between two runs, or names with `rework --check`, is theirs like one from before the task.
 
 **P46** The files as they were before the task stay in `original/files/` (up to 200 MB in all), and the report names those that were changed, also those without a copy.
 

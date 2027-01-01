@@ -655,6 +655,7 @@ func run(a *Args, root string) int {
 	workspace.Sweep(root) // of a run that was killed
 	if store.State != nil {
 		store.State.Yours = union(store.State.Yours, inFolder(root, store.State).Between(!left))
+		store.State.Theirs = union(store.State.Theirs, workspace.Tests(store.State.Yours))
 	}
 	undone, users, kept := workspace.GiveBack(root, !left) // before TASK.md is read. A command that was left could change files until now
 	if len(undone) > 0 {
@@ -781,6 +782,9 @@ func run(a *Args, root string) int {
 	} else if a.Cmd == "rework" {
 		if wrong := rework(store, a); wrong != "" {
 			return problem("%s", wrong)
+		}
+		if a.Check != "" { // whoever wrote it: this is what the person wants to see pass
+			store.State.Theirs = union(store.State.Theirs, inFolder(root, store.State).NamedTests(a.Check))
 		}
 		if cfg.MaxAttempts > 0 { // the tries of before do not count against those of now
 			cfg.Typed = a.Attempts

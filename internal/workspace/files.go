@@ -39,6 +39,7 @@ type Space struct {
 	NoVenv   bool                  // commands do not get the .venv of the project, see venv
 	OwnWords bool                  // programs speak the language of the person, see inEnglish
 	Ordered  func(rel string) bool // the task orders this test to be changed: it is not protected for being named by a check
+	Theirs   []string              // tests that the person wrote or changed between two runs: no work of the model, although they came later
 	Named    string                // what the person wrote: a secret of the environment that is named there is given to commands
 	MarkCuts bool                  // a line that a page of a long file shows only in part says so (the rule long-line-marked)
 

@@ -49,6 +49,7 @@ type State struct {
 	Unsure      string   `json:"unsure,omitempty"`         // why nobody can be sure of a run whose checks all pass: rules that were not tried
 	Reworks     int      `json:"reworks,omitempty"`        // rounds of --rework so far
 	Yours       []string `json:"yours,omitempty"`          // what a person changed since the last run, until the worker has seen it
+	Theirs      []string `json:"theirs,omitempty"`         // the tests among them, of all runs: they are protected like those from before the task
 	Spoiled     int      `json:"spoiled,omitempty"`        // how often the search for weak checks was begun and not ended
 
 	read *py.Object

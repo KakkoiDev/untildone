@@ -50,7 +50,7 @@ func (s *Space) protect(checks, patterns []string, began *snapshot) {
 		later := false
 		if began != nil {
 			_, old := began.kept[rel]
-			later = !old && !began.unseen(rel)
+			later = !old && !began.unseen(rel) && !slices.Contains(s.Theirs, rel)
 		}
 		free := later || s.Ordered != nil && s.Ordered(rel)
 		if (named(rel) || runner) && !free && testy.Search(rel) != nil || named(rel) && !free && testStart.Search(rel) != nil || slices.ContainsFunc(patterns, func(p string) bool { return fits(rel, p) }) {
@@ -59,6 +59,22 @@ func (s *Space) protect(checks, patterns []string, began *snapshot) {
 			}
 		}
 	}
+}
+
+// Tests are those of the names that look like a test, and can be protected for it.
+func Tests(names []string) []string {
+	return slices.DeleteFunc(slices.Clone(names), func(rel string) bool { return testy.Search(rel) == nil && testStart.Search(rel) == nil })
+}
+
+// NamedTests are the tests in the project that these checks name.
+func (s *Space) NamedTests(checks ...string) []string {
+	out, named := []string{}, s.named(checks)
+	for _, file := range s.FilesN(knownMany) {
+		if rel := s.Rel(file); named(rel) {
+			out = append(out, rel)
+		}
+	}
+	return Tests(out)
 }
 
 func freeze(file string) (frozen, error) {
