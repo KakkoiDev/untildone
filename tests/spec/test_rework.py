@@ -168,6 +168,27 @@ class Rework(Case):
         code, out = self.rework(writes([("calc.py", RIGHT)]), WORDS)
         self.assertEqual((code, self.text("test_rework_2.py"), (self.root / "test_rework_2_2.py").exists()), (0, SHOWS.strip() + "\n", False), out)
 
+    @proves("P946")
+    def test_a_check_with_a_way_around_it_is_not_taken(self):
+        """`RUN IT AND COMPARE || grep -q print calc.py`: a wrong program had the word in it, and the run ended as SUCCESS."""
+        runs = "python3 calc.py 2 3 | grep -qx 5"
+        for off, code in (("", 5), ("no-way-around", 0)):
+            with self.subTest(off=off):
+                self.anew()
+                self.env["UNTILDONE_WITHOUT"] = off
+                asked = []
+
+                def script(n, body):
+                    if kind(body) == "command":
+                        asked.append(1)
+                        return {"check": runs + (" || grep -q print calc.py" if len(asked) == 1 else "")}
+                    if step_of(body) == 1:
+                        return WRITE
+                    return {**WRITE, "path": "calc.py", "content": "print(0)\n"} if kind(body) == "action" else "```\nprint(0)\n```"
+                self.steps("make out.txt | grep -q ok out.txt\nWrite calc.py, which prints the sum of two numbers")
+                got = self.run_task(script, "--effort", "2", "--rework", "0", task="TASK.md")
+                self.assertEqual((got, self.state()["steps"][1]["check"]), (code, runs + (" || grep -q print calc.py" if off else "")), self.out)
+
     def stopped(self, *args):
         """`rework`, and Ctrl-C while the model thinks about its first action."""
         self.model(lambda n, body: ("hang",))

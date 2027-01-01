@@ -573,6 +573,9 @@ func (w *Worker) useless(step *task.Step, check string) string {
 	if name := w.onlyMentions(check); name != "" {
 		return "that a program mentions " + name + " does not show that it works; run it"
 	}
+	if name := wayAround(check); name != "" && !ruleOff("no-way-around") {
+		return "what stands after || passes for any " + name + " that looks so, whatever it does; leave that out"
+	}
 	if name := w.notYetThere(step, check); name != "" {
 		return fmt.Sprintf("%s is not there, and this step does not make it", name)
 	}

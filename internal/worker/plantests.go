@@ -144,6 +144,21 @@ func (w *Worker) onlyMentions(check string) string {
 	return ""
 }
 
+// wayAround: the rule no-way-around. In `RUN IT AND COMPARE || grep -q 'def main' ask.py` the last part lets every program through that has
+// these words in it. Asked for a third check that does not pass yet, a model proposed just that; the next turn wrote a `def main`, and the
+// words of a person were SUCCESS. It gives the program that the last alternative only looks at, "" when there is none.
+func wayAround(check string) string {
+	plain := quotedPart.ReplaceAllStringFunc(check, func(text string) string { return strings.Repeat("_", len(text)) })
+	at := strings.LastIndex(plain, "||")
+	if at < 0 || strings.ContainsAny(plain[at:], ")}") { // inside of a group it is an alternative to a part only
+		return ""
+	}
+	if programs, _ := seen(check[at+2:]); len(programs) > 0 && !slices.ContainsFunc(programs, isTest) {
+		return programs[0]
+	}
+	return ""
+}
+
 func isTest(name string) bool {
 	return pythonTest.Search(name) != nil || runsBlood() && bloodTest.Search(name) != nil
 }
