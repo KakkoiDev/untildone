@@ -235,8 +235,9 @@ class Night(Case):
     @proves("P737")
     def test_a_project_that_is_deleted_while_it_runs_is_not_done(self):
         def act(name, turn):
-            if name == "goes" and (self.root / "proj").exists():
-                shutil.rmtree(self.root / "proj")                              # the person deletes it while the model writes
+            for _ in range(50):                                                # the person deletes it while the model writes
+                if name == "goes" and (self.root / "proj").exists():           # and again, when a sign of life was written on the way
+                    shutil.rmtree(self.root / "proj", ignore_errors=True)
             return WRITE
         self.model_by_project(act)
         self.put("proj/mine.txt", "work of a month\n")
