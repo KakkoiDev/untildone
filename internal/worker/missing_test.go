@@ -51,11 +51,14 @@ func TestWhatIsThereIsNotSaidToBeMissing(t *testing.T) {
 			"main.py": "import tools\nfrom tools import new\nprint(tools.new(), new())\n"},
 		"what another file gives a module": {"config.py": "verbose = False\n",
 			"setup.py": "import config\ndef prepare(target):\n    target.depth = 2\nconfig.level = 3\nprepare(config)\nfor name in ['colour']:\n    setattr(config, name, 'red')\n",
-			"main.py": "import setup\nimport config\nfrom config import level\nprint(config.level, level, config.depth, config.colour, config.verbose)\n"},
+			"main.py":  "import setup\nimport config\nfrom config import level\nprint(config.level, level, config.depth, config.colour, config.verbose)\n"},
 		"what is asked for before it is read": {"config.py": "verbose = False\n",
 			"main.py": "import config\nif hasattr(config, 'extra'):\n    print(config.extra)\ntry:\n    print(config.nothing)\nexcept AttributeError:\n    print('-')\n"},
 		"what a subclass of a generic class or of a renamed one has": {"base.py": "class Shape:\n    def show(self):\n        return self.area()\n\nclass Repo:\n    @classmethod\n    def __class_getitem__(cls, kind):\n        return cls\n    def describe(self):\n        return self.kind()\n",
 			"main.py": "from base import Shape as Base, Repo\nclass Square(Base):\n    def area(self):\n        return 4\nclass Users(Repo[int]):\n    def kind(self):\n        return 'users'\nprint(Square().show(), Users().describe())\n"},
+		"a mistake that is made on purpose": {"add.py": "def add(a, b):\n    return a + b\n",
+			"main.py": "import unittest\nimport add as A\nfrom add import add\ntry:\n    add(1)\nexcept TypeError:\n    print('refused')\n" +
+				"class T(unittest.TestCase):\n    def test_it(self):\n        with self.assertRaises(TypeError):\n            add(1, 2, 3)\n        with self.assertRaises(AttributeError):\n            A.take\n        with self.assertRaises((NameError, ValueError)):\n            take\nunittest.main()\n"},
 	} {
 		w, _ := idle(t, nil, func(int, *asked) answer { return answer{} })
 		putFiles(t, w, files)

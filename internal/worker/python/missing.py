@@ -149,8 +149,14 @@ def count(f, call, what, target):
 
 
 def guarded(tree, error):
-    """{id of each node in a `try` that goes on after this error}"""
-    return {id(m) for n in ast.walk(tree) if isinstance(n, ast.Try) and any(h.type is None or error in ast.unparse(h.type) or ast.unparse(h.type) in ("Exception", "BaseException") for h in n.handlers) for b in n.body for m in ast.walk(b)}
+    """{id of each node in a `try` that goes on after this error, or in a `with` that expects it: assertRaises, pytest.raises}"""
+    wide = (error, "Exception", "BaseException")
+    out = {id(m) for n in ast.walk(tree) if isinstance(n, ast.Try) and any(h.type is None or error in ast.unparse(h.type) or ast.unparse(h.type) in wide for h in n.handlers) for b in n.body for m in ast.walk(b)}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.With) and any(isinstance(c := i.context_expr, ast.Call) and ast.unparse(c.func).split(".")[-1] in ("raises", "assertRaises", "assertRaisesRegex")
+                                           and c.args and any(w in ast.unparse(c.args[0]) for w in wide) for i in n.items):
+            out.update(id(m) for b in n.body for m in ast.walk(b))
+    return out
 
 
 def unread(tree):
@@ -206,13 +212,13 @@ for f in files.values():
     names = [(a.asname or a.name).split(".")[0] for n in ast.walk(f.tree) if isinstance(n, (ast.Import, ast.ImportFrom)) for a in n.names]
     mine = {n.name for n in ast.walk(f.tree) if isinstance(n, functions + (ast.ClassDef,))}
     sure = lambda name: name not in f.stored and names.count(name) < 2 and name not in mine
-    tried = guarded(f.tree, "AttributeError")
+    tried, refused = guarded(f.tree, "AttributeError"), guarded(f.tree, "TypeError")
     for n in ast.walk(f.tree):
         if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id in alias and sure(n.value.id):
             other = alias[n.value.id]
             if n.attr not in other.has | given_later and not other.open and id(n) not in tried and not n.attr.startswith("__") and isinstance(n.ctx, ast.Load):
                 f.say(n, f"{n.attr} is not in {other.name}", has(other))
-        if isinstance(n, ast.Call):
+        if isinstance(n, ast.Call) and id(n) not in refused:
             if isinstance(n.func, ast.Name) and n.func.id in taken and sure(n.func.id):
                 count(f, n, n.func.id, taken[n.func.id])
             elif isinstance(n.func, ast.Name) and n.func.id in f.calls and n.func.id not in names:
