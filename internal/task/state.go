@@ -120,6 +120,7 @@ type Step struct {
 	OwnCheck       bool     `json:"own_check,omitempty"` // so is its check
 	Replaced       string   `json:"replaced,omitempty"`  // the check of the TASK.md in whose place OwnCheck is
 	PartOf         string   `json:"part_of,omitempty"`   // the program that puts this part together with others
+	Apart          bool     `json:"apart,omitempty"`     // a part that its program does not use, so that the program proves nothing of it
 	NoWork         string   `json:"no_work,omitempty"`   // why there is nothing to do for it: the step is done, and nobody worked on it
 
 	read *py.Object

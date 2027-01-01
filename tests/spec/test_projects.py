@@ -145,6 +145,44 @@ class Project(Case):
                 self.assertEqual((code == 0, "SUCCESS" in self.out), (right, right), self.out)
 
 
+class Apart(Case):
+    """Two programs in one task, and the task shows a command for one of them only."""
+    COUNT = "import sys\nprint(len(open(sys.argv[1]).read().strip()))\n"
+
+    def work(self, files):
+        self.put("case.in", "abc\n")
+        self.put("case.out", "3\n")
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": file, "file": file, "do": "Write " + file, "contains": ["print"]} for file in files]}
+            for file in files:
+                if wants_file(body, file):
+                    return f"```\n{files[file]}```"
+            if kind(body) != "action":
+                return {"command": "none", "check": "none"}
+            may = offered(body).get("write_file", {}).get("path", {}).get("enum", [])
+            path = ([p for p in may if p in files and not (self.root / p).exists()] or list(files))[0]
+            return {**WRITE, "path": path, "content": files[path]}
+        return self.run_task(script, "--rework", "0", "--effort", "2", "--turns", "4", "--hours", "0.5", check="",
+                             task="Write two programs in Python. encode.py prints its first argument backwards. count.py prints how many letters are in a file. "
+                                  "`python3 count.py case.in` prints what is in case.out.")
+
+    @proves("P922")
+    @aside_from("to-the-end")
+    def test_a_program_that_the_other_one_does_not_use_is_not_proven_by_it(self):
+        self.assertEqual(self.work({"encode.py": "import sys\nprint(sys.argv[1])\n", "count.py": self.COUNT}), 4, self.out)
+        self.assertNotIn("SUCCESS", self.out)
+        self.assertIn("nothing tested what step 1 made", self.out)
+
+    @proves("P922", "P195")
+    @aside_from("to-the-end")
+    def test_a_part_that_is_used_through_another_one_is_proven(self):
+        files = {"encode.py": "def size(text):\n    return len(text)\n", "between.py": "from encode import size\n",
+                 "count.py": "import sys\nfrom between import (\n    size,\n)\nprint(size(open(sys.argv[1]).read().strip()))\n"}
+        self.assertEqual(self.work(files), 0, self.out)
+
+
 class Unplanned(Case):
     """A plan of the model that leaves out the program the task shows a command for."""
 

@@ -256,6 +256,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `small_edit` | `step` `attempt` `turn` `path` `places` `lines` `tokens` `s` `problem` | a file was changed in places (P753); `problem`: why the places could not be used, and the file was asked for whole |
 | `unplanned` | `name` | the plan had no step for a program that the task shows a command for; it got one (P772) |
 | `not_asked` | `name` | the plan had a step for a database that the task does not name; the program makes it |
+| `part_apart` | `step`, `program`, `apart` | when all was there, the program did not use this part, nor did anything that it uses (P922); `apart` false: now it does |
 | `renamed` | `from`, `to` | a planned file had the name of a module of Python and got another one |
 | `not_a_file` | `name` | the plan had a step for something that is no file to write: words and no name, or the file that holds the task |
 | `check_proposed` | `step` `check` `rejected` | the model proposed a check; `rejected`: why not, empty when taken |
@@ -1113,6 +1114,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P698** `null` for a path or a command is a missing argument: the model is told which one, and no file `null` is written. `null` for the content of a file is no content: it is asked for.
 
 **P699** A server that does not hold the model to the format still gets the action done: with words around it, in a code block, as `<tool_call>` with `name` and `arguments`, with the line ends of Windows, or as a `bash` block alone.
+
+**P922** A part of a program (P195) is proven by its program only when the program uses it, or something that it uses does (the rule `part-is-used`). Else it is a program of its own that nothing tested: the run does not end as `SUCCESS` for it, and `--rework` has a test written for it. Where a program loads files by names that it works out (`importlib`, `import *`), and in Blood, every part counts as used.
 
 **P630** The `__init__.py` of a package may be empty: where the check of a planned part is that its language can read it (P195), this file only has to be there and readable by Python.
 

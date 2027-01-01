@@ -90,7 +90,7 @@ func rework(store *task.Store, a *Args) (problem string) {
 	var unproven []*task.Step
 	untested, _ := worker.Untested(state)
 	for _, s := range untested {
-		if a.Check == "" && worker.Provable(s) && (about == nil && s.PartOf == "" || about == s && said == "") { // a part is proven by its program
+		if a.Check == "" && worker.Provable(s) && (about == nil && (s.PartOf == "" || s.Apart) || about == s && said == "") { // a part is proven by its program
 			unproven = append(unproven, s)
 		}
 	}
