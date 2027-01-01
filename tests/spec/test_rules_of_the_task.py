@@ -115,6 +115,26 @@ class Rules(Case):
                 asked = [r["messages"][-1]["content"] for r in self.requests if RULE in r["messages"][-1]["content"]]
                 self.assertEqual("print nothing for no words" in asked[-1], not off)                 # what the person said since counts for the case, too
 
+    @proves("P230")
+    def test_a_case_that_passes_now_is_not_said_to_be_wrong(self):
+        """Two cases in one step: the first is a wrong guess, the second a mistake that was repaired. The report said that neither comes out right."""
+        guess = {"case": "two words", "files": [], "commands": [["python3", "show.py", "x", "y"]], "must_print": ["y"]}
+        plain = self.writer(lambda rule: TWICE if "sorted" in rule else guess if "once" in rule else UNREADABLE)
+
+        def script(n, body):
+            text = body["messages"][-1]["content"]
+            if "show.py x y" in text and "What must command" in text:
+                return {"because": "the last one", "prints": ["y"]}
+            if "show.py x y" in text and "What does each command print" in text:
+                return {"1": {"command": "x", "because": "the last one", "prints": ["y"]}}
+            return plain(n, body)
+        self.assertEqual(self.run_task(script, *OPTIONS, "--effort", "3", task=TASK, check=""), 4, self.out)
+        self.assertEqual(self.text("show.py"), ONCE, self.out)
+        said = self.out.split("do not come out right: ")[1].split("\n")[0]
+        self.assertEqual(said, "rule-1.sh. Look at them yourself.", self.out)
+        self.assertRegex(self.out.split("WHAT WAS TESTED")[1], r"Step \d: `bash rule-2.sh` prints what is in rule-2.out")
+        self.assertEqual([(s["status"], "rule-1.sh" in s["check"], "rule-2.sh" in s["check"]) for s in self.state()["steps"][1:]], [("settled", True, False), ("done", False, True)])
+
     @proves("P706")
     def test_rules_that_are_not_tried_for_the_size_of_the_program_are_said_to_be_not_tried(self):
         """Half a program cannot be judged. The report said nothing of the rules, and read as if all had been done."""

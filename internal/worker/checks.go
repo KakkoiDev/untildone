@@ -748,6 +748,7 @@ func (w *Worker) settle(step *task.Step, why string) {
 	if !step.Final {
 		w.firstStays(step)
 	}
+	w.partPassing(step) // in the version that stays
 	w.log("settled", "step", step.ID, "why", why, "empty", step.Empty)
 	w.saveEnd(step)
 }

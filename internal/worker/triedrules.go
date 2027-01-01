@@ -1053,6 +1053,37 @@ func (w *Worker) letStand(step *task.Step) {
 	w.settle(step, "the cases that the model thought up may be wrong")
 }
 
+// partPassing gives the cases of a given-up repair that pass now a finished step of their own. The check of all of them ends at the first that does
+// not pass, and the report said of every one that it does not come out right, also of a mistake that had been found and repaired.
+func (w *Worker) partPassing(step *task.Step) {
+	scripts := unique(ruleCase.FindAllString(step.Check, -1))
+	if !step.Suspected || len(scripts) < 2 {
+		return
+	}
+	var passing, open, all []string
+	for _, script := range scripts {
+		check := sameAsCase(script, strings.TrimSuffix(script, ".sh")+".out")
+		all = append(all, check)
+		if code, _ := w.space.Prove(check, min(caseSeconds, w.cfg.CheckTimeout), false); code == 0 {
+			passing = append(passing, check)
+		} else {
+			open = append(open, check)
+		}
+	}
+	if len(passing) == 0 || len(open) == 0 || strings.Join(all, " && ") != step.Check {
+		return
+	}
+	last := 0
+	for _, s := range w.state.Steps {
+		last = max(last, s.ID)
+	}
+	w.store.AddStep(last+1, step.Text, strings.Join(passing, " && "), "model")
+	done := w.state.Steps[len(w.state.Steps)-1]
+	done.Added, done.Suspected, done.Creates, done.Status = true, true, slices.Clone(step.Creates), "done"
+	step.Check = strings.Join(open, " && ")
+	w.log("cases_parted", "step", step.ID, "done", done.ID)
+}
+
 // firstPrinted keeps what the program printed for a case when that was thought up.
 func (w *Worker) firstPrinted(script, printed string) {
 	if w.store != nil {
