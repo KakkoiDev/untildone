@@ -1071,6 +1071,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P637** When the model server was not working at the end of a run, `WHAT YOU CAN DO` says that the commands need a server that answers, and that `--url ADDRESS` names another one.
 
+**P695** What is said before or after the code block of a file is not part of it: also when the server does not go on in the block that was opened but sends sentences (the last with a colon) and a block of its own, and when a short file is closed and followed by such a sentence and an example.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

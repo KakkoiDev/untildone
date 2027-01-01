@@ -8,8 +8,12 @@ import (
 )
 
 var (
-	fence     = regexp.MustCompile("(?m)^[ \t]*(?:`{3,}|~{3,})[^\n]*$")
-	ownFence  = regexp.MustCompile("\\A[^\n]{0,80}\n?[ \t]*```[\\p{L}\\p{N}_]*\n")
+	fence    = regexp.MustCompile("(?m)^[ \t]*(?:`{3,}|~{3,})[^\n]*$")
+	ownFence = regexp.MustCompile("\\A[^\n]{0,80}\n?[ \t]*```[\\p{L}\\p{N}_]*\n")
+	// sentences, the last with a colon, and a block that says its language: the server did not go on in the block that was opened
+	preamble  = regexp.MustCompile("\\A(?:(?:[A-Z][^\n`]{0,80}[.!:])?[ \t]*\n){0,3}[A-Z][^\n`]{0,80}:[ \t]*\n(?:[ \t]*\n)*[ \t]*```([a-z]+)\n")
+	closedTop = regexp.MustCompile("\\A[^\n`]*[^\n`:.! \t][ \t]*\n[ \t]*```[ \t]*\n")             // a file of one line, and the fence behind it
+	example   = regexp.MustCompile("\\A[A-Z][^\n`]{0,80}:[ \t]*\n(?:[ \t]*\n)*[ \t]*```[a-z]+\n") // "Run it with:" and a block
 	fileEnd   = regexp.MustCompile("\\A[ \t]*```[ \t]*\n[ \t]*(?:\n|\\z)")
 	languages = map[string]string{"py": "python", "js": "javascript", "ts": "typescript", "sh": "bash", "md": "markdown", "yml": "yaml", "htm": "html", "txt": "text"}
 )
@@ -80,6 +84,12 @@ func Body(text string, cut bool, started string) (string, bool) {
 	text = strings.Trim(withoutThought(text, begins), "\n")
 	if started != "" {
 		own := ownFence.FindString(text)
+		if found := preamble.FindStringSubmatch(text); own == "" && found != nil && (started != markdown || found[1] == "markdown" || found[1] == "md") {
+			own = found[0]
+		}
+		if top := closedTop.FindString(text); top != "" && started != markdown && example.MatchString(text[len(top):]) {
+			own, text, cut = "", text[:len(top)], false // what follows is talk and an example, not the file
+		}
 		if started == markdown && strings.HasPrefix(own, "#") {
 			own = "" // "# Tool" and an example right below it are the file
 		}
