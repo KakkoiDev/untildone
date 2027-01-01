@@ -285,6 +285,25 @@ class Worker(Case):
         self.assertEqual((self.text("want.txt"), code), ("total 6\n", 5), self.out)
 
     @proves("P79")
+    def test_a_finished_step_is_not_called_broken_because_its_test_was_changed(self):
+        """In a step without a check a command changed the test of a finished step. That step was tried with the changed test: it was called broken,
+        and the right program with it."""
+        right = "import add\nassert add.add(2, 3) == 5\n"
+        self.put("test_add.py", right)
+        self.put("add.py", "def add(a, b):\n    return a + b\n")
+        self.steps("add.py adds | python3 test_add.py\nsay hello in note.txt")
+        said = []
+
+        def script(n, body):
+            if kind(body) != "action": return {"check": "none"}
+            said.append(1)
+            return [shell("sed -i 's/== 5/== 6/' test_add.py"), {**WRITE, "path": "note.txt", "content": "hello\n"}, {"thought": "", "tool": "done"}][min(len(said), 3) - 1]
+        code = self.run_task(script, "--rework", "0", "--effort", "1", task="TASK.md", check=None)
+        self.assertEqual(self.journal("broke"), [], self.out)
+        self.assertEqual([row["files"] for row in self.journal("protected_restored")], [["test_add.py"]], self.out)
+        self.assertEqual((self.text("test_add.py"), code), (right, 4), self.out)
+
+    @proves("P79")
     def test_a_test_changed_with_its_copies_is_right_again_before_everything_is_killed(self):
         """A command over all files changed the test of the person and both copies in .untildone. They were repaired when the next worker began, hours later:
         after a power cut before that the next run put the changed copy in the place of the test, and a wrong program was a SUCCESS."""
