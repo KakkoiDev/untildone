@@ -143,6 +143,20 @@ func rework(store *task.Store, a *Args) (problem string) {
 	more := said != "" && a.Check == "" && slices.ContainsFunc(again, func(s *task.Step) bool {
 		return s.Added && !s.Suspected && !s.Waits && s.CheckFrom != "user" && s.Text != said && !strings.HasPrefix(s.Text, said+"\n")
 	})
+	// Typed again, for example because no server answered: the step that was made of them is taken up, and no second one is made (P636).
+	if more {
+		text := said
+		if about != nil {
+			text += "\nThis is about what was made for: " + firstLine(about.Text)
+		}
+		if n := slices.IndexFunc(state.Steps, func(s *task.Step) bool {
+			return s.Added && s.Status != "done" && (s.Text == text || about == nil && strings.HasPrefix(s.Text, said+"\n"))
+		}); n >= 0 {
+			if more = false; !slices.Contains(again, state.Steps[n]) {
+				again = append(again, state.Steps[n])
+			}
+		}
+	}
 	ids := []int{}
 	for _, s := range again {
 		heard, check := s.Earlier, s.Check

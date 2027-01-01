@@ -1038,7 +1038,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P347** When a Python check imports a program that then ends everything with exit code 0 (`sys.exit(0)` outside of a function), and something would still have come after the import, the check has failed, and its output says why. A test that catches the exit gets it as it was, and a file that does nothing but import the program is no test.
 
-**P460** A step that was made of the words of an earlier `rework`, and is not done, has a test of those words only, or none. New words that `rework` is given for it (without `--check`) also become a step of their own at the end, with its own test, so that a run cannot end as `SUCCESS` with them left undone.
+**P460** A step that was made of the words of an earlier `rework`, and is not done, has a test of those words only, or none. New words that `rework` is given for it (without `--check`) also become a step of their own at the end, with its own test, so that a run cannot end as `SUCCESS` with them left undone. When an open step is already made of the new words, it is taken up, and no second one is made (P636).
 
 **P461** When what passed the check of a step broke a finished one, and was taken back, the report says so under `WHAT WENT WRONG`. Such a step is not reported as one that the model made nothing for, and its check not as one that never passed.
 

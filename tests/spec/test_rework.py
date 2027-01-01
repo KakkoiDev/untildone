@@ -197,6 +197,20 @@ class Rework(Case):
         code, out = self.rework(writes([("calc.py", RIGHT)]), WORDS, "--step", "1")
         self.assertEqual((code, len(self.state()["steps"])), (0, 2), out)
 
+    @proves("P636", "P460")
+    def test_the_same_words_again_do_not_make_a_second_step_without_step(self):
+        self.put("calc.py", WRONG)
+        self.steps("make out.txt | grep -q ok out.txt")
+        self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
+        for words in ("add a header line", "add a footer line"):
+            self.no_server(words)
+            self.no_server(words)
+        self.assertEqual([s["text"] for s in self.state()["steps"]], ["make out.txt", "add a header line", "add a footer line"], self.out)
+        for n in (2, 3):
+            self.no_server("the third thing", "--step", str(n))
+        texts = [s["text"] for s in self.state()["steps"]]
+        self.assertEqual(len(texts), len(set(texts)), texts)
+
     @proves("P637")
     def test_a_server_that_did_not_answer_is_said_with_the_commands(self):
         self.steps("make out.txt | grep -q ok out.txt")
