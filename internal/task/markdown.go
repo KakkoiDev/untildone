@@ -24,7 +24,7 @@ var (
 	listItem = py.Compile(`^(\s*)([-*+]|\d+[.)])\s+(\[[ xX]\]\s*)?(.+)$`)
 	// "check: x", "**Check:** x", "**Check**: x"
 	checkLine  = py.Compile(`^\s*(?:[-*+]\s+)?(?:check\s*[:：]|([*_]{1,3})check\s*(?:\1\s*[:：]|[:：]\s*\1))\s*(.*)$`, py.I)
-	checkBold  = py.Compile(`^\s*(?:[-*+]\s+)?([*_]{1,3})check\s*[:：]\s*(.+?)\s*\1\s*$`, py.I) // "**check: x**"
+	boldStart  = py.Compile(`^\s*(?:[-*+]\s+)?([*_]{1,3})check\s*[:：]`, py.I) // of "**check: x**", see checkBold
 	stepsTitle = py.Compile(`^(#+)\s*(?:steps\b|手順|ステップ)|^\**steps\**[:：]?\**\s*$`, py.I)
 	heading    = py.Compile(`^(#+)\s`)
 	hashes     = py.Compile(`^#+\s*`)
@@ -56,15 +56,24 @@ func ReadText(path string) (string, error) {
 	return py.Newlines(string(utf16.Decode(units))), nil
 }
 
+// checkBold is the command of a line "**check: x**", which ends with the marks that it begins with. Not one pattern for the whole
+// line: with a command between two runs of spaces that took a time that grows with the cube of the length.
+func checkBold(line string) (command string, is bool) {
+	m := boldStart.Match(line)
+	if m == nil {
+		return "", false
+	}
+	inside, closed := strings.CutSuffix(py.Strip(line[len(m.Group(0)):]), m.Group(1))
+	inside = py.Strip(inside)
+	return inside, closed && inside != ""
+}
+
 // proof is the command of a line "check: command"; it may be empty.
 func proof(line string) (command string, is bool) {
 	if m := checkLine.Match(line); m != nil {
 		return m.Group(2), true
 	}
-	if m := checkBold.Match(line); m != nil {
-		return m.Group(2), true
-	}
-	return "", false
+	return checkBold(line)
 }
 
 // command is a check without the backquotes around it; those inside belong to the shell.
