@@ -61,6 +61,7 @@ Today: `untildone plan`, `untildone run`, `untildone queue ...`, `untildone benc
 | `internal/py`, `internal/proc`, `internal/tables`, `internal/meant` | helpers (regular expressions as in the first Python version, processes, tables, "did you mean") |
 | `tui/` | the terminal UI (Bubble Tea), with its own tests (`tui/e2e`) |
 | `tests/spec` | **the contract tests**: Python, drive the built binary against a fake model server, one promise of SPEC.md each |
+| `tests/spec/test_verdicts.py` | the behaviour that all is for, as a table of kinds of programs: a right one is `SUCCESS`, a wrong one never, `rework` repairs it. A new kind of task is one more entry; add one when a kind was judged wrongly |
 | `tests/run.py`, `tests/fuzz.py` | older outside tests, and random runs with kills |
 | `bench/cases` | bench cases that ship with the repository |
 | `bench/cases-apps` | six small apps with hidden checks, for whole runs with a real model (the numbers in `docs/EXPERIMENTS.md`) |

@@ -24,7 +24,7 @@ var (
 	comesOut = []string{".out", ".expected"}
 	runners  = map[string]string{".py": "python3", ".sh": "bash", ".js": "node", ".rb": "ruby", ".pl": "perl", ".php": "php"}
 	// the forms of a comparison with an example: the one that is written here, and the three that were written before it
-	exactRun   = py.Compile(`\{ ((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?)(?: 2>&1)?(?: \|\| \[ \$\? (?:=|-lt) \d+ \])? && echo; \} \| sed -e '/\^\[\[:space:\]\]\*\$/d' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
+	exactRun   = py.Compile(`\{ ((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?)(?: 2>&1)?(?: && echo '[^']*')?(?: \|\| \[ \$\? (?:=|-lt) \d+ \])? && echo; \} \| sed -e '/\^\[\[:space:\]\]\*\$/d' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
 	strictRun  = py.Compile(`\{ ((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) && echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
 	exampleRun = py.Compile(`((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) \| diff (?:-wB|-w -I '\^\[\[:space:\]\]\*\$') - ('[^']*'|\S+)`)
 	// The rule plain-diff: the way a person writes it. A project in nine steps, each with an example of the person, was called done without one

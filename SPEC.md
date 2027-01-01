@@ -1009,6 +1009,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P342** P190 and P191 hold for a check of the person in each of these forms, and for `cmp` in place of `diff`: `PROGRAM | diff - FILE`, `PROGRAM | diff FILE -`, `diff <(PROGRAM) FILE`, `diff FILE <(PROGRAM)`, `PROGRAM > OTHER && diff OTHER FILE`, `[ "$(PROGRAM)" = "$(cat FILE)" ]`, each also with `cat INPUT |` before it. They hold too when what goes in is a folder with at most 20 texts, and when what comes out is a folder.
 
+**P348** When what goes in is a folder, the last look also puts one more file into it, a copy under another name. A program that lists the names of files is not said to print the same whatever goes in.
+
 **P343** A program that prints nothing, or something else, only for an empty input, and the answer of the example also when nothing but the first of several lines goes in, prints the same whatever goes in: `UNPROVEN`, as in P191.
 
 **P344** `--check` with a file whose last step has another check is a mistake (3), in `run` and in `queue add`. It is not left out in silence.
@@ -1033,7 +1035,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P410** What a program keeps does not fail the next look at its example (the rule `data-afresh`). When a check starts a script (`bash try.sh`) of an example, or is one of the person and starts one, and fails without a crash, it is run once more in a copy of the project with the data of the beginning: without the files that only running programs has made since the task began, and with those of the person as they were then. When it passes there, the check has passed. A file of the person that the model wrote itself, or changed with a command that starts no program of the project, is not such data and stays as it is. The files of the project stay as they are. A program that crashes over the data that it has kept itself stays wrong. When the example is right without what it has left, the cases of P201 and P227 begin without that too: their scripts take it out of the copy in which they run.
 
-**P411** An example can show a refusal (the rule `shown-refusal`). When a line of the answer is, letter by letter, a message in backticks that the task ties to the standard error, both outputs of the command are compared with it; words in capitals in the message stand for anything. When the last line of the answer is a message that the task ties to an exit code other than 0, that exit code is right too, and no other one but 0; when it is one for the standard error and the task names no code, any code below 100. The tests of `plan` are made in the same way. Any other example needs the normal output and the exit code 0, as before.
+**P411** An example can show a refusal (the rule `shown-refusal`). When a line of the answer is, letter by letter, a message in backticks that the task ties to the standard error, both outputs of the command are compared with it; words in capitals in the message stand for anything. When the last line of the answer is a message that the task ties to an exit code other than 0, that exit code is right too, and no other one but 0; where the task joins the two by nothing but "and" (`not JSON` to standard error and ends with 1), 0 is wrong as well, and the output of the check says so; when it is one for the standard error and the task names no code, any code below 100. The tests of `plan` are made in the same way. Any other example needs the normal output and the exit code 0, as before.
 
 **P412** A check of the person that names both files of an example and compares them in any usual form (`diff`, `cmp`, `comm`, `= "$(cat FILE)"`) counts as the comparison of P171.
 
@@ -1042,6 +1044,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P414** When the example of the person is a script that starts several programs of the plan, it is the check of each of them, not only of the first.
 
 **P380** When the disk is full, the run says so and goes on by itself when there is room again: no step is given up because of it. If that takes too long the run ends (3, or 2 at the time limit), and names the full disk as the reason. A command that waits for room (P73) waits no longer than the run lasts.
+
+**P600** What the verdict is for. For a task with an example or a test of the person, and for every kind of program in `tests/spec/test_verdicts.py` (a file, two files, standard input, a folder, a name with a space, lines of Windows, other letters, JSON, a shell script, data that is kept, a refusal, a test of the person): a program that is right ends as `SUCCESS`, and one that is wrong there, breaks off, or has the answer typed in never does. `rework` of a wrong one, with a model that now writes the right one, ends as `SUCCESS`.
 
 ## Appendix: the texts of the prompts
 

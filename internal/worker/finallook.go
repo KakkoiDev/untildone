@@ -154,6 +154,20 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 		}
 		_ = os.WriteFile(under(twin.Root, name), was, 0o666)
 	}
+	// A program that lists the names in a folder prints the same whatever is in the files: one more file is another input.
+	for _, name := range names {
+		at := under(twin.Root, name)
+		if held := keepIf(texts, func(file string) bool { return strings.HasPrefix(file, name+"/") }); isFolder(at) && len(held) > 0 && !time.Now().After(until) {
+			more := under(twin.Root, filepath.Join(filepath.Dir(held[0]), "one-more"+filepath.Ext(held[0])))
+			if text, err := os.ReadFile(under(twin.Root, held[0])); err == nil && os.WriteFile(more, text, 0o666) == nil {
+				if _, said := twin.Run(c.shows(check), lookSeconds, false); said == usual && py.Strip(said) != "" {
+					same++
+				}
+				tried++
+				os.Remove(more)
+			}
+		}
+	}
 	// A program that prints a typed answer when there is anything at all in the file is no better than one that never looks: when it prints the
 	// same for the first line alone, the empty file does not count.
 	if guarded && firstOnly {

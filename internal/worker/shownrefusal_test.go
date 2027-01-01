@@ -7,7 +7,8 @@ func TestAnExampleOfARefusal(t *testing.T) {
 	const json = "`python3 valid.py FILE` prints `ok` and ends with 0 when FILE is JSON; else it prints `not JSON` to standard error and ends with 1."
 	const list = "What can go wrong; each prints one line and ends with exit code 1:\n- `TARGET failed with N`: a command failed;\n- `no rule for TARGET`: it is not there.\n\nIt prints `up to date` when nothing is to do."
 	for _, c := range []struct{ goal, answer, want string }{
-		{json, "not JSON\n", "x 2>&1 || [ $? = 1 ]"},
+		{json, "not JSON\n", "x 2>&1 && echo '(the program ended with exit code 0, and the task says 1)' || [ $? = 1 ]"},
+		{"It prints `ok`, or ends with 1 when it is none.", "ok\n", "x || [ $? = 1 ]"},
 		{json, "ok\n", "x"},
 		{json, "", "x"},
 		{json, "not JSON\nok\n", "x 2>&1"},
@@ -25,9 +26,11 @@ func TestAnExampleOfARefusal(t *testing.T) {
 			t.Errorf("%q\n%q: %q, want %q", c.goal, c.answer, got, c.want)
 		}
 	}
-	check := sameAs("bash try.sh 2>&1 || [ $? = 1 ]", "try.out")
-	if got := comparisons(check); len(got) != 1 || got[0] != (compared{"bash try.sh", "try.out"}) {
-		t.Errorf("%+v", got)
+	for _, command := range []string{"bash try.sh 2>&1 || [ $? = 1 ]", asShown(json, "bash try.sh", "not JSON\n")} {
+		check := sameAs(command, "try.out")
+		if got := comparisons(check); len(got) != 1 || got[0] != (compared{"bash try.sh", "try.out"}) || !shownRefusal(check, got[0]) {
+			t.Errorf("%s: %+v", command, got)
+		}
 	}
 	t.Setenv("UNTILDONE_WITHOUT", "shown-refusal")
 	if got := asShown(json, "x", "not JSON\n"); got != "x" {

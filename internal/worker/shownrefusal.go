@@ -24,8 +24,27 @@ var (
 	onStderr = regexp.MustCompile(`(?i)\bstandard error\b|\bstderr\b|\berror (?:output|stream)\b`)
 	literal  = regexp.MustCompile("`([^`\n]+)`")
 	aName    = regexp.MustCompile(`\b[A-Z][A-Z0-9_]*\b`)
-	partEnd  = regexp.MustCompile(`[.!?] +|[;\n]+`)
+
+	partEnd = regexp.MustCompile(`[.!?] +|[;\n]+`)
 )
+
+// oneSaying: message and exit code belong together beyond doubt: "prints `not JSON` to standard error and ends with 1", and not "prints `ok`, or ends
+// with 1 when it is none". Only then is a program wrong that ends with 0.
+func oneSaying(goal, message, code string) bool {
+	for _, clause := range partEnd.Split(goal, -1) {
+		at := strings.Index(clause, "`"+message+"`")
+		if at < 0 {
+			continue
+		}
+		rest := clause[at+len(message)+2:]
+		if m := exitCode.FindStringSubmatchIndex(rest); m != nil && rest[m[2]:m[3]] == code && onlyAnd.MatchString(rest[:m[0]]) {
+			return true
+		}
+	}
+	return false
+}
+
+var onlyAnd = regexp.MustCompile("(?i)^(?: (?:to|on) (?:the )?(?:standard error|stderr))?,? and (?:then )?(?:it )?$")
 
 // messagesAt are the messages in backticks that the task ties to a word such as "standard error": the nearest one in the same clause, or, when
 // the clause introduces a list, the first one of each item. what is the part of the word that matters.
@@ -112,6 +131,9 @@ func asShown(goal, command, answer string) string {
 	for n, message := range messages {
 		if isMessage(last, message) {
 			ends = fmt.Sprintf(" || [ $? = %s ]", codes[n])
+			if oneSaying(goal, message, codes[n]) {
+				ends = fmt.Sprintf(" && echo '%s, and the task says %s)' || [ $? = %s ]", endedWell, codes[n], codes[n])
+			}
 		}
 	}
 	return command + map[bool]string{true: " 2>&1"}[both] + ends
@@ -131,6 +153,7 @@ func CompareShown(task, command, answer, text string) string {
 // shownRefusal: this example shows how the program refuses its input. It says the same of every other broken input, and that is right when
 // another example shows an answer (showsAnswer); else the program may refuse everything.
 func shownRefusal(check string, c compared) bool {
+	check = strings.ReplaceAll(check, " && echo '"+endedWell, " || [ $? ")
 	return strings.Contains(check, c.command+" 2>&1 || [ $? ") || strings.Contains(check, c.command+" || [ $? ")
 }
 
@@ -139,3 +162,5 @@ func (w *Worker) showsAnswer() bool {
 		return s.Status == "done" && slices.ContainsFunc(comparedIn(s), func(c compared) bool { return !shownRefusal(s.Check, c) })
 	})
 }
+
+const endedWell = "(the program ended with exit code 0"
