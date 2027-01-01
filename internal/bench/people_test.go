@@ -100,6 +100,30 @@ func TestSettingsFiles(t *testing.T) {
 	b.has(b.text("plain.jsonl"), `"options":[]`)
 }
 
+// "--hours 0" is no limit, as with `untildone run`: it was taken for "not given", and the runs had the limit of the file.
+func TestNoLimitOnTheCommandLineComesBeforeTheFile(t *testing.T) {
+	b := newBed(t)
+	b.simple("a")
+	user := filepath.Join(b.home, ".config", "untildone", "config")
+	os.MkdirAll(filepath.Dir(user), 0o777)
+	if err := os.WriteFile(user, []byte("hours = 8\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	for out, args := range map[string][]string{"none.jsonl": {"--hours", "0"}, "file.jsonl": nil} {
+		_, messages := b.says(0, append([]string{"run", "cases", "--runs", "1", "--model", "good", "--out", out}, args...)...)
+		if got := strings.Contains(messages, "--hours=8"); got != (args == nil) {
+			t.Errorf("%v: %s", args, messages)
+		}
+		want := `"hours":8,`
+		if args != nil {
+			want = `"hours":0,`
+		}
+		b.has(b.text(out), want)
+	}
+	_, messages := b.says(2, "run", "cases", "--hours", "x")
+	b.has(messages, "invalid value \"x\" for --hours")
+}
+
 func TestTheKeyComesFromAFile(t *testing.T) {
 	b := newBed(t)
 	b.simple("a")

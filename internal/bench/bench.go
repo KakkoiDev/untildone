@@ -38,6 +38,7 @@ type runOptions struct {
 	out, work     string
 	bin, url      string
 	hours         float64
+	hoursGiven    bool // on the command line
 	checkSeconds  float64
 	json, quiet   bool
 	extra         []string // for `untildone run`
@@ -200,7 +201,13 @@ func runWords(argv []string, settings func() ([]string, error)) (o runOptions, e
 		set.StringVar(&o.work, "work", "", "")
 		set.StringVar(&o.bin, "bin", "", "")
 		set.StringVar(&o.url, "url", "", "")
-		set.Float64Var(&o.hours, "hours", 0, "")
+		set.Func("hours", "", func(value string) (err error) {
+			if o.hours, err = strconv.ParseFloat(value, 64); err != nil {
+				return errors.New("parse error")
+			}
+			o.hoursGiven = true // also 0, which is no limit, whatever the settings file says
+			return nil
+		})
 		set.Float64Var(&o.checkSeconds, "check-seconds", 300, "")
 		set.BoolVar(&o.json, "json", false, "")
 		set.BoolVar(&o.quiet, "quiet", false, "")
@@ -281,7 +288,7 @@ func (o *runOptions) fill(models []string, settings func() ([]string, error)) er
 			}
 			o.url = value
 		case "--hours":
-			if o.hours != 0 {
+			if o.hoursGiven {
 				continue
 			}
 			if o.hours, err = strconv.ParseFloat(value, 64); err != nil {
