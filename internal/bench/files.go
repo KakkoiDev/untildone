@@ -43,8 +43,14 @@ func copyFile(from, to string, mode fs.FileMode) error {
 }
 
 // copyTree copies files, folders and links. skip: names in the top folder that stay behind. What nobody can read, or is no file (a pipe), is left
-// out: a model may have made it, and the check then does not find it.
+// out: a model may have made it, and the check then does not find it. The copy is a folder of its own: also when from is a link, and a link with the
+// whole path of something in from leads to the same thing in the copy.
 func copyTree(from, to string, skip ...string) error {
+	named := from
+	from, err := filepath.EvalSymlinks(from)
+	if err != nil {
+		return err
+	}
 	return filepath.WalkDir(from, func(path string, e fs.DirEntry, err error) error {
 		name, _ := filepath.Rel(from, path)
 		for _, s := range skip {
@@ -75,6 +81,14 @@ func copyTree(from, to string, skip ...string) error {
 			link, err := os.Readlink(path)
 			if err != nil {
 				return err
+			}
+			for _, root := range []string{named, from} {
+				if inside, err := filepath.Rel(root, link); filepath.IsAbs(link) && err == nil && filepath.IsLocal(inside) {
+					if link, err = filepath.Rel(filepath.Dir(name), inside); err != nil {
+						return err
+					}
+					break
+				}
 			}
 			return os.Symlink(link, target)
 		case !e.Type().IsRegular():
