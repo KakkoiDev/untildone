@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/actions"
+	"github.com/KakkoiDev/untildone/internal/llm"
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
 )
@@ -52,17 +53,33 @@ func (w *Worker) decide(prompt string, schema *py.Object) iter.Seq[*py.Object] {
 func (w *Worker) forms(how request, prompt string, schema *py.Object, tries int) iter.Seq[*py.Object] {
 	return func(yield func(*py.Object) bool) {
 		for n := range tries {
-			reply, err := w.ask(request{messages: dialog("You plan work precisely. Reply with JSON only.", prompt, ""), schema: schema, quiet: how.quiet, brief: how.brief,
-				temperature: min(1, 0.2+float64(0.2*float64(n))), seed: int64(n + 1)})
+			reply, err := llm.Reply{}, error(nil)
+			for range fittings { // a prompt that did not fit was not read by anybody: that is no try
+				reply, err = w.ask(request{messages: dialog("You plan work precisely. Reply with JSON only.", prompt, ""), schema: schema, quiet: how.quiet, brief: how.brief,
+					temperature: min(1, 0.2+float64(0.2*float64(n))), seed: int64(n + 1)})
+				if err == nil {
+					break
+				}
+				prompt = shorter(prompt)
+			}
 			if err != nil {
-				prompt = clipHead(prompt, py.Len(prompt)/2)
-				continue
+				return
 			}
 			if value := actions.FirstObject(reply.Text); value.Len() > 0 && !yield(value) {
 				return
 			}
 		}
 	}
+}
+
+// shorter is a prompt of half the length. What is asked stands in its last paragraph, and stays whole: cut like any other text, the question had the
+// hole in its middle.
+func shorter(prompt string) string {
+	most, at := py.Len(prompt)/2, strings.LastIndex(prompt, "\n\n")
+	if at < 0 || py.Len(prompt[at:]) > most*3/4 {
+		return clipHead(prompt, most)
+	}
+	return clipHead(prompt[:at], most-py.Len(prompt[at:])) + prompt[at:]
 }
 
 // part is a step of a plan: one file, what to do, the check that the harness wrote.
