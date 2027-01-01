@@ -68,8 +68,10 @@ func (w *Worker) saidCheck(program string) string {
 				add(m[2], m[1])
 			}
 		}
-		for _, m := range saidPrints.FindAllStringSubmatch(paragraph, -1) {
-			add(m[2], m[1])
+		for _, m := range saidPrints.FindAllStringSubmatchIndex(paragraph, -1) {
+			if saidAll(paragraph[m[1]:]) {
+				add(paragraph[m[4]:m[5]], paragraph[m[2]:m[3]])
+			}
 		}
 	}
 	written, its := w.saidWritten(program) // a program may print one thing and write another: both count
@@ -82,6 +84,13 @@ func (w *Worker) saidCheck(program string) string {
 	w.keep(kept)
 	return strings.Join(checks, " && ")
 }
+
+// saidAll is the rule said-to-its-end: rest is what follows on "`COMMAND` prints what is in FILE". "`python3 p.py` prints what is in notes.txt, sorted" names
+// what goes in, and not what comes out: no right program could print the file as it is, and the run was FAILED. Only what changes nothing may follow.
+func saidAll(rest string) bool { return ruleOff("said-to-its-end") || saysNoMore.MatchString(rest) }
+
+var saysNoMore = regexp.MustCompile("^(?:\\s*$|\\s*[.;:!)](?:\\s|$)|\n|,? (?:and|but) (?:`|nothing (?:else|more)|(?:it )?(?:writes|ends|exits)\\b)|,? (?:when|if)\\b|" +
+	",? exactly\\b|,? for (?:the |this |that )?(?:example|input|`|[\\w./-]*\\w\\.\\w{1,8}\\b)|,? (?:on|to) (?:the )?(?:standard output|stdout|screen)\\b)")
 
 // saidWritten: the task says what the command writes into a file. The file is taken away before each run, so that nothing old counts;
 // and for that reason it is never one that is there already, unless a check of this kind made it.
@@ -125,6 +134,8 @@ var saidOtherwise = []struct {
 	{regexp.MustCompile(saidName + ` (?:(?:must|should|has to) (?:hold|contain|have|be|get)|holds|contains|gets) (?:exactly )?(?:what is in|the same as|the content of) ` + saidName + saidEnd), 2, 1},
 }
 
+const writesWhat = 1 // of saidOtherwise: "writes what is in FILE into OUT", which may go on with ", sorted"
+
 // saidFiles are the pairs of a file of the person and the file that the task says gets the same.
 func (w *Worker) saidFiles() (pairs [][2]string) {
 	if ruleOff("said-otherwise") {
@@ -133,9 +144,11 @@ func (w *Worker) saidFiles() (pairs [][2]string) {
 		}
 		return pairs
 	}
-	for _, form := range saidOtherwise {
-		for _, m := range form.words.FindAllStringSubmatch(w.state.Goal, -1) {
-			pairs = append(pairs, [2]string{m[form.answer], m[form.out]})
+	for n, form := range saidOtherwise {
+		for _, at := range form.words.FindAllStringSubmatchIndex(w.state.Goal, -1) {
+			if m := func(n int) string { return w.state.Goal[at[2*n]:at[2*n+1]] }; n != writesWhat || saidAll(w.state.Goal[at[1]:]) {
+				pairs = append(pairs, [2]string{m(form.answer), m(form.out)})
+			}
 		}
 	}
 	return pairs

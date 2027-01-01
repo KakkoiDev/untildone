@@ -234,6 +234,23 @@ class LastLooks(Case):
                 self.env["UNTILDONE_WITHOUT"] = without
                 self.assertEqual(self.run_task(self.writer("bank.py", lambda text: program, what="Keep the entries"), "--rework", "0", "--effort", "1", "--hours", "0.1", task=goal, check=""), code, self.out)
 
+    @proves("P788")
+    def test_what_is_done_with_a_file_is_not_what_comes_out(self):
+        """`prints what is in notes.txt, sorted`: what came out was compared with notes.txt as it is, and the right program was FAILED."""
+        sort = "print(*sorted(open('notes.txt').read().split()), sep='\\n')\n"
+        write = "import sys\nopen(sys.argv[1], 'w').write('a\\nb\\n' if open('notes.txt').read() else '')\n"
+        fixed, wrong = "print('b')\nprint('a')\n", "print('b')\n"
+        for program, said, without, code in ((sort, "`python3 p.py` prints what is in notes.txt, sorted.", "", 4), (sort, "`python3 p.py` prints what is in notes.txt, sorted.", "said-to-its-end", 5),
+                                             (sort, "`python3 p.py` prints the content of notes.txt in the order of the alphabet.", "", 4),
+                                             (write, "`python3 p.py new.txt` writes what is in notes.txt into new.txt, sorted.", "", 4),
+                                             (fixed, "`python3 p.py` prints what is in notes.txt.", "", 0), (wrong, "`python3 p.py` prints what is in notes.txt, and nothing else.", "", 5)):
+            with self.subTest(said=said, program=program, without=without):
+                self.tearDown()
+                self.setUp()
+                self.put("notes.txt", "b\na\n")
+                self.env["UNTILDONE_WITHOUT"] = without
+                self.assertEqual(self.run_task(self.writer("p.py", lambda text: program, what="Show the notes"), "--rework", "0", "--effort", "1", "--hours", "0.1", task="Write p.py. " + said, check=""), code, self.out)
+
     @proves("P230", "P292")
     def test_what_the_person_says_after_a_doubt_is_a_step_of_its_own(self):
         """`rework "..."` after UNPROVEN went to the step that repairs the cases of the model: one attempt, and what the person wanted was nowhere."""

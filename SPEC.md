@@ -1194,6 +1194,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P787** A program that keeps what it was given is not taken for one with the answer typed in (the rule `kept-not-typed`). When the check of P191 sees that a program prints the same with empty files, and running programs have left or changed files since the task began, the program runs twice more, on the data of the beginning (P410): once with what is in the files, and once with them empty. When it prints the answer only the first time, it remembered, and the check has passed. A program that prints its first answer for ever is still seen by the last look (P190).
 
+**P788** "`COMMAND` prints what is in FILE" (P198) and "`COMMAND` writes what is in FILE into OUT" (P615) say what comes out only when nothing follows that changes it (the rule `said-to-its-end`): the end of the sentence, the next command, or words such as "and nothing else", "exactly", "when", "for the input FILE", "to the screen". "prints what is in notes.txt, sorted" says what goes in, so the output is not compared with notes.txt.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
