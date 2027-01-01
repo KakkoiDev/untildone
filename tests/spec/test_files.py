@@ -31,6 +31,23 @@ class Paths(Case):
             bad = ["../x", str(self.base / "elsewhere"), ".untildone/x", ".", "link/x", "../ws/../x"]
 
     @proves("P41")
+    def test_a_link_in_the_records_leads_no_writing_outside(self):
+        """A folder from somebody else can bring such links, and a command of the model can make them."""
+        for name in ("journal.jsonl", "transcript.jsonl", "report.txt", "lock", "worker.log", "ended.json.tmp", ".gitignore"):
+            for before in ("precious\n", None):
+                with self.subTest(name=name, before=before):
+                    self.again()
+                    file = self.base / "of-the-person"
+                    file.unlink(missing_ok=True)
+                    if before:
+                        file.write_text(before)
+                    (self.root / ".untildone").mkdir()
+                    (self.root / ".untildone" / name).symlink_to(file)
+                    self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
+                    self.assertEqual(file.read_text() if file.exists() else None, before)
+                    self.assertTrue(self.journal("end"))
+
+    @proves("P41")
     def test_workspace_means_this_folder(self):
         self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: [{**WRITE, "path": "/workspace/b/c.txt"}, shell("cd /workspace && cp /workspace/b/c.txt out.txt")][min(n, 1)]), 0, self.out)

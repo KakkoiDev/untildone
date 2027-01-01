@@ -12,7 +12,22 @@ import (
 
 // Insist does action, which writes the file path. The model's commands reach .untildone too: after `git clean -fdx`, `chmod -R a-w .` or
 // `mkdir state.json` the way is cleared, and the action has a second try.
-func Insist(path string, action func() error) error { return insist(action, path) }
+//
+// A link in the place of the file goes out of the way first: the folder may come from somebody else, and through a link we would write into
+// a file of the person that has nothing to do with the project.
+func Insist(path string, action func() error) error {
+	if info, err := os.Lstat(path); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		clearWay(filepath.Dir(path), path)
+	}
+	return insist(action, path)
+}
+
+// clearWay moves what has the name of a file of ours to set-aside, or gives it another name.
+func clearWay(folder, path string) {
+	if aside := filepath.Join(folder, "set-aside", inTheWay()); os.MkdirAll(aside, 0o777) != nil || os.Rename(path, filepath.Join(aside, filepath.Base(path))) != nil {
+		os.Rename(path, path+"-"+inTheWay())
+	}
+}
 
 func insist(action func() error, paths ...string) error {
 	err := action()
@@ -32,8 +47,8 @@ func insist(action func() error, paths ...string) error {
 			continue
 		} else if info.Mode().IsRegular() {
 			os.Chmod(path, info.Mode().Perm()|0o600)
-		} else if aside := filepath.Join(folder, "set-aside", inTheWay()); os.MkdirAll(aside, 0o777) != nil || os.Rename(path, filepath.Join(aside, filepath.Base(path))) != nil {
-			os.Rename(path, path+"-"+inTheWay())
+		} else {
+			clearWay(folder, path)
 		}
 	}
 	return action()

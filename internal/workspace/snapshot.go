@@ -527,6 +527,7 @@ func put(path string, body io.Reader, mode fs.FileMode, when time.Time) error {
 }
 
 func writeWhole(path string, data []byte) error {
+	os.Remove(path + ".tmp") // left by a kill, or a link that leads out of the project
 	if err := os.WriteFile(path+".tmp", data, 0o666); err != nil {
 		return err
 	}

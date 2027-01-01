@@ -90,7 +90,7 @@ func Open(root string) (*Store, error) {
 	if err := insist(func() error { return os.MkdirAll(s.Dir, 0o777) }, ignore); err != nil {
 		return nil, err
 	}
-	if info, err := os.Stat(ignore); err != nil || !info.Mode().IsRegular() {
+	if info, err := os.Lstat(ignore); err != nil || !info.Mode().IsRegular() {
 		if err := Insist(ignore, func() error { return os.WriteFile(ignore, []byte("*\n"), 0o666) }); err != nil {
 			return nil, err
 		}
