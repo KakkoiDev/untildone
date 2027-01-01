@@ -57,7 +57,7 @@ func (t *typed) line() (string, error) {
 	if err != nil && line == "" {
 		return "", err
 	}
-	line = strings.TrimRight(py.Decode([]byte(line)), "\r\n")
+	line = strings.TrimPrefix(strings.TrimRight(py.Decode([]byte(line)), "\r\n"), "\ufeff") // Notepad begins a file with this mark
 	if t.echo {
 		say(strings.TrimRight("> "+line, " "))
 	}

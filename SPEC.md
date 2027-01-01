@@ -1055,6 +1055,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P663** Whatever the person writes, long or looking like a TASK.md, TASK.md has the steps and checks of the talk and no others.
 
+**P664** A byte order mark in the answers of `--answers` is no part of an answer.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

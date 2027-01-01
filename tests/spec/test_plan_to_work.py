@@ -170,6 +170,17 @@ class PlanToWork(Case):
         self.assertIn("Line 399:", self.text("TASK.md"))
         self.assertEqual(self.work(RIGHT), 0, self.out)
 
+    @proves("P664")
+    def test_answers_that_were_written_on_windows_are_the_same_answers(self):
+        """Notepad puts a mark at the start of the file and ends each line with two letters."""
+        self.plan(ANSWERS)
+        straight = self.written()
+        shutil.rmtree(self.root)
+        self.root.mkdir()
+        self.put("a.txt", "a\n")
+        self.plan(b"\xef\xbb\xbf" + ANSWERS.replace("\n", "\r\n").encode())
+        self.assertEqual(self.written(), straight)
+
     @proves("P661", "P133")
     def test_answers_that_end_too_soon_write_nothing_and_are_kept(self):
         out = self.plan("".join(TALK[:-2]), code=130)
