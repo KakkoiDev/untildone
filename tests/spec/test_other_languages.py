@@ -108,5 +108,22 @@ class OtherLanguages(Case):
                 self.assertIn("go test ./...", self.state()["steps"][1]["check"])
 
 
+class Loop(Case):
+    @proves("P190")
+    @aside_from("to-the-end")
+    def test_a_command_of_a_loop_is_not_said_to_be_slow(self):
+        """Outside of the loop $c is empty, and the program ends at once: the report said that it did not come to its end in 10 s."""
+        self.put("data/n.txt", "3\n4\n")
+        self.put("sum.out", "7\n")
+        self.put("max.out", "4\n")
+        program = "import sys\nn = [int(x) for x in open(sys.argv[1] + '/n.txt')]\nprint({'sum': sum, 'max': max}[sys.argv[2]](n))\n"
+        check = "for c in sum max; do python3 calc.py data $c | diff - $c.out || exit 1; done"
+        self.assertEqual(self.run_task(lambda n, body: {**WRITE, "path": "calc.py", "content": program}, "--rework", "0", "--hours", "0.1",
+                                       task="Write calc.py. `python3 calc.py FOLDER COMMAND` works out the sum or the max.", check=check), 0, self.out)
+        self.assertNotIn("does not come to its end", self.out)
+        self.assertNotIn("could not be tried", self.out)                               # it is tried with the first value of the loop
+        self.assertIn("data/n.txt with an empty line at the end: it crashes", self.out)
+
+
 if __name__ == "__main__":
     unittest.main()
