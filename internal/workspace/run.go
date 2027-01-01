@@ -100,20 +100,10 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 			env = append(env, "PYTEST_ADDOPTS=--tb=short")
 		}
 	}
-	// The output is kept in a file without a name. The command writes into a pipe, not into that file: on Linux whoever opens /dev/stderr opens a
-	// file again and empties it, and `echo no >/dev/stderr` or `tee /dev/stderr` took away all that was printed before.
-	var out *os.File
+	// The command writes into a pipe, not into a file: on Linux whoever opens /dev/stderr opens a file again and empties it, and `echo no >/dev/stderr`
+	// or `tee /dev/stderr` took away all that was printed before. And what it prints is kept in memory: in a full /tmp it was lost without a word.
 	var read, write *os.File
 	err := proc.WithRoom(8, s.waitForRoom, func() (err error) {
-		out, err = os.CreateTemp("", "untildone-")
-		return err
-	})
-	if err != nil {
-		return NotStarted, "could not start: " + proc.Error(err)
-	}
-	defer out.Close()
-	os.Remove(out.Name())
-	err = proc.WithRoom(8, s.waitForRoom, func() (err error) {
 		read, write, err = os.Pipe()
 		return err
 	})
@@ -152,10 +142,10 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 		return NotStarted, "could not start: " + proc.Error(err)
 	}
 	write.Close() // else the end of the output never comes
-	said := collect(read, out)
+	said := collect(read)
 	code, wrong, late := s.watch(cmd, own, said, timeout)
 	said.finish()
-	text := strings.ReplaceAll(py.Strip(py.Decode(ends(out))), s.Root+"/", "") // long absolute paths cost tokens, and small models copy them (wrongly) into their next command
+	text := strings.ReplaceAll(py.Strip(py.Decode(said.ends())), s.Root+"/", "") // long absolute paths cost tokens, and small models copy them (wrongly) into their next command
 	if wrong != "" {
 		text = fmt.Sprintf("%s\n[stopped: %s]", py.Tail(text, 1500), wrong)
 	}
@@ -239,29 +229,32 @@ func (s *Space) watch(cmd *exec.Cmd, own *proc.Marked, said *collected, timeout 
 	}
 }
 
-// collected copies what a command prints from its pipe into a file, while the command runs.
+// collected is what a command prints, read from its pipe while the command runs: only the beginning and the end, a command may print a lot.
 type collected struct {
-	read *os.File
-	size atomic.Int64 // bytes printed so far
-	done chan struct{}
+	read        *os.File
+	size        atomic.Int64 // bytes printed so far
+	first, last []byte
+	done        chan struct{}
 }
+
+const eachEnd = 20_000 // bytes that are kept at each end
 
 // heldOpen is how long the output is still read when all that could be found of the command has ended. What cleared its environment and left
 // the group cannot be found, and may hold the pipe for ever.
 const heldOpen = 2 * time.Second
 
-func collect(read, into *os.File) *collected {
+func collect(read *os.File) *collected {
 	c := &collected{read: read, done: make(chan struct{})}
 	go func() {
 		defer close(c.done)
-		part := make([]byte, 64<<10)
+		piece := make([]byte, 64<<10)
 		for {
-			n, err := read.Read(part)
+			n, err := read.Read(piece)
 			c.size.Add(int64(n))
-			if _, full := into.Write(part[:n]); full != nil {
-				read.Close() // no room for it: the command is told, as when it wrote the file itself
-				return
-			}
+			room := min(eachEnd-len(c.first), n)
+			c.first = append(c.first, piece[:room]...)
+			c.last = append(c.last, piece[room:n]...)
+			c.last = append(c.last[:0], c.last[max(0, len(c.last)-eachEnd):]...)
 			if err != nil {
 				return
 			}
@@ -275,19 +268,12 @@ func (c *collected) finish() {
 	<-c.done
 }
 
-// ends reads the first and the last 20000 bytes. What escaped from the group may still be writing, so never "the rest".
-func ends(out *os.File) []byte {
-	const part = 20_000
-	read := func(from int64, n int) []byte {
-		data := make([]byte, n)
-		got, _ := out.ReadAt(data, from)
-		return data[:got]
+// ends gives the first and the last 20000 bytes. Only after finish.
+func (c *collected) ends() []byte {
+	if c.size.Load() <= 2*eachEnd {
+		return append(c.first, c.last...)
 	}
-	info, err := out.Stat()
-	if err != nil || info.Size() <= 2*part {
-		return read(0, 2*part)
-	}
-	return append(append(read(0, part), "\n...\n"...), read(info.Size()-part, part)...)
+	return slices.Concat(c.first, []byte("\n...\n"), c.last)
 }
 
 // probeFolder holds sitecustomize.py, which explains a failed assert of a Python check. It is outside the project; "" when there is no place for it.

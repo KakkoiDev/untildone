@@ -1,6 +1,8 @@
 package workspace
 
 import (
+	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -32,5 +34,21 @@ func TestAnEscapedHolderOfTheOutputIsNotWaitedFor(t *testing.T) {
 	code, out := s.Run("env -i $(command -v python3) -c 'import os, time; os.setsid(); time.sleep(30)' & sleep 1; echo ok", 0, false)
 	if code != 0 || out != "ok" || time.Since(start) > 10*time.Second {
 		t.Errorf("%d %q after %s", code, out, time.Since(start))
+	}
+}
+
+// What a command prints was kept in a file in the temporary folder. When that was full, the output was lost without a word, and a right program that
+// printed more than once was killed by it.
+func TestTheOutputNeedsNoRoomOnTheDisk(t *testing.T) {
+	s := newSpace(t, "true")
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "not there"))
+	for command, want := range map[string]string{
+		"echo 1; echo 2": "1\n2",
+		"printf '%020000d' 1; printf '%020000d' 2": fmt.Sprintf("%020000d%020000d", 1, 2),
+		"printf '%030000d' 1; printf '%030000d' 2": fmt.Sprintf("%020000d\n...\n%020000d", 0, 2),
+	} {
+		if code, output := s.Run(command, 20, false); code != 0 || output != want {
+			t.Errorf("%s: %d, %d characters", command, code, len(output))
+		}
 	}
 }
