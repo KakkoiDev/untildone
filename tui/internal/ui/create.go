@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -339,7 +338,7 @@ func (c *create) update(msg tea.Msg) tea.Cmd {
 			c.ask()
 			return c.form.Init()
 		}
-		c.drafted = checksIn(msg.text)
+		c.drafted = engine.Checks(msg.text)
 		return c.edit(msg.text)
 	case checkMsg:
 		if msg.job != c.job {
@@ -365,7 +364,7 @@ func (c *create) update(msg tea.Msg) tea.Cmd {
 		c.dir = homely(filepath.Dir(msg.path), a.opt.Home)
 		text, draft := engine.Read(msg.text)
 		if c.drafted = nil; draft {
-			c.drafted = checksIn(text)
+			c.drafted = engine.Checks(text)
 		}
 		return c.edit(text)
 	case wishMsg:
@@ -646,18 +645,9 @@ func (c *create) problems() (n int) {
 
 const unsure = "unsure"
 
-var checkLine = regexp.MustCompile(`(?m)^\s*(?:[-*]\s+)?check:\s*(.+?)\s*$`)
-
-func checksIn(markdown string) (out []string) {
-	for _, m := range checkLine.FindAllStringSubmatch(markdown, -1) {
-		out = append(out, m[1])
-	}
-	return out
-}
-
 // ofModel: a check that the model thought up is still there, and whether the person has changed or added one.
 func (c *create) ofModel() (kept, changed bool) {
-	now := checksIn(c.steps.Value())
+	now := engine.Checks(c.steps.Value())
 	for _, check := range c.drafted {
 		kept = kept || slices.Contains(now, check)
 		changed = changed || !slices.Contains(now, check)

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/KakkoiDev/untildone/internal/task"
 	"io"
 	"io/fs"
 	"os"
@@ -228,6 +229,18 @@ func Unread(markdown string) string {
 		return markdown[:at[0]] + line + "\n" + markdown[at[0]:]
 	}
 	return strings.TrimRight(markdown, "\n") + "\n\n" + line
+}
+
+// Checks are the checks of the steps, read as a run reads them: "Check:", "**Check:**" and a command on the next line are checks
+// too. A screen that missed one of the model's took the line of the draft out, and nobody had vouched for it.
+func Checks(markdown string) (out []string) {
+	_, steps := task.ParseMarkdown(markdown)
+	for _, step := range steps {
+		if step.Check != "" {
+			out = append(out, step.Check)
+		}
+	}
+	return out
 }
 
 // Read takes it out, and says whether it was there.
