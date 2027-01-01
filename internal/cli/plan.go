@@ -225,6 +225,10 @@ func planTools(a *Args, root string, client *llm.Client) plan.Tools {
 			for n := 1; ; n++ {
 				said, err := client.Chat(messages, shape, reply, 0.2+0.2*float64(try), int64(try+1), nil, "", nil)
 				if err == nil && said.Cut == "first-token" {
+					if n < 3 { // a slow machine, or a hang: again, with twice the time, as a run does (P21)
+						client.FirstTokenS = min(1800, client.FirstTokenS*2)
+						continue
+					}
 					err = fmt.Errorf("not a word came back within %v seconds", client.FirstTokenS)
 				}
 				var down llm.ServerDown
