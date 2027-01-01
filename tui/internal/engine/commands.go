@@ -214,8 +214,11 @@ func (l *Local) Draft(ctx context.Context, goal, dir string) (string, error) {
 		return "", failure(out, code)
 	}
 	data, err := readAll(file, 4<<20)
-	return strings.ToValidUTF8(string(data), "\uFFFD"), err
+	return draftNote.ReplaceAllString(strings.ToValidUTF8(string(data), "\uFFFD"), ""), err
 }
+
+// draftNote says that nobody has read the checks of this TASK.md (P711). Here it is opened in an editor, and the person saves it: they have.
+var draftNote = regexp.MustCompile(`(?m)^<!-- untildone draft:.*\n\n?`)
 
 func positional(text string) []string {
 	if strings.HasPrefix(text, "-") {

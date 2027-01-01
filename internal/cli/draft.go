@@ -29,14 +29,14 @@ Anything the model should know goes here: names, formats, what to leave alone.
 var onlyExists = py.Compile(`^\s*(test|\[)\s+-[efs]\s+\S+\s*\]?\s*$`)
 
 // markdown is the TASK.md of a goal and its steps.
-func markdown(goal string, steps []*task.Step) string {
+func markdown(goal string, steps []*task.Step, notes ...string) string {
 	title, rest, _ := strings.Cut(py.Strip(goal), "\n")
 	rows := []string{"# " + title}
 	if rest = py.Strip(rest); rest != "" {
 		rows = append(rows, "", rest)
 	}
-	if slices.ContainsFunc(steps, func(s *task.Step) bool { return s.Check != "" }) {
-		rows = append(rows, "", task.DraftNote)
+	for _, note := range notes {
+		rows = append(rows, "", note)
 	}
 	rows = append(rows, "", "## Steps")
 	for _, step := range steps {
@@ -99,6 +99,9 @@ func draftSteps(root, goal string, client *llm.Client, cfg task.Config) (text st
 			check = "(no usable proposal; add one, or leave it to the run)"
 		}
 		tell(fmt.Sprintf("  %d. %s\n     check: %s", step.ID, step.Text, check))
+	}
+	if slices.ContainsFunc(steps, func(s *task.Step) bool { return s.Check != "" }) {
+		return markdown(goal, steps, task.DraftNote), nil
 	}
 	return markdown(goal, steps), nil
 }

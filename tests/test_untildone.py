@@ -114,6 +114,8 @@ class Prepare(Case):
         self.assertEqual(code, 0, out)
         self.assertEqual((self.root / "TASK.md").read_text(), """# Make two files
 
+<!-- untildone draft: the model thought up these checks. Read them, and take this line out when they are right. -->
+
 ## Steps
 - [ ] Write out.txt with ok
   check: `test -s out.txt`
@@ -1152,7 +1154,7 @@ class Stopping(Case):
         (self.root / "in.txt").write_text("a\n")
         code = self.own_check("Write two.py and out.txt from in.txt", "python3 two.py | grep -q b", lambda n, body:
                               WRITE if (self.root / "two.py").exists() else {**WRITE, "path": "two.py", "content": "print('b')\n"})
-        self.assertEqual((code, (self.root / "out.txt").exists()), (0, True), self.out)
+        self.assertEqual((code, (self.root / "out.txt").exists()), (4, True), self.out)
 
     def test_a_new_folder_must_exist_with_something_in_it(self):
         (self.root / "a.md").write_text("a\n")

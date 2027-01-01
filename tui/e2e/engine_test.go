@@ -3,6 +3,7 @@ package e2e
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -17,6 +18,10 @@ func TestEngineWithFakeModel(t *testing.T) {
 	text, err := os.ReadFile(filepath.Join(dir, "TASK.md"))
 	if err != nil || !strings.Contains(string(text), "Write hello.txt") || !strings.Contains(string(text), "Write notes.txt") || strings.Count(string(text), "check:") != 2 {
 		t.Fatalf("%v\n%s\n%s", err, text, out)
+	}
+	note := regexp.MustCompile(`(?m)^<!-- untildone draft:.*\n`) // the person has read the checks (P711)
+	if !note.Match(text) || os.WriteFile(filepath.Join(dir, "TASK.md"), note.ReplaceAll(text, nil), 0o644) != nil {
+		t.Fatalf("no line that says who thought up the checks:\n%s", text)
 	}
 	w.Engine("queue", "add", filepath.Join(dir, "TASK.md"))
 	w.Engine("queue", "run", "--url", w.Model.URL())

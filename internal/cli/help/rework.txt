@@ -12,8 +12,9 @@ USAGE
 The files stay as they are now. What did not pass its check is worked on again,
 with all its tries. When everything passed, what you say becomes a step of its
 own, at the end; a test that shows the mistake is written first. What is
-UNPROVEN gets a test, and is repaired until it passes. A check that the model
-wrote and that never passed is replaced.
+UNPROVEN gets a test, and is repaired until it passes. It stays UNPROVEN while
+only tests of the model prove it: with --check you make one yours. A check that
+the model wrote and that never passed is replaced.
 
 OPTIONS
   --step N              only this step; its number is in: untildone status

@@ -1,4 +1,5 @@
 Write a TASK.md with steps and checks, for you to edit before the run.
+The checks are the model's until you take out the line that says so.
 
 EXAMPLES
   untildone draft                 a template to fill in; needs no model

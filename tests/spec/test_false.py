@@ -35,12 +35,13 @@ class False_(Case):
 
     @proves("P340", "P160")
     def test_a_check_that_says_nothing_of_the_program(self):
-        for name, check, end in (("app.py", "python3 -m py_compile app.py", 4), ("app.py", "python3 app.py", 4), ("app.py", "python3 app.py | grep -q hello", 0),
+        for name, check, end in (("app.py", "python3 -m py_compile app.py", 4), ("app.py", "python3 app.py", 4), ("app.py", "python3 app.py | grep -q hello", "own"),
                                  ("app.sh", "bash -n app.sh && grep -q wrld app.sh", 4), ("app.js", "test -s app.js", 4)):
             with self.subTest(check):
                 (self.root / name).unlink(missing_ok=True)
                 body = {"app.py": HELLO, "app.sh": "echo hello wrld\n", "app.js": "console.log('hello wrld')\n"}[name]
-                self.assertEqual(self.writes({name: body}, check=check, task=PRIMES.format(name)), (end, "UNPROVEN" if end else "SUCCESS"), self.out)
+                self.assertEqual(self.writes({name: body}, check=check, task=PRIMES.format(name)), (4, "UNPROVEN"), self.out)
+                self.assertEqual("every check passes, but the model thought them up itself" in self.out, end == "own", self.out)   # it does say something: P711
 
     @proves("P340", "P160")
     def test_a_check_of_the_person_that_only_looks_whether_the_program_is_there(self):

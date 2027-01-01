@@ -3011,6 +3011,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** the rule `case-runs-it` (P709) for the first kind. For the second see the next entry when it is measured.
 - **Lesson:** Two answers of one model are not two witnesses when they work out the same sum by hand.
 
+### Other programs do the sum before a case of the model stands, and work that only the model tested is not proven
+
+- **Question:** Cases that the model thinks up for the rules of a task find real mistakes, but two thoughtful judges made the same wrong sum and called a right program broken. Can programs that the model writes afresh tell the two apart? And what is a `SUCCESS` worth when nothing of the person proves it?
+- **Setup:** 36 cases that had stood in saved runs, 23 of them real mistakes and 13 false alarms. For each, three more programs written from the task alone; the case is dropped when two of them print what the program printed. Then the app `08-colors` with Flint 1.1 on `349a050`, one run.
+- **Result:** Used for every task, this drops 9 false alarms and loses 7 real mistakes. Used only where the task calculates, it loses none and drops both wrong sums. In the real run `08-colors` worked and was still `UNPROVEN`, for another reason: asked what each command prints, the judges gave the answer of the program for the `printf` in front of it, and the case was cut off there. No program can pass that. The first test written for it passed without the repair too, because the case gave its file another way than the model had; written as in the run, it fails without the repair and passes with it.
+- **Verdict:** partly. The rule `second-programs` (P710) holds for tasks that calculate only; it has not yet been seen to act in a real run. Judges are not asked about commands that only make files (P709). By a decision of the project owner, work that only tests of the model prove is `UNPROVEN` (the rule `own-proof`, P711).
+- **What it changed:** P709, P710, P711. Nine older contract tests had expected `SUCCESS` from the test of the model alone and now expect `UNPROVEN`.
+- **Lesson:** A test for a repair is worth something only after it has failed without the repair.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

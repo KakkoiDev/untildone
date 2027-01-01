@@ -120,6 +120,11 @@ empty lines do not count, on Linux and on a Mac alike (`diff -wB` means that wit
 spaces matter, see the stricter form that untildone writes itself when it finds examples such as `note.png` next to `note.txt`: there every
 character that the program prints in a line counts, also a space at its end. A step without a check gets one from the model, and the report says so.
 
+**Something of yours has to prove the work.** A check, an example (`orders.csv` and `orders.out`: this goes in, that comes out) or tests of your own.
+When only the tests that the model thought up pass, the run ends as `UNPROVEN`, because who understood the task wrongly writes the wrong test for it too.
+The report shows the test, and a command that makes it yours when it is right. In a file from `untildone draft` the checks are the model's until you
+have read them and taken out the line that says so.
+
 When all is done, untildone spoils the result in a copy, to see whether your checks notice, and warns about those that do not:
 
 ```

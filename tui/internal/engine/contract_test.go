@@ -272,7 +272,7 @@ func TestRealDraft(t *testing.T) {
 	m := model(t, l)
 	dir := filepath.Join(t.TempDir(), "not", "there")
 	text, err := l.Draft(context.Background(), "- write hello.txt with a greeting", dir)
-	if err != nil || !strings.HasPrefix(text, "# - write hello.txt with a greeting") || !strings.Contains(text, "## Steps") {
+	if err != nil || !strings.HasPrefix(text, "# - write hello.txt with a greeting") || !strings.Contains(text, "## Steps") || strings.Contains(text, "<!--") { // the person reads it in the editor
 		t.Fatal(text, err)
 	}
 	if _, err := os.Stat(filepath.Dir(dir)); err == nil {

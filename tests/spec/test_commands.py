@@ -101,7 +101,7 @@ class Tasks(Case):
             if kind(body) == "words":
                 return {"file": "README.md" if step_of(body) == 3 or "STEP\nWrite a README" in head(body) else "add.py", "contains": ["sample.txt"] if "STEP\nWrite add" in head(body) else ["add.py"]}
             return {"file": "add.py", "check": "python3 add.py 2 3 | grep -qx 5"}
-        self.assertEqual(self.run_task(script, task="Write add.py that adds two numbers.\nWrite tests for it in test_add.py.\nWrite a README.md that explains it.", check=""), 0, self.out)     # what README.md says is left to the person (P180)
+        self.assertEqual(self.run_task(script, task="Write add.py that adds two numbers.\nWrite tests for it in test_add.py.\nWrite a README.md that explains it.", check=""), 4, self.out)     # what README.md says is left to the person (P180)
         one, two, three = self.state()["steps"]
         self.assertEqual((one["text"], one["check"]), ("Write add.py that adds two numbers.", "python3 add.py 2 3 | grep -qx 5"))
         self.assertRegex(two["check"], r"python3 -m (pytest|unittest).* test_add\.py")
@@ -185,7 +185,7 @@ class Tasks(Case):
         """Real: the model guessed "404 2" for its check where there are three, and the right file failed it to the end."""
         self.put("access.log", "200\n404\n404\n")
         program = "import sys\nprint(len(open(sys.argv[1]).read().split()))\n"
-        for off, end in (("", 0), ("saved-output,made-before", 5)):
+        for off in ("", "saved-output,made-before"):
             with self.subTest(off=off):
                 self.again()
                 for file in ("count.py", "stats.txt"):
@@ -203,7 +203,7 @@ class Tasks(Case):
                         return "```\n" + program + "```"
                     return shell("python3 count.py access.log > stats.txt") if (self.root / "count.py").exists() else {**WRITE, "path": "count.py", "content": program}
                 code = self.run_task(script, "--rework", "0", "--effort", "6", task="Write count.py: `python3 count.py access.log` prints how many lines there are.\nThen save what it prints for access.log in stats.txt.", check="")
-                self.assertEqual(code == 0, end == 0, self.out)
+                self.assertEqual(code == 4 and "the model thought them up itself" in self.out, not off, self.out)
                 if not off:
                     self.assertEqual(self.state()["steps"][-1]["check"], "python3 count.py access.log > /dev/null && python3 count.py access.log | diff - stats.txt")
 
@@ -1905,7 +1905,7 @@ class Tasks(Case):
             if "belong together" in head(body):
                 return {"command": "neither"}
             return {**WRITE, "path": "sum.py", "content": "print(1)\n"} if kind(body) == "action" else {"file": "sum.py", "check": "python3 sum.py | grep -qx 1"}
-        self.assertEqual(self.run_task(script, task="Write sum.py that prints the sum of data/a.csv", check=""), 0, self.out)
+        self.assertEqual(self.run_task(script, task="Write sum.py that prints the sum of data/a.csv", check=""), 4, self.out)  # only the model tested it: P711
         self.assertEqual(self.state()["steps"][0]["check"], "python3 sum.py | grep -qx 1")
 
     @proves("P51")
@@ -1984,7 +1984,7 @@ class Tasks(Case):
     def test_the_file_a_step_names_must_exist_whatever_its_own_check_says(self):
         self.put("in.txt", "a\n")
         act = lambda n: WRITE if self.there("two.py")[0] else {**WRITE, "path": "two.py", "content": "print('b')\n"}
-        self.assertEqual(self.own_check("Write two.py and out.txt from in.txt", "python3 two.py | grep -q b", act), 0, self.out)
+        self.assertEqual(self.own_check("Write two.py and out.txt from in.txt", "python3 two.py | grep -q b", act), 4, self.out)  # only the model tested it: P711
         self.assertEqual(self.there("out.txt"), [True])
 
     @proves("P53")
@@ -2009,7 +2009,7 @@ class Tasks(Case):
     def test_a_step_given_up_for_its_check_gets_another_one(self):
         """Real: a line that no right program prints was wanted, and the step was left after 165 seconds of an hour."""
         # The last: a check that passes before any work is refused in this round, else the easiest check would make it a success.
-        for off, options, first, rounds, end in (("", (), "no", 1, 0), ("another-check", (), "no", 0, 5), ("", ("--rework", "0"), "no", 0, 5), ("", (), "ok", 1, 5)):
+        for off, options, first, rounds, end in (("", (), "no", 1, 4), ("another-check", (), "no", 0, 5), ("", ("--rework", "0"), "no", 0, 5), ("", (), "ok", 1, 5)):
             with self.subTest(off=off, options=options, first=first):
                 self.again()
                 (self.root / "out.py").unlink(missing_ok=True)
@@ -2024,12 +2024,12 @@ class Tasks(Case):
                 self.assertEqual(code, end, "\n".join(json.dumps({k: v for k, v in r.items() if k != "t"})[:260] for r in self.journal()))
                 self.assertEqual([r["steps"] for r in self.journal("once_more")], [[1]] * rounds)
                 self.assertIn("DROPPED CHECK: ", self.out)
-                self.assertIn("never" if end else "ok", self.state()["steps"][0]["check"])
+                self.assertIn("never" if end == 5 else "ok", self.state()["steps"][0]["check"])
 
     @proves("P179")
     def test_the_dropped_check_is_not_taken_a_second_time(self):
         """Real: asked for another check, a 40B model proposed the one that had just been dropped, in two runs of two, and it was taken."""
-        for same, end in ((1, 0), (99, 5)):
+        for same, end in ((1, 4), (99, 5)):
             with self.subTest(same=same):
                 self.again()
                 (self.root / "out.py").unlink(missing_ok=True)
@@ -2119,7 +2119,7 @@ class Tasks(Case):
                     if kind(body) == "command":
                         return {"file": "add.py", "check": run + " | grep -q sum"}
                     return {**WRITE, "path": "add.py", "content": program} if kind(body) == "action" else "```\n" + program + "```"
-                self.assertEqual(self.run_task(script, task="Write add.py that prints the sum and the largest number of a file", check="", limit=100), 0, self.out)
+                self.assertEqual(self.run_task(script, task="Write add.py that prints the sum and the largest number of a file", check="", limit=100), 4, self.out)  # only the model tested it: P711
                 check = self.state()["steps"][0]["check"]
                 lines = re.findall(r"grep -qxF -- ('[^']*'|\S+)", check)
                 self.assertEqual(lines, made or [], check)
@@ -2139,7 +2139,7 @@ class Prepare(Case):
         self.model(script)
         code, out = self.cli("draft", "Make two files", "--url", self.models[-1].url)
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.text("TASK.md"), "# Make two files\n\n## Steps\n- [ ] Write out.txt with ok\n  check: `test -s out.txt`\n- [ ] Write b.sh\n  check: `bash b.sh | grep -q 3`\n"
+        self.assertEqual(self.text("TASK.md"), "# Make two files\n\n<!-- untildone draft: the model thought up these checks. Read them, and take this line out when they are right. -->\n\n## Steps\n- [ ] Write out.txt with ok\n  check: `test -s out.txt`\n- [ ] Write b.sh\n  check: `bash b.sh | grep -q 3`\n"
                          "- [ ] Write it.py: Say it's fine\n  check: `test -s it.py && python3 -m py_compile it.py`\n")    # words in a program prove nothing
         self.assertEqual(self.there(".untildone", "out.txt"), [False, False])
         self.assertEqual(self.cli("check")[0], 0, self.out)
@@ -2812,7 +2812,7 @@ class Blood(Case):
         check = "test -s it.blood && if test -e package.blood; then blood check; fi && ! { blood run it.blood < /dev/null 2>&1 || true; } | grep -E -A6 '^(error: )?\\[[a-z]+\\] rejected '"
         self.model(lambda n, body: plan if kind(body) == "plan" else {"file": "a.txt", "check": "test -s a.txt"})
         code, out = self.cli("draft", "Make it", "--url", self.models[-1].url)
-        self.assertEqual((code, self.text("TASK.md")), (0, "# Make it\n\n## Steps\n- [ ] Write it.blood: Say it's fine\n  check: `" + check + "`\n"), out)
+        self.assertEqual((code, self.text("TASK.md")), (0, "# Make it\n\n<!-- untildone draft: the model thought up these checks. Read them, and take this line out when they are right. -->\n\n## Steps\n- [ ] Write it.blood: Say it's fine\n  check: `" + check + "`\n"), out)
         for text, passes, said in (("a::b\n", False, "[load] rejected syntax_error: a path uses dots at it.blood:1:1\n"), ("fine\n", True, "")):
             self.put("it.blood", text)
             done = subprocess.run(["bash", "-o", "pipefail", "-c", check], cwd=self.root, env=self.env, capture_output=True, text=True)  # as checks are run

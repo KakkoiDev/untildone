@@ -11,7 +11,7 @@ For an AI agent (or a person) that hands work to untildone and must report truth
 | Implement | `untildone run P/TASK.md --dir P` | files, and a verdict |
 | Verify | part of `run`: when every check passes, it repeats them and tries the rules of the task | the lines under `WHAT WAS TESTED` |
 
-Without the talk: `untildone draft "GOAL"` writes a TASK.md to edit, `untildone check` tries its checks without working, and
+Without the talk: `untildone draft "GOAL"` writes a TASK.md to edit (its checks count as the model's, and the run as `UNPROVEN`, until the person has read them and the line `<!-- untildone draft: ... -->` is taken out; do not take it out for them), `untildone check` tries its checks without working, and
 `untildone run TASK.md --dry-run` shows what a run would do.
 The name of the task file is looked for from the folder you are in, not from `--dir`: from outside of `P` it is `P/TASK.md`.
 
@@ -46,7 +46,7 @@ untildone run P/TASK.md --dir P --model flint-1.1 --url http://127.0.0.1:8099/v1
 | Exit code | Verdict | What to tell the person |
 |---|---|---|
 | 0 | `SUCCESS` | it passes; name what was tested, and every line with `NOT TESTED`, from `WHAT WAS TESTED` in the report |
-| 4 | `UNPROVEN` | it is finished, but nobody checked the content of some step |
+| 4 | `UNPROVEN` | it is finished, but something is not proven: nobody checked the content of some step, or only tests that the model thought up passed. Give an example or a check of the person in the task, and it can be `SUCCESS` |
 | 5 | `FAILED` | some check does not pass; the best version was kept |
 | 2 | `FAILED` | the limit of `--hours` or `--attempts` was reached |
 | 2 | none | a mistake in the command line: nothing was done |
