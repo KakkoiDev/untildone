@@ -194,6 +194,55 @@ func garbled(words, start []string) bool {
 	return slices.ContainsFunc(words[1:len(words)-1], func(word string) bool { return signAtEnd.MatchString(word) })
 }
 
+var (
+	signAndFile = regexp.MustCompile(`^(>>?|<)([\pL_./][\pL\pN_./-]*\.[\pL\pN]+)$`)
+	setsValue   = regexp.MustCompile(`^([A-Z_][A-Z0-9_]*)=(.*)$`)
+)
+
+// shellWords takes what belongs to a shell out of the words of a command: a value for the environment in front of the program (before), a sign
+// that is glued to the name of a file, and `2>&1` at the end, which every case has anyway. Given to the program as values, they made another case
+// than the one that was meant: nothing was found, and a wrong program was a SUCCESS with "each rule tried" (the rule shell-words).
+func shellWords(words, start []string) (before string, rest []string) {
+	for n := 0; len(start) > 0 && n < len(words); n++ {
+		if m := setsValue.FindStringSubmatch(words[n]); m != nil {
+			before += m[1] + "=" + py.Quote(m[2]) + " "
+			continue
+		}
+		if words[n] == start[0] {
+			words = words[n:]
+		} else {
+			before = ""
+		}
+		break
+	}
+	if len(words) > 0 && setsValue.MatchString(words[0]) {
+		before = ""
+	}
+	if last := len(words) - 1; last > 0 && words[last] == "2>&1" {
+		words = words[:last]
+	}
+	for n, word := range words {
+		if m := signAndFile.FindStringSubmatch(word); m != nil && n > 0 {
+			rest = append(rest, m[1], m[2])
+		} else {
+			rest = append(rest, word)
+		}
+	}
+	return before, rest
+}
+
+// wholeCommand is a whole command that starts the program, given as one word; "" when it is none, or asks a shell for more than to take it apart.
+func wholeCommand(words, start []string) string {
+	if len(words) != 1 || len(start) == 0 {
+		return ""
+	}
+	line := strings.TrimSuffix(words[0], " 2>&1")
+	if !strings.HasPrefix(line, start[0]+" "+start[1]+" ") || strings.ContainsAny(line, ";&|<>`$()\n") || strings.Count(line, "'")%2+strings.Count(line, `"`)%2 > 0 {
+		return ""
+	}
+	return line
+}
+
 // caseSteps are the commands of a case as lines of a shell; the files that it needs are written before the first one. nil: it cannot be tried.
 func (w *Worker) caseSteps(found *py.Object, start []string) (steps []string) {
 	files, _ := found.Get("files").([]any)
@@ -242,7 +291,16 @@ func (w *Worker) caseSteps(found *py.Object, start []string) (steps []string) {
 			continue
 		}
 		var quoted []string
-		words := w.started(stringsOf(one), start)
+		words := stringsOf(one)
+		before := ""
+		if !ruleOff("shell-words") {
+			if line := wholeCommand(words, start); line != "" {
+				steps = append(steps, line)
+				continue
+			}
+			before, words = shellWords(words, start)
+		}
+		words = w.started(words, start)
 		if !ruleOff("garbled-case") && garbled(words, start) {
 			return nil
 		}
@@ -254,7 +312,7 @@ func (w *Worker) caseSteps(found *py.Object, start []string) (steps []string) {
 			quoted = append(quoted, py.Quote(word))
 		}
 		if len(quoted) > 0 {
-			steps = append(steps, strings.Join(quoted, " "))
+			steps = append(steps, before+strings.Join(quoted, " "))
 		}
 	}
 	if len(steps) > 0 {

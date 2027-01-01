@@ -123,6 +123,25 @@ func TestACaseIsFilesAndListsOfWords(t *testing.T) {
 			t.Errorf("a sign of the shell, or a value: %s, not %s", got, want)
 		}
 	}
+	for want, words := range map[string][]any{ // the rule shell-words
+		"python3 a.py add 'red fox'":              {"python3 a.py add 'red fox'"},
+		"python3 a.py add x":                      {"python3 a.py add x 2>&1"},
+		"python3 a.py 'python3 a.py x; rm b.txt'": {"python3 a.py x; rm b.txt"}, // more than a command
+		"python3 a.py 'red fox'":                  {"red fox"},
+		"python3 a.py x":                          {"python3", "a.py", "x", "2>&1"},
+		"python3 a.py '2>&1' x":                   {"python3", "a.py", "2>&1", "x"}, // a value of the program
+		"LANG=C TZ='a b' python3 a.py x":          {"LANG=C", "TZ=a b", "python3", "a.py", "x"},
+		"python3 a.py A=1 b":                      {"A=1", "b"}, // values of the program
+		"python3 a.py A=1":                        {"A=1"},
+		"python3 a.py x A=1":                      {"python3", "a.py", "x", "A=1"},
+		"printf 'a\n' > b.txt":                    {"printf", "a\n", ">b.txt"},
+		"python3 a.py < b.txt":                    {"python3", "a.py", "<b.txt"},
+		"python3 a.py '>5' '<b>' '>' '>=1.5'":     {"python3", "a.py", ">5", "<b>", ">", ">=1.5"},
+	} {
+		if got := give(nil, words); got != want {
+			t.Errorf("what belongs to a shell, or a value: %s, not %s", got, want)
+		}
+	}
 	for _, name := range []string{"../a.txt", "/tmp/a.txt", ".untildone/state.json", ".", ""} {
 		if got := give([]any{file(name, "x")}, run); got != "" {
 			t.Errorf("%q must not be written: %s", name, got)

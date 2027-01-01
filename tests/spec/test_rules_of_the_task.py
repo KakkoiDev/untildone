@@ -107,6 +107,60 @@ class Rules(Case):
                 self.assertTrue(self.journal("attempt")[1:], self.out)
                 self.assertEqual(self.text("show.py"), PLAIN, self.out)
 
+    def judges(self, program, case, right):
+        """A model that writes this program and, when asked what the last command must print, knows it: right, as far as the form has room for it."""
+        whole = self.writer(lambda rule: case, first=program, repair=program)
+
+        def script(n, body):
+            form = body.get("response_format") or {}
+            prints = re.search(r'"prints": ({.*?"maxItems": \d+})', json.dumps(form))
+            if "What must command" not in body["messages"][-1]["content"] and "What does each command print" not in body["messages"][-1]["content"]:
+                return whole(n, body)
+            room = json.loads(prints[1] + "}" * (prints[1].count("{") - prints[1].count("}")))
+            said = {"because": "the task says so", "prints": [row[:room["items"]["maxLength"]] for row in right][:room["maxItems"]]}
+            return said if "What must command" in body["messages"][-1]["content"] else {str(len(case["commands"])): {"command": "x", **said}}
+        return script
+
+    @proves("P790")
+    def test_what_has_no_room_in_the_answer_is_no_mistake_of_the_program(self):
+        """A right program printed 30 lines, the form for the answer had room for 20, and the run was UNPROVEN after twelve turns."""
+        many, long, large = [f"w{n:02}" for n in range(30)], ["".join(f"{n}-" for n in range(90))], [f"word-{n:04}" for n in range(300)]
+        for words, off, code, untried in ((many, "", 0, False), (long, "", 0, False), (large, "", 0, True), (many, "room-to-answer", 4, False)):
+            with self.subTest(words=len(words), off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                case = {"case": "many words", "files": [], "commands": [["python3", "show.py", *words]], "must_print": [words[0][:200]]}
+                self.assertEqual(self.run_task(self.judges(ONCE, case, words), *OPTIONS, "--effort", "3", task=TASK, check=""), code, self.out)
+                self.assertEqual([e["stands"] for e in self.journal("rule_tried")], [code == 4] * 3)
+                self.assertEqual("NOT TRIED: no case could be run for 3 of the 3 rules" in self.out, untried, self.out)
+        wrong = {"case": "many words", "files": [], "commands": [["python3", "show.py", *many, "w00"]], "must_print": many[:20]}        # and a mistake is still found
+        self.tearDown()
+        self.setUp()
+        self.assertEqual(self.run_task(self.judges(PLAIN, wrong, many), *OPTIONS, "--effort", "3", task=TASK, check=""), 4, self.out)
+        self.assertEqual(self.text("rule-1.out"), "\n".join(many) + "\n")
+
+    @proves("P791")
+    def test_what_belongs_to_a_shell_is_no_word_for_the_program(self):
+        """The program got its own start as one word, or `LANG=C`. The case tried something else, nothing was found, and a wrong program was a SUCCESS."""
+        whole, sets, ends = [["python3 show.py c c"]], [["LANG=C", "python3", "show.py", "c", "c"]], [["python3", "show.py", "c", "c", "2>&1"]]
+        for commands, off, left in ((whole, "", ONCE), (sets, "", ONCE), (ends, "", ONCE), (whole, "shell-words", PLAIN)):
+            with self.subTest(commands=commands, off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                plain = self.writer(lambda rule: {"case": "a word twice", "files": [], "commands": commands, "must_print": ["c"]})
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if "What must command" in text and re.search(r"1\. python3 show\.py '", text):
+                        return {"because": "it is one word", "prints": ["python3 show.py c c"]}
+                    return plain(n, body)
+                self.assertEqual(self.run_task(script, *OPTIONS, task=TASK, check=""), 0, self.out)
+                self.assertEqual(self.text("show.py"), left, self.journal("rule_tried"))
+                if not off:
+                    self.assertEqual({(e["must"], e["got"]) for e in self.journal("rule_tried")}, {("c", "c\nc")})
+
     @proves("P709")
     def test_a_case_that_never_starts_the_program_is_no_case(self):
         """It only made a file. Nothing was printed, its answer never came, and a right program was worked on for ten minutes."""
