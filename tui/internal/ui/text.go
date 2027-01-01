@@ -93,7 +93,14 @@ func wrap(s string, w int) []string {
 			out = append(out, part)
 			continue
 		}
-		out = append(out, strings.Split(method().Wrap(part, w, ""), "\n")...)
+		for _, line := range strings.Split(method().Wrap(part, w, ""), "\n") {
+			if width(line) <= w {
+				out = append(out, line)
+				continue
+			}
+			// Wrap can be a column or two over where a hyphen stands among wide characters, and the screen cut the end off.
+			out = append(out, strings.Split(method().Hardwrap(line, w, true), "\n")...)
+		}
 	}
 	return out
 }
