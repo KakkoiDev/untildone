@@ -224,6 +224,8 @@ func (w *Worker) startsProgram(command, program string) (inputs []string, good b
 	}
 	if asIs := !ruleOff("said-commands") && (words[0] == "./"+filepath.Clean(program) || asModule(words, program)); asIs {
 		good = true
+	} else if at := startsOtherwise(words, program); at > 0 {
+		good, words = true, words[at:] // what is left begins with the program
 	} else if !strings.HasPrefix(command, runnerOf(program)+" ") && words[0] != "bash" {
 		return nil, false
 	}
@@ -243,6 +245,25 @@ func (w *Worker) startsProgram(command, program string) (inputs []string, good b
 		}
 	}
 	return inputs, good
+}
+
+// startsOtherwise, the rule other-starts: `go run sum.go in.txt`, `go run . in.txt`, `node sum.mjs in.txt` and `sh sum.sh in.txt` start the program too. It
+// gives the place of the program in the words, 0 when the command is none of these.
+func startsOtherwise(words []string, program string) int {
+	at := 1
+	if first := strings.Join(firstOf(words, 2), " "); first == "go run" || first == "deno run" || first == "bun run" || first == "npx tsx" || first == "npx ts-node" {
+		at = 2
+	}
+	ending := filepath.Ext(program)
+	starts := map[string][]string{"go run": {".go"}, "node": {".js", ".mjs", ".cjs", ".ts"}, "sh": {".sh"}, "deno run": {".js", ".mjs", ".ts"}, "bun run": {".js", ".mjs", ".ts"},
+		"bun": {".js", ".mjs", ".ts"}, "ts-node": {".ts"}, "npx tsx": {".ts", ".tsx"}, "npx ts-node": {".ts"}, "java": {".java"}, "lua": {".lua"}}[strings.Join(firstOf(words, at), " ")]
+	if ruleOff("other-starts") || len(words) <= at || !slices.Contains(starts, ending) {
+		return 0
+	}
+	if word := filepath.Clean(words[at]); word == filepath.Clean(program) || ending == ".go" && word == filepath.Dir(filepath.Clean(program)) {
+		return at
+	}
+	return 0
 }
 
 // The rule said-commands: the command that the person shows is the check in the other forms that people use too. `cat in.txt | python3 top.py`,
@@ -274,7 +295,7 @@ func asModule(words []string, program string) bool {
 // when a script of the person does.
 func (w *Worker) saidProgram(step *task.Step) string {
 	name := w.programOf(step, "")
-	if first := firstOf(w.named(step), 1); name == "" && len(first) > 0 && slices.Contains(otherLanguages, filepath.Ext(first[0])) && !isTest(first[0]) && !ruleOff("said-commands") {
+	if first := firstOf(w.named(step), 1); name == "" && len(first) > 0 && (slices.Contains(otherLanguages, filepath.Ext(first[0])) || !ruleOff("other-starts") && isSource(first[0])) && !isTest(first[0]) && !ruleOff("said-commands") {
 		return first[0]
 	}
 	return name

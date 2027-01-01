@@ -28,33 +28,67 @@ var (
 	comesOut = []string{".out", ".expected"}
 	runners  = map[string]string{".py": "python3", ".sh": "bash", ".js": "node", ".rb": "ruby", ".pl": "perl", ".php": "php"}
 	// the forms of a comparison with an example: the one that is written here, and the three that were written before it
-	exactRun   = py.Compile(`\{ (` + aStart + `)(?: 2>&1)?(?: && echo '[^']*')?(?: \|\| \[ \$\? (?:=|-lt) \d+ \])? && echo; \} \| sed -e '/\^\[\[:space:\]\]\*\$/d' \| diff - <\(\{ cat ((?:'[^']*'|"[^"]*")+|\S+); echo; \} \| sed (?:-e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'|-e '/\^\[\[:space:\]\]\*\$/d')\)`)
-	strictRun  = py.Compile(`\{ ((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) && echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
-	exampleRun = py.Compile(`((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) \| diff (?:-wB|-w -I '\^\[\[:space:\]\]\*\$') - ('[^']*'|\S+)`)
-	// The rule plain-diff: the way a person writes it. A project in nine steps, each with an example of the person, was called done without one
-	// of the last looks, because only the forms above were known: the program broke two rules of the task, and nobody had tried them.
-	plainRuns = []*py.Regexp{
-		py.Compile(aRun + quiet + `\s*\|\s*(?:diff|cmp)\s+` + flags + aPipe + `\s+` + aFile),
-		py.Compile(aRun + quiet + `\s*\|\s*(?:diff|cmp)\s+` + flags + aFile + `\s+` + aPipe + `(?![^\s;&|)])`),
-		py.Compile(`\b(?:diff|cmp)\s+` + flags + `<\(\s*` + aRun + quiet + `\s*\)\s+` + aFile),
-	}
-	turnedRuns = []*py.Regexp{ // the answer comes first
-		py.Compile(`\b(?:diff|cmp)\s+` + flags + aFile + `\s+<\(\s*` + aRun + quiet + `\s*\)`),
-	}
-	keptRun = py.Compile(aRun + quiet + `\s*>\s*` + aFile + quiet + `\s*(?:&&|;)\s*(?:diff|cmp)\s+` + flags + aFile + `\s+` + aFile)
-	textRun = py.Compile(`"?\$\(\s*` + aRun + quiet + `\s*\)"?\s+==?\s+"?\$\(\s*(?:cat\s+|<\s*)` + aFile + `\s*\)`)
+	exactRun                  = py.Compile(`\{ (` + aStart + `)(?: 2>&1)?(?: && echo '[^']*')?(?: \|\| \[ \$\? (?:=|-lt) \d+ \])? && echo; \} \| sed -e '/\^\[\[:space:\]\]\*\$/d' \| diff - <\(\{ cat ((?:'[^']*'|"[^"]*")+|\S+); echo; \} \| sed (?:-e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'|-e '/\^\[\[:space:\]\]\*\$/d')\)`)
+	strictRun                 = py.Compile(`\{ ((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) && echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d' \| diff - <\(\{ cat ('[^']*'|\S+); echo; \} \| sed -e 's/\[\[:space:\]\]\*\$//' -e '/\^\$/d'\)`)
+	exampleRun                = py.Compile(`((?:python3|bash|node|ruby|perl|php|blood run) [^|&;{}]+?) \| diff (?:-wB|-w -I '\^\[\[:space:\]\]\*\$') - ('[^']*'|\S+)`)
+	plainForms, oldPlainForms = plainOf(aRun(`|\b(?:` + otherStarts + `)`)), plainOf(aRun(""))
 )
+
+// plainForm: the rule plain-diff, the way a person writes it. A project in nine steps, each with an example of the person, was called done without one
+// of the last looks, because only the forms above were known: the program broke two rules of the task, and nobody had tried them.
+type plainForm struct {
+	runs, turned []*py.Regexp // turned: the answer comes first
+	kept, text   *py.Regexp
+	written      *py.Regexp   // the rule plain-written
+	looked       []*py.Regexp // the rule program-inputs: the check looks for something in what the program prints
+}
+
+func plainOf(run string) plainForm {
+	return plainForm{
+		runs: []*py.Regexp{
+			py.Compile(run + quiet + `\s*\|\s*(?:diff|cmp)\s+` + flags + aPipe + `\s+` + aFile),
+			py.Compile(run + quiet + `\s*\|\s*(?:diff|cmp)\s+` + flags + aFile + `\s+` + aPipe + `(?![^\s;&|)])`),
+			py.Compile(`\b(?:diff|cmp)\s+` + flags + `<\(\s*` + run + quiet + `\s*\)\s+` + aFile),
+		},
+		turned:  []*py.Regexp{py.Compile(`\b(?:diff|cmp)\s+` + flags + aFile + `\s+<\(\s*` + run + quiet + `\s*\)`)},
+		kept:    py.Compile(run + quiet + `\s*>\s*` + aFile + quiet + `\s*(?:&&|;)\s*(?:diff|cmp)\s+` + flags + aFile + `\s+` + aFile),
+		text:    py.Compile(`"?\$\(\s*` + run + quiet + `\s*\)"?\s+==?\s+"?\$\(\s*(?:cat\s+|<\s*)` + aFile + `\s*\)`),
+		written: py.Compile(run + quiet + `(?:\s*>\s*/dev/null)?` + quiet + `\s*(?:&&|;|\n)\s*(?:diff|cmp)\s+(` + flags + `)` + aFile + `\s+` + aFile + `(?=\s*(?:$|[;&|)\n]))`),
+		looked: []*py.Regexp{
+			py.Compile(run + `\s*\|\s*[ef]?grep\s`),
+			py.Compile(`"?\$\(\s*` + run + `\s*\)"?\s+==?\s`),
+			py.Compile(`\s==?\s+"?\$\(\s*` + run + `\s*\)`),
+		},
+	}
+}
+
+// personForms are the forms that count.
+func personForms() plainForm {
+	if ruleOff("other-starts") {
+		return oldPlainForms
+	}
+	return plainForms
+}
 
 const (
 	// a command as the harness writes it into a check, and as the person showed it (the rule said-commands)
-	aStart = `(?:python3|bash|node|ruby|perl|php|blood run|\./[\w./-]+) ` + oneCommand + `+?`
+	aStart = `(?:python3|bash|sh|node|ruby|perl|php|blood run|` + otherStarts + `|\./[\w./-]+) ` + oneCommand + `+?`
 
-	aRun  = `((?:cat\s+[^\s|&;<>(){}]+\s*\|\s*)?(?:python3?|bash|sh|node|ruby|perl|php|blood run|\./[\w./-]+) ` + onePlain + `+?)`
 	quiet = `(?:\s*2>\s*(?:&1|/dev/null))?` // where the messages for standard error go: with it an answer that was typed in was not seen
 	aPipe = `(?:-|/dev/stdin)`
 	flags = `(?:-\S*\w\S*\s+)*`
 	aFile = `('[^']*'|"[^"$]*"|[^\s<>'"()&;|-][^\s;&|()<>]*)`
 )
+
+// otherStarts, the rule other-starts: what starts a program of a language that the harness does not start by itself. `go run sum.go in.txt | diff - in.out`
+// was not seen as a comparison with an example, so none of the last looks came, and a program that was nothing but the typed answer was a SUCCESS; the
+// same one in Python was not. What the task shows with such a start was not compared at all.
+const otherStarts = `go run|cargo run|deno run|bun run|bun|ts-node|npx tsx|npx ts-node|java|lua`
+
+// aRun is a command as the person writes it into a check. others: more that starts a program.
+func aRun(others string) string {
+	return `((?:cat\s+[^\s|&;<>(){}]+\s*\|\s*)?(?:python3?|bash|sh|node|ruby|perl|php|blood run` + others + `|\./[\w./-]+) ` + onePlain + `+?)`
+}
 
 // sameAs compares what a command prints with a file. What a person cannot see in the file does not count: spaces at the end of
 // its lines, a carriage return, lines with nothing in them, a last line without its end. The file is the person's, and nobody
@@ -132,9 +166,8 @@ func (c compared) writes(check string) (to string, folder bool) {
 // out && diff -r expected out`. Only what a program prints was known in that form, so for these there was no last look: a program that writes
 // the typed answer, or adds to its output at each start, was a SUCCESS.
 var (
-	writtenPlain = py.Compile(aRun + quiet + `(?:\s*>\s*/dev/null)?` + quiet + `\s*(?:&&|;|\n)\s*(?:diff|cmp)\s+(` + flags + `)` + aFile + `\s+` + aFile + `(?=\s*(?:$|[;&|)\n]))`)
-	recursive    = regexp.MustCompile(`(?:^|\s)(?:-[a-zA-Z]*r|--recursive\b)`)
-	takenAway    = regexp.MustCompile(`\brm\s[^;&|\n]*`)
+	recursive = regexp.MustCompile(`(?:^|\s)(?:-[a-zA-Z]*r|--recursive\b)`)
+	takenAway = regexp.MustCompile(`\brm\s[^;&|\n]*`)
 )
 
 type seenWritten struct {
@@ -153,7 +186,7 @@ func plainWritten(check string) (out []seenWritten) {
 		words, err := py.ShlexSplit(text)
 		return err != nil || slices.ContainsFunc(words, func(word string) bool { return filepath.Clean(strings.Trim(word, ";")) == filepath.Clean(file) })
 	}
-	for _, m := range writtenPlain.FindIter(check) {
+	for _, m := range personForms().written.FindIter(check) {
 		command, to, answer := py.Strip(m.Group(1)), m.Group(3), m.Group(4)
 		if !names(command, fileOf(to)) {
 			to, answer = answer, to
@@ -195,17 +228,18 @@ func comparedIn(step *task.Step) []compared {
 			out = append(out, c)
 		}
 	}
-	for _, form := range plainRuns {
+	forms := personForms()
+	for _, form := range forms.runs {
 		for _, m := range form.FindIter(step.Check) {
 			add(m.Group(1), m.Group(2))
 		}
 	}
-	for _, form := range turnedRuns {
+	for _, form := range forms.turned {
 		for _, m := range form.FindIter(step.Check) {
 			add(m.Group(2), m.Group(1))
 		}
 	}
-	for _, m := range keptRun.FindIter(step.Check) {
+	for _, m := range forms.kept.FindIter(step.Check) {
 		switch m.Group(2) {
 		case m.Group(3):
 			add(m.Group(1), m.Group(4))
@@ -213,7 +247,7 @@ func comparedIn(step *task.Step) []compared {
 			add(m.Group(1), m.Group(3))
 		}
 	}
-	for _, m := range textRun.FindIter(step.Check) {
+	for _, m := range forms.text.FindIter(step.Check) {
 		add(m.Group(1), m.Group(2))
 	}
 	for _, p := range plainWritten(step.Check) {

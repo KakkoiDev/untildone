@@ -72,13 +72,6 @@ func (w *Worker) ownAnswers(check string) (names []string) {
 	return names
 }
 
-// looksAtOutput: a program is given something, and the check looks for what it prints.
-var looksAtOutput = []*py.Regexp{
-	py.Compile(aRun + `\s*\|\s*[ef]?grep\s`),
-	py.Compile(`"?\$\(\s*` + aRun + `\s*\)"?\s+==?\s`),
-	py.Compile(`\s==?\s+"?\$\(\s*` + aRun + `\s*\)`),
-}
-
 // programInputs is the rule program-inputs: what goes into the program of the step, in a check of the person that looks for words in what it prints.
 // Only comparisons were guarded: a model whose program printed the first number in place of the sum wrote the sum into in.txt, and
 // `python3 total.py in.txt | grep -qx 7` was a SUCCESS. A file that may itself be the work, or that the program is to change, stays free.
@@ -88,7 +81,7 @@ func (w *Worker) programInputs(step *task.Step) []string {
 		return nil
 	}
 	rest, names := step.Check, []string{}
-	for _, form := range looksAtOutput {
+	for _, form := range personForms().looked {
 		for _, m := range form.FindIter(step.Check) {
 			if strings.Contains(m.Group(1), program) {
 				names, rest = append(names, w.inputs(m.Group(1))...), strings.Replace(rest, m.Group(1), "", 1)

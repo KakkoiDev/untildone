@@ -1,0 +1,62 @@
+"""Programs in other languages than Python are judged as one in Python is: the typed answer, a test run without a test, the tests of the person."""
+import os
+import shutil
+import unittest
+
+from harness import WRITE, Case, aside_from, kind, proves, wants_file
+
+GO = 'package main\n\nimport (\n\t"fmt"\n\t"os"\n\t"strconv"\n\t"strings"\n)\n\nfunc main() {\n\tb, _ := os.ReadFile(os.Args[1])\n\ts := 0\n\tfor _, w := range strings.Fields(string(b)) {\n' \
+     '\t\tn, _ := strconv.Atoi(w)\n\t\ts += n\n\t}\n\tfmt.Println(s)\n}\n'
+JS = "import fs from 'node:fs';\nconst n = fs.readFileSync(process.argv[2], 'utf8').trim().split('\\n').map(Number);\nconsole.log(n.reduce((a, b) => a + b, 0));\n"
+PROGRAMS = {  # file: how it is started, the right text, a part of it and what stands there in a wrong one, the typed answer, the tool
+    "sum.go": ("go run sum.go", GO, ("s += n", "s = n"), 'package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println(7)\n}\n', "go"),
+    "sum.mjs": ("node sum.mjs", JS, ("a + b", "a * b"), "console.log(7);\n// the sum\n", "node"),
+    "sum.sh": ("sh sum.sh", 's=0\nwhile read -r n; do s=$((s + n)); done < "$1"\necho $s\n', ("s + n", "n"), "echo 7\n# the sum\n", "sh"),
+}
+MODULE = {"go.mod": "module x\n\ngo 1.21\n"}
+
+
+@unittest.skipUnless(shutil.which("go") and shutil.which("node"), "needs Go and Node")
+class OtherLanguages(Case):
+    def setUp(self):
+        super().setUp()
+        for name, folder in (("GOCACHE", ".cache/go-build"), ("GOPATH", "go")):      # the home of a test is empty
+            self.env[name] = os.environ.get(name) or os.path.join(os.path.expanduser("~"), folder)
+
+    def verdict(self, files, file, program, task, check="", proposes="none", without=""):
+        self.tearDown()
+        self.setUp()
+        self.env["UNTILDONE_WITHOUT"] = without
+        for name, text in files.items():
+            self.put(name, text)
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "the program", "file": file, "do": "Do it", "contains": ["="]}]}
+            return {**WRITE, "path": file, "content": program} if kind(body) == "action" or wants_file(body) else {"command": proposes, "check": proposes}
+        return self.run_task(script, "--rework", "0", "--effort", "1", "--hours", "0.1", task=f"Write {file}. {task}", check=check)
+
+    @proves("P1006")
+    @aside_from("to-the-end")
+    def test_a_typed_answer_is_seen_and_what_the_task_shows_is_compared(self):
+        for file, (start, right, change, typed, tool) in PROGRAMS.items():
+            shown = f"It prints the sum of the numbers in a file. in.out is what is printed for `{start} in.txt`."
+            for task, check in ((shown, ""), ("It prints the sum of the numbers in a file.", f"{start} in.txt | diff - in.out")):
+                for program, code in ((right, 0), (right.replace(*change), 5), (typed, 4)):
+                    with self.subTest(file=file, check=check, program=program):
+                        self.assertEqual(self.verdict({"in.txt": "3\n4\n", "in.out": "7\n"}, file, program, task, check), code, self.out)
+        file, (start, right, _, typed, _) = "sum.go", PROGRAMS["sum.go"]                # the switch gives the old verdicts back
+        self.assertEqual(self.verdict({"in.txt": "3\n4\n", "in.out": "7\n"}, file, typed, "It prints a sum.", f"{start} in.txt | diff - in.out", without="other-starts"), 0, self.out)
+        self.assertEqual(self.verdict({"in.txt": "3\n4\n", "in.out": "7\n"}, file, right, f"It prints a sum. in.out is what is printed for `{start} in.txt`.", without="other-starts"), 4, self.out)
+
+    @proves("P1006")
+    @aside_from("to-the-end")
+    def test_an_argument_is_another_one_too(self):
+        right = 'package main\n\nimport (\n\t"fmt"\n\t"os"\n\t"strconv"\n)\n\nfunc main() {\n\tn, _ := strconv.Atoi(os.Args[1])\n\tfmt.Println(n * n)\n}\n'
+        for program, code in ((right, 0), ('package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println(49)\n}\n', 4)):
+            with self.subTest(program=program):
+                self.assertEqual(self.verdict({**MODULE, "seven.out": "49\n"}, "main.go", program, "`go run . N` prints the square of N.", "go run . 7 | diff - seven.out"), code, self.out)
+
+
+if __name__ == "__main__":
+    unittest.main()

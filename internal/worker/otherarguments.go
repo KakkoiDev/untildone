@@ -39,11 +39,31 @@ func othersFor(argument string) (out []string) {
 // standsFor is how a task writes what goes in: `python3 roman.py N`, `python3 hello.py <name>`.
 var standsFor = regexp.MustCompile(`^(?:[A-Z][A-Z0-9_]*|<[^<>]+>|\{[^{}]+\})$`)
 
+// startEnds is the place of the last word that only starts the program: sum.py in `python3 sum.py 14`, and with the rule other-starts also ./sum in
+// `./sum 14`, the point in `go run . 14` and the -- in `cargo run -q -- 14`. -1: not known.
+func startEnds(words []string) int {
+	if ruleOff("other-starts") {
+		return slices.IndexFunc(words, isProgramName)
+	}
+	if at := slices.IndexFunc(words, isSource); at >= 0 {
+		return at
+	}
+	switch {
+	case len(words) > 0 && strings.HasPrefix(words[0], "./"):
+		return 0
+	case len(words) > 2 && words[0] == "go" && words[1] == "run":
+		return 2
+	case len(words) > 2 && words[0] == "cargo" && words[1] == "run":
+		return slices.Index(words, "--")
+	}
+	return -1
+}
+
 // given are the places of the arguments that can be another value: not an option or its value, and not the name of a file. A word is one only when
 // the task has a standsFor there or the program prints it again: the `list` of `todo.py list` says what to do, and a right program may do that
 // for every other word too.
 func (w *Worker) given(step *task.Step, words []string, printed string) (at []int) {
-	start := slices.IndexFunc(words, isProgramName)
+	start := startEnds(words)
 	if start < 0 {
 		return nil
 	}

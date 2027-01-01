@@ -16,7 +16,7 @@ import (
 // its mistake for 30 turns in each of two steps, and both were given up. The rule shown-refusal knew this for the checks that the harness writes.
 
 // inPipes are the forms in which pipefail, and not the person, asks for the exit code of the program.
-var inPipes = plainRuns[:2]
+func inPipes() []*py.Regexp { return personForms().runs[:2] }
 
 // asRun is the check of a step as it is run: in a check of the person a program may end with the exit code that the task ties to the last line of the
 // answer. In a loop that counts for the answers that end so, and for no other.
@@ -30,7 +30,7 @@ func (w *Worker) asRun(step *task.Step) string {
 		return check
 	}
 	done := map[string]bool{}
-	for _, form := range inPipes {
+	for _, form := range inPipes() {
 		for _, m := range form.FindIter(step.Check) {
 			command, answer := m.Group(1), m.Group(2)
 			if done[m.Group(0)] {

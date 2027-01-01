@@ -163,7 +163,7 @@ func (w *Worker) refusalsToo(step *task.Step) string {
 		return ""
 	}
 	wanted, out, at := py.Quote(strings.Join(unique(ends), "|")), "", 0
-	for _, form := range plainRuns[:2] {
+	for _, form := range inPipes() {
 		for _, m := range form.FindIter(step.Check) {
 			before := step.Check[:m.Start(1)]
 			if m.Start(1) < at || strings.Count(before, "'")%2 == 1 || strings.Count(before, `"`)%2 == 1 {
