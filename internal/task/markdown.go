@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/KakkoiDev/untildone/internal/py"
 )
@@ -439,4 +440,15 @@ func block(raw, lines []string, n int) (code []string, mark string, end int) {
 		code = append(code, row)
 	}
 	return nil, "", 0
+}
+
+// GarbledCheck is the number of the first step whose check did not come through the reading of the file as it is written there: a
+// byte that is not UTF-8, as of a file saved as Latin-1, becomes `�`, and `! grep -q caf� out.txt` passes whatever is in the file.
+// 0: every check is the one that the person wrote.
+func GarbledCheck(path string, steps []Item) int {
+	data, err := os.ReadFile(path)
+	if err != nil || utf8.Valid(data) || bytes.HasPrefix(data, []byte{0xff, 0xfe}) || bytes.HasPrefix(data, []byte{0xfe, 0xff}) {
+		return 0
+	}
+	return slices.IndexFunc(steps, func(s Item) bool { return strings.ContainsRune(s.Check, utf8.RuneError) }) + 1
 }

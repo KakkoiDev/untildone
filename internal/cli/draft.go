@@ -217,6 +217,8 @@ func prepare(a *Args, root string) int {
 		}
 		if goal, steps := task.ParseMarkdown(text); goal == "" && len(steps) == 0 {
 			return problem("%s", emptyFile(a.Task))
+		} else if wrong := garbledFile(path, steps); wrong != "" {
+			return problem("%s", wrong)
 		}
 		if tryChecks(root, text, 60) > 0 {
 			return 1

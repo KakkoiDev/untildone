@@ -17,6 +17,9 @@ import (
 // own: its check passes, so nothing would be done for it otherwise.
 func rework(store *task.Store, a *Args) (problem string) {
 	state, said := store.State, py.Strip(a.Said)
+	if wrong := garbledOption(a.Check); wrong != "" {
+		return wrong
+	}
 	// The rule fine-is-fine. "that is fine" asks for nothing, but as a step of its own it made a finished task FAILED, after all the tries
 	// of one step, and every later rework worked on that step again.
 	if a.Check == "" && onlyApproves(said) && !worker.RuleOff("fine-is-fine") {

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/KakkoiDev/untildone/internal/llm"
 	"github.com/KakkoiDev/untildone/internal/proc"
@@ -251,9 +252,31 @@ func emptyChecks(steps []task.Item) string {
 	return "note: the line `check:` of step " + strings.Join(at, ", ") + " names no command, so the model proposes a check, which proves less. See: untildone check"
 }
 
+// garbledOption says why a --check cannot be taken: what is kept of it is text, and a byte that is not UTF-8 would be another one
+// when the check runs. `! grep -q caf<e9> FILE` then passed with the word still in the file.
+func garbledOption(check string) string {
+	if utf8.ValidString(check) {
+		return ""
+	}
+	return "--check has a byte that is not UTF-8 (shown here as \uFFFD), so it would not run as you wrote it: " + strings.ToValidUTF8(check, "\uFFFD") +
+		"\nWrite it as UTF-8, or name the byte in a way the shell reads, such as $'caf\\xe9'"
+}
+
+// garbledFile is the same for a check in a task file.
+func garbledFile(name string, steps []task.Item) string {
+	n := task.GarbledCheck(name, steps)
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf("the check of step %d in %s has a byte that is not UTF-8 (shown as \uFFFD), so it would not run as you wrote it. Save the file as UTF-8", n, name)
+}
+
 // assignment is what the user wants: the goal, the steps, and the files the model may not change.
 func assignment(a *Args, root string) (goal string, steps []task.Item, protect []string, problem string) {
 	isFile, problem := goalOf(a.Task, a.Dir)
+	if problem == "" {
+		problem = garbledOption(a.Check)
+	}
 	if problem != "" {
 		return "", nil, nil, problem
 	}
@@ -267,6 +290,9 @@ func assignment(a *Args, root string) (goal string, steps []task.Item, protect [
 			return "", nil, nil, proc.Error(err)
 		}
 		goal, steps = task.ParseMarkdown(text)
+		if problem := garbledFile(a.Task, steps); problem != "" {
+			return "", nil, nil, problem
+		}
 		a.Drafted = task.IsDraft(text) && a.Check == ""
 		if inside, err := filepath.Rel(root, resolve(a.Task)); err == nil && filepath.IsLocal(inside) {
 			protect = append(protect, inside)

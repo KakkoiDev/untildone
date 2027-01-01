@@ -229,6 +229,8 @@ func add(line *task.Queue, a *Args) int {
 		if text, err := task.ReadText(source); err == nil && a.Check == "" {
 			if goal, steps := task.ParseMarkdown(text); goal == "" && len(steps) == 0 {
 				return problem("%s", emptyFile(a.Task))
+			} else if wrong := garbledFile(source, steps); wrong != "" {
+				return problem("%s", wrong)
 			}
 		}
 	}
@@ -237,6 +239,9 @@ func add(line *task.Queue, a *Args) int {
 		if isFile {
 			folder = filepath.Dir(source)
 		}
+	}
+	if wrong := garbledOption(a.Check); wrong != "" {
+		return problem("%s", wrong)
 	}
 	if a.Check != "" && isFile {
 		again := *a
