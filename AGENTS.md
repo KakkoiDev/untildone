@@ -56,7 +56,7 @@ Today: `untildone plan`, `untildone run`, `untildone queue ...`, `untildone benc
 | `internal/actions` | the tools the model may call, and the JSON schema that forces one tool call per reply |
 | `internal/llm` | the client for an OpenAI-compatible server (llama.cpp, Ollama, LM Studio) |
 | `internal/plan` | plan mode (`untildone plan`): the talk that ends in a `TASK.md` with tests the person confirmed |
-| `internal/search` | web search for plan mode ([docs/SEARCH.md](docs/SEARCH.md)) |
+| `internal/search` | web search for plan mode: five search engines at once, in one list ([docs/SEARCH.md](docs/SEARCH.md)) |
 | `internal/bench` | `untildone bench`: cases, runs, hidden checks, results |
 | `internal/py`, `internal/proc`, `internal/tables`, `internal/meant` | helpers (regular expressions as in the first Python version, processes, tables, "did you mean") |
 | `tui/` | the terminal UI (Bubble Tea), with its own tests (`tui/e2e`) |

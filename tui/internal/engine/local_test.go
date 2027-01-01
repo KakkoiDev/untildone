@@ -866,3 +866,51 @@ func TestTheVerdictOfTheReportIsKept(t *testing.T) {
 		t.Error("the verdict of an earlier run is shown:", word)
 	}
 }
+
+// The web search of a talk is on, unless somebody says no: here, in the environment, or in the file of the user.
+func TestTheSearchOfAPlan(t *testing.T) {
+	t.Setenv("UNTILDONE_SEARCH", "")
+	t.Setenv("UNTILDONE_URL", "http://127.0.0.1:9/v1")
+	options := []string{}
+	l := NewLocal("/bin/echo", func() ([]string, error) { return options, nil })
+	l.home, l.folder = t.TempDir(), t.TempDir()
+	said := func() string {
+		cmd, err := l.Plan("x", filepath.Join(l.home, "p"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, arg := range cmd.Args {
+			if strings.Contains(arg, "-search") {
+				return arg
+			}
+		}
+		return ""
+	}
+	choose := func(off bool) {
+		s := l.Settings()
+		s.NoSearch = off
+		if err := l.Save(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := said(); got != "" || l.Settings().NoSearch {
+		t.Errorf("at first: %q", got)
+	}
+	choose(true)
+	if got := said(); got != "--no-search" {
+		t.Errorf("switched off here: %q", got)
+	}
+	choose(false)
+	options = []string{"--search=searxng"}
+	if got := said(); got != "" {
+		t.Errorf("the engine of the file is left to it: %q", got)
+	}
+	options = []string{"--no-search"}
+	if got := said(); got != "--no-search" {
+		t.Errorf("off in the file: %q", got)
+	}
+	choose(false)
+	if got := said(); got != "--search=auto" {
+		t.Errorf("switched on here, against the file: %q", got)
+	}
+}

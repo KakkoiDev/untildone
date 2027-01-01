@@ -103,6 +103,18 @@ func UserOptions() ([]string, error) {
 	return settings(userFile(), knownSettings(commands(&Args{})), runOptions())
 }
 
+// ScreenOptions are those of UserOptions and what the file says about the web search, which only `plan` has.
+func ScreenOptions() ([]string, error) {
+	known := knownSettings(commands(&Args{}))
+	wanted := runOptions()
+	for _, o := range known {
+		if o.name == "--search" || o.name == "--no-search" {
+			wanted = append(wanted, o)
+		}
+	}
+	return settings(userFile(), known, wanted)
+}
+
 func runOptions() []option { return commands(&Args{}).subs[0].options }
 
 // knownSettings are the options that a file may name: those of `run`, and those that only `plan` has.

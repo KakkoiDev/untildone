@@ -65,7 +65,7 @@ func Limit(limit time.Duration) Option { return func(w *web) { w.limit = limit }
 
 // New makes the way to the internet. provider is "auto" (also ""), "duckduckgo", "github", "searxng" or "none". address is where
 // the search engine is: needed for searxng, and for the others only when something else answers in their place. That gets /html/ and
-// /lite/ for DuckDuckGo, and /search/repositories, /repos/... and /raw/... for GitHub.
+// /lite/ for DuckDuckGo, /search/repositories, /repos/... and /raw/... for GitHub, /stack/..., /hn/... and /w/api.php for the others.
 func New(provider, address string, options ...Option) (Web, error) {
 	provider = strings.ToLower(strings.TrimSpace(provider))
 	w := newWeb()
@@ -82,7 +82,7 @@ func New(provider, address string, options ...Option) (Web, error) {
 	}
 	switch provider {
 	case "", "auto":
-		return newAuto(w, newDuckDuckGo(w, base), newGitHub(w, base)), nil
+		return newTogether(w, base), nil
 	case "duckduckgo":
 		return newDuckDuckGo(w, base), nil
 	case "github":

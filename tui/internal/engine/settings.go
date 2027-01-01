@@ -39,6 +39,9 @@ func (l *Local) chosen() (Settings, row) {
 	if command, ok := r["server_cmd"].(string); ok {
 		s.ServerCmd = command
 	}
+	if off, ok := r["no_search"].(bool); ok {
+		s.NoSearch = off
+	}
 	return s, r
 }
 
@@ -50,7 +53,27 @@ func (l *Local) saved() row {
 // given is what counts when nothing was chosen.
 func (l *Local) given() Settings {
 	return Settings{URL: cmp.Or(os.Getenv("UNTILDONE_URL"), l.fromUser("url"), "http://127.0.0.1:11434/v1"), Model: cmp.Or(os.Getenv("UNTILDONE_MODEL"), l.fromUser("model")),
-		Hours: 1, ServerCmd: l.fromUser("server-cmd")}
+		Hours: 1, ServerCmd: l.fromUser("server-cmd"), NoSearch: l.searchOff()}
+}
+
+// searchOff is what the environment or the file of the user says about the web search of `plan`.
+func (l *Local) searchOff() bool {
+	if said := os.Getenv("UNTILDONE_SEARCH"); said != "" {
+		return said == "none"
+	}
+	if l.user == nil {
+		return false
+	}
+	options, _ := l.user()
+	off := false
+	for _, option := range options {
+		if option == "--no-search" {
+			off = true
+		} else if value, ok := strings.CutPrefix(option, "--search="); ok {
+			off = value == "none"
+		}
+	}
+	return off
 }
 
 func (l *Local) fromUser(name string) (value string) {
@@ -97,6 +120,9 @@ func (l *Local) Save(s Settings) error {
 	}
 	if s.ServerCmd = strings.TrimSpace(s.ServerCmd); s.ServerCmd != given.ServerCmd {
 		keep["server_cmd"] = s.ServerCmd
+	}
+	if s.NoSearch != given.NoSearch {
+		keep["no_search"] = s.NoSearch
 	}
 	data, err := json.MarshalIndent(keep, "", " ")
 	if err != nil {

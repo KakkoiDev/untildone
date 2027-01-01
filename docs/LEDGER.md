@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**258 experiments:** 102 worked, 66 failed or were refuted, 50 mixed, 29 inconclusive, 11 other.
+**259 experiments:** 103 worked, 66 failed or were refuted, 50 mixed, 29 inconclusive, 11 other.
 
 ## What failed or was refuted
 
@@ -432,3 +432,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Twenty agents with one area each, and a review of the design: five more ways to a false success](EXPERIMENTS.md#twenty-agents-with-one-area-each-and-a-review-of-the-design-five-more-ways-to-a-false-success) | **other** Works. | Two things went wrong. The first test run of one agent reached the Ollama server of the owner, because the tests took away the variables that said where the server is; it loaded a 40B model, and the model server of the bench broke at the same minute. A test now gets a dead address when it names none. And the clean-up of one agent gave a helper a new name that another agent used: each was right alone, and only the merged whole did not build. |
 | [Two thoughtful judges made the same mistake in arithmetic: a right program was worked on for ten minutes](EXPERIMENTS.md#two-thoughtful-judges-made-the-same-mistake-in-arithmetic-a-right-program-was-worked-on-for-ten-minutes) | **failed**  | Two answers of one model are not two witnesses when they work out the same sum by hand. |
 | [Other programs do the sum before a case of the model stands, and work that only the model tested is not proven](EXPERIMENTS.md#other-programs-do-the-sum-before-a-case-of-the-model-stands-and-work-that-only-the-model-tested-is-not-proven) | **mixed** The rule `second-programs` (P710) holds for tasks that calculate only; it has not yet been seen to act in a real run. Judges are not asked about commands that only make files (P709). By a decision of the project owner, work that only tests of the model prove is `UNPROVEN` (the rule `own-proof`, P711). | A test for a repair is worth something only after it has failed without the repair. |
+| [A web search for everybody: SearXNG in the package, or our own](EXPERIMENTS.md#a-web-search-for-everybody-searxng-in-the-package-or-our-own) | **worked** Our own search finds what a plan needs: projects with stars and dates, answered questions, what programmers say. Whether the plans of a small model get better by it was not measured. | What is packed has to be kept up to date on every machine. For one narrow job a small part of our own can be less work than the big one that does everything. |

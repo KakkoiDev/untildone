@@ -1,12 +1,17 @@
 # The internet search
 
-When untildone makes a plan it can look on the internet, so that a small model also knows what is newer than itself. It needs no account and no key.
+When untildone makes a plan it can look on the internet, so that a small model also knows what is newer than itself. It needs no account, no key, and nothing to install: the search is
+part of the program and on by default. `untildone plan --no-search` switches it off, or "Search the web while you plan?" in the settings of the screen.
+
+It works as SearXNG does, written anew in Go: several search engines are asked at the same time, and what they find becomes one list. A result that two of them
+found comes first, what has little to do with your words is dropped, and an engine that is silent or refuses is missed, no more.
 
 ## What leaves your machine, and to whom
 
 | What | To whom |
 |---|---|
-| The search words, at most 400 characters | The search engine: DuckDuckGo (`html.duckduckgo.com`, and `lite.duckduckgo.com` when the first one fails), GitHub (`api.github.com`), or your own SearXNG |
+| The search words, at most 400 characters | The search engines, all five: DuckDuckGo (`html.duckduckgo.com`, and `lite.duckduckgo.com` when the first one fails), GitHub (`api.github.com`), Stack Overflow (`api.stackexchange.com`), Hacker News (`hn.algolia.com`) and Wikipedia (`en.wikipedia.org`). Or only the one that you choose |
+| The number of a question whose answers are read | Stack Overflow (`api.stackexchange.com`) |
 | The name of a project whose README is read | GitHub (`raw.githubusercontent.com`, and `api.github.com` when the README has another name) |
 | The address of a page that is read | The site that has the page, and those it sends us on to, five at most |
 
@@ -22,15 +27,18 @@ SearXNG is in your network, name its host in `NO_PROXY`.
 
 | Provider | What it finds | What leaves your machine | Key |
 |---|---|---|---|
-| `auto` | The default: DuckDuckGo, and GitHub when that does not answer | The search words, to DuckDuckGo and then to GitHub | none |
+| `auto` | The default: web pages (DuckDuckGo), projects (GitHub), answered questions (Stack Overflow), what programmers talked about (Hacker News) and articles (Wikipedia) | The search words, to all five | none |
 | `duckduckgo` | Web pages | The search words, to DuckDuckGo | none |
 | `github` | Projects, those with the most stars first: how many stars, when it last changed, the language, the licence, whether it is still maintained | The search words, to GitHub | none |
 | `searxng` | Web pages. Needs the address of a search engine that you run yourself, for example `http://127.0.0.1:8080` | The search words, to your SearXNG, which passes them on to the engines you choose in it | none |
 | `none` | Nothing. No page is read either | Nothing | |
 
 **DuckDuckGo refuses some networks**: it then wants a proof that a person is searching, always so for some data centres and company networks. untildone does not
-get around that. `auto` says so once and looks on GitHub from then on, which knows programs and libraries but no articles. For web pages on such a network, use your
-own SearXNG.
+get around that. `auto` says so once, does not ask it again for this plan, and goes on with the others.
+
+**Which engines, and why not more.** Tried on 1 January 2027 with our honest name: these five answer programs, four of them through a door that is made for
+programs. Left out: Google (not tried: its rules forbid it), Brave and Mojeek (their rules forbid it, and Mojeek refused), Startpage (wants a proof of a person), Bing (answers programs with pages
+that have nothing to do with the question). Stack Overflow allows 300 questions a day from one address.
 
 GitHub allows about 10 searches a minute without a key. When they are used up, the message says at what time it works again. It finds nothing for a whole
 sentence, so a long question that finds nothing is asked once more with its three or four most telling words.

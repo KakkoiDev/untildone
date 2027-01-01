@@ -451,6 +451,11 @@ func (l *Local) Plan(goal, dir string) (*exec.Cmd, error) {
 		return nil, err
 	}
 	args := append([]string{"plan", "--dir=" + dir}, l.options()...)
+	if off := l.Settings().NoSearch; off {
+		args = append(args, "--no-search")
+	} else if l.given().NoSearch { // switched on here, against the environment or the file
+		args = append(args, "--search=auto")
+	}
 	cmd, err := l.prepare(context.Background(), append(args, positional(goal)...)...)
 	if err != nil {
 		return nil, err

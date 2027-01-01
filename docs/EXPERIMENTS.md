@@ -3020,6 +3020,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** P709, P710, P711. Nine older contract tests had expected `SUCCESS` from the test of the model alone and now expect `UNPROVEN`.
 - **Lesson:** A test for a repair is worth something only after it has failed without the repair.
 
+### A web search for everybody: SearXNG in the package, or our own
+
+- **Question:** A person who is no technician wants the web search of `plan` to work without an account and without setting anything up. Can SearXNG come with the program?
+- **Setup:** 1 January 2027, this Mac. SearXNG at a fixed commit was set up by hand with a Python of its own and its 17 packages, and asked three searches. Then 20 search engines were asked one question each with the honest name of untildone, and the five that answered sensibly were put behind one list in Go (`internal/search/together.go`). Six searches as `plan` makes them.
+- **Result:** SearXNG: set up in 4 s, up in 2 s, 25 to 27 results, 115 MB of memory, about 180 MB on the disk, its own Python for each kind of machine, and a licence (AGPL) that the program would have to carry along. Our own: six results in 0.8 to 1.6 s, nothing to install, no process, although DuckDuckGo refused this network the whole time. Bing answered `ocr python` with pages about a person on Instagram; Startpage and Mojeek refused; the rules of Brave forbid it.
+- **Verdict:** worked. Our own search finds what a plan needs: projects with stars and dates, answered questions, what programmers say. Whether the plans of a small model get better by it was not measured.
+- **What it changed:** `--search auto` asks five engines at once; one that refuses is missed and said. It is on by default, `--no-search` and a question in the settings of the screen switch it off.
+- **Lesson:** What is packed has to be kept up to date on every machine. For one narrow job a small part of our own can be less work than the big one that does everything.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

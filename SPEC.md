@@ -69,7 +69,7 @@ result with the example, or the last look found a reason to doubt (`UNPROVEN` in
 **`plan`** has six stages (`PROBLEM` in the command is the answer to the first question of a new plan): PROBLEM, UNDERSTANDING, OPTIONS, CHECKLIST, TESTS, APPROVAL. The program asks the questions, the model only proposes, and nothing
 is part of the plan or a test before the person has said yes. `back` goes one stage back, `quit` or the end of the input stops, `?` explains the stage. For the
 options the web is searched unless `--no-search`, `--search none` or the settings say otherwise: the words of each search are shown as they are sent.
-`--search` is `auto` (DuckDuckGo, and projects on GitHub where that refuses), `duckduckgo`, `github`, `searxng` or `none`; `searxng` needs `--search-url`. A search has at most 4 words. What an option needs is looked for on this machine and not run; an address that was not found by the search is left out.
+`--search` is `auto` (DuckDuckGo, GitHub, Stack Overflow, Hacker News and Wikipedia at the same time, in one list; one that refuses is missed), `duckduckgo`, `github`, `searxng` or `none`; `searxng` needs `--search-url`. A search has at most 4 words. What an option needs is looked for on this machine and not run; an address that was not found by the search is left out.
 Tests are `examples/stepN-K.in` and `.out`, or files that the person names; their comparison is tried at once and must fail then.
 `--answers FILE` takes the answers from a file, one per line (an answer that may have many lines ends with an empty one); `-` is stdin. The work never begins by itself.
 

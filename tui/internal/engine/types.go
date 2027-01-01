@@ -91,6 +91,7 @@ type Settings struct {
 	Model     string  `json:"model"`
 	Hours     float64 `json:"hours"`      // per turn in line
 	ServerCmd string  `json:"server_cmd"` // "" = the user starts the server
+	NoSearch  bool    `json:"no_search"`  // while planning, nothing is looked up on the web
 }
 
 type Server struct {

@@ -28,11 +28,13 @@ OPTIONS
   --url URL              the model server (default: UNTILDONE_URL, else the one
                          of Ollama)
   --api-key-file FILE    the key is in this file; - reads it from stdin
-  --no-search            do not search the web
-  --search PROVIDER      auto (default): DuckDuckGo, and projects on GitHub
-                         where that refuses. Or: duckduckgo, github, searxng,
-                         none. Also: UNTILDONE_SEARCH. A few words about your
-                         problem are sent there, and are shown to you
+  --no-search            do not search the web. It is on by default, and needs
+                         no account and nothing installed
+  --search PROVIDER      auto (default): DuckDuckGo, GitHub, Stack Overflow,
+                         Hacker News and Wikipedia, all at once. Or one:
+                         duckduckgo, github, searxng; or none. Also:
+                         UNTILDONE_SEARCH. A few words about your problem are
+                         sent there, and are shown to you
   --search-url ADDRESS   of your SearXNG; also: UNTILDONE_SEARCH_URL
   --answers FILE         for scripts: the answers, one per line; - reads stdin.
                          An answer of many lines ends with an empty line

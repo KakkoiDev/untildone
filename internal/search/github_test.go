@@ -1,13 +1,11 @@
 package search
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"reflect"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -215,123 +213,5 @@ func TestAReadmeIsCutAndMayHoldNoNonsense(t *testing.T) {
 		if took > 30*time.Second {
 			t.Errorf("%q took %v", piece, took)
 		}
-	}
-}
-
-// both is DuckDuckGo and GitHub in one server, with a count for each.
-func both(t *testing.T, duck, hub http.HandlerFunc) (w Web, ducks, hubs *atomic.Int32) {
-	t.Helper()
-	ducks, hubs = new(atomic.Int32), new(atomic.Int32)
-	server := serve(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/search/repositories" {
-			hubs.Add(1)
-			hub(w, r)
-			return
-		}
-		ducks.Add(1)
-		duck(w, r)
-	})
-	return web1(t, "", server.URL), ducks, hubs
-}
-
-func say(status int, body string) http.HandlerFunc {
-	return func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(status)
-		fmt.Fprint(w, body)
-	}
-}
-
-func drop(w http.ResponseWriter, _ *http.Request) {
-	line, _, _ := w.(http.Hijacker).Hijack()
-	_ = line.Close()
-}
-
-func TestAutoChangesToGitHubOnceAndSaysWhy(t *testing.T) {
-	list := file(t, "github.json")
-	for _, c := range []struct {
-		name  string
-		duck  http.HandlerFunc
-		ducks int32
-		why   string
-	}{
-		{"refused", say(202, file(t, "duckduckgo_blocked.html")), 1, "DuckDuckGo refused this network (it does that for some), so the search looks for projects on GitHub instead"},
-		{"not reached", drop, 2, "DuckDuckGo could not be reached, so the search looks for projects on GitHub instead"},
-		{"not understood", say(200, "<p>new!"), 2, "DuckDuckGo gave an answer that untildone does not understand, so the search looks for projects on GitHub instead"},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			w, ducks, hubs := both(t, c.duck, say(200, list))
-			if note := w.(Noter).Note(); note != "" || !strings.HasPrefix(w.Name(), "DuckDuckGo") {
-				t.Error("before the first search:", note, w.Name())
-			}
-			for range 3 {
-				if got, err := w.Search(t.Context(), "ocr", 5); err != nil || len(got) != 3 {
-					t.Fatal(got, err)
-				}
-			}
-			if ducks.Load() != c.ducks || hubs.Load() != 3 {
-				t.Errorf("DuckDuckGo was asked %d times, GitHub %d times", ducks.Load(), hubs.Load())
-			}
-			if note := w.(Noter).Note(); note != c.why || !strings.HasPrefix(w.Name(), "GitHub") {
-				t.Error(note, w.Name())
-			}
-		})
-	}
-}
-
-func TestAutoStaysWithDuckDuckGoWhenThatAnswers(t *testing.T) {
-	for name, page := range map[string]string{"results": file(t, "duckduckgo_html.html"), "nothing found": "<p>No results."} {
-		w, ducks, hubs := both(t, say(200, page), say(200, "{}"))
-		for range 2 {
-			if _, err := w.Search(t.Context(), "x", 5); err != nil {
-				t.Error(name, err)
-			}
-		}
-		if ducks.Load() != 2 || hubs.Load() != 0 || w.(Noter).Note() != "" || !strings.HasPrefix(w.Name(), "DuckDuckGo") {
-			t.Error(name, ducks.Load(), hubs.Load(), w.Name())
-		}
-	}
-}
-
-func TestAutoDoesNotTakeABrokenNetworkForARefusal(t *testing.T) {
-	w, ducks, _ := both(t, drop, drop)
-	for range 2 {
-		_, err := w.Search(t.Context(), "x", 5)
-		says(t, err, "could not reach DuckDuckGo")
-	}
-	if ducks.Load() != 4 || w.(Noter).Note() != "" {
-		t.Error("the network may be back, but DuckDuckGo was asked", ducks.Load(), "times:", w.(Noter).Note())
-	}
-	// Refused is refused, whatever GitHub says then.
-	w, ducks, _ = both(t, say(403, ""), say(429, ""))
-	for range 2 {
-		if _, err := w.Search(t.Context(), "x", 5); !errors.Is(err, ErrLimit) {
-			t.Error(err)
-		}
-	}
-	if ducks.Load() != 1 {
-		t.Error("DuckDuckGo was asked", ducks.Load(), "times")
-	}
-}
-
-func TestAutoHasTimeLeftForGitHubWhenDuckDuckGoIsSilent(t *testing.T) {
-	stop := make(chan struct{})
-	list := file(t, "github.json")
-	server := serve(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/search/repositories" {
-			<-stop
-			return
-		}
-		fmt.Fprint(w, list)
-	})
-	t.Cleanup(func() { close(stop) })
-	w := web1(t, "auto", server.URL, Limit(2*time.Second))
-	if got, err := w.Search(t.Context(), "x", 5); err != nil || len(got) != 3 {
-		t.Error(got, err)
-	}
-	w = web1(t, "auto", server.URL)
-	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
-	defer cancel()
-	if _, err := w.Search(ctx, "x", 5); !errors.Is(err, context.DeadlineExceeded) || w.(Noter).Note() != "" {
-		t.Error("the caller stopped it, not DuckDuckGo:", err, w.(Noter).Note())
 	}
 }
