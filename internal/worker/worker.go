@@ -52,6 +52,7 @@ type Worker struct {
 	found       map[int][]string  // step: what was answered to the question of what is wrong
 	doubted     []string          // checks of cases with what the task seems to rule out, see ruledOut
 	untried     []string          // the rules of the task for which no case could be run, see tryRules
+	noLook      bool              // the rules of the task were not tried at all
 	seconds     []string          // other programs for the same task, see othersAgree
 	casesUntil  time.Time         // so long cases for the rules of the task are thought up
 	misplaced   string            // what the last check found: a file was written anew where it should have been moved

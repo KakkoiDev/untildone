@@ -92,6 +92,7 @@ func (w *Worker) tryRules() bool {
 	if ruleOff("to-the-end") || ruleOff("rest-of-rules") {
 		return w.tryRound()
 	}
+	w.noLook = false
 	for {
 		before, began := len(w.state.RulesLeft), w.state.RulesTried
 		if w.tryRound() {
@@ -103,7 +104,7 @@ func (w *Worker) tryRules() bool {
 	}
 	if n := len(w.state.RulesLeft); n > 0 {
 		w.state.Unsure = fmt.Sprintf("%d %s of the task %s not tried to the end", n, map[bool]string{true: "rule", false: "rules"}[n == 1], map[bool]string{true: "was", false: "were"}[n == 1])
-	} else if slices.ContainsFunc(w.state.Looked, func(line string) bool { return strings.HasPrefix(line, notTried) }) {
+	} else if w.noLook || slices.ContainsFunc(w.state.Looked, func(line string) bool { return strings.HasPrefix(line, notTried) }) {
 		w.state.Unsure = "the rules of the task were not tried"
 	} else {
 		w.state.Unsure = ""
@@ -141,6 +142,7 @@ func (w *Worker) tryRound() bool {
 	}
 	// A person who reads SUCCESS has to know that the best search for mistakes was not made.
 	untried := func(why string) bool {
+		w.noLook = true                                                                                           // the verdict does not hang on whether the reason is named (says-untried)
 		if line := notTried + why; !again && !slices.Contains(w.state.Looked, line) && !ruleOff("says-untried") { // again: which ones is said already
 			w.state.Looked = append(w.state.Looked, line)
 			w.save()

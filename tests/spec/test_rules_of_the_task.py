@@ -80,6 +80,20 @@ class Rules(Case):
         self.assertEqual(self.asked(), 0)
         self.assertIn("The rules of the task were NOT tried", self.out)
 
+    @proves("P718", "P702")
+    def test_the_verdict_does_not_hang_on_whether_the_reason_is_named(self):
+        """With `says-untried` off alone the line was missing by which the verdict knew it: SUCCESS, and not a word that no rule was tried."""
+        for off in ("", "says-untried"):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                script = self.writer(lambda rule: TWICE)
+                self.assertEqual(self.run_task(script, "--ctx", "8192", "--rework", "0", "--hours", "0.1", task=TASK, check=""), 4, self.out)
+                self.assertIn("the rules of the task were not tried", self.out)
+                self.assertEqual("The rules of the task were NOT tried: that needs" in self.out, not off, self.out)
+                self.assertIn("untildone run --ctx 16384", self.out)
+
     @proves("P706")
     def test_rules_that_are_not_tried_for_want_of_time_are_said_to_be_not_tried(self):
         """Between 90 and 120 seconds were left: the other input was tried, the rules were not, and the report did not say so."""
