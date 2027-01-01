@@ -84,7 +84,7 @@ func (s *Space) act(a *actions.Action, path, rel string) (bool, string, error) {
 		if err := overwrite(path, content); err != nil {
 			return false, "", err
 		}
-		return true, fmt.Sprintf("wrote %s (%d lines)", rel, len(py.Splitlines(content))) + partial(a) + difference(before, content), nil
+		return true, fmt.Sprintf("wrote %s (%d lines)", rel, len(py.Splitlines(content))) + partial(a) + difference(before, py.Newlines(content)), nil
 	case "append_file":
 		if err := mkdir(filepath.Dir(path)); err != nil {
 			return false, "", err

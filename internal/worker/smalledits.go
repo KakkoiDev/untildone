@@ -3,6 +3,7 @@ package worker
 import (
 	"cmp"
 	"fmt"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -84,6 +85,9 @@ func changed(text, reply string) (now string, places int, problem string) {
 		if new != "" && !strings.HasSuffix(new, "\n") {
 			new += "\n"
 		}
+		if strings.Contains(now[at:end], "\r\n") { // the line ends of Windows stay, also those of the new lines
+			new = strings.ReplaceAll(new, "\n", "\r\n")
+		}
 		now = now[:at] + new + now[end:]
 	}
 	return now, len(found), ""
@@ -145,7 +149,8 @@ func (a *attempt) change(c *call) (bool, string) {
 	if err != nil || !a.canChange(path) {
 		return whole()
 	}
-	before, _ := readStrict(full)
+	raw, _ := os.ReadFile(full) // as it is: all other lines stay, with their ends
+	before := string(raw)
 	heat, seed := min(1.2, a.heat+a.idleHeat()), a.seed(a.step.ID, a.step.Attempts, a.turn, "places")
 	reply := a.places(a.step, path, cmp.Or(py.Strip(thought), a.diagnosed), heat, seed)
 	if reply.Cut == "server" && a.cfg.Over(0) {

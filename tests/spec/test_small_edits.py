@@ -1,5 +1,5 @@
 """A file that is there is changed in places (the rule small-edits)."""
-from harness import Case, kind, offered, proves
+from harness import Case, kind, offered, proves, shell
 
 PROGRAM = "import sys\n\n" + "".join(f"def f{n}(x):\n    return x + {n}\n\n" for n in range(6)) + "print(f0(int(sys.argv[1])) - 1)\n"
 CHECK = 'test "$(python3 calc.py 4)" = 4'
@@ -41,6 +41,21 @@ class SmallEdits(Case):
         told = [said(r) for r in self.requests if "changed 1 place of calc.py" in said(r)]
         self.assertTrue(told, self.out)
         self.assertIn("are not in the file\nLines removed (-) and added (+):\n+import os", told[0])
+
+    @proves("P753")
+    def test_the_line_ends_of_windows_stay(self):
+        """All lines of the file got other ends when one line was changed."""
+        windows = PROGRAM.replace("\n", "\r\n").encode()
+        (self.root / "calc.py").write_bytes(windows)
+
+        def script(n, body):
+            if kind(body) != "action":
+                return "<<<<<<< OLD\nprint(f0(int(sys.argv[1])) - 1)\n=======\nimport os\nprint(f0(int(sys.argv[1])) - 2)\n>>>>>>> NEW\n"
+            return {"thought": "", "tool": "change_file", "path": "calc.py"} if n == 0 else shell("echo hm")
+        self.run_task(script, "--turns", "2", "--attempts", "1", task="repair calc.py", check=CHECK)
+        self.assertEqual((self.root / "calc.py").read_bytes(), windows.replace(b"print(f0(int(sys.argv[1])) - 1)", b"import os\r\nprint(f0(int(sys.argv[1])) - 2)"))
+        told = [said(r) for r in self.requests if "changed 1 place of calc.py" in said(r)]
+        self.assertIn("Lines removed (-) and added (+):\n-print(f0(int(sys.argv[1])) - 1)\n+import os\n+print(f0(int(sys.argv[1])) - 2)\n", told[0])
 
     @proves("P753")
     def test_places_that_do_not_fit_change_nothing_and_the_file_is_written_whole(self):
