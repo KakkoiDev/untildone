@@ -43,3 +43,31 @@ func FuzzReplies(f *testing.F) {
 		Unescaped("a.txt", text)
 	})
 }
+
+// FuzzFile: a file without the marks of a code block arrives as it was written, whole or cut, with or without talk behind it.
+func FuzzFile(f *testing.F) {
+	for _, text := range []string{"x = 1\n", "a\n\n\nb", "{\"a\": 1}\n", "# a\n\n`x`\n", "\\n\n"} {
+		f.Add(text, uint16(3))
+		f.Add(text, uint16(40))
+	}
+	f.Fuzz(func(t *testing.T, text string, at uint16) {
+		text = strings.Trim(py.Newlines(py.Decode([]byte(text))), "\n") + "\n"
+		if len(text) > 3000 || py.Strip(text) == "" || strings.Contains(text, "```") || strings.Contains(text, "think>") || strings.Contains(text, "~~~") || FirstObject(text) != nil || strings.ContainsAny(text, "\v\f\x1c\x1d\x1e\u0085\u2028\u2029") {
+			return
+		}
+		start := Opening("a.py")
+		for _, end := range []string{"```", "```\n", "```\n\nRun it with:\n\n```bash\npython3 a.py\n```\n"} {
+			if got, partial := Body(text+end, false, start); got != text || partial {
+				t.Errorf("%q and %q: %q, partial %v", text, end, got, partial)
+			}
+		}
+		if got, partial := Body(text, false, start); got != text || partial {
+			t.Errorf("%q without an end: %q, partial %v", text, got, partial)
+		}
+		if begun := text[:min(int(at), len(text))]; py.Strip(begun) != "" && utf8.ValidString(begun) {
+			if got, partial := Body(begun, true, start); !partial || !strings.HasPrefix(text, strings.TrimLeft(got, "\n")) {
+				t.Errorf("%q cut: %q, partial %v", begun, got, partial)
+			}
+		}
+	})
+}

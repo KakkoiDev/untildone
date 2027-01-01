@@ -101,3 +101,26 @@ func TestNoBlockOfACallInAnyNameThatParseTakes(t *testing.T) {
 		}
 	}
 }
+
+// A docstring with a title and "~~~~" below it was the whole file when the reply was cut, or when nothing closed the block; and the file
+// went on through the talk behind its end.
+func TestUnderlineIsNoFence(t *testing.T) {
+	file := "\"\"\"\nshop.books\n~~~~~~~~~~\n\nThe books.\n\"\"\"\nimport sys\n\nprint(sys.argv)\n"
+	start := Opening("books.py")
+	for name, one := range map[string]struct {
+		text    string
+		cut     bool
+		want    string
+		partial bool
+	}{
+		"cut":     {file + "print(", true, file, true},
+		"no end":  {file, false, file, false},
+		"example": {file + "```\n\nRun it with:\n\n```bash\npython3 books.py\n```\n", false, file, false},
+		"own":     {start + file + "```\n", false, file, false},
+		"trace":   {"log = \"\"\"\n    int(x)\n    ~~~^^^\nValueError\n\"\"\"\nprint(log)\nprint(", true, "log = \"\"\"\n    int(x)\n    ~~~^^^\nValueError\n\"\"\"\nprint(log)\n", true},
+	} {
+		if got, partial := Body(one.text, one.cut, start); got != one.want || partial != one.partial {
+			t.Errorf("%s: %q, partial %v", name, got, partial)
+		}
+	}
+}

@@ -102,7 +102,7 @@ func Body(text string, cut bool, started string) (string, bool) {
 		return "", false // another action instead of the file: never save that as the file
 	}
 	content := text
-	if fences := fence.FindAllStringIndex(text, -1); len(fences) > 0 {
+	if fences := fencesIn(text); len(fences) > 0 {
 		begin, end, even := min(fences[0][1]+1, len(text)), len(text), len(fences)%2 == 0
 		if len(fences) > 1 && fileEnd.MatchString(text[fences[1][0]:]) {
 			// Nobody begins a code block with an empty line, so this is the end of the file. What follows is a second answer.
@@ -124,6 +124,21 @@ func Body(text string, cut bool, started string) (string, bool) {
 		content += "\n"
 	}
 	return content, cut
+}
+
+// fencesIn are the lines that open or close a code block. "~~~~~~~~~~" below a title that is not longer underlines it, as in the docstring
+// of a Python module, and "~~~~^^^^" points at a place in the line above: a file with one of them ended there, and was saved as whole.
+func fencesIn(text string) [][]int {
+	return slices.DeleteFunc(fence.FindAllStringIndex(text, -1), func(at []int) bool {
+		line := py.Strip(text[at[0]:at[1]])
+		if line[0] != '~' {
+			return false
+		}
+		above := strings.TrimSuffix(text[:at[0]], "\n")
+		title := py.Strip(above[strings.LastIndexByte(above, '\n')+1:])
+		underlines := len(line) > 3 && strings.Trim(line, "~") == "" && title != "" && py.Len(title) <= len(line)
+		return underlines || strings.Trim(line, "~^") == "" && strings.Contains(line, "^")
+	})
 }
 
 // givesBack: what stands before it hands it to somebody in a program.
