@@ -37,7 +37,11 @@ func verdict(state *task.State) (word, why string) {
 		if len(worker.OnlySuspected(state)) > 0 {
 			return "UNPROVEN", "your example comes out right, but the model thought up cases for the rules of the task, and they do not come out right: " + strings.Join(suspects(state), ", ") + ". Look at them yourself"
 		}
-		return "FAILED", notPassing(state) + troubled(state)
+		left := notPassing(state)
+		if left == "" { // the worker died in the last look every time: no check has failed
+			left = "every step is done, but the last round, in which every check is run once more, did not come to its end"
+		}
+		return "FAILED", left + troubled(state)
 	case "done":
 		if len(unproven) > 0 {
 			compared := ""
@@ -216,6 +220,9 @@ func wentWrong(state *task.State, ended map[string]string) (out []string) { // e
 		if name := notInstalled(s); name != "" { // a repair cannot help with that
 			out = append(out, fmt.Sprintf("    %s is not installed on this computer, or not in PATH. Install it first: without it this check cannot pass.", name))
 		}
+	}
+	if len(out) == 0 {
+		return []string{"  No step is open. What did not come to its end is the last round, in which every check is run once more."}
 	}
 	return out
 }
