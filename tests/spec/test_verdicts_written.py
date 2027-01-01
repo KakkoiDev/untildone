@@ -42,15 +42,19 @@ class Written(Case):
               "print(" + repr(JSON) + ", end='')\n",                                                   # printed, not written
               "pass\n"]
 
-    def both_ways(self, task):
-        self.right(CONV, task)
-        for program in self.WRONGS:
+    def none_passes(self, programs):
+        for program in programs:
             with self.subTest(program=program):
-                self.wrong(program, task)
+                self.wrong(program, f"{START} writes the JSON; people.json is what must be in out.json.")
 
     @proves("P615", "P600")
     def test_said_that_the_file_must_be_in_what_is_written(self):
-        self.both_ways(f"{START} writes the JSON; people.json is what must be in out.json.")
+        self.right(CONV, f"{START} writes the JSON; people.json is what must be in out.json.")
+        self.none_passes(self.WRONGS[:2])
+
+    @proves("P615", "P191")
+    def test_what_only_looks_written_does_not_pass(self):
+        self.none_passes(self.WRONGS[2:])
 
     @proves("P615", "P600")
     def test_said_that_the_command_writes_what_is_in_the_file(self):
