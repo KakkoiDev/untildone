@@ -46,6 +46,7 @@ class SmallEdits(Case):
     def test_places_that_do_not_fit_change_nothing_and_the_file_is_written_whole(self):
         for reply in ("<<<<<<< OLD\n    return x\n=======\n    return 0\n>>>>>>> NEW\n", "I would change the last line.",
                       "<<<<<<< OLD\nimport sys\n=======\nimport os\n>>>>>>> NEW\n<<<<<<< OLD\nnot there\n=======\nx\n>>>>>>> NEW\n",
+                      "<<<<<<< OLD\nimport sys\n=======\nimport sys\nimport os\n<<<<<<< OLD\nprint(f0(int(sys.argv[1])) - 1)\n=======\nprint(f0(int(sys.argv[1])))\n>>>>>>> NEW\n",
                       "<<<<<<< OLD\nimport sys\n=======\nimport sys\n>>>>>>> NEW\n"):
             with self.subTest(reply=reply):
                 self.again()

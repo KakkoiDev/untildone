@@ -29,6 +29,9 @@ const (
 
 var placeBlock = regexp.MustCompile(`(?s)<<<<<<< ?OLD[ \t]*\n(.*?)(?:^|\n)=======[ \t]*\n(.*?)(?:^|\n)?>>>>>>>`)
 
+// aMark is a line of the reply that begins a place or parts it.
+var aMark = regexp.MustCompile(`(?m)^(?:<<<<<<< ?OLD|=======)[ \t\r]*$`)
+
 // canChange: the file is there, is text that the one who changes it can be shown whole, and has more than a few lines.
 func (a *attempt) canChange(path string) bool {
 	full, err := a.space.Resolve(path)
@@ -58,6 +61,11 @@ func changed(text, reply string) (now string, places int, problem string) {
 	found := placeBlock.FindAllStringSubmatch(reply, -1)
 	if len(found) == 0 {
 		return text, 0, "no place came in the form that was asked for"
+	}
+	// Each place has two such marks. With more of them the end of a place is missing, and it or the marks would be in the file; or a line of the
+	// file looks like a mark, and nobody knows which one parts the old lines from the new ones.
+	if len(aMark.FindAllString(reply, -1)) != 2*len(found) {
+		return text, 0, "the marks of a place are missing, or there are too many"
 	}
 	now = text
 	for _, m := range found {

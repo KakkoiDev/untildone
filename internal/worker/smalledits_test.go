@@ -18,7 +18,12 @@ func TestChangedPlaces(t *testing.T) {
 		"a part of a line":        {block("return a\n", "x\n"), text, "these lines are not in the file, or more than once: return a"},
 		"one good and one not":    {block("import sys\n", "import os\n") + block("nowhere\n", "x\n"), text, "these lines are not in the file, or more than once: nowhere"},
 		"nothing in the old part": {block("\n", "x\n"), text, "the old lines of a place are empty"},
-		"the whole file":          {"```python\nprint(3)\n```", text, "no place came in the form that was asked for"},
+		"the end of a place is missing": {"<<<<<<< OLD\nimport sys\n=======\nimport os\n" + block("print(add(1, 2))\n", "print(3)\n"), text,
+			"the marks of a place are missing, or there are too many"},
+		"the end of the last one is missing": {block("import sys\n", "import os\n") + "<<<<<<< OLD\nprint(add(1, 2))\n=======\nprint(3)\n", text,
+			"the marks of a place are missing, or there are too many"},
+		"a line that looks like a mark": {block("import sys\n=======\nmore\n", "import os\n=======\nmore\n"), text, "the marks of a place are missing, or there are too many"},
+		"the whole file":                {"```python\nprint(3)\n```", text, "no place came in the form that was asked for"},
 	} {
 		got, _, problem := changed(text, c.reply)
 		if got != c.want || problem != c.problem {
