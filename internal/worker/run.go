@@ -192,6 +192,10 @@ func (w *Worker) lastLook() string {
 			}
 			switch {
 			case s.Status == "settled": // it had its chance; later work may have repaired it
+				if passes && s.Check != "" && !earned(s) { // as in finish: the tests that it did not pass decide
+					s.Check, s.CheckFrom, s.LastCheck = s.Dropped, "model", s.DroppedSaid
+					passes = w.check(s)
+				}
 				if passes && s.Check != "" && !w.unsteady(s) {
 					s.Status = "done"
 				}

@@ -72,3 +72,19 @@ func TestAStepThatWaitsForATestIsFinishedAtTheLimit(t *testing.T) {
 		}
 	}
 }
+
+// TestALaterPassOfAnotherCheckIsNotEarned: the tests of a step failed until they were dropped, and the check in their place failed until the step was
+// given up. A later step made that one pass, and the last look called the step done, with tests that fail.
+func TestALaterPassOfAnotherCheckIsNotEarned(t *testing.T) {
+	for tests, want := range map[string]string{"assert 1 == 2": "finished", "assert 1 == 1": "done"} {
+		w := loop(t, task.Item{Text: "Write a.py"})
+		w.cfg.Rework = 0
+		putFiles(t, w, map[string]string{"a.py": "x = 1\n", "test_a.py": "import unittest\nclass T(unittest.TestCase):\n    def test_it(self):\n        " + tests + "\n"})
+		step := w.state.Steps[0]
+		step.Check, step.CheckFrom, step.Dropped, step.DroppedSaid = "grep -q x a.py", "model", "python3 -m unittest -q test_a", "exit 1\nAssertionError"
+		step.Status, step.Attempts, step.Turns, step.CheckTurn = "settled", 4, 30, 20
+		if status := w.Run(); status != want {
+			t.Errorf("%s: the run is %s, the step is %s with the check %s", tests, status, step.Status, step.Check)
+		}
+	}
+}
