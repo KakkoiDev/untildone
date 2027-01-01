@@ -29,6 +29,8 @@ func FuzzState(f *testing.F) {
 		}
 		if again := ReadState(path); again == nil {
 			t.Errorf("%q is read and written as %q, which is refused", text, once)
+		} else if twice := py.Dumps(again, false); twice != once {
+			t.Errorf("%q is written as %q, and then as %q", text, once, twice)
 		}
 	})
 }
