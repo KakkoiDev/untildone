@@ -31,3 +31,24 @@ func TestChangedPlaces(t *testing.T) {
 		}
 	}
 }
+
+// TestAnEditInACodeBlockIsTaken: the reply is begun with `<<<<<<< OLD`, and a model opened a code block behind it. The line with the three marks was
+// looked for in the file, and the whole file was written again.
+func TestAnEditInACodeBlockIsTaken(t *testing.T) {
+	for reply, want := range map[string]string{
+		oldMark + "```\nb = 1\n=======\nb = 2\n>>>>>>> NEW\n```":                                             "a = 1\nb = 2\nc = 1\n",
+		oldMark + "```python\n" + oldMark + "b = 1\n=======\nb = 2\n>>>>>>> NEW\n```":                        "a = 1\nb = 2\nc = 1\n",
+		oldMark + "```\nb = 1\n=======\n>>>>>>> NEW\n" + oldMark + "c = 1\n=======\nc = 2\n>>>>>>> NEW\n```": "a = 1\nc = 2\n",
+		oldMark + "```\nd = 1\n=======\nd = 2\n>>>>>>> NEW\n```":                                             "",
+		oldMark + "```\n=======\nd = 2\n>>>>>>> NEW\n```":                                                    "",
+	} {
+		now, _, problem := changed("a = 1\nb = 1\nc = 1\n", reply)
+		if (problem != "") != (want == "") || want != "" && now != want {
+			t.Errorf("%q: %q, %s", reply, now, problem)
+		}
+	}
+	text := "# a\n```\nb\n```\n" // a file with such a line of its own
+	if now, _, problem := changed(text, oldMark+"```\nb\n=======\n```\nc\n>>>>>>> NEW\n"); now != "# a\n```\nc\n```\n" {
+		t.Errorf("%q %s", now, problem)
+	}
+}

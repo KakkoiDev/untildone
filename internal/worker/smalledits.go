@@ -32,6 +32,7 @@ var placeBlock = regexp.MustCompile(`(?s)<<<<<<< ?OLD[ \t]*\n(.*?)(?:^|\n)======
 
 // aMark is a line of the reply that begins a place or parts it.
 var aMark = regexp.MustCompile(`(?m)^(?:<<<<<<< ?OLD|=======)[ \t\r]*$`)
+var blockOpened = regexp.MustCompile("^\\s*```\\w*[ \\t]*\\n(?:<<<<<<< ?OLD[ \\t]*\\n)?")
 
 // canChange: the file is there, is text that the one who changes it can be shown whole, and has more than a few lines.
 func (a *attempt) canChange(path string) bool {
@@ -78,6 +79,9 @@ func changed(text, reply string) (now string, places int, problem string) {
 		if trimmed := strings.Trim(old, "\n"); at < 0 && trimmed != old {
 			at, end = whereIs(now, trimmed)
 			new = strings.Trim(new, "\n")
+		}
+		if inBlock := blockOpened.ReplaceAllString(old, ""); at < 0 && inBlock != old && strings.TrimSpace(inBlock) != "" {
+			at, end = whereIs(now, inBlock) // it opened a code block behind the mark that its reply was begun with
 		}
 		if at < 0 {
 			return text, 0, "these lines are not in the file, or more than once: " + py.Head(firstLine(strings.TrimSpace(old)), 80)
