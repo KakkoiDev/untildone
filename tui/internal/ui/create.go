@@ -410,13 +410,22 @@ func (c *create) toPlaceAgain() tea.Cmd {
 	return c.askPlace(c.place)
 }
 
-// taskFile is the file that somebody names where the goal is asked, or "".
+// taskFile is the file that somebody names where the goal is asked, or "". "Write docs/README.md" is what they want, not a name; the
+// command decides it the same way (namesAPlace).
 func (c *create) taskFile() string {
 	name := strings.TrimSpace(c.goal)
 	if strings.ContainsAny(name, "\n\x00") || !strings.HasSuffix(strings.ToLower(name), ".md") || strings.Contains(name, " ") && !strings.ContainsAny(name, "/") {
 		return ""
 	}
-	return fullPath(name, c.app.opt.Home, c.app.opt.Dir)
+	path := fullPath(name, c.app.opt.Home, c.app.opt.Dir)
+	if strings.Contains(name, " ") && !filepath.IsAbs(name) && !strings.ContainsAny(name[:1], `~'"`) {
+		if _, err := os.Stat(path); err != nil {
+			if folder, err := os.Stat(filepath.Dir(path)); filepath.Dir(name) == "." || err != nil || !folder.IsDir() {
+				return ""
+			}
+		}
+	}
+	return path
 }
 
 func (c *create) answered() tea.Cmd {
