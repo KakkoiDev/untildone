@@ -27,6 +27,14 @@ class Tasks(Case):
         return self.run_task(lambda n, body: act(n) if kind(body) == "action" else {"file": "", "contains": []} if kind(body) == "words" else {"file": "x", "check": proposal},
                              task="TASK.md")
 
+    def test_lines_given_with_the_call_do_not_take_in_the_next_line(self):
+        """A server without schemas gives the content with the call, often without a line end."""
+        self.asks_first()
+        self.put("big.txt", "".join(f"line {n}\n" for n in range(1000)))
+        change = {"thought": "", "tool": "edit_lines", "path": "big.txt", "first": 2, "last": 2, "content": "changed"}
+        self.assertEqual(self.run_task(lambda n, body: change, "--no-constrain", task="Change line 2 of big.txt", check="grep -q changed big.txt"), 0, self.out)
+        self.assertEqual(self.text("big.txt").split("\n")[:4], ["line 0", "changed", "line 2", "line 3"])
+
     @proves("P156")
     def test_the_harness_shows_no_syntax_error_of_its_own(self):
         """A piece cut out of the check, `}`, was run, and its syntax error shown as what is wrong with the program."""

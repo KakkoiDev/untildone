@@ -219,6 +219,11 @@ func (a *attempt) oneTurn() string {
 			}
 		}
 	}
+	// Content that is asked for on its own ends its last line (actions.Body). What came with the call may not, and the line after
+	// the replaced ones was glued to it.
+	if added := c.Get("content"); c.Tool == "edit_lines" && added != "" && !strings.HasSuffix(added, "\n") {
+		c.Set("content", added+"\n")
+	}
 	a.bad, a.denied = 0, map[string]bool{}
 	if !a.offLimits {
 		a.close(c)
