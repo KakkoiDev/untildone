@@ -288,3 +288,10 @@ class WhatIsTypedOrSaved(Case):
         model = self.model(lambda n, body: WRITE, key="secret")
         code, out = self.cli("run", "make out.txt", "--check", "grep -q ok out.txt", "--api-key-file", "key.txt", *self.options(), limit=60)
         self.assertEqual(code, 0, out)
+
+    def test_a_step_0_is_not_taken_for_every_step(self):
+        for line in (["rework", "--step", "0", "words"], ["rework", "--step=0", "--check", "true"], ["queue", "rework", "1", "--step", "0"]):
+            with self.subTest(line=line):
+                code, out = self.cli(*line)
+                self.assertEqual(code, 2, out)
+                self.assertIn("--step is the number of a step, from 1 on", out)

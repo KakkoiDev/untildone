@@ -151,6 +151,20 @@ func number(to *int) func(string) error {
 	}
 }
 
+// stepNumber takes the number of a step. 0 is how no --step is written here: said, it was the same as no word at all, and the words and the
+// check of the person went to every step.
+func stepNumber(to *int) func(string) error {
+	return func(value string) error {
+		if err := number(to)(value); err != nil {
+			return err
+		}
+		if *to < 1 {
+			return fmt.Errorf("is the number of a step, from 1 on, not %s", py.Repr(value))
+		}
+		return nil
+	}
+}
+
 // thinking takes on, off or a number of characters.
 func thinking(to *int) func(string) error {
 	return func(value string) error {
@@ -294,7 +308,7 @@ func commands(a *Args) *command {
 	again := &command{name: "rework", optional: true, words: []option{{name: "what is wrong", set: text(&a.Said)}},
 		options: append(slices.DeleteFunc(slices.Clone(run.options), func(o option) bool {
 			return o.name == "--fresh" || o.name == "--dry-run" || o.name == "--protect"
-		}), option{name: "--step", full: true, set: number(&a.Step)})}
+		}), option{name: "--step", full: true, set: stepNumber(&a.Step)})}
 	draft := &command{name: "draft", words: []option{{name: "goal", set: func(value string) error {
 		if strings.TrimSpace(value) == "" {
 			return errors.New(`is empty. Say what you want, in quotes; for a sample TASK.md to fill in: untildone draft`)
@@ -313,7 +327,7 @@ func commands(a *Args) *command {
 		{name: "stop"},
 		{name: "remove", words: []option{{name: "id", set: number(&a.ID)}}, options: []option{force, dry}},
 		{name: "rework", words: []option{{name: "id", set: number(&a.ID)}, {name: "what is wrong", set: text(&a.Said), need: func() bool { return false }}},
-			options: []option{{name: "--step", full: true, set: number(&a.Step)}, check, {name: "--accept", full: true, flag: &a.Accept}}},
+			options: []option{{name: "--step", full: true, set: stepNumber(&a.Step)}, check, {name: "--accept", full: true, flag: &a.Accept}}},
 		{name: "move", words: []option{{name: "id", set: number(&a.ID)}, {name: "place", set: place(&a.Place)},
 			{name: "other id", set: func(value string) error {
 				if !a.beside() {
