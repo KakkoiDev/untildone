@@ -453,6 +453,25 @@ class Tasks(Case):
                 self.assertEqual(code, end, self.out)
                 self.assertEqual(any(r["passes"] for r in self.journal("data_afresh")), end == 0)
 
+    @proves("P410")
+    def test_a_folder_that_the_program_made_is_taken_away_too(self):
+        """`init` prints `made`, or `there is one already`. Only the files in the folder went, so a right program printed the second, and was FAILED."""
+        diary = ("import os, sys\nif sys.argv[1] == 'init':\n    if os.path.isdir('diary'):\n        print('there is one already')\n    else:\n        os.makedirs('diary/days')\n        print('made')\n"
+                 "elif sys.argv[1] == 'add':\n    open(f\"diary/days/{len(os.listdir('diary/days')) + 1}.txt\", 'w').write(sys.argv[2] + '\\n')\n"
+                 "else:\n    for name in sorted(os.listdir('diary/days')):\n        print(open('diary/days/' + name).read(), end='')\n")
+        task = ("Write diary.py. `python3 diary.py init` makes the folder diary and prints `made`, or `there is one already`; `python3 diary.py add TEXT` keeps a text in it, "
+                "`python3 diary.py list` prints all. try.out is what is printed for `bash try.sh`.")
+        for middle, program, end in (("python3 diary.py add hi\n", diary, 0), ("", diary, 0), ("python3 diary.py add hi\n", diary.replace("print('made')", "print('ready')"), 5)):
+            with self.subTest(middle=middle, end=end):
+                self.tearDown()
+                self.setUp()
+                self.put("try.sh", "python3 diary.py init\n" + middle + "python3 diary.py list\n")
+                self.put("try.out", "made\n" + ("hi\n" if middle else ""))
+                code = self.run_task(lambda n, body: {"steps": [{"asked": "diary", "file": "diary.py", "do": "Keep it", "contains": ["import"]}]} if kind(body) == "plan" else
+                                     {**WRITE, "path": "diary.py", "content": program} if kind(body) == "action" or wants_file(body) else {"command": "none"},  # noqa: B023
+                                     "--rework", "0", "--effort", "1", "--hours", "0.1", task=task, check="")
+                self.assertEqual(code, end, self.out)
+
     @proves("P775")
     def test_a_check_that_starts_a_program_twice_is_right_once(self):
         """`add milk`, then `count` prints 1: the right program passed that, and ended as FAILED when the list had nine times milk in it."""

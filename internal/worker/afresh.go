@@ -42,6 +42,28 @@ func (w *Worker) leftOver() (made, changed []string) {
 	return made, changed
 }
 
+// leftFolders are the folders that were not there when the task began and hold nothing but what running programs have made, the inner ones first.
+//
+// Only their files were taken away. "`diary.py init` makes the folder diary and prints `made`, or `there is one already`": with the empty folder still there
+// a right program said the second, also on what was called the data of the beginning, and ended as FAILED.
+func (w *Worker) leftFolders(made []string) (folders []string) {
+	began := w.space.Began(filepath.Join(w.store.Dir, "original"))
+	if began == nil {
+		return nil
+	}
+	files := w.space.FilesN(300)
+	for _, name := range w.space.Folders() {
+		if !began.Folder(name) && !slices.ContainsFunc(files, func(path string) bool {
+			file := w.space.Rel(path)
+			return strings.HasPrefix(file, name+"/") && !slices.Contains(made, file)
+		}) {
+			folders = append(folders, name)
+		}
+	}
+	slices.SortFunc(folders, func(a, b string) int { return len(b) - len(a) })
+	return folders
+}
+
 var scriptIn = regexp.MustCompile(`\b(?:bash|sh) (?:'[^']+\.sh'|[\w./-]+\.sh)`)
 
 // startsOne is a program that a check starts, with what runs it or by its own name.
@@ -131,39 +153,50 @@ func (w *Worker) afresh(step *task.Step, said string, limit float64) (code int, 
 		return 0, "", false
 	}
 	made, changed := w.leftOver()
-	if len(made)+len(changed) == 0 || !w.rightOnce(step, slices.Concat(made, changed)) {
-		return 0, "", false
-	}
-	folder := filepath.Join(w.store.Dir, "afresh")
-	defer os.RemoveAll(folder)
-	twin := w.asItBegan(folder, made, changed)
-	if twin == nil {
+	folders := w.leftFolders(made)
+	w.noFolders = false
+	if !w.rightOnce(step, slices.Concat(made, folders, changed)) {
 		return 0, "", false
 	}
 	before, whole := w.checksBefore(step)
-	inOrder := func() {
-		for _, check := range before {
-			twin.Prove(check, limit, false)
-		}
-	}
 	once := !keepsBetween(step) // one start: on data that lacks what the steps before have put there, a wrong answer can look right
 	if once && !whole {
 		return 0, "", false
 	}
-	if once {
-		inOrder()
-	}
-	code, output = twin.Prove(w.asRun(step), limit, true)
-	if code != 0 && !once && len(before) > 0 {
-		if twin = w.asItBegan(folder, made, changed); twin != nil {
-			inOrder()
-			if again, _ := twin.Prove(w.asRun(step), limit, false); again == 0 {
-				code, output = 0, ""
+	folder := filepath.Join(w.store.Dir, "afresh")
+	defer os.RemoveAll(folder)
+	look := func(without []string, inOrder, tell bool) (int, string, bool) {
+		twin := w.asItBegan(folder, without, changed)
+		if twin == nil {
+			return 0, "", false
+		}
+		if inOrder {
+			for _, check := range before {
+				twin.Prove(check, limit, false)
 			}
 		}
+		code, said := twin.Prove(w.asRun(step), limit, tell)
+		return code, said, true
 	}
-	w.log("data_afresh", "step", step.ID, "without", firstOf(made, 20), "as_before", firstOf(changed, 20), "passes", code == 0)
-	return code, output, true
+	// First with the folders, because the model may have made one by hand that the program needs.
+	for _, without := range [][]string{made, slices.Concat(made, folders)} {
+		if len(without)+len(changed) == 0 || tried && (code == 0 || len(folders) == 0) {
+			continue
+		}
+		now, said, done := look(without, once, true)
+		if !done {
+			break
+		}
+		if now != 0 && !once && len(before) > 0 {
+			if again, _, done := look(without, true, false); done && again == 0 {
+				now, said = 0, ""
+			}
+		}
+		code, output, tried = now, said, true
+		w.noFolders = len(without) > len(made)
+		w.log("data_afresh", "step", step.ID, "without", firstOf(without, 20), "as_before", firstOf(changed, 20), "passes", code == 0)
+	}
+	return code, output, tried
 }
 
 // checksBefore is the rule checks-in-order. The person gave a list: `todo.py add milk` proves the first step, and `todo.py count | grep -qx 1` the second. Who
@@ -231,7 +264,7 @@ func (w *Worker) withoutKept() (commands string) {
 		w.needless = new(bool)
 		if step, _ := w.provenRun(); step != nil {
 			code, _, tried := w.afresh(step, "", min(caseSeconds, w.cfg.CheckTimeout))
-			*w.needless = tried && code == 0
+			*w.needless, w.needlessToo = tried && code == 0, w.noFolders
 		}
 	}
 	if !*w.needless {
@@ -240,6 +273,11 @@ func (w *Worker) withoutKept() (commands string) {
 	made, changed := w.leftOver()
 	for _, name := range firstOf(made, 20) {
 		commands += `rm -f -- "$folder"/` + py.Quote(name) + "; "
+	}
+	if w.needlessToo {
+		for _, name := range firstOf(w.leftFolders(made), 20) {
+			commands += `rmdir -- "$folder"/` + py.Quote(name) + " 2> /dev/null; "
+		}
 	}
 	for _, name := range firstOf(changed, 20) {
 		commands += "cp -- " + py.Quote(".untildone/original/files/"+name) + ` "$folder"/` + py.Quote(name) + " 2> /dev/null; "
