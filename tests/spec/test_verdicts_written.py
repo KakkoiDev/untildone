@@ -13,6 +13,8 @@ START = "`python3 conv.py people.csv out.json`"
 
 
 class Written(Case):
+    not_about = ("to-the-end",)   # the table is about the checks, see aside_from
+
     def verdict(self, program, task, files=FILES, file="conv.py"):
         self.tearDown()
         self.setUp()

@@ -12,7 +12,7 @@ LOOKS = ("--ctx", "16384", "--rework", "0", "--hours", "0.1")
 
 
 class LastLooks(Case):
-    aside = ("to-the-end",)           # not about the rules of a task, for which the window of these runs is too small
+    not_about = ("to-the-end",)           # not about the rules of a task, for which the window of these runs is too small
     def writer(self, name, contents, more=lambda text, body: None, what="Show the words"):
         """A model that writes this program. contents(text): what it writes, told by the whole request."""
         def script(n, body):

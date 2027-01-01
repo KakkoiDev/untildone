@@ -67,6 +67,7 @@ SAID = ["a_pipe", "a_module", "python_without_a_3", "signs_in_quotes"]       # t
 
 class Verdicts(Case):
     without = ""
+    not_about = ("to-the-end",)   # the table is about the checks, not about the rules in sentences (P718), see aside_from
 
     def verdict(self, name, program):
         files, task, file, _, _ = KINDS[name]

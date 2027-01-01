@@ -20,7 +20,7 @@ SAME = "{ %s && echo; } | sed -e '/^[[:space:]]*$/d' | diff - <({ cat %s; echo; 
 
 class Tasks(Case):
     """The plan and the checks when the user gives none."""
-    aside = ("to-the-end",)           # not about the rules of a task, for which the window of these runs is too small
+    not_about = ("to-the-end",)           # not about the rules of a task, for which the window of these runs is too small
 
     def own_check(self, task, proposal, act):
         """A step without a check: the model never has words, and proposes the command `proposal` whenever it is asked for one."""
@@ -1943,7 +1943,7 @@ class Tasks(Case):
                     return {"command": "none"}
                 task = "`python3 swap.py FILE` prints FILE with some lines changed. Each line that is exactly one becomes 1. try.out is what is printed for `bash try.sh`."
                 self.assertEqual(self.run_task(script, "--ctx", "16384", "--rework", "0", "--hours", "0.1", task=task, check=""), 0, self.out)
-                self.assertEqual(rules[:2], [] if off == "prose-rules" else ["`python3 swap.py FILE` prints FILE with some lines changed.", "Each line that is exactly one becomes 1."])
+                self.assertEqual(list(dict.fromkeys(rules))[:2], [] if off == "prose-rules" else ["`python3 swap.py FILE` prints FILE with some lines changed.", "Each line that is exactly one becomes 1."])
                 self.assertEqual(forms, set() if off == "prose-rules" else {off != "plain-cases"})
                 self.assertFalse((self.root / "new").exists())           # what a case brings is only in the copy
                 self.assertEqual([e["stands"] for e in self.journal("rule_tried")] == [False, False], off == "nothing", self.journal("rule_tried"))

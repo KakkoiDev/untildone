@@ -195,7 +195,7 @@ class Night(Case):
         pid, _ = self.kill_the_runner_of_a_task_at_work()
         self.assertEqual(self.cli("queue", "remove", "1")[0], 0, self.out)
         self.assertNotIn("as it was", self.out)
-        self.assertIn(f"kill {pid}", self.out)
+        self.assertIn(f"kill -INT {pid}", self.out)
         os.kill(pid, signal.SIGTERM)                                                                # what is said there ends it
         self.wait_for(lambda: not alive(pid))
 

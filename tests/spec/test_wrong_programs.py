@@ -62,6 +62,7 @@ class WrongPrograms(Case):
                 self.assertEqual(self.ends("add.py", ends, "add(a, b) gives the sum, main() says how it is used and ends.", files, check), 0, self.out)
 
     @proves("P785")
+    @aside_from("to-the-end")
     def test_a_program_that_is_right_only_the_first_time(self):
         """The input was put back and the output taken away before every look, so each look was a first one."""
         prints, writes = SORT + "print(*lines, sep='', end='')\n", SORT + "open(sys.argv[2], {}).writelines(lines)\n"
@@ -94,6 +95,7 @@ class WrongPrograms(Case):
                 self.assertEqual(self.ends("order.py", program, task, {**LINES, "want.txt": want}), 0, self.out)
 
     @proves("P786")
+    @aside_from("to-the-end")
     def test_a_program_that_never_looks_at_its_arguments(self):
         """`python3 times.py 3 4`: no file goes in, so nothing was varied, and a program that is only the typed answer was a SUCCESS."""
         times = "`python3 times.py A B` prints the product. want.txt is what is printed for `python3 times.py 3 4`."

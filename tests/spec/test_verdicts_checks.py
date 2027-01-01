@@ -65,6 +65,8 @@ LANGUAGES = {
 
 
 class Checks(Case):
+    not_about = ("to-the-end",)   # the table is about the checks, see aside_from
+
     def verdict(self, program, task=TASK, check="", file="sum.py", md=""):
         self.tearDown()
         self.setUp()

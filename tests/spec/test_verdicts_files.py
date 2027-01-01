@@ -72,6 +72,8 @@ NOT_FOR = {"a_width": "typed_by_first_line"}
 
 
 class Files(Case):
+    not_about = ("to-the-end",)   # the table is about the checks, see aside_from
+
     def verdict(self, name, program):
         it = CASES[name]
         self.tearDown()

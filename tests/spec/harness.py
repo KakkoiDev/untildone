@@ -47,7 +47,7 @@ def aside_from(*rules):
     """The test is about something else than these rules, which would change how its runs end. `to-the-end`: the model server of the tests has
     a window of 8192, too small to try the rules of a task, so a right program ends as UNPROVEN and not as SUCCESS."""
     def mark(test):
-        test.aside = rules
+        test.not_about = rules
         return test
     return mark
 
@@ -84,7 +84,7 @@ def offered(body):
 
 class Case(unittest.TestCase):
     """A project folder `ws` with one file a.txt, a home of its own, and the command."""
-    aside = ()    # rules that no test of the class is about, see aside_from
+    not_about = ()    # rules that no test of the class is about, see aside_from
 
     def setUp(self):
         signal.signal(signal.SIGINT, signal.default_int_handler)             # tests that run in the background or with nohup ignore them, and
@@ -194,7 +194,7 @@ class Case(unittest.TestCase):
 
     def start(self, *args, cwd=None, **options):
         options = {"stdout": subprocess.PIPE, "stderr": subprocess.STDOUT, "stdin": subprocess.DEVNULL, "env": self.env, **options}
-        if aside := getattr(getattr(self, self._testMethodName), "aside", self.aside):
+        if aside := getattr(getattr(self, self._testMethodName), "not_about", self.not_about):
             env = options["env"]
             options["env"] = {**env, "UNTILDONE_WITHOUT": ",".join(filter(None, [env.get("UNTILDONE_WITHOUT", ""), *aside]))}
         options["env"] = self.safe(args, options["env"])

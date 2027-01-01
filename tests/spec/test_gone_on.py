@@ -23,7 +23,7 @@ WAYS = ("ctrl_c", "kill", "kill_9_of_the_worker", "kill_9_of_the_supervisor", "k
 
 
 class Interrupted(Case):
-    aside = ("to-the-end",)           # not about the rules of a task, for which the window of these runs is too small
+    not_about = ("to-the-end",)           # not about the rules of a task, for which the window of these runs is too small
     def fresh_folder(self):
         self.tearDown()
         self.setUp()

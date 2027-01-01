@@ -10,6 +10,8 @@ CHECK = "python3 sum.py in.txt | diff - in.out"
 
 
 class Programs(Case):
+    not_about = ("to-the-end",)   # see aside_from
+
     """The model writes its program at once and has no other. The person has the example in.txt and in.out."""
 
     def verdict(self, program, *extra, check=""):
