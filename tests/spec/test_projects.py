@@ -142,3 +142,32 @@ class Project(Case):
                     return writes(n, body)
                 code = self.run_task(script, "--rework", "0", "--effort", "3", task=goal, check="")
                 self.assertEqual((code == 0, "SUCCESS" in self.out), (right, right), self.out)
+
+
+class Unplanned(Case):
+    """A plan of the model that leaves out the program the task shows a command for."""
+
+    def work(self):
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "the words", "file": "lexer.py", "do": "splits a sum into its words", "contains": ["split"]}]}
+            if wants_file(body):
+                return "```\nprint(5)\n```"
+            if kind(body) != "action":
+                return {"command": "none", "check": "none"}
+            may = offered(body).get("write_file", {}).get("path", {}).get("enum", [])
+            return {**WRITE, "path": ([p for p in may if not (self.root / p).exists()] or may or ["lexer.py"])[0], "content": "print(5)\n"}
+        return self.run_task(script, "--rework", "0", "--effort", "2", "--turns", "4", check="",
+                             task="Make a calculator in files of their own. `python3 calc.py 2+3` prints 5.")
+
+    @proves("P772")
+    def test_the_program_that_the_task_starts_has_a_step(self):
+        self.work()
+        self.assertEqual(self.there("calc.py", "lexer.py"), [True, True], self.out)
+        self.assertEqual([r["name"] for r in self.journal("unplanned")], ["calc.py"])
+
+    @proves("P772")
+    def test_without_the_rule_the_plan_of_the_model_is_all(self):
+        self.env["UNTILDONE_WITHOUT"] = "started-program"
+        self.work()
+        self.assertEqual(self.there("calc.py", "lexer.py"), [False, True], self.out)

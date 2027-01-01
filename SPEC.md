@@ -251,6 +251,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `case_again_written` | `rule`, `case`, `commands`, `why` | a case showed nothing, or could not be run, so the model writes another (P234) |
 | `rules_tried` | `rules`, `tried`, `broken`, `untried` | after the last checks passed, the rules of the task were tried; `untried`: how many of them had no case that could be run; `left`: how many were not tried to the end (P725) |
 | `scratch_removed` | `name` `kept_in` | the file for trying things out was moved out of the project when the work on the step ended; `kept_in` is its place in `set-aside/` |
+| `unplanned` | `name` | the plan had no step for a program that the task shows a command for; it got one (P772) |
 | `not_asked` | `name` | the plan had a step for a database that the task does not name; the program makes it |
 | `renamed` | `from`, `to` | a planned file had the name of a module of Python and got another one |
 | `not_a_file` | `name` | the plan had a step for something that is no file to write: words and no name, or the file that holds the task |
@@ -1162,6 +1163,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P749** Words of `rework` that only say that the result is good, such as "that is fine" or "looks good, thanks", change nothing: no step is made or taken up again, no model is asked, the command says so, names what may be typed next, and exits with 3 (the rule `fine-is-fine`). Every word has to be one of these or a small word around them: "it is fine but the total is missing" and "make it look good" are work as before. With `--check` it is work too.
 
 **P750** The test that is written of what a person says is wrong (P165) shows the model the other files of the program too, not only the first or the named one, at most 6 files and 6000 characters together, and it may call a function of any of them (the rule `test-of-all`).
+**P772** A program that the task shows a command for (`python3 calc.py 2+3`) has a step in a plan of the model, when it is not there and no step of the plan names it (the rule `started-program`). Such a command orders no file by a verb, and a plan of only the parts of the program ended with every step done and no program.
+
 **P720** In a step whose program is in more than one file that this run made and that use each other, an attempt goes on for one more turn without anything new for each of them, three at most, than `--stall-turns` says, as long as none of these turns wrote a file (the rule `more-to-read`). So the model hears that it has looked enough before what it has seen is gone. For the parts of a plan (P195) the number of parts counts. `--turns` holds all the same.
 
 **P721** No other versions (8.6) are drawn of a file that uses, or is used by, another program that this run made and that belongs to the same step or to one before it (the rule `no-blind-draws`): what one of them lacks may be in the other, and the check does not say in which.

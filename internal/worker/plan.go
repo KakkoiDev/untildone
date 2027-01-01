@@ -139,7 +139,8 @@ func (w *Worker) Plan(ask bool) {
 		}
 	}
 	if len(steps) > 0 {
-		steps = w.inUsersWords(append(steps, w.forgotten(steps)...))
+		steps = append(steps, w.forgotten(steps)...)
+		steps = w.inUsersWords(append(steps, w.unplanned(steps)...))
 	}
 	steps, program := w.partsFirst(steps)
 	steps = w.nobodyAsked(steps, w.starts(steps))

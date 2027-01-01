@@ -68,3 +68,26 @@ func planAnswer(rows []row) answer {
 	}
 	return answer{text: py.Dumps(py.NewObject("steps", out), false)}
 }
+
+// TestTheProgramThatTheTaskStartsHasAStep (rule started-program).
+func TestTheProgramThatTheTaskStartsHasAStep(t *testing.T) {
+	rows := []row{{"x", "lexer.py", "splits the text"}, {"x", "parser.py", "computes"}}
+	goal := "Make a calculator in files of their own. `python3 calc.py 2+3` prints 5."
+	texts, _, partOf := planned2(t, goal, rows)
+	if len(texts) != 3 || !strings.HasPrefix(texts[2], "Write calc.py") || !slices.Equal(partOf, []string{"calc.py", "calc.py", ""}) {
+		t.Errorf("%q %q", texts, partOf)
+	}
+	for _, goal := range []string{ // a command that starts a file of tests or a module, or names a file that a step has
+		"Make a calculator. `python3 -m pytest test_x.py` passes.",
+		"Make a calculator. `python3 parser.py 2+3` prints 5.",
+		"Make a calculator. `python3 ./parser.py input.py` prints 5.",
+	} {
+		if texts, _, _ := planned2(t, goal, rows); len(texts) != 2 {
+			t.Errorf("%s: %q", goal, texts)
+		}
+	}
+	t.Setenv("UNTILDONE_WITHOUT", "started-program")
+	if texts, _, _ := planned2(t, goal, rows); len(texts) != 2 {
+		t.Errorf("without the rule: %q", texts)
+	}
+}

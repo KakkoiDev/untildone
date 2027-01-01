@@ -32,6 +32,33 @@ func (w *Worker) startedBy(name string) bool {
 	return false
 }
 
+// unplanned is a step for each program that the task shows a command for, is not there, and has no step (the rule started-program). "`python3
+// calc.py 2+3` prints 5" orders no file by any verb, and a plan of lexer.py and parser.py alone made both parts and no calculator.
+func (w *Worker) unplanned(steps []part) (more []part) {
+	if ruleOff("started-program") {
+		return nil
+	}
+	for _, m := range inBackticks.FindAllStringSubmatch(w.state.Goal, -1) {
+		fields := strings.Fields(m[1])
+		at := 1 // what follows "python3", or "blood run"
+		if strings.HasPrefix(m[1], bloodStart+" ") {
+			at = 2
+		}
+		if len(fields) <= at {
+			continue
+		}
+		name := filepath.Clean(strings.TrimPrefix(fields[at], "./"))
+		has := func(s part) bool {
+			return s.key != s.do && slices.ContainsFunc(fileNames(s.key), func(key string) bool { return filepath.Base(key) == filepath.Base(name) })
+		}
+		if isProgramName(name) && w.startedBy(name) && !w.exists(name) && !w.unwritable(name) && len(more) < 6 && !slices.ContainsFunc(steps, has) && !slices.ContainsFunc(more, has) {
+			w.log("unplanned", "name", name)
+			more = append(more, part{key: name, do: "Write " + name + ": the program that the task starts"})
+		}
+	}
+	return more
+}
+
 // partsFirst puts the program that the task starts behind the other programs of the plan. program: "" when nothing was moved or need be.
 func (w *Worker) partsFirst(steps []part) (ordered []part, program string) {
 	if ruleOff("parts-first") {
