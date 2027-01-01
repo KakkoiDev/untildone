@@ -305,7 +305,8 @@ func (w *Worker) sourcesAndLeft(step *task.Step, room int, written ...string) (o
 		if size <= 0 || slices.Contains(w.state.Protect, rel) || rel == w.unseen || slices.Contains(later, rel) {
 			continue
 		}
-		if size > room && rel != kept {
+		// size is in bytes and room in characters, of up to 4 bytes each: whether it fits is decided below, by its characters
+		if size > 4*room && rel != kept {
 			if size >= 1_000_000 || w.isText(rel) { // a picture is not left out for lack of room
 				left = append(left, fmt.Sprintf("%s (%d bytes)", rel, size))
 			}

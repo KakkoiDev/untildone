@@ -119,6 +119,15 @@ class Shown(Case):
         self.assertTrue(asked)
         self.assertIn("--- z/values.py\n" + program, asked[0])
 
+    @proves("P34")
+    def test_a_file_that_fits_in_characters_is_shown_also_when_its_bytes_are_more(self):
+        """2400 characters of Japanese are 7200 bytes: the room of the files is counted in characters."""
+        program = "".join(f"# これは大切な説明の行です番号{n:03}\n" for n in range(120))
+        self.assertTrue(len(program) < 2500 < 4592 < len(program.encode()), (len(program), len(program.encode())))
+        self.put("notes.py", program)
+        self.run_in(8192, lambda n, body: WRITE)
+        self.assertIn("--- notes.py\n" + program, head(self.requests[0]))
+
     @proves("P32")
     def test_a_file_longer_than_one_reply_is_finished_in_parts(self):
         first = "".join(f"row {n}\n" for n in range(100))
