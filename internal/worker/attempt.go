@@ -399,6 +399,9 @@ func (a *attempt) mayWrite() []string {
 	if len(focus) == 0 && a.offLimits {
 		return a.writable(a.step)
 	}
+	if len(focus) > 0 {
+		focus = unique(append(slices.Clone(focus), a.missed(a.step)...))
+	}
 	return focus
 }
 

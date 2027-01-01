@@ -3,6 +3,7 @@ package worker
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -29,6 +30,33 @@ func (w *Worker) named(step *task.Step) []string {
 		return unique(append(w.usedThere(step, made, names), made...))
 	}
 	return names
+}
+
+var moduleMissed = regexp.MustCompile(`(?:No module named|Cannot find module) '([^']+)'`)
+
+// missed is the rule missed-file: the files of other steps that are not there, and that the program of this one asks for already, as the check
+// says. The site.py of a 4-file program imported pages.py, which a later step makes. Only the files of this step could be named, so for
+// 5 turns the model said that it writes pages.py now, and wrote posts.py once more.
+func (w *Worker) missed(step *task.Step) []string {
+	if ruleOff("missed-file") {
+		return nil
+	}
+	var wanted []string
+	for _, m := range moduleMissed.FindAllStringSubmatch(step.LastCheck, -1) {
+		wanted = append(wanted, filepath.Base(strings.ReplaceAll(strings.TrimSuffix(strings.TrimSuffix(m[1], ".js"), ".mjs"), ".", "/")))
+	}
+	if len(wanted) == 0 {
+		return nil
+	}
+	var out []string
+	for _, other := range w.state.Steps {
+		if other != step {
+			out = append(out, keepIf(w.absent(w.spoken(other.Text)), func(name string) bool {
+				return isProgramName(name) && slices.Contains(wanted, strings.TrimSuffix(filepath.Base(name), filepath.Ext(name)))
+			})...)
+		}
+	}
+	return unique(out)
 }
 
 // stillToCome are the programs that the step names and that are not there. "Write posts.py, which reads the posts, blocks.py, which turns text

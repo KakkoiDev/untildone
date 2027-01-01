@@ -1288,6 +1288,29 @@ class Tasks(Case):
                 self.assertEqual(len(self.journal("case_again_written")), 0 if off else 3)
                 self.assertEqual(self.journal("protected_restored"), [])        # the case that stands stays where it was written
 
+    @proves("P1010")
+    def test_a_file_of_a_later_step_that_the_program_misses_may_be_written_now(self):
+        """Real: site.py imported pages.py, which step 4 makes. In step 1 only its own files could be named, and for 5 turns the model said that it
+        writes pages.py now, and wrote posts.py again."""
+        main = "from words import say\nprint(say())\n"
+        for off in ("", "missed-file"):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.steps("Write main.py, which prints hello. | python3 main.py | grep -qx hello\nWrite words.py with the function say. | python3 -c 'import words; words.say()'")
+
+                def script(n, body):
+                    if wants_file(body, "words.py"):
+                        return "```python\ndef say():\n    return 'hello'\n```"
+                    if wants_file(body, "main.py"):
+                        return "```python\n" + main + "```"
+                    may = offered(body).get("write_file", {}).get("path", {}).get("enum", ["words.py"]) if kind(body) == "action" else []
+                    return {"thought": "words.py is missing, I write it now", "tool": "write_file", "path": "words.py" if "words.py" in may else "main.py"} if may else {"thought": "", "tool": "run", "command": "ls"}
+                self.assertEqual(self.run_task(script, "--hours", "0.1", task="TASK.md", check=""), 0, self.out)
+                made = next(i for i, row in enumerate(self.journal("turn"), 1) if "words.py" in row["call"])
+                (self.assertEqual if not off else self.assertGreater)(made, 2, self.journal("turn"))
+
     @proves("P1009")
     def test_a_case_that_forgot_its_file_is_no_mistake_of_the_program_in_any_language(self):
         """On Linux `cat` says it in the language of the person. Then the case stood, and a right program was to be repaired for it."""

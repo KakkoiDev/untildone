@@ -1288,6 +1288,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1009** The programs that commands and checks start give their messages in English (`LC_MESSAGES=C`, the rule `plain-messages`) when the person has another language set: `No such file or directory` is read to tell a case that forgot its file from a program that is wrong. Letters and numbers stay those of the person. Not when the task, a step or a check of the person names `LANG`, `LANGUAGE` or an `LC_` variable.
 
+**P1010** A file that another step makes, that is not there yet, and that the program of this step asks for already (`No module named 'pages'`, `Cannot find module './pages'` in the output of the check) may be written now, beside the files that the step names (8.3; the rule `missed-file`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
