@@ -78,6 +78,42 @@ class Night(Case):
         self.cli("queue", "run", *self.options("--quiet"))
         self.assertEqual((self.rows(), len(self.asked)), (before, asked), self.out)
 
+    @proves("P59", "P500", "P640", "P712")
+    def test_a_night_with_a_killed_runner_and_a_server_that_comes_back(self):
+        """Six tasks of six ends. The runner is killed during the third, the model server is gone during the fourth."""
+        killed, out = [], threading.Event()
+
+        def act(name, turn):
+            if name == "killed" and not killed or name == "outage" and not out.is_set():
+                return ("hang",)
+            return WRITE
+        self.model_by_project(act)
+        for name, check in ("good", OK), ("wrong", GOOD), ("killed", OK), ("outage", OK), ("deleted", OK), ("untested", ""):
+            self.project(name, check)
+        shutil.rmtree(self.root / "deleted")
+        port = self.models[-1].server.server_address[1]
+        script = self.models[-1].script
+        options = self.options("--quiet", "--effort", "2", "--rework", "0", "--hours", "0.05", "--slice", "0.05")
+        runner = self.start("queue", "run", *options, start_new_session=True)
+        self.wait_for(lambda: "killed" in self.asked, 60)
+        os.killpg(runner.pid, signal.SIGKILL)
+        runner.wait()
+        killed.append(True)
+        runner = self.start("queue", "run", *options)
+        self.wait_for(lambda: "outage" in self.asked, 60)
+        self.models[-1].close()
+        time.sleep(6)                                                          # longer than a reply is waited for
+        out.set()
+        self.model(script, port=port)
+        self.assertEqual(self.ended(runner, 120), 1, self.out)
+        self.assertEqual([(row["status"], row["result"], row["errors"], row["rounds"]) for row in self.rows()],
+                         [("finished", "done, every check passed", 0, 0), ("finished", "finished, some checks do not pass", 0, 0),
+                          ("finished", "done, every check passed", 0, 0), ("finished", "done, every check passed", 0, 0),
+                          ("failed", "could not run (exit 3): its folder is not there any more", 3, 3),
+                          ("finished", "finished, some steps were not tested", 0, 0)])
+        self.assertEqual([name for name in self.order() if name == "good"], ["good"], self.asked)
+        self.assertEqual(self.there("deleted"), [False])
+
     @proves("P59")
     def test_two_runners_that_start_at_once_do_each_task_once(self):
         go = threading.Event()
@@ -148,14 +184,6 @@ class Night(Case):
         self.assertEqual(self.cli("queue", "run", *options)[0], 0, self.out)
         self.assertEqual(self.order(), ["urgent", "one"])
 
-    @proves("P59")
-    def test_a_killed_run_leaves_no_file_of_ours_in_the_project(self):
-        self.put(".untildone-123456789", "half a fi")                          # a kill while a file was put back
-        self.put("src/.untildone-42", "half")
-        self.put(".untildone-notes", "mine\n")
-        self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
-        self.assertEqual(self.there(".untildone-123456789", "src/.untildone-42", ".untildone-notes"), [False, False, True])
-
     @proves("P737")
     def test_a_project_that_is_deleted_while_it_runs_is_not_done(self):
         def act(name, turn):
@@ -199,6 +227,14 @@ class Night(Case):
         self.assertEqual(code, 0, self.out)
         kept = [path.read_text() for path in (self.root / ".untildone/set-aside").rglob("a.txt")]
         self.assertIn("mine\n", kept, self.out)
+
+    @proves("P59")
+    def test_a_killed_run_leaves_no_file_of_ours_in_the_project(self):
+        self.put(".untildone-123456789", "half a fi")                          # a kill while a file was put back
+        self.put("src/.untildone-42", "half")
+        self.put(".untildone-notes", "mine\n")
+        self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
+        self.assertEqual(self.there(".untildone-123456789", "src/.untildone-42", ".untildone-notes"), [False, False, True])
 
     @proves("P641")
     def test_the_line_says_which_project_a_task_is(self):
