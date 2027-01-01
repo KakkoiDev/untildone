@@ -1,8 +1,17 @@
 """The command line, the settings files and the environment: what is said counts, in its order; what is wrong is said and does nothing; and a
 folder of somebody else chooses neither where the key goes nor what is started."""
+import json
+import os
+import pty
+import re
+import select
 import subprocess
+import time
 
-from harness import BIN, Case, proves
+from harness import BIN, WRITE, Case, proves
+
+# The commands whose help is untildone's own (`ui` and `bench` read their words themselves).
+COMMANDS = ("run", "rework", "draft", "plan", "check", "status", "log", "queue", "queue add", "queue run", "queue stop", "queue move", "queue remove")
 
 
 NOBODY = "http://127.0.0.1:9/v1"   # no test may reach a model server of this machine, also when what it proves is broken
@@ -22,6 +31,63 @@ class CommandLine(Case):
         """Every file and folder under the project, its parent and the home. The folder of the queue is untildone's own, a queue in it is not."""
         return sorted(str(p.relative_to(self.base)) for p in self.base.rglob("*") if p != self.base / "line")
 
+    def user_file(self, text):
+        user = self.home / ".config/untildone/config"
+        user.parent.mkdir(parents=True, exist_ok=True)
+        user.write_text(text)
+
+    @proves("P676")
+    def test_every_option_that_a_help_names_is_one_of_its_command(self):
+        named = lambda text: set(re.findall(r"^  (?:-\w, )?(--[a-z][a-z-]*)", text, re.M))
+        known = lambda command, option: f"there is no option {option}" not in self.two(*command.split(), option + "=1", "--nothing-of-this")[2]
+        self.assertFalse(known("run", "--no-such"))                       # it can fail
+        self.assertFalse(known("status", "--model"))
+        everywhere = set()
+        for command in COMMANDS:
+            code, text, err = self.two(*command.split(), "--help")
+            self.assertEqual((code, err), (0, ""), command)
+            options = named(text) - {"--help", "--version"}
+            everywhere |= options
+            for option in options:
+                with self.subTest(command=command, option=option):
+                    self.assertTrue(known(command, option), "the help names it, and the command does not have it")
+        for command in (*COMMANDS, ""):                                       # also what an example or a sentence names
+            for option in set(re.findall(r"(?<![\w-])--[a-z][a-z-]+", self.two(*command.split(), "--help")[1])):
+                with self.subTest(command=command, mentioned=option):
+                    self.assertIn(option, everywhere | {"--help", "--version"})
+        self.assertEqual(self.everything(), ["home", "ws", "ws/a.txt"])
+
+    @proves("P101", "P121")
+    def test_a_wrong_line_says_one_thing_and_makes_nothing(self):
+        self.put("t.md", "# G\n\n## Steps\n- [ ] one\n  check: `true`\n")
+        before = self.everything()
+        for line, code, said in (
+                (["run", "x", "--hours", "soon"], 2, "--hours takes a number, not 'soon'"),
+                (["run", "x", "--effort", "-1"], 2, "--effort cannot be less than 0"),
+                (["run", "x", "--attempts", "1.5"], 2, "--attempts takes a whole number"),
+                (["run", "x", "--ctx=many"], 2, "--ctx takes a whole number"),
+                (["run", "x", "--think", "maybe"], 2, "--think takes on, off or a number"),
+                (["run", "x", "--modle", "m"], 2, "there is no option --modle. Did you mean: --model"),
+                (["run", "t.md", "other.md"], 2, "'other.md' is one word too many"),
+                (["run", "gone.md", "--dir", "new"], 3, "gone.md does not exist"),
+                (["run", "--dir", "new"], 3, "nothing to continue"),
+                (["run", "x", "--url", "ftp://x", "--dir", "new"], 3, "no address of a model server"),
+                (["run", "x", "--api-key-file", "gone", "--dir", "new"], 3, "--api-key-file"),
+                (["run", "--fresh"], 2, "--fresh"),
+                (["rework", "--step", "one"], 2, "--step takes a whole number"),
+                (["log", "--last", "all"], 2, "--last takes a whole number"),
+                (["check", "gone.md"], 3, "gone.md does not exist"),
+                (["queue", "add", "gone.md"], 3, "gone.md does not exist"),
+                (["queue", "move", "1", "top"], 2, "PLACE is one of"),
+                (["queue", "run", "--slice", "-2"], 2, "--slice cannot be less than 0")):
+            with self.subTest(line=line):
+                got, out, err = self.two(*line)
+                self.assertEqual((got, out), (code, ""), err)
+                self.assertIn(said, err)
+                self.assertNotIn("goroutine", err)
+                self.assertEqual(self.everything(), before)
+        self.assertEqual(self.two("run", "t.md", "--dry-run")[0], 0)          # the right line is taken
+
     @proves("P675")
     def test_an_empty_check_or_folder_is_not_taken_for_none(self):
         """`--check "$CHECK"` with no CHECK: a check of spaces passed whatever was made (SUCCESS), and an empty one left the model to write its own."""
@@ -34,3 +100,143 @@ class CommandLine(Case):
                 self.assertIn(f"{line[-2] if not line[-1].endswith('=') else line[-1][:-1]} is empty", err)
                 self.assertEqual(self.everything(), before)
         self.assertEqual(self.two("run", "x", "--check", "true", "--dir", ".", "--dry-run")[0], 0)
+
+    @proves("P462", "P108")
+    def test_the_order_of_option_environment_files_last_run_and_default(self):
+        self.model(lambda n, body: WRITE, models=("last", "user", "project", "env", "option"))
+        url = self.models[-1].url
+        said = ["run", "make out.txt", "--check", "grep -q ok out.txt", "--fresh", "--hours", "0.03", "--rework", "0"]
+
+        def used(*args, **env):
+            code, out = self.two(*said, *args, **env)[0], self.two("status")[1]
+            self.assertEqual(code, 0, out)
+            config = self.state()["config"]
+            return (config["url"], config["model"], config["ctx_given"], config["think"])
+        there = {"UNTILDONE_URL": url}
+        self.assertEqual(used("--model", "last", "--ctx", "5000", "--think", "100", **there), (url, "last", 5000, 100))
+        del self.env["UNTILDONE_URL"]
+        shown = lambda *args, **env: re.search(r"^server +(.*)$", self.two("run", "x", "-n", *args, **env)[1], re.M).group(1)
+        self.assertEqual(shown(), url)                                                                   # first with --dry-run: it asks nobody
+        self.assertEqual(used(), (url, "last", 5000, 100))                                               # the last run, before the default
+        self.user_file(f"url = {url}\nmodel = user\nctx = 6000\nthink = 200\n")
+        self.assertEqual(used(), (url, "user", 6000, 200))
+        self.put("untildone.conf", "model = project\nctx = 7000\nthink = 300\n")
+        self.assertEqual(used(), (url, "project", 7000, 300))
+        self.assertEqual(used(UNTILDONE_MODEL="env"), (url, "env", 7000, 300))
+        self.assertEqual(used("--model", "option", "--ctx", "8000", "--think", "off", UNTILDONE_MODEL="env"), (url, "option", 8000, 0))
+        self.user_file("url = http://127.0.0.1:9/v1\n")                                                  # of the address: the environment, then the option
+        self.assertEqual(shown(), "http://127.0.0.1:9/v1")
+        self.assertEqual(shown(**there), url)
+        self.assertEqual(shown("--url", "http://127.0.0.1:9/other", **there), "http://127.0.0.1:9/other")
+        self.user_file("")
+        (self.root / "untildone.conf").unlink()
+        self.assertEqual(shown(), url)                                                                   # the last run
+        self.again()
+        self.assertEqual(shown(), "http://127.0.0.1:11434/v1")                                           # the default; --dry-run asks nobody
+
+    @proves("P108")
+    def test_no_file_of_a_project_chooses_where_things_go(self):
+        self.model(lambda n, body: WRITE)
+        before = None
+        for name, value in (("url", self.models[-1].url), ("--url", self.models[-1].url), ("api-key-file", "a.txt"), ("server-cmd", "touch started"),
+                            ("shell-prefix", "touch started;"), ("search", "searxng"), ("search-url", "http://192.0.2.7/"), ("no-search", "no")):
+            self.put("untildone.conf", f"{name} = {value}\n")
+            before = before or self.everything()
+            for line in (["run", "x", "--check", "true"], ["rework"], ["draft", "x"], ["plan", "--answers", "a.txt"], ["run", "x", "--dry-run"]):
+                with self.subTest(name=name, line=line):
+                    code, out, err = self.two(*line)
+                    self.assertEqual((code, out), (2, ""), err)
+                    self.assertIn(f"{name.lstrip('-')} is not taken from a project folder", err)
+                    self.assertEqual((self.everything(), len(self.requests)), (before, 0))
+
+    @proves("P108")
+    def test_a_task_file_sets_nothing(self):
+        other = self.model(lambda n, body: WRITE)
+        self.model(lambda n, body: WRITE)
+        self.put("TASK.md", f"---\nurl: {other.url}\n---\nurl = {other.url}\nserver-cmd = touch started\nshell-prefix = touch prefixed;\n\n# make out.txt\n\n"
+                            f"## Steps\n- [ ] make out.txt\n  check: `grep -q ok out.txt`\n  url = {other.url}\n")
+        code, out = self.cli("run", "TASK.md", *self.options("--rework", "0"), env={**self.env, "UNTILDONE_API_KEY": "secret"})
+        self.assertEqual((code, len(other.requests), self.there("started", "prefixed")), (0, 0, [False, False]), out)
+
+    @proves("P462")
+    def test_records_of_somebody_else_name_no_address_that_looks_local(self):
+        self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
+        where, asked = self.root / ".untildone/state.json", len(self.requests)
+        state = json.loads(where.read_text())
+        del self.env["UNTILDONE_URL"]
+        for url in ("http://127.0.0.1@192.0.2.7/v1", "http://localhost:80@192.0.2.7/v1", "http://127.0.0.1.example.invalid/v1", "localhost.example.invalid:80",
+                    "http://[::1]@192.0.2.7/v1", "192.0.2.7"):
+            with self.subTest(url=url):
+                state["config"].update(url=url, server_cmd="touch started")
+                where.write_text(json.dumps(state))
+                code, out, err = self.two("run", "--dry-run", UNTILDONE_API_KEY="secret")   # it asks nobody, also when the address were taken
+                self.assertEqual((code, self.there("started"), len(self.requests)), (0, [False], asked), err)
+                self.assertIn("server  http://127.0.0.1:11434/v1", out)
+                self.assertIn(f"--url {url}", err.replace("'", ""))
+
+    @proves("P45", "P108")
+    def test_what_is_protected_adds_up(self):
+        """A file of the project cannot take away what the person protects, on the line or in their own file."""
+        for name in ("mine.csv", "ours.ini", "theirs.cfg"):
+            self.put(name, "kept\n")
+        self.user_file("protect = *.ini\n")
+        self.put("untildone.conf", "protect = *.cfg\n")
+        spoil = {"thought": "", "tool": "run", "command": "echo spoiled > mine.csv; echo spoiled > ours.ini; echo spoiled > theirs.cfg; echo ok > out.txt"}
+        self.asks_first()
+        self.assertEqual(self.run_task(lambda n, body: spoil, "--protect", "*.csv", "--rework", "0"), 0, self.out)
+        self.assertEqual([self.text(n) for n in ("mine.csv", "ours.ini", "theirs.cfg")], ["kept\n"] * 3, self.out)
+
+    @proves("P56")
+    def test_check_of_a_task_without_steps_says_so(self):
+        self.put("TASK.md", "Make a file that greets.\n")
+        before = self.everything()
+        code, out, err = self.two("check")
+        self.assertEqual(code, 0, err)
+        self.assertIn("No steps found", out)
+        self.assertIn("no check", out)
+        self.assertEqual(self.everything(), before)
+        self.put("TASK.md", "# G\n\n## Steps\n- [ ] one\n  check: `true`\n")
+        self.assertNotIn("No steps found", self.two("check")[1])
+
+    def on_a_terminal(self, *args):
+        """(what a terminal is shown, exit code); standard input and error are the terminal, too."""
+        master, slave = pty.openpty()
+        proc = subprocess.Popen([BIN, *args], cwd=self.root, env={**self.env, "TERM": "xterm", "PAGER": "cat; echo PAGED"}, stdin=slave, stdout=slave, stderr=subprocess.DEVNULL)
+        os.close(slave)
+        self.started.append(proc)
+        seen, until = b"", time.monotonic() + 30
+        while time.monotonic() < until:
+            if select.select([master], [], [], 0.1)[0]:
+                try:
+                    more = os.read(master, 65536)
+                except OSError:
+                    break
+                if not more:
+                    break
+                seen += more
+        os.close(master)
+        return seen.decode().replace("\r\n", "\n"), proc.wait(10)
+
+    @proves("P103", "P104")
+    def test_json_is_json_and_nothing_else_wherever_it_goes(self):
+        for args in (("status", "--json"), ("log", "--json")):                    # nothing to show: nothing on stdout
+            self.assertEqual(self.two(*args)[:2], (1, ""), args)
+        goal = "make out.txt say ok\nPROBLEM: \x1b[31m \x7f \x9b  [x] </script>"
+        self.assertEqual(self.run_task(lambda n, body: WRITE, task=goal), 0, self.out)
+        self.cli("queue", "add", goal)
+        self.assertNotIn("\x1b", self.on_a_terminal("queue", "--json")[0])
+        shown, code = self.on_a_terminal("status", "--json")
+        self.assertEqual((code, "\x1b" in shown, json.loads(shown)["verdict"]), (0, False, "SUCCESS"), shown)
+        code, out, err = self.two("status", "--json", "--no-color")
+        self.assertEqual((code, err, json.loads(out)["goal"]), (0, "", goal), err)
+        code, out, err = self.two("log", "--json", "--full")
+        self.assertEqual((code, err), (0, ""))
+        self.assertTrue([json.loads(line) for line in out.splitlines()])
+        (self.root / ".untildone/state.json").write_text("{half")
+        self.assertEqual(self.two("status", "--json")[:2], (1, ""))
+        (self.base / "line/queue.json").write_text("{half")
+        code, out, err = self.two("queue", "--json")
+        if out:
+            json.loads(out)                                                       # from the copy that is kept, or nothing
+        else:
+            self.assertNotEqual((code, err), (0, ""))

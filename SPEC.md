@@ -1111,6 +1111,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P675** An option `--check` or `--dir` with an empty value, or one of only spaces, is a mistake (2): mostly it is a variable without a value. A check of spaces would pass whatever was made, and an empty folder would be the current one.
 
+**P676** Every option that the help of a command names under its options is one of that command, and every option that a help mentions exists.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
