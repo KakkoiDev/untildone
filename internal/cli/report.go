@@ -119,7 +119,7 @@ func report(store *task.Store, active bool) string {
 		if s.NoWork != "" {
 			known = " (nothing to do: " + s.NoWork + ")"
 		}
-		if s.Ticked {
+		if s.Ticked && s.Check == "" && s.Status == "done" && s.Turns == 0 { // else it was checked or worked on after all
 			known = " (ticked by you, not checked)"
 		}
 		out = append(out, fmt.Sprintf("  [%s] %d. %s  attempts %d, turns %d%s", mark, s.ID, py.Head(titleOf(s), 90), s.Attempts, s.Turns, known))

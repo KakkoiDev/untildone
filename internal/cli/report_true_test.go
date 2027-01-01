@@ -54,3 +54,10 @@ func TestAllStepsDoneAndTheLastRoundLeftOut(t *testing.T) {
 	says(t, text, []string{"FAILED: every step is done, but the last round, in which every check is run once more, did not come to its end.",
 		"WHAT WENT WRONG\n  No step is open."}, []string{"does not pass"})
 }
+
+func TestAStepThatWasCheckedIsNotCalledTickedAndUnchecked(t *testing.T) {
+	text := reportOf(t, func(s *task.State) {
+		s.Status, s.Steps = "done", []*task.Step{{ID: 1, Text: "mine", Check: "true", CheckFrom: "user", Status: "done", Ticked: true, Turns: 1, Attempts: 1}}
+	})
+	says(t, text, []string{"SUCCESS:"}, []string{"ticked by you, not checked"})
+}
