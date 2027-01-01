@@ -872,6 +872,21 @@ class Stopped(Case):
         self.assertEqual(self.run_task(lambda n, body: WRITE, "--rework", "0", "--attempts", "1", "--turns", "1", task="TASK.md"), 2, self.out)
         self.assertIn("a new task begins", self.out)
 
+    @proves("P371", "P90")
+    def test_a_step_whose_tick_the_person_took_away_is_worked_on(self):
+        """The tick was all that had made it done. With another step changed too, it stayed "done (ticked by you, not checked)", and nobody did it."""
+        def script(n, body):
+            name = "notes.txt" if step_of(body) == 1 or wants_file(body, "notes.txt") else "b.txt"
+            return {**WRITE, "path": name}
+        self.put("TASK.md", "# A goal\n\n## Steps\n- [x] Write notes.txt with the word ok\n- [ ] Write b.txt\n  check: `grep -q ok b.txt`\n")
+        self.assertEqual(self.run_task(script, "--rework", "0", task="TASK.md"), 4, self.out)
+        self.assertIn("ticked by you", self.out)
+        self.put("TASK.md", "# A goal\n\n## Steps\n- [ ] Write notes.txt with the word ok\n- [ ] Write b.txt\n  check: `grep -q ok b.txt`\n- [ ] Look at b.txt\n  check: `test -s b.txt`\n")
+        self.assertNotIn("(done) Write notes.txt", self.cli("run", "TASK.md", *self.options("--dry-run"))[1])
+        self.assertEqual(self.run_task(script, "--rework", "0", task="TASK.md"), 4, self.out)
+        self.assertNotIn("ticked by you", self.out)
+        self.assertEqual(self.there("notes.txt"), [True])
+
     @proves("P371")
     def test_a_finished_step_with_a_check_is_looked_at_again_and_its_files_can_be_repaired(self):
         """Before, the last step could write main.py only: that lib.py was made by a step before was forgotten."""

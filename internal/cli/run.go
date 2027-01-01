@@ -401,7 +401,7 @@ func finished(old *task.State, goal string, steps []task.Item) (kept []*task.Ste
 	used := map[*task.Step]bool{}
 	for n, item := range steps {
 		for _, s := range old.Steps {
-			if used[s] || s.Added || s.Status != "done" || s.Text != item.Text || item.Check != checkInFile(s) || s.Replaced != "" && worker.RuleOff("words-stay") {
+			if used[s] || s.Added || s.Status != "done" || s.Ticked && !item.Ticked || s.Text != item.Text || item.Check != checkInFile(s) || s.Replaced != "" && worker.RuleOff("words-stay") {
 				continue
 			}
 			used[s] = true
