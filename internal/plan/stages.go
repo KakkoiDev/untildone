@@ -34,6 +34,9 @@ func (e *Engine) takeProblem(text string) {
 	case text == "" && s.Problem == "":
 		e.note("Nothing was said yet. One sentence is enough to begin.")
 		return
+	case s.Problem != "" && (word.MatchString(text) || doubt(text) || one(text, yesses) || one(text, noes)): // "ok" means "leave it", and would take the plan away
+		e.note("%q was not taken as a new problem. An empty line leaves it as it is; else say the problem anew in a sentence.", text)
+		return
 	case text != "" && text != s.Problem:
 		s.Problem, s.Wrong, s.Asked, s.Chosen = text, nil, nil, 0
 		e.forgetUnderstanding()

@@ -918,3 +918,21 @@ func TestACorrectionAfterAWayWasChosen(t *testing.T) {
 		t.Errorf("asked %q", q.Name)
 	}
 }
+
+// "ok" to "say it anew, or leave it" meant "leave it"; it became the problem, and the plan with its examples was gone.
+func TestAWordAtTheProblemThatIsThereChangesNothing(t *testing.T) {
+	k := begin(t)
+	k.say(toApproval...)
+	k.say("approve: back", "review: back", "list: back", "pick: back", "confirm: back")
+	was := k.State.Problem
+	for _, answer := range []string{"ok", "yes", "no", "n", "OK.", "keep", "3", "I don't know"} {
+		q := k.say("problem: " + answer)
+		if q.Name != "problem" || k.State.Problem != was || len(k.State.Steps) != 2 || len(k.State.Steps[0].Tests) != 1 {
+			t.Fatalf("after %q: %+v, problem %q, %d steps", answer, q, k.State.Problem, len(k.State.Steps))
+		}
+		k.has(notes(q), "empty line")
+	}
+	if q := k.say("problem: ", "confirm: yes", "pick: 2", "list: ok", "review: ok"); q.Name != "approve" {
+		t.Errorf("%+v", q)
+	}
+}
