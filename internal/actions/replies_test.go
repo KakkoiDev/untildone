@@ -91,3 +91,13 @@ func TestTheNameOfAToolInTheDataOfAFileIsNoAction(t *testing.T) {
 		}
 	}
 }
+
+func TestNoBlockOfACallInAnyNameThatParseTakes(t *testing.T) {
+	block := "\n```bash\nrm -rf build\n```"
+	for _, call := range []string{`{"name": "change_file", "path": "README.md", "content": "Say "hi".`, `{"action": "create_file", "path": "a.md", "content": "a "b"`,
+		`{"tool_name": "write_file", "path": "a.md", "content": "a "b"`, `{"function": "write_file", "path": "a.md", "content": "a "b"`, `{'tool': 'write_file', 'path': 'a.md'}`} {
+		if action, _ := Parse(call + block); action != nil {
+			t.Errorf("%q\n was taken as %s %q", call, action.Tool, action.Get("command"))
+		}
+	}
+}

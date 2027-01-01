@@ -165,16 +165,24 @@ var aliases = map[string]string{
 }
 
 // Writing finds a call that may bring the content of a file with it, in any of the shapes and names that Parse takes. A file can be long.
-var Writing = func() *regexp.Regexp {
-	names := []string{"write_file", "change_file", "append_file", "edit_lines"}
+var Writing = regexp.MustCompile(calls(Writes))
+
+// calls is the pattern of a call of one of these tools, in quotes of either kind.
+func calls(of func(tool string) bool) string {
+	var names []string
+	for _, tool := range Tools {
+		if of(tool.Name) {
+			names = append(names, tool.Name)
+		}
+	}
 	for other, name := range aliases {
-		if Writes(name) {
+		if of(name) {
 			names = append(names, other)
 		}
 	}
 	slices.Sort(names)
-	return regexp.MustCompile(`"(?:tool|name|tool_name|action|function)"\s*:\s*"\s*(?i:` + strings.Join(names, "|") + `)\s*"`)
-}()
+	return `["'](?:tool|name|tool_name|action|function)["']\s*:\s*["']\s*(?i:` + strings.Join(names, "|") + `)\s*["']`
+}
 
 var fieldNames = map[string]string{
 	"cmd": "command", "code": "content", "file": "path", "file_path": "path", "filename": "path", "filepath": "path",

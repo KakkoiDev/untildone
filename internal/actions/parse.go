@@ -15,7 +15,7 @@ var (
 	jsonOrCode = regexp.MustCompile("(?m)\\{|^[ \t]*(?:`{3,}|~{3,})")
 	halfEscape = regexp.MustCompile(`\\u[0-9a-fA-F]{0,3}\z`)
 	shellBlock = regexp.MustCompile("(?s)```(?:bash|sh|shell)" + space + "*\n(.*?)```")
-	aCall      = regexp.MustCompile(`"tool"\s*:|"(?:name|action)"\s*:\s*"(?:run|read_file|write_file|edit_lines|append_file|move|copy|delete|note|done)"`)
+	aCall      = regexp.MustCompile(`["']tool["']\s*:|` + calls(func(string) bool { return true }))
 )
 
 // withoutThought leaves out what the model thought before its answer: at the beginning, or behind some words, as long as the answer
