@@ -78,3 +78,20 @@ func TestALineAcrossThePageIsNoStep(t *testing.T) {
 		}
 	}
 }
+
+// "$ " is the prompt of a terminal, copied along with the command. No command is called "$", so the check never passed.
+func TestTheCopiedPromptIsNoPartOfTheCommand(t *testing.T) {
+	for text, want := range map[string]string{
+		"check: `$ test -f a`":                            "test -f a",
+		"check: $ test -f a":                              "test -f a",
+		"check:\n  ```console\n  $ test -f a\n  ```":      "test -f a",
+		"check:\n  ```\n  $ true\n\n  $ test -f a\n  ```": "true &&\ntest -f a",
+		"check:\n  ```\n  $ cat a\n  the output\n  ```":   "$ cat a &&\nthe output", // not only commands: left as it is
+		"check:\n  ```\n  test \"$ x\" = y\n  ```":        "test \"$ x\" = y",
+		"check: `$HOME/x`":                                "$HOME/x",
+	} {
+		if got := onlyCheck(t, "- a\n  "+text+"\n"); got != want {
+			t.Errorf("%q: %q, not %q", text, got, want)
+		}
+	}
+}

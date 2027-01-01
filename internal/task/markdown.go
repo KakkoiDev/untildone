@@ -83,8 +83,27 @@ func proof(line string) (command string, is bool) {
 	return checkBold(line)
 }
 
+// unprompted takes the "$ " of a terminal from commands that were copied with it: no command is called "$", so they could never pass.
+// Where some line has none, it is perhaps what the command printed, and everything stays as it is.
+func unprompted(lines []string) []string {
+	out := slices.Clone(lines)
+	for n, line := range lines {
+		if line = py.Strip(line); line == "" || remark.Match(line) != nil {
+			continue
+		}
+		rest, found := strings.CutPrefix(line, "$ ")
+		if !found {
+			return lines
+		}
+		out[n] = py.Lstrip(rest)
+	}
+	return out
+}
+
 // command is a check without the backquotes around it; those inside belong to the shell.
-func command(text string) string {
+func command(text string) string { return unprompted([]string{unquoted(text)})[0] }
+
+func unquoted(text string) string {
 	text = py.Strip(text)
 	if strings.Trim(text, "`") == "" { // the shell would run nothing, and that passes
 		return ""
@@ -129,6 +148,7 @@ var (
 // A folder that is made for the program is there when the check runs again, and a file that is cleared away is not there at first: that
 // such a line fails says nothing about the work, unless it is the last one.
 func script(code []string) string {
+	code = unprompted(code)
 	whole, lines := py.Strip(strings.Join(code, "\n")), []string{}
 	strict, several := false, false
 	for _, line := range code {
