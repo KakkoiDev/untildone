@@ -102,6 +102,8 @@ func (t *together) Note() string {
 
 // Read knows where a project has its README and a question its answers; any other page is read as it is.
 func (t *together) Read(ctx context.Context, address string, maxChars int) (string, error) {
+	ctx, cancel := t.within(ctx) // one limit for both ways together
+	defer cancel()
 	if id := t.stack.question(address); id != "" {
 		if text, err := t.stack.answers(ctx, id, maxChars); text != "" || ctx.Err() != nil {
 			return text, err

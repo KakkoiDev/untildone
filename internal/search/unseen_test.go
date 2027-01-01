@@ -1,6 +1,7 @@
 package search
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -56,4 +57,15 @@ func TestWhatIsHiddenIsNotReadWhereverItEnds(t *testing.T) {
 			t.Errorf("%q: %q, not %q", page, got, want)
 		}
 	}
+}
+
+func TestTheAnswersAndThePageOfAQuestionHaveOneLimitTogether(t *testing.T) {
+	silent := serve(t, func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
+	web := web1(t, "auto", silent.URL, AllowPrivate(), Limit(time.Second))
+	start := time.Now()
+	_, err := web.Read(t.Context(), silent.URL+"/questions/123/x", 1000)
+	if took := time.Since(start); took > 1400*time.Millisecond {
+		t.Errorf("it took %v", took)
+	}
+	says(t, err, "did not answer within 1s")
 }
