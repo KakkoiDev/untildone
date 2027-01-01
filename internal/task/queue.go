@@ -69,13 +69,27 @@ var ErrLocked = errors.New("locked by another process")
 // Lock opens the file and locks it for this process until it is closed. Without wait it gives ErrLocked at once.
 // It is the lock the Python program uses, so both see each other.
 func Lock(path string, wait bool) (*os.File, error) {
-	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_APPEND, 0o666)
-	if err != nil {
-		return nil, err
-	}
 	how := syscall.LOCK_EX
 	if !wait {
 		how |= syscall.LOCK_NB
+	}
+	return flock(path, os.O_CREATE, how)
+}
+
+// IsHeld says whether a process holds the lock. Who asks shares it for a moment with all others who ask, so nobody takes one of them for the
+// holder: the number in the file of a killed runner was then taken for that of a living one, and `queue stop` ended whoever had got it since.
+func IsHeld(path string) bool {
+	file, err := flock(path, 0, syscall.LOCK_SH|syscall.LOCK_NB)
+	if err == nil {
+		file.Close()
+	}
+	return errors.Is(err, ErrLocked)
+}
+
+func flock(path string, create, how int) (*os.File, error) {
+	file, err := os.OpenFile(path, os.O_RDWR|os.O_APPEND|create, 0o666)
+	if err != nil {
+		return nil, err
 	}
 	for {
 		err = syscall.Flock(int(file.Fd()), how)

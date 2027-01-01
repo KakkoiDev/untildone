@@ -2,7 +2,10 @@ package cli
 
 import (
 	"io/fs"
+	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"testing"
 	"time"
@@ -40,6 +43,49 @@ func TestALookAtTheLockRefusesNoRunner(t *testing.T) {
 		t.Fatalf("a run was refused: %v", err)
 	}
 	lock.Close()
+}
+
+// The runner was killed, its number belongs to somebody else by now, and a screen that shows the line looks at the lock just then.
+func TestALookAtTheLockIsNotTakenForTheRunner(t *testing.T) {
+	other := exec.Command("sleep", "60")
+	if err := other.Start(); err != nil {
+		t.Fatal(err)
+	}
+	ended := make(chan struct{})
+	go func() { other.Wait(); close(ended) }()
+	defer other.Process.Kill()
+	line, err := task.OpenQueue(filepath.Join(t.TempDir(), "queue.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := task.WithSuffix(line.Path, ".running")
+	if err := os.WriteFile(name, []byte(strconv.Itoa(other.Process.Pid)), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	looks := make(chan struct{})
+	defer close(looks)
+	for range 4 {
+		go func() {
+			for {
+				select {
+				case <-looks:
+					return
+				default:
+					running(line)
+				}
+			}
+		}()
+	}
+	for range 2000 {
+		if !stopRunner(line, time.Second) {
+			t.Fatal("it waits for a runner that is not there")
+		}
+	}
+	select {
+	case <-ended:
+		t.Fatal("queue stop ended a process that is no runner")
+	case <-time.After(100 * time.Millisecond):
+	}
 }
 
 func TestAFullDiskDoesNotEndTheLine(t *testing.T) {

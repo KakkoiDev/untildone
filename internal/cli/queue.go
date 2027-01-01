@@ -204,15 +204,7 @@ func whyUnmoved(a *Args, no *task.Unmoved) string {
 
 // running says whether a runner works on this line now.
 func running(line *task.Queue) bool {
-	name := task.WithSuffix(line.Path, ".running")
-	if !exists(name) {
-		return false
-	}
-	lock, err := runnerLock(line)
-	if err == nil {
-		lock.Close()
-	}
-	return errors.Is(err, task.ErrLocked)
+	return task.IsHeld(task.WithSuffix(line.Path, ".running"))
 }
 
 func add(line *task.Queue, a *Args) int {
@@ -283,18 +275,11 @@ func putInLine(line *task.Queue, source, folder, check string, first bool) (int,
 	return line.Add(source, folder, check, first)
 }
 
-// runnerLock is held by the only runner; its number is in the file.
-func runnerLock(line *task.Queue) (*os.File, error) {
-	return task.Lock(task.WithSuffix(line.Path, ".running"), false)
-}
-
 // stopRunner ends the runner; its task goes back in line and loses nothing. True when none runs any more.
 func stopRunner(line *task.Queue, limit time.Duration) bool {
 	told, again := 0, time.Time{}
 	for end := time.Now().Add(limit); ; time.Sleep(100 * time.Millisecond) {
-		lock, err := runnerLock(line)
-		if err == nil {
-			lock.Close()
+		if !running(line) {
 			return true
 		}
 		text, _ := os.ReadFile(task.WithSuffix(line.Path, ".running"))
@@ -340,8 +325,8 @@ func runQueue(line *task.Queue, options []string, hours float64, watch bool) int
 		return problem("%s", proc.Error(err))
 	}
 	defer lock.Close()
+	lock.Truncate(0) // at once: the number of the runner before is no longer true
 	stop := signals()
-	lock.Truncate(0)
 	lock.WriteString(strconv.Itoa(os.Getpid()))                                  // for `queue stop`
 	if rows, err := line.Rows(); err == nil && slices.ContainsFunc(rows, left) { // no other runner is there, so its runner was killed
 		line.Change(func(rows *[]*task.Row) {
@@ -592,15 +577,7 @@ func whyNot(row *task.Row, code int) string {
 
 // free says whether no `untildone run` works in this folder.
 func free(folder string) bool {
-	name := filepath.Join(folder, ".untildone", "lock")
-	if !exists(name) { // nothing has run there yet
-		return true
-	}
-	lock, err := task.Lock(name, false)
-	if err == nil {
-		lock.Close()
-	}
-	return !errors.Is(err, task.ErrLocked)
+	return !task.IsHeld(filepath.Join(folder, ".untildone", "lock"))
 }
 
 // runnerOf is the process that works in this folder now, or 0.
