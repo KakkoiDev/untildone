@@ -437,6 +437,12 @@ func (a *App) key(msg tea.KeyPressMsg) tea.Cmd {
 	if msg.String() == "ctrl+z" {
 		return tea.Suspend
 	}
+	if a.w > 0 && a.small() { // nothing of the screen can be seen there: "x" and "y" removed a task unseen
+		if msg.String() == "q" && !a.unsaved() {
+			return tea.Quit
+		}
+		return nil
+	}
 	if a.ask != nil {
 		q := a.ask
 		switch msg.String() {

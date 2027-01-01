@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/KakkoiDev/untildone/tui/internal/engine"
 )
 
@@ -48,4 +49,23 @@ func TestAFilterThatIsGivenUpKeepsTheCursor(t *testing.T) {
 			t.Fatalf("after %v the cursor is at %+v\n%s", keys, at, s.a.compose())
 		}
 	}
+}
+
+// Where nothing of the screen can be seen, no key does anything to the tasks.
+func TestNoKeyActsInAWindowThatShowsNothing(t *testing.T) {
+	f := manyTasks()
+	s := newSim(t, f, 80, 24)
+	s.see("count words 01")
+	s.send(tea.WindowSizeMsg{Width: 20, Height: 6})
+	s.press("x", "y", "s", "n")
+	s.settle(100 * time.Millisecond)
+	s.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	s.see("count words 01")
+	if n := len(f.TaskList); n != 30 || f.Running {
+		t.Fatalf("%d tasks are left, queue running: %v", n, f.Running)
+	}
+	s.not("New task", "Remove “")
+	s.send(tea.WindowSizeMsg{Width: 20, Height: 6})
+	s.press("q")
+	s.until("the end", func() bool { return s.quit })
 }
