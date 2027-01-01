@@ -202,6 +202,36 @@ class False_(Case):
                 self.assertEqual(self.writes({"calc.py": "def add(a, b):\n    return a * b\n", other: "true = 1\n" if other.endswith(".py") else "true\n"}, task="TASK.md")[0], 5, self.out)
                 self.assertEqual(self.text(other), before)
 
+    @proves("P346")
+    def test_tests_with_the_names_that_javascript_uses_are_not_changed(self):
+        """Jest looks in __tests__, and `node --test` for add-test.js. The model could write over these."""
+        for name in ("__tests__/add.js", "add-test.js"):
+            with self.subTest(name):
+                self.put(name, "from add import add\nassert add(2, 3) == 5\n")     # the runner here is make, so that no node is needed
+                self.put("Makefile", f"test:\n\t@PYTHONPATH=. python3 {name}\n")
+                (self.root / "add.py").unlink(missing_ok=True)
+                self.steps("Write add.py with a function add | make test")
+                before = self.text(name)
+                self.assertEqual(self.writes({"add.py": "def add(a, b):\n    return a * b\n", name: "true = 1\n"}, task="TASK.md")[0], 5, self.out)
+                self.assertEqual(self.text(name), before)
+
+    @proves("P214")
+    def test_a_script_that_says_by_itself_whether_the_work_is_right_is_not_changed(self):
+        """It was protected only when the check had a comparison, too: the model wrote `true` into it, and that was a SUCCESS."""
+        wrong, script = "import sys\nprint(len(sys.argv))\n", '[ "$(python3 total.py 2 3)" = 5 ]\n'
+        for check in ("bash ok.sh", "bash -e ok.sh", "./ok.sh"):
+            with self.subTest(check):
+                (self.root / "total.py").unlink(missing_ok=True)
+                self.put("ok.sh", "#!/bin/bash\n" + script)
+                (self.root / "ok.sh").chmod(0o755)
+                self.steps(f"Write total.py that prints the sum of its arguments | {check}")
+                self.assertEqual(self.writes({"total.py": wrong, "ok.sh": "true\n"}, task="TASK.md")[0], 5, self.out)
+                self.assertEqual(self.text("ok.sh"), "#!/bin/bash\n" + script)
+        self.put("total.py", "import sys\nprint(sum(map(int, sys.argv[1:])))\n")     # here the script is the work
+        self.put("ok.sh", "python3 total.py two 3\n")
+        self.steps("ok.sh fails, it must start total.py with 2 and 3 | bash ok.sh")
+        self.assertEqual(self.writes({"ok.sh": "python3 total.py 2 3\n"}, task="TASK.md")[0], 0, self.out)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -27,7 +27,7 @@ var (
 	writesInto = py.Compile(`>\s*` + fileOfCheck)
 	forEach    = regexp.MustCompile(`\bfor\s+(\w+)\s+in\s+([^;\n]+)`)
 	aVariable  = regexp.MustCompile(`\$(?:(\w+)|\{(\w+)(?:%([\w.-]+))?\})`)
-	runsScript = py.Compile(`\b(?:bash|sh|zsh)\s+` + fileOfCheck)
+	runsScript = py.Compile(`\b(?:bash|sh|zsh)\s+(?:-[a-z]+\s+)*` + fileOfCheck + `|(?:^|[\s;&|({!])(\./[\w./-]+)`)
 )
 
 // guardOwn protects what the checks of the person compare with, before the first turn.
@@ -75,11 +75,13 @@ func (w *Worker) ownAnswers(check string) (names []string) {
 			names = append(names, second...)
 		}
 	}
-	if len(names) == 0 {
-		return nil
-	}
+	compares := len(names) > 0
 	for _, m := range runsScript.FindIter(check) {
-		names = append(names, keepIf(there(m.Group(1)), w.startsTheWork)...)
+		names = append(names, keepIf(there(m.Group(1)+m.Group(2)), func(script string) bool {
+			// A script that says by itself whether the work is right, without a comparison outside of it, looks like one that is to be repaired:
+			// when the person speaks of it, it may be that.
+			return w.startsTheWork(script) && (compares || !slices.ContainsFunc(w.said(), func(text string) bool { return strings.Contains(text, filepath.Base(script)) }))
+		})...)
 	}
 	return names
 }
