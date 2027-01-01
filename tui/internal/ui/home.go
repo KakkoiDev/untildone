@@ -18,7 +18,8 @@ type home struct {
 	last int // the task that the cursor was at last
 	app  *App
 	list list.Model
-	want int // go to this task when it is there
+	want int       // go to this task when it is there
+	more []tea.Cmd // the moves that were asked for while another one was under way
 	w, h int
 }
 
@@ -241,6 +242,12 @@ func (a *App) remove(t engine.Task, from *taskPage) tea.Cmd {
 // line are the waiting tasks in the order in which they run, also those that a filter hides.
 func (h *home) line() []engine.Task { return engine.Line(h.app.tasks) }
 
+const (
+	moving    = "Moving the task"
+	saidFirst = "Moved to the front: it is the next one."
+	saidLast  = "Moved to the end of the line."
+)
+
 // move asks untildone to give the chosen task another place. There is no question first: the opposite key takes it back.
 func (h *home) move(place string) tea.Cmd {
 	t, a := h.selected(), h.app
@@ -256,6 +263,11 @@ func (h *home) move(place string) tea.Cmd {
 		return nil
 	}
 	line, id := h.line(), t.ID
+	if a.doing == moving { // J three times is three places. Where they end is not known here: this line is older than the moves
+		said := map[string]string{"first": saidFirst, "last": saidLast}[place]
+		h.more = append(h.more, func() tea.Msg { return doneMsg{or(said, "Moved."), a.engine.Move(id, place)} })
+		return nil
+	}
 	at := slices.IndexFunc(line, func(t engine.Task) bool { return t.ID == id })
 	if at == 0 && (place == "up" || place == "first") {
 		a.say(plain, "It is the first of those that wait already.")
@@ -265,8 +277,8 @@ func (h *home) move(place string) tea.Cmd {
 		a.say(plain, "It is the last one already.")
 		return nil
 	}
-	said := map[string]string{"up": "Moved one place up.", "down": "Moved one place down.", "first": "Moved to the front: it is the next one.", "last": "Moved to the end of the line."}[place]
-	return a.act("Moving the task", func() (string, error) { return said, a.engine.Move(id, place) })
+	said := map[string]string{"up": "Moved one place up.", "down": "Moved one place down.", "first": saidFirst, "last": saidLast}[place]
+	return a.act(moving, func() (string, error) { return said, a.engine.Move(id, place) })
 }
 
 func (h *home) keys() []key.Binding {

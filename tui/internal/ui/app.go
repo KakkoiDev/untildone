@@ -329,7 +329,11 @@ func (a *App) handle(msg tea.Msg) tea.Cmd {
 		}
 		return nil
 	case doneMsg:
-		a.doing = ""
+		if more := a.home.more; len(more) > 0 && msg.err == nil {
+			a.home.more = more[1:]
+			return tea.Batch(more[0], a.read(true)) // still moving
+		}
+		a.doing, a.home.more = "", nil
 		var id alone
 		if errors.As(msg.err, &id) {
 			a.ask = &question{fmt.Sprintf("Task %d is still being worked on, although its queue was killed. Stop it? Nothing is lost.", int(id)), "stop it", func() tea.Cmd {

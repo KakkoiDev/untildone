@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -139,5 +141,32 @@ func TestTheCursorDoesNotWaitForATaskThatIsGone(t *testing.T) {
 	s.until("the other task", func() bool { return len(s.a.tasks) == 30 })
 	if at := s.a.home.selected(); at == nil || at.ID != 1 {
 		t.Errorf("the cursor went to %+v", at)
+	}
+}
+
+// Each press of J is one place, also when the next one comes before the move is done: three quick ones moved the task by one.
+func TestEveryQuickMoveCounts(t *testing.T) {
+	f := manyTasks()
+	f.SetDelay("Move", 30*time.Millisecond)
+	s := newSim(t, f, 80, 24)
+	s.see("count words 01")
+	place := func(id int) int {
+		return slices.IndexFunc(engine.Line(s.a.tasks), func(t engine.Task) bool { return t.ID == id })
+	}
+	s.press("J", "J", "J", "down", "J") // the last one is about the task below, as the screen shows it then
+	s.see("Moved.")
+	s.settle(100 * time.Millisecond)
+	if at := place(1); at != 3 || s.a.doing != "" {
+		t.Errorf("the task is number %d, doing %q; %v", at+1, s.a.doing, f.Calls())
+	}
+	if n := f.Count("Move"); n != 4 {
+		t.Errorf("%d moves", n)
+	}
+	f.SetError("Move", errors.New("it cannot go there"))
+	s.press("K", "K", "K") // a refusal ends it
+	s.see("It cannot go there.")
+	s.settle(100 * time.Millisecond)
+	if n := f.Count("Move"); n != 5 || s.a.doing != "" {
+		t.Errorf("%d moves, doing %q", n, s.a.doing)
 	}
 }
