@@ -49,6 +49,11 @@ func TestWhatIsThereIsNotSaidToBeMissing(t *testing.T) {
 			"main.py": "import stat\nimport time\nfrom time import sleep\nsleep(0)\nprint(time.time() > 0, stat.S_ISDIR(0))\n"},
 		"a folder that wins over a file of its name": {"tools.py": "def old():\n    return 1\n", "tools/__init__.py": "def new():\n    return 2\n",
 			"main.py": "import tools\nfrom tools import new\nprint(tools.new(), new())\n"},
+		"what another file gives a module": {"config.py": "verbose = False\n",
+			"setup.py": "import config\ndef prepare(target):\n    target.depth = 2\nconfig.level = 3\nprepare(config)\nfor name in ['colour']:\n    setattr(config, name, 'red')\n",
+			"main.py": "import setup\nimport config\nfrom config import level\nprint(config.level, level, config.depth, config.colour, config.verbose)\n"},
+		"what is asked for before it is read": {"config.py": "verbose = False\n",
+			"main.py": "import config\nif hasattr(config, 'extra'):\n    print(config.extra)\ntry:\n    print(config.nothing)\nexcept AttributeError:\n    print('-')\n"},
 	} {
 		w, _ := idle(t, nil, func(int, *asked) answer { return answer{} })
 		putFiles(t, w, files)

@@ -157,6 +157,25 @@ def unread(tree):
         todo += [(child, never) for child in ast.iter_child_nodes(node)]
     return out
 
+# What a file of the project can give to a module, or asks it for first: `config.level = 3`, `hasattr(config, "extra")`. Not what an object
+# gets for itself with `self.`.
+nodes = [n for f in files.values() for n in ast.walk(f.tree)]
+given_later = {n.attr for n in nodes if isinstance(n, ast.Attribute) and not isinstance(n.ctx, ast.Load) and not (isinstance(n.value, ast.Name) and n.value.id in ("self", "cls"))}
+asks = [n for n in nodes if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ("hasattr", "getattr") and len(n.args) > 1]
+given_later |= {n.args[1].value for n in asks if isinstance(n.args[1], ast.Constant) and isinstance(n.args[1].value, str)}
+
+
+def filled(tree, alias):
+    """The modules that get names here which nobody can read: setattr(config, key, value), config.__dict__.update(...)"""
+    held = [n.args[0] for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ("setattr", "vars") and n.args]
+    held += [n.value for n in ast.walk(tree) if isinstance(n, ast.Attribute) and n.attr == "__dict__"]
+    return {alias[n.id] for n in held if isinstance(n, ast.Name) and n.id in alias}
+
+
+# before anything is said: which modules are filled from outside
+for f in files.values():
+    for other in filled(f.tree, {a.asname or a.name: files[module[a.name]] for n in ast.walk(f.tree) if isinstance(n, ast.Import) for a in n.names if a.name in module}):
+        other.open = True
 
 for f in files.values():
     alias, taken, may_fail = {}, {}, guarded(f.tree, "ImportError")
@@ -170,17 +189,18 @@ for f in files.values():
             for a in n.names:
                 if a.name == "*" or f"{n.module}.{a.name}" in module:
                     continue
-                if a.name not in other.has and not other.open and not a.name.startswith("__") and id(n) not in may_fail:
+                if a.name not in other.has | given_later and not other.open and not a.name.startswith("__") and id(n) not in may_fail:
                     f.say(n, f"{a.name} is not in {other.name}", has(other))
                 elif a.name in other.calls:
                     taken[a.asname or a.name] = other.calls[a.name]
     names = [(a.asname or a.name).split(".")[0] for n in ast.walk(f.tree) if isinstance(n, (ast.Import, ast.ImportFrom)) for a in n.names]
     mine = {n.name for n in ast.walk(f.tree) if isinstance(n, functions + (ast.ClassDef,))}
     sure = lambda name: name not in f.stored and names.count(name) < 2 and name not in mine
+    tried = guarded(f.tree, "AttributeError")
     for n in ast.walk(f.tree):
         if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id in alias and sure(n.value.id):
             other = alias[n.value.id]
-            if n.attr not in other.has and not other.open and not n.attr.startswith("__") and isinstance(n.ctx, ast.Load):
+            if n.attr not in other.has | given_later and not other.open and id(n) not in tried and not n.attr.startswith("__") and isinstance(n.ctx, ast.Load):
                 f.say(n, f"{n.attr} is not in {other.name}", has(other))
         if isinstance(n, ast.Call):
             if isinstance(n.func, ast.Name) and n.func.id in taken and sure(n.func.id):
