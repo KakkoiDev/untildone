@@ -50,13 +50,18 @@ func TestALoopOverTheOutputSeesEveryLine(t *testing.T) {
 	}
 }
 
+// known says whether the head of this machine knows the option: that of macOS has no `-q` and no `-` for the pipe.
+func known(search string) bool {
+	return !strings.HasPrefix(search, "head") || exec.Command("bash", "-c", "echo 6 | "+search).Run() == nil
+}
+
 // The value of an option is no file: `grep -m 1 6` reads the pipe. And sed can end early like head.
 func TestAProgramMayGoOnPrintingWhateverTheOptions(t *testing.T) {
 	var all sync.WaitGroup
 	for _, search := range []string{"grep -m 1 6", "grep -q -m 1 6", "grep -qe 6", "grep -q -A 2 -- 6", "grep -q --max-count 1 6", "grep -q 6 -", "sed 1q", "sed -n -e '1{p;q;}'",
 		"head -1", "head -n1", "head -c 1", "head -", "head --lines 1", "head --lines=1"} {
-		if search == "head -" && exec.Command("bash", "-c", "echo 6 | head -").Run() != nil {
-			continue // the head of macOS has no such name for the pipe
+		if !known(search) {
+			continue
 		}
 		root := t.TempDir() // a command ends all that began after it in its folder
 		all.Go(func() {
@@ -74,6 +79,9 @@ func TestTheWordOfAnOptionIsNoFileOfGrep(t *testing.T) {
 	s := newSpace(t, "true")
 	program := `python3 -c "import time; print(6, flush=True); time.sleep(0.15); print('end', flush=True)" | `
 	for _, search := range []string{"grep -q -e 6 -e 7", "grep -m 1 6", "grep -qm1 6", "grep -q -A 1 6", "grep -q --max-count 1 6", "grep -qe 6", "grep -q -- 6", "grep -q 6 -", "head -qn 1", "head -1", "head --lines 1"} {
+		if !known(search) {
+			continue
+		}
 		if code, output := s.Prove(program+search, 20, false); code != 0 {
 			t.Errorf("%s: %d %s", search, code, output)
 		}
