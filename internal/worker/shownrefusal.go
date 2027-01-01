@@ -139,46 +139,6 @@ func asShown(goal, command, answer string) string {
 	return command + map[bool]string{true: " 2>&1"}[both] + ends
 }
 
-// refusalsToo is the rule refusal-in-check: the check of the person as it is when each comparison `COMMAND | diff - ANSWER` in it also takes the
-// exit code that the task ties to the message in the last line of the answer. Checks run with pipefail. "It prints `cannot read line N` and ends with exit
-// code 1", and the check `bash unread.sh | diff - unread.out`, whose last command is such a refusal: every right program failed it, with nothing
-// printed, and the person who ran it in a shell of their own saw it pass. "" when there is nothing of that kind.
-func (w *Worker) refusalsToo(step *task.Step) string {
-	if ruleOff("refusal-in-check") || step.CheckFrom != "user" {
-		return ""
-	}
-	var ends []string
-	messages, codes := messagesAt(w.state.Goal, exitCode)
-	for n, message := range messages {
-		if words := aName.ReplaceAllString(message, ""); words != message && len(py.Strip(words)) < 3 {
-			continue // as in isMessage
-		}
-		pattern, at := "", 0
-		for _, m := range aName.FindAllStringIndex(message, -1) {
-			pattern, at = pattern+regexp.QuoteMeta(message[at:m[0]])+".+", m[1]
-		}
-		ends = append(ends, codes[n]+":"+pattern+regexp.QuoteMeta(message[at:]))
-	}
-	if len(ends) == 0 {
-		return ""
-	}
-	wanted, out, at := py.Quote(strings.Join(unique(ends), "|")), "", 0
-	for _, form := range inPipes() {
-		for _, m := range form.FindIter(step.Check) {
-			before := step.Check[:m.Start(1)]
-			if m.Start(1) < at || strings.Count(before, "'")%2 == 1 || strings.Count(before, `"`)%2 == 1 {
-				continue
-			}
-			out += step.Check[at:m.Start(1)] + "{ " + m.Group(1) + ` || printf '%s\n' "$?:$(tail -n 1 ` + m.Group(2) + `)" | grep -qxE ` + wanted + "; }"
-			at = m.End(1)
-		}
-	}
-	if at == 0 {
-		return ""
-	}
-	return out + step.Check[at:]
-}
-
 // sameAsShown is sameAs for an example of the person.
 func (w *Worker) sameAsShown(command, answer string) string {
 	text, _ := os.ReadFile(under(w.space.Root, answer))

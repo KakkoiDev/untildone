@@ -674,15 +674,15 @@ class Tasks(Case):
                              "--rework", "0", "--hours", "0.1", task=task.split(" in.json is")[0] + " try.out is what is printed for `bash try.sh`.", check="")
         self.assertEqual(code, 0, self.out)
 
-    @proves("P1024")
+    @proves("P930")
     def test_a_check_of_the_person_whose_example_ends_with_a_refusal_can_be_passed(self):
         """`bash try.sh | diff - try.out`, and the last command in try.sh ends with 1, as the task says: with pipefail no right program passed."""
         right = ("import sys\nfor n, line in enumerate(open(sys.argv[1]), 1):\n    if not line.strip().isdigit():\n        print('cannot read line', n)\n        sys.exit(1)\n"
                  "    print(int(line) * 2)\n")
         task = "Write twice.py: `python3 twice.py FILE` prints two times each number of FILE. At a line that is no number it prints `cannot read line N` and ends with exit code 1."
         whole, loop = "bash try.sh | diff - try.out", "for f in good bad; do python3 twice.py $f.txt | diff - $f.out || exit 1; done"
-        for off, check, program, end in (("", whole, right, 0), ("refusal-in-check", whole, right, 5), ("", whole, right.replace("exit(1)", "exit(3)"), 5), ("", whole, right.replace("* 2", "* 3"), 5),
-                                         ("", loop, right, 0), ("refusal-in-check", loop, right, 5), ("", loop, right.replace("* 2", "* 3"), 5), ("", loop, right + "sys.exit(1)\n", 5)):
+        for off, check, program, end in (("", whole, right, 0), ("piped-refusal", whole, right, 5), ("", whole, right.replace("exit(1)", "exit(3)"), 5), ("", whole, right.replace("* 2", "* 3"), 5),
+                                         ("", loop, right, 0), ("piped-refusal", loop, right, 5), ("", loop, right.replace("* 2", "* 3"), 5), ("", loop, right + "sys.exit(1)\n", 5)):
             with self.subTest(off=off, check=check, program=program):
                 self.tearDown()
                 self.setUp()

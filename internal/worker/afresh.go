@@ -140,11 +140,8 @@ func (w *Worker) changedNow(c *call) []string {
 
 // afresh runs the check of a step that failed, and said this, on the data of the beginning. tried is false when there is no reason to.
 func (w *Worker) afresh(step *task.Step, said string, limit float64) (code int, output string, tried bool) {
-	for _, form := range []string{w.exactly(step), w.refusalsToo(step)} {
-		if form == "" {
-			continue
-		}
-		if code, _ := w.space.Prove(form, limit, false); code == 0 {
+	if exact := w.exactly(step); exact != "" {
+		if code, _ := w.space.Prove(exact, limit, false); code == 0 {
 			return 0, "", true
 		}
 	}
