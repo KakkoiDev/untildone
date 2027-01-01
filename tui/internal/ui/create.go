@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -79,6 +80,7 @@ type (
 		path, text string
 		err        error
 	}
+	wishMsg   struct{} // what ends like a path of a file is none, but what is wanted
 	talkedMsg struct{ err error }
 	addedMsg  struct {
 		id  int
@@ -366,6 +368,11 @@ func (c *create) update(msg tea.Msg) tea.Cmd {
 			c.drafted = checksIn(text)
 		}
 		return c.edit(text)
+	case wishMsg:
+		if c.stage != asking {
+			return nil
+		}
+		return c.goOn()
 	case talkedMsg:
 		return c.talked(msg.err)
 	case folderMsg:
@@ -431,8 +438,12 @@ func (c *create) taskFile() string {
 func (c *create) answered() tea.Cmd {
 	c.problem = ""
 	if path := c.taskFile(); path != "" && c.how != keep {
+		name := strings.TrimSpace(c.goal)
 		return to(c, func() tea.Msg {
 			info, err := os.Stat(path)
+			if errors.Is(err, fs.ErrNotExist) && sentenceNamingAFile(name) {
+				return wishMsg{}
+			}
 			if err == nil && (!info.Mode().IsRegular() || info.Size() > 1<<20) {
 				err = errors.New("This is no task file: " + path)
 			}
@@ -443,6 +454,16 @@ func (c *create) answered() tea.Cmd {
 			return fileMsg{path, clean(string(data)), err}
 		})
 	}
+	return c.goOn()
+}
+
+// sentenceNamingAFile: "Add a list to docs/guide.md" is a wish, also when it ends like a path. A path with spaces begins like one.
+func sentenceNamingAFile(name string) bool {
+	return strings.Contains(name, " ") && !slices.ContainsFunc([]string{"/", "~", "./", "../"}, func(p string) bool { return strings.HasPrefix(name, p) })
+}
+
+// goOn goes the chosen way with what was said.
+func (c *create) goOn() tea.Cmd {
 	switch c.how {
 	case byTalk:
 		e, goal, dir := c.app.engine, strings.TrimSpace(clean(c.goal)), c.path()

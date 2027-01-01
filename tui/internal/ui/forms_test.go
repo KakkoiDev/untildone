@@ -20,3 +20,21 @@ func TestAFolderKeepsTheSpacesOfItsName(t *testing.T) {
 		}
 	}
 }
+
+// A wish that ends in the name of a file is a wish, not a file that is not there.
+func TestAWishThatEndsInAFileName(t *testing.T) {
+	f := fakeAt()
+	s := newSim(t, f, 80, 24)
+	s.see("Server up")
+	s.press("n")
+	s.write("Add a list of contents to docs/guide.md")
+	s.press("enter")
+	s.focus("dir")
+	s.press("enter")
+	s.focus("how")
+	s.press("enter")
+	s.see("## Steps")
+	if !called(f, "Draft(Add a list of contents to docs/guide.md") {
+		t.Fatal(f.Calls())
+	}
+}
