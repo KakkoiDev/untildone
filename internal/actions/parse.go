@@ -29,7 +29,14 @@ func withoutThought(text string, begins *regexp.Regexp) string {
 			break
 		}
 		answer, length := begins.FindStringIndex(text), strings.Index(text[from:], shut)
-		if answer == nil || answer[0] < from || length < 0 {
+		if answer == nil || answer[0] < from {
+			break
+		}
+		if length < 0 {
+			// A thought that never ends, on a line of its own: what looks like an action in it was only thought about.
+			if strings.HasPrefix(strings.TrimLeft(text[from+len(open):], "\r"), "\n") {
+				text = text[:from]
+			}
 			break
 		}
 		text = text[:from] + text[from+length+len(shut):]

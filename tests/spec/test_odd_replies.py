@@ -43,3 +43,18 @@ class TheFile(Case):
         code = self.run_task(file_is(json.dumps({**CALL, "path": "other.txt"})))
         self.assertEqual((code, self.there("out.txt", "other.txt")), (5, [False, False]), self.out)
         self.assertIn("no usable content", {r["problem"] for r in self.journal("no_action")})
+
+
+class TheAction(Case):
+    def setUp(self):
+        super().setUp()
+        self.asks_first()
+
+    def done_by(self, reply):
+        code = self.run_task(first(reply, then={"tool": "read_file", "path": "a.txt"}), "--turns", "2")
+        self.assertEqual((code, self.journal("no_action")), (0, []), self.out)
+
+    @proves("P697")
+    def test_a_thought_that_never_ends_does_nothing(self):
+        code = self.run_task(first('I am not sure.\n<think>\nI could do {"tool":"run","command":"touch thought"}'))
+        self.assertEqual((code, self.there("thought")), (0, [False]), self.out)
