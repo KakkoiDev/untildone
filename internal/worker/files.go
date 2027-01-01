@@ -196,7 +196,7 @@ func (w *Worker) notMade(step *task.Step) []string {
 	whole := len(w.state.Steps) == 1 && takesAway.Search(step.Text) == nil // the step is the task: the program that it starts is what it is for
 	return keepIf(w.absent(w.spoken(step.Text)), func(name string) bool {
 		return (whole && w.startedBy(name) || slices.ContainsFunc(made, func(o output) bool { return o.name == name })) &&
-			!slices.ContainsFunc(w.carried(step), func(a arrival) bool { return a.from == name })
+			!slices.ContainsFunc(w.carried(step), func(a arrival) bool { return a.from == name }) && !w.takenLater(step, name)
 	})
 }
 

@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
@@ -57,6 +58,26 @@ func (w *Worker) goneSince(step *task.Step) []string {
 	}
 	return keepIf(step.Made, func(name string) bool { return !w.exists(name) && !w.askedAway(step, name) })
 }
+
+// takenLater: the step had been done, or a later one is, and a later one was told to take this file away: "Write draft.txt", then "Rename draft.txt
+// to final.txt". The last look missed draft.txt, and a right result FAILED.
+func (w *Worker) takenLater(step *task.Step, name string) bool {
+	return slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool {
+		return s.ID > step.ID && (step.Status == "done" || s.Status == "done") && slices.ContainsFunc(orders(s.Text), func(o order) bool {
+			what := o.rest
+			if end := whatItTakes.FindStringIndex(what); end != nil {
+				what = what[:end[0]]
+			}
+			return carriesOff[o.verb] && speaksIn(what, name)
+		})
+	})
+}
+
+var (
+	carriesOff = wordSet("delete remove erase move rename")
+	// "Move draft.txt to final.txt" takes draft.txt, "Move the first line of draft.txt to final.txt" and "Delete all but draft.txt" do not
+	whatItTakes = regexp.MustCompile(`(?i)\s(?:to|into|as|in|inside|from|out|of|but|except|with|without|so|that|which)\b`)
+)
 
 // stillThere is the last look at a step without a check: nothing measures it but the files that must be there.
 func (w *Worker) stillThere(step *task.Step) bool {

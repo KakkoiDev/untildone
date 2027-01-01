@@ -872,6 +872,19 @@ class Stopped(Case):
         self.assertEqual(self.run_task(lambda n, body: WRITE, "--rework", "0", "--attempts", "1", "--turns", "1", task="TASK.md"), 2, self.out)
         self.assertIn("a new task begins", self.out)
 
+    @proves("P7")
+    def test_what_a_later_step_moves_or_removes_is_not_missed(self):
+        """The result was right, and the run FAILED: the last look asked for draft.txt, which the next step had been told to rename."""
+        for order, command in (("Rename draft.txt to final.txt", "mv draft.txt final.txt"), ("Merge draft.txt into final.txt and remove draft.txt", "cat draft.txt > final.txt; rm draft.txt")):
+            with self.subTest(order):
+                self.again()
+                (self.root / "final.txt").unlink(missing_ok=True)
+                self.steps(f"Write draft.txt | grep -rq ok . --include=*.txt\n{order} | grep -q ok final.txt && test ! -e draft.txt")
+                script = lambda n, body: shell(command) if step_of(body) == 2 and kind(body) == "action" else {**WRITE, "path": "draft.txt"}
+                self.assertEqual(self.run_task(script, "--attempts", "4", "--turns", "2", "--effort", "4", task="TASK.md"), 0, self.out)
+                self.assertEqual(self.there("draft.txt", "final.txt"), [False, True])
+                self.assertEqual(self.journal("regressed"), [])
+
     @proves("P371", "P90")
     def test_a_step_whose_tick_the_person_took_away_is_worked_on(self):
         """The tick was all that had made it done. With another step changed too, it stayed "done (ticked by you, not checked)", and nobody did it."""
