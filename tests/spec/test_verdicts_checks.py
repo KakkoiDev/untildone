@@ -47,6 +47,7 @@ IN_THE_FILE = {
     "two_lines": "  check: `python3 sum.py in.txt | grep -qx 6`\n  check: `python3 sum.py two.txt | grep -qx 3`\n",
     "a_list": "  check:\n  - `python3 sum.py in.txt | grep -qx 6`\n  - `python3 sum.py two.txt | grep -qx 3`\n",
     "a_code_block": '  check:\n  ```sh\n  # both must pass\n  got=$(python3 sum.py in.txt)\n  [ "$got" = 6 ] || exit 1\n  python3 sum.py two.txt | grep -qx 3\n  ```\n',
+    "a_quote_in_a_block": '  check:\n  ```sh\n  python3 sum.py two.txt | grep -qx 3  # it\'s the second file\n  test -f sum.py\n  ```\n',
 }
 
 NEVER_FAIL = {"true": "true", "or_true": "python3 sum.py in.txt || true", "echo_at_the_end": "python3 sum.py in.txt; echo done",
@@ -97,7 +98,7 @@ for name, check in FORMS.items():
 for name, lines in IN_THE_FILE.items():
     def in_file(self, lines=lines):
         self.both_ways(md=lines)
-    add("test_task_file_" + name, ["P600", *{"a_code_block": ["P250"], "a_list": ["P251"]}.get(name, [])], in_file)
+    add("test_task_file_" + name, ["P600", *{"a_code_block": ["P250"], "a_quote_in_a_block": ["P250"], "a_list": ["P251"]}.get(name, [])], in_file)
 
 for name, check in NEVER_FAIL.items():
     def never(self, check=check):

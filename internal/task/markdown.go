@@ -160,10 +160,11 @@ func script(code []string) string {
 		if line = py.Strip(line); line == "" || remark.Match(line) != nil {
 			continue
 		}
-		odd := func(mark string) bool { return strings.Count(line, mark)%2 == 1 }
-		open := begins.Search(line) != nil && len(closes.FindAll(line)) != len(loops.FindAll(line))
-		if open || goesOn.Search(line) != nil || odd("'") || odd(`"`) || odd("`") ||
-			strings.Count(line, "(") != strings.Count(line, ")") || strings.Count(line, "{") != strings.Count(line, "}") {
+		// `grep -q "print(" a.py` is a command of its own: a sign in quotes or in a comment opens nothing.
+		code, open := bareWords(line)
+		open = open || begins.Search(code) != nil && len(closes.FindAll(code)) != len(loops.FindAll(code))
+		if open || goesOn.Search(code) != nil || strings.Count(code, "`")%2 == 1 ||
+			strings.Count(code, "(") != strings.Count(code, ")") || strings.Count(code, "{") != strings.Count(code, "}") {
 			return whole
 		}
 		strict = strict || ends.Search(line) != nil
@@ -182,6 +183,43 @@ func script(code []string) string {
 		}
 	}
 	return strings.Join(lines, " &&\n")
+}
+
+// bareWords is what of a line bash reads as its own words and signs: without quoted text, comments and escaped signs. Of text in double
+// quotes $? and $! stay, which ask how the line before ended. open: a quote is not closed on this line.
+func bareWords(line string) (code string, open bool) {
+	var out strings.Builder
+	quote := byte(0)
+	for i := 0; i < len(line); i++ {
+		switch c := line[i]; {
+		case quote == '\'':
+			if c == quote {
+				quote = 0
+			}
+		case c == '\\':
+			if i++; i == len(line) {
+				out.WriteByte(c) // the line goes on
+			}
+		case quote == '"':
+			if c == quote {
+				quote = 0
+			} else if c == '$' {
+				for _, asks := range []string{"$?", "$!", "${?", "${PIPESTATUS", "$PIPESTATUS"} {
+					if strings.HasPrefix(line[i:], asks) {
+						out.WriteString("$?")
+					}
+				}
+			}
+		case c == '\'' || c == '"':
+			quote = c
+			out.WriteByte('_') // a word stands here: "#" behind it is no comment
+		case c == '#' && (i == 0 || strings.IndexByte(" \t;&|(", line[i-1]) >= 0):
+			return out.String(), false
+		default:
+			out.WriteByte(c)
+		}
+	}
+	return out.String(), quote != 0
 }
 
 // indent is how far a line is moved in, with a tab at every fourth place.
