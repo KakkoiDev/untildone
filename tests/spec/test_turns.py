@@ -242,7 +242,7 @@ class Tools(Case):
         self.assertEqual(self.run_task(lambda n, body: WRITE if "EARLIER ATTEMPTS" in head(body) else LOOK), 0, self.out)
         self.assertTrue(self.journal("repeat_refused"))
         self.assertEqual(len(self.journal("attempt_over")), 1)
-        self.assertIn("repeats refused", self.out)
+        self.assertIn("1 repeat refused", self.out)
 
     @proves("P29")
     def test_a_refused_tool_is_not_offered_next_time(self):
@@ -403,7 +403,7 @@ class Conversations(Case):
         self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: WRITE if "EARLIER ATTEMPTS" in head(body) else shell(f"echo {n} > b.txt")), 0, self.out)
         self.assertEqual((self.journal("attempt_over")[0]["why"], len([r for r in self.journal("turn") if r["attempt"] == 1])), ("8 turns were not enough", 8))
-        self.assertIn("fresh conversations", self.out)
+        self.assertIn("1 fresh conversation", self.out)
 
     @proves("P31")
     def test_replies_that_are_no_action(self):

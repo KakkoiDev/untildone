@@ -18,15 +18,17 @@ import (
 // their decision.
 
 var (
-	quotedPart  = regexp.MustCompile(`'[^']*'|"(?:[^"\\]|\\.)*"`)
-	toNowhere   = regexp.MustCompile(`\s*(?:[12&]?>>?\s*/dev/null|2>&1|<\s*/dev/null)`)
-	joins       = regexp.MustCompile(`&&|;|\n`)
-	isThere     = regexp.MustCompile(`^(?:test|\[\[?)\s+-[efsrx]\s+(\S+)(?:\s+\]\]?)?$`)
-	isReadable  = regexp.MustCompile(`^(?:python3?\s+-m\s+(?:py_compile|compileall)(?:\s+-\w+)*|(?:ba|z)?sh\s+-n|node\s+(?:--check|-c)|(?:ruby|perl)\s+-c|php\s+-l|blood\s+check)(?:\s+(\S+))?$`)
-	bareImport  = regexp.MustCompile(`\bpython3?\s+-c\s+(?:'(?:from\s+[\w.]+\s+)?import\s+[\w., ]+;?\s*'|"(?:from\s+[\w.]+\s+)?import\s+[\w., ]+;?\s*")`)
-	searchesIn  = regexp.MustCompile(`^[ef]?grep\s.*?\s(\S+)$`)
-	startsAlone = regexp.MustCompile(`^(?:python3?|bash|sh|zsh|node|ruby|perl|php|blood\s+run)\s+([^\s-]\S*)(?:\s+[^<>]*)?$|^(\./\S+)(?:\s+[^<>]*)?$`)
-	testLike    = regexp.MustCompile(`(?i)test|spec|check|verif`)
+	quotedPart    = regexp.MustCompile(`'[^']*'|"(?:[^"\\]|\\.)*"`)
+	toNowhere     = regexp.MustCompile(`\s*(?:[12&]?>>?\s*/dev/null|2>&1|<\s*/dev/null)`)
+	joins         = regexp.MustCompile(`&&|;|\n`)
+	isThere       = regexp.MustCompile(`^(?:test|\[\[?)\s+-[efsrx]\s+(\S+)(?:\s+\]\]?)?$`)
+	isReadable    = regexp.MustCompile(`^(?:python3?\s+-m\s+(?:py_compile|compileall)(?:\s+-\w+)*|(?:ba|z)?sh\s+-n|node\s+(?:--check|-c)|(?:ruby|perl)\s+-c|php\s+-l|blood\s+check)(?:\s+(\S+))?$`)
+	bareImport    = regexp.MustCompile(`\bpython3?\s+-c\s+(?:'(?:from\s+[\w.]+\s+)?import\s+[\w., ]+;?\s*'|"(?:from\s+[\w.]+\s+)?import\s+[\w., ]+;?\s*")`)
+	searchesIn    = regexp.MustCompile(`^[ef]?grep\s.*?\s(\S+)$`)
+	startsAlone   = regexp.MustCompile(`^(?:python3?|bash|sh|zsh|node|ruby|perl|php|blood\s+run)\s+([^\s-]\S*)(?:\s+[^<>]*)?$|^(\./\S+)(?:\s+[^<>]*)?$`)
+	asksRunnable  = regexp.MustCompile(`(?:^|[\s;&(])(?:test|\[\[?)\s+-x\s`)
+	makesRunnable = regexp.MustCompile(`(?i)^\W*(?:make|set|mark)\b[^.\n]*\bexecutable\b|\bchmod\b`)
+	testLike      = regexp.MustCompile(`(?i)test|spec|check|verif`)
 )
 
 // seen are the programs that a check is about, when it proves nothing of what they do. there: it only looks whether they are there and can be read.
@@ -80,6 +82,9 @@ func onlySeen(step *task.Step) bool {
 		return false
 	}
 	programs, there := seen(step.Check)
+	if makesRunnable.MatchString(step.Text) && asksRunnable.MatchString(step.Check) { // "Make tool.sh executable": that is what it does
+		return false
+	}
 	return len(programs) > 0 && !slices.ContainsFunc(programs, isTest) && (there || step.CheckFrom == "model")
 }
 

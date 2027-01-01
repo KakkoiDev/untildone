@@ -502,7 +502,7 @@ class Replies(Case):
     def test_silence_in_the_middle_of_a_reply(self):
         self.assertEqual(self.run_task(lambda n, body: ("stall", '{"thought":"I') if n < 1 else WRITE), 0, self.out)
         self.assertEqual([r["cut"] for r in self.journal("no_action")], ["stall"])
-        self.assertIn("replies cut (stall)", self.out)
+        self.assertIn("1 reply cut (stall)", self.out)
 
     @proves("P22")
     def test_a_reply_that_takes_too_long(self):
