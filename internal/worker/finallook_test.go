@@ -1,6 +1,9 @@
 package worker
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestVariationsOfAnExample(t *testing.T) {
 	var got []string
@@ -31,6 +34,26 @@ func TestACrashIsNoMessage(t *testing.T) {
 	} {
 		if crashes.MatchString(said) != crash {
 			t.Errorf("%q: %v", said, !crash)
+		}
+	}
+}
+
+// P731: a program that types the answer in is not told apart from a right one by the first line of a text of one line.
+func TestALineIsChangedInWhatItSays(t *testing.T) {
+	text := func(vs []variation) (out []string) {
+		for _, v := range vs {
+			out = append(out, v.text)
+		}
+		return out
+	}
+	for line, want := range map[string][]string{
+		"add 7 39\n": {"add 8 40\n", "39\n", "add 7 39 add 7 39\n"},
+		"Zoe\n":      {"Apf\n", "Zoe Zoe\n"},
+		"a 1\nb 2\n": nil,
+		"\n":         nil,
+	} {
+		if got := text(otherLines(line)); !slices.Equal(got, want) {
+			t.Errorf("%q: %q, want %q", line, got, want)
 		}
 	}
 }

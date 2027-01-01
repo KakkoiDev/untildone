@@ -146,6 +146,23 @@ class LastLooks(Case):
         self.assertNotIn("it crashes", self.out)
         self.assertIn("could not be tried", self.out)
 
+    @proves("P731")
+    def test_a_typed_answer_for_an_input_of_one_line_is_no_success(self):
+        """The one line was the first line too: nothing but the empty file changed what was printed, and the run ended with SUCCESS."""
+        head = "import sys\nd = open(sys.argv[1]).read().split()\n"
+        typed, real = head + "print(19 if d else 'nothing')\n", head + "print(sum(map(int, d)) if d else 'nothing')\n"
+        goal = "Write sum.py: `python3 sum.py FILE` prints the sum of the numbers in FILE. n.out is what is printed for `python3 sum.py n.txt`."
+        for program, without, code in ((typed, "", 4), (typed, "one-line", 0), (real, "", 0)):
+            with self.subTest(program=program, without=without):
+                self.put("n.txt", "7 3 9\n")
+                self.put("n.out", "19\n")
+                self.env["UNTILDONE_WITHOUT"] = without
+                self.assertEqual(self.run_task(self.writer("sum.py", lambda text: program, what="Print the sum"), "--rework", "0", "--hours", "0.05", task=goal, check=""), code, self.out)
+                self.assertEqual("prints the same whatever is in n.txt" in self.out, code == 4, self.out)
+                self.assertEqual(self.text("n.txt"), "7 3 9\n")
+                self.again()
+                (self.root / "sum.py").unlink()
+
     @proves("P191")
     def test_words_that_the_task_gives_the_program_are_not_typed_in(self):
         """`no mistakes` for a file that has the word no in it: the right program failed its check for ever."""

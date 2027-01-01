@@ -36,7 +36,10 @@ func (w *Worker) lookFor() float64 { return max(lookSeconds, min(2*w.recheckCost
 
 const onlyFirst = "with only its first line"
 
-type variation struct{ name, text string }
+type variation struct {
+	name, text string
+	probe      bool // made up only to see whether the answer follows what goes in: a crash on it says nothing
+}
 
 // variations of a text: what a person will sooner or later put into the file.
 func variations(text string) (out []variation) {
@@ -48,7 +51,7 @@ func variations(text string) (out []variation) {
 			changed += "\n"
 		}
 		if changed != text && !slices.ContainsFunc(out, func(v variation) bool { return v.text == changed }) {
-			out = append(out, variation{name, changed})
+			out = append(out, variation{name: name, text: changed})
 		}
 	}
 	add("empty")
@@ -58,6 +61,37 @@ func variations(text string) (out []variation) {
 	if words := strings.Fields(last); len(words) > 1 {
 		add("with a last line that ends too early", append(slices.Clone(lines[:len(lines)-1]), words[0])...)
 	}
+	return out
+}
+
+// otherLines is the rule one-line. A text of one line is its own first line, so nothing but the empty file said anything about a program that
+// types the answer in and prints it whenever the file is not empty, and it was a SUCCESS. Such a line is changed in what it says instead.
+func otherLines(text string) (out []variation) {
+	line := strings.TrimRight(text, "\n")
+	words := strings.Fields(line)
+	if len(words) == 0 || strings.Contains(line, "\n") {
+		return nil
+	}
+	add := func(name, changed string) {
+		if changed != line {
+			out = append(out, variation{name, changed + "\n", true})
+		}
+	}
+	next := func(r, first rune, n rune) rune { return first + (r-first+1)%n }
+	digits := strings.ContainsAny(line, "0123456789") // the letters are then the names that the program looks for
+	add("with other digits or letters", strings.Map(func(r rune) rune {
+		switch {
+		case r >= '0' && r <= '9':
+			return next(r, '0', 10)
+		case !digits && r >= 'a' && r <= 'z':
+			return next(r, 'a', 26)
+		case !digits && r >= 'A' && r <= 'Z':
+			return next(r, 'A', 26)
+		}
+		return r
+	}, line))
+	add("with only its last word", words[len(words)-1])
+	add("twice on its line", line+" "+line)
 	return out
 }
 
@@ -146,8 +180,16 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 		tries := variations(string(was))
 		if len(was) > largestInput { // five runs on all of it take too long; nothing and the first line do not
 			first, _, _ := strings.Cut(string(was), "\n")
-			tries = []variation{{"empty", ""}, {onlyFirst, first + "\n"}}
+			tries = []variation{{name: "empty"}, {name: onlyFirst, text: first + "\n"}}
 		}
+		var others []variation
+		if !ruleOff("one-line") {
+			others = otherLines(string(was))
+		}
+		if len(others) > 0 { // right after the empty file, and without the "first line", which is the text itself
+			tries = slices.Concat([]variation{{name: "empty"}}, others, slices.DeleteFunc(variations(string(was)), func(v variation) bool { return v.text == "" }))
+		}
+		bare, probed := false, false
 		for _, v := range tries {
 			if time.Now().After(until) {
 				whole, late = false, true
@@ -159,24 +201,30 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 			code, said := twin.Run(c.shows(check), limit, false)
 			if w.scriptOf(c.command) == "" || stillHas(under(twin.Root, name), v.text) {
 				tried++
+				probed = probed || v.probe
 				switch alike := said == usual && py.Strip(said) != ""; {
 				case alike:
 					same++
 					firstOnly = firstOnly || v.name == onlyFirst
+				case v.text == "" && len(others) > 0:
+					bare = true
 				case v.text == "":
 					guarded = true
 				}
 			}
-			if m := crashes.FindString(said); code != 0 && m != "" {
+			if m := crashes.FindString(said); code != 0 && m != "" && !v.probe {
 				saw = append(saw, fmt.Sprintf("Step %d: %s %s: it crashes: %s", id, name, v.name, py.Head(m, 200)))
 				if v.text == "" && ofEmpty.MatchString(w.state.Goal) && !ruleOff("empty-said") {
 					w.state.EmptyBreaks = append(w.state.EmptyBreaks, name)
 				}
-			} else if stoppedLate(code, said) {
+			} else if stoppedLate(code, said) && !v.probe {
 				saw = append(saw, fmt.Sprintf("Step %d: %s %s: it did not end in %.0f s", id, name, v.name, limit))
 			}
 		}
 		_ = os.WriteFile(under(twin.Root, name), was, 0o666)
+		if bare && probed { // that the empty file gives another answer is no more than for the first line alone, below
+			same++
+		}
 	}
 	// A program that lists the names in a folder prints the same whatever is in the files: one more file is another input.
 	for _, name := range names {
