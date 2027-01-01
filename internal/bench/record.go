@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"math"
 	"net/url"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -216,15 +218,15 @@ func eachLine(name string, do func([]byte)) {
 }
 
 // sawCheck looks for the hidden check in everything that the model was shown: the folder of the case, or a line of the check that is too long to be
-// written twice by chance. A line that is in TASK.md, too, is no secret.
+// written twice by chance. A line that is in TASK.md or in a file of start/, too, is no secret.
 func (c *Case) sawCheck(project string) (saw bool) {
 	secrets := [][]byte{[]byte(c.Dir)}
 	if real, err := filepath.EvalSymlinks(c.Dir); err == nil {
 		secrets = append(secrets, []byte(real))
 	}
-	task, _ := os.ReadFile(filepath.Join(c.Dir, taskFile))
+	given := c.given()
 	for _, l := range c.Lines {
-		if len(l.Text) >= 30 && !bytes.Contains(task, []byte(l.Text)) {
+		if len(l.Text) >= 30 && !slices.ContainsFunc(given, func(file []byte) bool { return bytes.Contains(file, []byte(l.Text)) }) {
 			secrets = append(secrets, []byte(l.Text))
 		}
 	}
@@ -244,6 +246,20 @@ func (c *Case) sawCheck(project string) (saw bool) {
 		})
 	}
 	return saw
+}
+
+// given are the files that a run has at its start.
+func (c *Case) given() (files [][]byte) {
+	task, _ := os.ReadFile(filepath.Join(c.Dir, taskFile))
+	files = append(files, task)
+	filepath.WalkDir(filepath.Join(c.Dir, startDir), func(path string, e fs.DirEntry, err error) error {
+		if err == nil && e.Type().IsRegular() {
+			data, _ := os.ReadFile(path)
+			files = append(files, data)
+		}
+		return nil
+	})
+	return files
 }
 
 func id(parts ...any) string {

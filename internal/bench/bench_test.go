@@ -456,6 +456,26 @@ func TestAFunctionThatTheModelLeftOut(t *testing.T) {
 	}
 }
 
+// What the case itself gives the model is no secret, also when the hidden check has the same line.
+func TestALineThatTheCaseItselfShows(t *testing.T) {
+	b := newBed(t)
+	b.simple("a")
+	line := "test \"$(cat out.txt)\" = right && test 1 = 1"
+	b.put("cases/a/hidden-check.txt", line+"\n")
+	b.put("cases/a/start/docs/HOWTO.md", "Check your work with:\n\n    "+line+"\n")
+	n := 0
+	b.act = func(string, string) string {
+		if n++; n == 1 {
+			return "cat docs/HOWTO.md"
+		}
+		return "echo right > out.txt"
+	}
+	b.says(0, "run", "--model", "good", "--runs", "1")
+	if r := b.rows()[0]; r.SawCheck || !r.Passed {
+		t.Errorf("%+v", r)
+	}
+}
+
 func TestOneFileOneSetup(t *testing.T) {
 	b := newBed(t)
 	b.simple("a", "b")
