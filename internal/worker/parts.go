@@ -18,6 +18,10 @@ import (
 // behind its parts. A part is done when its language can read it. The step of the program proves them all: it is compared with the
 // examples, and a part may be changed in it. In each of these steps the model sees what the parts are, and which of them are there.
 
+// asPython3: people write `python calc.py` as often as `python3 calc.py`, and mean the same. With the first one a plan without calc.py was
+// worked through to SUCCESS, and there was no calc.py.
+func asPython3(command string) string { return pythonOnly.ReplaceAllString(command, "python3 ") }
+
 // startedBy: the task shows a command that starts this program. A file of tests is none: it does not put parts together.
 func (w *Worker) startedBy(name string) bool {
 	runner := runnerOf(name)
@@ -25,7 +29,7 @@ func (w *Worker) startedBy(name string) bool {
 		return false
 	}
 	for _, m := range inBackticks.FindAllStringSubmatch(w.state.Goal, -1) {
-		if strings.HasPrefix(m[1], runner+" ") && slices.ContainsFunc(strings.Fields(m[1]), func(word string) bool { return strings.TrimPrefix(word, "./") == name }) {
+		if strings.HasPrefix(asPython3(m[1]), runner+" ") && slices.ContainsFunc(strings.Fields(m[1]), func(word string) bool { return strings.TrimPrefix(word, "./") == name }) {
 			return true
 		}
 	}

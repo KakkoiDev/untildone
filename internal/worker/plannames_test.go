@@ -77,6 +77,9 @@ func TestTheProgramThatTheTaskStartsHasAStep(t *testing.T) {
 	if len(texts) != 3 || !strings.HasPrefix(texts[2], "Write calc.py") || !slices.Equal(partOf, []string{"calc.py", "calc.py", ""}) {
 		t.Errorf("%q %q", texts, partOf)
 	}
+	if texts, _, partOf := planned2(t, strings.ReplaceAll(goal, "python3", "python"), rows); len(texts) != 3 || !slices.Equal(partOf, []string{"calc.py", "calc.py", ""}) {
+		t.Errorf("python: %q %q", texts, partOf)
+	}
 	for _, goal := range []string{ // a command that starts a file of tests or a module, or names a file that a step has
 		"Make a calculator. `python3 -m pytest test_x.py` passes.",
 		"Make a calculator. `python3 parser.py 2+3` prints 5.",

@@ -26,9 +26,10 @@ func (w *Worker) notStarted(step *task.Step) (missing []string) {
 	}
 	for _, text := range texts {
 		for _, m := range inBackticks.FindAllStringSubmatch(text, -1) {
-			for _, name := range strings.Fields(m[1]) {
+			command := asPython3(m[1])
+			for _, name := range strings.Fields(command) {
 				start := runnerOf(name) + " " + name
-				if runnerOf(name) == "" || m[1] != start && !strings.HasPrefix(m[1], start+" ") || placeholder.MatchString(name) ||
+				if runnerOf(name) == "" || command != start && !strings.HasPrefix(command, start+" ") || placeholder.MatchString(name) ||
 					w.exists(name) || w.unwritable(name) || slices.Contains(missing, name) ||
 					slices.ContainsFunc(texts, func(t string) bool { return takesAway.Search(t) != nil && speaksIn(t, name) }) {
 					continue

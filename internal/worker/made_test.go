@@ -16,6 +16,7 @@ func TestTheLastStepOfAPlanWantsTheProgramThatTheTaskStarts(t *testing.T) {
 	}{
 		{goal, "Write notes", "Check the numbers", "", "sum.py"},
 		{goal, "Write notes", "Check the numbers", "last-starts", ""},
+		{"`python sum.py FILE` prints the sum.", "Write notes", "Check the numbers", "", "sum.py"},
 		{"Sum.", "Make `python3 sum.py FILE` work", "Document it", "", "sum.py"}, // the step shows it, the goal does not
 		{goal, "Delete sum.py", "Check the numbers", "", ""},
 		{"Run `python3 FILE.py`.", "Write notes", "Check", "", ""},
