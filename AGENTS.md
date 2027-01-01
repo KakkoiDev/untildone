@@ -90,6 +90,9 @@ version as it was before the work of the last days of 2026. **`blood` is where a
 go build -o untildone ./cmd/untildone
 ```
 
+On the owner's Mac `~/.local/bin/untildone` is a link to that file, so `untildone` in any folder is the last build of this repository.
+Build it after every commit. Elsewhere, once: `ln -s "$PWD/untildone" ~/.local/bin/untildone`.
+
 ```bash
 go test ./internal/... -count=1
 ```
