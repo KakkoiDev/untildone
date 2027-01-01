@@ -412,8 +412,11 @@ func (e *Engine) takeChecklist(text string) error {
 	}
 	if one(text, []string{"ok", "okay", "yes", "y"}) {
 		for n, step := range s.Steps {
-			if step.File == "" {
+			switch name := filepath.Clean(step.File); {
+			case step.File == "":
 				e.note("Step %d does not name the file it makes, so nobody could see whether it is done. Say it with: edit %d", n+1, n+1)
+			case strings.EqualFold(name, "PLAN.md") || strings.EqualFold(name, "TASK.md"): // it is there when the work begins
+				e.note("Step %d makes %s, which this talk writes itself, so the step would count as done before it is begun. Give its file another name with: edit %d", n+1, step.File, n+1)
 			}
 		}
 		if len(s.Steps) == 0 {

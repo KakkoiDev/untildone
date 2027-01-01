@@ -948,3 +948,23 @@ func TestTheChecksAreTriedAgainWhenTheTalkGoesOnAtTheApproval(t *testing.T) {
 		t.Errorf("%+v", q)
 	}
 }
+
+// The talk writes PLAN.md and TASK.md itself: a step that makes one of them was done the moment the plan was written, and a run said
+// SUCCESS after no turn at all.
+func TestAStepCannotMakeAFileThatTheTalkWrites(t *testing.T) {
+	for _, file := range []string{"PLAN.md", "TASK.md", "plan.md", "./Task.md"} {
+		k := begin(t)
+		k.say(toChecklist...)
+		q := k.say("list: edit 2 Write "+file+": the plan of the garden", "list: ok")
+		if q.Stage != Checklist {
+			t.Errorf("%s: %+v", file, q)
+			continue
+		}
+		k.has(notes(q), "edit 2")
+	}
+	k := begin(t)
+	k.say(toChecklist...)
+	if q := k.say("list: edit 2 Write docs/PLAN.md: the plan of the garden", "list: ok"); q.Stage != Tests {
+		t.Errorf("a file of that name in a folder is another file: %+v", q)
+	}
+}
