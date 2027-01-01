@@ -21,6 +21,7 @@ The name of the task file is looked for from the folder you are in, not from `--
 2. Put an example into the folder: what goes in and what must come out. Give both the same name with another ending (`trades.txt`,
    `trades.out`), and say so: "trades.txt is an example, and trades.out is what is printed for it." Then the check is a comparison with
    the example, not something the model thought up. Is there more than one input, put the commands into a script and name what it prints: "try.out is what is printed for `bash try.sh`."
+   A script ends with the exit code of its last command, and a check needs 0: when that command shows an error on purpose, put a line `true` behind it.
 3. Say every rule that matters, best as a list with one rule on each line. Give an example for each rule that a program could easily get
    wrong: an example proves only what it reaches. `untildone plan` names the cases that no example shows and brings an input for each.
 4. Programs are written in Python with its standard library. Say "in the Blood programming language" to get Blood; `blood` must then be on the PATH.

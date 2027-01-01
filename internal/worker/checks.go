@@ -200,7 +200,13 @@ func (w *Worker) runCheck(step *task.Step) bool {
 	}
 	output, unknown := unknownArguments(output)
 	step.Score, step.Aim = w.howFar(output, trace, reached), task.Aim{}
+	earlier := ""
 	if code != 0 && output == "" && trace != "" {
+		earlier = w.earlierPart(step.Check, code, said)
+	}
+	if earlier != "" {
+		output = earlier
+	} else if code != 0 && output == "" && trace != "" {
 		// `grep -q` and `test` fail without a word; the shell's trace shows which part failed and with what values
 		output = "the check printed nothing; the last command below is the one that failed:\n" + strings.Join(lastOf(py.Splitlines(trace), 8), "\n")
 		words, aim := plainly(trace, w.space.Root)
@@ -239,7 +245,7 @@ func (w *Worker) runCheck(step *task.Step) bool {
 		step.LastCheck += w.neverCalled(step) + unknown
 		step.LastCheck += w.missingNames() + w.staleNames()
 	}
-	if lines := failedExamples(step.Check, trace); code != 0 && len(lines) > 0 {
+	if lines := failedExamples(step.Check, trace); code != 0 && earlier == "" && len(lines) > 0 {
 		step.LastCheck += "\nIn words: it is right when " + strings.Join(lines, ", and ") + ". Above, < is what the program printed, > is what is missing." + onlySpaces(output) + whereItDiffers(output)
 	}
 	if at := slices.Index(restored, workspace.Settings); at >= 0 {

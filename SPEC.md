@@ -1299,6 +1299,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1010** A file that another step makes, that is not there yet, and that the program of this step asks for already (`No module named 'pages'`, `Cannot find module './pages'` in the output of the check) may be written now, beside the files that the step names (8.3; the rule `missed-file`).
 
+**P1048** When a check fails without a word, the last command of its pipe found nothing wrong, and a command before it ended with another exit code than 0, then this is what the model and the report are told (the rule `earlier-part`): which command, its code, and that what it printed is right; not that the last command failed. `bash wrong.sh | diff - wrong.out` fails like this when the last program in `wrong.sh` has to end with 1. The check is not made looser: it does not pass, and the text names the form of a check in which that code does not count.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

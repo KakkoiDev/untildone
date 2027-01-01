@@ -1679,6 +1679,23 @@ class Tasks(Case):
                     code = self.run_task(lambda n, body: {**WRITE, "path": "add.py", "content": program} if kind(body) == "action" or wants_file(body) else "?",  # noqa: B023
                                          "--rework", "0", "--effort", "1", "--hours", "0.1", task="Write add.py. `python3 add.py FILE` prints the sum of the numbers in FILE.", check=check)
                     self.assertEqual(code, end, self.out)
+    @proves("P1048")
+    def test_a_program_that_printed_the_right_lines_and_ended_with_an_error_is_not_told_that_the_comparison_failed(self):
+        """The last program of an example has to end with 1. The report said "the command that failed: diff - wrong.out", and there was no difference."""
+        self.put("wrong.sh", "python3 half.py 4\npython3 half.py 3\n")
+        self.put("wrong.out", "2\nnot even\n")
+        right = "import sys\nn = int(sys.argv[1])\nif n % 2:\n    print('not even')\n    sys.exit(1)\nprint(n // 2)\n"
+        self.steps("Write half.py, which prints the half of a number, or `not even` and ends with exit code 1 | bash wrong.sh | diff - wrong.out")
+        code = self.run_task(lambda n, body: {**WRITE, "path": "half.py", "content": right}, "--effort", "3", "--rework", "0", task="TASK.md")
+        self.assertEqual(code, 5, self.out)                                                      # the check is the person's: it is not made looser
+        said = self.state()["steps"][0]["last_check"]
+        told = [m["content"] for b in self.requests for m in b["messages"] if "ended with exit code 1, and it needs 0" in m["content"]]
+        self.assertTrue(told, "the model was not told")
+        for text in (said, self.out, told[-1]):
+            self.assertIn("`bash wrong.sh` ended with exit code 1", text)
+            self.assertIn("what is printed is right", text)
+            self.assertNotIn("the one that failed", text)
+            self.assertNotIn("the command that failed", text)
 
     @proves("P217")
     def test_an_end_that_the_check_goes_on_after_may_be_right(self):
