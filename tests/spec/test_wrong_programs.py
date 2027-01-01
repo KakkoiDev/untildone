@@ -94,6 +94,15 @@ class WrongPrograms(Case):
             with self.subTest(name):
                 self.assertEqual(self.ends("order.py", program, task, {**LINES, "want.txt": want}), 0, self.out)
 
+    @proves("P785")
+    @aside_from("to-the-end")
+    def test_a_refusal_that_begins_with_the_word_error_is_no_crash(self):
+        """A right program that does not write over a file said `Error: out.txt is there already`, and was given up because "it crashes"."""
+        for said in ("Error: out.txt is there already", "FileExistsError: out.txt"):
+            with self.subTest(said):
+                program = SORT + f"if os.path.exists(sys.argv[2]):\n    sys.exit({said!r})\nopen(sys.argv[2], 'w').writelines(lines)\n"
+                self.assertEqual(self.ends("order.py", program, WRITES, LINES), 0, self.out)
+
     @proves("P786")
     @aside_from("to-the-end")
     def test_a_program_that_never_looks_at_its_arguments(self):

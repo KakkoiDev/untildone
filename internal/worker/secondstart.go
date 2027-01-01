@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/KakkoiDev/untildone/internal/py"
@@ -30,6 +31,28 @@ func (c compared) outputOf(check string) string {
 	}
 	return ""
 }
+
+// stackBelow: the lines that node prints under the message of an error that nothing caught.
+var stackBelow = regexp.MustCompile(`(?m)^[\w.]*(?:Error|Exception): .*\n\s+at `)
+
+// diedOf is the line with which a program broke down, else "". `Error: out.txt is there already` is what a program says that refuses in its own words, and a
+// right one was given up for it: a message alone is no crash, only one with the traceback that the language prints when nothing caught the error.
+func diedOf(said string) string {
+	if m := traceback.FindStringSubmatch(said); m != nil {
+		return m[1]
+	}
+	if m := stackBelow.FindString(said); m != "" {
+		return strings.TrimSpace(strings.Split(m, "\n")[0])
+	}
+	for _, m := range crashes.FindAllString(said, -1) {
+		if !ownMessage.MatchString(m) {
+			return m
+		}
+	}
+	return ""
+}
+
+var ownMessage = regexp.MustCompile(`^[\w.]*(?:Error|Exception): `)
 
 // secondStart runs the command of each example twice in one copy of the project and says what is wrong after that, "" when nothing is.
 func (w *Worker) secondStart(step *task.Step, found []compared, until time.Time) string {
@@ -78,7 +101,7 @@ func (w *Worker) startedTwice(step *task.Step, c compared) string {
 		again += " > /dev/null && cat " + output
 	}
 	code, second := twin.Run(again, w.lookFor(), false)
-	if m := crashes.FindString(second); code != 0 && m != "" {
+	if m := diedOf(second); code != 0 && m != "" {
 		return fmt.Sprintf("the second time that `%s` is run, with nothing changed in between, it crashes: %s", c.command, py.Head(m, 200))
 	}
 	if output != "" && code == 0 && second != first && !growsOn.MatchString(w.state.Goal+"\n"+step.Text) {
