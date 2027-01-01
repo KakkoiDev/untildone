@@ -174,6 +174,36 @@ class Rules(Case):
         self.assertEqual([e["got"] for e in self.journal("rule_tried")], ["d\nc"] * 3)
         self.assertEqual(self.text(".order"), "reverse\n")
 
+    @proves("P201")
+    def test_an_empty_line_that_the_check_does_not_look_at_is_no_mistake(self):
+        """The judge left out the empty line between two words. The report told of three broken rules, and the check of the cases passed before any work."""
+        program = ONCE.replace("sep='\\n'", "sep='\\n\\n'")
+        case = {"case": "two words", "files": [], "commands": [["python3", "show.py", "c", "d"]], "must_print": ["c", "x"]}
+        self.assertEqual(self.run_task(self.judges(program, case, ["c", "d"]), *OPTIONS, "--effort", "3", task=TASK, check=""), 0, self.out)
+        self.assertEqual([(e["stands"], e["got"]) for e in self.journal("rule_tried")], [(False, "c\n\nd")] * 3)
+        self.assertIn("none was found broken", self.out)
+        self.assertEqual(len(self.state()["steps"]), 1)
+
+    @proves("P717")
+    def test_a_file_that_is_missing_beside_another_one_is_noticed(self):
+        """The case brought in.txt along and named bad.txt too. Nobody told the model, and a wrong program was a SUCCESS with every rule tried."""
+        first = "import os, sys\nfor f in sys.argv[1:]:\n    if not os.path.exists(f):\n        sys.exit(print('cannot open', f))\nprint(*sorted(w for f in sys.argv[1:] for w in open(f).read().split()), sep='\\n')\n"
+        right = first.replace("sorted(w for f in sys.argv[1:] for w in open(f).read().split())", "sorted({w for f in sys.argv[1:] for w in open(f).read().split()})")
+        plain = self.writer(None, first=first, repair=right)
+        self.put("words.txt", "b\na\n")
+        self.put("example.sh", "python3 show.py words.txt\n")
+
+        def script(n, body):
+            text = body["messages"][-1]["content"]
+            if RULE in text:
+                files = [{"name": "in.txt", "content": "c\n"}] + [{"name": "bad.txt", "content": "c\n"}] * ("bad.txt is not there" in text)
+                return {"case": "a word in two files", "files": files, "commands": [["python3", "show.py", "in.txt", "bad.txt"]], "must_print": ["c"]}
+            if "What must command" in text and "> bad.txt" not in text:
+                return {"because": "it is not there", "prints": ["cannot open bad.txt"]}
+            return plain(n, body)
+        self.assertEqual(self.run_task(script, *OPTIONS, task=TASK.replace("WORDS`", "FILES`"), check=""), 0, self.out)
+        self.assertEqual(self.text("show.py"), right, self.journal("rule_tried"))
+
     @proves("P709")
     def test_a_case_that_never_starts_the_program_is_no_case(self):
         """It only made a file. Nothing was printed, its answer never came, and a right program was worked on for ten minutes."""

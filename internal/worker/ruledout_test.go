@@ -34,7 +34,9 @@ func TestACaseStartsTheProgramAndHasItsFiles(t *testing.T) {
 		{"python3 app.py bad.csv", "error: cannot open bad.csv", "error: no file bad.csv", ""},           // the case is about that
 		{"printf '%s' 'x' > bad.csv; python3 app.py bad.csv", "bad.csv: 1 line", "1", ""},
 		{"python3 app.py there.csv", "there.csv: 1 line", "1", ""},
-		{"python3 app.py a", "see help.txt", "1", ""}, // the program speaks of a file, the case does not
+		{"printf '%s' 'x\n' > in.csv; python3 app.py in.csv bad.csv", "cannot open bad.csv", "1", "bad.csv"},   // beside a file that is there
+		{"printf '%s' 'see; python3 app.py bad.csv\n' > in.csv; python3 app.py in.csv", "no bad.csv", "1", ""}, // in the text of a file
+		{"python3 app.py a", "see help.txt", "1", ""},                                                          // the program speaks of a file, the case does not
 	} {
 		if got := w.neverMade(c.commands, c.printed, c.must); got != c.want {
 			t.Errorf("%q: %q", c.commands, got)

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/py"
@@ -86,14 +87,20 @@ func (w *Worker) neverMade(commands, printed, must string) string {
 	return ""
 }
 
-// namedBare: the name is a whole word of a command, not a part of the text of a file.
+// namedBare: the name is a whole word of a command that starts Python, not a part of the text of a file. The files of a case are written in front of
+// its first command, on the same line: with one of them there, nobody noticed that another one was missing.
 func namedBare(commands, name string) bool {
-	for _, line := range strings.Split(commands, "\n") {
-		if words := strings.Fields(line); len(words) > 2 && words[0] == "python3" {
-			for _, word := range words[2:] {
-				if strings.Trim(word, `'"`) == name {
-					return true
-				}
+	bare := caseTexts.ReplaceAllStringFunc(commands, func(text string) string {
+		if strings.ContainsAny(text, " \t\n;") {
+			return "''"
+		}
+		return text
+	})
+	for _, command := range strings.FieldsFunc(bare, func(r rune) bool { return r == '\n' || r == ';' }) {
+		words := strings.Fields(command)
+		for n := slices.Index(words, "python3") + 2; n >= 2 && n < len(words); n++ {
+			if strings.Trim(words[n], `'"`) == name {
+				return true
 			}
 		}
 	}
