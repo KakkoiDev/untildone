@@ -43,7 +43,7 @@ var helpOf = map[string]string{
 	Checklist:     "This is the list that the model will work through, one step after the other, without you. Small steps that each make one file work best; change the list until you would hand it to a beginner.",
 	Tests:         "A test is an example whose right answer you know: the work goes on until the program prints exactly that. What has no test is not checked by anybody.",
 	Approval:      "Read the plan as a whole; nothing is worked on before your yes. After it PLAN.md is there for you, and TASK.md for the model.",
-	written:       "The plan is approved and written. In the queue it waits for its turn; the work begins when you start the queue.",
+	written:       "The plan is approved and written. Nothing is built yet: the command below starts the work.",
 }
 
 var (

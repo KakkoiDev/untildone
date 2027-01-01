@@ -9,7 +9,8 @@ USAGE
   untildone queue run [options] [options of `untildone run`]
 
 OPTIONS
-  --slice N   hours before a task without an answer lets the others go first
+  --slice N   hours for one task; when it is not finished then, the next ones
+              go first, and it goes on after them
               (default 1)
   --watch     when the line is empty, wait for new tasks
   -h, --help  show this help

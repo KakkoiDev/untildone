@@ -78,7 +78,11 @@ func report(store *task.Store, active bool) string {
 			settled++
 		}
 	}
-	first := fmt.Sprintf("%s: %d/%d steps, %d turns", status, done, len(state.Steps), state.Turns)
+	turns := "turns"
+	if state.Turns == 1 {
+		turns = "turn"
+	}
+	first := fmt.Sprintf("%s: %d/%d steps, %d %s", status, done, len(state.Steps), state.Turns, turns)
 	if state.Model != "" {
 		first += ", model " + state.Model
 	}

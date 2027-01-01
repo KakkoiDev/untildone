@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/KakkoiDev/untildone/internal/actions"
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
 )
@@ -27,7 +28,7 @@ func (w *Worker) leftOver() (made, changed []string) {
 	}
 	for _, path := range w.space.FilesN(300) {
 		name := w.space.Rel(path)
-		if typed(name) || isProgramName(name) || w.space.IsProtected(name) ||
+		if typed(name) || isProgramName(name) || w.space.IsProtected(name) || slices.Contains(w.state.Ruined, name) ||
 			slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool { return slices.Contains(s.Touched, name) }) {
 			continue // somebody wrote it
 		}
@@ -41,6 +42,27 @@ func (w *Worker) leftOver() (made, changed []string) {
 }
 
 var scriptIn = regexp.MustCompile(`\b(?:bash|sh) (?:'[^']+\.sh'|[\w./-]+\.sh)`)
+
+// spoiled notes which files of the person a command of the model has changed (before: those that were changed already). They are not the data that a
+// program keeps: with the files of the beginning the check of a finished step would pass, although its work is destroyed in the project.
+// A command that starts a program of the project may change its data.
+func (w *Worker) spoiled(c *call, before []string) {
+	for _, name := range w.changedNow(c) {
+		if !slices.Contains(before, name) && !slices.Contains(w.state.Ruined, name) {
+			w.state.Ruined = append(w.state.Ruined, name)
+		}
+	}
+}
+
+func (w *Worker) changedNow(c *call) []string {
+	if c.Tool != "run" && !actions.Writes(c.Tool) || ruleOff("data-afresh") || w.store == nil ||
+		!slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool { return scriptIn.MatchString(s.Check) }) ||
+		c.Tool == "run" && slices.ContainsFunc(w.programs(), func(name string) bool { return strings.Contains(c.Get("command"), name) }) {
+		return nil
+	}
+	_, changed := w.leftOver()
+	return changed
+}
 
 // afresh runs the check of a step that failed, and said this, on the data of the beginning. tried is false when there is no reason to.
 func (w *Worker) afresh(step *task.Step, said string, limit float64) (code int, output string, tried bool) {

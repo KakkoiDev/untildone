@@ -44,10 +44,10 @@ func lineUp(a *Args, options []string) int {
 	case "stop":
 		hint("asking the runner to stop ...")
 		if !stopRunner(line, time.Minute) {
-			tell("the runner does not stop. Try again; its process is in " + task.WithSuffix(line.Path, ".running"))
+			tell("the runner has not stopped within a minute: it may be ending a command. Type the same again; the number of its process is in " + task.WithSuffix(line.Path, ".running"))
 			return 1
 		}
-		say("the queue is not running")
+		say("no runner works on the queue now. To start one: untildone queue run")
 		return 0
 	case "run":
 		proc.StayAwake(runtime.GOOS)

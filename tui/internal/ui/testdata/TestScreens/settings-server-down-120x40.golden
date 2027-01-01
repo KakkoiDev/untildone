@@ -9,7 +9,7 @@
      The first one the server has
    › qwen2.5-coder:1.5b
 
-   Hours per turn in line
+   Hours for one task before the next one
    After this long, a task without an answer lets the next one go first.
    1
 

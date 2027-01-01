@@ -182,7 +182,9 @@ func (a *attempt) run(c *call) string {
 		}
 		a.log("repeat_refused", "step", a.step.ID, "call", c.brief, "strikes", a.strikes)
 	default:
+		before := a.changedNow(c)
 		c.ok, c.result = a.space.Act(c.Action)
+		a.spoiled(c, before)
 		if first := a.comesFrom(a.step, c.Get("path")); first != "" && !c.ok && c.Tool == "read_file" {
 			c.result = "error: " + first
 		}

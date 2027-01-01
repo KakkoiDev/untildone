@@ -58,7 +58,7 @@ func (p *setup) ask() {
 	p.form = huh.NewForm(huh.NewGroup(
 		where.field.Key("url").Title("Address of the model server").Value(&p.url).Validate(goodURL),
 		p.pick,
-		hours.field.Key("hours").Title("Hours per turn in line").Value(&p.hours).Validate(goodHours),
+		hours.field.Key("hours").Title("Hours for one task before the next one").Value(&p.hours).Validate(goodHours),
 		command.field.Key("command").Title("Command that starts the server").Value(&p.command),
 	)).WithShowHelp(false).WithShowErrors(false).WithTheme(p.app.theme.huh()).WithKeyMap(formKeys())
 	p.w = 0

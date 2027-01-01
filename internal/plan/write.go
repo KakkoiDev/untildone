@@ -221,5 +221,5 @@ func (e *Engine) Task() (string, error) {
 			return text, nil
 		}
 	}
-	return "", errors.New("the steps cannot be written as a TASK.md that means the same. Look for odd signs in the checklist, and change them")
+	return "", errors.New("the steps cannot be written as a TASK.md that is read back with the same meaning. Say one that has a sign such as # or [, or a line that begins with check:, in other words")
 }

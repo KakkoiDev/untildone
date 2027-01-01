@@ -60,6 +60,9 @@ func (w *Worker) handsFree() bool {
 		for range 2 { // a busy machine is slow once
 			waits = waits && !w.passesNow(&silent)
 		}
+		if w.cfg.Over(0) { // both were cut off at the limit of the run, which says nothing
+			return false
+		}
 		w.log("hands_free", "step", s.ID, "waits", waits)
 		if !waits {
 			continue

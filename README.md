@@ -41,7 +41,8 @@ Update: the same `go install` line again. Remove: delete that one file, `rm "$(g
 
 ## First steps
 
-In an empty folder, one goal and one check:
+In an empty folder, one goal and one check. A **check** is a command that ends without an error when the work is right, as you would try it yourself: here the
+program is started, and `grep` looks for "hello" in what it prints.
 
 ```bash
 untildone run "Write hello.py that prints hello" --check "python3 hello.py | grep -q hello" --model qwen3:1.7b

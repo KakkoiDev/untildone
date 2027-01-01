@@ -373,7 +373,7 @@ func lateTicks(old *task.State, steps []task.Item) string {
 	if len(changed) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("The tick of step %s was changed after this task began, so it does not count: a model can write one too. To begin anew, move .untildone away.", strings.Join(changed, ", "))
+	return fmt.Sprintf("The tick of step %s was changed after this task began, so it does not count: a model can write one too. To begin anew: add --fresh.", strings.Join(changed, ", "))
 }
 
 // setAside keeps the record of another assignment.

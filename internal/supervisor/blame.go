@@ -84,7 +84,7 @@ func running(beat *py.Object) (commands []string) {
 
 // Words tells the person at the terminal, who may have meant it.
 func (b *Blame) Words() string {
-	return fmt.Sprintf("a signal to stop came while a command of the model was running that may have sent it: the command is ended, the work goes on. To stop it: Ctrl-C, or kill -USR1 %d", os.Getpid())
+	return fmt.Sprintf("a signal to stop came while a command of the model was running that may have sent it: the command is ended, the work goes on. To stop the run: Ctrl-C in its terminal, or from elsewhere: kill -USR1 %d", os.Getpid())
 }
 
 func canSend(folder, command string) int {

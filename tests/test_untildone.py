@@ -1044,7 +1044,7 @@ class Stopping(Case):
         with mock.patch.dict(os.environ, UNTILDONE_WITHOUT="truth-stays"):      # with that rule nobody asks what is only read
             self.assertEqual(self.go(script, task="Sum a.txt into out.txt", check=""), 4)    # nobody checked the sum
         self.assertEqual((self.root / "a.txt").read_text(), "a\n")
-        self.assertIn("done: 1/1 steps", self.out)
+        self.assertIn("done, not proven: 1/1 steps", self.out)
 
     def test_the_check_cannot_be_edited_to_pass(self):
         (self.root / "test_out.py").write_text("assert open('out.txt').read() == 'ok\\n'\n")
@@ -1722,7 +1722,8 @@ class Crashes(Case):
                 (self.root / ".untildone/state.json").write_text(damaged)
                 (self.root / "out.txt").unlink(missing_ok=True)
                 status = subprocess.run([BIN, "status", str(self.root)], cwd=HERE.parent, capture_output=True, text=True, timeout=30)
-                self.assertEqual((status.returncode, status.stdout + status.stderr), (1, "nothing has run here\n"))
+                self.assertEqual(status.returncode, 1)
+                self.assertRegex(status.stdout + status.stderr, r"state\.json .*damaged|^nothing has run here\n$")
                 self.assertEqual(self.go(lambda n, body: WRITE), 0, self.out)
                 self.assertTrue((self.root / "out.txt").exists())
 

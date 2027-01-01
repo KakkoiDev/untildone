@@ -179,7 +179,7 @@ func TestRunToTheEndAndTheRecords(t *testing.T) {
 	p := newProject(t)
 	url, count := model(t, always(write))
 	out := p.says(0, "run", "make out.txt", "--check", "grep -q ok out.txt", "--url", url)
-	if out != "SUCCESS: every check passes.\ndone: 1/1 steps, 1 turns, model tiny\n  [x] 1. make out.txt  attempts 1, turns 1\n  new files: out.txt\n\n"+
+	if out != "SUCCESS: every check passes.\ndone: 1/1 steps, 1 turn, model tiny\n  [x] 1. make out.txt  attempts 1, turns 1\n  new files: out.txt\n\n"+
 		"WHAT WAS TESTED\n  Step 1: this passes: grep -q ok out.txt\n  Nothing else was tried. If something that matters to you is missing here, say it: untildone rework \"...\" --url "+url+"\n" || p.text(".untildone/report.txt") != out || count() != 1 {
 		t.Errorf("%q, %d requests", out, count())
 	}

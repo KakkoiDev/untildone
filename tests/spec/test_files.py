@@ -167,6 +167,15 @@ class Kept(Case):
                 self.assertTrue(heard)
                 self.assertEqual("line 7 of a.txt is wrong" in heard[0], told, heard[0])
 
+    @proves("P410", "P49")
+    def test_what_the_model_ruined_is_no_data_of_a_program(self):
+        """The check of step 1 starts a script, and a.txt was there before: on the files of the beginning it passed, and nobody saw that step 2 had destroyed it."""
+        self.put("a.txt", "one\n")
+        self.put("look.sh", "grep -q one a.txt\n")
+        self.steps("a says one | bash look.sh\nb says two | grep -q two b.txt")
+        code = self.run_task(lambda n, body: shell("echo ruined > a.txt; echo two > b.txt"), "--turns", "3", "--effort", "1", "--rework", "0", task="TASK.md")
+        self.assertEqual((code, self.text("a.txt"), "finished work was restored" in self.out), (0, "one\n", True), self.out)
+
     @proves("P49")
     def test_finished_work_that_a_later_step_destroys_comes_back(self):
         self.steps("a says one | grep -q one a.txt\nb says two | grep -q two b.txt")

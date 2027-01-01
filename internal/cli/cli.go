@@ -163,7 +163,7 @@ func checkRunOptions(a *Args, options []string) (float64, error) {
 	case given.DryRun:
 		return 0, usageOf("it has no --dry-run. The line is shown by: untildone queue")
 	case given.Fresh:
-		return 0, usageOf("it goes on with tasks that had their share of the time, so it has no --fresh")
+		return 0, usageOf("a task that was not finished goes on where it was, so there is no --fresh here. To begin one anew: untildone run TASK.md --fresh")
 	case tooSmall(given) != "":
 		return 0, usageOf(tooSmall(given))
 	case given.KeyFile == "-":

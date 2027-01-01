@@ -33,6 +33,7 @@ type State struct {
 	NotCompared []string `json:"not_compared,omitempty"` // an example of the person that no check looked at
 	SameAlways  []string `json:"same_always,omitempty"`  // files whose content changed nothing in what the finished program prints
 	Looked      []string `json:"looked,omitempty"`       // what the last look at the finished program saw
+	Ruined      []string `json:"ruined,omitempty"`       // files of the person that the model itself changed, not a program (the rule data-afresh)
 	LookSkipped bool     `json:"look_skipped,omitempty"` // a compared program could not be tried on other input before the run ended
 	Agreed      string   `json:"agreed,omitempty"`       // what the parts of the program have for each other
 	Unrun       []Place  `json:"unrun,omitempty"`        // where the finished program says something that no check made it say

@@ -508,7 +508,7 @@ class Repairs(Case):
     def test_other_versions_of_a_file_are_drawn_and_the_check_chooses(self):
         self.assertEqual(self.run_task(lambda n, body: name("out.txt") if kind(body) == "action" else "```\n" + ("ok" if body["temperature"] > 0.7 else "no") + "\n```"), 0, self.out)
         self.assertEqual([r["check"] for r in self.journal("version")][-1], True)
-        self.assertIn("other versions of a file tried", self.out)
+        self.assertRegex(self.out, "other versions? of a file tried")
 
     @proves("P37")
     @unittest.skipUnless(os.environ.get("UNTILDONE_BIN"), "the Python version is not changed any more")
