@@ -86,6 +86,17 @@ class Worker(Case):
         os.kill(worker, signal.SIGCONT)
         self.assertEqual(proc.wait(90), 0)
         self.assertEqual(self.journal("worker_restart"), [])
+    @proves("P69")
+    def test_a_link_in_the_place_of_a_record_is_not_written_through(self):
+        mine = "my own words\n"
+        for record in ("report.txt", "journal.jsonl", "transcript.jsonl", "lock"):
+            with self.subTest(record):
+                self.again()
+                self.put("mine.txt", mine)
+                self.run_task(lambda n, body: shell(f"ln -sf ../mine.txt .untildone/{record}") if n == 0 else WRITE, "--effort", "2")
+                self.run_task(lambda n, body: WRITE, task=None)                    # the lock is taken when a run begins
+                self.assertEqual(self.text("mine.txt"), mine, self.out)
+
     @proves("P868")
     def test_a_command_cannot_give_the_steps_other_checks(self):
         """The command writes `true` over both checks and ends its worker: the next one read them from state.json, and it said SUCCESS."""

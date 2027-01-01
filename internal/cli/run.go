@@ -840,7 +840,7 @@ func run(a *Args, root string) int {
 	}
 	text, file := report(store, false), filepath.Join(store.Dir, "report.txt")
 	end()
-	task.Insist(file, func() error { return os.WriteFile(file, []byte(text+"\n"), 0o666) })
+	task.WriteText(file, text+"\n")
 	say(text)
 	if !a.Quiet && !queued {
 		next(store.State, root, false)

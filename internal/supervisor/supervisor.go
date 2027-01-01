@@ -520,6 +520,7 @@ func seconds(n float64) time.Duration { return time.Duration(n * float64(time.Se
 // Lock makes this process the only one that works on the task, until the file is closed. task.ErrLocked: there is one already.
 func Lock(store *task.Store) (file *os.File, err error) {
 	path := filepath.Join(store.Dir, "lock")
+	task.NoLink(path) // the number of this process would be written over what it leads to
 	err = task.Insist(path, func() error {
 		file, err = task.LockSoon(path)
 		return err

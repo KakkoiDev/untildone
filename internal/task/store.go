@@ -16,6 +16,12 @@ import (
 // WriteJSON writes the whole file or nothing: a kill in the middle of a save cannot lose the state. The file keeps its permissions.
 func WriteJSON(path string, value any) error { return writeText(path, py.DumpsIndent(value, 1)) }
 
+// WriteText writes the whole file or nothing, in the place of a link and not through it.
+func WriteText(path, text string) error {
+	NoLink(path) // and its permissions are not those of what it led to
+	return writeText(path, text)
+}
+
 func writeText(path, text string) error {
 	mode := os.FileMode(0o666)
 	if info, err := os.Stat(path); err == nil && info.Mode().Perm()&0o077 == 0 {
@@ -188,8 +194,17 @@ func appendTo(path, line string) error {
 	return err
 }
 
+// NoLink takes away a link that a command put where a record goes: what is written through it lands in another file, which may be
+// one of the person's.
+func NoLink(path string) {
+	if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		os.Remove(path)
+	}
+}
+
 // OpenLog opens a file to add to it.
 func OpenLog(path string) (out *os.File, err error) {
+	NoLink(path)
 	if info, bad := os.Stat(path); bad == nil && !info.Mode().IsRegular() && !info.IsDir() {
 		os.Remove(path) // a named pipe: opening it waits for a reader that never comes
 	}
