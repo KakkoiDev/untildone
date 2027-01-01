@@ -486,6 +486,20 @@ func answersIn(check string) (names []string) {
 	return names
 }
 
+// answersOf are the files that the check of a step compares with, in a check of the person also in the forms that only people write. It passed for a
+// program that wrote its wrong output into the answer too, because `COMMAND | diff - in.out` was not asked about what happened to in.out.
+func (w *Worker) answersOf(step *task.Step) []string {
+	names := answersIn(step.Check)
+	if step.CheckFrom == "user" {
+		for _, c := range comparedIn(step) {
+			names = append(names, fileOf(c.answer))
+		}
+		written := writtenIn(strings.Join(append(w.scriptsOf(step.Check), step.Check), "\n"))
+		names = keepIf(append(names, w.ownAnswers(step.Check)...), func(name string) bool { return !isProgramName(name) && !slices.Contains(written, name) })
+	}
+	return unique(names)
+}
+
 // forTests tells a step that writes tests what is known to be right.
 func (w *Worker) forTests(step *task.Step) string {
 	if shown := w.testExample(step.Check); shown != "" {

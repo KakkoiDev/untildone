@@ -159,17 +159,19 @@ func (w *Worker) runCheck(step *task.Step) bool {
 		code, output = w.space.Prove(step.Check, w.cfg.CheckTimeout, true)
 	}
 	w.recheckCost = time.Since(started).Seconds()
-	if truth := answersIn(step.Check); len(truth) > 0 { // a program that writes over the answer while it is compared proves nothing
+	wroteOver := false
+	if truth := w.answersOf(step); len(truth) > 0 { // a program that writes over the answer while it is compared proves nothing
 		changed, err := w.space.RestoreProtected()
 		must(err)
 		if changed = keepIf(changed, func(name string) bool { return slices.Contains(truth, name) }); len(changed) > 0 {
 			w.log("protected_restored", "files", changed, "kept_in", w.space.SetAside(changed))
+			wroteOver = true
 			code, output = max(code, 1), strings.TrimLeft(output+"\nThe program wrote over "+strings.Join(changed, ", ")+
 				", the right answer it is compared with (undone). With this input it must only print.", "\n")
 		}
 	}
 	fresh := false
-	if code != 0 {
+	if code != 0 && !wroteOver { // in the copy it would write over the answer as well, and pass
 		if now, printed, tried := w.afresh(step, output, w.cfg.CheckTimeout); tried && (now == 0 || py.Strip(printed) != "" && len(printed) < len(output)) {
 			code, output, fresh = now, printed, true // else the model sees the notes of forty earlier looks
 		}

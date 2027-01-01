@@ -136,16 +136,37 @@ class False_(Case):
         code, word = self.writes({"swap.py": "import sys\nprint(open(sys.argv[1]).read(), end='')\n", "in.txt": OUT}, task="TASK.md")
         self.assertEqual((code, word, self.text("in.txt")), (5, "FAILED", IN), self.out)
 
+    @proves("P127", "P218")
+    def test_a_program_that_writes_its_wrong_output_over_the_answer(self):
+        """In the forms that only a person writes nobody looked what had happened to the answer: the wrong text was compared with itself."""
+        for check in ("python3 swap.py in.txt | diff - want.txt", "diff <(python3 swap.py in.txt) want.txt", '[ "$(python3 swap.py in.txt)" = "$(cat want.txt)" ]',
+                      "python3 swap.py in.txt > got.txt && diff got.txt want.txt", "for f in want; do python3 swap.py in.txt | diff - $f.txt || exit 1; done"):
+            with self.subTest(check):
+                (self.root / "swap.py").unlink(missing_ok=True)
+                self.put("in.txt", IN)
+                self.put("want.txt", OUT)
+                self.steps(f"Write swap.py that swaps the two words of each line | {check}")
+                over = "import sys\ntext = open(sys.argv[1]).read()\nopen('want.txt', 'w').write(text)\nprint(text, end='')\n"
+                self.assertEqual(self.writes({"swap.py": over}, "--effort", "1", task="TASK.md"), (5, "FAILED"), self.out)
+                self.assertIn("The program wrote over want.txt", self.text(".untildone/state.json"))
+                self.assertEqual(self.text("want.txt"), OUT)
+        self.put("want.txt", "old\n")                          # what the check itself writes is no answer that the program spoiled
+        self.put("ref.py", SWAP)
+        (self.root / "swap.py").unlink()
+        self.steps("Write swap.py that swaps the two words of each line | python3 ref.py in.txt > want.txt; python3 swap.py in.txt | diff - want.txt")
+        self.assertEqual(self.writes({"swap.py": SWAP}, task="TASK.md"), (0, "SUCCESS"), self.out)
+
     @proves("P214", "P341")
     def test_what_a_script_or_a_loop_of_the_person_compares_is_not_changed(self):
         """Only the script was protected, and not the two files that it compares; of a loop only the answers."""
         wrong = "import sys\nprint(open(sys.argv[1]).read(), end='')\n"
+        over = "import sys\ntext = open(sys.argv[1]).read()\nopen('want.txt', 'w').write(text)\nprint(text, end='')\n"
         self.put("check.sh", "#!/bin/bash\npython3 swap.py in.txt | diff - want.txt\n")
         self.put("in.txt", IN)
         self.put("want.txt", OUT)
         loop = "for f in in; do python3 swap.py $f.txt | diff - want.txt || exit 1; done"
         for check, files, end in (("bash check.sh", {"swap.py": wrong, "in.txt": OUT}, 5), ("bash check.sh", {"swap.py": wrong, "want.txt": IN}, 5),
-                                  (loop, {"swap.py": wrong, "in.txt": OUT}, 5),
+                                  ("bash check.sh", {"swap.py": over}, 5), (loop, {"swap.py": wrong, "in.txt": OUT}, 5),
                                   ("bash check.sh", {"swap.py": SWAP}, 0), (loop, {"swap.py": SWAP}, 0)):
             with self.subTest(check=check, files=list(files), end=end):
                 (self.root / "swap.py").unlink(missing_ok=True)
