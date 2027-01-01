@@ -1141,6 +1141,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P622** Of a server that answers a check wrongly, or not at all, the model is not told that it has no `print` in it: a server answers without one.
 
+**P625** When the task is one step and shows in backticks a command that starts a program (`python3 sum.py FILE`), the step is not done while that program is not there, whatever its check says (the rule `required-files`). A check that also passes without it, as `! python3 sum.py in.txt | grep -q Error` does, ended as `SUCCESS` before anything was made. Not so when the step deletes or moves something.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

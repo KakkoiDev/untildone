@@ -1,5 +1,5 @@
 """The checks that a person writes, in the forms that people use, and programs in other languages than Python. A right program ends as SUCCESS,
-and a wrong one never does.
+a wrong one never does, and a check that cannot fail is said to be weak.
 
 The model writes its program at once and has no other, as in test_verdicts.py. None of these tasks is one of the bench.
 """
@@ -28,6 +28,7 @@ FORMS = {
     "a_number_compared": 'test "$(python3 sum.py in.txt)" -eq 6',
     "two_with_and": "python3 sum.py in.txt | grep -qx 6 && python3 sum.py two.txt | grep -qx 3",
     "two_with_semicolon": "python3 sum.py two.txt; python3 sum.py in.txt | grep -qx 6",
+    "not": "! python3 sum.py in.txt | grep -qv '^6$'",                    # passed before there was a program: SUCCESS, and nothing made
     "or_exit": "python3 sum.py in.txt | grep -qx 6 || exit 1",
     "unittest": "python3 -m unittest test_sum",
     "make_test": "make test",
@@ -47,6 +48,9 @@ IN_THE_FILE = {
     "a_list": "  check:\n  - `python3 sum.py in.txt | grep -qx 6`\n  - `python3 sum.py two.txt | grep -qx 3`\n",
     "a_code_block": '  check:\n  ```sh\n  # both must pass\n  got=$(python3 sum.py in.txt)\n  [ "$got" = 6 ] || exit 1\n  python3 sum.py two.txt | grep -qx 3\n  ```\n',
 }
+
+NEVER_FAIL = {"true": "true", "or_true": "python3 sum.py in.txt || true", "echo_at_the_end": "python3 sum.py in.txt; echo done",
+              "not_an_error": "! python3 sum.py in.txt | grep -q Error"}
 
 # language: the file, how it is started, the right program, a part of it and what makes it wrong there, and one with the answer typed in.
 LANGUAGES = {
@@ -88,12 +92,20 @@ for name, check in FORMS.items():
         if name in NEEDS and not shutil.which(NEEDS[name]):
             self.skipTest(f"{NEEDS[name]} is not on this machine")
         self.both_ways(check=check)
-    add("test_check_" + name, ["P600"], form)
+    add("test_check_" + name, ["P600", "P625"] if name == "not" else ["P600"], form)
 
 for name, lines in IN_THE_FILE.items():
     def in_file(self, lines=lines):
         self.both_ways(md=lines)
     add("test_task_file_" + name, ["P600", *{"a_code_block": ["P250"], "a_list": ["P251"]}.get(name, [])], in_file)
+
+for name, check in NEVER_FAIL.items():
+    def never(self, check=check):
+        """The check is the person's, so the run goes by it. But the program is made first, and the report says that the check is weak."""
+        self.verdict(WRONG, check=check)
+        self.assertEqual(self.there("sum.py"), [True], "ended without the program that the task starts\n" + self.out)
+        self.assertIn("WEAK CHECK", self.out)
+    add("test_a_check_that_cannot_fail_is_weak_" + name, ["P113", "P625"], never)
 
 for name, (file, start, right, change, typed) in LANGUAGES.items():
     def language(self, name=name, file=file, start=start, right=right, change=change, typed=typed):
