@@ -72,3 +72,13 @@ func TestAFileOfTheSameNameInAnotherFolderIsNotTakenForTheImportedOne(t *testing
 		t.Errorf("for a program beside it, the file is known: %q", said)
 	}
 }
+
+func TestAnErrorThatIsExpectedIsNotSaid(t *testing.T) {
+	projects := map[string]map[string]string{
+		"suppress": {"config.py": "A = 1\n", "main.py": "import contextlib\nfrom contextlib import suppress\nimport config\ndef one(a):\n    return a\nwith suppress(ImportError):\n    from config import EXTRA\nwith contextlib.suppress(KeyError, AttributeError):\n    print(config.nope)\nwith suppress(NameError):\n    print(nowhere)\nwith suppress(TypeError):\n    one(1, 2)\n"},
+	}
+	if exec.Command("python3", "-c", "import sys; sys.exit(sys.version_info < (3, 11))").Run() == nil {
+		projects["except*"] = map[string]string{"main.py": "def one(a):\n    return a\ntry:\n    print(nowhere)\nexcept* NameError:\n    print('no')\ntry:\n    one(1, 2)\nexcept* TypeError:\n    print('no')\n"}
+	}
+	rightAndNotAccused(t, projects)
+}

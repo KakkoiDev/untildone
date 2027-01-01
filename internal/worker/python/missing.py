@@ -180,12 +180,12 @@ def count(f, call, what, target):
 
 
 def guarded(tree, error):
-    """{id of each node in a `try` that goes on after this error, or in a `with` that expects it: assertRaises, pytest.raises}"""
+    """{id of each node in a `try` that goes on after this error, or in a `with` that expects it: assertRaises, pytest.raises, suppress}"""
     wide = (error, "Exception", "BaseException")
-    out = {id(m) for n in ast.walk(tree) if isinstance(n, ast.Try) and any(h.type is None or error in ast.unparse(h.type) or ast.unparse(h.type) in wide for h in n.handlers) for b in n.body for m in ast.walk(b)}
+    out = {id(m) for n in ast.walk(tree) if type(n).__name__ in ("Try", "TryStar") and any(h.type is None or error in ast.unparse(h.type) or ast.unparse(h.type) in wide for h in n.handlers) for b in n.body for m in ast.walk(b)}
     for n in ast.walk(tree):
-        if isinstance(n, ast.With) and any(isinstance(c := i.context_expr, ast.Call) and ast.unparse(c.func).split(".")[-1] in ("raises", "assertRaises", "assertRaisesRegex")
-                                           and c.args and any(w in ast.unparse(c.args[0]) for w in wide) for i in n.items):
+        if isinstance(n, ast.With) and any(isinstance(c := i.context_expr, ast.Call) and ast.unparse(c.func).split(".")[-1] in ("raises", "assertRaises", "assertRaisesRegex", "suppress")
+                                           and any(w in ast.unparse(a) for a in c.args for w in wide) for i in n.items):
             out.update(id(m) for b in n.body for m in ast.walk(b))
     return out
 
