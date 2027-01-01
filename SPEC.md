@@ -347,7 +347,7 @@ A chat request:
 The answer is a stream of `data: {"choices": [{"delta": {"content", "reasoning_content" or "reasoning"}, "finish_reason"}], "usage"}` lines and
 `data: [DONE]`. `<think>...</think>` at the start of the content counts as reasoning. An answer that is not like this, has an `error` in it, or ends
 without `[DONE]` or a `finish_reason`, is a failure of the server. The whole reply at once, as one line of JSON with `message` instead of `delta`, is
-taken too, and so is `error: {...}` in the stream. After a `finish_reason` the harness waits 5 s for the rest, not longer.
+taken too, and so is `error: {...}` in the stream. The `finish_reason` `error` or `abort` is a failure too. After any other `finish_reason` the harness waits 5 s for the rest, not longer.
 
 An error, as a status or in the stream, that speaks of the context, or of a prompt or input that is too long, means: too long (not with 401, 403, 404,
 429). The number in it is the new window; without one it is 70% of the old, at least 1024. Any other 400 or 422, or an error that names a grammar,

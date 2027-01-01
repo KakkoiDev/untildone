@@ -418,6 +418,9 @@ func (s *stream) chunk(value any) error {
 		}
 	}
 	s.reply.Text, s.reply.Thinking = s.text.String(), s.thinking.String()
+	if s.reply.Finish == "error" || s.reply.Finish == "abort" { // vLLM and SGLang: it could not finish. What came is kept, as of a lost connection
+		return down("the server gave up the reply (finish_reason %s)", s.reply.Finish)
+	}
 	s.judge()
 	return nil
 }
