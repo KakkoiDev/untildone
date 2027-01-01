@@ -55,6 +55,8 @@ type create struct {
 	job   int // answers to an earlier job are ignored
 
 	steps    textarea.Model
+	file     string   // a task file as it was read,
+	shown    string   // and what the editor made of it: while nobody changes that, the file counts
 	drafted  []string // the checks that the model thought up
 	problem  string
 	results  []engine.CheckResult
@@ -77,6 +79,7 @@ type (
 	}
 	fileMsg struct { // a task that was written before, as a file
 		path, text string
+		raw        string // as it is in the file
 		err        error
 	}
 	wishMsg   struct{} // what ends like a path of a file is none, but what is wanted
@@ -247,6 +250,14 @@ func (c *create) draft() tea.Cmd {
 	})
 }
 
+// task is the text that is tried and put in line.
+func (c *create) task() string {
+	if c.file != "" && c.steps.Value() == c.shown {
+		return c.file
+	}
+	return c.steps.Value()
+}
+
 func (c *create) check() tea.Cmd {
 	if strings.TrimSpace(c.steps.Value()) == "" {
 		c.problem = "There is nothing here yet. Write at least one line that says what you want."
@@ -257,7 +268,7 @@ func (c *create) check() tea.Cmd {
 		return nil
 	}
 	ctx, job := c.begin(checking)
-	e, text, dir := c.app.engine, c.steps.Value(), c.path()
+	e, text, dir := c.app.engine, c.task(), c.path()
 	return to(c, func() tea.Msg {
 		results, err := e.Check(ctx, text, dir)
 		return checkMsg{job, results, err}
@@ -268,6 +279,7 @@ func (c *create) edit(text string) tea.Cmd {
 	c.stage = editing
 	if text != "" {
 		c.steps.SetValue(text)
+		c.file, c.shown = "", ""
 		c.steps.MoveToBegin()
 	}
 	return c.steps.Focus()
@@ -305,7 +317,7 @@ func (c *create) askPlace(place string) tea.Cmd {
 }
 
 func (c *create) add() tea.Cmd {
-	a, text, dir, first := c.app, c.steps.Value(), c.path(), c.place == "first"
+	a, text, dir, first := c.app, c.task(), c.path(), c.place == "first"
 	if c.place == unsure {
 		text = engine.Unread(text)
 	}
@@ -366,7 +378,13 @@ func (c *create) update(msg tea.Msg) tea.Cmd {
 		if c.drafted = nil; draft {
 			c.drafted = engine.Checks(text)
 		}
-		return c.edit(text)
+		cmd := c.edit(text)
+		// The editor writes a tab as spaces. A file that holds nothing else that the editor does not show stays as it is.
+		if clean(msg.raw) == strings.ReplaceAll(strings.ReplaceAll(strings.TrimPrefix(msg.raw, "\ufeff"), "\r\n", "\n"), "\t", "    ") {
+			c.file, _ = engine.Read(msg.raw)
+			c.shown = c.steps.Value()
+		}
+		return cmd
 	case wishMsg:
 		if c.stage != asking {
 			return nil
@@ -450,7 +468,7 @@ func (c *create) answered() tea.Cmd {
 			if err == nil {
 				data, err = os.ReadFile(path)
 			}
-			return fileMsg{path, clean(string(data)), err}
+			return fileMsg{path, clean(string(data)), string(data), err}
 		})
 	}
 	return c.goOn()

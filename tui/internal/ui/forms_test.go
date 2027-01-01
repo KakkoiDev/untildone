@@ -87,3 +87,16 @@ func TestDraftChecksAreSeenAsTheEngineReadsThem(t *testing.T) {
 		}
 	}
 }
+
+// A task file that nobody changed goes in line as it is: a tab in a check is not four spaces.
+func TestAnUnchangedTaskFileStaysAsItIs(t *testing.T) {
+	const text = "# Do it\n\n## Steps\n- [ ] One\n  check: `grep -q 'a\tb' out.tsv`\n"
+	s, add := taskFromFile(t, text)
+	add()
+	f := s.a.engine.(*guard).Engine.(*engine.Fake)
+	for path, saved := range f.Saved {
+		if saved != text {
+			t.Errorf("%s was written as %q", path, saved)
+		}
+	}
+}
