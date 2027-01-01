@@ -85,7 +85,7 @@ class Case(unittest.TestCase):
         self.root.mkdir()
         self.home.mkdir()
         self.put("a.txt", "a\n")
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith("UNTILDONE_")}
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("UNTILDONE_", "XDG_"))}     # GitHub sets XDG_CONFIG_HOME: the settings of a test would be looked for there
         self.env["PATH"] = os.pathsep.join(d for d in self.env.get("PATH", "").split(os.pathsep) if not (d and os.path.exists(os.path.join(d, "blood"))))
         # Where Blood is installed only Blood may be written (P141). The tests of that bring a stand-in; all others are the same on every machine.
         self.env.update(HOME=str(self.home), UNTILDONE_QUEUE=str(self.base / "line/queue.json"))
