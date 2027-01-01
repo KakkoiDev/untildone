@@ -57,7 +57,7 @@ func (w *Worker) firstWrong(about string, steps, printed, hint []string, fails f
 		}
 		if n, right := w.decided(about+run(one.at), steps[one.at-1], one.at, one.expected, own); n > 0 {
 			if _, right = echoed(steps[one.at-1], right); right != own {
-				return one.at, shown + right
+				return one.at, below(shown, right)
 			}
 		}
 	}
@@ -68,7 +68,7 @@ func (w *Worker) firstWrong(about string, steps, printed, hint []string, fails f
 		}
 		if n, right := w.decided(about+run(at), steps[at-1], at, expected, own); n > 0 {
 			if _, right = echoed(steps[at-1], right); right != own {
-				return at, shown + right
+				return at, below(shown, right)
 			}
 		}
 		return 0, ""
@@ -116,7 +116,7 @@ func (w *Worker) firstWrong(about string, steps, printed, hint []string, fails f
 				// and the fifth command, of which it had said rightly what the program does wrong, was never looked at.
 				at, right := w.decided(about+run(i+1), steps[i], i+1, expected, own)
 				if _, right = echoed(steps[i], right); at > 0 && right != own {
-					return at, shown + right
+					return at, below(shown, right)
 				}
 				if ruleOff("all-commands") {
 					return 0, ""
@@ -235,6 +235,15 @@ func echoed(command, printed string) (line, rest string) {
 		first += "\n"
 	}
 	return first, rest
+}
+
+// below puts what a command must print under the line that echoed took off. That line had no end when the program printed nothing after it, and
+// `> top 1` and `1 Dune` became one line.
+func below(line, right string) string {
+	if line != "" && right != "" && !strings.HasSuffix(line, "\n") {
+		line += "\n"
+	}
+	return line + right
 }
 
 // hinted, the rule hinted: the first command where the case, as the model wrote it with the program in sight, expects something else than the program

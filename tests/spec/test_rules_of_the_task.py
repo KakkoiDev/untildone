@@ -306,3 +306,13 @@ class Rules(Case):
         tried = self.judged(spaced, case, lambda text: ["d"], lambda n: {"1": ["c"], "2": ["d"]})
         self.assertFalse([e for e in tried if e["stands"]], tried)
         self.assertIn("none was found broken", self.out)
+
+    @proves("P220")
+    def test_what_must_come_after_the_repeated_command_is_on_a_line_of_its_own(self):
+        """The program printed nothing after it. What it must print was put on the same line, and no program could pass that."""
+        mute = "import sys\nw = sorted(set(sys.argv[1:]))\nif 'c' not in w:\n    print(*w, sep='\\n')\n"
+        call = 'show() { echo "> $*"; python3 show.py "$@"; }; show d'
+        case = {"case": "a word alone", "commands": [call, "show c c"], "must_print": ["d", "c"]}
+        tried = self.judged(mute, case, lambda text: ["c"], lambda n: {"1": ["> d", "d"], "2": ["> c c", "c"]})
+        self.assertEqual(self.text("rule-1.out"), "> d\nd\n> c c\nc\n", tried)
+        self.assertEqual(self.text("show.py"), ONCE, self.out)
