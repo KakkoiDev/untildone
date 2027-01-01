@@ -304,6 +304,25 @@ class People(Case):
                              answer="\x03", keys_after=3, code=130)
         self.assertIn("nothing printed; the command that failed: grep -q no out.txt", seen)
 
+    @proves("P1048", "P1012", "P702")
+    def test_a_check_whose_last_command_found_nothing_wrong(self):
+        """`bash show.sh | diff - want.txt`, and the program ends with 1 as it has to: "the command that failed: diff - want.txt" was not true."""
+        for off in ("", "earlier-part,only-exit"):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.put("want.txt", "cannot read line 2\n")
+                right = {**WRITE, "path": "show.sh", "content": "echo cannot read line 2\nexit 1\n"}
+                code = self.run_task(lambda n, body: right, "--effort", "1", "--rework", "0", task="Write show.sh", check="bash show.sh | diff - want.txt")
+                self.assertEqual(code, 5, self.out)
+                told = self.state()["steps"][0]["last_check"]
+                self.assertEqual("the last command below is the one that failed" in told, bool(off), told)
+                self.assertEqual("`diff - want.txt` found nothing wrong" in told and "`bash show.sh` ended with exit code 1" in told, not off, told)
+                self.assertEqual("|| true" in self.out, not off, self.out)
+                if not off:  # what it says helps
+                    self.assertEqual(self.cli("rework", "--step", "1", "--check", "(bash show.sh || true) | diff - want.txt", *self.options())[0], 0, self.out)
+
     @proves("P513")
     def test_a_command_to_go_on_without_the_time_limit_says_so(self):
         """`--hours 8` was not in "Go on with: untildone run", which then ran on without any limit."""

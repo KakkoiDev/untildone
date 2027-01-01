@@ -21,7 +21,8 @@ func (w *Worker) earlierPart(check string, code int, said string) string {
 	}
 	const mark = "the parts of the pipe ended with"
 	os.Remove(said) // what the programs say of their own end is said once: the check runs once more
-	_, output := w.space.Prove(check+"\nprintf '\\n"+mark+" %s\\n' \"${PIPESTATUS[*]}\"", w.cfg.CheckTimeout, true)
+	// At its end, wherever that is: `for c in a b; do bash $c.sh | diff - $c.out || exit 1; done` ends in its loop. One with an EXIT trap of its own says nothing.
+	now, output := w.space.Prove("trap 'printf \"\\n"+mark+" %s\\n\" \"${PIPESTATUS[*]}\"' EXIT\n"+check, w.cfg.CheckTimeout, true)
 	_, err := w.space.RestoreProtected()
 	must(err)
 	_, last, found := strings.Cut(output, mark)
@@ -33,7 +34,7 @@ func (w *Worker) earlierPart(check string, code int, said string) string {
 	for at >= 0 && codes[at] == "0" {
 		at--
 	}
-	if at < 0 || codes[at] != strconv.Itoa(code) || code > 128 { // it passes now, or a signal ended the part: that is no exit code which was meant
+	if ended, _ := strconv.Atoi(codes[max(at, 0)]); at < 0 || now != code || ended > 128 { // it passes now, or a signal ended the part: that is no exit code which was meant
 		return ""
 	}
 	before, behind, example := "a command before the last `|`", "what comes behind it", ""
@@ -48,11 +49,11 @@ func (w *Worker) earlierPart(check string, code int, said string) string {
 		example = fmt.Sprintf(" (A check in which its exit code does not count begins with: { %s || true; } |)", strings.TrimRight(same[0][at], "; "))
 	}
 	if !looksAt.MatchString(strings.Trim(behind[strings.LastIndex(behind, "|")+1:], " `")) { // it takes what comes, as cat does, or is not known
-		return fmt.Sprintf("the check printed nothing, and failed because %s ended with exit code %d: it needs 0 of every command of the pipe.\n"+
-			"If the TASK wants this exit code, the program is right about it, and the check is not: leave it as it is.%s", before, code, example)
+		return fmt.Sprintf("the check printed nothing, and failed because %s ended with exit code %s: it needs 0 of every command of the pipe.\n"+
+			"If the TASK wants this exit code, the program is right about it, and the check is not: leave it as it is.%s", before, codes[at], example)
 	}
-	return fmt.Sprintf("the check printed nothing, and %s found nothing wrong: what is printed is right. The check failed because %s ended with exit code %d, and it needs 0.\n"+
-		"If the TASK wants this exit code, the program is right about it, and the check is not: leave it as it is.%s", behind, before, code, example)
+	return fmt.Sprintf("the check printed nothing, and %s found nothing wrong: what is printed is right. The check failed because %s ended with exit code %s, and it needs 0.\n"+
+		"If the TASK wants this exit code, the program is right about it, and the check is not: leave it as it is.%s", behind, before, codes[at], example)
 }
 
 // looksAt: the commands that end with 0 only when they found what they look for.

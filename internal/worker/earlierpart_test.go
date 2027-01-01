@@ -34,6 +34,24 @@ func TestTheCommandOfAPipeThatFailedIsNamed(t *testing.T) {
 	}
 }
 
+// The end of a part is found wherever the check ends, and never said of a check whose last command failed.
+func TestWhichPartOfAPipeEndedBadly(t *testing.T) {
+	for check, want := range map[string]string{
+		"sh -c 'exit 3' | cat":           "3",
+		"sh -c 'exit 3' | false":         "",
+		"true | false":                   "",
+		"test -f nope":                   "",
+		"trap 'true' EXIT; false | true": "",
+		"for x in 1 2; do sh -c 'exit 1' | cat || exit 1; done": "1",
+		"for x in 1 2; do sh -c 'exit 3' | cat || exit 1; done": "3",
+	} {
+		w, _ := idle(t, []task.Item{{Text: "Make a.sh", Check: check}}, nil)
+		if step := w.state.Steps[0]; w.check(step) || strings.Contains(step.LastCheck, " ended with exit code ") != (want != "") || !strings.Contains(step.LastCheck, want) {
+			t.Errorf("%s, want %q:\n%s", check, want, step.LastCheck)
+		}
+	}
+}
+
 // What a program says of its own end is kept, also when the check has no pipe and is not run once more.
 func TestTheEndOfAProgramIsStillToldWithoutAPipe(t *testing.T) {
 	for _, check := range []string{"python3 a.py", "python3 a.py | cat"} {
