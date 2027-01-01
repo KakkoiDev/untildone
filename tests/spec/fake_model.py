@@ -4,7 +4,7 @@ a dict (sent as JSON text), a string (sent as it is), or a tuple:
 ("http", status[, message]), ("drop",) no answer, ("hang",) silence, ("stall", text) silence after this text,
 ("think", chars[, finish]) reasoning without an answer, ("ponder",) reasoning for ever, slowly, ("thinks", chars, action, inline) reasoning, then an action,
 ("forever", text) the same text for ever, ("drip",) new text for ever, slowly, ("cut", text) ended by the length limit,
-("slow", text) 40 characters in every half second, ("breaks", text, function) the connection is lost after this text, and the function is called.
+("raw", status, text) this body as it is, ("slow", text) 40 characters in every half second, ("breaks", text, function) the connection is lost after this text, and the function is called.
 
 The question whether a model exists (max_tokens 1) is answered by the server itself and is not one of the requests.
 """
@@ -32,7 +32,7 @@ class FakeModel:
         `key`: without it every answer is 401."""
         self.script, self.requests, self.headers, self.paths, self.lock, outer = script, [], [], [], threading.Lock(), self
         self.sick = False                                        # True: every request is an error, /models too
-        self.failing = False                                     # True: the smallest request is an error
+        self.failing = False                                     # True or a status: the smallest request is an error
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *_):
@@ -76,7 +76,7 @@ class FakeModel:
                 if self.path != "/v1/chat/completions":
                     return self.json({}, 200 if loaded else 404)
                 if outer.failing and self.path == "/v1/chat/completions" and body.get("max_tokens") == 1:
-                    return self.json({"error": "Compute error"}, 500)
+                    return self.json({"error": "Compute error"}, 500 if outer.failing is True else outer.failing)
                 if body.get("max_tokens") == 1:
                     return self.json({"error": "no such model"} if body["model"] in unknown else {}, 404 if body["model"] in unknown else 200)
                 with outer.lock:
@@ -97,6 +97,10 @@ class FakeModel:
                         return self.connection.close()
                     if kind == "hang":
                         return time.sleep(3600)
+                    if kind == "raw":
+                        self.send_response(what[1])
+                        self.end_headers()
+                        return self.wfile.write(what[2].encode())
                     self.send_response(200)
                     self.send_header("Content-Type", "text/event-stream")
                     self.end_headers()

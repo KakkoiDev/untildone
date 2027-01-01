@@ -1,0 +1,53 @@
+"""A model server that misbehaves: the run ends within its limit, goes on when the server is back, costs no step of the work, and the report
+says that it was the server."""
+import unittest
+
+from harness import WRITE, Case, proves, shell
+
+# What a server, or what stands before it, can send instead of an answer.
+NOT_AN_ANSWER = {
+    "too_many_requests": ("http", 429, "slow down"),
+    "the_key_ran_out": ("http", 401, "who are you"),
+    "not_ready": ("http", 503, "loading"),
+    "the_page_of_a_proxy": ("raw", 200, "<html><body>Bad gateway</body></html>\n"),
+    "nothing_at_all": ("raw", 200, ""),
+    "half_of_the_json": ("raw", 200, 'data: {"choices": [{"delta": {"content": "{\\"tho\n'),
+    "an_error_with_status_200": ("raw", 200, 'data: {"error": {"message": "Compute error"}}\n\n'),
+}
+CHECK = ("run", "make out.txt say ok", "--check", "grep -q ok out.txt")
+
+
+class BadServer(Case):
+    def work(self):
+        """(turns, attempts) of the step."""
+        step = self.state()["steps"][0]
+        return step.get("turns", 0), step.get("attempts", 0)
+
+    @proves("P18")
+    def test_what_is_no_answer_costs_no_work(self):
+        self.settings(second=0.05)
+        for name, what in NOT_AN_ANSWER.items():
+            with self.subTest(name):
+                self.again()
+                self.assertEqual(self.run_task(lambda n, body: what if n < 2 else WRITE), 0, self.out)
+                self.assertEqual((self.work(), len(self.journal("server_error"))), ((1, 1), 2), self.out)
+
+    @proves("P82", "P4", "P450")
+    def test_a_limit_or_a_lost_model_ends_in_time_and_the_next_run_goes_on(self):
+        """The smallest request fails too: for a limit of requests, and for a model that somebody took from the server."""
+        self.settings(second=0.02)
+        for status in (429, 404):
+            with self.subTest(status=status):
+                self.again()
+                server = self.model(lambda n, body: ("http", status, "not now"))
+                server.failing = status
+                code, out = self.cli(*CHECK, *self.options("--hours", "0.0012", "--effort", "1"))
+                self.assertEqual((code, self.state()["status"], self.work()), (2, "incomplete", (0, 0)), out)
+                self.assertRegex(out, r"FAILED: the time you allowed \(--hours\) ran out before step 1 was done, and the model server was not working")
+                self.assertIn(f"HTTP {status}", out)
+                self.model(lambda n, body: WRITE)
+                self.assertEqual(self.cli("run", *self.options("--effort", "1"))[0], 0, self.out)
+
+
+if __name__ == "__main__":
+    unittest.main()
