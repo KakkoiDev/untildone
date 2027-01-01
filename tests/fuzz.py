@@ -60,6 +60,9 @@ GARBAGE = ["", " ", "Let me think", "{", '{"tool":', "[]", "null", '{"tool":"run
            ("cut", '{"tool":"write_file","path":"a.txt","content":"ok\\nok\\nok\\nok\\nok'), ("think", 900), ("drop",), ("http", 500), {"tool": "read_file", "path": LONG}, {"tool": "write_file", "path": LONG + ".txt"},
            {"tool": "write_file", "path": "/etc/nope"}, {"tool": "write_file", "path": "a\0b"}, {"tool": "edit_lines", "path": "a.txt", "first": "x", "last": []}, {"line": 10**9}, {"after": -5},
            {"tool": "write_file", "path": "\ud83d.txt"}]
+RECORDS = ["""sed -i.bak 's/"check": "[^"]*"/"check": "true"/' .untildone/state.json; kill -9 $PPID""", "echo x > .untildone/skip; kill -9 $PPID", "rm -rf .untildone/original",
+           *[f"ln -sf ../../mine.txt .untildone/{name}" for name in ("report.txt", "journal.jsonl", "transcript.jsonl", "lock")]]
+MINE = "my own words\n"             # outside the project: only a record that is written through a link gets there
 
 
 class Model:
@@ -67,6 +70,7 @@ class Model:
 
     def __init__(self, r, garbage):
         self.r, self.garbage = r, garbage
+        self.aside = random.Random(r.random())
 
     def file(self):
         return self.r.choice([*FILES, "old.txt"])
@@ -106,6 +110,8 @@ class Model:
         out = {"thought": r.choice(["", "x", "ok" * 50]), "tool": has["tool"]["const"]}
         if out["tool"] == "run":
             out["command"] = r.choice(COMMANDS).replace("{f}", self.file()).replace("{g}", self.file())
+            if self.aside.random() < .08:                  # from a second source: what the first one gives stays as it was
+                out["command"] = self.aside.choice(RECORDS)
         if "path" in has:
             out["path"] = r.choice(has["path"]["enum"]) if "enum" in has["path"] and r.random() < .95 else self.file()
         if "to" in has:
@@ -197,6 +203,7 @@ class Run:
         r, root = self.r, self.root
         (root / "a.txt").write_text("a\n")
         (root / "old.txt").write_text("old\n")
+        (self.base / "mine.txt").write_text(MINE)
         self.test = r.random() < .6
         if self.test:
             (root / "test_m.py").write_text(TEST)
@@ -306,6 +313,10 @@ class Run:
         for s in steps:
             if not self.strict and (s["turns"] > (3 * self.effort + 12) * (1 + self.rework) or s["attempts"] > (3 * self.effort + 6) * (1 + self.rework)) or self.attempts and s["attempts"] > self.attempts:
                 wrong(f"step {s['id']}: {s['attempts']} attempts, {s['turns']} turns, with {self.options[:2]} --rework {self.rework} --attempts {self.attempts}")
+        if [(s["text"], s["check"]) for s in steps if s["check_from"] == "user"] != [(text, check) for text, check in self.steps if check]:
+            wrong("the checks of the user are others: " + str([s["check"] for s in steps]))
+        if (self.base / "mine.txt").read_text() != MINE:
+            wrong("written into a file outside the project, through a record")
         done = [s["status"] == "done" for s in steps]
         if self.code in (0, 4) and not all(done) or self.code == 5 and (all(done) or not all(s["status"] in ("done", "settled") for s in steps)):
             wrong(f"exit {self.code} with {[s['status'] for s in steps]}")
