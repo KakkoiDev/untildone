@@ -137,9 +137,22 @@ func (c *Client) read(ctx context.Context, body string, out chan<- row) {
 // the beginning of the reply, when the messages already end with it. keep (may be nil) gets the text while it arrives, and
 // once more with now=true when the server breaks it off.
 func (c *Client) Chat(messages []Message, schema any, maxTokens int, temperature float64, seed int64, stops []Stop,
-	soFar string, keep func(text string, now bool)) (Reply, error) {
+	soFar string, keep func(text string, now bool)) (reply Reply, err error) {
 	if keep == nil {
 		keep = func(string, bool) {}
+	}
+	if !c.AsShown {
+		// A mark that went out with a space comes back without it, also in what is kept of a reply that is not finished.
+		var all, written []string
+		for _, m := range messages {
+			all = append(all, m.Content)
+			if m.Role != "assistant" {
+				written = append(written, m.Content)
+			}
+		}
+		back, store := guard.Back(all, written), keep
+		keep = func(text string, now bool) { store(back(text), now) }
+		defer func() { reply.Text = back(reply.Text) }()
 	}
 	body := c.body(messages, schema, maxTokens, temperature, seed)
 	var first error

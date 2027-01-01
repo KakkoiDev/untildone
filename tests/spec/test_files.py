@@ -86,6 +86,27 @@ class Paths(Case):
         self.assertIn("project", reply)
 
 
+class Marks(Case):
+    @proves("P835")
+    def test_a_file_with_a_mark_in_it_is_written_as_it_was_read(self):
+        self.put("strip.py", 'OPEN = "<think>"\nSHUT = "</think>"\n')
+        self.steps('Add a comment to strip.py | head -1 strip.py | grep -q "^#"')
+
+        def script(n, body):                                                   # writes again what it was shown
+            if n == 0:
+                return {"thought": "", "tool": "read_file", "path": "strip.py"}
+            seen = [line for line in body["messages"][-1]["content"].splitlines() if "OPEN = " in line or "SHUT = " in line]
+            return {"thought": "", "tool": "write_file", "path": "strip.py", "content": "# tags\n" + "\n".join(s[s.index("OPEN") if "OPEN" in s else s.index("SHUT"):] for s in seen[:2]) + "\n"}
+
+        for without, expected in (("", '# tags\nOPEN = "<think>"\nSHUT = "</think>"\n'), (",marks-back", '# tags\nOPEN = "< think>"\nSHUT = "< /think>"\n')):
+            self.put("strip.py", 'OPEN = "<think>"\nSHUT = "</think>"\n')
+            self.again()
+            self.env["UNTILDONE_WITHOUT"] = "straight-to-file" + without
+            self.assertEqual(self.run_task(script, task="TASK.md"), 0, self.out)
+            self.assertEqual(self.text("strip.py"), expected)
+            self.assertNotIn('"<think>"', self.requests[1]["messages"][-1]["content"])          # P714: it still goes out with the space
+
+
 class Commands(Case):
     @proves("P42")
     def test_a_command_that_never_ends_is_stopped_with_everything_it_started(self):

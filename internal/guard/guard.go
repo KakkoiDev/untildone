@@ -5,6 +5,7 @@ package guard
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -34,6 +35,25 @@ func Unmark(text string) string {
 		return text
 	}
 	return marks.ReplaceAllStringFunc(text, func(mark string) string { return mark[:1] + " " + mark[1:] })
+}
+
+// Back is for a reply to a question whose texts went through Unmark. A model that writes again what it read writes "< think>", and a
+// program with that in it is broken: Back writes such a mark as it was. written: the texts that the model did not write itself; a mark
+// that stands there with a space of its own stays as the model gave it. all: every text of the question.
+func Back(all, written []string) func(string) string {
+	var pairs []string
+	seen := map[string]bool{}
+	for _, text := range all {
+		for _, mark := range marks.FindAllString(text, -1) {
+			if spaced := Unmark(mark); !seen[mark] {
+				seen[mark] = true
+				if !slices.ContainsFunc(written, func(t string) bool { return strings.Contains(t, spaced) }) {
+					pairs = append(pairs, spaced, mark)
+				}
+			}
+		}
+	}
+	return strings.NewReplacer(pairs...).Replace
 }
 
 // Clean is a text from outside as the model and the person may see it.

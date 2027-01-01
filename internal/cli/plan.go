@@ -211,7 +211,7 @@ func talk(a *Args, root string) int {
 // planTools is what the engine of the plan needs from this machine.
 func planTools(a *Args, root string, client *llm.Client) plan.Tools {
 	ctx, reply := window(client)
-	client.Window = ctx
+	client.Window, client.AsShown = ctx, worker.RuleOff("marks-back")
 	web, err := openWeb(a.Search, a.SearchURL)
 	why := ""
 	if err != nil {
