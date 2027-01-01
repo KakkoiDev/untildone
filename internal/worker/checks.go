@@ -80,9 +80,9 @@ func tried(space *workspace.Space, command string, seconds float64) string {
 		return "it changes files; a check may only look at or run the result"
 	case code == 0:
 		return alreadyPasses
-	case code == workspace.TimedOut:
+	case stoppedLate(code, output):
 		return fmt.Sprintf("it did not end within %s seconds", py.G(seconds))
-	case code == workspace.RanAway:
+	case code == workspace.RanAway && strings.Contains(output, "[stopped: "): // 125 alone does not say it either
 		return strings.TrimRight(output[strings.LastIndex(output, "[stopped: ")+1:], "]")
 	case broken != "":
 		return "it cannot run: " + py.Head(broken, 160)
