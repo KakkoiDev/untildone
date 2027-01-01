@@ -1150,6 +1150,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P725** A rule of the task whose turn in P201 did not come, because three cases stood before or the time for it was over, is named in the report, and the line of the verdict says how many there are (the rule `rest-of-rules`; state: `rules_left`). When the repair of what was found broken is done, or when the task is run again, the look goes on with these rules, also more than once. The verdict stays what it is.
 **P731** A text of one line that goes into a program is its own first line, so for the last look (P190, P191) it is also changed in what it says: other digits (or, without digits, other letters), only its last word, twice on its line (the rule `one-line`). A program that prints the same for all of these and only another answer for the empty file prints the same whatever is in the file: the run ends as `UNPROVEN` with exit code 4. A crash on one of these made-up lines is not told.
 
+**P732** The check of P615 is made also when the task says it in other plain words (the rule `said-otherwise`): "FILE is what OUT must hold" (or `contain`, `have`, `be`), and "OUT must hold what is in FILE" (also `should`, `has to`; `contain`, `have`, `be the same as`, `get the content of`, or `holds`, `contains`, `gets`), where the sentence ends after the second name. The names may stand in backticks or quotes.
+
 **P640** A project whose folder is not there when its turn comes is not done in a new, empty one: `queue add` makes a folder that is not there yet and says so, and a task whose folder is gone later is tried three times and failed with that reason.
 
 **P641** The line says which project a task is: before the name of a task file in its project folder stands the first line of the goal in it.

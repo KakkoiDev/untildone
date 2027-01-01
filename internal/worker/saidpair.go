@@ -74,8 +74,8 @@ func (w *Worker) saidCheck(program string) string {
 // saidWritten: the task says what the command writes into a file. The file is taken away before each run, so that nothing old counts;
 // and for that reason it is never one that is there already, unless a check of this kind made it.
 func (w *Worker) saidWritten(program string) (checks, kept []string) {
-	for _, m := range saidInto.FindAllStringSubmatch(w.state.Goal, -1) {
-		answer, out := m[1]+m[3], m[2]+m[4]
+	for _, said := range w.saidFiles() {
+		answer, out := said[0], said[1]
 		var commands, inputs []string
 		for _, shown := range inBackticks.FindAllStringSubmatch(w.state.Goal, -1) {
 			words, err := py.ShlexSplit(shown[1])
@@ -91,6 +91,41 @@ func (w *Worker) saidWritten(program string) (checks, kept []string) {
 		checks, kept = append(checks, check), append(append(kept, answer), keepIf(inputs, func(in string) bool { return in != out })...)
 	}
 	return unique(checks), kept
+}
+
+// The rule said-otherwise: the same promise in other plain words, and with the names in backticks, as most people write them. Only what
+// was printed was compared then, and a program that wrote half of the file was a SUCCESS. The new forms end where the clause ends: "must
+// hold the content of in.txt in upper case" does not say that the file is in.txt.
+const (
+	quoted   = "[`\"']?"
+	saidName = quoted + `([\w./-]*\w\.\w{1,8})` + quoted
+	saidEnd  = `(?:[.;!](?:\s|$)|\n|$)`
+)
+
+var saidOtherwise = []struct {
+	words       *regexp.Regexp
+	answer, out int // the groups that hold the two names
+}{
+	{regexp.MustCompile(saidName + ` is what (?:(?:must|should) be |is (?:written )?)(?:in|into|to) ` + saidName), 1, 2},
+	{regexp.MustCompile(`\bwrites (?:exactly )?what is in ` + saidName + ` (?:in)?to ` + saidName), 1, 2},
+	{regexp.MustCompile(saidName + ` is what ` + saidName + ` (?:must|should|has to) (?:hold|contain|have|be)` + saidEnd), 1, 2},
+	{regexp.MustCompile(saidName + ` (?:(?:must|should|has to) (?:hold|contain|have|be|get)|holds|contains|gets) (?:exactly )?(?:what is in|the same as|the content of) ` + saidName + saidEnd), 2, 1},
+}
+
+// saidFiles are the pairs of a file of the person and the file that the task says gets the same.
+func (w *Worker) saidFiles() (pairs [][2]string) {
+	if ruleOff("said-otherwise") {
+		for _, m := range saidInto.FindAllStringSubmatch(w.state.Goal, -1) {
+			pairs = append(pairs, [2]string{m[1] + m[3], m[2] + m[4]})
+		}
+		return pairs
+	}
+	for _, form := range saidOtherwise {
+		for _, m := range form.words.FindAllStringSubmatch(w.state.Goal, -1) {
+			pairs = append(pairs, [2]string{m[form.answer], m[form.out]})
+		}
+	}
+	return pairs
 }
 
 // writtenByCheck: a check of this run takes the file away and has the program write it: it is no file of the person.

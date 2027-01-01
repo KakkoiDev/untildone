@@ -97,6 +97,24 @@ class Written(Case):
         self.wrong(CONV.replace("rows, sort", "rows[:1], sort"), task, files=files)
         self.wrong(CONV.replace("'wrote'", "'got'"), task, files=files)
 
+    @proves("P732")
+    def test_the_same_promise_in_other_plain_words_is_compared(self):
+        """Only what is printed was compared: a program that wrote one row of two into the file was a SUCCESS."""
+        files = {**FILES, "count.txt": "wrote 2\n"}
+        one_row = CONV.replace("rows, sort", "rows[:1], sort")
+        for said in ("`people.json` is what must be in `out.json`.", "`out.json` must hold what is in `people.json`.",
+                     "out.json should be the same as people.json.", "people.json is what out.json must contain.",
+                     "Then out.json holds what is in people.json."):
+            with self.subTest(said=said):
+                task = f"count.txt is what is printed for {START}. {said}"
+                self.right(CONV, task, files=files)
+                self.wrong(one_row, task, files=files)
+
+    @proves("P732")
+    def test_more_than_the_file_is_not_taken_for_the_file(self):
+        files = {**FILES, "count.txt": "wrote 2\n"}
+        self.right(CONV, f"count.txt is what is printed for {START}. out.json must hold the content of people.csv as JSON.", files=files)
+
     @proves("P618", "P342")
     def test_a_program_that_writes_into_a_folder(self):
         files = {"in.txt": "ann\nbob\n", "expected/ann.txt": "hi ann\n", "expected/bob.txt": "hi bob\n"}
