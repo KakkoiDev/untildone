@@ -287,3 +287,13 @@ class Rules(Case):
                     if stands:
                         self.assertEqual(self.text("rule-1.out").split(), sum((right[n] for n in range(1, number + 1)), []))
                         self.assertNotIn("printed exactly what you say", str(self.requests))
+
+    @proves("P794")
+    def test_nothing_in_brackets_is_nothing(self):
+        """Who judges is shown "(nothing)" for a command that prints nothing, and said that back: a right program should have printed these words."""
+        quiet = ONCE.replace("print(", "if 'c' not in sys.argv: print(")
+        case = {"case": "a word that is not shown", "files": [], "commands": [["python3", "show.py", "a"], ["python3", "show.py", "c"]], "must_print": ["a"]}
+        for off, code, stands in (("", 0, False), ("nothing-said", 4, True)):
+            with self.subTest(off=off):
+                tried = self.judged(quiet, case, lambda text: ["(nothing)"], lambda n: {"1": ["a"], "2": ["c"]}, off=off, code=code, repair=quiet)
+                self.assertEqual([e["stands"] for e in tried[-1:]], [stands], tried)

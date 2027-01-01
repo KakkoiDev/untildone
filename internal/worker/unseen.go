@@ -24,6 +24,7 @@ const (
 	answersUnseen = 3
 	mostDecided   = 3    // commands of one case that are asked about with thinking
 	mostPrinted   = 2500 // characters of an output that is asked about
+	nothingShown  = "(nothing)"
 )
 
 var makesFiles = regexp.MustCompile(`^(?:printf|echo|mkdir|touch|rm|cp|mv|cd)\b`)
@@ -129,7 +130,7 @@ func (w *Worker) firstWrong(about string, steps, printed, hint []string, fails f
 func (w *Worker) decided(about, command string, number int, expected, printed string) (int, string) {
 	show := func(out string) string {
 		if out == "" {
-			return "(nothing)"
+			return nothingShown
 		}
 		return clip(out, mostPrinted)
 	}
@@ -145,7 +146,12 @@ func (w *Worker) decided(about, command string, number int, expected, printed st
 			if !wholeAnswer(said, many, longest, expected, printed) {
 				return 0, ""
 			}
-			answers = append(answers, strings.Join(said, "\n"))
+			right := strings.Join(said, "\n")
+			// The rule nothing-said: the harness writes "(nothing)" for an output without a line, and who judges says it back in these words.
+			if right == nothingShown && (expected == "" || printed == "") && !strings.Contains(w.state.Goal, nothingShown) && !ruleOff("nothing-said") {
+				right = ""
+			}
+			answers = append(answers, right)
 		}
 	}
 	if len(answers) != 2 || answers[0] != answers[1] || answers[0] == printed {

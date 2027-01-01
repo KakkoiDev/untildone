@@ -1211,6 +1211,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P795** When the case of P201 expects every line that the program printed, and more lines somewhere between or at the end, the program did not print what the case expects, and the model is not told that it did (P234). It is not known which command these lines are missing from, so up to three are asked about as in P212: the last one before them that printed something, the one that printed nothing since then (when there is only one), and the one after them. When none of these is found wrong, the three answers of P212 without the program decide, other than in P222 (the rule `lines-missing`).
 
+**P794** Where a command of a case printed nothing, or nothing is expected of it, the question of P212 shows that as `(nothing)`. An answer of just these words then means that nothing must be printed, unless the TASK has them (the rule `nothing-said`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
