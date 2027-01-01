@@ -224,6 +224,9 @@ func runWords(argv []string, settings func() ([]string, error)) (o runOptions, e
 			if m == other {
 				return o, &usageError{"run", "--model " + m + " is given twice; use --runs for more runs"}
 			}
+			if name := (private{}).model(m); name == (private{}).model(other) {
+				return o, &usageError{"run", fmt.Sprintf("--model %s and --model %s would both be %s in the results, and be counted as one; give each its own file with --out, then: untildone bench compare", other, m, name)}
+			}
 		}
 	}
 	if len(models) > 0 {

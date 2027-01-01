@@ -476,6 +476,18 @@ func TestALineThatTheCaseItselfShows(t *testing.T) {
 	}
 }
 
+// Servers name models by their files. Two that come to the same name would be counted as one model.
+func TestTwoModelsWithOneName(t *testing.T) {
+	b := newBed(t)
+	b.simple("a")
+	b.models = []string{"/m/small/x.gguf", "/m/big/x.gguf"}
+	_, messages := b.says(2, "run", "--model", "/m/small/x.gguf", "--model", "/m/big/x.gguf", "--runs", "1")
+	b.has(messages, "x.gguf")
+	if b.text("bench-results.jsonl") != "" {
+		t.Error(b.text("bench-results.jsonl"))
+	}
+}
+
 func TestOneFileOneSetup(t *testing.T) {
 	b := newBed(t)
 	b.simple("a", "b")
