@@ -161,6 +161,83 @@ class OneFolder(Journey):
         self.assertEqual(rows[1]["result"], "finished, some checks do not pass")
 
 
+class TriesOfTheLine(Journey):
+    """`queue rework`, and a runner that was told --attempts."""
+
+    def used_up(self):
+        self.steps(f"write out.txt | {GOOD}")
+        self.cli("queue", "add", "TASK.md")
+        self.model(lambda n, body: WRITE)
+        self.assertEqual(self.cli("queue", "run", *self.options("--quiet", "--attempts", "1"))[0], 1, self.out)
+        self.assertEqual(json.loads(self.cli("queue", "--json")[1])[0]["status"], "failed", self.out)
+
+    def again(self, *words):
+        self.assertEqual(self.cli("queue", "rework", "1", *words)[0], 0, self.out)
+        self.model(lambda n, body: {**WRITE, "content": "ok good\n"})
+        self.assertEqual(self.cli("queue", "run", *self.options("--quiet", "--attempts", "1"))[0], 0, self.out)
+        self.assertEqual(json.loads(self.cli("queue", "--json")[1])[0]["result"], "done, every check passed")
+
+    @proves("P713")
+    def test_what_is_put_back_in_line_has_its_attempts_again(self):
+        """Those of before had used them up: three runs ended at once, no model was asked, and the task had "failed" again."""
+        self.used_up()
+        self.again("it must also say good")
+        self.assertIn("it must also say good", json.dumps(self.requests))
+
+    @proves("P713")
+    def test_also_without_words(self):
+        self.used_up()
+        self.again()
+
+    @proves("P161")
+    def test_a_rework_that_was_stopped_still_has_them(self):
+        self.steps(f"write out.txt | {GOOD}")
+        self.assertEqual(self.run_task(lambda n, body: WRITE, "--attempts", "1", task="TASK.md"), 2, self.out)
+        self.model(lambda n, body: ("hang",))
+        proc = self.start("rework", "say good", *self.options("--attempts", "1", "--first-token-seconds", "60", "--hours", "0.1"))
+        self.wait_for(lambda: self.requests)
+        proc.send_signal(signal.SIGINT)
+        self.assertEqual(self.ended(proc, 30), 130)
+        self.assertEqual(self.run_task(lambda n, body: {**WRITE, "content": "ok good\n"}, "--attempts", "2", task=None), 0, self.out)
+
+
+class ByHand(Journey):
+    """A task of the line that is over, and then `rework` in its folder."""
+
+    def over(self, check, result):
+        self.steps(f"write out.txt | {check}")
+        self.cli("queue", "add", "TASK.md")
+        self.model(lambda n, body: WRITE)
+        self.cli("queue", "run", *self.one_try("--quiet"))
+        self.assertIn(result, self.cli("queue")[1])
+
+    @proves("P672")
+    def test_the_line_says_what_was_repaired(self):
+        """The report said SUCCESS and the line "some checks do not pass"; `queue rework 1` then said that nothing had failed."""
+        self.over(GOOD, "[~] 1.")
+        self.model(lambda n, body: {**WRITE, "content": "ok good\n"})
+        self.assertEqual(self.cli("rework", *self.one_try())[0], 0, self.out)
+        self.assertRegex(self.cli("queue")[1], r"\[x\] 1\. .*done, every check passed")
+        self.assertEqual(json.loads(self.cli("queue", "--json")[1])[0]["result"], "done, every check passed")
+        self.assertEqual(self.cli("queue", "run", *self.one_try())[0], 0, self.out)
+        self.assertIn("[x] 1.", self.out)
+
+    @proves("P672", "P712")
+    def test_the_line_does_not_call_done_what_fails_now(self):
+        self.over(OK, "[x] 1.")
+        self.assertEqual(self.cli("rework", "it must say good", "--check", GOOD, *self.one_try())[0], 5, self.out)
+        self.assertRegex(self.cli("queue")[1], r"\[~\] 1\. .*some checks do not pass")
+        self.assertEqual(self.cli("queue", "run", *self.one_try())[0], 1, self.out)
+
+    @proves("P672")
+    def test_the_report_of_a_later_task_from_the_same_file_is_not_that_of_the_first(self):
+        self.over(OK, "[x] 1.")
+        self.steps(f"write out.txt | {GOOD}")
+        self.cli("queue", "add", "TASK.md")
+        self.assertEqual(self.cli("queue", "run", *self.one_try())[0], 1, self.out)
+        self.assertRegex(self.cli("queue")[1], r"\[x\] 1\. [^\n]*\n  \[~\] 2\. ")
+
+
 class Orphan(Journey):
     def test_a_task_whose_run_goes_on_is_not_said_to_be_at_rest(self):
         """Its queue was killed. `queue remove` said that the folder is as it was, `queue stop` that nothing runs, and the model worked on."""

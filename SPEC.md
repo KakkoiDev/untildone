@@ -1094,7 +1094,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P671** The first line of the report, the exit code, `report.txt`, `status`, `status --json` and the last line of `log` tell the same ending, and the new and changed files that the report names are exactly those.
 
-**P672** The line of the queue says of a finished task what its report says: a step whose check tests nothing is called not tested, not one without a check.
+**P672** The line of the queue says of a finished task what its report says: a step whose check tests nothing is called not tested, not one without a check. `queue`, `queue --json` and the end of `queue run` say it as the report in the folder is now, also after `rework` or `run` by hand, when its record is that of the task; the file of the line is not changed.
 
 **P673** The report has no internal names and no wrong plurals: a reply that took too long is said so in words.
 

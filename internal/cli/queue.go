@@ -70,6 +70,7 @@ func lineUp(a *Args, options []string) int {
 			}
 		}
 	}
+	asReported(rows)
 	shown := task.InLine(rows) // after that: a task that waits again has the place that it has for the next runner
 	if a.JSON {
 		sayJSON(shown)
@@ -367,32 +368,42 @@ func runQueue(line *task.Queue, options []string, hours float64, watch bool) int
 	if err != nil {
 		return problem("%s", proc.Error(err))
 	}
-	text, err := line.Show()
+	rows, err := line.Rows()
 	if err != nil {
 		return problem("%s", proc.Error(err))
 	}
-	say(text)
-	rows, err := line.Rows()
+	asReported(rows)
+	say(task.Text(rows))
 	afterFailure(rows)
 	for _, row := range rows {
-		if row.Status != "finished" || failedStill(row) {
+		if row.Status != "finished" || row.Result == results[5] {
 			return 1
 		}
 	}
 	return 0
 }
 
-// failedStill: its run ended FAILED, and nothing repaired it since; `untildone rework` in its folder does not change the line.
-func failedStill(row *task.Row) bool {
-	if row.Result != results[5] {
-		return false
+// asReported gives the tasks that are over the result that the report in their folder has now. The file of the line only knows the run that the
+// line started: after a `rework` by hand it said "some checks do not pass" of a SUCCESS, and "done, every check passed" of a FAILED.
+func asReported(rows []*task.Row) {
+	for _, row := range rows {
+		if row.Status != "finished" || !free(row.Dir) {
+			continue
+		}
+		state := task.ReadState(filepath.Join(row.Dir, ".untildone", "state.json"))
+		if state == nil || row.Record != state.Created && (!recordOf(row, state) ||
+			slices.ContainsFunc(rows, func(other *task.Row) bool { return other != row && other.Record == state.Created })) { // of another task
+			continue
+		}
+		switch word, _ := verdict(state); word {
+		case "SUCCESS":
+			row.Result = results[0]
+		case "UNPROVEN":
+			row.Result = resultOf(row.Dir, 4)
+		case "FAILED":
+			row.Result = results[5]
+		}
 	}
-	state := task.ReadState(filepath.Join(row.Dir, ".untildone", "state.json"))
-	if state == nil || !recordOf(row, state) { // the SUCCESS of a later task in the same folder is not one of this
-		return true
-	}
-	word, _ := verdict(state)
-	return word == "FAILED"
 }
 
 // recordOf says whether this record is the one of the task. Tasks may share a folder, and it holds the record of one of them. That of a task
