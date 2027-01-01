@@ -135,7 +135,7 @@ func sizeProc(group int, left *Marked, shared bool) (count int, used uint64) {
 			}
 			if field == 1 && dead { // where nobody collects them they stay for ever. Those that Adopt gave us are ours to collect
 				if pid, _ := strconv.Atoi(names[i]); string(value) == own && pid != group {
-					syscall.Wait4(pid, nil, syscall.WNOHANG, nil)
+					collect(pid)
 				}
 				break
 			}

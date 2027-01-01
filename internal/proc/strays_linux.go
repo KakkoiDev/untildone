@@ -36,6 +36,13 @@ var adopts atomic.Bool
 // Only for a process whose every child is a command, or ends before the next command begins: the worker.
 func Adopt() { adopts.Store(unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) == nil) }
 
+// collect takes away a dead program that Adopt gave us. Without Adopt it is a child that somebody here waits for: the bench has its runs.
+func collect(pid int) {
+	if adopts.Load() {
+		unix.Wait4(pid, nil, unix.WNOHANG, nil)
+	}
+}
+
 // descends: this process started it, or what started it. The dead do not count.
 func descends(pid string) bool {
 	if !adopts.Load() {

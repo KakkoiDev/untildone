@@ -35,3 +35,22 @@ func TestTheDeadAreNoProcessesOfACommand(t *testing.T) {
 		t.Error(count, "processes, and one runs")
 	}
 }
+
+// The bench counts a hidden check while other runs, its own children, end: their exit codes are not taken away from it.
+func TestTheEndOfAnotherChildIsLeftToWhoWaitsForIt(t *testing.T) {
+	group, other := Command("", "sleep", "20"), Command("", "sh", "-c", "exit 4")
+	if group.Start() != nil || other.Start() != nil {
+		t.Fatal("did not start")
+	}
+	defer func() { KillGroup(group.Process.Pid); group.Wait() }()
+	for until := time.Now().Add(5 * time.Second); time.Now().Before(until); time.Sleep(10 * time.Millisecond) {
+		if state, _ := parentOf(strconv.Itoa(other.Process.Pid)); state == "Z" {
+			break
+		}
+	}
+	size(group.Process.Pid, nil)
+	other.Wait()
+	if other.ProcessState == nil || other.ProcessState.ExitCode() != 4 {
+		t.Error(other.ProcessState)
+	}
+}
