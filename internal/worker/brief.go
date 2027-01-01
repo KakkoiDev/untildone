@@ -311,6 +311,13 @@ func (w *Worker) jobRoom() int { return share(w.cfg.Ctx-w.cfg.ReplyTokens-256, w
 // writerShows is how much of that room the one file that is to be written may take.
 func writerShows(room int) int { return room * 7 / 5 }
 
+// longerThan: a text in this file has more characters than that, as its size says: a character has 4 bytes at most. To learn it by reading, the
+// worker took 2 GB of memory for a result of 1 GB, in every turn.
+func longerThan(full string, characters int) bool {
+	info, err := os.Stat(full)
+	return err == nil && info.Size() > 4*int64(characters)
+}
+
 // blind, the rule blind-write: the file is to be written again whole, and who writes it would not be shown it. What was there when
 // the step began is then replaced by whatever comes: a file of 500 lines by the one line that the step asked to add, and a check for
 // that line passed. The lines of such a file are changed or added to instead.
@@ -323,8 +330,12 @@ func (w *Worker) blind(step *task.Step, path string) bool {
 	if files == nil || !files.File(rel) { // what this step made is written again as the model likes
 		return false
 	}
+	room := writerShows(share(w.jobRoom(), 0.5))
+	if longerThan(full, max(workspace.Long, room)) {
+		return w.isText(rel)
+	}
 	body, isText := readStrict(full)
-	return isText && py.Len(body) > workspace.Long && py.Len(body)+py.Len(rel)+40 > writerShows(share(w.jobRoom(), 0.5))
+	return isText && py.Len(body) > workspace.Long && py.Len(body)+py.Len(rel)+40 > room
 }
 
 // sources are the file contents for the brief: changed ones first, then those the step or its check names, then the small ones.
@@ -357,7 +368,7 @@ func (w *Worker) sourcesAndLeft(step *task.Step, room int, written ...string) (o
 	}
 	kept := "" // the file that is to be written: it may take up to 7/5 of the room, and the others have what it leaves
 	for _, name := range written {
-		if full, err := w.space.Resolve(name); name != "" && name != w.unseen && err == nil && isFile(full) {
+		if full, err := w.space.Resolve(name); name != "" && name != w.unseen && err == nil && isFile(full) && !longerThan(full, writerShows(room)) {
 			body, isText := readStrict(full)
 			if cost := py.Len(body) + py.Len(w.space.Rel(full)) + 40; isText && cost <= writerShows(room) {
 				kept, room = w.space.Rel(full), room-cost

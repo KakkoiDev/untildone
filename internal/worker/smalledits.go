@@ -49,8 +49,12 @@ func (a *attempt) canChange(path string) bool {
 	if err != nil || !isFile(full) || path == a.unseen || a.space.IsProtected(a.space.Rel(full)) || a.unwritable(path) {
 		return false
 	}
+	room := writerShows(share(a.jobRoom(), 0.5))
+	if longerThan(full, room) {
+		return false
+	}
 	text, isText := readStrict(full)
-	return isText && strings.Count(text, "\n") >= fewestToChange && py.Len(text)+py.Len(path)+40 <= writerShows(share(a.jobRoom(), 0.5))
+	return isText && strings.Count(text, "\n") >= fewestToChange && py.Len(text)+py.Len(path)+40 <= room
 }
 
 // changeable are the files that `change_file` may name now: of those that may be written, or of all when any may be.
