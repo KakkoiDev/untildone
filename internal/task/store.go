@@ -119,10 +119,10 @@ func (s *Store) AddStep(number int, text, check, source string) {
 	s.State.Steps = append(s.State.Steps, &Step{ID: number, Text: text, Check: check, CheckFrom: source, Status: "todo"})
 }
 
-func (s *Store) Save() error { return writeText(s.Path, s.hide(py.DumpsIndent(s.State, 1))) }
+func (s *Store) Save() error { return writeText(s.Path, s.Hide(py.DumpsIndent(s.State, 1))) }
 
-// hide leaves short keys alone: "ollama" and "none" are words that some servers want, and no secrets.
-func (s *Store) hide(text string) string {
+// Hide is a text without the key. It leaves short keys alone: "ollama" and "none" are words that some servers want, and no secrets.
+func (s *Store) Hide(text string) string {
 	if len(s.Key) < 12 {
 		return text
 	}
@@ -134,7 +134,7 @@ func (s *Store) hide(text string) string {
 func (s *Store) Log(event string, pairs ...any) error {
 	row := py.NewObject(append([]any{"t", py.Round(Now(), 2), "event", event}, pairs...)...)
 	path := filepath.Join(s.Dir, "journal.jsonl")
-	line := s.hide(py.Dumps(row, true)) + "\n"
+	line := s.Hide(py.Dumps(row, true)) + "\n"
 	if !s.checked && cut(path) {
 		line = "\n" + line
 	}
@@ -199,7 +199,7 @@ func Transcript[M any](s *Store, messages []M, pairs ...any) error {
 			return err
 		}
 	}
-	return appendTo(path, s.hide(py.Dumps(py.NewObject(append([]any{"t", py.Round(Now(), 2), "kept", known, "new", messages[known:]}, pairs...)...), true))+"\n")
+	return appendTo(path, s.Hide(py.Dumps(py.NewObject(append([]any{"t", py.Round(Now(), 2), "kept", known, "new", messages[known:]}, pairs...)...), true))+"\n")
 }
 
 // Journal is every event so far, without lines that were cut.

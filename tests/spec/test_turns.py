@@ -188,6 +188,19 @@ class Requests(Case):
         self.assertFalse([text for text in said if "UNTILDONE_API_KEY=" in text])
         self.assertIn("provided: ***", self.text(".untildone/journal.jsonl"))
 
+    @proves("P114")
+    def test_the_key_is_in_no_record_when_the_model_writes_it(self):
+        key, found = "sk-SECRET123456", set()
+        self.asks_first()
+
+        def script(n, body):
+            found.update(p.name for p in (self.root / ".untildone").rglob("*.json") if key in p.read_text("utf-8"))
+            return shell(f"echo {key} {n}; false") if n < 4 else WRITE
+        self.env["UNTILDONE_API_KEY"] = key
+        self.assertEqual(self.run_task(script), 0, self.out)
+        found.update(str(p) for p in (self.root / ".untildone").rglob("*") if p.is_file() and key.encode() in p.read_bytes())
+        self.assertEqual(found, set())
+
     @proves("P36")
     def test_address_and_model_from_the_environment(self):
         self.model(lambda n, body: WRITE)

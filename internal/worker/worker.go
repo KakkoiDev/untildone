@@ -69,8 +69,9 @@ func New(store *task.Store, space *workspace.Space, client *llm.Client, cfg *tas
 	if space != nil {
 		space.Left, space.OwnSed, space.NoVenv = cfg.Left, ruleOff("linux-sed"), ruleOff("own-venv")
 	}
-	return &Worker{store: store, space: space, client: client, cfg: cfg, state: store.State,
-		kept: llm.NewKept(filepath.Join(store.Dir, "replies.json")), second: Second}
+	kept := llm.NewKept(filepath.Join(store.Dir, "replies.json"))
+	kept.Secret = func(text string) bool { return store.Hide(text) != text }
+	return &Worker{store: store, space: space, client: client, cfg: cfg, state: store.State, kept: kept, second: Second}
 }
 
 // save panics when the disk does not take it: in an attempt that costs the attempt, elsewhere the worker ends and the supervisor

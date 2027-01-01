@@ -75,7 +75,7 @@ func work(folder string, supervisorPid int) int {
 	}
 	space := workspace.New(folder, prefix, cfg.CommandS)
 	space.Named = ofPerson(store.State)
-	space.Beat, space.OnChild, space.Running = heart.Beat, heart.OnChild, heart.Running
+	space.Beat, space.OnChild, space.Running = heart.Beat, heart.OnChild, func(command string) { heart.Running(store.Hide(command)) }
 	w := worker.New(store, space, client, &store.State.Config)
 	w.Doubt = true
 	switch w.Run() {

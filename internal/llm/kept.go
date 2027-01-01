@@ -15,6 +15,8 @@ import (
 // longer than some machines stay up: with a kill every 20 seconds a 1.7B never finished one, and the step ended with
 // nothing. So the text is saved while it arrives, and the same question later goes on where it stopped.
 type Kept struct {
+	Secret func(text string) bool // such a reply is not kept, because it has the key in it; may be nil
+
 	path    string
 	savedAt time.Time
 	grown   int
@@ -92,9 +94,22 @@ func (k *Kept) Half(key string) string {
 	return ""
 }
 
+// secret drops the reply to this question when it has the key in it: then the question is asked again.
+func (k *Kept) secret(key, text string) bool {
+	if k.Secret == nil || !k.Secret(text) {
+		return false
+	}
+	k.now.Delete(key)
+	k.save()
+	return true
+}
+
 // Grow saves the text that has arrived, not more than once a second unless now.
 func (k *Kept) Grow(key, text string, now bool) {
 	if !now && clock().Sub(k.savedAt) <= time.Second {
+		return
+	}
+	if k.secret(key, text) {
 		return
 	}
 	more := py.Len(text) - py.Len(k.row(key).String("half"))
@@ -113,6 +128,9 @@ func (k *Kept) Longer(key, half string) bool {
 
 // Complete: the reply has come to its end, or was cut and will be asked for again.
 func (k *Kept) Complete(key string, reply Reply) {
+	if k.secret(key, reply.Text) {
+		return
+	}
 	k.now.Delete(key)
 	if reply.Cut == "" && py.Strip(reply.Text) != "" {
 		k.now.Set(key, py.NewObject("whole", reply.Text, "finish", reply.Finish, "used", 0))
