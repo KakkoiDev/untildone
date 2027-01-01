@@ -14,6 +14,17 @@ import (
 
 // The test program is also one that starts another, writes its number down and waits, to be killed at that moment.
 func TestMain(m *testing.M) {
+	if depth, err := strconv.Atoi(os.Getenv("TEST_TREE")); err == nil { // starts two like itself, each in a session of its own: 127 at most
+		for range 2 * min(depth, 1) {
+			next := exec.Command(os.Args[0])
+			next.Env = append(os.Environ(), "TEST_TREE="+strconv.Itoa(depth-1))
+			next.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+			next.Start()
+			time.Sleep(20 * time.Millisecond)
+		}
+		time.Sleep(10 * time.Second)
+		return
+	}
 	if folder := os.Getenv("HOLD_IN"); folder != "" {
 		StartHeld(func() *exec.Cmd { return Command(folder, "touch", "began") }, 1, nil, func(pid int) error {
 			os.WriteFile(filepath.Join(folder, "pid.new"), []byte(strconv.Itoa(pid)), 0o666)
@@ -145,5 +156,38 @@ func TestWhatLeftTheGroupIsFound(t *testing.T) {
 	InFolder(folder).End()
 	if !dead(before) || dead(other) || dead(longer) || dead(none) {
 		t.Error("only those with the mark should be gone")
+	}
+}
+
+// Real, on a slow machine of GitHub: the time to stop a script that starts itself was over, what was there was killed once, and 312 that had
+// begun meanwhile went on.
+func TestWhatMultipliesIsEndedAlsoWhenTheTimeToStopItIsOver(t *testing.T) {
+	defer func(was time.Duration) { stopsFor = was }(stopsFor)
+	stopsFor = 0
+	own := FromNow(t.TempDir())
+	first := exec.Command(os.Args[0])
+	first.Env = append(os.Environ(), own.Env(), "TEST_TREE=6")
+	first.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := first.Start(); err != nil {
+		t.Fatal(err)
+	}
+	go first.Wait()
+	left := func() (many int) {
+		for _, pid := range processes() {
+			if own.has(pid) {
+				many++
+			}
+		}
+		return many
+	}
+	for late := time.Now().Add(8 * time.Second); left() < 12 && time.Now().Before(late); {
+		time.Sleep(time.Millisecond)
+	}
+	own.End()
+	time.Sleep(200 * time.Millisecond)
+	if many := left(); many != 0 {
+		t.Errorf("%d are still there", many)
+		stopsFor = 3 * time.Second
+		own.End()
 	}
 }

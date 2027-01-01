@@ -52,10 +52,14 @@ func (m *Marked) has(pid string) bool {
 	return false
 }
 
+// stopsFor is how long End only stops them while new ones appear. Then it kills what it finds, again and again until nothing is left, for endsFor
+// more: one that cannot be killed (it waits for a disk) must not hold the run. Less in tests.
+var stopsFor, endsFor = 3 * time.Second, 10 * time.Second
+
 // End ends all of them. First they are stopped, until no new one appears: else a script that starts itself could be faster than we are.
 func (m *Marked) End() {
 	stopped, own := map[int]bool{}, os.Getpid()
-	for until := time.Now().Add(3 * time.Second); ; time.Sleep(2 * time.Millisecond) {
+	for until := time.Now().Add(stopsFor); ; time.Sleep(2 * time.Millisecond) {
 		found, news := []int{}, false
 		for _, name := range processes() {
 			if pid, _ := strconv.Atoi(name); pid > 1 && pid != own && m.has(name) {
@@ -66,13 +70,12 @@ func (m *Marked) End() {
 				}
 			}
 		}
-		late := time.Now().After(until)
-		if !news || late {
+		if !news || time.Now().After(until) {
 			for _, pid := range found {
 				syscall.Kill(pid, syscall.SIGKILL)
 			}
 		}
-		if len(found) == 0 || late {
+		if len(found) == 0 || time.Now().After(until.Add(endsFor)) {
 			return
 		}
 	}

@@ -566,7 +566,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P42** A command ends after `--command-seconds`; whatever it started ends with it, also in the background.
 
-**P43** A command is stopped when it has more than 300 processes or 50 MB of output. No file it writes can be larger than 5 GB.
+**P43** A command is stopped when it has more than 300 processes or 50 MB of output. All that it started is ended with it, also what goes on multiplying while it is being stopped. No file it writes can be larger than 5 GB.
 
 **P44** A command has no input and the environment of 8.9; a failure anywhere in a pipe counts.
 
