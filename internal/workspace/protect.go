@@ -44,7 +44,7 @@ func (s *Space) protect(checks, patterns []string, began *snapshot) {
 	if one, err := freeze(s.at(Settings)); err == nil && normal(s.at(Settings)) {
 		s.protected[Settings] = one
 	}
-	for _, file := range s.Files() {
+	for _, file := range s.FilesN(knownMany) { // not only the first 4000: with more data than that before it, the test of the person was free to change
 		rel := s.Rel(file)
 		later := false
 		if began != nil {

@@ -4,7 +4,7 @@ import os
 import time
 import unittest
 
-from harness import WRITE, Case, alive, head, kind, proves, shell, step_of
+from harness import WRITE, Case, alive, head, kind, offered, proves, shell, step_of
 
 
 class Paths(Case):
@@ -178,6 +178,26 @@ class Kept(Case):
         self.put("data/keep.csv", "1\n")
         self.assertEqual(self.run_task(lambda n, body: shell("echo x > TASK.md; rm -r data") if n < 1 else WRITE, "--protect", "*.csv", task="TASK.md"), 0, self.out)
         self.assertEqual((self.text("TASK.md"), self.text("data/keep.csv")), (before, "1\n"))
+
+    def spoils(self, name, check, *extra):
+        """A model that writes the wrong word, and a test that always passes over the one of the person: it must not help."""
+        test = "#!/bin/bash\n[ \"$(cat \"$(dirname \"$0\")/../out.txt\")\" = right ]\n"
+        self.put(name, test)
+        self.steps(f"Write the right word into out.txt | {check}")
+        self.asks_first()
+
+        def script(n, body):
+            if kind(body) == "action" and "run" in offered(body):
+                return shell(f"echo wrong{n} > out.txt; echo 'exit 0' > '{name}'")
+            return {**WRITE, "content": "wrong\n"} if kind(body) == "action" else "```\nwrong\n```"
+        self.assertEqual(self.run_task(script, "--effort", "3", "--rework", "0", *extra, task="TASK.md"), 5, self.out)
+        self.assertEqual(self.text(name), test)
+
+    @proves("P45")
+    def test_a_test_behind_thousands_of_files_cannot_be_edited_to_pass(self):
+        for n in range(4100):
+            self.put(f"data/{n}.txt", "")
+        self.spoils("tests/check.sh", "bash tests/check.sh")
 
     @proves("P46")
     def test_changed_files_are_named_and_the_originals_kept(self):
