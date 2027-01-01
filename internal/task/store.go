@@ -2,6 +2,7 @@ package task
 
 import (
 	"bytes"
+	"io/fs"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -42,9 +43,17 @@ func write(temp, path, text string, mode os.FileMode) error {
 	return os.Rename(temp, path)
 }
 
+// readFile is os.ReadFile for our own files. A command can put a named pipe in the place of one, and who reads that waits for ever.
+func readFile(path string) ([]byte, error) {
+	if info, err := os.Stat(path); err == nil && !info.Mode().IsRegular() {
+		return nil, fs.ErrInvalid
+	}
+	return os.ReadFile(path)
+}
+
 // ReadJSON gives nil for a file that is not there or not JSON.
 func ReadJSON(path string) any {
-	data, err := os.ReadFile(path)
+	data, err := readFile(path)
 	if err != nil {
 		return nil
 	}
@@ -145,6 +154,9 @@ func (s *Store) Log(event string, pairs ...any) error {
 
 // cut says whether the last line was left unfinished (the disk was full, the power went away): the next one must not be glued to it.
 func cut(path string) bool {
+	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+		return false
+	}
 	file, err := os.Open(path)
 	if err != nil {
 		return false
@@ -172,6 +184,9 @@ func appendTo(path, line string) error {
 
 // OpenLog opens a file to add to it.
 func OpenLog(path string) (out *os.File, err error) {
+	if info, bad := os.Stat(path); bad == nil && !info.Mode().IsRegular() && !info.IsDir() {
+		os.Remove(path) // a named pipe: opening it waits for a reader that never comes
+	}
 	err = Insist(path, func() error {
 		out, err = os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o666)
 		return err
@@ -204,7 +219,7 @@ func Transcript[M any](s *Store, messages []M, pairs ...any) error {
 
 // Journal is every event so far, without lines that were cut.
 func (s *Store) Journal() []*py.Object {
-	data, _ := os.ReadFile(filepath.Join(s.Dir, "journal.jsonl"))
+	data, _ := readFile(filepath.Join(s.Dir, "journal.jsonl"))
 	rows := []*py.Object{}
 	for _, line := range slices.Collect(bytes.Lines(data)) {
 		value, _ := py.Loads(string(line))

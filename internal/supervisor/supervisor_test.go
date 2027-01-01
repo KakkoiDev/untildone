@@ -65,6 +65,13 @@ func standIn(script []string, folder, supervisor string) {
 		os.RemoveAll(store.Dir)
 		task.WriteJSON(filepath.Join(folder, "stray"), child.Process.Pid)
 		os.Exit(1)
+	case "pipe": // a command put a named pipe where one of our files was, and is still running
+		path := filepath.Join(store.Dir, arg)
+		os.Remove(path)
+		syscall.Mkfifo(path, 0o666)
+		heart.Beat(60, "tool")
+		time.Sleep(300 * time.Millisecond)
+		os.Exit(1)
 	case "damage":
 		os.WriteFile(store.Path, []byte("{"), 0o666)
 		os.Exit(1)
@@ -515,5 +522,15 @@ func TestAServerThatLoadsIsNotStartedAgainBeforeItCanAnswer(t *testing.T) {
 	r.ends(Done)
 	if text, _ := os.ReadFile(up); len(text) == 0 {
 		t.Errorf("the server never got to answer; it said %q", r.said)
+	}
+}
+
+// A named pipe has no end for who reads it, and who writes into it waits for a reader: the supervisor stood there for ever.
+func TestAPipeInThePlaceOfOurFilesHoldsNothing(t *testing.T) {
+	for _, name := range []string{"state.json", "heartbeat.json", "replies.json", "journal.jsonl", "worker.log"} {
+		t.Run(name, func(t *testing.T) {
+			r := prepare(t, "pipe="+name+" exit=0")
+			r.ends(Done)
+		})
 	}
 }
