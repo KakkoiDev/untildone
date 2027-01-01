@@ -130,6 +130,14 @@ class Night(Case):
                          [("finished", "done, every check passed"), ("failed", "could not run (exit 3): its folder is not there any more"), ("finished", "done, every check passed")])
         self.assertEqual((self.order(), self.there("proj", "new")), (["stays", "new"], [False, True]))
 
+    @proves("P641")
+    def test_the_line_says_which_project_a_task_is(self):
+        for name in "shop", "blog":
+            self.project(name)
+        listed = self.cli("queue")[1]
+        self.assertRegex(listed, r"1\. Project shop \(TASK\.md\)  in ")
+        self.assertRegex(listed, r"2\. Project blog \(TASK\.md\)  in ")
+
 
 if __name__ == "__main__":
     unittest.main()

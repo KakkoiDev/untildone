@@ -358,10 +358,15 @@ func (q *Queue) Show() (string, error) {
 
 // Name is what a task is called in a list: its goal in one line, or its file. A file in the project folder is named from there:
 // the folder is in the same line, and with the whole path twice, cut off after 80 characters, six tasks all looked the same.
+// Before such a file stands the first line of the goal in it: a line of five "TASK.md" does not say which project is which.
 func (r *Row) Name() string {
 	name := strings.Join(py.Split(r.Task), " ")
 	if inside, err := filepath.Rel(r.Dir, r.Task); err == nil && filepath.IsAbs(r.Task) && filepath.IsLocal(inside) {
 		name = inside
+		text, _ := ReadText(r.Task)
+		if goal, _ := ParseMarkdown(text); goal != "" {
+			name = fmt.Sprintf("%s (%s)", py.Head(strings.Split(goal, "\n")[0], 50), inside)
+		}
 	}
 	return py.Head(name, 80)
 }
