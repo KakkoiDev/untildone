@@ -96,6 +96,14 @@ class Limits(Case):
         self.assertLess(time.monotonic() - began, 27, self.out)
         self.assertIn("stopped after", self.out)
 
+    @proves("P4")
+    def test_a_check_that_the_limit_cut_off_is_looked_at_again_with_its_ten_seconds(self):
+        """The last look began shortly before the limit and gave a check of 6 seconds the 3 that were left: a right program, whose check
+        had just passed, was FAILED. Begun a moment later it would have had 10."""
+        self.asks_first()
+        self.assertEqual(self.run_task(lambda n, body: WRITE, "--hours", "0.0025", check="grep -q ok out.txt && sleep 6"), 0, self.out)
+        self.assertEqual(self.journal("regressed"), [], self.out)
+
     @proves("P685")
     def test_a_limit_of_nothing_is_refused_before_anything_begins(self):
         """--command-seconds 0 stopped every command after a tenth of a second, and --turns 0 with --effort 0 never asked the model and never ended."""

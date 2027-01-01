@@ -151,6 +151,10 @@ func (w *Worker) runCheck(step *task.Step) bool {
 	before := w.space.Files()
 	started := time.Now()
 	code, output := w.space.Prove(step.Check, w.cfg.CheckTimeout, true)
+	// The limit of the run cut it off, not its own time: now it is a look after the limit, which has its 10 seconds (P4).
+	if stoppedLate(code, output) && w.cfg.Over(0) && time.Since(started) < workspace.AfterTheLimit*time.Second {
+		code, output = w.space.Prove(step.Check, w.cfg.CheckTimeout, true)
+	}
 	w.recheckCost = time.Since(started).Seconds()
 	if truth := answersIn(step.Check); len(truth) > 0 { // a program that writes over the answer while it is compared proves nothing
 		changed, err := w.space.RestoreProtected()
