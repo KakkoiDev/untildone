@@ -319,7 +319,7 @@ func stopOrphans(line *task.Queue, limit time.Duration) int {
 }
 
 func runQueue(line *task.Queue, options []string, hours float64, watch bool) int {
-	lock, err := runnerLock(line)
+	lock, err := task.LockSoon(task.WithSuffix(line.Path, ".running"))
 	if errors.Is(err, task.ErrLocked) {
 		return problem("this queue is already running. See the line with: untildone queue. Stop it with: untildone queue stop")
 	}

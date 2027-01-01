@@ -483,7 +483,7 @@ func seconds(n float64) time.Duration { return time.Duration(n * float64(time.Se
 func Lock(store *task.Store) (file *os.File, err error) {
 	path := filepath.Join(store.Dir, "lock")
 	err = task.Insist(path, func() error {
-		file, err = task.Lock(path, false)
+		file, err = task.LockSoon(path)
 		return err
 	})
 	if err == nil { // for `queue stop`, when the queue that started it was killed

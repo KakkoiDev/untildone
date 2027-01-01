@@ -93,6 +93,19 @@ func Lock(path string, wait bool) (*os.File, error) {
 	return file, nil
 }
 
+// LockSoon is Lock for who means to keep it. Somebody who only looks whether it is held takes it for a moment, too: `untildone queue` does
+// that with the lock of the runner and of a run, and a runner that started just then was refused.
+func LockSoon(path string) (*os.File, error) {
+	for end := time.Now().Add(500 * time.Millisecond); ; time.Sleep(10 * time.Millisecond) {
+		if file, err := Lock(path, false); !errors.Is(err, ErrLocked) || time.Now().After(end) {
+			return file, err
+		}
+	}
+}
+
+// WriteRows writes the file of a queue. A test puts a full disk here.
+var WriteRows = WriteJSON
+
 // Change reads, edits and writes under a lock, so `add` and a running queue never overwrite each other.
 func (q *Queue) Change(edit func(rows *[]*Row)) error {
 	return q.changeIf(func(rows *[]*Row) error { edit(rows); return nil })
