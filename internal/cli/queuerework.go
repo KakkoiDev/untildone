@@ -166,6 +166,6 @@ func accept(store *task.Store, row *task.Row) string {
 		state.Drafted = false
 	}
 	state.Reworks = 0
-	store.Log("rework", "steps", ids, "said", "")
+	store.Log("rework", "steps", ids, "said", "", "accepted", true)
 	return ""
 }

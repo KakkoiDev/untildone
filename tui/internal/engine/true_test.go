@@ -57,6 +57,37 @@ func TestTheStartOfARunIsNoProblem(t *testing.T) {
 	now("starting again after a problem") // a worker of this run has broken its promise
 }
 
+// "It is right" is no wish for more work.
+func TestAYesOfThePersonIsNotToldAsMoreWork(t *testing.T) {
+	l, dir := real(t), t.TempDir()
+	model(t, l)
+	path, err := l.SaveTask(Unread(oneStep), dir) // a draft: its checks are the model's until somebody says that they are right
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Add(path, dir, false); err != nil {
+		t.Fatal(err)
+	}
+	stopAtTheEnd(t, l)
+	if err := l.StartQueue(); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the end of the line", func() bool { return !l.QueueRunning() })
+	if task := only(t, l); task.Project.Verdict != "UNPROVEN" {
+		t.Fatalf("%+v", task)
+	}
+	if err := l.Accept(1); err != nil {
+		t.Fatal(err)
+	}
+	events, _, err := l.Events(dir, 0)
+	if err != nil || len(events) == 0 {
+		t.Fatal(events, err)
+	}
+	if last := events[len(events)-1]; last.Kind != "rework" || last.Text != "A person looked at the result and said that it is right. The checks run once more." {
+		t.Errorf("%+v", last)
+	}
+}
+
 // A folder has one run at a time. What the person changed in the file of its task since, and who finished there before, does not matter.
 func TestARunIsSeenAlsoWhenItsFileWasEditedAndAnotherTaskEndedThere(t *testing.T) {
 	l, dir := local(t), t.TempDir()

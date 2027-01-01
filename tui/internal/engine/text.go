@@ -401,6 +401,9 @@ func sentence(r row) (string, bool) {
 	case "prove":
 		return "Nothing had tested step " + r.names("steps", 6) + ". The model writes a test for it now.", false
 	case "rework":
+		if r.yes("accepted") {
+			return "A person looked at the result and said that it is right. The checks run once more.", false
+		}
 		return "A person asked for more work on it" + because(clip(r.str("said"), 100)) + ".", false
 	case "search_refused":
 		return "The model wanted to search the whole disk, which takes minutes. It was told to stay in the project.", false
