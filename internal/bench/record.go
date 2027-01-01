@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/KakkoiDev/untildone/internal/proc"
 	"github.com/KakkoiDev/untildone/internal/py"
 )
 
@@ -160,16 +161,20 @@ func readRecords(project string) (r records) {
 // commandOf names the command of the model that runs in a project folder, or has just ended; "" is none.
 func commandOf(project string) string {
 	var beat struct {
-		Child *int
-		Ended float64
+		Child    *int
+		Commands [][]any // [text, when it ended or null]
 	}
 	data, _ := os.ReadFile(filepath.Join(project, recordsDir, "heartbeat.json"))
 	json.Unmarshal(data, &beat)
-	switch {
-	case beat.Child != nil:
+	if beat.Child != nil {
 		return fmt.Sprint(" command ", *beat.Child)
-	case math.Abs(now()-beat.Ended) < 0.3:
-		return fmt.Sprint(" ended ", beat.Ended)
+	}
+	for _, one := range beat.Commands {
+		if len(one) == 2 {
+			if ended, over := one[1].(float64); over && math.Abs(now()-ended) < proc.JustNow {
+				return fmt.Sprint(" ended ", ended)
+			}
+		}
 	}
 	return ""
 }
