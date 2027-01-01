@@ -309,7 +309,7 @@ func (h *home) note() note {
 	case h.trouble() != "":
 		return note{bad, h.trouble()}
 	case a.known() && !a.server.Up && (a.settings.ServerCmd == "" || a.running):
-		return note{warn, noServer(a.settings.URL, a.server)}
+		return note{warn, noServer(a.settings.URL, a.server, fromList)}
 	case a.emptyServer():
 		return note{warn, noModel}
 	case a.lacksModel():

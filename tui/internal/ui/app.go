@@ -684,20 +684,26 @@ func (a *App) lacksModel() bool {
 	return true
 }
 
+const (
+	fromList  = "press o"
+	fromOther = "press esc, then o"
+)
+
 const noModel = "The server answers, but it has no model yet. With Ollama: ollama pull qwen3:1.7b"
 
-func noServer(url string, server engine.Server) string {
+// how says the keys that lead to the settings from where the person is: o is a key of the list of tasks alone.
+func noServer(url string, server engine.Server, how string) string {
 	if server.WantsKey {
 		return server.Error
 	}
 	if strings.HasPrefix(server.Error, "Something answers") { // so it is there, and starting it does not help
-		return server.Error + " Change the address in Settings (press o)."
+		return server.Error + " Change the address in Settings (" + how + ")."
 	}
 	who := "No model server answers"
 	if strings.Contains(url, ":11434") {
 		who = "Ollama does not answer"
 	}
-	return who + " at " + oneLine(url) + ". Start it, or change the address in Settings (press o)."
+	return who + " at " + oneLine(url) + ". Start it, or change the address in Settings (" + how + ")."
 }
 
 const (
@@ -718,6 +724,10 @@ func (a *App) toggle() tea.Cmd {
 		a.say(bad, a.missing)
 		return nil
 	}
+	how := fromOther
+	if a.current == screen(a.home) {
+		how = fromList
+	}
 	return a.act(startingQueue, func() (string, error) {
 		// what is on the screen can be older than the line: right after "it is right" its task still looked finished
 		list, err := e.Tasks()
@@ -731,7 +741,7 @@ func (a *App) toggle() tea.Cmd {
 			ctx, stop := context.WithTimeout(context.Background(), probeLimit)
 			defer stop()
 			if server := e.Probe(ctx, s.URL); !server.Up {
-				return "", errors.New(noServer(s.URL, server))
+				return "", errors.New(noServer(s.URL, server, how))
 			}
 		}
 		return queueRuns, e.StartQueue()

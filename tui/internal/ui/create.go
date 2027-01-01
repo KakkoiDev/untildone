@@ -331,7 +331,7 @@ func (c *create) update(msg tea.Msg) tea.Cmd {
 		c.stop = nil
 		if msg.err != nil {
 			if a.known() && !a.server.Up { // the command speaks of options that nobody sees here
-				msg.err = errors.New(noServer(a.settings.URL, a.server))
+				msg.err = errors.New(noServer(a.settings.URL, a.server, fromOther))
 			}
 			c.problem = "No steps came. " + sentence(msg.err) + " Then try again, or choose “I write them myself”."
 			c.ask()
