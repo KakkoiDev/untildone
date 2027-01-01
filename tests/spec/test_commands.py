@@ -1102,6 +1102,41 @@ class Tasks(Case):
                 self.assertEqual(len(self.journal("case_again_written")), 0 if off else 3)
                 self.assertEqual(self.journal("protected_restored"), [])        # the case that stands stays where it was written
 
+    @proves("P717")
+    def test_a_case_without_its_file_is_written_once_more(self):
+        """Real: `import bad.csv`, and no file of the case had that name. The program said so, and was to be repaired for it."""
+        task = "`python3 show.py FILE` shows words. example.out is what is printed for `bash example.sh`.\n\n- It prints each word once."
+        first = "import os, sys\nif not os.path.exists(sys.argv[1]):\n    sys.exit(print('cannot open', sys.argv[1]))\nprint(*sorted(open(sys.argv[1]).read().split()), sep='\\n')\n"
+        right = first.replace("sorted(open(sys.argv[1]).read().split())", "sorted(set(open(sys.argv[1]).read().split()))")
+        for off in ("", "case-complete"):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.put("words.txt", "b\na\n")
+                self.put("example.sh", "python3 show.py words.txt\n")
+                self.put("example.out", "a\nb\n")
+                asked = []
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if "It may still break this rule of the task:\n" in text:
+                        asked.append(text)
+                        files = [{"name": "twice.txt", "content": "a\na\n"}] if "twice.txt is not there" in text else []
+                        return {"case": "a word twice", "files": files, "commands": [["python3", "show.py", "twice.txt"]], "must_print": ["a"]}
+                    if "What must command" in text or "What does each command print" in text:
+                        return {"because": "each word once", "prints": ["a"]} if "What must command" in text else {"1": {"command": "x", "because": "it is so", "prints": ["a"]}}
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "shows words", "file": "show.py", "do": "Show the words", "contains": ["print"]}]}
+                    if kind(body) == "action" or wants_file(body):
+                        return {**WRITE, "path": "show.py", "content": right if "do not hold yet" in str(body["messages"]) else first}
+                    return {"command": "none"}
+                code = self.run_task(script, "--ctx", "16384", "--rework", "0", "--effort", "3", "--hours", "0.1", task=task, check="")
+                told = [a for a in asked if "twice.txt is not there" in a]
+                self.assertEqual(len(told), 0 if off else len(asked) - len(told), asked)        # once for each case, never twice
+                self.assertEqual(code, 4 if off else 0, self.out)        # with its file the case finds the real mistake
+                self.assertEqual(self.text("show.py"), right)
+
     @proves("P716")
     def test_sed_changes_a_file_as_on_linux(self):
         """Real: 34 times in 583 runs on a Mac, and it never changed a file."""

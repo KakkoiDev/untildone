@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**265 experiments:** 108 worked, 66 failed or were refuted, 51 mixed, 29 inconclusive, 11 other.
+**266 experiments:** 109 worked, 66 failed or were refuted, 51 mixed, 29 inconclusive, 11 other.
 
 ## What failed or was refuted
 
@@ -439,3 +439,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Made-up tests with input that the task rules out](EXPERIMENTS.md#made-up-tests-with-input-that-the-task-rules-out) | **mixed** Good enough to doubt a case, not to delete one: 2 of 25 good cases were doubted in both trials. The first version (`35c2ea5`) threw such cases away; the owner refused that ("removing useful tests is terrible"), and it was changed before any run was finished with it. The check of the quotes was thought of after the first answers; the new seed was asked afterwards, but about the same cases, so other tasks may come out differently. About half of the bad cases still get through. | What a model says about a text is worth more when a program can find the quote. A filter that is wrong now and then may save work, but must not decide that a program is right. |
 | [Two files that were moved aside in one millisecond](EXPERIMENTS.md#two-files-that-were-moved-aside-in-one-millisecond) | **worked** The merge had been made before GitHub was done; that was a mistake. | A test that fails only on a fast machine can be right. |
 | [`sed -i` as on Linux, on a Mac](EXPERIMENTS.md#sed--i-as-on-linux-on-a-mac) | **worked** What it saves in whole runs was not measured alone; it is at most a turn or two in one run of twenty. | Count a fault over all saved runs before repairing it. In the same step a second suspect, the markup of another tool format at the end of a command, turned out to be cut off already. |
+| [Made-up tests that lack their file or never start the program](EXPERIMENTS.md#made-up-tests-that-lack-their-file-or-never-start-the-program) | **worked** In the tests. Not yet measured in a whole run. | What a program can see for certain should not be asked of a model. |

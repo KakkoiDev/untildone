@@ -305,7 +305,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		}
 		// A case that only makes a file says nothing about the program: nothing was printed, its answer never came, and a right program was worked
 		// on for ten minutes.
-		if start := startOf(blind); start != nil && !strings.Contains(commands, filepath.Base(start[1])) && !ruleOff("case-runs-it") {
+		if start := startOf(blind); start != nil && !ruleOff("case-runs-it") && !w.startsIt(commands, start, found) {
 			if refused == "" && given == nil && !ruleOff("second-case") && !w.cfg.Over(0) && time.Now().Before(w.casesUntil) {
 				w.log("case_again_written", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "why", "the program is not started")
 				return w.tryCase(about, blind, rule, fmt.Sprintf("\n\nYou wrote this case before: %s\nIts commands were:\n%s\n\nBut none of them starts the program %s.", found.Get("case"), commands, start[1]), nil, later, number)
@@ -342,6 +342,10 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		mayAgain := refused == "" && given == nil && !ruleOff("second-case") && !w.cfg.Over(0) && time.Now().Before(w.casesUntil)
 		if mayAgain && missesFile.MatchString(printed) && !missesFile.MatchString(must) {
 			return again("But a file or folder that they name is not there. The words in capitals in the TASK stand for real names: give every file of the case with its content, and use its name in the commands.")
+		}
+		if name := w.neverMade(commands, printed, must); mayAgain && name != "" {
+			return again(fmt.Sprintf("But %s is not there: no file of the case has that name, and the program said so. Give every file of the case with its content. "+
+				"When the case is about a file that is not there, `must_print` is what the TASK says for that.", name))
 		}
 		// Who has not seen the program says what it must print (the rule unseen-program); the old way is for a case whose parts differ from run to run.
 		var each []string

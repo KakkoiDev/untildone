@@ -2,6 +2,8 @@ package worker
 
 import (
 	"fmt"
+	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/py"
@@ -38,4 +40,62 @@ func (w *Worker) ruledOut(commands string) (sentence, value string) {
 		}
 	}
 	return "", ""
+}
+
+var (
+	caseTexts = regexp.MustCompile(`'[^']*'|"[^"]*"`)
+	writesTo  = regexp.MustCompile(`>>? *\S+`)
+	namesFile = regexp.MustCompile(`[\pL\pN_][\pL\pN_./-]*\.[\pL][\pL\pN]{0,5}`)
+)
+
+// startsIt says whether a case starts the program, itself or through a file that it brings along. That the name of the program stands in a
+// text is not enough: a case wrote it into a script, printed another text, and a right program was to be repaired for that.
+func (w *Worker) startsIt(commands string, start []string, found *py.Object) bool {
+	program := filepath.Base(start[1])
+	if !strings.Contains(commands, program) {
+		return false
+	}
+	if ruleOff("case-complete") {
+		return true
+	}
+	// a name with a space is in quotes, and a shell may be given the whole command in them
+	bare := writesTo.ReplaceAllString(caseTexts.ReplaceAllString(commands, " "), " ")
+	if strings.Contains(bare, program) || regexp.MustCompile(`\b(?:bash|sh|eval|python3?) +(?:-\w+ +)*['"]`).MatchString(commands) {
+		return true
+	}
+	files, _ := found.Get("files").([]any)
+	for _, one := range files {
+		if file, _ := one.(*py.Object); file != nil && file.String("name") != "" && strings.Contains(bare, file.String("name")) {
+			return true
+		}
+	}
+	return false
+}
+
+// neverMade is a file that the case names and that nobody made, when the program says its name and the answer that the case expects does
+// not: "error: cannot open bad.csv" in place of "error: line 2" says nothing about line 2.
+func (w *Worker) neverMade(commands, printed, must string) string {
+	if ruleOff("case-complete") {
+		return ""
+	}
+	for _, name := range namesFile.FindAllString(printed, -1) {
+		if !strings.Contains(must, name) && namedBare(commands, name) && !w.exists(name) && !regexp.MustCompile(`>>? *['"]?`+regexp.QuoteMeta(name)).MatchString(commands) {
+			return name
+		}
+	}
+	return ""
+}
+
+// namedBare: the name is a whole word of a command, not a part of the text of a file.
+func namedBare(commands, name string) bool {
+	for _, line := range strings.Split(commands, "\n") {
+		if words := strings.Fields(line); len(words) > 2 && words[0] == "python3" {
+			for _, word := range words[2:] {
+				if strings.Trim(word, `'"`) == name {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }

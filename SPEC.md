@@ -1144,6 +1144,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P716** On a Mac, `sed -i 's/a/b/' FILE` changes the file also when the model writes it as on Linux, without the empty word that the sed of a Mac wants after `-i` (the rule `linux-sed`). This holds for a command that the model gives, not inside a script that it writes: there the person would not have it.
 
+**P717** A case that the model thinks up for a rule (P201) is complete (the rule `case-complete`): it starts the program itself or through a file that it brings along, and it does not merely write the name of the program into a text; and a file that it gives to the program is there. Otherwise the model is told once what is missing and writes the case again. A case is not thrown away for a file that is not there: when the second one names such a file too, it is tried as it is.
+
 **P640** A project whose folder is not there when its turn comes is not done in a new, empty one: `queue add` makes a folder that is not there yet and says so, and a task whose folder is gone later is tried three times and failed with that reason.
 
 **P641** The line says which project a task is: before the name of a task file in its project folder stands the first line of the goal in it.

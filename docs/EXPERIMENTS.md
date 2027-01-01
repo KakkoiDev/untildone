@@ -3083,6 +3083,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** the rule `linux-sed` (P716), only for commands that the model types, not inside scripts that it writes.
 - **Lesson:** Count a fault over all saved runs before repairing it. In the same step a second suspect, the markup of another tool format at the end of a command, turned out to be cut off already.
 
+### Made-up tests that lack their file or never start the program
+
+- **Question:** Two cases stood against the library program in nine steps (`35c2ea5`, all steps passed after 26 minutes). Were they right?
+- **Setup:** 1 January 2027, Flint 1.1 (Q3), the journal of that run, and a contract test with a fake model.
+- **Result:** Neither was. One gave the program `bad.csv`, which no file of the case was, and the program said so. The other wrote a script that starts the program, and then only printed another text. The checks for both existed and were too narrow: one knew only the words "No such file", the other was content when the name of the program stood anywhere in the commands.
+- **Verdict:** worked, in the tests. Not yet measured in a whole run.
+- **What it changed:** the rule `case-complete` (P717). The model is told once what is missing. A case is not thrown away for its file: the second one is tried as it is.
+- **Lesson:** What a program can see for certain should not be asked of a model.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
