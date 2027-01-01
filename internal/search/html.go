@@ -5,6 +5,7 @@ import (
 	"html"
 	"mime"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -232,22 +233,44 @@ func (s *scanner) inside(name string) string {
 
 // ends is where each tag that is closed has its end: from the place behind the one tag to the place behind the other. One walk over
 // the page finds them all; to look for each end on its own, a page of tags that are never closed would be read again for every one.
-// A <p> also ends, without a mark, where a block begins or where the block that it is in ends.
+// The end of a <p>, an <li>, a cell and the like need not be written: each also ends where the next one of its kind begins (a <p>: any block), and
+// where the block that it is in ends, or the page.
 func ends(page string) map[int]int {
 	s, out, open := &scanner{page: page}, map[int]int{}, map[string][]int{}
+	last := func(name string) int {
+		if stack := open[name]; len(stack) > 0 {
+			return stack[len(stack)-1]
+		}
+		return -1
+	}
+	end := func(name string, at int) { out[last(name)], open[name] = at, open[name][:len(open[name])-1] }
 	for {
 		at := s.pos
 		t, more := s.next()
 		if !more {
+			for name := range endless {
+				for _, begun := range open[name] {
+					out[begun] = len(page)
+				}
+			}
 			return out
 		}
-		if p := open["p"]; len(p) > 0 && blocks[t.name] && (t.kind == '<' || t.name != "p" && len(open[t.name]) > 0) {
-			out[p[len(p)-1]], open["p"] = at, p[:len(p)-1]
+		for name, e := range endless {
+			switch {
+			case t.kind == '<' && e.next[t.name] && last(name) >= 0:
+				if !slices.ContainsFunc(e.within, func(list string) bool { return last(list) > last(name) }) {
+					end(name, at)
+				}
+			case t.kind == '/' && t.name != name && blocks[t.name] && last(t.name) >= 0:
+				for last(name) > last(t.name) {
+					end(name, at)
+				}
+			}
 		}
 		if t.kind == '<' && (!t.closed || t.hidden()) { // a browser takes the "/" of <div hidden/> for nothing
 			open[t.name] = append(open[t.name], s.pos)
-		} else if stack := open[t.name]; t.kind == '/' && len(stack) > 0 {
-			out[stack[len(stack)-1]], open[t.name] = s.pos, stack[:len(stack)-1]
+		} else if t.kind == '/' && last(t.name) >= 0 {
+			end(t.name, s.pos)
 		}
 	}
 }
@@ -268,7 +291,16 @@ var (
 		form fieldset details summary address option body`)
 	// these end a <p>
 	blocks = set(`p div ul ol li dl dt dd table h1 h2 h3 h4 h5 h6 section article main aside figure figcaption pre blockquote hr form fieldset details
-		summary address nav header footer`)
+		summary address nav header footer td th tr tbody thead tfoot`)
+	// those whose end need not be written: what ends one when it begins, unless a list or table of its own has begun in it
+	endless = map[string]struct {
+		next   map[string]bool
+		within []string
+	}{
+		"p": {blocks, nil}, "li": {set("li"), []string{"ul", "ol"}}, "dt": {set("dt dd"), []string{"dl"}}, "dd": {set("dt dd"), []string{"dl"}},
+		"td": {set("td th tr tbody tfoot"), []string{"table"}}, "th": {set("td th tr tbody tfoot"), []string{"table"}}, "tr": {set("tr tbody tfoot"), []string{"table"}},
+		"option": {set("option optgroup"), []string{"select"}},
+	}
 	// a word can go on through these; all others are a space
 	inline = set("a b i u s em strong span code sub sup font mark small abbr var kbd samp cite q ins del big tt wbr time data bdi bdo")
 )
