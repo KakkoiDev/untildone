@@ -201,12 +201,42 @@ func Accepted(text string) string { return draftLine.ReplaceAllString(text, "") 
 // IsDraft: the line is still there.
 func IsDraft(text string) bool { return strings.Contains(text, "<!-- untildone draft:") }
 
+// Marks that nobody sees: the direction marks that an editor puts in for Hebrew and Arabic text, the space of no width and the byte order
+// mark of a text that was copied from somewhere. One of them before `- [ ]` or `check:` hid the step, or the check of the person, and a
+// check that the model thought up took its place.
+const unseenMark = `\x{061c}\x{200b}\x{200e}\x{200f}\x{202a}-\x{202e}\x{2060}\x{2066}-\x{2069}\x{feff}`
+
+var (
+	anyMark = regexp.MustCompile(`[` + unseenMark + `]`)
+	// where they are taken out: before the words of a line, around the colon of `check:` and at its end. Between other words they stay.
+	markPlaces = []*regexp.Regexp{
+		regexp.MustCompile(`^(?:[\s\p{Z}` + unseenMark + `]|[-*+#_` + "`" + `~]|\d+[.)]|\[[ xX]?\])+`),
+		regexp.MustCompile(`(?i)check[*_` + unseenMark + `]*\s*[:：][\s*_` + "`" + unseenMark + `]*`),
+		regexp.MustCompile("[\\s`*_" + unseenMark + `]+$`),
+	}
+)
+
+// seen is the line as a person sees its beginning, its `check:` and its end.
+func seen(line string) string {
+	if !anyMark.MatchString(line) {
+		return line
+	}
+	for _, place := range markPlaces {
+		line = place.ReplaceAllStringFunc(line, func(found string) string { return anyMark.ReplaceAllString(found, "") })
+	}
+	return line
+}
+
 // ParseMarkdown reads a TASK.md: prose is the goal; each list item under `## Steps` is a step; a `check: command` below it proves it.
 //
 // `- [ ]` items are steps wherever they are. Without a Steps heading and without those, a list with checks is the list of steps. What
 // cannot be understood stays in the goal or in the step it follows: nothing a person sees in the file may get lost.
 func ParseMarkdown(text string) (string, []Item) {
-	lines := slices.DeleteFunc(py.Splitlines(text), IsDraft)
+	raw := slices.DeleteFunc(py.Splitlines(text), IsDraft) // what is in a code block is taken as it is
+	lines := slices.Clone(raw)
+	for n := range lines {
+		lines[n] = seen(lines[n])
+	}
 	items := make([]*py.Match, len(lines))
 	known, kind, checked := false, "", false // kind: "-" or ".", of the last item before the first check
 	for n, line := range lines {
@@ -236,7 +266,7 @@ func ParseMarkdown(text string) (string, []Item) {
 	for n := 0; n < len(lines); {
 		line, item := lines[n], items[n]
 		n++
-		if code, mark, end := block(lines, n); end > 0 { // code: no line of it is a heading, a step or a check
+		if code, mark, end := block(raw, lines, n); end > 0 { // code: no line of it is a heading, a step or a check
 			n = end
 			switch {
 			case awaited:
@@ -389,7 +419,7 @@ func last(text string) string { return text[len(text)-1:] }
 
 // block gives the lines of the code block that the line before n opens, without its own indent, its marks, and the line after it. end 0:
 // there is no block, or nothing closes it.
-func block(lines []string, n int) (code []string, mark string, end int) {
+func block(raw, lines []string, n int) (code []string, mark string, end int) {
 	open := fence.Match(lines[n-1])
 	if open == nil {
 		return nil, "", 0
@@ -402,7 +432,7 @@ func block(lines []string, n int) (code []string, mark string, end int) {
 		if py.Strip(lines[k]) == mark {
 			return code, mark, k + 1
 		}
-		row := lines[k]
+		row := raw[k]
 		if head := py.Head(row, len(space)); py.Strip(head) == "" {
 			row = row[len(head):]
 		}
