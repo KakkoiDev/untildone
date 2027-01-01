@@ -3156,6 +3156,14 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **Verdict:** mixed. Commands are gone, but an input such as `docs` (the name of a folder, which is an argument) or `add Dune` still comes and does not fit either. Two tasks and one model say little.
 - **Lesson:** `plan` only knows programs that are given one file; for one that takes words behind its name the person has to press Enter for the input and type the command.
 
+### The whole task for who writes the file (`whole-task`)
+
+- **Idea:** Who writes a file got 12% of the prompt for the task and as much for the step, also when the rest was empty. What the other parts leave goes to the step, then to the task.
+- **Setup:** Claude Haiku at low effort behind `bench/haiku/serve.py`, `--ctx 8192 --think off`, two runs each with and without the rule. One step, a made-up program of 40 commands, each with a word and an exit code that cannot be guessed (4,000 characters). Each program was then started with all 40 commands. The check of the step could not be passed (my mistake: `pipefail` and an exit code of 84), so the runs did not end by themselves: they were stopped after 110 s, and say nothing of verdicts.
+- **Result:** With the rule the writer was shown 40 of 40 commands, and both programs had 40 of 40 right. Without it 20 were shown, and both programs had 19 right.
+- **Verdict:** Worked, for what the writer is shown and writes. Not measured: whole runs to their end, the cases of the bench, a small local model.
+- **Lesson:** A fixed share of a prompt is a least amount, not a most: see what is left before something is cut.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
