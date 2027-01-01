@@ -203,8 +203,8 @@ func (w *Worker) tryRound() bool {
 			}
 		}
 	}
-	about := fmt.Sprintf("TASK\n%s\n\nTHE PROGRAM\n%s\nHOW IT IS USED\n%s\n\n", clipHead(w.state.Goal, 6000), code, used)
-	blind := fmt.Sprintf("TASK\n%s\n\nHOW IT IS USED\n%s\n\n", clipHead(w.state.Goal, 6000), used)
+	about := fmt.Sprintf("TASK\n%s\n\nTHE PROGRAM\n%s\nHOW IT IS USED\n%s\n\n", w.goalNow(), code, used)
+	blind := fmt.Sprintf("TASK\n%s\n\nHOW IT IS USED\n%s\n\n", w.goalNow(), used)
 	until := time.Now().Add(time.Duration(min(rulesMinutes*60, w.cfg.Left()/2) * float64(time.Second)))
 	if w.casesUntil = until; r.done == 0 {
 		w.untried, w.doubted = nil, nil
@@ -356,7 +356,29 @@ func RulesOfBefore(state *task.State) {
 	if ruleOff("to-the-end") {
 		state.RulesLeft = nil
 	}
+	if slices.ContainsFunc(state.Looked, func(line string) bool { return strings.HasPrefix(line, notTried) }) {
+		state.RulesTried = false // an older version noted a look that was given up as made
+	}
 	state.Looked = keepIf(state.Looked, func(line string) bool { return len(state.RulesLeft) > 0 && strings.HasPrefix(line, turnNotCome) })
+}
+
+// goalNow is the task with what the person said since (the rule said-since): the rules are tried after these words too, and a case must not want
+// back what the person had changed.
+func (w *Worker) goalNow() string {
+	goal, said := clipHead(w.state.Goal, 6000), []string{}
+	for _, s := range w.state.Steps {
+		words := s.Said
+		if s.Added && !s.Suspected && !s.Waits {
+			words = s.Text
+		}
+		if words != "" && !slices.Contains(said, words) {
+			said = append(said, words)
+		}
+	}
+	if len(said) == 0 || ruleOff("said-since") {
+		return goal
+	}
+	return goal + "\n\nSINCE THEN THE PERSON SAID, and it counts before what stands above:\n- " + clipHead(strings.Join(said, "\n- "), 1500)
 }
 
 // noTurn keeps the rules that nobody came to, or whose case was run and not judged. The rule rest-of-rules: the look at the rules ends with the third case that stands, and with
@@ -915,7 +937,7 @@ func (w *Worker) votes(commands, must, got, question string) int {
 		}
 		prompt := fmt.Sprintf("TASK\n%s\n\nTwo programs were written for this task. These commands were run with each:\n%s\n\nA printed:\n%s\n\nB printed:\n%s\n\n%s "+
 			"Work out each line that is not the same from the words of the task, step by step. `neither` when both are wrong or the task does not decide it.",
-			clipHead(w.state.Goal, 6000), commands, clip(a, 2500), clip(b, 2500), question)
+			w.goalNow(), commands, clip(a, 2500), clip(b, 2500), question)
 		for said := range w.judged(request{}, prompt, shape, 1) {
 			switch said.Get("right") {
 			case mine:

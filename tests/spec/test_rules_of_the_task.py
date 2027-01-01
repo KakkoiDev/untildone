@@ -1,9 +1,11 @@
 """The look at the rules of the task after the example is right (P201): what a person takes for granted of it."""
 import hashlib
 import json
+import os
 import re
 import signal
 import threading
+
 
 from harness import WRITE, Case, kind, proves, wants_file
 
@@ -87,6 +89,31 @@ class Rules(Case):
         self.assertEqual(len(held), 3, self.out)
         self.assertIn("3 of the 3 rules in the task, each with a case", self.out)
         self.assertNotIn("NOT TRIED", self.out)
+
+    @proves("P1088", "P718")
+    def test_rules_that_were_never_tried_are_not_forgotten_over_the_words_of_a_rework(self):
+        """The look was killed twice, so the run was UNPROVEN. One sentence of the person about something else, and it was a SUCCESS: the program
+        broke a rule that nobody had ever tried."""
+        killed = []
+
+        def kills():
+            if len(killed) < 2 and self.worker_pid() not in killed:
+                killed.append(self.worker_pid())
+                os.kill(killed[-1], signal.SIGKILL)
+        for off in "", "said-since":
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                killed.clear()
+                self.env["UNTILDONE_WITHOUT"] = off
+                script = self.writer(lambda rule: TWICE, before=kills)
+                self.assertEqual(self.run_task(script, *OPTIONS, task=TASK, check=""), 4, self.out)
+                self.assertIn("The rules of the task were NOT tried", self.out)
+                self.assertEqual(self.text("show.py"), PLAIN)
+                self.assertEqual(self.cli("rework", "print nothing for no words", "--check", "python3 show.py c | grep -q c", *self.options(*OPTIONS))[0], 0, self.out)
+                self.assertEqual(self.text("show.py"), ONCE, self.out)
+                asked = [r["messages"][-1]["content"] for r in self.requests if RULE in r["messages"][-1]["content"]]
+                self.assertEqual("print nothing for no words" in asked[-1], not off)                 # what the person said since counts for the case, too
 
     @proves("P706")
     def test_rules_that_are_not_tried_for_the_size_of_the_program_are_said_to_be_not_tried(self):

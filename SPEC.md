@@ -1332,6 +1332,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1085** A check in which a command in front of a `|` ends with an error does not pass (8.9), also when what it compares is right. When nothing else is wrong and nothing was printed, more tries do not help: the step is given up after two attempts and is not taken up again by itself (the rule `only-the-end`). It is not done, the run ends as `FAILED`, and the report says that what the check compares comes out right, and how to write the check when the program is meant to end so.
 
+**P1088** What the person said of the finished work (`rework`) counts when the rules of the task are tried after it (P718): the task in these questions goes on with these words, and says that they count before what stands above (the rule `said-since`). Without them a case wants back what the person had changed.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
