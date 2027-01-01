@@ -189,7 +189,8 @@ func ended(s *task.Step) bool { return s.Status == "done" || s.Status == "settle
 // job is the user message of a prompt without conversation: files, what to do, how it fails now, one request.
 func (w *Worker) job(step *task.Step, last, path string) string {
 	room := share(w.cfg.Ctx-w.cfg.ReplyTokens-256, 2.6)
-	files := strings.Join(w.sources(step, share(room, 0.5)), "\n")
+	// who writes a file cannot read it: it is shown before there is room for any other, and may take more of it
+	files := strings.Join(w.sources(step, share(room, 0.5), path), "\n")
 	if files == "" {
 		files = "(none yet)"
 	}
@@ -240,7 +241,7 @@ func (w *Worker) job(step *task.Step, last, path string) string {
 // sources are the file contents for the brief: changed ones first, then those the step or its check names, then the small ones.
 //
 // A tiny model often edits a file it has not read. Showing the files costs less than hoping it looks.
-func (w *Worker) sources(step *task.Step, room int) []string {
+func (w *Worker) sources(step *task.Step, room int, written ...string) []string {
 	type source struct {
 		rank, order int
 		rel, path   string
@@ -259,13 +260,22 @@ func (w *Worker) sources(step *task.Step, room int) []string {
 	for _, word := range pathWord.FindAll(step.Text + " " + step.Check) {
 		words[word] = true
 	}
+	kept := "" // the file that is to be written: it may take up to 7/5 of the room, and the others have what it leaves
+	for _, name := range written {
+		if full, err := w.space.Resolve(name); name != "" && name != w.unseen && err == nil && isFile(full) {
+			body, isText := readStrict(full)
+			if cost := py.Len(body) + py.Len(w.space.Rel(full)) + 40; isText && cost <= room*7/5 {
+				kept, room = w.space.Rel(full), room-cost
+			}
+		}
+	}
 	var rows []source
 	for _, path := range w.space.FilesN(300) {
 		rel, size := w.space.Rel(path), 0
 		if info, err := os.Stat(path); err == nil {
 			size = int(info.Size())
 		}
-		if size <= 0 || size > room || slices.Contains(w.state.Protect, rel) || rel == w.unseen || slices.Contains(later, rel) {
+		if size <= 0 || size > room && rel != kept || slices.Contains(w.state.Protect, rel) || rel == w.unseen || slices.Contains(later, rel) {
 			continue
 		}
 		row := source{2, size, rel, path}
@@ -287,10 +297,12 @@ func (w *Worker) sources(step *task.Step, room int) []string {
 	for _, row := range rows {
 		body, isText := readStrict(row.path)
 		cost := py.Len(body) + py.Len(row.rel) + 40
-		if !isText || cost > room {
+		if !isText || cost > room && row.rel != kept {
 			continue
 		}
-		room -= cost
+		if row.rel != kept {
+			room -= cost
+		}
 		note := ""
 		if w.space.IsProtected(row.rel) {
 			note = " (part of the check: cannot be changed)"

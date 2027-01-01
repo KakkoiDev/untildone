@@ -4,7 +4,7 @@ Read from the requests that reach the fake server: what is there whole, what is 
 """
 import re
 
-from harness import WRITE, Case, kind, proves
+from harness import WRITE, Case, kind, proves, wants_file
 
 WINDOWS = (4096, 8192, 32768)
 CUT = re.compile(r"\.\.\. \[\d+ characters left out\] \.\.\.")
@@ -42,3 +42,18 @@ class Shown(Case):
                 self.assertNotRegex(page, CUT)
                 self.assertIn(f"continue with from_line={len(seen) + 1}]", page)
                 self.assertGreater(len(seen), 5)
+
+    @proves("P691")
+    def test_who_writes_a_file_again_sees_all_of_it(self):
+        """A file that is rewritten whole (up to 5000 characters) is in the request for its content, not only a file of half the room."""
+        program = "".join(f"value_{n} = {n}  # kept\n" for n in range(190))
+        self.assertTrue(4000 < len(program) < 5000, len(program))
+        for window in WINDOWS:
+            with self.subTest(window=window):
+                self.put("values.py", program)
+                self.put("b.txt", "small\n")
+                self.run_in(window, writes("values.py", program + "done = 1\n"),
+                            task="add `done = 1` to values.py", check="grep -q done values.py")
+                asked = [said(r) for r in self.requests if wants_file(r, "values.py")]
+                self.assertTrue(asked)
+                self.assertEqual(asked[0].count("--- values.py\n" + program), 1, asked[0][:2000])

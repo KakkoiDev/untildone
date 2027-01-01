@@ -1145,6 +1145,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P690** A page of a long file that `read_file` gives is as large as the room for the result of an action, so no line is cut out of its middle, whatever the window. A file that is larger than that room is read in pages.
 
+**P691** The request for the whole content of a file shows that file, also when it takes more than the share of the other files (up to 0.7 of the room of the job).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
