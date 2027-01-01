@@ -369,6 +369,10 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 			w.untried = append(w.untried, py.Head(rule, 120))
 			return "", ""
 		}
+		if w.againstExample(found, startOf(blind)) {
+			w.log("rule_tried", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "must", must, "got", "", "stands", false, "why", "the example says otherwise")
+			return "", ""
+		}
 		head := w.caseHead(rule, answer)
 		put := func() {
 			write(under(w.space.Root, script), head+commands+"\ntrue\n")
@@ -522,6 +526,76 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 	}
 	w.untried = append(w.untried, py.Head(rule, 120)) // no case came
 	return "", ""
+}
+
+// againstExample is the rule case-example: the case is the command of an example, on the same words and the same contents of files, and it
+// expects something else than the file of the person holds. The person is right about that, whatever the model votes. Only a case of one
+// command: after others, the same command may well print something else.
+func (w *Worker) againstExample(found *py.Object, start []string) bool {
+	commands, _ := found.Get("commands").([]any)
+	if ruleOff("case-example") || len(commands) != 1 {
+		return false
+	}
+	words := w.started(stringsOf(commands[0]), start)
+	if line, ok := commands[0].(string); ok { // the old way: a line of a shell
+		words, _ = py.ShlexSplit(line)
+	}
+	made := map[string]string{}
+	files, _ := found.Get("files").([]any)
+	for _, one := range files {
+		if f, ok := one.(*py.Object); ok {
+			if name := filepath.Clean(f.String("name")); !isProgramName(name) || !w.exists(name) {
+				made[name] = f.String("content")
+			}
+		}
+	}
+	// what a command is, whatever its files are called
+	meaning := func(words []string, made map[string]string) (out []string) {
+		for _, word := range words {
+			text, ok := made[filepath.Clean(word)]
+			if !ok && filepath.IsLocal(word) {
+				text, ok = readStrict(under(w.space.Root, word))
+			}
+			if ok {
+				word = "\x00" + strings.TrimRight(text, "\n")
+			}
+			out = append(out, word)
+		}
+		return out
+	}
+	tidy := func(text string) string {
+		var out []string
+		for _, line := range strings.Split(text, "\n") {
+			if line = strings.TrimRight(line, " \t\r\f\v"); line != "" {
+				out = append(out, line)
+			}
+		}
+		return strings.Join(out, "\n")
+	}
+	mine, must := meaning(words, made), tidy(strings.Join(stringsOf(found.Get("must_print")), "\n"))
+	against := false
+	for _, step := range w.state.Steps {
+		for _, c := range comparedIn(step) {
+			if step.Status != "done" || c.shows(step.Check) != c.command { // a written file: not what is printed
+				continue
+			}
+			theirs, err := py.ShlexSplit(c.command)
+			if lines := keepIf(strings.Split(w.scriptOf(c.command), "\n"), func(line string) bool {
+				return py.Strip(line) != "" && !strings.HasPrefix(py.Strip(line), "#")
+			}); len(lines) == 1 {
+				theirs, err = py.ShlexSplit(lines[0])
+			}
+			answer, ok := readStrict(under(w.space.Root, strings.Trim(c.answer, `'"`)))
+			if err != nil || !ok || !slices.Equal(mine, meaning(theirs, nil)) {
+				continue
+			}
+			if tidy(answer) == must {
+				return false
+			}
+			against = true
+		}
+	}
+	return against
 }
 
 // withEarlier puts what the commands before the last one print in front of what must be printed, when that is only for the last command. A

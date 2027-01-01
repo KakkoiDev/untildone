@@ -123,6 +123,42 @@ class LastLooks(Case):
         self.assertEqual(self.run_task(reply, *LOOKS, task=SHOW, check=""), 0, self.out)
         self.assertEqual(self.text("show.py"), ONCE, self.out)
 
+    @proves("P733")
+    def test_a_case_that_says_otherwise_than_the_example_is_dropped(self):
+        """The example says what `a b` prints. A case that wants another thing of the same words was kept, and a right program worked on."""
+        script = self.show()
+        for command in (["python3", "show.py", "a", "b"], ["python3", "show.py", "one.txt"]):
+            for without, kept in (("", False), ("case-example", True)):
+                with self.subTest(command=command, without=without):
+                    self.tearDown()
+                    self.setUp()
+                    self.put("example.sh", "python3 show.py a b\n")
+                    self.put("example.out", "a\nb\n")
+                    files = []
+                    if command[2] == "one.txt":  # the same in a file of another name
+                        self.put("example.sh", "python3 show.py words.txt\n")
+                        self.put("words.txt", "a b\n")
+                        files = [{"name": "one.txt", "content": "a b\n"}]
+                    program = ONCE if not files else "import sys\nprint(*sorted(set(open(sys.argv[1]).read().split())), sep='\\n')\n"
+
+                    def reply(n, body):
+                        text = body["messages"][-1]["content"]
+                        if RULE in text:
+                            return {"case": "backwards", "files": files, "commands": [command], "must_print": ["b", "a"]}
+                        if "What must command" in text:
+                            return {"because": "so", "prints": ["b", "a"]}
+                        if "What does each command print" in text:
+                            return {"1": {"command": "x", "because": "so", "prints": ["b", "a"]}}
+                        if "Which output is what the TASK says" in text:
+                            return {"because": "so", "right": "A" if text.index("b\na") < text.index("a\nb") else "B"}
+                        answer = script(n, body)
+                        return {**answer, "content": program} if "content" in answer else answer
+                    self.env["UNTILDONE_WITHOUT"] = without
+                    code = self.run_task(reply, *LOOKS, task=SHOW, check="")
+                    self.assertEqual((self.root / "rule-1.sh").exists(), kept, self.out)
+                    self.assertEqual(code == 0, not kept, self.out)
+                    self.env["UNTILDONE_WITHOUT"] = ""
+
     def show_second(self):
         script = self.show()
 
