@@ -7,11 +7,14 @@ import (
 	"strings"
 )
 
+const aKill = `kill\s+(?:-\w+\s+)?"?[$%][^;&|\n(){}]*(?:2>&1)?`
+
 var (
 	asksStatus = regexp.MustCompile(`;\s*(?:test\s+"?\$\?"?\s+-(?:eq|ne|gt|ge|lt|le)\s+\d+|\[\s+"?\$\?"?\s+-(?:eq|ne|gt|ge|lt|le)\s+\d+\s+\])`)
 	runsAll    = regexp.MustCompile(`\bblood run(?:\s+--(?:\s|$)|\s*(?:$|[|<>;&)]))`)
 	beginsIt   = regexp.MustCompile(`(?m)^\s*(?:pub )?fn main\(`)
-	killsLast  = regexp.MustCompile(`\s*[;\n]\s*kill\s+(?:-\w+\s+)?"?[$%][^;&|\n(){}]*(?:2>&1)?(?:\s*[;\n]\s*wait\b[^;&|\n(){}]*(?:2>&1)?)?[;\s]*$`)
+	// The kill may stand in brackets, and a group may end behind it: `(server & curl URL | grep -q hello; kill $!)`.
+	killsLast = regexp.MustCompile(`\s*[;\n]\s*(?:` + aKill + `|\(\s*` + aKill + `\s*\))(?:\s*[;\n]\s*wait\b[^;&|\n(){}]*(?:2>&1)?)?((?:[;\s]*[)}])*)[;\s]*$`)
 )
 
 // ownStatus is the rule own-status. In `a && b; test $? -eq 1` the test looks at `a` when that failed, and a failed `grep` ends with 1
@@ -23,7 +26,13 @@ func ownStatus(check string) string {
 	if ruleOff("own-status") {
 		return check
 	}
-	check = killsLast.ReplaceAllString(check, "")
+	if m := killsLast.FindStringSubmatchIndex(check); m != nil {
+		ends := strings.TrimLeft(check[m[2]:m[3]], "; \t\n") // the brackets that were open before it are closed as before
+		if strings.HasPrefix(ends, "}") {
+			ends = "; " + ends
+		}
+		check = check[:m[0]] + ends
+	}
 	for from := 0; ; {
 		at := asksStatus.FindStringIndex(check[from:])
 		if at == nil {
