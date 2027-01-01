@@ -1019,3 +1019,26 @@ func TestTheWrittenTaskKeepsItsExamplesUntilAnotherIsWritten(t *testing.T) {
 		t.Error("the example that does not count is still among those that do")
 	}
 }
+
+// A slip in the name of the program: the example failed "as it must before the work", and failed for ever.
+func TestTheCommandStartsAProgramOfThePlan(t *testing.T) {
+	typed := append(slices.Clone(toTests), "kind: 1", "input: 1\n2", "output: 3")
+	k := begin(t)
+	q := k.say(append(slices.Clone(typed), "command: python3 smu.py examples/step1-1.in")...)
+	k.has(notes(q), "smu.py", "python3 sum.py examples/step1-1.in")
+	k.has(q.Show, "`python3 sum.py examples/step1-1.in`")
+	k.put("old.py", "x")
+	for _, good := range []string{"python3 ./sum.py examples/step1-1.in", "python3 old.py examples/step1-1.in", "python3 -m sum examples/step1-1.in", "python3 sum.py --by other.py examples/step1-1.in"} {
+		q = k.say("command: " + good)
+		k.has(q.Show, "`"+good+"`")
+	}
+}
+
+// The second example is started as the first was: the name of its input was also replaced inside the name of the program.
+func TestTheSecondExampleStartsTheSameProgram(t *testing.T) {
+	k := begin(t)
+	k.put("sum", "1\n2\n")
+	k.say(append(slices.Clone(toTests), "kind: 1", "input: sum", "output: 3", "command: python3 sum.py sum", "command: yes", "another: y", "kind: 1", "input: 4\n5")...)
+	q := k.say("output: 9")
+	k.has(q.Show, "`python3 sum.py examples/step1-2.in`")
+}

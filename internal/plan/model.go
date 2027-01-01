@@ -361,6 +361,36 @@ func gives(command, file string) bool {
 	return err == nil && slices.ContainsFunc(words, func(word string) bool { return strings.Contains(word, file) })
 }
 
+// unknownProgram is the program that a command starts, when it is not there and no step makes it: a slip in its name, and the example would
+// fail for ever. "" when it is known, or when the command does not name a file.
+func (e *Engine) unknownProgram(command string) string {
+	words, _ := py.ShlexSplit(command)
+	for _, word := range words {
+		if word == "-m" || word == "-c" {
+			return ""
+		}
+		if worker.Runner(word) == "" {
+			continue
+		}
+		made := slices.ContainsFunc(e.State.Steps, func(s Step) bool { return filepath.Clean(s.File) == filepath.Clean(word) })
+		if made || !filepath.IsLocal(word) || e.there(word) {
+			return ""
+		}
+		return word
+	}
+	return ""
+}
+
+// again is the command of an earlier example with another input; "" when the input is no word of its own in it.
+func again(command, input, other string) string {
+	all := regexp.MustCompile(`(?:^|[\s=<]|\./)(`+regexp.QuoteMeta(py.Quote(input))+`)(?:$|\s)`).FindAllStringSubmatchIndex(command, -1)
+	if len(all) == 0 {
+		return ""
+	}
+	at := all[len(all)-1]
+	return command[:at[2]] + py.Quote(other) + command[at[3]:]
+}
+
 func (e *Engine) proposeCommand(ctx context.Context, step Step) error {
 	d := &e.State.Draft
 	usual := started(step.File, d.InputFile)
@@ -369,8 +399,7 @@ func (e *Engine) proposeCommand(ctx context.Context, step Step) error {
 		return nil
 	}
 	if n := len(step.Tests); n > 0 && step.Tests[n-1].Input != "" { // the second example is started as the first was
-		if last := step.Tests[n-1]; strings.Contains(last.Command, py.Quote(last.Input)) {
-			d.Command = strings.Replace(last.Command, py.Quote(last.Input), py.Quote(d.InputFile), 1)
+		if d.Command = again(step.Tests[n-1].Command, step.Tests[n-1].Input, d.InputFile); d.Command != "" {
 			return nil
 		}
 	}
@@ -385,7 +414,7 @@ func (e *Engine) proposeCommand(ctx context.Context, step Step) error {
 		}
 		_, known := worker.Compare(command, "x.out")
 		if !known || !plainCommand.MatchString(command) || !strings.HasPrefix(command, worker.Runner(step.File)+" ") || !strings.Contains(command, step.File) ||
-			!gives(command, d.InputFile) || strings.Count(command, "<") > 1 {
+			!gives(command, d.InputFile) || e.unknownProgram(command) != "" || strings.Count(command, "<") > 1 {
 			return false
 		}
 		d.Command = command
