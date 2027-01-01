@@ -74,6 +74,9 @@ func withFiles(argv []string, first *Args, files []string) (*Args, error) {
 				wanted = c.options
 			}
 		}
+		if first.Cmd == "rework" { // it has no --protect of its own, but what a file protects holds for the work of every command
+			wanted = append(slices.Clone(wanted), known[slices.IndexFunc(known, func(o option) bool { return o.name == "--protect" })])
+		}
 		for _, file := range files {
 			if _, err := settings(file, known, wanted); err != nil {
 				return err

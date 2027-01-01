@@ -186,6 +186,18 @@ class CommandLine(Case):
         self.assertEqual(self.run_task(lambda n, body: spoil, "--protect", "*.csv", "--rework", "0"), 0, self.out)
         self.assertEqual([self.text(n) for n in ("mine.csv", "ours.ini", "theirs.cfg")], ["kept\n"] * 3, self.out)
 
+    @proves("P45", "P108")
+    def test_what_a_settings_file_protects_holds_for_a_repair_too(self):
+        """`protect` was written into untildone.conf after a run had changed the file, and `rework` passed over the line without a word."""
+        self.put("data.csv", "kept\n")
+        self.asks_first()
+        self.assertEqual(self.run_task(lambda n, body: WRITE, "--rework", "0"), 0, self.out)
+        self.put("untildone.conf", "protect = data.csv\n")
+        self.model(lambda n, body: {"thought": "", "tool": "run", "command": "echo spoiled > data.csv; echo more >> out.txt"})
+        code, out = self.cli("rework", "it must say more", "--step", "1", "--check", "grep -q more out.txt", *self.options("--effort", "3", "--rework", "0"))
+        self.assertIn("more", self.text("out.txt"), out)
+        self.assertEqual(self.text("data.csv"), "kept\n", out)
+
     @proves("P56")
     def test_check_of_a_task_without_steps_says_so(self):
         self.put("TASK.md", "Make a file that greets.\n")
