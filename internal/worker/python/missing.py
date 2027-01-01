@@ -9,15 +9,16 @@ import sys
 import tokenize
 
 MOST = 5
-sources, trees = {}, {}
+sources, trees, unread_files = {}, {}, ""
 for name in sys.argv[1:]:
+    text = ""
     try:
         text = tokenize.open(name).read()
         tree = ast.parse(text)
         symtable.symtable(text, name, "exec")  # it refuses what the first one lets through
         trees[name], sources[name] = tree, text
     except (OSError, ValueError, SyntaxError, RecursionError):
-        pass
+        unread_files += text
 # Python has these before it looks into the folder: `import time` is not the time.py of the project. A folder with an __init__.py wins too.
 there = set(sys.builtin_module_names) | {"_collections_abc", "abc", "codecs", "genericpath", "io", "os", "posixpath", "site", "stat"}
 module = {name[:-3].replace("/", "."): name for name in trees if name[:-3] not in there and not os.path.isfile(name[:-3] + "/__init__.py")}
@@ -126,12 +127,31 @@ def base_name(base):
 
 
 below = {base_name(b) for f in files.values() for c in ast.walk(f.tree) if isinstance(c, ast.ClassDef) for b in c.bases}
+below |= {base_name(n.value) for f in files.values() for n in ast.walk(f.tree) if isinstance(n, ast.Assign) and any(getattr(t, "id", "") in below for t in n.targets)}  # Base = Shape
 below |= {a.name for f in files.values() for n in ast.walk(f.tree) if isinstance(n, ast.ImportFrom) for a in n.names if a.asname in below}  # from base import Shape as Base
 given = set(dir(builtins)) | {"exit", "quit", "help", "copyright", "credits", "license"}  # Python adds the last ones when it starts, but not with -S, as here
 
 
 def has(f):
     return f"{f.name} has: {', '.join(f.shown[:14])}"[:400] if f.shown else f"{f.name} has no function"
+
+
+def body(c):
+    """What stands in the body of a class, also in an `if`, `try` or `with` there, without what is inside its functions and classes."""
+    todo = list(c.body)
+    while todo:
+        node = todo.pop()
+        yield node
+        if not isinstance(node, functions + (ast.ClassDef, ast.Lambda)):
+            todo += ast.iter_child_nodes(node)
+
+
+def about(node, me):
+    """What is in this method and speaks of the same object: a function or class inside it may have a `self` of its own."""
+    yield node
+    for child in ast.iter_child_nodes(node):
+        if not (isinstance(child, functions + (ast.Lambda,)) and any(isinstance(a, ast.arg) and a.arg == me for a in ast.walk(child.args))):
+            yield from about(child, me)
 
 
 def count(f, call, what, target):
@@ -187,6 +207,8 @@ def filled(tree, alias):
     held += [n.value for n in ast.walk(tree) if isinstance(n, ast.Attribute) and n.attr == "__dict__"]
     return {alias[n.id] for n in held if isinstance(n, ast.Name) and n.id in alias}
 
+
+set_here = {n.attr for g in files.values() for n in ast.walk(g.tree) if isinstance(n, ast.Attribute) and not isinstance(n.ctx, ast.Load)}
 
 # before anything is said: which modules are filled from outside
 for f in files.values():
@@ -246,17 +268,19 @@ for f in files.values():
     if f.loose:
         continue
     # methods that a class does not have
-    set_here = {n.attr for g in files.values() for n in ast.walk(g.tree) if isinstance(n, ast.Attribute) and not isinstance(n.ctx, ast.Load)}
     for c in ast.walk(f.tree):
-        if not isinstance(c, ast.ClassDef) or c.bases or c.keywords or c.decorator_list or c.name in below:  # a class that builds on it may bring the method
+        if not isinstance(c, ast.ClassDef) or c.bases or c.keywords or c.decorator_list or c.name in below or c.name in unread_files:  # a class that builds on it may bring the method
             continue
-        own = {m.name for m in c.body if isinstance(m, functions + (ast.ClassDef,))} | {n.id for m in c.body for n in ast.walk(m) if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load)}
+        if any(isinstance(n, ast.Attribute) and n.attr == "__setattr__" for n in ast.walk(c)):  # object.__setattr__(self, name, value)
+            continue
+        own = {n.name for n in body(c) if isinstance(n, functions + (ast.ClassDef,))} | {n.id for m in c.body for n in ast.walk(m) if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load)}
+        own |= {(a.asname or a.name).split(".")[0] for n in body(c) if isinstance(n, (ast.Import, ast.ImportFrom)) for a in n.names}
         for m in c.body:
             if isinstance(m, functions) and not m.decorator_list and m.args.args:
                 me = m.args.args[0].arg
-                for n in ast.walk(m):
+                for n in about(m, me):
                     if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name) and n.func.value.id == me:
-                        if n.func.attr not in own | set_here and not hasattr(object, n.func.attr):
+                        if n.func.attr not in own | set_here | given_later and id(n) not in tried and not hasattr(object, n.func.attr):
                             f.say(n, f"{me}.{n.func.attr} is not in the class {c.name}", f"{c.name} has: {', '.join(sorted(own))}"[:400])
 
 rows = [said[key] for key in sorted(said)]
