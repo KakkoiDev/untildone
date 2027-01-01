@@ -368,7 +368,7 @@ func (l *Local) project(dir string, rec *record) Project {
 	}
 	p.Rescues = l.rescues(under(dir, "journal.jsonl"))
 	if p.Status == "running" {
-		if p.Alive, p.Now = l.life(dir, rec.ownsServer); !p.Alive {
+		if p.Alive, p.Now = l.life(dir, rec.ownsServer, p.Began); !p.Alive {
 			p.Status = "interrupted"
 		}
 	}
@@ -398,8 +398,9 @@ func verdictIn(dir string, record os.FileInfo) []string {
 const grace = 20 * time.Second // the engine waits this long after a broken promise before it starts another worker
 
 // life asks the lock of the folder, because a clock can jump. The promise in the heartbeat decides only for an engine without a lock.
-func (l *Local) life(dir string, ownsServer bool) (bool, string) {
-	beat, _ := decodeRow(small(under(dir, "heartbeat.json")))
+func (l *Local) life(dir string, ownsServer bool, began time.Time) (bool, string) {
+	pulse := under(dir, "heartbeat.json")
+	beat, _ := decodeRow(small(pulse))
 	due := beat.time("due")
 	late := due.IsZero() || time.Now().After(due.Add(grace))
 	lock := under(dir, "lock")
@@ -410,6 +411,8 @@ func (l *Local) life(dir string, ownsServer bool) (bool, string) {
 	switch note := oneLine(beat.str("note")); {
 	case !alive:
 		return false, ""
+	case late && !began.IsZero() && !beatSince(pulse, began): // no worker of this run has shown itself yet: its model server can load for minutes
+		return true, "starting"
 	case late:
 		return true, "starting again after a problem"
 	case note == "model":
@@ -431,6 +434,12 @@ func (l *Local) life(dir string, ownsServer bool) (bool, string) {
 	}
 }
 
+// beatSince: the heartbeat is from the run that began then, not missing or left by an earlier one.
+func beatSince(path string, began time.Time) bool {
+	info, err := stat(path)
+	return err != nil || info != nil && !info.ModTime().Before(began)
+}
+
 func small(path string) []byte {
 	if info, err := stat(path); err != nil || info == nil {
 		return nil
@@ -450,7 +459,7 @@ func (l *Local) Report(dir string) string {
 		return ""
 	}
 	if rec.project.Status == "running" {
-		if alive, _ := l.life(dir, false); alive {
+		if alive, _ := l.life(dir, false, rec.project.Began); alive {
 			return ""
 		}
 	}
