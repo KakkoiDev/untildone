@@ -1121,6 +1121,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P703** The hidden check of a bench case works on a copy: the folder of the run that is kept is as the run left it.
 
+**P655** What the report says of the rules of the task (P201, P330) stays in it when the last look is taken again: after the repair of a case, and when the finished task is run again. Words given with `rework` take it away, because the program that they change is another one.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

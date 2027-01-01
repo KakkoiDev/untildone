@@ -66,7 +66,9 @@ func (w *Worker) finalLook() (unsteady *task.Step) {
 	if ruleOff("final-look") {
 		return nil
 	}
-	w.state.Looked, w.state.SameAlways, w.state.EmptyBreaks = nil, nil, nil
+	// What was seen of the rules of the task is not seen again (they are tried once): it stays in the report.
+	w.state.Looked = keepIf(w.state.Looked, func(line string) bool { return w.state.RulesTried && !strings.HasPrefix(line, "Step ") })
+	w.state.SameAlways, w.state.EmptyBreaks = nil, nil
 	if w.cfg.Left() < allLooks {
 		w.state.LookSkipped = slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool {
 			return s.Status == "done" && len(comparedIn(s)) > 0
