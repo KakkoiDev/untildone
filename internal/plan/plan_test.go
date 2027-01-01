@@ -977,3 +977,20 @@ func TestAFileWrittenWithADotAndASlashIsTheSameFile(t *testing.T) {
 		t.Fatalf("%+v", q)
 	}
 }
+
+// An example whose file has been removed since can never pass.
+func TestAnExampleWhoseFileIsGoneIsAskedForAnew(t *testing.T) {
+	for _, gone := range []string{"orders.csv", "examples/step1-1.out"} {
+		k := begin(t)
+		k.put("orders.csv", "1\n")
+		k.say(append(slices.Clone(toTests), "kind: 1", "input: orders.csv", "output: 1", "command: yes", "another: n")...)
+		if err := os.Remove(filepath.Join(k.root, gone)); err != nil {
+			t.Fatal(err)
+		}
+		q := k.say("kind: 3") // the last step is settled, and the plan is tried as a whole
+		if q.Name != "kind" || k.State.At != 0 || len(k.State.Steps[0].Tests) != 0 {
+			t.Fatalf("%s: %+v", gone, q)
+		}
+		k.has(notes(q), "The test of step 1 is of no use any more", gone+" is not there")
+	}
+}

@@ -22,6 +22,11 @@ func (e *Engine) tryAll() {
 	}
 	for n := range s.Steps {
 		step := &s.Steps[n]
+		if gone := e.goneFrom(*step); gone != "" {
+			e.note("The test of step %d is of no use any more: %s is not there any more. Please say anew how it is tested.", n+1, gone)
+			e.dropTests(step)
+			continue
+		}
 		if step.Written == step.Text && e.there(".untildone/state.json") { // it was tried before the work; what it says now is how far that is
 			continue
 		}
@@ -39,6 +44,18 @@ func (e *Engine) tryAll() {
 	if s.Ask = "approve"; slices.ContainsFunc(s.Steps, func(step Step) bool { return !step.Settled }) {
 		e.enter(Tests)
 	}
+}
+
+// goneFrom is a file of the examples of the step that has been removed since: its check can never pass.
+func (e *Engine) goneFrom(step Step) string {
+	for _, test := range step.Tests {
+		for _, name := range []string{test.Input, test.Output} {
+			if name != "" && !e.there(name) {
+				return name
+			}
+		}
+	}
+	return ""
 }
 
 func (e *Engine) askApproval() Question {
