@@ -1101,6 +1101,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P619** The report says of such a check which file the command writes into and with which file of the person it is compared, and `untildone rework` uses the same check again, also though OUT is there by then.
 
+**P650** A `FAILED` verdict says that the model server was not working whenever it was not when the run ended, also when every step had been given up by then.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

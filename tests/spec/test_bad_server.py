@@ -48,6 +48,21 @@ class BadServer(Case):
                 self.model(lambda n, body: WRITE)
                 self.assertEqual(self.cli("run", *self.options("--effort", "1"))[0], 0, self.out)
 
+    @proves("P650")
+    def test_steps_given_up_while_the_server_fails_are_said_to_be_its_doing(self):
+        """A GPU out of memory: health and the smallest request are fine, every other request fails."""
+        self.settings(second=0.005)
+        code = self.run_task(lambda n, body: ("http", 500, "CUDA out of memory"), "--effort", "1", "--rework", "0")
+        self.assertEqual(code, 5, self.out)
+        self.assertRegex(self.out, r"FAILED: step 1 does not pass its check, and the model server was not working")
+        self.assertIn("CUDA out of memory", self.out)
+
+    @proves("P650")
+    def test_a_failure_with_a_server_that_works_does_not_blame_it(self):
+        self.settings(second=0.02)
+        self.assertEqual(self.run_task(lambda n, body: ("http", 500) if n < 1 else shell("echo no > out.txt"), "--effort", "1", "--rework", "0"), 5, self.out)
+        self.assertNotIn("server was not working", self.out)
+
 
 if __name__ == "__main__":
     unittest.main()

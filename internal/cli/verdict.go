@@ -37,7 +37,7 @@ func verdict(state *task.State) (word, why string) {
 		if len(worker.OnlySuspected(state)) > 0 {
 			return "UNPROVEN", "your example comes out right, but the model thought up cases for the rules of the task, and they do not come out right: " + strings.Join(suspects(state), ", ") + ". Look at them yourself"
 		}
-		return "FAILED", steps(failed) + " " + doesOrDo(failed) + " not pass " + itsOrTheir(failed)
+		return "FAILED", steps(failed) + " " + doesOrDo(failed) + " not pass " + itsOrTheir(failed) + troubled(state)
 	case "done":
 		if len(unproven) > 0 {
 			compared := ""
@@ -79,12 +79,17 @@ func limit(state *task.State, missing string) string {
 	case state.Config.MaxAttempts > 0:
 		why = fmt.Sprintf("all the tries that you allowed (--attempts %d) were used before %s", state.Config.MaxAttempts, missing)
 	}
+	return why + troubled(state)
+}
+
+// troubled: what still stood in the way when the run ended.
+func troubled(state *task.State) string {
 	if strings.HasPrefix(state.Trouble, "the disk is full") {
-		why += ", and the disk was full"
+		return ", and the disk was full"
 	} else if state.Trouble != "" {
-		why += ", and the model server was not working"
+		return ", and the model server was not working"
 	}
-	return why
+	return ""
 }
 
 // suspects are the scripts of the cases that the model thinks are wrong.
