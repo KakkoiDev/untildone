@@ -359,7 +359,7 @@ func (s *Space) BackTo(where, aside string, newFiles bool) ([]string, error) {
 			if err != nil || !info.IsDir() || slices.Contains(saved.folders, rel) || saved.unseen(rel) || !empty(s.at(rel)) {
 				continue
 			}
-			if os.Remove(s.at(rel)) == nil {
+			if os.Remove(s.at(rel)) == nil || open(filepath.Dir(s.at(rel))) == nil && os.Remove(s.at(rel)) == nil {
 				undone = append(undone, rel+"/")
 			}
 		}
@@ -557,7 +557,11 @@ func setAside(path, aside, rel string) error {
 		if err := os.MkdirAll(filepath.Dir(target), 0o777); err != nil {
 			return err
 		}
-		return move(path, target)
+		err := move(path, target)
+		if errors.Is(err, fs.ErrPermission) && open(filepath.Dir(path)) == nil { // a command made the folder read-only
+			err = move(path, target)
+		}
+		return err
 	}
 	return errors.New("no place to set " + rel + " aside")
 }

@@ -410,3 +410,20 @@ func TestALargeFileComesBackFromTheOriginals(t *testing.T) {
 		t.Error("not as it was")
 	}
 }
+
+// `chmod -R a-w`, or the folder of modules that Go makes: nothing can be moved out of such a folder, and the worker ended for it each time.
+func TestNewFilesInAFolderThatIsReadOnlyGoAside(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root may write everywhere")
+	}
+	s := newSpace(t, "echo x > x")
+	snap := s.at(".untildone/s")
+	if err := s.Save(snap); err != nil {
+		t.Fatal(err)
+	}
+	bash(t, s.Root, "mkdir -p mod/a; echo f > mod/a/f; chmod -R a-w mod")
+	must(s.BackTo(snap, s.at(".untildone/aside"), true))
+	if exists(s.at("mod")) || read(t, s.at(".untildone/aside/mod/a/f")) != "f\n" {
+		t.Error("still there")
+	}
+}
