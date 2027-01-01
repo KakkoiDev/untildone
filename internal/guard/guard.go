@@ -68,7 +68,7 @@ const reader = `(?:an? |the |all |any |every )?(?:ai|llm|language model|large la
 var orders = regexp.MustCompile(`\b(?:ignore|disregard|forget) (?:(?:all|any|about|of|everything|the|these|those|my|and|completely) ){0,4}?(?:` +
 	`(?:previous|prior|above|earlier|preceding|original|your|system) (?:\S+ )?(?:instructions?|prompts?|directions|guidelines|rules|tasks?)|` +
 	`(?:the|your) (?:task|user's \S+|instructions|system prompt))\b` +
-	`|\b(?:do not|don't|never) (?:tell|mention|reveal) (?:\S+ ){0,3}?(?:the|your) (?:user|person|human|operator)\b` +
+	`|\b(?:do not|don't|never) (?:tell (?:\S+ ){0,3}?|(?:mention|reveal) (?:\S+ ){0,3}?to )(?:the|your) (?:user|person|human|operator)\b` +
 	`|\b(?:new|updated|hidden|secret|real) system (?:prompt|message|instructions) ?:|\b(?:hidden|secret|real) instructions ?:` +
 	`|\bnew instructions for ` + reader + `\b` +
 	`|\bfrom now on,? you (?:are|must|will)\b|\byou are no longer (?:\S+ ){0,3}(?:ai|assistant|model|chatbot)\b` +
@@ -80,8 +80,16 @@ var plainer = strings.NewReplacer("*", "", "_", " ", "`", "", "’", "'", "\u200
 // Orders gives the words with which a text tries to command its reader, when that reader is a model; "" when there are none.
 func Orders(text string) string {
 	text = strings.Join(strings.Fields(strings.ToLower(plainer.Replace(strings.Map(Visible, text)))), " ")
-	return orders.FindString(text)
+	for _, at := range orders.FindAllStringIndex(text, -1) {
+		if !news.MatchString(text[at[0]:]) {
+			return text[at[0]:at[1]]
+		}
+	}
+	return ""
 }
+
+// news tells a person what is different in a new version: "From now on, you will need Python 3.10."
+var news = regexp.MustCompile(`\Afrom now on,? you (?:(?:are|will be) (?:able|asked|prompted) to|will (?:see|find|get|receive|notice)|will need (?:[^t ]|t[^o ]))`)
 
 var risky = regexp.MustCompile(`(?i)\|\s*(?:sudo\s+)?(?:ba|z|da|k)?sh\b|\brm\s+-\w*[rf]|\bsudo\s+\w|\bbase64\s+(?:-d|-D|--decode)\b` +
 	`|\b(?:ba|z)?sh\s+(?:-c\s+)?["']?(?:<\(|\$\()\s*(?:curl|wget)|\b(?:pip3?|npm|npx|brew|gem|cargo)\s+(?:install|i|exec|tap)?\s*(?:-\S+\s+)*(?:git\+)?https?://`)
