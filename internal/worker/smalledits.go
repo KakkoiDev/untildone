@@ -32,8 +32,9 @@ var placeBlock = regexp.MustCompile(`(?s)<<<<<<< ?OLD[ \t]*\n(.*?)(?:^|\n)======
 
 // aMark is a line of the reply that begins a place, also in another form than the one that was asked for, or parts it; anEnd is one that ends it.
 var (
-	aMark = regexp.MustCompile(`(?m)^(?:[ \t]*<<<<<<<|=======[ \t\r]*$)`)
-	anEnd = regexp.MustCompile(`(?m)^[ \t]*>>>>>>>`)
+	aMark       = regexp.MustCompile(`(?m)^(?:[ \t]*<<<<<<<|=======[ \t\r]*$)`)
+	anEnd       = regexp.MustCompile(`(?m)^[ \t]*>>>>>>>`)
+	placeBegins = regexp.MustCompile(`(?m)^[ \t]*<<<<<<<`)
 )
 
 var blockOpened = regexp.MustCompile("^\\s*```\\w*[ \\t]*\\n")
@@ -88,8 +89,8 @@ func changed(text, reply string) (now string, places int, problem string) {
 			at, end = whereIs(now, trimmed)
 			new = strings.Trim(new, "\n")
 		}
-		if inBlock := blockOpened.ReplaceAllString(old, ""); at < 0 && inBlock != old && strings.TrimSpace(inBlock) != "" {
-			at, end = whereIs(now, inBlock) // it opened a code block behind the mark that its reply was begun with
+		if inBlock := blockOpened.ReplaceAllString(old, ""); at < 0 && inBlock != old && strings.TrimSpace(inBlock) != "" && !strings.HasPrefix(new, "```") {
+			at, end = whereIs(now, inBlock) // it opened a code block behind the mark that its reply was begun with; not when that may be a line of the file
 		}
 		if at < 0 {
 			return text, 0, "these lines are not in the file, or more than once: " + py.Head(firstLine(strings.TrimSpace(old)), 80)
@@ -139,13 +140,20 @@ func (w *Worker) places(step *task.Step, path, change string, temperature float6
 			"To add lines, repeat a line next to them in both parts. All other lines of the file stay as they are.", path)
 		reply, err := w.ask(request{messages: dialog(changer, prompt, start), temperature: temperature, seed: seed, quiet: writesQuietly()})
 		if err == nil {
-			if start != "" && !strings.HasPrefix(strings.TrimSpace(reply.Text), "<<<<<<<") {
-				reply.Text = start + reply.Text
-			}
+			reply.Text = begun(start, reply.Text)
 			return reply
 		}
 	}
 	return llm.Reply{Finish: "length"}
+}
+
+// begun is the reply with the start that was written for it, unless the model wrote it again.
+func begun(start, reply string) string {
+	head, _, _ := strings.Cut("\n"+reply, "\n=======")
+	if start == "" || placeBegins.MatchString(head) {
+		return reply
+	}
+	return start + reply
 }
 
 // change carries out `change_file`: with the places that the model names the action becomes the writing of the whole new file, and everything that

@@ -75,6 +75,34 @@ func TestChangedOnlyWhatIsClear(t *testing.T) {
 	}
 }
 
+// The opening of the first place is written for the model. Some go on with a code block of their own, in it or around it; of seven replies of
+// one run two were thrown away for that, and the whole file was written again.
+func TestChangedInABlockOfItsOwn(t *testing.T) {
+	text := "import sys\n\nprint(1)\n"
+	rest := "import sys\n=======\nimport os\n>>>>>>> NEW\n"
+	want := "import os\n\nprint(1)\n"
+	for _, said := range []string{rest, "```\n" + rest + "```\n", "```python\n" + rest, "```\n<<<<<<< OLD\n" + rest + "```\n", "<<<<<<< OLD\n" + rest, "Here it is:\n<<<<<<< OLD\n" + rest} {
+		if got, _, problem := changed(text, begun(oldMark, said)); got != want || problem != "" {
+			t.Errorf("%q: %q\n%s", said, problem, got)
+		}
+	}
+	headless := "=======\nimport os\n>>>>>>> NEW\n<<<<<<< OLD\nprint(1)\n=======\nprint(2)\n>>>>>>> NEW\n" // the old lines of the first place are missing
+	for _, reply := range []string{headless, begun(oldMark, headless)} {
+		if got, _, problem := changed(text, reply); got != text || problem == "" {
+			t.Errorf("%q: %q\n%s", reply, problem, got)
+		}
+	}
+	for file, said := range map[string]string{
+		"# A\n\n```\nls\n```\n":       "```\nls\n=======\n```\nls -l\n>>>>>>> NEW\n", // the block is one of the file
+		"# A\n\nls\n\n```\ncd\n```\n": "```\nls\n=======\n```\nls -l\n>>>>>>> NEW\n", // and here it may be meant for the file
+	} {
+		got, _, problem := changed(file, begun(oldMark, said))
+		if problem == "" && got != "# A\n\n```\nls -l\n```\n" || problem != "" && got != file {
+			t.Errorf("%q: %q\n%s", file, problem, got)
+		}
+	}
+}
+
 // FuzzPlaces: one place put into any text changes those lines and no other, or nothing at all.
 func FuzzPlaces(f *testing.F) {
 	for _, text := range []string{"a\nb\nc\n", "a\n\na\n\nb", "x \n\ty\n\n\nz\n", "T\n=======\n", "<<<<<<< OLD\n>>>>>>> NEW\n"} {
