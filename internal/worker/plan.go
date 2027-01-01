@@ -122,7 +122,7 @@ func (w *Worker) Plan(ask bool) {
 		var found []part
 		if ask {
 			for value := range w.forms(request{quiet: shortAnswer() && ruleOff("thought-plan"), brief: shortAnswer() && !ruleOff("thought-plan")}, prompt, shape, 2) {
-				if found = w.notTheTask(w.sound(planned(value.Get("steps")), said), said); len(found) > 0 {
+				if found = w.notTheTask(w.sound(w.asTheTaskNames(planned(value.Get("steps"))), said), said); len(found) > 0 {
 					break
 				}
 			}
@@ -375,6 +375,38 @@ func planned(rows any) []part {
 		}
 	}
 	return steps
+}
+
+// asTheTaskNames, the rule name-as-told, gives a planned file the name that the task has for it: src/calc.py for a "calc.py", README.md for a "Readme.md".
+// The step for src/calc.py came as well, from the words of the task, so the program was written twice, once in a place that nobody had asked
+// for, and the first one was a "part" of the second. Only for a file that the task orders or starts and that is not there yet: "like old/index.html"
+// and "writes out/index.html" are not the index.html of a plan. Not when the task says the name as it is, or has two files of that name.
+func (w *Worker) asTheTaskNames(steps []part) (out []part) {
+	if ruleOff("name-as-told") {
+		return steps
+	}
+	told := unique(fileNames(w.state.Goal))
+	for _, step := range steps {
+		if step.key != step.do && !w.exists(step.key) && !slices.Contains(told, step.key) {
+			meant := keepIf(told, func(name string) bool {
+				return strings.EqualFold(name, step.key) || !strings.Contains(step.key, "/") && strings.EqualFold(filepath.Base(name), step.key)
+			})
+			if len(meant) == 1 && !w.exists(meant[0]) && (w.toBeWritten(meant[0]) || w.startedBy(meant[0])) {
+				alone := py.Compile(`(?<![\w./-])` + py.Escape(step.key) + `(?![\w/-]|\.\w)`)
+				step.do = alone.Sub(meant[0], step.do)
+				w.log("renamed", "from", step.key, "to", meant[0])
+				step.key = meant[0]
+			}
+		}
+		if at := slices.IndexFunc(out, func(s part) bool { return s.key == step.key }); at >= 0 {
+			if !strings.Contains(out[at].do, step.do) {
+				out[at].do += "\nAlso: " + step.do
+			}
+			continue
+		}
+		out = append(out, step)
+	}
+	return out
 }
 
 // words is a value that should be text; "" for null, 0, [].

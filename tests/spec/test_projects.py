@@ -222,6 +222,28 @@ class OrderedAway(Case):
         self.assertNotIn("SUCCESS", self.out)
 
 
+class NameOfTheTask(Case):
+    """The task names the program with its folder, the plan of the model without it."""
+
+    @proves("P924")
+    @aside_from("to-the-end")
+    def test_the_program_is_made_once_and_where_the_task_wants_it(self):
+        self.put("case.in", "abc\n")
+        self.put("case.out", "3\n")
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "the program", "file": "count.py", "do": "Print how many letters there are", "contains": ["print"]}]}
+            if kind(body) not in ("action", "text"):
+                return {"command": "none", "check": "none"}
+            may = offered(body).get("write_file", {}).get("path", {}).get("enum", []) if kind(body) == "action" else []
+            return {**WRITE, "path": (may or ["src/count.py"])[0], "content": Apart.COUNT} if kind(body) == "action" else f"```\n{Apart.COUNT}```"
+        code = self.run_task(script, "--rework", "0", "--effort", "2", "--turns", "4", "--hours", "0.5", check="",
+                             task="Write src/count.py, which prints how many letters are in a file. `python3 src/count.py case.in` prints what is in case.out.")
+        self.assertEqual((code, self.there("src/count.py", "count.py")), (0, [True, False]), self.out)
+        self.assertEqual(len(self.state()["steps"]), 1, self.out)
+
+
 class Unplanned(Case):
     """A plan of the model that leaves out the program the task shows a command for."""
 

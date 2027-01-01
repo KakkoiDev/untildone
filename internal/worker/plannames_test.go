@@ -138,3 +138,43 @@ func TestWhatIsToGoIsNotWritten(t *testing.T) {
 		}
 	}
 }
+
+// TestAFileHasTheNameOfTheTask (rule name-as-told).
+func TestAFileHasTheNameOfTheTask(t *testing.T) {
+	calc := "Write the program src/calc.py that adds. `python3 src/calc.py 1 2` prints 3."
+	both := "Write the program in src/calc.py and the tests in tests/test_calc.py."
+	for _, c := range []struct {
+		goal, without string
+		files, want   []string
+	}{
+		{calc, "", []string{"calc.py"}, []string{"src/calc.py"}},
+		{calc, "", []string{"calc.py", "src/calc.py"}, []string{"src/calc.py"}},
+		{calc, "name-as-told", []string{"calc.py"}, []string{"calc.py", "src/calc.py"}},
+		{both, "", []string{"calc.py", "test_calc.py"}, []string{"src/calc.py", "tests/test_calc.py"}},
+		{"Write README.md. Write calc.py that prints 3.", "", []string{"Readme.md", "calc.py"}, []string{"README.md", "calc.py"}},
+		// another file
+		{"Write site.py, which writes out/index.html.", "", []string{"site.py", "index.html"}, []string{"site.py", "index.html"}},
+		{"Make a page that looks like old/index.html.", "", []string{"index.html"}, []string{"index.html"}},
+		{"Write a/calc.py that prints 1. Write b/calc.py that prints 2.", "", []string{"calc.py"}, []string{"calc.py", "a/calc.py", "b/calc.py"}},
+		{"Write src/main.py that prints 1. Write main.py that starts it.", "", []string{"main.py"}, []string{"main.py", "src/main.py"}},
+	} {
+		t.Setenv("UNTILDONE_WITHOUT", c.without)
+		w, _ := idle(t, nil, func(_ int, q *asked) answer {
+			var rows []row
+			for _, file := range c.files {
+				rows = append(rows, row{"x", file, "the thing"})
+			}
+			return planAnswer(rows)
+		})
+		putFiles(t, w, map[string]string{"old/index.html": "x\n"})
+		w.state.Goal = c.goal
+		w.Plan(true)
+		var got []string
+		for _, step := range w.state.Steps {
+			got = append(got, w.named(step)[0])
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s (%q): %q", c.goal, c.files, got)
+		}
+	}
+}

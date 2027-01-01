@@ -257,7 +257,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `unplanned` | `name` | the plan had no step for a program that the task shows a command for; it got one (P772) |
 | `not_asked` | `name` | the plan had a step for a database that the task does not name; the program makes it |
 | `part_apart` | `step`, `program`, `apart` | when all was there, the program did not use this part, nor did anything that it uses (P922); `apart` false: now it does |
-| `renamed` | `from`, `to` | a planned file had the name of a module of Python and got another one |
+| `renamed` | `from`, `to` | a planned file had the name of a module of Python and got another one, or it got the name that the task has for it (P924) |
 | `not_a_file` | `name` | the plan had a step for something that is no file to write: words and no name, or the file that holds the task |
 | `check_proposed` | `step` `check` `rejected` | the model proposed a check; `rejected`: why not, empty when taken |
 | `proposal_undone` | `check` `files` `lost` `kept_in` | trying a proposed check, or one in a plan, had changed files; they are as before again. `lost`: those that could not be put back. What it wrote is in `kept_in` |
@@ -1118,6 +1118,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P922** A part of a program (P195) is proven by its program only when the program uses it, or something that it uses does (the rule `part-is-used`). Else it is a program of its own that nothing tested: the run does not end as `SUCCESS` for it, and `--rework` has a test written for it. Where a program loads files by names that it works out (`importlib`, `import *`), and in Blood, every part counts as used.
 
 **P923** A file that the task says to delete or to move is not written by a step of a plan (the rule `ordered-away`). What the task plainly says to delete gets a step `Delete <file>.` behind the others, also when the model left it out of its plan; that step is done when the file is gone, which proves it. Not when the task also says to write the file, or the next sentence to make it again.
+
+**P924** A file of a plan that the task orders, or starts, by a name with its folder or with other capitals has the name that the task has for it (the rule `name-as-told`): for `src/calc.py` in the task and `calc.py` in the plan there is one step and one file. Not when one of the two files is there already, when the task has the planned name too, or when it has two files of that name.
 
 **P630** The `__init__.py` of a package may be empty: where the check of a planned part is that its language can read it (P195), this file only has to be there and readable by Python.
 
