@@ -824,7 +824,6 @@ func run(a *Args, root string) int {
 			}
 		}
 		store.BeginRun()
-		worker.RulesAgain(store.State)
 		store.State.Config, store.State.Status, store.State.Trouble = cfg, "running", ""
 		err = store.Save()
 	}

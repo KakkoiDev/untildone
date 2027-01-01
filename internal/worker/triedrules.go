@@ -323,15 +323,6 @@ func (w *Worker) tryRound() bool {
 
 const turnNotCome = "NOT TRIED to the end"
 
-// RulesAgain: a run that a person begins may try the rules that no run has tried, once at least, however often the ones before were stopped
-// there. The count is for a worker that dies over them by itself. It stays above 0, which says that files of cases may have been left.
-func RulesAgain(state *task.State) {
-	if state.RulesBegan > 2 && len(state.RulesLeft) == 0 {
-		state.RulesTried = false
-	}
-	state.RulesBegan = min(state.RulesBegan, 1)
-}
-
 // RulesOfBefore: what was tried of the rules was tried on the program from before the words of a person. What nobody has tried is still not
 // tried: without that, a program that broke such a rule was a SUCCESS as soon as the person asked for something else.
 func RulesOfBefore(state *task.State) {
