@@ -68,6 +68,18 @@ class TheAction(Case):
                 self.again()
 
     @proves("P699")
+    def test_a_long_file_inside_the_call_is_written_whole(self):
+        """Longer than an action is (the stop that ends a command which goes on and on): a file is not a command."""
+        content = "".join(f"line {i} of a file that is long {i * 7919 % 9973}\n" for i in range(90)) + "ok\n"
+        call = {"thought": "", "tool": "write_file", "path": "out.txt", "content": content}
+        for reply in (call, {"name": "create_file", "arguments": {"path": "out.txt", "content": content}}):
+            with self.subTest(reply=list(reply)):
+                code = self.run_task(first(reply), "--turns", "2", "--effort", "2", "--rework", "0")
+                self.assertEqual((code, self.journal("no_action")), (0, []), self.out)
+                self.assertEqual(self.text("out.txt"), content)
+                self.again()
+
+    @proves("P699")
     def test_the_call_in_the_shapes_that_models_use(self):
         command = "echo ok > out.txt"
         for reply in (f"I will do it.\n```json\n{json.dumps(shell(command))}\n```\nDone.",

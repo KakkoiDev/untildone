@@ -180,7 +180,7 @@ func (a *attempt) oneTurn() string {
 		schema, stops := actions.Schema(allowed, thought, a.longFiles, a.mayWrite(), a.step.Aim.Gone), []llm.Stop(nil)
 		if !ruleOff("short-action") {
 			// the format ends a field that goes on and on; the stop is for a server that does not hold the model to the format
-			schema, stops = actions.Short(schema, a.longestCommand()), []llm.Stop{{Text: "", Cut: "long", Room: longestAction + a.longestCommand()}}
+			schema, stops = actions.Short(schema, a.longestCommand()), []llm.Stop{{Text: "", Cut: "long", Room: longestAction + a.longestCommand(), Not: actions.Writing}}
 		}
 		reply, err = a.ask(request{messages: a.talk.messages(), schema: schema, stops: stops, quiet: a.bad > 0 && !ruleOff("act-now"),
 			temperature: min(1.2, a.heat+float64(0.25*float64(a.bad))+a.idleHeat()), seed: a.seed(a.step.ID, a.step.Attempts, a.turn, a.bad)})

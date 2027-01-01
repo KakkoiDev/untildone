@@ -2,7 +2,11 @@
 // every way it can hang or ramble bounded, and keeps replies that outlive the process that asked for them.
 package llm
 
-import "github.com/KakkoiDev/untildone/internal/py"
+import (
+	"regexp"
+
+	"github.com/KakkoiDev/untildone/internal/py"
+)
 
 // Message is one entry of a conversation.
 type Message struct{ Role, Content string }
@@ -38,7 +42,8 @@ type Reply struct {
 type Stop struct {
 	Text, Cut string
 	Room      int
-	Unless    string // it does not count when this stands before it
+	Unless    string         // it does not count when this stands before it
+	Not       *regexp.Regexp // it does not count for a reply that has this anywhere; may be nil
 }
 
 // ServerDown: nothing usable came back. Connection refused or dropped, HTTP 5xx, model not loaded.

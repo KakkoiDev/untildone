@@ -7,8 +7,10 @@
 package actions
 
 import (
+	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/py"
 )
@@ -148,6 +150,18 @@ var aliases = map[string]string{
 	"submit": "done",
 	"mv":     "move", "rename": "move", "move_file": "move", "rename_file": "move", "move_folder": "move", "cp": "copy", "copy_file": "copy", "duplicate": "copy",
 }
+
+// Writing finds a call that may bring the content of a file with it, in any of the shapes and names that Parse takes. A file can be long.
+var Writing = func() *regexp.Regexp {
+	names := []string{"write_file", "append_file", "edit_lines"}
+	for other, name := range aliases {
+		if Writes(name) {
+			names = append(names, other)
+		}
+	}
+	slices.Sort(names)
+	return regexp.MustCompile(`"(?:tool|name|tool_name|action|function)"\s*:\s*"\s*(?i:` + strings.Join(names, "|") + `)\s*"`)
+}()
 
 var fieldNames = map[string]string{
 	"cmd": "command", "code": "content", "file": "path", "file_path": "path", "filename": "path", "filepath": "path",

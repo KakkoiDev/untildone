@@ -466,7 +466,7 @@ func (s *stream) over() string {
 		if stop.Text == "" && thinks { // the room is for the answer; thinking has its own limit, which grows (patience)
 			continue
 		}
-		if s.found[i] >= 0 && s.chars-s.found[i] > stop.Room+utf8.RuneCountInString(stop.Text) {
+		if s.found[i] >= 0 && s.chars-s.found[i] > stop.Room+utf8.RuneCountInString(stop.Text) && (stop.Not == nil || !stop.Not.MatchString(text)) {
 			return stop.Cut
 		}
 	}
