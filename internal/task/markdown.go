@@ -508,7 +508,7 @@ func block(raw, lines []string, n int) (code []string, mark string, end int) {
 		return nil, "", 0
 	}
 	for k := n; k < len(lines); k++ {
-		if py.Strip(lines[k]) == mark {
+		if last := py.Strip(lines[k]); strings.HasPrefix(last, mark) && strings.Trim(last, mark[:1]) == "" { // the same marks, or more of them
 			return code, mark, k + 1
 		}
 		row := raw[k]

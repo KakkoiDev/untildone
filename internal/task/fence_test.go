@@ -95,3 +95,11 @@ func TestTheCopiedPromptIsNoPartOfTheCommand(t *testing.T) {
 		}
 	}
 }
+
+// A block may be closed with more marks than it was opened with, as Markdown has it. What came after it was read as part of the block.
+func TestABlockClosedWithMoreMarks(t *testing.T) {
+	_, steps := ParseMarkdown("# T\n\n- [ ] one\n  check:\n  ```bash\n  test -f a\n  ````\n- [ ] two\n  check: test -f b\n")
+	if len(steps) != 2 || steps[0].Check != "test -f a" || steps[1].Check != "test -f b" {
+		t.Fatalf("%+v", steps)
+	}
+}
