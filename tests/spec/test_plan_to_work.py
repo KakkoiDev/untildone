@@ -105,6 +105,14 @@ class PlanToWork(Case):
                 self.assertEqual((code != 0, self.text("examples/step1-1.out")), (True, "1: ann\n"), self.out)
                 del self.models[:]
 
+    @proves("P660", "P132")
+    def test_an_output_that_says_usage_is_a_test(self):
+        """"Not taken as a test: it cannot run: > usage: number.py FILE": the shell did not say that, the example did."""
+        out = self.plan(ANSWERS.replace(IN + "\n\n" + OUT, "\nusage: number.py FILE"))
+        self.assertNotIn("cannot run", out)
+        self.assertEqual(self.text("examples/step1-1.out"), "usage: number.py FILE\n")
+        self.assertEqual(self.work("print('usage: number.py FILE')\n"), 0, self.out)
+
     @proves("P661", "P133")
     def test_quitting_after_every_answer_loses_nothing(self):
         """At each question the person asks what it is for, leaves, and comes back another day."""

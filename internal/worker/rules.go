@@ -26,6 +26,7 @@ var (
 	intoGrep   = py.Compile(`\|\s*grep\b`)
 	commandEnd = py.Compile(`&&|\|\||;`)
 	cannotRun  = py.Compile(`bash: -c: |command not found|unexpected EOF|invalid option|usage:`, py.I)
+	shellSays  = py.Compile(`(?<![^\n])(?:bash: -c: |bash: line \d+: \S+: command not found)`)
 )
 
 func digest(parts ...any) string {
