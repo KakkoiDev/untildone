@@ -39,6 +39,23 @@ class Rework(Case):
     def done(self):
         return {s["id"]: s["status"] == "done" for s in self.state()["steps"]}
 
+    @proves("P635")
+    def test_words_are_not_taken_as_done_because_the_file_was_put_right_by_hand(self):
+        """`rework "..."` after the person had repaired out.txt: SUCCESS, no request to the model, and nothing done."""
+        def by_hand(script):
+            self.anew()
+            self.put("calc.py", WRONG)
+            self.failed()
+            self.put("out.txt", "ok\n")
+            return self.rework(script, WORDS)
+
+        code, out = by_hand(lambda n, body: LOOK)
+        self.assertIn(code, (4, 5), out)
+        self.assertNotIn("SUCCESS", out)
+        self.assertEqual([s["text"] for s in self.state()["steps"]], ["make out.txt", WORDS], out)
+        code, out = by_hand(writes([("calc.py", RIGHT)]))
+        self.assertEqual((code, self.text("calc.py"), self.text("out.txt")), (0, RIGHT, "ok\n"), out)
+
     @proves("P161")
     def test_what_the_person_put_right_by_hand_passes_without_words(self):
         self.failed()

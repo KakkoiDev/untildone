@@ -263,6 +263,19 @@ func (w *Worker) programsNow() string {
 	return digest(all...)
 }
 
+// ownStep makes the words of a person a step at the end, once.
+func (w *Worker) ownStep(said string) {
+	last := 0
+	for _, s := range w.state.Steps {
+		if s.Added && s.Text == said {
+			return
+		}
+		last = max(last, s.ID)
+	}
+	w.store.AddStep(last+1, said, "", "")
+	w.state.Steps[len(w.state.Steps)-1].Added = true
+}
+
 // workOn gives a step one attempt, or ends it.
 func (w *Worker) workOn(step *task.Step) {
 	if step.Prove { // it was finished, and a test for it is wanted: without one it stays what it was, and nothing is changed
@@ -286,6 +299,10 @@ func (w *Worker) workOn(step *task.Step) {
 		how := "check"
 		if step.Turns == 0 {
 			how = "already passing"
+		}
+		// What a person has just said about it was not heard by anyone: as when nothing failed, it is a step of its own.
+		if step.Said != "" && step.Attempts == step.Earlier && !step.Added && !step.OwnCheck {
+			w.ownStep(step.Said)
 		}
 		w.finish(step, how)
 		return
