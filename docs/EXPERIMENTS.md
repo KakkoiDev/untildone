@@ -3147,6 +3147,25 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** rule `unseen-signs` (P913). What a program printed is also no longer cut into lines at a form feed.
 - **Lesson:** what the harness shows to a model as raw text, the model may not see. A hidden check that passes says nothing about this: the case `05-patch` was counted as right.
 
+### What who judges a case cannot see (`signs-shown`, `looks-alike`)
+
+- **Question:** two finished projects of an unattended night were right and were then changed for a case that was judged wrongly: an interpreter threw carriage returns away, a library took two names for one. Does it help to show the characters that nobody can see or tell apart?
+- **Setup:** 1 January 2027, a small hosted model at low effort. The very questions of that night ("what must command N print?"), asked again as they were and with such characters shown as a sign (`␍`) or a number (`⟨U+0308⟩`).
+- **Result:** carriage return: 0 of 8 right as it was, 8 of 8 with the sign. `Zoë` with its mark as a character of its own: 0 of 6 right, 6 of 6 with the number.
+- **Verdict:** worked on the questions themselves. Not measured on whole runs, and not with a local model.
+- **What it changed:** the rules `signs-shown` (P1081) and `looks-alike` (P1083). Each has a test that fails without it.
+- **Merged:** the rule `unseen-signs` (P913), made the same night for the same bug, stays in their place; it writes these characters as `\u000d` and `\u0308`, which was measured only for U+000C and its like.
+- **Lesson:** a judge that is sure twice may have been asked something else than the harness thought. Both verdicts were SUCCESS and both hidden checks passed: only reading the program showed the harm.
+
+### A look at the rules that is killed (`rules-go-on`)
+
+- **Question:** what is lost when a run is killed while it tries the rules of the task?
+- **Setup:** the same night: the whole line was killed in the look at the rules of a library project. Then a contract test with a fake model that kills the run in the same place twice.
+- **Result:** in the night two cases that were already judged were lost, and the look began again with the first rule (7 minutes of work). In the test, without the rule: a program that a case had proved wrong stays as it is, and the run ends UNPROVEN with "NOT tried: interrupted there twice". With it, the run goes on with the next rule and repairs the program.
+- **Verdict:** worked in the test. Not measured with a real model: that night ran without the rule.
+- **What it changed:** the rule `rules-go-on` (P1082).
+- **Lesson:** what took minutes to find out is written down when it is found, not when the round is over.
+
 ### The example that the model proposes in `plan` was a command line
 
 - **Goal:** a test that a right program can pass.

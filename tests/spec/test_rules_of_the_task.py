@@ -957,6 +957,24 @@ class Rules(Case):
         tried = self.judged(ends, {**case, "commands": [["python3", "show.py", "c"]], "must_print": ["d"]}, lambda text: ["c\r"], lambda n: {"1": ["c"]}, off="plain-input")
         self.assertFalse([e for e in tried if e["stands"]], tried)
 
+    @proves("P913")
+    def test_who_judges_a_case_can_tell_apart_what_looks_the_same(self):
+        """Real: `Zo\u00eb` in one character and in two are two names. Who judged read one name, each time, and the program was made to take them for one."""
+        one, two = "Zo\u00eb", "Zoe\u0308"
+        case = {"case": "two names", "files": [], "commands": [["python3", "show.py", one, two]], "must_print": [two, one]}
+        joins = "import sys, unicodedata\n" + ONCE.replace("set(sys.argv[1:])", "set(unicodedata.normalize('NFC', w) for w in sys.argv[1:])")
+
+        def sees(text):
+            """A model reads what is shown: a number as a number, and a letter with a mark as the letter."""
+            return ["Zoe\\u0308", one] if "Zoe\\u0308" in text else [one]
+        votes = lambda n: {"1": sees(self.requests[-1]["messages"][-1]["content"])}
+        for program, off, stands, left in ((ONCE, "", False, ONCE), (ONCE, "unseen-signs", True, joins), (joins, "", True, ONCE)):
+            with self.subTest(off=off, joins=program is joins):
+                tried = self.judged(program, case, sees, votes, off=off, repair=left)
+                self.assertEqual([e["stands"] for e in tried[:1 if stands else None][-1:]], [stands], tried)
+                self.assertEqual(self.text("show.py"), left, self.out)
+        self.assertEqual(self.text("rule-1.out"), f"{two}\n{one}\n")
+
     @proves("P212")
     def test_an_empty_line_between_is_no_mistake(self):
         """An empty line does not count in any check, and a right program was said to break every rule because of one."""
