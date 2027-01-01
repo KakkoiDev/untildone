@@ -380,6 +380,19 @@ class Ends(Case):
         self.assertEqual([r["step"] for r in self.journal("regressed")], [1])
 
     @proves("P3")
+    def test_what_a_later_check_undoes_in_the_last_round_is_seen(self):
+        """In the last round the check of step 1 passed, and then the one of step 2 spoiled what it had looked at."""
+        once = self.base / "once"          # step 2 is done: this is the last round
+        self.steps("a says one | grep -q one a.txt\n"
+                   f"b says two | if [ ! -e {once} ] && grep -q 'step_done.*: 2,' .untildone/journal.jsonl; then touch {once}; echo broken > a.txt; fi; grep -q two b.txt")
+
+        def script(n, body):
+            return {**WRITE, "path": "a.txt", "content": "one\n"} if step_of(body) == 1 else {**WRITE, "path": "b.txt", "content": "two\n"}
+        self.assertEqual(self.run_task(script, task="TASK.md"), 0, self.out)
+        self.assertEqual(self.text("a.txt"), "one\n", self.out)
+        self.assertEqual([r["step"] for r in self.journal("regressed")], [1])
+
+    @proves("P3")
     def test_contradicting_checks_come_to_an_end(self):
         self.steps("one | grep -q one a.txt\ntwo | grep -q two a.txt")
         self.assertEqual(self.run_task(lambda n, body: {**WRITE, "path": "a.txt", "content": ("one" if step_of(body) == 1 else "two") + "\n"}, "--hours", "0.1", task="TASK.md", limit=300), 5, self.out)
