@@ -79,3 +79,20 @@ func TestACommandThatFailsByItselfIsNotCalledSlow(t *testing.T) {
 		}
 	}
 }
+
+// The program of a check in a loop (for n in 1 4; do python3 p.py data $n | diff - $n.out || exit 1; done) was run alone: without its $n it ended
+// at once with an error. The report said that it does not come to its end in 10 s.
+func TestAProgramThatEndsWithAnErrorInTheCopyIsNotCalledSlow(t *testing.T) {
+	root := t.TempDir()
+	must(os.WriteFile(filepath.Join(root, "in.txt"), []byte("a\nb\n"), 0o666))
+	store, err := task.Open(root)
+	must(err)
+	must(store.Create("x", nil, []string{}, task.Config{}))
+	w := &Worker{store: store, state: store.State, space: workspace.New(root, nil, 30), cfg: &task.Config{Deadline: 1e12, CheckTimeout: 1}}
+	for command, want := range map[string]string{"cat in.txt none$n": "ends with exit code 1", "sleep 30 < in.txt": "does not come to its end"} {
+		said := strings.Join(w.vary(1, "for n in 1; do "+command+" | diff - in.out; done", compared{command: command, answer: "in.out"}, time.Now().Add(time.Minute)), "\n")
+		if !strings.Contains(said, want) || !strings.Contains(said, "could not be tried on other input") {
+			t.Errorf("%s: %q", command, said)
+		}
+	}
+}
