@@ -505,6 +505,23 @@ class Tasks(Case):
                 code = self.run_task(script, "--rework", "0", "--effort", "1", "--hours", "0.1", task=f"Write {name}. {task}", check=check)
                 self.assertEqual(code, end, self.out)
 
+    @proves("P933")
+    def test_the_checks_of_a_list_are_right_one_after_the_other(self):
+        """`add milk` had been run five times by the harness, so `count` printed 5 and not 1: the right program ended as FAILED."""
+        right = ("import os, sys\nold = open('list.txt').read().splitlines() if os.path.exists('list.txt') else []\n"
+                 "if sys.argv[1] == 'add':\n    open('list.txt', 'a').write(sys.argv[2] + '\\n')\n    print('added')\nelse:\n    print(len(old))\n")
+        for program, off, end in ((right, "", 0), (right, "checks-in-order", 5),
+                                  (right.replace("len(old))", "len(old) + 1)"), "", 5), (right.replace("'a')", "'w')").replace("len(old)", "2"), "", 5)):
+            with self.subTest(program=program, off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.steps("`add TEXT` in todo.py | python3 todo.py add milk | grep -qx added\n`count` in todo.py | python3 todo.py count | grep -qx 1",
+                           goal="Write todo.py, a to-do list that it keeps in list.txt")
+                code = self.run_task(lambda n, body: {**WRITE, "path": "todo.py", "content": program} if kind(body) == "action" or wants_file(body) else "?",  # noqa: B023
+                                     "--rework", "0", "--effort", "1", "--hours", "0.1", task="TASK.md")
+                self.assertEqual(code, end, self.out)
+
     @proves("P932")
     def test_a_proposed_check_that_starts_a_script_of_the_person_is_taken(self):
         """`bash t.sh | cmp -s - t.out` was refused because it "says nothing of age.py", which t.sh starts. What came after it could not be passed."""

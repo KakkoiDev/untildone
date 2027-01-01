@@ -140,9 +140,54 @@ func (w *Worker) afresh(step *task.Step, said string, limit float64) (code int, 
 	if twin == nil {
 		return 0, "", false
 	}
+	before, whole := w.checksBefore(step)
+	inOrder := func() {
+		for _, check := range before {
+			twin.Prove(check, limit, false)
+		}
+	}
+	once := !keepsBetween(step) // one start: on data that lacks what the steps before have put there, a wrong answer can look right
+	if once && !whole {
+		return 0, "", false
+	}
+	if once {
+		inOrder()
+	}
 	code, output = twin.Prove(w.asRun(step), limit, true)
+	if code != 0 && !once && len(before) > 0 {
+		if twin = w.asItBegan(folder, made, changed); twin != nil {
+			inOrder()
+			if again, _ := twin.Prove(w.asRun(step), limit, false); again == 0 {
+				code, output = 0, ""
+			}
+		}
+	}
 	w.log("data_afresh", "step", step.ID, "without", firstOf(made, 20), "as_before", firstOf(changed, 20), "passes", code == 0)
 	return code, output, true
+}
+
+// checksBefore is the rule checks-in-order. The person gave a list: `todo.py add milk` proves the first step, and `todo.py count | grep -qx 1` the second. Who
+// types them one after the other sees that each is right. But the first had run five times, count printed 5, and the right program ended as FAILED. So
+// the checks of the steps before this one put into the fresh data what they put there, once each. whole is false when one of them takes too long.
+func (w *Worker) checksBefore(step *task.Step) (checks []string, whole bool) {
+	if ruleOff("checks-in-order") || step.CheckFrom != "user" {
+		return nil, true
+	}
+	whole = true
+	for _, s := range w.state.Steps {
+		if s == step {
+			break
+		}
+		if s.CheckFrom != "user" || s.Check == "" {
+			continue
+		}
+		if s.Cost >= 3 {
+			whole = false
+			continue
+		}
+		checks = append(checks, w.asRun(s))
+	}
+	return checks, whole
 }
 
 // asItBegan is a copy of the project with the data of the beginning: without what programs have made, and with what they changed as it was.
