@@ -115,6 +115,21 @@ class Morning(Case):
         self.assertEqual(self.cli("queue", "run", *self.options("--rework", "0"))[0], 0, self.out)
         self.assertEqual(self.rows()[0]["result"], "done, every check passed")
 
+    @proves("P749")
+    def test_a_command_that_is_typed_as_the_report_shows_it_ruins_nothing(self):
+        """`rework "what should be different"` became a step that nobody can do, and `--check "COMMAND"` took the place of the person's check: a
+        finished task was FAILED."""
+        self.model(lambda n, body: WRITE)
+        self.assertEqual(self.cli("run", "make out.txt", "--check", "grep -q ok out.txt", *self.options())[0], 0, self.out)
+        self.cli("queue", "add", "make out.txt", "--check", "grep -q ok out.txt", "--dir", "q")
+        self.assertEqual(self.cli("queue", "run", *self.options())[0], 0, self.out)
+        before, rows = self.text(".untildone/state.json"), self.rows()
+        for words in (["what should be different"], ["..."], ["--step", "1", "--check", "COMMAND"]):
+            self.assertEqual(self.cli("rework", *words, *self.options("--effort", "2"))[0], 3, self.out)
+            self.assertIn("stands for", self.out)
+            self.assertEqual(self.cli("queue", "rework", "1", *words)[0], 3, self.out)
+        self.assertEqual((self.text(".untildone/state.json"), self.rows()), (before, rows))
+
     @proves("P713")
     def test_a_task_that_could_not_run_is_tried_again(self):
         self.put("b/TASK.md", "# G\n## Steps\n- write out.txt\n  check: `grep -q ok out.txt`\n")

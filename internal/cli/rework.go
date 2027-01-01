@@ -20,6 +20,9 @@ func rework(store *task.Store, a *Args) (problem string) {
 	if wrong := garbledOption(a.Check); wrong != "" {
 		return wrong
 	}
+	if wrong := copied(said, py.Strip(a.Check)); wrong != "" {
+		return wrong
+	}
 	// The rule fine-is-fine. "that is fine" asks for nothing, but as a step of its own it made a finished task FAILED, after all the tries
 	// of one step, and every later rework worked on that step again.
 	if a.Check == "" && onlyApproves(said) && !worker.RuleOff("fine-is-fine") {
@@ -185,6 +188,19 @@ func rework(store *task.Store, a *Args) (problem string) {
 		ids = append(ids, add())
 	}
 	store.Log("rework", "steps", ids, "said", said)
+	return ""
+}
+
+// copied: the command was typed as the report shows it, and what stands there for the words of the person was taken for them. It made a
+// finished task FAILED, and COMMAND took the place of the person's own check.
+func copied(said, check string) string {
+	switch {
+	case said == "what should be different" || said == "...":
+		return fmt.Sprintf("%q only stands for your own words, so nothing was changed. Say what is wrong, for example: untildone rework \"the total must have two decimals\"", said)
+	case check == "COMMAND":
+		return "COMMAND only stands for a command of yours, so nothing was changed. Give one that succeeds when the work is right, for example: " +
+			"--check \"grep -q hello hello.txt\""
+	}
 	return ""
 }
 
