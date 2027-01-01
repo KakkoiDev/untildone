@@ -40,6 +40,9 @@ const makeHere folderRow = "/"
 func (f folderRow) FilterValue() string { return string(f) }
 
 func newFolders(a *App, back screen, start string) *folders {
+	if start == "" { // the field was emptied
+		start = a.opt.Dir
+	}
 	f := &folders{app: a, back: back, path: start}
 	f.list = list.New(nil, folderPainter{a.theme, f}, 80, 10)
 	l := &f.list

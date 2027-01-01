@@ -69,3 +69,18 @@ func TestNoKeyActsInAWindowThatShowsNothing(t *testing.T) {
 	s.press("q")
 	s.until("the end", func() bool { return s.quit })
 }
+
+// Somebody who empties the proposed folder and asks for the folders gets the one the program was started in, by its name.
+func TestFoldersWithoutAFolderStartWhereTheProgramDid(t *testing.T) {
+	s := newSim(t, fakeAt(), 80, 24)
+	s.see("Server up")
+	s.press("n")
+	s.a.create.dir = ""
+	s.press("ctrl+o")
+	s.settle(100 * time.Millisecond)
+	s.see("Pick a folder")
+	s.not("Make “.”")
+	if f, ok := s.a.current.(*folders); !ok || f.path == "." {
+		t.Fatalf("the folders start nowhere\n%s", s.a.compose())
+	}
+}
