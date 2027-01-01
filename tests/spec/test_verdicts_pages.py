@@ -174,6 +174,12 @@ class Kinds(Case):
         self.assertEqual(self.verdict({"server.py": WRONG}, self.server_task(port), proposal=check), 5, self.out)
         self.assertFalse(listening(port))
 
+    @proves("P620")
+    def test_a_kill_at_the_end_of_a_check_does_not_decide_it(self):
+        port = free_port()
+        check = self.asks(port, " | grep -qx 'hello, world'; kill $!")
+        self.assertEqual(self.verdict({"server.py": SERVER}, self.server_task(port), proposal=check), 0, self.out)
+        self.assertEqual(self.verdict({"server.py": WRONG}, self.server_task(port), proposal=check), 5, self.out)
 
 
 

@@ -11,14 +11,19 @@ var (
 	asksStatus = regexp.MustCompile(`;\s*(?:test\s+"?\$\?"?\s+-(?:eq|ne|gt|ge|lt|le)\s+\d+|\[\s+"?\$\?"?\s+-(?:eq|ne|gt|ge|lt|le)\s+\d+\s+\])`)
 	runsAll    = regexp.MustCompile(`\bblood run(?:\s+--(?:\s|$)|\s*(?:$|[|<>;&)]))`)
 	beginsIt   = regexp.MustCompile(`(?m)^\s*(?:pub )?fn main\(`)
+	killsLast  = regexp.MustCompile(`\s*[;\n]\s*kill\s+(?:-\w+\s+)?"?[$%][^;&|\n(){}]*(?:2>&1)?(?:\s*[;\n]\s*wait\b[^;&|\n(){}]*(?:2>&1)?)?[;\s]*$`)
 )
 
 // ownStatus is the rule own-status. In `a && b; test $? -eq 1` the test looks at `a` when that failed, and a failed `grep` ends with 1
 // too: such a check of an error passes for a program that prints nothing. Meant is `a && { b; test $? -eq 1; }`.
+//
+// A last `kill $!` is the same mistake: `server & curl URL | grep -q hello; kill $!` ends with the status of the kill, and passed for a server
+// that answered something else. The harness ends what a command started, so the kill is taken off.
 func ownStatus(check string) string {
 	if ruleOff("own-status") {
 		return check
 	}
+	check = killsLast.ReplaceAllString(check, "")
 	for from := 0; ; {
 		at := asksStatus.FindStringIndex(check[from:])
 		if at == nil {
