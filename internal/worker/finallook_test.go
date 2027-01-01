@@ -31,8 +31,13 @@ func TestACrashIsNoMessage(t *testing.T) {
 		"usage: top.py FILE":                   false,
 		"error: the file has no numbers in it": false,
 		"no such file: x.txt":                  false,
+		"Error: milk is there already":         false,
+		"Exception: no numbers":                false,
+		"Traceback (most recent call last):\n  File \"a.py\", line 1, in <module>\nException: no numbers":          true,
+		"/a.js:1\nthrow new Error('no')\n^\n\nError: no\n    at Object.<anonymous> (/a.js:1:7)\n\nNode.js v22.1.0": true,
+		"Error: no numbers\nValueError: max() arg is empty":                                                        true,
 	} {
-		if crashes.MatchString(said) != crash {
+		if (crashIn(said) != "") != crash {
 			t.Errorf("%q: %v", said, !crash)
 		}
 	}

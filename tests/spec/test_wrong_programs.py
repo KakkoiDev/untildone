@@ -129,6 +129,26 @@ class WrongPrograms(Case):
                 program = SORT + f"if os.path.exists(sys.argv[2]):\n    sys.exit({said!r})\nopen(sys.argv[2], 'w').writelines(lines)\n"
                 self.assertEqual(self.ends("order.py", program, WRITES, LINES), 0, self.out)
 
+    @proves("P190", "P410", "P707", "P785")
+    @aside_from("to-the-end")
+    def test_a_message_that_begins_with_error_is_no_crash(self):
+        """The same program was a SUCCESS when its message began with `Sorry`. One that does break off is still seen."""
+        keeps = ("import os, sys\nold = open('box.txt').read().split() if os.path.exists('box.txt') else []\nif sys.argv[1] == 'list':\n    sys.exit(print(*old))\n"
+                 "if sys.argv[2] in old:\n    {}\nopen('box.txt', 'w').write(' '.join(old + sys.argv[2:]))\nprint('added', sys.argv[2])\n")
+        box = ("`python3 box.py add WORD` keeps a word in box.txt and refuses one that is there already. `python3 box.py list` prints the words. "
+               "try.out is what is printed for `bash try.sh`.")
+        script = {"try.sh": "set -e\npython3 box.py add milk\npython3 box.py list\n", "try.out": "added milk\nmilk\n"}
+        total = "import sys\nlines = open(sys.argv[1]).read().split()\nif not lines:\n    {}\nprint(sum(map(int, lines)))\n"
+        empty = "`python3 total.py FILE` prints the sum of the numbers. An empty file is refused. in.out is what is printed for `python3 total.py in.txt`."
+        once = SORT + "if os.path.exists(sys.argv[2]):\n    {}\nopen(sys.argv[2], 'w').writelines(lines)\n"
+        for name, file, program, task, files, wrong in (
+                ("a word twice", "box.py", keeps, box, script, 5), ("an empty file", "total.py", total, empty, {"in.txt": "3\n4\n", "in.out": "7\n"}, 4),
+                ("the output is there", "order.py", once, WRITES, LINES, 5)):
+            with self.subTest(name):
+                self.assertEqual(self.ends(file, program.format("sys.exit('Error: not this one')"), task, files), 0, self.out)
+                self.assertNotIn("crashes", self.out)
+                self.assertEqual(self.ends(file, program.format("raise Exception('not this one')"), task, files), wrong, self.out)
+
     @proves("P786")
     @aside_from("to-the-end")
     def test_a_program_that_never_looks_at_its_arguments(self):
