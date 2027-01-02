@@ -1455,7 +1455,7 @@ class Rules(Case):
             with self.subTest(name):
                 self.tearDown()
                 self.setUp()
-                self.env["UNTILDONE_WITHOUT"] = off
+                self.env["UNTILDONE_WITHOUT"] = f"{off},broken-again".strip(",")       # one look: how often a third is asked is counted below
                 whole, asked, said = self.writer(lambda rule: slip if "once" in rule else UNREADABLE, first=first), [], []
 
                 def script(n, body):
