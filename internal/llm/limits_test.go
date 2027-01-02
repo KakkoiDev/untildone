@@ -153,7 +153,7 @@ func TestAServerThatDoesNotReadTheRequest(t *testing.T) {
 	c := New("http://"+listener.Addr().String(), "m", "", 0)
 	c.FirstTokenS = 0.3
 	started := time.Now()
-	if reply, err := c.Chat([]Message{{"user", strings.Repeat("a", 30<<20)}}, nil, 1, 0, 1, nil, "", nil); reply.Cut != "first-token" || err != nil || time.Since(started) > 5*time.Second {
+	if reply, err := c.Chat([]Message{{"user", strings.Repeat("a", 30<<20)}}, nil, 1, 0, 1, nil, "", nil); reply.Cut != "first-token" || err != nil || time.Since(started) > 20*time.Second { // 30 MB of text on a busy machine with the race detector took 5.3 s
 		t.Error(reply.Cut, err, time.Since(started))
 	}
 }

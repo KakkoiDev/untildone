@@ -1087,7 +1087,7 @@ class Stopping(Case):
     def test_what_the_step_deletes_must_be_gone(self):
         (self.root / "old.tmp").write_text("x")
         code = self.own_check("Delete old.tmp", "true", lambda n, body: {"thought": "", "tool": "run", "command": "rm old.tmp"})
-        self.assertEqual((code, (self.root / "old.tmp").exists()), (4, False), self.out)
+        self.assertEqual((code, (self.root / "old.tmp").exists()), (0, False), self.out)  # the harness saw that it is gone: P1150
 
     def test_where_a_file_moves_to_must_be_there(self):
         """Real: "Move old/final.txt to final.txt, then remove the folder old" became `test ! -e final.txt`, a rule of the harness itself."""

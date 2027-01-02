@@ -780,7 +780,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1148** On a Mac, `cat -A` shows hidden signs as on Linux when the model types it (the rule `linux-cat`), as P716 does for `sed -i`.
 
-**P1149** A step that orders to repair, fix, correct or debug something is not told that something has to be added to a file (the rule `repair-is-no-add`).
+**P1149** A step that orders to repair, fix, correct or debug something is not told that something has to be added to a file (the rule `mend-not-add`, P232).
 
 **P137** An action has a largest size, since the content of a file is never part of it: the form limits its command to 1000 characters and the text of a note to 500. A reply to the question for an action that is longer than 1640 characters is stopped at once (`cut`: `long`), and a command of 1000 characters or more is not run: its end is missing. The model is told so, and the turn is a useless reply like any other (`no_action`).
 
