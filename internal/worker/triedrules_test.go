@@ -114,7 +114,7 @@ func TestARepairIsNotAskedForAsNewCode(t *testing.T) {
 	w, _ := idle(t, nil, func(int, *asked) answer { return answer{} })
 	write(under(w.space.Root, "show.py"), "print(1)\n")
 	made := &task.Step{ID: 1, Text: "Write show.py.", Check: "bash example.sh | diff - example.out", Status: "done"}
-	step := &task.Step{ID: 2, Text: "Repair show.py.", Check: "bash rule-1.sh | diff - rule-1.out", Creates: []string{"show.py"}, Status: "active", Saved: 2}
+	step := &task.Step{ID: 2, Text: "Add the command late to show.py.", Check: "bash rule-1.sh | diff - rule-1.out", Creates: []string{"show.py"}, Status: "active", Saved: 2}
 	w.state.Steps = []*task.Step{made, step}
 	must(w.space.Save(w.snapshot(step, "")))
 	if !w.notYet(step, "show.py") {

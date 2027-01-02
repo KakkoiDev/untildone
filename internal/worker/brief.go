@@ -157,7 +157,14 @@ func (w *Worker) brief(step *task.Step, way string) briefing {
 				shown = 0.5
 			}
 		}
-		if sources := w.sources(step, part(shown)); len(sources) > 0 {
+		sources := w.sources
+		// The rule all-in-sight: the same for a step of a person about a program that steps before have made. Of 21,000 characters of an interpreter
+		// its prompt had room for 19,000. lexer.py was left out without a word, and there the mistake could be seen: 26 turns. runner.py was left out
+		// of five attempts, and each began with reading it in three pages.
+		if !ruleOff("all-in-sight") && shown < 0.5 && len(w.madeEarlier(step, w.named(step))) > 0 {
+			shown, sources = 0.5, w.sourcesSaid
+		}
+		if sources := sources(step, part(shown)); len(sources) > 0 {
 			out = append(out, "CURRENT CONTENT OF THE FILES\n"+strings.Join(sources, "\n"))
 		}
 		if len(step.Tried) > 0 {

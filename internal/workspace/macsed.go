@@ -19,3 +19,16 @@ func (s *Space) withSed(command string) string {
 	}
 	return linuxSed + command
 }
+
+// linuxCat lets `cat -A FILE` work on a Mac, whose cat has no -A: it is -v, -e and -t together. In 9 of 15 saved runs of bigger projects a model looked
+// for hidden signs in a file this way, up to 12 times, and got how cat is used. As with sed, only for what the model types.
+const linuxCat = `cat() { local a=() w; for w in "$@"; do case $w in -A|--show-all) a+=(-vet) ;; -[a-zA-Z]*A*|-A*) a+=("-vet${w//[-A]/}") ;; *) a+=("$w") ;; esac; done; command cat "${a[@]}"; }; `
+
+var showsAll = regexp.MustCompile(`\bcat\b[^|;&\n]* (?:-[a-zA-Z]*A|--show-all\b)`)
+
+func (s *Space) withCat(command string) string {
+	if s.OwnCat || runtime.GOOS != "darwin" || !showsAll.MatchString(command) {
+		return command
+	}
+	return linuxCat + command
+}

@@ -18,7 +18,7 @@ const tooLarge = 10_000_000 // bytes; reading more would fill the memory
 // Act executes a file tool or command. It gives ok and the text for the model.
 func (s *Space) Act(a *actions.Action) (bool, string) {
 	if a.Tool == "run" {
-		code, text := s.Run(s.withSed(s.stayHere(Unrooted(a.Get("command")))), 0, false)
+		code, text := s.Run(s.withCat(s.withSed(s.stayHere(Unrooted(a.Get("command"))))), 0, false)
 		if text == "" {
 			text = "(no output)"
 		}

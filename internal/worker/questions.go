@@ -85,6 +85,10 @@ func closed(reply llm.Reply) llm.Reply {
 	return reply
 }
 
+// The rule repair-is-no-add: "Run mini.py on all the examples, and repair what is not right" adds nothing to mini.py. Told that it has to be added there, a
+// 40B model wrote mini.py again, and the mistake was in tree.py.
+var triesAndRepairs = rule(`(?:^|[.;,:]\s+|\b(?:and|then)\s+)(?:repair|fix|correct|debug|mend)\b`, py.I|py.M)
+
 // notYet: the file is one that the step names, it is exactly as it was when the step began, and a finished step with a check is
 // about it. Nothing of this step is in it, and its lines are proven: there is no wrong line to look for. (A file that was there
 // before the run and that the step has to repair is another matter: there a line is wrong, P39.) An 8B model that had to add a second way of working
@@ -94,6 +98,9 @@ func closed(reply llm.Reply) llm.Reply {
 func (w *Worker) notYet(step *task.Step, name string) bool {
 	if (step.Suspected || step.Waits) && !ruleOff("mend-not-add") {
 		return false // its cases show that a line is wrong. Asked for "only the NEW code", a 40B model that knew the wrong word gave the file back as it was, four times
+	}
+	if triesAndRepairs.Search(step.Text) != nil && !ruleOff("repair-is-no-add") {
+		return false
 	}
 	return name != "" && name != w.unseen && step.Aim.File == "" && w.began(step) != nil && slices.Contains(w.named(step), name) && w.untouched(name) && w.proven(step, name)
 }

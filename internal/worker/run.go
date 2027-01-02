@@ -537,6 +537,10 @@ func (w *Worker) tryAttempt(step *task.Step) (outcome string) {
 }
 
 // learnFrom writes down for the next attempts what this one did not reach.
+//
+// The rule last-words: and what the model said at its end. A 40B model found out that `else` is a name for the lexer and a sign for the parser, looked
+// once more, and its attempt was over; the next one knew only the line of the error, and needed 11 turns to find it again. Only of a model that
+// thinks before it acts: the guess of one that does not competes with the facts (no-theory).
 func (w *Worker) learnFrom(step *task.Step, outcome string) {
 	var last, errors []string
 	rows := py.Splitlines(step.LastCheck)
@@ -558,6 +562,12 @@ func (w *Worker) learnFrom(step *task.Step, outcome string) {
 		what = "this change was not enough: " + step.LastEdit + "; "
 	}
 	step.LastEdit = ""
+	if step.LastSaid != "" {
+		defer func() {
+			step.Tried[len(step.Tried)-1] += "; your last words in it, which nobody has proven: " + step.LastSaid
+			step.LastSaid = ""
+		}()
+	}
 	said := "the check then said: " + py.Head(strings.Join(last, " | "), 220)
 	if w.passesAndBreaks(step) { // "the check then said: exit 0" does not tell why it was not enough
 		said = fmt.Sprintf("the check of this step passed then, but the check of step %d (%s) did not any more, so it was not taken", w.broke[0].ID, py.Head(firstLine(w.broke[0].Text), 80))

@@ -70,6 +70,7 @@ type Step struct {
 	Turns     int      `json:"turns"`
 	Tried     []string `json:"tried"`
 	LastCheck string   `json:"last_check"`
+	LastSaid  string   `json:"last_said,omitempty"` // what the model said last in this attempt, when nothing was changed after it
 
 	Asked          int      `json:"asked,omitempty"`
 	Folder         string   `json:"folder,omitempty"`

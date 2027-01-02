@@ -58,6 +58,20 @@ class EachFile(Case):
                 self.assertEqual([e["path"] for e in self.journal("straight_to_file")][:2], ["lexer.py", "mini.py"][:1 if off else 2], self.journal("straight_to_file"))
 
 
+class CutCommand(Case):
+    @proves("P1147")
+    def test_a_command_that_was_cut_at_a_quote_is_not_run(self):
+        """Real: `grep -n "def f" x.py` arrived as `grep -n `, and the model read three times how grep is used."""
+        self.steps("write a.txt | grep -q good a.txt")
+
+        def script(n, body):
+            return {"thought": "", "tool": "run", "command": "touch b.txt; grep -n " if n == 0 else "echo good > a.txt"}
+        self.assertEqual(self.run_task(script, task="TASK.md", check=""), 0, self.out)
+        self.assertFalse((self.root / "b.txt").exists())
+        self.assertEqual([e["command"] for e in self.journal("command_cut")], ["touch b.txt; grep -n "])
+        self.assertIn("ended at a double quote", json.dumps(self.requests))
+
+
 class Requests(Case):
     @proves("P27")
     def test_the_shape_of_a_request(self):

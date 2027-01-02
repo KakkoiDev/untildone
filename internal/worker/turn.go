@@ -33,6 +33,11 @@ func (a *attempt) act(c *call) string {
 	if done, there := a.results[key]; there && c.changed && actions.Writes(c.Tool) {
 		a.results[key] = result{a.now, done.text, done.ok}
 	}
+	if thought := flat(c.Get("thought")); c.changed {
+		step.LastSaid = ""
+	} else if thought != "" && a.cfg.Think != 0 && !ruleOff("last-words") {
+		step.LastSaid = py.Head(thought, thoughtKept)
+	}
 	if a.looks++; c.changed || c.Tool == "done" || c.Tool == "note" {
 		a.looks = 0
 	}
@@ -189,6 +194,10 @@ func (a *attempt) run(c *call) string {
 	case c.Tool == "run" && a.tooWide(c.Get("command")) != "":
 		c.result = a.tooWide(c.Get("command"))
 		a.log("search_refused", "step", a.step.ID, "command", c.Get("command"))
+	case c.Tool == "run" && cutAtQuote(c.Get("command")):
+		c.result = fmt.Sprintf("error: nothing was run. Your command ended at a double quote, and only this arrived: %s\n"+
+			`Inside the JSON write \" for a double quote, or use single quotes in the command.`, py.Strip(c.Get("command")))
+		a.log("command_cut", "step", a.step.ID, "command", c.Get("command"))
 	case c.Tool == "note":
 		c.ok, c.result = true, "Already noted. Now act."
 		if fact := py.Head(flat(c.Get("text")), 200); fact != "" && !slices.Contains(a.state.Notes, fact) {
@@ -367,4 +376,14 @@ func (a *attempt) message(c *call, passed verdict, broken []*task.Step, better, 
 		out += "\n\nYou have looked enough. Change something now: write or edit a file, or run a command that does the work."
 	}
 	return out
+}
+
+// thoughtKept is how many characters of the last thought the next attempt is told.
+const thoughtKept = 300
+
+// cutAtQuote, the rule cut-at-quote: `grep -n "def f" x.py` inside JSON, where the first double quote ends the word: `grep -n ` came. It was run, and the
+// model read how grep is used, three times in a row. Nobody ends a command with a blank otherwise.
+func cutAtQuote(command string) bool {
+	bare := strings.TrimRight(command, " ")
+	return !ruleOff("cut-at-quote") && bare != "" && bare != command && !strings.HasSuffix(bare, `\`) && !strings.ContainsAny(bare[len(bare)-1:], "\n;&|")
 }

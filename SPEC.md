@@ -285,6 +285,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `best_kept` | `step` `kept_in` | the step goes on from the files of the person; its best version until then is in the folder `kept_in` |
 | `yes_over` | `to` | the program has changed since the person said that it is right (P1075): that says nothing any more of the examples `to` |
 | `rework` | `steps` `said` | a person gave the result back (P161): the steps that are worked on again or that came with it, and their words |
+| `command_cut` | `step` `command` | a command that had been cut at a double quote was not run (P1147) |
 | `search_refused` | `step` `command` | a search of the whole disk or home folder was not run (P154) |
 | `repeat_refused` | `step` `call` `strikes` | the same action again |
 | `unseen_write_refused` | `step` `path` | a file too long to be shown to its writer was not written whole (P883) |
@@ -770,6 +771,16 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P1143** When a step makes several programs, each one that is missing is asked for directly, one after the other in the order of the step, once in each attempt that may write files, and these turns are not taken from those of the attempt (the rule `each-file`; `straight_to_file` in the journal). The same counts for a program that the check of this step starts, that is not there, and that a step before was to make (`can't open file 'mini.py'`). A module that a later step makes may be written early (P1010), and is not ordered. Asked what to do, a model that had written the first of four files read the task for 77 turns.
 
 **P1144** A step that names several programs does not start again from the files as they were (`start_clean`), just as a program of several parts does not (the rule `several-stay`). What ended worse than the best version still goes back to that one.
+
+**P1145** The prompt of a step of a person about a program that steps before have made has half of its room for the files, as in P202: first all files of the program, then examples in what is left, and it names the files for which there was no room (the rule `all-in-sight`).
+
+**P1146** What the model said last in an attempt, when no change followed it, is told to the next attempt as its own words that nobody has proven, in at most 300 characters (state: `last_said`). Only for a model that thinks before it acts (`--think`); the guess of another one competes with the facts (the rule `last-words`).
+
+**P1147** A command that ends with a blank was cut at a double quote that should have been escaped in the JSON. It is not run, and the answer says so (the rule `cut-at-quote`; journal: `command_cut`).
+
+**P1148** On a Mac, `cat -A` shows hidden signs as on Linux when the model types it (the rule `linux-cat`), as P716 does for `sed -i`.
+
+**P1149** A step that orders to repair, fix, correct or debug something is not told that something has to be added to a file (the rule `repair-is-no-add`).
 
 **P137** An action has a largest size, since the content of a file is never part of it: the form limits its command to 1000 characters and the text of a note to 500. A reply to the question for an action that is longer than 1640 characters is stopped at once (`cut`: `long`), and a command of 1000 characters or more is not run: its end is missing. The model is told so, and the turn is a useless reply like any other (`no_action`).
 
