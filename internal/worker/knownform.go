@@ -26,7 +26,7 @@ var (
 	capitals   = regexp.MustCompile(`\b[A-Z]+\b`)
 	smallWords = regexp.MustCompile(`[a-z_]+`)
 	// The task speaks of input that is not as it should be.
-	saysOther = regexp.MustCompile(`(?i)\berrors?\b|\binvalid\b|\bmalformed\b|\billegal\b|\bwarn|\bskip|\bignor|\boptional|\bincomplete\b|\bmissing\b|\bdefaults?\b|` +
+	saysOther = regexp.MustCompile(`(?i)\berrors?\b|\binvalid\b|\bmalformed\b|\billegal\b|\bwarn|\bskip|\bignor|\boptional|\bincomplete\b|\bmissing\b|\bdefaults?\b|\bcomments?\b|` +
 		`\b(?:not an?|no|isn't an?) (?:whole |valid )?(?:number|date|time|price)\b|\bother \w+\b[^.]{0,40}\b(?:left out|nothing|not)\b|` +
 		`\bwithout (?:an?|the|its|any) (?:\w+ )?(?:line|header|section|name|value|number|price|date|time|part|field|column)|\btoo (?:many|few)\b|` +
 		`\bempty (?:field|value|name|price|column|part|file)|\b(?:more|fewer|less) than \w+ (?:parts|fields|words|columns|values)|\b(?:may|can|might) (?:also )?(?:be|have|contain|hold)\b`)
@@ -41,6 +41,7 @@ var (
 	isNumber     = regexp.MustCompile(`^[+-]?\d+(?:\.\d+)?$`)
 	timeLike     = regexp.MustCompile(`\b[HMS]:(?:MM|SS)\b`)
 	isDate       = regexp.MustCompile(`^\d{4}-\d\d-\d\d$`)
+	beginsWith   = regexp.MustCompile("(?i)\\b(?:begin|start)(?:s|ning|ing)? with (?:an? )?[`\"']?([^\\s`\"']+)") // "a line that begins with `#` is a heading"
 	placesAfter  = regexp.MustCompile(`\.(\d+)$`)
 )
 
@@ -233,6 +234,12 @@ func notTheForm(goal, example, text string) (odd string, known bool) {
 	for _, line := range lines {
 		if strings.Contains(line, `"`) && (strings.Contains(example, `"`) || speaksQuotes.MatchString(goal)) {
 			continue // a part in quotes may have anything in it
+		}
+		if slices.ContainsFunc(beginsWith.FindAllStringSubmatch(goal, -1), func(m []string) bool {
+			sign := strings.TrimRight(m[1], ".,;:)")
+			return sign != "" && !capitals.MatchString(sign) && strings.HasPrefix(line, sign) && !slices.ContainsFunc(forms, func(form *lineForm) bool { return strings.HasPrefix(form.said, sign) })
+		}) {
+			continue // the task says what such a line is, and no line of the person is one
 		}
 		if form, _ := fits(forms, line); form == nil {
 			return fmt.Sprintf("the line `%s`, which has not the form %s,", py.Head(line, 80), strings.Join(theirForms, " or ")), true

@@ -19,6 +19,7 @@ const (
 	keys       = "name=Notes\nsize=12\n"
 	loginsTask = "`python3 logins.py FILE` finds attackers. A line of FILE is `ADDRESS ok` or `ADDRESS failed`. It prints each address, as `ADDRESS COUNT`."
 	logins     = "10.0.0.1 ok\n10.0.0.2 failed\n"
+	wordsTask  = "A line of FILE is `WORD COUNT`. It adds the counts."
 	iniTask    = "FILE has a section `[main]`, and after it one `key=value` on each line. It prints the values."
 	ini        = "[main]\nname=Notes\nsize=12\n"
 )
@@ -36,6 +37,11 @@ func TestACaseHasTheFormThatTheTaskGives(t *testing.T) {
 		{iniTask, ini, "name=Notes\n", true},
 		{iniTask, ini, "[main]\nname=My own notes\n", false},
 		{iniTask, ini, "a=b\n[main]\nname=My own notes\n", false},
+		// lines of which the task speaks, and the person's file has none
+		{wordsTask + " Lines that begin with # are comments.", "a 1\nb 2\n", "# hi\na 1\n", false},
+		{wordsTask + " A line that starts with `>` belongs to the one before it.", "a 1\nb 2\n", "a 1\n> and more of it\n", false},
+		{wordsTask + " A line that starts with `>` belongs to the one before it.", "a 1\nb 2\n", "a big 1\n", true},
+		{wordsTask, "a 1\nb 2\n", "# hi there\na 1\n", true},
 		// a part too many, or one of another kind
 		{shopTask, shopOrders, "order 1 Ann Lee 2026-01-15\nTEA 2\n", true},
 		{shopTask, shopOrders, "order 1 anna 15.01.2026\nTEA 2\n", true},
