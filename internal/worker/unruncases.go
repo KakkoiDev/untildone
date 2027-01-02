@@ -403,8 +403,17 @@ func filledIn(goal, words string) bool {
 		task = append(task, parts(text, n%2 == 1)...)
 	}
 	said := parts(words, false)
+	type place struct {
+		at, from, same, letters int
+		filled                  bool
+	}
+	failed := map[place]bool{} // without it a task with many words in capitals, such as a line of SQL, takes hours
 	var fits func(at, from, same, letters int, filled bool) bool
 	fits = func(at, from, same, letters int, filled bool) bool {
+		here := place{at, from, min(same, 2), min(letters, 8), filled}
+		if failed[here] {
+			return false
+		}
 		if from == len(said) {
 			return filled && same >= 2 && letters >= 8
 		}
@@ -419,6 +428,7 @@ func filledIn(goal, words string) bool {
 				return true
 			}
 		}
+		failed[here] = true
 		return false
 	}
 	for at := range task {
