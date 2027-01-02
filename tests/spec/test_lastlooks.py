@@ -401,6 +401,26 @@ class LastLooks(Case):
                     run()
                     self.assertFalse(row().startswith("done, every check passed"), row())                       # another program, which nobody has seen
 
+    @proves("P1075")
+    def test_a_yes_does_not_count_for_a_program_that_was_changed_before_the_next_run(self):
+        """--accept, then an edit by hand, then the run: the yes was said of the program of before, and a wrong one was a SUCCESS."""
+        goal = ("`python3 calc.py FILE WORD` prints the sum or the largest of the numbers in FILE. The folder expected has what is printed for in.txt: expected/sum.txt is what is "
+                "printed for `bash sum.sh`, and for largest it is largest.txt.")
+        program = "import sys\nn = [int(l) for l in open(sys.argv[1]) if l.strip()]\nprint({'sum': sum(n), 'largest': max(n)}[sys.argv[2]])\n"
+        self.env["UNTILDONE_WITHOUT"] = "tried-rules"
+        for name, text in (("in.txt", "4\n9\n"), ("sum.sh", "python3 calc.py in.txt sum\n"), ("expected/sum.txt", "13\n"), ("expected/largest.txt", "9\n"), ("TASK.md", goal)):
+            self.put(name, text)
+        self.model(self.writer("calc.py", lambda text: program, what="Print the sum"))
+        self.cli("queue", "add", "TASK.md")
+        self.assertEqual(self.cli("queue", "run", *self.options(*LOOKS, "--effort", "3"))[0], 0, self.out)
+        for changed, code in ((program.replace("max(n)", "min(n)"), 4), (program, 0)):
+            with self.subTest(code=code):
+                if code == 0:
+                    self.put("calc.py", program)                                                                # changed before the yes: that is what they looked at
+                self.assertEqual(self.cli("queue", "rework", "1", "--accept")[0], 0, self.out)
+                self.put("calc.py", changed)
+                self.assertEqual(self.cli("run", *self.options(*LOOKS))[0], code, self.out)
+
     def show_second(self):
         script = self.show()
 

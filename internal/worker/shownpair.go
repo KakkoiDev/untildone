@@ -66,10 +66,14 @@ func (w *Worker) keepExamples(found []example) {
 // repair or by hand, nobody has seen what it prints now.
 func (w *Worker) notSeen(names []string) []string {
 	if len(w.state.YesTo) > 0 && w.state.YesOf != w.programsNow() {
-		w.log("yes_over", "to", w.state.YesTo)
-		w.state.YesTo, w.state.YesOf = nil, ""
+		w.yesOver()
 	}
 	return slices.DeleteFunc(names, func(name string) bool { return slices.Contains(w.state.YesTo, name) })
+}
+
+func (w *Worker) yesOver() {
+	w.log("yes_over", "to", w.state.YesTo)
+	w.state.YesTo, w.state.YesOf, w.state.YesSaw = nil, "", ""
 }
 
 // notCompared are the examples of the person that no passing check compared.

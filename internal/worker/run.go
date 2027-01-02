@@ -11,6 +11,7 @@ import (
 
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
+	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
 // Run works until every check passes together, or the time is up. It returns the final status: done, finished or incomplete.
@@ -23,6 +24,9 @@ func (w *Worker) Run() string {
 		}
 	}
 	w.lookAround()
+	if len(state.YesTo) > 0 && state.YesOf == "" && state.YesSaw != ProgramsIn(w.space.Root) {
+		w.yesOver() // changed by hand after the yes: nobody has said that of this program
+	}
 	if original := filepath.Join(w.store.Dir, "original"); !exists(filepath.Join(original, "list.json")) {
 		must(w.space.SaveOriginal(original)) // stays: whatever the model does to a file of yours can be undone
 	}
@@ -294,10 +298,25 @@ func (w *Worker) unsteady(step *task.Step) bool {
 
 // programsNow stands for the programs of the project as they are.
 func (w *Worker) programsNow() string {
+	return digestOf(w.space, w.programs(), func(name string) bool { return !w.space.IsProtected(name) })
+}
+
+// ProgramsIn is a digest of all programs in a folder, for who looks at them without a worker.
+func ProgramsIn(root string) string {
+	space, names := workspace.New(root, nil, 0), []string{}
+	for _, path := range space.FilesN(100) {
+		if name := space.Rel(path); isProgramName(name) {
+			names = append(names, name)
+		}
+	}
+	return digestOf(space, names, func(string) bool { return true })
+}
+
+func digestOf(space *workspace.Space, names []string, counts func(string) bool) string {
 	var all []any
-	for _, name := range w.programs() {
-		if !w.space.IsProtected(name) {
-			text, _ := readStrict(under(w.space.Root, name))
+	for _, name := range names {
+		if counts(name) {
+			text, _ := readStrict(under(space.Root, name))
 			all = append(all, name, text)
 		}
 	}

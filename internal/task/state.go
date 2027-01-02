@@ -36,6 +36,7 @@ type State struct {
 	NotCompared []string `json:"not_compared,omitempty"`   // an example of the person that no check looked at
 	YesTo       []string `json:"yes_to,omitempty"`         // of those: what the person has looked at and said to be right (--accept)
 	YesOf       string   `json:"yes_of,omitempty"`         // the programs of which they said so
+	YesSaw      string   `json:"yes_saw,omitempty"`        // all programs as they were at that moment: one that is changed before the next run is another
 	SameAlways  []string `json:"same_always,omitempty"`    // what goes in (files, or the arguments) and changed nothing in what the finished program prints
 	Looked      []string `json:"looked,omitempty"`         // what the last look at the finished program saw
 	Ruined      []string `json:"ruined,omitempty"`         // files of the person that the model itself changed, not a program (the rule data-afresh)
