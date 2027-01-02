@@ -67,7 +67,6 @@ func (w *Worker) ask(q request) (llm.Reply, error) {
 			keep = func(text string, now bool) { w.kept.Grow(key, text, now) }
 		}
 		w.client.Quiet, w.client.Brief, w.client.AsShown = q.quiet, q.brief, ruleOff("marks-back")
-		w.client.Pull = w.pull()
 		reply, err := w.client.Chat(asked, schema, tokens, q.temperature, q.seed, q.stops, half, keep)
 		var overflow llm.ContextOverflow
 		if errors.As(err, &overflow) {

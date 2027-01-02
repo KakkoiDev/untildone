@@ -64,7 +64,7 @@ func failed(status int, text string) error {
 var forms = [][]string{nil, {"thoughts"}, {"switches"}, {"schema"}, {"roles"}, {"switches", "schema", "roles"}}
 
 // good to have
-var switches = []string{"reasoning_budget_tokens", "reasoning_budget_message", "chat_template_kwargs", "reasoning_effort", "stream_options", "seed", "logit_bias"}
+var switches = []string{"reasoning_budget_tokens", "reasoning_budget_message", "chat_template_kwargs", "reasoning_effort", "stream_options", "seed"}
 
 // simpler is the same request for a server that does not take all of it.
 func simpler(body *py.Object, without map[string]bool) *py.Object {
