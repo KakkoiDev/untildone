@@ -84,6 +84,12 @@ func (a *attempt) act(c *call) string {
 	if c.changed || passes(passed) && !ruleOff("still-broken") {
 		broken = a.brokenBy(step)
 		a.broke = broken
+		// What the checks of finished work write (a database, a log) is not the model's doing: the next `read_file` counted as a change, and
+		// with a check that writes something new each time a model that only looked was never stopped for it.
+		looked := a.checked == a.now
+		if a.now = a.space.Fingerprint(); looked {
+			a.checked = a.now
+		}
 	}
 	if len(broken) > 0 && passes(passed) {
 		// Done, but at the cost of something finished: not done. If that keeps happening the checks may contradict each other; then

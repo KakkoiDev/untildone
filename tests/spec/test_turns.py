@@ -14,6 +14,30 @@ def name(path, tool="write_file"):
     return {"thought": "", "tool": tool, "path": path}
 
 
+class LooksAfterChecks(Case):
+    @proves("P30")
+    def test_what_the_checks_of_finished_work_write_is_not_taken_for_the_model_changing_something(self):
+        """Real: after a check of a finished step had written its database again, a `read_file` counted as a change. With a check that
+        writes something new every time, every look counted, and a model that only looked was never stopped for it."""
+        self.steps("""
+            write a.txt | date +%N > log.txt; grep -q a a.txt
+            write b.txt | grep -q good b.txt
+        """)
+
+        def script(n, body):
+            text = body["messages"][-1]["content"]
+            if wants_file(body) or kind(body) == "action":
+                if step_of(body) == 2:
+                    return {**WRITE, "path": "b.txt", "content": "bad\n"} if n < 2 else {"thought": "", "tool": "read_file", "path": "a.txt"}
+                return {**WRITE, "path": "a.txt", "content": "a\n"}
+            return {"command": "none"}
+        self.run_task(script, "--rework", "0", "--attempts", "1", "--hours", "0.1", task="TASK.md", check="")
+        looks = [t for t in self.journal("turn") if t["tool"] == "read_file"]
+        self.assertTrue(looks, self.out)
+        self.assertEqual([t["changed"] for t in looks], [False] * len(looks), self.out)
+        self.assertIn("read_file is not available", self.journal("attempt_over")[0]["why"], self.out)   # only looked: it is no longer offered
+
+
 class Requests(Case):
     @proves("P27")
     def test_the_shape_of_a_request(self):
