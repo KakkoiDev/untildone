@@ -43,6 +43,8 @@ type Client struct {
 	apiKey     string
 	Quiet      bool            // the next requests ask for no thinking, whatever thinkChars says
 	Brief      bool            // the next requests ask for a thought of at most briefThought
+	Pull       float64         // added to the score of the token that ends a thought, while the model thinks; 0: nothing
+	endThought int             // the number of that token at this server; 0: not asked yet, -1: it has none
 	AsShown    bool            // a reply keeps the space in a mark that was shown with one (the rule marks-back, off)
 	deaf       bool            // it thought although it was asked not to: its answers need the room for a thought
 	thinkChars int             // below 0: as the model and its server do it

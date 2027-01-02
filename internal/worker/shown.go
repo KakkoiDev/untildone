@@ -3,6 +3,8 @@ package worker
 import (
 	_ "embed"
 	"encoding/json"
+	"os"
+	"strconv"
 
 	"github.com/KakkoiDev/untildone/internal/llm"
 )
@@ -44,3 +46,14 @@ func (a *attempt) thinksWhenStuck() bool { return a.cfg.Think != 0 && !ruleOff("
 // The rule thinks-after-a-miss: the first try of an attempt is free, and after a change that left the check failing the model thinks again,
 // also when the failure is a new one. Without a thought it wrote the files of a hard step five times in a row, each with another
 // failure, which counted as getting on (3 of 3 runs lost that attempt); with a thought at every choice the same step took 4 to 6 turns.
+
+// pull (the rule thought-pull): how hard the end of a thought is pulled while the model thinks. See llm.Client.Pull.
+func (w *Worker) pull() float64 {
+	if ruleOff("thought-pull") || w.cfg.Think == 0 {
+		return 0
+	}
+	if n, err := strconv.ParseFloat(os.Getenv("UNTILDONE_PULL"), 64); err == nil { // for the measurement of 3 January 2027; goes when the number is chosen
+		return n
+	}
+	return 8
+}

@@ -60,6 +60,10 @@ func (c *Client) body(messages []Message, schema any, maxTokens int, temperature
 	body.Set("reasoning_budget_tokens", think/5)
 	if think > 0 {
 		body.Set("reasoning_budget_message", enough)
+		// only where a form holds the answer: in free text the pulled token would be written into the answer itself
+		if id := c.endOfThought(); c.Pull > 0 && id > 0 && schema != nil {
+			body.Set("logit_bias", []any{[]any{id, c.Pull}})
+		}
 	}
 	if think == 0 { // each server reads the one it knows and ignores the other
 		body.Set("chat_template_kwargs", py.NewObject("enable_thinking", false))
@@ -161,6 +165,11 @@ func (c *Client) Chat(messages []Message, schema any, maxTokens int, temperature
 		defer func() { reply.Text = back(reply.Text) }()
 	}
 	body := c.body(messages, schema, maxTokens, temperature, seed)
+	if body.Get("logit_bias") != nil {
+		// The pull goes on after the thought has ended, and where a sentence of the answer ends the token comes once more, as text in a
+		// string of the form (1 of 4 answers of a 40B model). It is never part of an answer.
+		defer func() { reply.Text = strings.ReplaceAll(reply.Text, "</think>", "") }()
+	}
 	var first error
 	for _, more := range forms {
 		without, isNew := maps.Clone(c.without), more == nil
