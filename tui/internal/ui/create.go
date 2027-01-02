@@ -87,6 +87,7 @@ type create struct {
 	report   pager
 	place    string
 	placeAsk *huh.Form
+	before   map[int]bool // the tasks that were there when the talk about a plan began
 }
 
 type (
@@ -105,9 +106,13 @@ type (
 		raw        string // as it is in the file
 		err        error
 	}
-	wishMsg   struct{} // what ends like a path of a file is none, but what is wanted
-	talkedMsg struct{ err error }
-	addedMsg  struct {
+	wishMsg    struct{} // what ends like a path of a file is none, but what is wanted
+	talkedMsg  struct{ err error }
+	plannedMsg struct { // what the talk left behind
+		id   int    // the task that it put in line, or 0
+		file string // the plan that it wrote and did not put in line, or ""
+	}
+	addedMsg struct {
 		id  int
 		err error
 	}
@@ -451,6 +456,8 @@ func (c *create) update(msg tea.Msg) tea.Cmd {
 		return c.goOn()
 	case talkedMsg:
 		return c.talked(msg.err)
+	case plannedMsg:
+		return c.planned(msg)
 	case folderMsg:
 		if c.stage == asking {
 			c.dir = homely(msg.path, a.opt.Home)
@@ -566,6 +573,7 @@ func (c *create) goOn() tea.Cmd {
 			c.problem = sentence(err)
 			return c.form.Init()
 		}
+		c.before = c.app.numbers()
 		return tea.Batch(c.form.Init(), tea.ExecProcess(cmd, func(err error) tea.Msg { return pageMsg{c, talkedMsg{err}} }))
 	case byHand:
 		c.drafted = nil
@@ -591,22 +599,72 @@ func (c *create) goOn() tea.Cmd {
 	return c.draft()
 }
 
-// talked comes back from the talk of `untildone plan`, which has put the task in line when the person wanted that.
+// backFromTalk says that the other world is over: the talk of a plan is plain lines in the terminal, and the screen was gone for it.
+const backFromTalk = "You are back from the talk."
+
+// talked comes back from the talk of `untildone plan`, which has put the task in line when the person wanted that. The screen looks what
+// the talk left behind: it said "Your plan is written. If it is not in the list, press n and give its file".
 func (c *create) talked(err error) tea.Cmd {
 	a := c.app
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
-		dir := c.dir
-		a.create = nil
-		a.say(good, "Your plan is written. If it is not in the list, press n and give its file: "+strings.TrimSuffix(dir, "/")+"/TASK.md")
-		return tea.Batch(a.goTo(a.home), a.read(true))
+		e, dir, before := a.engine, c.path(), c.before
+		if before == nil {
+			before = a.numbers()
+		}
+		return to(c, func() tea.Msg {
+			list, _ := e.Tasks()
+			real := func(path string) string { // the line names the folder as it is, and the person may have come through a link
+				if full, err := filepath.EvalSymlinks(path); err == nil {
+					return full
+				}
+				return filepath.Clean(path)
+			}
+			for _, t := range slices.Backward(list) {
+				if !before[t.ID] && real(t.Dir) == real(dir) && (t.Status == engine.Waiting || t.Status == engine.Running) {
+					return plannedMsg{id: t.ID}
+				}
+			}
+			if info, err := os.Stat(filepath.Join(dir, "TASK.md")); err == nil && info.Mode().IsRegular() {
+				return plannedMsg{file: filepath.Join(dir, "TASK.md")}
+			}
+			return plannedMsg{}
+		})
 	case errors.As(err, &exit) && exit.ExitCode() == 130:
-		a.say(plain, "The plan is not finished, and your answers are kept. The same choice goes on with it.")
+		a.say(plain, backFromTalk+" The plan is not finished, and your answers are kept: the same choice goes on with it.")
 	default:
-		c.problem = "The plan was not made. Choose another way, or try it again."
+		c.problem = backFromTalk + " The plan was not made. Choose another way, or try it again."
 	}
 	return a.read(true)
+}
+
+// planned shows what the talk left behind where the person lands: the task in line has the cursor, and a plan that is not in line is one
+// yes away from it.
+func (c *create) planned(m plannedMsg) tea.Cmd {
+	a := c.app
+	if m.id == 0 && m.file == "" {
+		a.say(warn, backFromTalk+" It ended without a plan: nothing was written. Choose a way again.")
+		return a.read(true)
+	}
+	a.create = nil
+	a.home.want = m.id
+	cmd := tea.Batch(a.goTo(a.home), a.read(true)) // before the question: a question ends with its page
+	if m.id != 0 {
+		a.offerStart(fmt.Sprintf("%s Your plan is in line as task %d.", backFromTalk, m.id))
+		return cmd
+	}
+	dir, kept := c.path(), "Your plan is kept in "+homely(m.file, a.opt.Home)+". To hand it in later, press n and give that path."
+	a.ask = &question{text: backFromTalk + " Your plan is written, and it is not in line yet. Put it in line now?", yes: "put it in line",
+		no: func() { a.say(plain, kept) },
+		do: func() tea.Cmd {
+			a.doing, a.notice = "Putting it in line", note{}
+			return to(c, func() tea.Msg {
+				id, err := a.engine.Add(m.file, dir, false)
+				return addedMsg{id, err}
+			})
+		}}
+	return cmd
 }
 
 func (c *create) added(msg addedMsg) tea.Cmd {
@@ -614,6 +672,9 @@ func (c *create) added(msg addedMsg) tea.Cmd {
 	a.doing = ""
 	if msg.err != nil {
 		c.problem = "It is not in line: " + sentence(msg.err)
+		if a.current != screen(c) { // a plan from a talk is put in line from the list
+			a.say(bad, c.problem)
+		}
 		return a.read(true)
 	}
 	a.create = nil
@@ -706,6 +767,9 @@ func (c *create) note() note {
 	case asking:
 		if n := formError(c.form); n != "" {
 			return note{bad, n}
+		}
+		if c.how == byTalk && c.form.GetFocusedField().GetKey() == "how" { // before the screen is gone, and not after
+			return note{plain, "For the talk this screen steps aside: the model asks in plain lines, and you answer. It comes back when the talk is over, or when you type quit there."}
 		}
 		if c.steps.Value() != "" || c.goal == "" {
 			return note{}

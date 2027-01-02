@@ -103,6 +103,7 @@ type question struct {
 	yes  string
 	do   func() tea.Cmd
 	also string // one more key that is a yes
+	no   func() // what a no leaves to say, or nil
 }
 
 type (
@@ -341,7 +342,7 @@ func (a *App) handle(msg tea.Msg) tea.Cmd {
 		if errors.As(msg.err, &id) {
 			a.ask = &question{fmt.Sprintf("Task %d is still being worked on, although its queue was killed. Stop it? Nothing is lost.", int(id)), "stop it", func() tea.Cmd {
 				return a.act("Stopping the task; it saves its work first", func() (string, error) { return queueIsStopped, a.engine.StopQueue() })
-			}, ""}
+			}, "", nil}
 		} else if msg.err != nil {
 			a.say(bad, sentence(msg.err))
 		} else if msg.say == inLineAgain || msg.say == thanks {
@@ -459,7 +460,9 @@ func (a *App) key(msg tea.KeyPressMsg) tea.Cmd {
 			a.ask = nil
 			return q.do()
 		case "n", "N", "esc", "q", "enter":
-			a.ask = nil
+			if a.ask = nil; q.no != nil {
+				q.no()
+			}
 		}
 		return nil
 	}
@@ -471,7 +474,7 @@ func (a *App) key(msg tea.KeyPressMsg) tea.Cmd {
 		switch msg.String() {
 		case "q":
 			if what := a.atRisk(); what != "" {
-				a.ask = &question{what + " Quit and lose what you wrote?", "quit", func() tea.Cmd { return tea.Quit }, ""}
+				a.ask = &question{what + " Quit and lose what you wrote?", "quit", func() tea.Cmd { return tea.Quit }, "", nil}
 				return nil
 			}
 			return tea.Quit
@@ -515,6 +518,15 @@ func (a *App) find(id int) *engine.Task {
 		}
 	}
 	return nil
+}
+
+// numbers are those of the tasks in the list.
+func (a *App) numbers() map[int]bool {
+	ids := map[int]bool{}
+	for _, t := range a.tasks {
+		ids[t.ID] = true
+	}
+	return ids
 }
 
 func (a *App) count(want ...engine.Status) (n int) {

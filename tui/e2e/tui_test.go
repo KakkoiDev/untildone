@@ -995,3 +995,48 @@ func TestATaskWithoutItsQueueCanBeStopped(t *testing.T) {
 	p.See("No tasks yet")
 	p.QuitClean()
 }
+
+// The talk about a plan is `untildone plan` in the terminal of the screen: the screen steps aside for it and comes back. Both worlds say so,
+// a talk that is left goes on later with the same choice, and the plan that the talk put in line is what the person lands on.
+func TestTheTalkOfAPlanLeavesTheScreenAndComesBack(t *testing.T) {
+	t.Parallel()
+	w := NewWorld(t)
+	w.Set("UNTILDONE_SEARCH", "none") // nothing leaves this machine in a test
+	p := w.Screen(100, 30)
+	p.See("No tasks yet")
+	p.fill("Write hello.txt that greets my guests", "~/guests")
+	p.Press("down")
+	p.See("We talk it through first", "this screen steps aside")
+	p.Press("enter")
+	answer := func(question, with string) {
+		t.Helper()
+		p.Until(question, long, func(s string) bool { return strings.Contains(s, question) })
+		p.Type(with)
+		p.Press("enter")
+	}
+	p.Until("the talk says where the screen is", long, func(s string) bool {
+		return missing(s, []string{"the screen steps aside for the talk", "It comes back when the talk is over", "type: quit"}) == ""
+	})
+	answer("Did I understand correctly?", "quit")
+	p.See("New task", "You are back from the talk. The plan is not finished, and your answers are kept")
+	if rows := w.Rows(); len(rows) != 0 {
+		t.Fatalf("a talk that was left put something in line: %+v", rows)
+	}
+
+	p.Press("enter", "enter") // the goal and the folder are still there, and so is the choice
+	p.See("› We talk it through first", "enter go on")
+	p.Press("enter")
+	answer("Did I understand correctly?", "yes")
+	answer("Which one?", "1")
+	answer("ok: this is the list", "ok")
+	answer("back: change the checklist", "3")
+	answer("Approve?", "yes")
+	answer("Add this project to the queue?", "y")
+	p.See("Tasks", "You are back from the talk. Your plan is in line as task 1.", "Start it now?", "Write hello.txt that greets my guests", "waiting, next in line")
+	if rows := w.Rows(); len(rows) != 1 || rows[0].Dir != filepath.Join(w.Home, "guests") {
+		t.Fatalf("the plan is not in line once, in its folder: %+v", rows)
+	}
+	p.Press("n")
+	p.See("1 task waits", "Press s to start")
+	p.QuitClean()
+}
