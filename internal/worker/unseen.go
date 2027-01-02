@@ -90,7 +90,7 @@ func (w *Worker) firstFound(about string, steps, printed, hint []string, fails f
 			}
 		}
 	}
-	settled := 0 // the command that was asked about already
+	settled := 0 // the command that the case names, when the program is right there
 	if at, expected := hinted(steps, printed, hint); at > 0 && !is && !ruleOff("hinted") {
 		shown, own := echoed(steps[at-1], printed[at-1])
 		if own == "" && !ruleOff("silent-refusal") && fails(at) {
@@ -124,11 +124,11 @@ func (w *Worker) firstFound(about string, steps, printed, hint []string, fails f
 			}
 		}
 	}
+	if !slices.ContainsFunc(said, func(votes map[string]int) bool { return len(votes) > 0 }) {
+		w.noAnswer(strings.Join(steps, "\n"))
+	}
 	asked := 0
 	for i, votes := range said {
-		if len(votes) == 0 && !(printed[i] == "" && onlyPrepares(steps[i], about)) {
-			w.noAnswer(steps[i])
-		}
 		shown, own := echoed(steps[i], printed[i])
 		if own == "" && onlyPrepares(steps[i], about) {
 			continue
@@ -141,7 +141,7 @@ func (w *Worker) firstFound(about string, steps, printed, hint []string, fails f
 			}
 			votes = fair
 		}
-		if i+1 == settled {
+		if i+1 <= settled { // before it the program printed what the case expects
 			continue
 		}
 		for expected, many := range suspected(votes, own) {
