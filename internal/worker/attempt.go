@@ -30,9 +30,7 @@ type attempt struct {
 	idle       int               // turns in a row without any new result
 	strikes    int               // repeated calls
 	bad        int               // replies in a row that were no action
-	looks      int               // turns in a row that only looked
-	onlyLooked int               // turns in a row that only looked, with commands that can do nothing else
-	still      int               // turns in a row that wrote nothing and after which every file was as before
+	looked     float64           // turns in a row that changed nothing: a look is 1, another command 0.5
 	diagnosed  string            // what it said is wrong, at the start of a retry
 	mustGo     string            // the file that must go and was still there a turn ago
 	denied     map[string]bool   // tools taken away for the next turn
@@ -366,7 +364,7 @@ func (a *attempt) offered() []string {
 			name == "done" && (a.step.Check != "" || !a.acted),
 			name == "note" && !a.progress,
 			(name == "run" || name == "note" || !actions.Writes(name) && !actions.Carries(name) && name != "done") && a.mustWrite(), // offered again as soon as a file has changed
-			a.idle >= 3 && !actions.Writes(name) && !actions.Carries(name) && name != "run" && name != "done":                       // looking around has stopped paying
+			a.lookedEnough() && !actions.Writes(name) && !actions.Carries(name) && name != "run" && name != "done":                  // looking around has stopped paying
 		default:
 			out = append(out, name)
 		}
@@ -374,16 +372,25 @@ func (a *attempt) offered() []string {
 	return out
 }
 
-// longestStill, the rule still-then-write. A 40B model that did not understand a test read it again with sed, nl, cat -A and Python, each time
-// another command with another answer, for 15 turns and 9 minutes. In the saved runs a file was still changed after five turns without a
-// change (13 times) and after six (twice), and never after seven or more.
-const longestStill = 6
+// lookWorth is what a turn without a change counts toward having looked enough: a look one, a command that tries something half of it.
+//
+// An 8B model asked for the place of a program in one command after the other; each answer was new, so it looked like progress. A 40B model that did not
+// understand a test read it again with sed, nl, cat -A and Python for 15 turns. In the saved runs a file was still changed after five turns without a change
+// (13 times) and after six (twice), and never after seven: who tries things out has six, who only looks has three.
+func lookWorth(c *actions.Action) float64 {
+	if looksOnly(c) {
+		return 1
+	}
+	return 0.5
+}
 
-// mustWrite: three turns in a row have changed nothing, and the step is to write a file. An 8B model asked for the place of a program
-// in one command after the other, with a file in front of it that lacked one line; each answer was new, so it looked like progress.
-// In 211 steps that got stuck, half of all turns only looked around.
+// lookedEnough: from now on only what can change something is offered, until something has changed. This one number stands for four that had grown
+// beside each other and disagreed: one gave a program of several parts more looks, and another refused each of them.
+func (a *attempt) lookedEnough() bool { return a.looked >= float64(3+a.moreToRead()) }
+
+// mustWrite: it has looked enough, and the step is to write a file. In 211 steps that got stuck, half of all turns only looked around.
 func (a *attempt) mustWrite() bool {
-	return (a.onlyLooked >= 3+len(a.partFiles(a.step)) || a.still >= longestStill && !ruleOff("still-then-write")) && a.way != "command" && !a.offLimits && !a.denied["write_file"] && len(a.step.Creates) > 0
+	return a.lookedEnough() && a.way != "command" && !a.offLimits && !a.denied["write_file"] && len(a.step.Creates) > 0
 }
 
 // mayWrite lists the only files a write may name, none for any.

@@ -38,14 +38,9 @@ func (a *attempt) act(c *call) string {
 	} else if thought != "" && a.cfg.Think != 0 && !ruleOff("last-words") {
 		step.LastSaid = py.Head(thought, thoughtKept)
 	}
-	if a.looks++; c.changed || c.Tool == "done" || c.Tool == "note" {
-		a.looks = 0
-	}
-	if a.still++; c.changed || actions.Writes(c.Tool) { // to write what is there already is a mistake, not hesitation
-		a.still = 0
-	}
-	if a.onlyLooked++; c.changed || !looksOnly(c.Action) {
-		a.onlyLooked = 0
+	a.looked += lookWorth(c.Action)
+	if c.changed || actions.Writes(c.Tool) || c.Tool == "done" { // to write what is there already is a mistake, not hesitation
+		a.looked = 0
 	}
 	if c.Tool == "write_file" && c.ok && !c.changed && c.wroteAFile() && step.Check != "" && step.LastCheck != "" && !a.offLimits {
 		// Told only that nothing changed, 8 of 10 small models answered that the file is right then, and wrote it again.
@@ -135,26 +130,33 @@ func (a *attempt) act(c *call) string {
 	if a.strikes >= 4 {
 		return "it kept repeating the same actions"
 	}
-	if a.idle >= a.cfg.StallTurns && a.idle >= a.cfg.StallTurns+a.moreToRead() {
+	if a.idle >= a.cfg.StallTurns+a.stallRoom() {
 		return fmt.Sprintf("%d turns without any new result", a.idle)
 	}
 	return ""
 }
 
-// moreToRead: how many more turns without anything new an attempt has when the program is in more than one file.
+// moreToRead: how many more turns without anything new an attempt has when the program is in more than one file, one for each of them.
 //
-// The parts of a plan had them, the steps of a person did not (the rule more-to-read). "Add the command late to reports.py and library.py" was four
-// looks at the files and the example, then the attempt was over, before it had heard that it has looked enough. The next one knew nothing of what
-// was seen and looked at the same again: 18 minutes in the last step of one project. In the saved runs the model changed a file 23 of 32 times when it could go on after
-// four such turns, within four more, and never after eight: so three more at most.
+// "Add the command late to reports.py and library.py" was four looks at the files and the example, then the attempt was over, before it had heard that it
+// has looked enough. The next one knew nothing of what was seen and looked at the same again: 18 minutes in the last step of one project. In the saved
+// runs the model changed a file 23 of 32 times when it could go on after four such turns, within four more, and never after eight: so three more at most.
 func (a *attempt) moreToRead() int {
-	if files := a.partFiles(a.step); len(files) > 0 || ruleOff("more-to-read") {
-		return len(files)
+	if files := a.partFiles(a.step); len(files) > 0 {
+		return min(len(files), 3)
 	}
-	if a.still < a.cfg.StallTurns {
-		return 0 // it wrote the same again: that is no reading, and the next attempt may change more files (mend-later)
+	if ruleOff("more-to-read") {
+		return 0
 	}
 	return min(len(a.together(a.step)), 3)
+}
+
+// stallRoom: what was written and is the same again is no reading, and the next attempt may change more files (mend-later).
+func (a *attempt) stallRoom() int {
+	if a.looked == 0 && len(a.partFiles(a.step)) == 0 {
+		return 0
+	}
+	return a.moreToRead()
 }
 
 // gotFarther keeps the files as they are now as the best version of the step.
@@ -209,9 +211,8 @@ func (a *attempt) run(c *call) string {
 		if a.passesAndBreaks(a.step) {
 			c.result = "you wrote exactly the same content again, and it breaks finished work"
 		}
-	case a.onlyLooked >= 3 && a.step.Check != "" && looksOnly(c.Action):
-		// A step that a command finishes keeps its commands (chmod, git); what only looks has had its three turns.
-		a.denied["read_file"] = true
+	case a.lookedEnough() && a.step.Check != "" && looksOnly(c.Action):
+		// A step that a command finishes keeps its commands (chmod, git); what only looks has had its turns.
 		c.result = "REFUSED: you have looked enough, and looking changes nothing. Change something now: write a file, or run a command that does the work."
 	case repeated:
 		// Same call, same files: it would give the same answer. Refuse, show the answer, take the tool away.
@@ -371,8 +372,7 @@ func (a *attempt) message(c *call, passed verdict, broken []*task.Step, better, 
 			}
 		}
 	}
-	if a.looks >= 4 {
-		a.denied["read_file"] = true
+	if a.lookedEnough() {
 		out += "\n\nYou have looked enough. Change something now: write or edit a file, or run a command that does the work."
 	}
 	return out

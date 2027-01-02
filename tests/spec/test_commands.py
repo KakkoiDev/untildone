@@ -1140,26 +1140,21 @@ class Tasks(Case):
     @proves("P206")
     def test_after_six_turns_without_a_change_it_must_write(self):
         """Real: a model read one test in 15 ways, each a new command with a new answer, for 9 minutes; none of them changed a file."""
-        for off in ("", "still-then-write"):
-            with self.subTest(off=off):
-                self.tearDown()
-                self.setUp()
-                tools = []
+        tools = []
 
-                def script(n, body):
-                    if wants_file(body):
-                        return {**WRITE, "path": "out.py", "content": "print('ok')\n" if tools else "print('no')\n"}
-                    if kind(body) != "action":
-                        return {"command": "none"}
-                    tools.append(sorted(offered(body)))
-                    if "run" in tools[-1] and len(tools) < 9:
-                        return {"thought": "What is in it?", "tool": "run", "command": f"python3 -c 'print({len(tools)}, open(\"out.py\").read())'"}
-                    return {**WRITE, "path": "out.py", "content": "print('ok')\n"}
-                self.env["UNTILDONE_WITHOUT"] = off
-                code = self.run_task(script, "--turns", "12", "--stall-turns", "12", "--effort", "20", task="write out.py", check="python3 out.py | grep -q ok")
-                self.assertEqual(code, 0, self.out)
-                self.assertEqual(["run" in t for t in tools], [True] * 6 + [False] if not off else [True] * 9, tools)
-                self.assertIn("write_file", tools[-1])
+        def script(n, body):
+            if wants_file(body):
+                return {**WRITE, "path": "out.py", "content": "print('ok')\n" if tools else "print('no')\n"}
+            if kind(body) != "action":
+                return {"command": "none"}
+            tools.append(sorted(offered(body)))
+            if "run" in tools[-1] and len(tools) < 9:
+                return {"thought": "What is in it?", "tool": "run", "command": f"python3 -c 'print({len(tools)}, open(\"out.py\").read())'"}
+            return {**WRITE, "path": "out.py", "content": "print('ok')\n"}
+        code = self.run_task(script, "--turns", "12", "--stall-turns", "12", "--effort", "20", task="write out.py", check="python3 out.py | grep -q ok")
+        self.assertEqual(code, 0, self.out)
+        self.assertEqual(["run" in t for t in tools], [True] * 6 + [False], tools)
+        self.assertIn("write_file", tools[-1])
 
     @proves("P204")
     def test_the_error_that_a_program_hides_is_shown(self):

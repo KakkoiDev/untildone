@@ -33,7 +33,7 @@ short project before and after.
 |---|---|---|---|
 | `hours`, all rules, round 1, step 1 | The model read the example outputs of later steps one after the other (`cost.out`, `days.out`, `problems.out`); only `people.out` belongs to the step. The attempt ran out of turns, the next one needed two. | `sight`, `act` | open |
 | the same | Asked for a file it had just written, the model wrote the same content again: 50 seconds and no change | `act` | open |
-| audit | Four counters for "it only looks" that contradict each other | `act` | open |
+| audit | Four counters for "it only looks" that contradict each other | `act` | one number (P206), branch `fuse-looking`; to be measured |
 | audit | Four lists of verbs for "this file is to go" | `guard`, `plan` | open |
 | audit | Eight functions for "which file is missing" | `act`, `plan`, `guard` | open |
 | audit | `said-names` and `real-names` are the same rule twice | `plan` | open |
