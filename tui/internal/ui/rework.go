@@ -32,7 +32,10 @@ type rework struct {
 
 type reworkedMsg struct{ err error }
 
-const inLineAgain = "It is in line again."
+const (
+	inLineAgain = "It is in line again."
+	thanks      = "Thank you. The checks run once more."
+)
 
 func canRework(t *engine.Task) bool {
 	return (t.Status == engine.Finished || t.Status == engine.Failed) && !workedOnAlone(t) && !t.Unread
@@ -53,17 +56,9 @@ func (a *App) rework(t engine.Task) tea.Cmd {
 	case t.Unread:
 		return nil
 	case t.Status == engine.Failed || len(t.Project.Steps) == 0:
-		said := a.again() // here: what follows runs beside the screen
-		return a.act("Putting it back in line", func() (string, error) { return said, a.engine.Rework(t.ID, "", 0, "") })
+		return a.act("Putting it back in line", func() (string, error) { return inLineAgain, a.engine.Rework(t.ID, "", 0, "") })
 	}
 	return a.goTo(newRework(a, a.current, t))
-}
-
-func (a *App) again() string {
-	if a.running {
-		return inLineAgain
-	}
-	return inLineAgain + " Press s to start."
 }
 
 func newRework(a *App, back screen, t engine.Task) *rework {
@@ -145,9 +140,10 @@ func (r *rework) update(msg tea.Msg) tea.Cmd {
 			r.ask()
 			return tea.Batch(r.form.Init(), a.read(true))
 		}
-		a.say(good, a.again())
 		a.home.want = r.task.ID
-		return tea.Batch(a.goTo(r.back), a.read(true))
+		cmd := tea.Batch(a.goTo(r.back), a.read(true))
+		a.offerStart(inLineAgain) // after the page is left: a question ends with its page
+		return cmd
 	case tea.KeyPressMsg:
 		if r.sending {
 			return nil
@@ -155,7 +151,7 @@ func (r *rework) update(msg tea.Msg) tea.Cmd {
 		r.problem = ""
 		if msg.String() == "esc" {
 			if r.dirty() {
-				a.ask = &question{"Leave and lose what you wrote here?", "leave", func() tea.Cmd { return a.goTo(r.back) }}
+				a.ask = &question{"Leave and lose what you wrote here?", "leave", func() tea.Cmd { return a.goTo(r.back) }, ""}
 				return nil
 			}
 			return a.goTo(r.back)
@@ -248,8 +244,7 @@ func (a *App) accept(t engine.Task) tea.Cmd {
 		text: "Have you looked at the result, and is it what you wanted? Then its checks count as yours.",
 		yes:  "it is right",
 		do: func() tea.Cmd {
-			said := strings.Replace(a.again(), "It is in line again.", "Thank you. The checks run once more.", 1) // here: what follows runs beside the screen
-			return a.act("Taking over the checks", func() (string, error) { return said, a.engine.Accept(t.ID) })
+			return a.act("Taking over the checks", func() (string, error) { return thanks, a.engine.Accept(t.ID) })
 		},
 	}
 	return nil

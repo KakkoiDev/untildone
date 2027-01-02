@@ -19,6 +19,6 @@
   ✓ Say hello in three languages                         2/2 steps        7 min
     done, every check passed   ~/projects/hello
 
- Your task is in line. Press s to start.
+ Your task is in line. The queue is stopped. Start it now?
 
- enter open  n new  s start  ? help  q quit  x remove  K J move  / filter …
+ y yes, start  n no

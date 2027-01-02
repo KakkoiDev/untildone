@@ -107,8 +107,8 @@ func TestFromGoalToResult(t *testing.T) {
 	p.See("nicely")
 	p.Press("ctrl+s")
 	p.See("3 of 3", "nicely", "Do these checks prove")
-	p.Press("enter") // "I can't tell"
-	p.See("Your task is in line", "Press s")
+	p.Press("enter")                               // "I can't tell"
+	p.See("Your task is in line", "Start it now?") // until 3 January 2027 it said "Press s"; s is still a yes to the question
 	text, err := os.ReadFile(filepath.Join(w.Home, "first", "TASK.md"))
 	if err != nil || !strings.Contains(string(text), " nicely\n") {
 		t.Fatalf("the edited task is not in the folder: %v\n%s", err, text)

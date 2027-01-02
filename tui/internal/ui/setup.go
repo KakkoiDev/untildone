@@ -206,7 +206,7 @@ func (p *setup) update(msg tea.Msg) tea.Cmd {
 		switch msg.String() {
 		case "esc":
 			if p.dirty() {
-				a.ask = &question{"Leave without saving your changes?", "leave", func() tea.Cmd { return a.goTo(a.home) }}
+				a.ask = &question{"Leave without saving your changes?", "leave", func() tea.Cmd { return a.goTo(a.home) }, ""}
 				return nil
 			}
 			return a.goTo(a.home)

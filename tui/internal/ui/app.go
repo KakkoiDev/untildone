@@ -97,11 +97,12 @@ type App struct {
 	leaving  bool // ctrl+c was pressed once over unsaved text
 }
 
-// question is a yes or no before something that cannot be undone.
+// question is a yes or no before something that cannot be undone, or that the person would have to find a key for.
 type question struct {
 	text string
 	yes  string
 	do   func() tea.Cmd
+	also string // one more key that is a yes
 }
 
 type (
@@ -340,9 +341,11 @@ func (a *App) handle(msg tea.Msg) tea.Cmd {
 		if errors.As(msg.err, &id) {
 			a.ask = &question{fmt.Sprintf("Task %d is still being worked on, although its queue was killed. Stop it? Nothing is lost.", int(id)), "stop it", func() tea.Cmd {
 				return a.act("Stopping the task; it saves its work first", func() (string, error) { return queueIsStopped, a.engine.StopQueue() })
-			}}
+			}, ""}
 		} else if msg.err != nil {
 			a.say(bad, sentence(msg.err))
+		} else if msg.say == inLineAgain || msg.say == thanks {
+			a.offerStart(msg.say)
 		} else {
 			a.say(good, msg.say)
 			if msg.say == nothingWaits {
@@ -452,7 +455,7 @@ func (a *App) key(msg tea.KeyPressMsg) tea.Cmd {
 	if a.ask != nil {
 		q := a.ask
 		switch msg.String() {
-		case "y", "Y":
+		case "y", "Y", q.also:
 			a.ask = nil
 			return q.do()
 		case "n", "N", "esc", "q", "enter":
@@ -468,7 +471,7 @@ func (a *App) key(msg tea.KeyPressMsg) tea.Cmd {
 		switch msg.String() {
 		case "q":
 			if what := a.atRisk(); what != "" {
-				a.ask = &question{what + " Quit and lose what you wrote?", "quit", func() tea.Cmd { return tea.Quit }}
+				a.ask = &question{what + " Quit and lose what you wrote?", "quit", func() tea.Cmd { return tea.Quit }, ""}
 				return nil
 			}
 			return tea.Quit
@@ -787,6 +790,23 @@ const (
 	queueRuns      = "The queue is running. You may close this screen: the work goes on."
 	queueIsStopped = "The queue is stopped. Nothing is lost: started again, it goes on where it was."
 )
+
+// offerStart says that something is in line, and asks whether the queue is to start when it is stopped. "Press s to start" was one more key
+// to find, and after "it is right" nothing seemed to happen. Whoever says no reads on the page how to start later.
+func (a *App) offerStart(said string) {
+	if a.running || a.missing != "" {
+		a.say(good, said)
+		return
+	}
+	a.notice = note{}
+	a.ask = &question{text: said + " The queue is stopped. Start it now?", yes: "start", also: "s", do: func() tea.Cmd {
+		if a.running { // started from somewhere else while the question stood there: the same key would stop it
+			a.say(good, queueRuns)
+			return nil
+		}
+		return a.toggle()
+	}}
+}
 
 // toggle starts or stops the queue.
 func (a *App) toggle() tea.Cmd {

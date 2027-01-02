@@ -572,13 +572,10 @@ func (c *create) added(msg addedMsg) tea.Cmd {
 		return a.read(true)
 	}
 	a.create = nil
-	text := "Your task is in line."
-	if !a.running {
-		text += " Press s to start."
-	}
-	a.say(good, text)
 	a.home.want = msg.id
-	return tea.Batch(a.goTo(a.home), a.read(true))
+	cmd := tea.Batch(a.goTo(a.home), a.read(true))
+	a.offerStart("Your task is in line.") // after the page is left: a question ends with its page
+	return cmd
 }
 
 func (c *create) key(msg tea.KeyPressMsg) (bool, tea.Cmd) {

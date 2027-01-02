@@ -7,6 +7,6 @@
   · A command that counts words in… 1/4
     waiting, goes on where it was
 
- Your task is in line. Press s to
- start.
- enter open  n new  s start  ? help …
+ Your task is in line. The queue is
+ stopped. Start it now?
+ y yes, start  n no

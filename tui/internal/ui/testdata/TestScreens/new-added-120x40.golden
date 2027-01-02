@@ -35,6 +35,6 @@
 
 
 
- Your task is in line. Press s to start.
+ Your task is in line. The queue is stopped. Start it now?
 
- enter open  n new  s start  ? help  q quit  x remove  K J move  / filter  o settings  F L first, last
+ y yes, start  n no
