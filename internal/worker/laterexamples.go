@@ -1,6 +1,8 @@
 package worker
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -30,13 +32,26 @@ func (w *Worker) laterExamples(step *task.Step) []string {
 		}
 		for _, word := range append(pathWord.FindAll(s.Check), w.namedByScripts(s.Check)...) {
 			word = strings.TrimPrefix(word, "./")
-			named := slices.ContainsFunc(now, func(other string) bool { return strings.TrimRight(strings.TrimPrefix(other, "./"), ".") == word })
+			named := slices.ContainsFunc(now, func(other string) bool {
+				other = strings.TrimRight(strings.TrimPrefix(other, "./"), "./")
+				return other == word || other != "" && strings.HasPrefix(word, other+"/") && w.isFolder(other)
+			})
 			if !named && w.space.IsProtected(word) && !slices.Contains(later, word) {
 				later = append(later, word)
 			}
 		}
 	}
 	return later
+}
+
+// isFolder: a folder of the project. What is in a folder that this step is given is its input: `python3 count.py small` reads small/log.txt,
+// also when only the script of a later step writes that name out.
+func (w *Worker) isFolder(rel string) bool {
+	if !filepath.IsLocal(rel) {
+		return false
+	}
+	info, err := os.Stat(under(w.space.Root, rel))
+	return err == nil && info.IsDir()
 }
 
 // namedByScripts are the words for files in the scripts that a check runs. `bash names.sh | diff - names.out` compares what the program makes of
