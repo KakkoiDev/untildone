@@ -3322,7 +3322,7 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **Setup:** `bench/cases-projects/shop` and `bench/cases-parts/shop` from zero, three runs each on `ca2d7799`, then three more of the one piece with the rule `listed-pair`. Claude Haiku at low effort behind `bench/haiku/serve.py`, context 32768, thinking off, cloud machine with 4 cores, one run at a time.
 - **Result:** all nine programs pass all hidden checks. In steps: `SUCCESS` 3 of 3 (7 to 9 minutes). In one piece before the rule: `UNPROVEN` 3 of 3, because `customers.txt`, `months.txt` and `problems.txt` are listed without a command and were never compared. With the rule: `SUCCESS` 3 of 3 (8 to 11 minutes). Journals in `results/f06`.
 - **Verdict:** worked. One task, with another model than Flint. Runs before and after differ in what the model wrote, not in what the rule does: the comparison is made from the task alone.
-- **What it changed:** a file listed behind at least two shown commands that are alike is compared with its command (`listed-pair`, P1125).
+- **What it changed:** a file listed behind at least two shown commands that are alike is compared with its command (`listed-pair`, P1125). The same rule was built twice at once; kept is `same-way` (P1063), which passes the tests of both, but these three runs were made with `listed-pair`.
 - **Lesson:** people show a command for the first files of a list and only name the rest.
 
 ### A whole night with trouble, set 03, and two rules about the judges of thought-up cases
