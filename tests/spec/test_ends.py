@@ -463,7 +463,7 @@ class Ends(Case):
         log = self.base / "asked"
         check = f"echo x >> {log}; echo run $(wc -l < {log}); test $(( $(wc -l < {log}) % 2 )) = 1"
         self.assertEqual(self.run_task(lambda n, body: WRITE, task="x", check=check), 5, self.out)
-        self.assertEqual((len(self.journal("regressed")), [r["why"] for r in self.journal("settled")]), (3, ["other steps keep breaking it"]))
+        self.assertEqual((len(self.journal("regressed")), [r["why"] for r in self.journal("settled")]), (3, ["its check passed each time the step was finished, and failed each time that it was run again at the end"]))
 
     @proves("P3")
     def test_a_step_given_up_as_unsteady_is_not_done_because_its_check_writes_a_file(self):

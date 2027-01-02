@@ -298,7 +298,8 @@ func (w *Worker) uses(program string) map[string]bool {
 	}
 	used, next := map[string]bool{program: true}, []string{program}
 	for len(next) > 0 {
-		text, good := readStrict(under(w.space.Root, next[0]))
+		file := next[0]
+		text, good := readStrict(under(w.space.Root, file))
 		next = next[1:]
 		if !good || loadsAny.MatchString(text) {
 			return nil
@@ -309,13 +310,64 @@ func (w *Worker) uses(program string) map[string]bool {
 			if filepath.Base(name) == "__init__.py" && strings.Contains(name, "/") { // it is used when something of its folder is
 				as = filepath.Dir(name) + ".py"
 			}
-			if !used[name] && usesProgram(as).Search(text) != nil {
+			if !used[name] && usesProgram(as).Search(text) != nil && (!importedOnly(text, as, file) || w.actsWhenLoaded(name)) {
 				used[name] = true
 				next = append(next, name)
 			}
 		}
 	}
 	return used
+}
+
+// The rule named-again. `from textlib import slug` in a program that never calls slug does not use textlib.py: the program put its words together
+// itself, its example came out right, and a textlib.py with a wrong slug was "proven" by it, a SUCCESS. A Python file uses another one when it
+// names again, outside of its imports, something that an import of that file has given a name to. A file that only hands names on (`__init__.py`, or
+// one with `__all__`) uses what it imports, and so does everything that is not understood here.
+var (
+	importsPython = regexp.MustCompile(`(?m)^[ \t]*(?:from[ \t]+([\w.]+)[ \t]+import[ \t]+([^\n#;]+)|import[ \t]+([^\n#;]+))(?:#[^\n]*)?`)
+	importedAs    = regexp.MustCompile(`^([\w.*]+)(?:\s+as\s+(\w+))?$`)
+)
+
+// actsAtOnce is a line of a Python file that does something when the file is imported: a call or a decorator at the left edge. Such a file is
+// used by its import alone (`import routes`, which puts its pages into the table of a web service).
+var actsAtOnce = regexp.MustCompile(`(?m)^(?:@\w|[A-Za-z_][\w.]*\()`)
+
+func (w *Worker) actsWhenLoaded(name string) bool {
+	text, good := readStrict(under(w.space.Root, name))
+	return !good || actsAtOnce.MatchString(text)
+}
+
+// importedOnly: this Python text imports the module of `name` and does not name again anything that it got from there.
+func importedOnly(text, name, by string) bool {
+	if ruleOff("named-again") || !strings.HasSuffix(name, ".py") || filepath.Base(by) == "__init__.py" || strings.Contains(text, "__all__") {
+		return false
+	}
+	module := strings.TrimSuffix(filepath.Base(name), ".py")
+	is := func(path string) bool { return path == module || strings.HasSuffix(path, "."+module) }
+	var got []string
+	for _, m := range importsPython.FindAllStringSubmatch(text, -1) {
+		for _, item := range strings.Split(strings.Trim(strings.TrimSpace(m[2]+m[3]), "()"), ",") {
+			one := importedAs.FindStringSubmatch(strings.TrimSpace(item))
+			switch {
+			case one == nil:
+				if strings.TrimSpace(item) != "" && (m[1] == "" || is(m[1])) {
+					return false // not understood
+				}
+			case m[1] != "" && !is(m[1]) && !is(one[1]), m[1] == "" && !is(one[1]): // an import of something else
+			case one[2] != "":
+				got = append(got, one[2])
+			default:
+				got = append(got, one[1])
+			}
+		}
+	}
+	rest := importsPython.ReplaceAllString(text, "")
+	for _, word := range got {
+		if word == "*" || py.Compile(`(?<![\w.])`+py.Escape(word)+`(?!\w)`).Search(rest) != nil {
+			return false
+		}
+	}
+	return len(got) > 0
 }
 
 // provenByProgram: a part whose program was compared with something and passed.

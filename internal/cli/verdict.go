@@ -212,7 +212,11 @@ func wentWrong(state *task.State, ended map[string]string) (out []string) { // e
 				"your shell. Is the program meant to end so, then the check has to allow it: see below.")
 		}
 		if s.Clashes > 0 {
-			out = append(out, "    What passed its check broke a step that had passed, and was taken back. Perhaps the two ask for things that cannot "+
+			what := "What passed its check"
+			if s.Check == "" {
+				what = "What the model made for it"
+			}
+			out = append(out, "    "+what+" broke a step that had passed, and was taken back. Perhaps the two ask for things that cannot "+
 				"both be true: look at them.")
 		}
 		if s.Check != "" {

@@ -238,9 +238,11 @@ func TestAPartThatTheProgramDoesNotUse(t *testing.T) {
 		apart bool
 	}{
 		{"not used", map[string]string{"main.py": "print('encode'.encode())\n"}, true},
-		{"imported", map[string]string{"main.py": "import os, encode\n"}, false},
-		{"over lines", map[string]string{"main.py": "from . import (\n    a,\n    encode,\n)\n"}, false},
-		{"by another one", map[string]string{"main.py": "import mid\n", "mid.py": "from encode import x\n"}, false},
+		{"imported", map[string]string{"main.py": "import os, encode\nprint(encode.x)\n"}, false},
+		{"over lines", map[string]string{"main.py": "from . import (\n    a,\n    encode,\n)\nprint(encode.x)\n"}, false},
+		{"by another one", map[string]string{"main.py": "import mid\nprint(mid.x)\n", "mid.py": "from encode import x\n\n\ndef twice():\n    return 2 * x\n"}, false},
+		{"imported and never named again", map[string]string{"main.py": "import os, encode\nprint(1)\n"}, true}, // the rule named-again
+		{"by another one that is never named again", map[string]string{"main.py": "import mid\nprint(1)\n", "mid.py": "from encode import x\nprint(x)\n"}, false},
 		{"by one that is not used", map[string]string{"main.py": "print(1)\n", "mid.py": "from encode import x\n"}, true},
 		{"by a name that is worked out", map[string]string{"main.py": "import importlib\nfor n in names(): importlib.import_module(n)\n"}, false},
 		{"started", map[string]string{"main.py": "import subprocess\nsubprocess.run(['python3', 'encode.py'])\n"}, false},
@@ -255,6 +257,23 @@ func TestAPartThatTheProgramDoesNotUse(t *testing.T) {
 			t.Errorf("%s: %v", c.name, part.Apart)
 		}
 	}
+	// As the test was before the rule named-again, and as it still is without it: an import alone is a use.
+	t.Setenv("UNTILDONE_WITHOUT", "named-again")
+	for name, files := range map[string]map[string]string{
+		"imported":       {"main.py": "import os, encode\n"},
+		"over lines":     {"main.py": "from . import (\n    a,\n    encode,\n)\n"},
+		"by another one": {"main.py": "import mid\n", "mid.py": "from encode import x\n"},
+	} {
+		w, _ := idle(t, []task.Item{{Text: "Write encode.py"}, {Text: "Write main.py"}}, func(int, *asked) answer { return answer{} })
+		part := w.state.Steps[0]
+		part.PartOf, part.Creates = "main.py", []string{"encode.py"}
+		putFiles(t, w, map[string]string{"encode.py": "x = 1\n"})
+		putFiles(t, w, files)
+		if w.partsApart(); part.Apart {
+			t.Errorf("without named-again, %s: apart", name)
+		}
+	}
+	t.Setenv("UNTILDONE_WITHOUT", "")
 	w, _ := idle(t, []task.Item{{Text: "Write shop/__init__.py"}, {Text: "Write main.py"}}, func(int, *asked) answer { return answer{} })
 	w.state.Steps[0].PartOf, w.state.Steps[0].Creates = "main.py", []string{"shop/__init__.py"}
 	putFiles(t, w, map[string]string{"shop/__init__.py": "", "shop/money.py": "x = 1\n", "main.py": "from shop.money import x\n"})

@@ -216,12 +216,13 @@ func (w *Worker) lastLook() string {
 					s.Status = "done"
 				}
 			case !passes && w.cfg.Effort > 0 && s.Regressed >= 3:
+				why := w.whyBrokenAgain(s)
 				s.Final = true
 				s.Unsteady, s.WrongWith = true, w.space.Fingerprint() // when it passes later with the same files, nobody has repaired it
 				if s.WrongWith != files {                             // the check itself writes files: only the programs can tell of a repair
 					s.WrongWith = w.programsNow()
 				}
-				w.settle(s, "other steps keep breaking it")
+				w.settle(s, why)
 			case !passes:
 				broken = append(broken, s)
 			}
@@ -285,6 +286,19 @@ func (w *Worker) lastLook() string {
 	}
 	w.save()
 	return ""
+}
+
+// whyBrokenAgain says why a step that was finished and found broken in the last look, time after time, is given up. "Other steps keep breaking
+// it" was said of the only step of a task, whose check passed every second time it was asked. What is known is said: the check failed and
+// passed with nothing changed in between (runCheck saw it), or there is no other step, or it is one of the two.
+func (w *Worker) whyBrokenAgain(step *task.Step) string {
+	switch {
+	case strings.Contains(step.LastCheck, notTheSame):
+		return "its check does not say the same each time: it failed, and passed when it was run once more with nothing changed"
+	case len(w.state.Steps) == 1:
+		return "its check passed each time the step was finished, and failed each time that it was run again at the end"
+	}
+	return "other steps keep breaking it, or its check does not say the same each time"
 }
 
 // unsteady: the last look saw this step right and then wrong, and nothing has changed since: no program, or no file at all, where that is what
@@ -584,6 +598,11 @@ func (w *Worker) repair(step *task.Step) {
 		aside := w.setAside(step, "-broke")
 		files := w.backTo(w.snapshot(step, ""), aside, false)
 		w.log("finished_work_restored", "step", step.ID, "files", firstOf(files, 20), "kept_in", aside)
+		// A step without a check has none that could pass and be counted as a clash in its turn. "out.txt must say no", said with rework about a
+		// task whose check wants ok: the model wrote no, it was taken back here, and the report said "the model made nothing for it".
+		if step.Check == "" {
+			step.Clashes++
+		}
 	}
 	best := w.snapshot(step, "-best")
 	if step.Check == "" || !exists(best) {

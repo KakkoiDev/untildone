@@ -194,6 +194,9 @@ func (w *Worker) typedIn(step *task.Step) string {
 			break
 		}
 	}
+	if said == "" {
+		said = w.nameTypedIn(step, found)
+	}
 	w.typed = map[string]string{key: said}
 	return said
 }

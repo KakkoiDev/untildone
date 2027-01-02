@@ -127,6 +127,9 @@ func (w *Worker) check(step *task.Step) bool {
 	return false
 }
 
+const notTheSame = "(note: this check failed, and passed when it was run once more with nothing changed, to see which of its commands fails. It does not say " +
+	"the same each time: something that it looks at, or that a program in it does, is not the same in every run.)"
+
 // stoppedLate: the time of the command ran out. 124 alone does not say it: a program can end with that itself.
 func stoppedLate(code int, output string) bool {
 	return code == workspace.TimedOut && strings.Contains(output, "[stopped after ")
@@ -172,7 +175,7 @@ func (w *Worker) runCheck(step *task.Step) bool {
 	}
 	w.recheckCost = time.Since(started).Seconds()
 	w.noteWrote(step, stamps)
-	wroteOver := false
+	wroteOver, failed := false, code != 0
 	if truth := w.answersOf(step); len(truth) > 0 { // a program that writes over the answer while it is compared proves nothing
 		changed, err := w.space.RestoreProtected()
 		must(err)
@@ -206,6 +209,12 @@ func (w *Worker) runCheck(step *task.Step) bool {
 		}
 		if trace = ran; again == code && !fresh && output != "" && py.Strip(printed) != "" && !strings.Contains(output, "The program wrote over ") {
 			output = printed
+		}
+		// The run that is traced passed, and the check had failed by itself: its trace shows no command that failed. Of `[ ... ] && grep -q ok out.txt`,
+		// which passed every second time, the model and the person were told that "the last command below is the one that failed" and that out.txt
+		// "must NOT contain the text ok: take it out". What is true is said instead.
+		if again == 0 && failed && !wroteOver {
+			trace, output = "", strings.TrimLeft(output+"\n"+notTheSame, "\n")
 		}
 		_, err := w.space.RestoreProtected()
 		must(err)

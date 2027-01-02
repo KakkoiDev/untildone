@@ -470,6 +470,8 @@ func sentence(r row) (string, bool) {
 		return fmt.Sprintf("Step %d had damaged finished work, so that was put back%s.", r.count("step"), because(files)), false
 	case "typed_in":
 		return "The program had the answer of the example typed into it, so it does not count as done.", true
+	case "name_typed_in":
+		return fmt.Sprintf("The program had the name %s typed into it and did not read what it was given, so it does not count as done.", clip(r.str("name"), 80)), true
 	case "protected_restored":
 		return "The model changed what belongs to a check" + because(files) + ". It was put back.", false
 	case "given_restored":

@@ -103,7 +103,11 @@ func (w *Worker) otherArguments(step *task.Step, found []compared, until time.Ti
 	}
 	c := found[0]
 	words, err := py.ShlexSplit(c.command)
-	if err != nil || len(w.inputs(c.command)) > 0 || w.scriptOf(c.command) != "" || c.shows(step.Check) != c.command || shownRefusal(step.Check, c) {
+	if err == nil && w.scriptOf(c.command) != "" && c.shows(step.Check) == c.command && !shownRefusal(step.Check, c) {
+		return w.otherInScript(step, c, words[1], answers[0], until)
+	}
+	beside := len(w.inputs(c.command)) > 0 // the rule beside-files: a file goes in, and other arguments too
+	if err != nil || beside && ruleOff("beside-files") || w.scriptOf(c.command) != "" || c.shows(step.Check) != c.command || shownRefusal(step.Check, c) {
 		return ""
 	}
 	places := w.given(step, words, answers[0])
@@ -136,5 +140,66 @@ func (w *Worker) otherArguments(step *task.Step, found []compared, until time.Ti
 		}
 	}
 	w.state.SameAlways = []string{"the arguments of `" + c.command + "`"}
+	if beside {
+		var changed []string
+		for _, n := range places {
+			changed = append(changed, "`"+words[n]+"`")
+		}
+		w.state.SameAlways = []string{"the place of " + strings.Join(changed, " and ") + " in `" + c.command + "`"}
+	}
+	return fmt.Sprintf("Step %d: whatever is in %s, the program prints the same", step.ID, w.state.SameAlways[0])
+}
+
+// otherInScript is the same for an example that a script of the person shows (the rule script-arguments): `python3 todo.py add tea` and
+// `python3 todo.py list` in try.sh, and "1 tea" in try.out. No file goes in, so nothing was varied, and a program that prints the typed answer for
+// `list` was a SUCCESS. Each argument in a line of plain words is changed as above, one at a time, in a copy of the script. Only when the answer
+// holds one of these words: what `put tea` and `count` print may well be the same for every word.
+func (w *Worker) otherInScript(step *task.Step, c compared, name, answer string, until time.Time) string {
+	if ruleOff("script-arguments") {
+		return ""
+	}
+	type place struct{ line, word int }
+	var places []place
+	lines, shown := strings.Split(w.scriptOf(c.command), "\n"), false
+	in := wordsOf.FindAllString(answer, -1)
+	for n, line := range lines {
+		words, err := py.ShlexSplit(line)
+		if err != nil || strings.Join(words, " ") != strings.TrimSpace(line) { // written again as it is, with one word changed: no quote may get lost
+			continue
+		}
+		for _, at := range w.given(step, words, answer) {
+			places, shown = append(places, place{n, at}), shown || slices.Contains(in, words[at])
+		}
+	}
+	if !shown {
+		return ""
+	}
+	folder := filepath.Join(w.store.Dir, "other-arguments")
+	defer os.RemoveAll(folder)
+	twin, err := w.space.Twin(folder)
+	if err != nil {
+		return ""
+	}
+	code, usual := twin.Run(c.command, w.lookFor(), false)
+	if code != 0 || py.Strip(usual) == "" || answersInItsWords(w.state.Goal, usual) {
+		return ""
+	}
+	for _, p := range places {
+		words := strings.Fields(lines[p.line])
+		for _, other := range othersFor(words[p.word]) {
+			if time.Now().After(until) {
+				return ""
+			}
+			changed := slices.Clone(lines)
+			changed[p.line] = strings.Join(slices.Concat(words[:p.word], []string{py.Quote(other)}, words[p.word+1:]), " ")
+			if os.WriteFile(under(twin.Root, name), []byte(strings.Join(changed, "\n")), 0o666) != nil {
+				return ""
+			}
+			if code, said := twin.Run(c.command, w.lookFor(), false); code != 0 || said != usual {
+				return ""
+			}
+		}
+	}
+	w.state.SameAlways = []string{"the arguments in " + name}
 	return fmt.Sprintf("Step %d: whatever is in %s, the program prints the same", step.ID, w.state.SameAlways[0])
 }
