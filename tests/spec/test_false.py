@@ -55,6 +55,17 @@ class False_(Case):
         self.assertEqual(self.writes({"note.txt": "hello\n"}, task="TASK.md"), (0, "SUCCESS"), self.out)
         self.assertIn("only that note.txt is there and not empty. What is in it was NOT tested", self.out)
 
+    @proves("P340", "P160")
+    def test_a_later_look_for_a_file_proves_no_program(self):
+        """As `untildone plan` writes the task when the person has no example for the program: only that it and its README are there. The look
+        for the README counted as the test of the whole, and any program was SUCCESS."""
+        self.steps("Write app.py | test -s app.py\nWrite README.md | test -s README.md")
+        self.assertEqual(self.writes({"app.py": HELLO, "README.md": "Run app.py\n"}, task="TASK.md"), (4, "UNPROVEN"), self.out)
+        self.assertIn("nothing tested what step 1 made", self.out)
+        self.assertIn("NOT TESTED, its check only looks whether the program is there or can be started: test -s app.py", self.out)
+        self.steps("Write app.py | test -s app.py\nWrite notes.txt | true")                            # nor does a check that looks at nothing
+        self.assertEqual(self.writes({"app.py": HELLO, "notes.txt": "hello\n"}, task="TASK.md"), (4, "UNPROVEN"), self.out)
+
     @proves("P856")
     def test_a_program_of_another_language_that_is_only_there_or_compiled(self):
         for name, check in (("main.rs", "test -s main.rs"), ("main.c", "test -f main.c"), ("App.java", "test -s App.java"), ("app.mjs", "node --check app.mjs")):

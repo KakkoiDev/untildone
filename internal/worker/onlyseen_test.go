@@ -65,6 +65,22 @@ func TestSeenHereAndProvenElsewhere(t *testing.T) {
 	}
 }
 
+// As `untildone plan` writes a task when the person has no example: the look for the README is no test of the program before it.
+func TestALookForAFileProvesNoPart(t *testing.T) {
+	for _, one := range []struct {
+		text, check string
+		want        int
+	}{{"Write README.md", "test -s README.md", 1}, {"Write notes.txt", "true", 1}, {"Write out.txt", "[ -f out.txt ]", 1},
+		{"Write README.md", "grep -q part.py README.md", 0}, {"Write out.txt", "python3 part.py > out.txt && grep -q 42 out.txt", 0}} {
+		found, _ := Untested(&task.State{Steps: []*task.Step{
+			{ID: 1, Text: "Write part.py", Check: "test -s part.py", CheckFrom: "user", Status: "done"},
+			{ID: 2, Text: one.text, Check: one.check, CheckFrom: "user", Status: "done"}}})
+		if len(found) != one.want || one.want == 1 && found[0].ID != 1 {
+			t.Errorf("%s: unproven %v, want %d", one.check, found, one.want)
+		}
+	}
+}
+
 // What a person missed in a finished program is not proven by the check that it had passed before.
 func TestAnEarlierProofSaysNothingOfWhatCameLater(t *testing.T) {
 	found, _ := Untested(&task.State{Steps: []*task.Step{
