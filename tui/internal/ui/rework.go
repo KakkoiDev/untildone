@@ -187,7 +187,7 @@ func (r *rework) resize(w, h int) {
 		return
 	}
 	r.w, r.h = w, h
-	hints(h >= 9, r.proof)
+	hints(h >= 9, w, r.proof)
 	r.what.Lines(max(1, min(4, h-14)))
 	r.form.WithWidth(w - 2).WithHeight(h)
 	r.form.Update(nil) // draws the fields again

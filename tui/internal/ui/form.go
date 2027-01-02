@@ -60,10 +60,12 @@ type hinted struct {
 
 func newHinted(hint string) hinted { return hinted{huh.NewInput().Prompt("").Description(hint), hint} }
 
-func hints(show bool, fields ...hinted) {
+// hints shows or hides them, for a page of w cells. The lines are broken here, at spaces: the form library breaks them twice, first into
+// lines that are too long and then those again, and so "http://127.0.0." stood at the end of one line and "1:11434/v1" on the next.
+func hints(show bool, w int, fields ...hinted) {
 	for _, f := range fields {
 		if show {
-			f.field.Description(f.hint)
+			f.field.Description(strings.Join(wrap(f.hint, max(12, w-4)), "\n"))
 		} else {
 			f.field.Description("")
 		}

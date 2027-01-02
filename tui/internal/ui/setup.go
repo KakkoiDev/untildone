@@ -236,7 +236,7 @@ func (p *setup) resize(w, h int) {
 		return
 	}
 	p.w, p.h = w, h
-	hints(h >= 7, p.hinted...)
+	hints(h >= 7, w, p.hinted...)
 	p.pick.Height(min(len(p.models())+1, max(3, h/3)))
 	p.form.WithWidth(w - 2).WithHeight(h)
 	p.form.Update(nil) // draws the fields again

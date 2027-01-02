@@ -202,7 +202,7 @@ func (c *create) resize(w, h int) {
 		return
 	}
 	c.w, c.h = w, h
-	hints(h >= 7, c.where)
+	hints(h >= 7, w, c.where)
 	least := 1
 	if h >= 7 {
 		least = 2 // with one line, the text is out of sight as soon as it goes on to the next
