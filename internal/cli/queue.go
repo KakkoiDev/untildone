@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/KakkoiDev/untildone/internal/llm"
 	"github.com/KakkoiDev/untildone/internal/proc"
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/supervisor"
@@ -56,6 +57,9 @@ func lineUp(a *Args, options []string) int {
 		say("no runner works on the queue now. To start one: untildone queue run")
 		return 0
 	case "run":
+		if wrong := noRun(options); wrong != "" {
+			return problem("%s", wrong)
+		}
 		proc.StayAwake(runtime.GOOS)
 		return runQueue(line, options, cmp.Or(a.Hours, a.Slice), a.Watch)
 	}
@@ -82,6 +86,21 @@ func lineUp(a *Args, options []string) int {
 	}
 	afterFailure(rows)
 	return 0
+}
+
+// noRun is what every run of the line would refuse before it began (3): an address that is none, a key file that is not there, a shell prefix
+// that is not installed. With it each task was tried three times, and the whole line stood there as `could not run`.
+func noRun(options []string) string {
+	given, _, err := parse(append([]string{"run"}, options...))
+	if err != nil {
+		return "" // said already
+	}
+	if given.KeyFile != "" {
+		if _, err := key(given); err != nil {
+			return err.Error()
+		}
+	}
+	return cmp.Or(llm.BadAddress(given.URL), noPrefix(given, ""))
 }
 
 func afterFailure(rows []*task.Row) {

@@ -198,7 +198,7 @@ func lastError(journal string) string {
 
 // rehearse is `run --dry-run`: it reads and writes nothing but the answer.
 func rehearse(a *Args, root string) int {
-	if wrong := cmp.Or(unfit(root), llm.BadAddress(a.URL)); wrong != "" {
+	if wrong := cmp.Or(unfit(root), llm.BadAddress(a.URL), noPrefix(a, root)); wrong != "" {
 		return problem("%s", wrong)
 	}
 	if !free(root) {

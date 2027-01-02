@@ -1430,6 +1430,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1182** The line says of no check that it does not pass when there is none. A task that ended `FAILED` and in which no step that is not done has a check (a step without a check that the model never called done, or only the last round that did not come to its end) has the `result` `finished, not done: <the reason of the verdict>` (P160), and no longer `finished, some checks do not pass`. It is a failure of the line as the other is: `[~]` in `queue`, and exit code 1 of `queue run` (P712).
 
+**P1183** What no run can work with is said before anything is done or written (3): a `--shell-prefix` that cannot be split into words, or whose program is not installed. With the first the worker was started 17 times (P74); with the second no command and no check could start, and the model used all its tries. `queue run` looks at its options in the same way before it takes a task: with an address that is none, a key file that cannot be read or such a shell prefix it ends with 3, and the line is as it was. Each task was tried three times before, and all of them stood there as `could not run`.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

@@ -108,3 +108,50 @@ class TheLine(Case):
         self.cli("queue", "add", "TASK.md")
         self.assertEqual(self.cli("queue", "run", *self.options("--effort", "1", "--rework", "0"))[0], 1, self.out)
         self.assertEqual(json.loads(self.cli("queue", "--json")[1])[0]["result"], "finished, some checks do not pass")
+
+
+class OptionsThatCannotWork(Case):
+    """Found by using it. What `run` would refuse or break on is said before anything is done, also by `queue run`: it marked every task of the
+    line as one that could not run."""
+
+    def rows(self):
+        return json.loads(self.cli("queue", "--json")[1])
+
+    @proves("P1183")
+    def test_a_shell_prefix_that_cannot_be_read_is_said_before_the_work(self):
+        """`--shell-prefix "'"`: the worker was started 17 times, and the run ended with "it crashes at once"."""
+        self.model(lambda n, body: WRITE)
+        self.cli("queue", "add", "make out.txt say ok", "--check", "grep -q ok out.txt", "--dir", self.base / "p1")
+        for words in (["run", "make out.txt say ok", "--check", "grep -q ok out.txt"], ["run", "make out.txt say ok", "--dry-run"], ["queue", "run"]):
+            with self.subTest(words=words):
+                code, out = self.cli(*words, *self.options("--shell-prefix", "'"))
+                self.assertEqual(code, 3, out)
+                self.assertIn("--shell-prefix cannot be read as the words of a command: No closing quotation", out)
+                self.assertNotIn("started again", out)
+        self.assertEqual((self.there(".untildone", "out.txt"), self.requests, self.rows()[0]["status"]), ([False, False], [], "waiting"))
+
+    @proves("P1183")
+    def test_a_shell_prefix_that_is_not_installed_is_said_before_the_work(self):
+        """Every command and every check "could not start", the model used all its tries, and the report said that it had made nothing."""
+        self.model(lambda n, body: WRITE)
+        code, out = self.cli("run", "make out.txt say ok", "--check", "grep -q ok out.txt", *self.options("--shell-prefix", "no-such-sandbox --quiet"))
+        self.assertEqual(code, 3, out)
+        self.assertIn("--shell-prefix: no-such-sandbox is not installed", out)
+        self.assertEqual((self.there(".untildone", "out.txt"), self.requests), ([False, False], []))
+        self.assertEqual(self.cli("run", "make out.txt say ok", "--check", "grep -q ok out.txt", *self.options("--shell-prefix", "env LC_ALL=C"))[0], 0, self.out)
+
+    @proves("P1183")
+    def test_the_line_is_not_worked_through_with_options_that_no_run_can_take(self):
+        """`queue run --url ftp://x`: each task was tried three times, and all of them stood there as `could not run (exit 3)`."""
+        self.model(lambda n, body: WRITE)
+        for n in (1, 2):
+            self.cli("queue", "add", "make out.txt say ok", "--check", "grep -q ok out.txt", "--dir", self.base / f"p{n}")
+        for options, said in ((["--url", "ftp://x"], "is no address of a model server"), (["--api-key-file", self.base / "no.key"], "--api-key-file"),
+                              (["--shell-prefix", "no-such-sandbox"], "no-such-sandbox is not installed")):
+            with self.subTest(options=options):
+                code, out = self.cli("queue", "run", *self.options(*options))
+                self.assertEqual(code, 3, out)
+                self.assertIn(said, out)
+                self.assertEqual([(row["status"], row["errors"], row["rounds"]) for row in self.rows()], [("waiting", 0, 0)] * 2, out)
+        self.assertEqual(self.cli("queue", "run", *self.options())[0], 0, self.out)
+        self.assertEqual([row["result"] for row in self.rows()], ["done, every check passed"] * 2)
