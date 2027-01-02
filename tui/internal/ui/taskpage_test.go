@@ -23,7 +23,7 @@ func TestNoStepIsBeingWorkedOnWhenNothingRuns(t *testing.T) {
 	})
 	s := newSim(t, f, 80, 30)
 	s.openTask("counts")
-	s.see("waiting, goes on where it was", "not finished: the work stopped here")
+	s.see("waiting, 2nd in line, goes on where it was", "not finished: the work stopped here") // the place is said since 3 January 2027
 	s.not("being worked on")
 }
 
@@ -47,7 +47,7 @@ func TestAWaitingTaskDoesNotSayHowLongItHasWaited(t *testing.T) {
 	f.Update(func(f *engine.Fake) { f.TaskList[0].Status = engine.Waiting })
 	s := newSim(t, f, 80, 24)
 	s.openTask("hello")
-	s.see("waiting, goes on where it was")
+	s.see("waiting, 2nd in line, goes on where it was") // the place is said since 3 January 2027
 	s.not("for 7 min", "took 7 min")
 }
 

@@ -5,7 +5,7 @@
 ▌   working: the model is writing   ~/projects/wordcount
 
   · Sort the diary entries by date
-    waiting   ~/projects/diary
+    waiting, next in line   ~/projects/diary
 
   ! Port the script to Go
     could not run (exit 3)   ~/projects/broken

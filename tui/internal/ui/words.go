@@ -99,6 +99,37 @@ func taskState(t *engine.Task) state {
 	return state{"~", warn, or(t.Result, "finished")}
 }
 
+// state is taskState, and for a task that waits its place in line: every one of them said "waiting" and nothing else, and which comes
+// next was to be guessed from the order of the rows. In a narrow window it is "waiting, 2nd", so that the folder keeps its room.
+func (a *App) state(t *engine.Task) state {
+	s := taskState(t)
+	if n := a.home.place[t.ID]; n > 0 && t.Status == engine.Waiting && !workedOnAlone(t) {
+		where := nth(n)
+		if a.w >= 60 {
+			where += " in line"
+		}
+		s.words = strings.Replace(s.words, "waiting", "waiting, "+where, 1)
+	}
+	return s
+}
+
+// nth is a place in line as a person says it: next, 2nd, 3rd, 4th, ... 21st.
+func nth(n int) string {
+	end := "th"
+	switch {
+	case n == 1:
+		return "next"
+	case n%100 >= 11 && n%100 <= 13:
+	case n%10 == 1:
+		end = "st"
+	case n%10 == 2:
+		end = "nd"
+	case n%10 == 3:
+		end = "rd"
+	}
+	return fmt.Sprint(n, end)
+}
+
 // The report is written for the command line. Where its reason names a command or an option for something that has a key here, the
 // screen says it in its own words: somebody who has never seen a terminal read "(`untildone draft`), and TASK.md still has the line
 // that says so" under their first task. The verdict itself is never touched, and a reason that is not known stays as it is.

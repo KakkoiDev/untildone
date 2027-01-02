@@ -1,9 +1,9 @@
  Tasks  1 of 5                untildone
  · Queue stopped   ✓ Server up
 ▌ · Sort the diary entries by date
-▌   waiting   ~/projects/diary
+▌   waiting, next   ~/projects/diary
   · A command that counts words in… 1/4
-    waiting, goes on where it was
+    waiting, 2nd, goes on where it was
   ! Port the script to Go
     could not run (exit 3)
 

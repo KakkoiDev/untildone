@@ -21,7 +21,7 @@ func TestASentenceThatEndsInAFileNameIsAGoal(t *testing.T) {
 		s.focus("dir")
 		s.press("enter")
 		s.focus("how")
-		s.press("down", "enter") // "I write them myself"
+		s.press("down", "down", "enter") // "I write them myself", the third way since 3 January 2027
 		s.see("# "+goal, example)
 	}
 }

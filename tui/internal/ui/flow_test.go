@@ -82,7 +82,7 @@ func TestCreateByHand(t *testing.T) {
 	s.focus("dir")
 	s.press("enter")
 	s.focus("how")
-	s.press("down", "enter")
+	s.press("down", "down", "enter") // "I write them myself" is the third way since 3 January 2027
 	s.see("# Sort it", example)
 	if called(f, "Draft") {
 		t.Fatal("the model was asked")
@@ -103,7 +103,7 @@ func TestTypingAheadInTheForm(t *testing.T) {
 	s.write("Greet in a hurry")
 	s.press("enter", "ctrl+u")
 	s.write("~/fast")
-	s.press("enter", "down", "enter")
+	s.press("enter", "down", "down", "enter") // "I write them myself" is the third way since 3 January 2027
 	s.see("2 of 3", "# Greet in a hurry")
 	if got := s.a.create.path(); got != "/home/ada/fast" {
 		t.Fatal(got)

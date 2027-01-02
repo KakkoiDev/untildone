@@ -15,12 +15,13 @@ import (
 )
 
 type home struct {
-	last int // the task that the cursor was at last
-	app  *App
-	list list.Model
-	want int       // go to this task when it is there
-	more []tea.Cmd // the moves that were asked for while another one was under way
-	w, h int
+	last  int         // the task that the cursor was at last
+	place map[int]int // of each waiting task: 1 is the next one
+	app   *App
+	list  list.Model
+	want  int       // go to this task when it is there
+	more  []tea.Cmd // the moves that were asked for while another one was under way
+	w, h  int
 }
 
 type row struct{ engine.Task }
@@ -91,8 +92,9 @@ func (h *home) fill() {
 		return 2
 	}
 	at := map[int]int{}
+	h.place = map[int]int{}
 	for i, t := range h.line() {
-		at[t.ID] = i
+		at[t.ID], h.place[t.ID] = i, i+1
 	}
 	slices.SortStableFunc(tasks, func(x, y engine.Task) int {
 		if d := cmp.Compare(rank(x), rank(y)); d != 0 {
@@ -337,6 +339,8 @@ func (h *home) note() note {
 		return note{warn, text}
 	case a.emptyServer():
 		return note{warn, noModel}
+	case a.serverFails():
+		return note{warn, serverFails}
 	case a.lacksModel():
 		text := "The server does not have the model " + a.model() + ". Press o to choose one that it has"
 		if strings.Contains(a.settings.URL, ":11434") {
@@ -368,11 +372,23 @@ func (h *home) note() note {
 			unproven++
 		}
 	}
+	// "Press enter to look at it" stood there also while the cursor was on another task, and enter opened that one.
+	way, at := "", h.list.Index()
+	if t := h.selected(); t == nil || !canAccept(t) {
+		way = "Go to %s and press enter."
+		for i, item := range h.list.VisibleItems() {
+			if r := item.(row); canAccept(&r.Task) {
+				way = "Go to %s with " + map[bool]string{true: "↑", false: "↓"}[i < at] + " and press enter."
+				break
+			}
+		}
+	}
 	switch {
 	case unproven == 1:
-		return note{plain, "All work is over. One task (?) is finished but not proven: only you can say whether it is right. Press enter to look at it."}
+		return note{plain, "All work is over. One task (?) is finished but not proven: only you can say whether it is right. " + fmt.Sprintf(or(way, "Press enter to look at %s."), "it")}
 	case unproven > 1:
-		return note{plain, fmt.Sprintf("All work is over. %d tasks (?) are finished but not proven: only you can say whether they are right. Press enter to look at one.", unproven)}
+		return note{plain, fmt.Sprintf("All work is over. %d tasks (?) are finished but not proven: only you can say whether they are right. ", unproven) +
+			fmt.Sprintf(or(way, "Press enter to look at this %s."), "one")}
 	}
 	return note{dim, "All work is over. Press enter to see how a task went, or n for a new one."}
 }
@@ -469,7 +485,7 @@ func (p rowPainter) Render(out io.Writer, m list.Model, index int, item list.Ite
 		return
 	}
 	t, w := p.app.theme, min(m.Width(), wide)
-	s := taskState(&r.Task)
+	s := p.app.state(&r.Task)
 	bar, goalStyle := "  ", t.plain
 	if index == m.Index() {
 		bar, goalStyle = t.accent.Render("▌")+" ", t.bold

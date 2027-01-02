@@ -109,6 +109,12 @@ var scenes = []scene{
 		x.press("enter", "enter", "enter").see("No steps came")
 	}},
 	{"new-steps", fakeAt, toSteps},
+	{"new-by-hand", fakeAt, func(x *terminal) {
+		x.see("Queue")
+		x.press("n").see("What do you want?")
+		x.write("Count words").still()
+		x.press("enter", "enter", "down", "down", "enter").see("Notes for you")
+	}},
 	{"new-checking", with(func(f *engine.Fake) { f.SetDelay("Check", day) }), func(x *terminal) { toSteps(x); x.press("ctrl+s").see("Trying every check") }},
 	{"new-checked", fakeAt, func(x *terminal) { toSteps(x); x.press("ctrl+s").see("Do these checks prove") }},
 	{"new-not-added", with(func(f *engine.Fake) { f.SetError("SaveTask", errors.New("no space left on device")) }), func(x *terminal) {

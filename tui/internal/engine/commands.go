@@ -114,7 +114,8 @@ func failure(output string, code int) error {
 	}
 	var lines []string
 	for line := range strings.Lines(output) {
-		if line = oneLine(line); line != "" {
+		// Which model a command takes when none was chosen is a note and no reason, and it names an option that the screen does not have.
+		if line = oneLine(line); line != "" && !strings.HasPrefix(line, "No --model given:") {
 			lines = append(lines, line)
 		}
 	}
@@ -473,8 +474,10 @@ func (l *Local) Accept(id int) error {
 	return err
 }
 
-// talk waits for a key after a mistake: the screen comes back at once, and nobody could read it.
-const talk = `"$@"; code=$?; case $code in 0|130) ;; *) printf '\nPress enter to go back to the screen. '; read -r line;; esac; exit $code`
+// talk is the talk of a plan in the terminal of the screen. It is another world than the screen, plain lines and questions to answer with
+// words, so its first line says where the screen has gone and how to get it back. It waits for a key after a mistake: the screen comes back
+// at once, and nobody could read it.
+const talk = `printf '%s\n' 'untildone: the screen steps aside for the talk about your plan.' 'It comes back when the talk is over. To leave the talk before that, type: quit' ''; "$@"; code=$?; case $code in 0|130) ;; *) printf '\nPress enter to go back to the screen. '; read -r line;; esac; exit $code`
 
 func (l *Local) Plan(goal, dir string) (*exec.Cmd, error) {
 	dir, err := l.place(dir)

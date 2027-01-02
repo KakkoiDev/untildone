@@ -15,9 +15,10 @@
    ~/projects/garden
 
    Who writes the steps?
+   The first two ways need no command from you.
    › The model writes them, I look them over
-     I write them myself
      We talk it through first, and I give examples
+     I write them myself
 
 
 
@@ -36,5 +37,4 @@
 
 
 
-
- enter next  esc leave  ctrl+o folders  ctrl+j new line  f1 help
+ enter next  esc leave  ctrl+o folders  ctrl+j new line  ctrl+g help

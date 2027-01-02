@@ -1,12 +1,12 @@
  Tasks  2 of 6                untildone
  · Queue stopped   ✓ Server up
   · Sort the diary entries by date
-    waiting   ~/projects/diary
+    waiting, next   ~/projects/diary
 ▌ · Count words
-▌   waiting   ~/projects/garden
+▌   waiting, 2nd   ~/projects/garden
   · A command that counts words in… 1/4
-    waiting, goes on where it was
+    waiting, 3rd, goes on where it was
 
- Your task is in line. Press s to
- start.
- enter open  n new  s start  ? help …
+ Your task is in line. The queue is
+ stopped. Start it now?
+ y yes, start  n no

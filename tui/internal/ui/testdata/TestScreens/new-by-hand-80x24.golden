@@ -1,0 +1,24 @@
+ New task  2 of 3: the steps                                          untildone
+ ▶ Queue running   ✓ Server up   Model qwen2.5-coder:1.5b
+
+ # Count words
+
+ <!-- Notes for you; the model does not see them.
+ Write one line for each step, beginning with "- [ ]".
+ Under it, "check:" and a command between two ` marks. The step is done when
+ that command succeeds.
+ Example, for "the program prints 18":
+   check: `python3 sum.py sales.csv | grep -qx 18`
+ You know no command? Delete the check line. The model proposes one then, and
+ you judge the result.
+ When you are done, press ctrl+s. -->
+
+ ## Steps
+ - [ ] Say here what the first step is
+   check: `a command that succeeds when the step is done`
+
+
+ One “- [ ]” line per step. The command after “check:” decides whether a step
+ is done, not the model.
+
+ ctrl+s go on  esc back  ctrl+g help

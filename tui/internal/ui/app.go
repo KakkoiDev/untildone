@@ -97,11 +97,13 @@ type App struct {
 	leaving  bool // ctrl+c was pressed once over unsaved text
 }
 
-// question is a yes or no before something that cannot be undone.
+// question is a yes or no before something that cannot be undone, or that the person would have to find a key for.
 type question struct {
 	text string
 	yes  string
 	do   func() tea.Cmd
+	also string // one more key that is a yes
+	no   func() // what a no leaves to say, or nil
 }
 
 type (
@@ -340,9 +342,11 @@ func (a *App) handle(msg tea.Msg) tea.Cmd {
 		if errors.As(msg.err, &id) {
 			a.ask = &question{fmt.Sprintf("Task %d is still being worked on, although its queue was killed. Stop it? Nothing is lost.", int(id)), "stop it", func() tea.Cmd {
 				return a.act("Stopping the task; it saves its work first", func() (string, error) { return queueIsStopped, a.engine.StopQueue() })
-			}}
+			}, "", nil}
 		} else if msg.err != nil {
 			a.say(bad, sentence(msg.err))
+		} else if msg.say == inLineAgain || msg.say == thanks {
+			a.offerStart(msg.say)
 		} else {
 			a.say(good, msg.say)
 			if msg.say == nothingWaits {
@@ -452,27 +456,30 @@ func (a *App) key(msg tea.KeyPressMsg) tea.Cmd {
 	if a.ask != nil {
 		q := a.ask
 		switch msg.String() {
-		case "y", "Y":
+		case "y", "Y", q.also:
 			a.ask = nil
 			return q.do()
 		case "n", "N", "esc", "q", "enter":
-			a.ask = nil
+			if a.ask = nil; q.no != nil {
+				q.no()
+			}
 		}
 		return nil
 	}
-	if _, open := a.current.(*helpPage); !open && msg.String() == "f1" && !a.current.working() {
+	_, helpOpen := a.current.(*helpPage)
+	if k := msg.String(); !helpOpen && (k == "ctrl+g" || k == "f1" || k == "?" && a.choosing()) {
 		return a.goTo(newHelp(a, a.current))
 	}
 	if !a.current.typing() {
 		switch msg.String() {
 		case "q":
 			if what := a.atRisk(); what != "" {
-				a.ask = &question{what + " Quit and lose what you wrote?", "quit", func() tea.Cmd { return tea.Quit }}
+				a.ask = &question{what + " Quit and lose what you wrote?", "quit", func() tea.Cmd { return tea.Quit }, "", nil}
 				return nil
 			}
 			return tea.Quit
 		case "?":
-			if _, open := a.current.(*helpPage); !open {
+			if !helpOpen {
 				return a.goTo(newHelp(a, a.current))
 			}
 		}
@@ -513,6 +520,15 @@ func (a *App) find(id int) *engine.Task {
 	return nil
 }
 
+// numbers are those of the tasks in the list.
+func (a *App) numbers() map[int]bool {
+	ids := map[int]bool{}
+	for _, t := range a.tasks {
+		ids[t.ID] = true
+	}
+	return ids
+}
+
 func (a *App) count(want ...engine.Status) (n int) {
 	for i := range a.tasks {
 		for _, s := range want {
@@ -548,7 +564,51 @@ func (a *App) shownKeys() []key.Binding {
 	if a.ask != nil {
 		return []key.Binding{bind("y", "yes, "+a.ask.yes, "y"), bind("n", "no", "n", "esc")}
 	}
-	return a.current.keys()
+	keys := inSight(a.current.keys(), a.w-2)
+	if _, open := a.current.(*helpPage); !open && !slices.ContainsFunc(keys, isHelp) {
+		keys = append(keys, a.helpKey()) // it can be opened from everywhere; where one only types a word to look for, it is named when there is room
+	}
+	return keys
+}
+
+// The help has two keys. ? is a letter where one types, and there it is ctrl+g: every terminal hands that on, and f1, which works too, is
+// the brightness of the display on the keyboard of a laptop.
+var (
+	helpKey    = bind("?", "help", "?")
+	helpTyping = bind("ctrl+g", "help", "ctrl+g", "f1")
+)
+
+func isHelp(k key.Binding) bool { return k.Help().Desc == "help" }
+
+// helpKey is the one that opens the help from where the person is.
+func (a *App) helpKey() key.Binding {
+	if a.current.typing() && !a.choosing() {
+		return helpTyping
+	}
+	return helpKey
+}
+
+// choosing: the field in use is a list of choices, where a letter is no text.
+func (a *App) choosing() bool {
+	p, ok := a.current.(interface{ choosing() bool })
+	return ok && p.choosing()
+}
+
+// inSight moves the help forward until the line of keys has room for it. It names every other key, so it is the one that stays when the
+// window is too narrow for all of them: between 40 and 60 columns the line ended before it.
+func inSight(keys []key.Binding, w int) []key.Binding {
+	keys = slices.DeleteFunc(slices.Clone(keys), func(k key.Binding) bool { return !k.Enabled() })
+	at := slices.IndexFunc(keys, isHelp)
+	long := func(n int) (sum int) {
+		for _, k := range keys[:n] {
+			sum += width(k.Help().Key) + 1 + width(k.Help().Desc) + 2
+		}
+		return sum - 2
+	}
+	for ; at > 0 && long(at+1) > w; at-- {
+		keys[at-1], keys[at] = keys[at], keys[at-1]
+	}
+	return keys
 }
 
 func bind(show, does string, keys ...string) key.Binding {
@@ -661,6 +721,8 @@ func (a *App) status(w int) string {
 	case a.server.Up:
 		if a.emptyServer() {
 			parts = append(parts, t.warn.Render("! Server up, but it has no model"))
+		} else if a.serverFails() {
+			parts = append(parts, t.warn.Render("! Server has a problem"))
 		} else {
 			parts = append(parts, t.good.Render("✓ Server up"))
 		}
@@ -694,6 +756,16 @@ func (a *App) model() string {
 	}
 	return ""
 }
+
+// serverFails: it says which models it has, and a task that is worked on cannot get an answer from it. "Server up" stood in green above a
+// task that said "the model server keeps failing".
+func (a *App) serverFails() bool {
+	return a.known() && a.server.Up && slices.ContainsFunc(a.tasks, func(t engine.Task) bool {
+		return (t.Status == engine.Running || workedOnAlone(&t)) && t.Project.Alive && onServer(t.Project.Now)
+	})
+}
+
+const serverFails = "The model server answers, but it fails when it is asked to work. untildone waits and tries again by itself; if it goes on, restart the server."
 
 // emptyServer: it is new and has no model at all. Others than Ollama may only not say what they have.
 func (a *App) emptyServer() bool {
@@ -742,6 +814,26 @@ const (
 	queueRuns      = "The queue is running. You may close this screen: the work goes on."
 	queueIsStopped = "The queue is stopped. Nothing is lost: started again, it goes on where it was."
 )
+
+// offerStart says that something is in line, and asks whether the queue is to start when it is stopped. "Press s to start" was one more key
+// to find, and after "it is right" nothing seemed to happen. Whoever says no reads on the page how to start later.
+func (a *App) offerStart(said string) {
+	_, onTask := a.current.(*taskPage)
+	// The answer of the engine can come late, when the person is at something else: over a field the question took the keys that were
+	// typed, and a "y" or an "s" of a sentence started the queue. It is asked only where s is the key of the queue.
+	if here := (onTask || a.current == screen(a.home)) && !a.current.typing(); a.running || a.missing != "" || !here {
+		a.say(good, said)
+		return
+	}
+	a.notice = note{}
+	a.ask = &question{text: said + " The queue is stopped. Start it now?", yes: "start", also: "s", do: func() tea.Cmd {
+		if a.running { // started from somewhere else while the question stood there: the same key would stop it
+			a.say(good, queueRuns)
+			return nil
+		}
+		return a.toggle()
+	}}
+}
 
 // toggle starts or stops the queue.
 func (a *App) toggle() tea.Cmd {

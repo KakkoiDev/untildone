@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -36,7 +37,28 @@ const (
 	byTalk  = "talk"
 )
 
-const example = "Say here what the first step is"
+// What stands in the page of somebody who writes the steps themselves, until they have put their own words there.
+const (
+	example      = "Say here what the first step is"
+	exampleCheck = "a command that succeeds when the step is done"
+)
+
+// notes say in plain words how that page is written, for somebody who has never seen a TASK.md. They are for the person alone: task() takes
+// them out, because the engine would hand a comment to the model as a part of the goal.
+const notes = `<!-- Notes for you; the model does not see them.
+Write one line for each step, beginning with "- [ ]".
+Under it, "check:" and a command between two ` + "`" + ` marks. The step is done when that command succeeds.
+Example, for "the program prints 18":
+  check: ` + "`python3 sum.py sales.csv | grep -qx 18`" + `
+You know no command? Delete the check line. The model proposes one then, and you judge the result.
+When you are done, press ctrl+s. -->
+
+`
+
+var ownNotes = regexp.MustCompile(`(?s)<!-- Notes for you; the model does not see them\..*?-->\n*`)
+
+// withoutNotes is the text without them.
+func withoutNotes(text string) string { return ownNotes.ReplaceAllString(text, "") }
 
 type create struct {
 	app   *App
@@ -65,6 +87,7 @@ type create struct {
 	report   pager
 	place    string
 	placeAsk *huh.Form
+	before   map[int]bool // the tasks that were there when the talk about a plan began
 }
 
 type (
@@ -83,9 +106,13 @@ type (
 		raw        string // as it is in the file
 		err        error
 	}
-	wishMsg   struct{} // what ends like a path of a file is none, but what is wanted
-	talkedMsg struct{ err error }
-	addedMsg  struct {
+	wishMsg    struct{} // what ends like a path of a file is none, but what is wanted
+	talkedMsg  struct{ err error }
+	plannedMsg struct { // what the talk left behind
+		id   int    // the task that it put in line, or 0
+		file string // the plan that it wrote and did not put in line, or ""
+	}
+	addedMsg struct {
 		id  int
 		err error
 	}
@@ -127,18 +154,20 @@ func (c *create) path() string { return fullPath(c.dir, c.app.opt.Home, c.app.op
 // ask makes the first form. Huh forms end when they are complete, so coming back needs a new one.
 func (c *create) ask() {
 	c.stage = asking
+	// The two ways that need no command from the person come first: "I write them myself" stood second, and led somebody who is no
+	// programmer to a page with a command to fill in.
 	options := []huh.Option[string]{
 		huh.NewOption("The model writes them, I look them over", byModel),
-		huh.NewOption("I write them myself", byHand),
 		huh.NewOption("We talk it through first, and I give examples", byTalk),
+		huh.NewOption("I write them myself", byHand),
 	}
 	if strings.TrimSpace(c.steps.Value()) != "" {
 		c.how = keep
 		options = []huh.Option[string]{
 			huh.NewOption("Go on with the steps I have", keep),
 			huh.NewOption("The model writes new ones, mine are dropped", byModel),
-			huh.NewOption("I start again, mine are dropped", byHand),
 			huh.NewOption("We talk it through first, mine are dropped", byTalk),
+			huh.NewOption("I start again, mine are dropped", byHand),
 		}
 	} else if c.how == keep {
 		c.how = byModel
@@ -182,10 +211,11 @@ func (c *create) title() string {
 	return "New task  1 of 3"
 }
 
-func (c *create) typing() bool  { return c.stage == asking || c.stage == editing }
-func (c *create) working() bool { return c.stage == drafting || c.stage == checking }
-func (c *create) tick() tea.Cmd { return nil }
-func (c *create) oneLine() bool { return c.stage == asking && oneLiner(c.form) }
+func (c *create) typing() bool   { return c.stage == asking || c.stage == editing }
+func (c *create) working() bool  { return c.stage == drafting || c.stage == checking }
+func (c *create) tick() tea.Cmd  { return nil }
+func (c *create) oneLine() bool  { return c.stage == asking && oneLiner(c.form) }
+func (c *create) choosing() bool { return c.stage == asking && choosing(c.form) }
 
 func (c *create) open() tea.Cmd {
 	switch c.stage {
@@ -212,7 +242,14 @@ func (c *create) resize(w, h int) {
 		about = "In your own words, or the path of a TASK.md that you have."
 	}
 	c.what.Description(about).Lines(max(least, min(6, h-13)))
-	c.who.Height(1 + map[bool]int{true: 2, false: c.ways}[h < 14]) // the list scrolls in a low window: what is typed needs the room
+	easy := 0
+	if h >= 18 && c.how != keep { // which of the ways are for somebody who is no programmer
+		easy = 1
+		c.who.Description("The first two ways need no command from you.")
+	} else {
+		c.who.Description("")
+	}
+	c.who.Height(1 + easy + map[bool]int{true: 2, false: c.ways}[h < 14]) // the list scrolls in a low window: what is typed needs the room
 	who := "Who writes the steps?"
 	if h < 14 { // one or two of them are in sight there, and nothing said that there are more
 		who += fmt.Sprintf(" (%d ways: ↑↓)", c.ways)
@@ -272,16 +309,20 @@ func (c *create) task() string {
 	if c.file != "" && c.steps.Value() == c.shown {
 		return c.file
 	}
-	return c.steps.Value()
+	return withoutNotes(c.steps.Value())
 }
 
 func (c *create) check() tea.Cmd {
-	if strings.TrimSpace(c.steps.Value()) == "" {
+	if strings.TrimSpace(c.task()) == "" {
 		c.problem = "There is nothing here yet. Write at least one line that says what you want."
 		return nil
 	}
-	if strings.Contains(c.steps.Value(), example) {
+	if strings.Contains(c.task(), example) {
 		c.problem = "Replace “" + example + "” with your own first step."
+		return nil
+	}
+	if strings.Contains(c.task(), exampleCheck) { // it would be tried as a command, and "a: command not found" is no answer for a newcomer
+		c.problem = "Replace “" + exampleCheck + "” with your own command, or delete that line."
 		return nil
 	}
 	ctx, job := c.begin(checking)
@@ -415,6 +456,8 @@ func (c *create) update(msg tea.Msg) tea.Cmd {
 		return c.goOn()
 	case talkedMsg:
 		return c.talked(msg.err)
+	case plannedMsg:
+		return c.planned(msg)
 	case folderMsg:
 		if c.stage == asking {
 			c.dir = homely(msg.path, a.opt.Home)
@@ -526,11 +569,14 @@ func (c *create) goOn() tea.Cmd {
 		e, goal, dir := c.app.engine, strings.TrimSpace(clean(c.goal)), c.path()
 		cmd, err := e.Plan(goal, dir)
 		c.ask()
+		// The person comes back to the field they left, the choice: from the first field, "the same choice goes on" was three keys away.
+		here := tea.Batch(c.form.Init(), c.form.NextField(), c.form.NextField())
 		if err != nil {
 			c.problem = sentence(err)
-			return c.form.Init()
+			return here
 		}
-		return tea.Batch(c.form.Init(), tea.ExecProcess(cmd, func(err error) tea.Msg { return pageMsg{c, talkedMsg{err}} }))
+		c.before = c.app.numbers()
+		return tea.Batch(here, tea.ExecProcess(cmd, func(err error) tea.Msg { return pageMsg{c, talkedMsg{err}} }))
 	case byHand:
 		c.drafted = nil
 		title, rest, _ := strings.Cut(strings.TrimSpace(clean(c.goal)), "\n")
@@ -538,29 +584,89 @@ func (c *create) goOn() tea.Cmd {
 		if rest = strings.TrimSpace(rest); rest != "" {
 			text += "\n" + rest + "\n"
 		}
-		return c.edit(text + "\n## Steps\n- [ ] " + example + "\n  check: `a command that succeeds when the step is done`\n")
+		text += "\n" + notes + "## Steps\n"
+		cmd := c.edit(text + "- [ ] " + example + "\n  check: `" + exampleCheck + "`\n")
+		c.steps.MoveToEnd() // the cursor stands where the first words are to be written: a low window shows the step then, and not the notes
+		for range 8 {
+			if c.steps.Line() <= strings.Count(text, "\n") {
+				break
+			}
+			c.steps.CursorUp()
+		}
+		c.steps.SetCursorColumn(len("- [ ] "))
+		return cmd
 	case keep:
 		return c.edit("")
 	}
 	return c.draft()
 }
 
-// talked comes back from the talk of `untildone plan`, which has put the task in line when the person wanted that.
+// backFromTalk says that the other world is over: the talk of a plan is plain lines in the terminal, and the screen was gone for it.
+const backFromTalk = "You are back from the talk."
+
+// talked comes back from the talk of `untildone plan`, which has put the task in line when the person wanted that. The screen looks what
+// the talk left behind: it said "Your plan is written. If it is not in the list, press n and give its file".
 func (c *create) talked(err error) tea.Cmd {
 	a := c.app
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
-		dir := c.dir
-		a.create = nil
-		a.say(good, "Your plan is written. If it is not in the list, press n and give its file: "+strings.TrimSuffix(dir, "/")+"/TASK.md")
-		return tea.Batch(a.goTo(a.home), a.read(true))
+		e, dir, before := a.engine, c.path(), c.before
+		if before == nil {
+			before = a.numbers()
+		}
+		return to(c, func() tea.Msg {
+			list, _ := e.Tasks()
+			real := func(path string) string { // the line names the folder as it is, and the person may have come through a link
+				if full, err := filepath.EvalSymlinks(path); err == nil {
+					return full
+				}
+				return filepath.Clean(path)
+			}
+			for _, t := range slices.Backward(list) {
+				if !before[t.ID] && real(t.Dir) == real(dir) && (t.Status == engine.Waiting || t.Status == engine.Running) {
+					return plannedMsg{id: t.ID}
+				}
+			}
+			if info, err := os.Stat(filepath.Join(dir, "TASK.md")); err == nil && info.Mode().IsRegular() {
+				return plannedMsg{file: filepath.Join(dir, "TASK.md")}
+			}
+			return plannedMsg{}
+		})
 	case errors.As(err, &exit) && exit.ExitCode() == 130:
-		a.say(plain, "The plan is not finished, and your answers are kept. The same choice goes on with it.")
+		a.say(plain, backFromTalk+" The plan is not finished, and your answers are kept: the same choice goes on with it.")
 	default:
-		c.problem = "The plan was not made. Choose another way, or try it again."
+		c.problem = backFromTalk + " The plan was not made. Choose another way, or try it again."
 	}
 	return a.read(true)
+}
+
+// planned shows what the talk left behind where the person lands: the task in line has the cursor, and a plan that is not in line is one
+// yes away from it.
+func (c *create) planned(m plannedMsg) tea.Cmd {
+	a := c.app
+	if m.id == 0 && m.file == "" {
+		a.say(warn, backFromTalk+" It ended without a plan: nothing was written. Choose a way again.")
+		return a.read(true)
+	}
+	a.create = nil
+	a.home.want = m.id
+	cmd := tea.Batch(a.goTo(a.home), a.read(true)) // before the question: a question ends with its page
+	if m.id != 0 {
+		a.offerStart(fmt.Sprintf("%s Your plan is in line as task %d.", backFromTalk, m.id))
+		return cmd
+	}
+	dir, kept := c.path(), "Your plan is kept in "+homely(m.file, a.opt.Home)+". To hand it in later, press n and give that path."
+	a.ask = &question{text: backFromTalk + " Your plan is written, and it is not in line yet. Put it in line now?", yes: "put it in line",
+		no: func() { a.say(plain, kept) },
+		do: func() tea.Cmd {
+			a.doing, a.notice = "Putting it in line", note{}
+			return to(c, func() tea.Msg {
+				id, err := a.engine.Add(m.file, dir, false)
+				return addedMsg{id, err}
+			})
+		}}
+	return cmd
 }
 
 func (c *create) added(msg addedMsg) tea.Cmd {
@@ -568,16 +674,16 @@ func (c *create) added(msg addedMsg) tea.Cmd {
 	a.doing = ""
 	if msg.err != nil {
 		c.problem = "It is not in line: " + sentence(msg.err)
+		if a.current != screen(c) { // a plan from a talk is put in line from the list
+			a.say(bad, c.problem)
+		}
 		return a.read(true)
 	}
 	a.create = nil
-	text := "Your task is in line."
-	if !a.running {
-		text += " Press s to start."
-	}
-	a.say(good, text)
 	a.home.want = msg.id
-	return tea.Batch(a.goTo(a.home), a.read(true))
+	cmd := tea.Batch(a.goTo(a.home), a.read(true))
+	a.offerStart("Your task is in line.") // after the page is left: a question ends with its page
+	return cmd
 }
 
 func (c *create) key(msg tea.KeyPressMsg) (bool, tea.Cmd) {
@@ -633,7 +739,7 @@ func (c *create) keys() []key.Binding {
 	switch c.stage {
 	case asking:
 		// The keys of the field one is in: "ctrl+j new line" stood under a list of three choices, and nothing said that the arrows choose.
-		leave, folders, back, help := bind("esc", "leave", "esc"), bind("ctrl+o", "folders", "ctrl+o"), bind("shift+tab", "back", "shift+tab"), bind("f1", "help", "f1")
+		leave, folders, back, help := bind("esc", "leave", "esc"), bind("ctrl+o", "folders", "ctrl+o"), bind("shift+tab", "back", "shift+tab"), c.app.helpKey()
 		switch c.form.GetFocusedField().GetKey() {
 		case "dir":
 			return []key.Binding{bind("enter", "next", "enter"), leave, folders, back, help}
@@ -644,15 +750,15 @@ func (c *create) keys() []key.Binding {
 	case drafting:
 		return []key.Binding{bind("esc", "cancel", "esc")}
 	case editing:
-		return []key.Binding{bind("ctrl+s", "go on", "ctrl+s"), bind("esc", "back", "esc"), bind("f1", "help", "f1")}
+		return []key.Binding{bind("ctrl+s", "go on", "ctrl+s"), bind("esc", "back", "esc"), helpTyping}
 	case checking:
 		return []key.Binding{bind("esc", "skip this", "esc")}
 	}
 	keys := []key.Binding{bind("enter", "choose", "enter"), bind("esc", "back", "esc"), bind("↑↓", "move", "up", "down")}
 	if len(c.report.lines) > c.report.h { // where it is not named, nobody finds it
-		keys = slices.Insert(keys, 1, bind("pgdn", "more", "pgdown"))
+		keys = slices.Insert(keys, 2, bind("pgdn", "more", "pgdown")) // behind the way back: in 40 columns one of them gives way to the help
 	}
-	return keys
+	return append(keys, helpKey)
 }
 
 func (c *create) note() note {
@@ -663,6 +769,9 @@ func (c *create) note() note {
 	case asking:
 		if n := formError(c.form); n != "" {
 			return note{bad, n}
+		}
+		if c.how == byTalk && c.form.GetFocusedField().GetKey() == "how" { // before the screen is gone, and not after
+			return note{plain, "For the talk this screen steps aside: the model asks in plain lines, and you answer. It comes back when the talk is over, or when you type quit there."}
 		}
 		if c.steps.Value() != "" || c.goal == "" {
 			return note{}

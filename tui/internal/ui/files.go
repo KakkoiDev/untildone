@@ -282,9 +282,9 @@ func (f *files) note() note {
 func (f *files) keys() []key.Binding {
 	move := bind("↑↓", "move", "up", "down")
 	if f.shown != "" {
-		return []key.Binding{bind("esc", "back", "esc"), bind("↑↓", "scroll", "up", "down"), bind("q", "quit", "q")}
+		return []key.Binding{bind("esc", "back", "esc"), bind("↑↓", "scroll", "up", "down"), helpKey, bind("q", "quit", "q")}
 	}
-	return []key.Binding{bind("enter", "read", "enter"), bind("esc", "back", "esc"), move, bind("q", "quit", "q")}
+	return []key.Binding{bind("enter", "read", "enter"), bind("esc", "back", "esc"), move, helpKey, bind("q", "quit", "q")}
 }
 
 type filePainter struct{ theme *theme }

@@ -125,13 +125,14 @@ func (p *setup) now() engine.Settings {
 	return engine.Settings{URL: address(p.url), Model: p.model, Hours: h, ServerCmd: strings.TrimSpace(p.command), NoSearch: !p.search}
 }
 
-func (p *setup) title() string { return "Settings" }
-func (p *setup) dirty() bool   { return p.now() != p.was && address(p.url) != "" }
-func (p *setup) typing() bool  { return true }
-func (p *setup) working() bool { return p.testing }
-func (p *setup) tick() tea.Cmd { return nil }
-func (p *setup) oneLine() bool { return oneLiner(p.form) }
-func (p *setup) open() tea.Cmd { return tea.Batch(p.form.Init(), p.test()) }
+func (p *setup) title() string  { return "Settings" }
+func (p *setup) dirty() bool    { return p.now() != p.was && address(p.url) != "" }
+func (p *setup) typing() bool   { return true }
+func (p *setup) working() bool  { return p.testing }
+func (p *setup) tick() tea.Cmd  { return nil }
+func (p *setup) oneLine() bool  { return oneLiner(p.form) }
+func (p *setup) choosing() bool { return choosing(p.form) }
+func (p *setup) open() tea.Cmd  { return tea.Batch(p.form.Init(), p.test()) }
 
 func (p *setup) test() tea.Cmd {
 	at := address(p.url)
@@ -205,7 +206,7 @@ func (p *setup) update(msg tea.Msg) tea.Cmd {
 		switch msg.String() {
 		case "esc":
 			if p.dirty() {
-				a.ask = &question{"Leave without saving your changes?", "leave", func() tea.Cmd { return a.goTo(a.home) }}
+				a.ask = &question{"Leave without saving your changes?", "leave", func() tea.Cmd { return a.goTo(a.home) }, "", nil}
 				return nil
 			}
 			return a.goTo(a.home)
@@ -270,7 +271,7 @@ func (p *setup) note() note {
 
 func (p *setup) keys() []key.Binding {
 	keys := []key.Binding{bind("enter", "next", "enter"), bind("ctrl+s", "save", "ctrl+s"), bind("esc", "leave", "esc"),
-		bind("shift+tab", "back", "shift+tab"), bind("ctrl+t", "test", "ctrl+t"), bind("f1", "help", "f1")}
+		bind("shift+tab", "back", "shift+tab"), bind("ctrl+t", "test", "ctrl+t"), p.app.helpKey()}
 	switch at := p.form.GetFocusedField().GetKey(); at {
 	case "model", "search":
 		keys = slices.Insert(keys, 1, bind("↑↓", "choose", "up", "down"))

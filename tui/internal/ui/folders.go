@@ -178,7 +178,7 @@ func (f *folders) note() note {
 }
 
 func (f *folders) keys() []key.Binding {
-	return []key.Binding{bind("enter", "open or take", "enter"), bind("esc", "back", "esc"), bind("←", "folder above", "left"), bind("↑↓", "move", "up")}
+	return []key.Binding{bind("enter", "open or take", "enter"), bind("esc", "back", "esc"), bind("←", "folder above", "left"), bind("↑↓", "move", "up"), helpKey}
 }
 
 type folderPainter struct {

@@ -10,7 +10,7 @@ The screen for [untildone](../README.md): hand in tasks, watch the work, read af
 ▌   working: waiting for the model's answer   ~/site
 
   · Write a script that backs up my notes
-    waiting   ~/backup
+    waiting, next in line   ~/backup
 
   ✓ Sum sales.csv by month, and write a README           2/2 steps          0 s
     done, every check passed   ~/sales
@@ -41,10 +41,10 @@ model in `untildone.conf`, unless you choose one on the page. The output of the 
 | Where | Key | Does |
 |---|---|---|
 | Everywhere | `↑` `↓` or `j` `k`, `enter`, `esc` | move, open, back |
-| | `?`, `f1` | help: a menu of topics; `f1` also while you type |
+| | `?`, `ctrl+g` | help: a menu of topics; `ctrl+g` also while you type, and `f1` |
 | | `q`, `ctrl+c` | quit; the queue goes on |
 | Tasks | `n` | new task |
-| | `s` | start or stop the queue; stopping loses nothing |
+| | `s` | start or stop the queue; stopping loses nothing. After a new task, a repair or “it is right” with a stopped queue, the screen asks whether to start: `y` or `s` |
 | | `x` | remove a task from the list (asks first); its files stay |
 | | `r` | repair: say what is wrong with a task that is over; one that could not run is tried again |
 | | `f` | the files in its folder, the newest first; `enter` reads one |
@@ -53,7 +53,7 @@ model in `untildone.conf`, unless you choose one on the page. The output of the 
 | | `/` | show only some tasks |
 | | `o` | settings: server and model |
 | New task | `enter`, `ctrl+s` | next field, go on from the steps |
-| | | Instead of a goal you can give the path of a `TASK.md`. “We talk it through first” is `untildone plan`, in the same terminal; the screen comes back after it |
+| | | Instead of a goal you can give the path of a `TASK.md`. “We talk it through first” is `untildone plan`, in the same terminal: the screen steps aside, comes back when the talk is over (or after `quit`), and shows the plan in the list. `I write them myself` opens a page with an example and notes in plain words |
 | | `I can't tell` | on the last page, when the model wrote the checks: the work is done, and ends as “not proven” until you have looked and press `a`. `Yes, they are right`: it is a SUCCESS when they pass |
 | Repair | `enter`, `shift+tab`, `esc` | next field, back, leave. What is wrong, which step, and a command that proves it; the last two can stay as they are |
 | A task | `tab` or `1` to `4` | Steps, Activity, Conversation, Result |

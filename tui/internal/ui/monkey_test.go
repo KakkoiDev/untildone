@@ -155,6 +155,11 @@ func TestMonkey(t *testing.T) {
 				}
 				s.settle(20 * time.Millisecond)
 			}
+			// Since 3 January 2027 the answer to the last "y" can be one more question ("Start it now?"), and on a busy machine it came
+			// after the twelve rounds: the "?" below was the answer to it (seen once, in seed 9). A no to it, and the test is as before.
+			if s.settle(100 * time.Millisecond); s.a.ask != nil {
+				s.press("n")
+			}
 			if s.a.current != screen(s.a.home) || s.a.doing != "" {
 				t.Fatalf("esc does not lead home; last keys %v; doing %q\n%s", last, s.a.doing, s.a.compose())
 			}

@@ -107,8 +107,8 @@ func TestFromGoalToResult(t *testing.T) {
 	p.See("nicely")
 	p.Press("ctrl+s")
 	p.See("3 of 3", "nicely", "Do these checks prove")
-	p.Press("enter") // "I can't tell"
-	p.See("Your task is in line", "Press s")
+	p.Press("enter")                               // "I can't tell"
+	p.See("Your task is in line", "Start it now?") // until 3 January 2027 it said "Press s"; s is still a yes to the question
 	text, err := os.ReadFile(filepath.Join(w.Home, "first", "TASK.md"))
 	if err != nil || !strings.Contains(string(text), " nicely\n") {
 		t.Fatalf("the edited task is not in the folder: %v\n%s", err, text)
@@ -153,7 +153,7 @@ func TestOwnSteps(t *testing.T) {
 	p := w.Screen()
 	p.See("No tasks yet")
 	p.fill("Greet by hand", "~/hand")
-	p.Press("down", "enter")
+	p.Press("down", "down", "enter") // "I write them myself" is the third way since 3 January 2027
 	p.See("2 of 3", "Greet by hand", "- [ ]")
 	p.Press("ctrl+s")
 	p.See("Replace", "2 of 3") // the example is not a step
@@ -181,7 +181,7 @@ func TestTypingAhead(t *testing.T) {
 	w := NewWorld(t)
 	p := w.Screen()
 	p.See("No tasks yet")
-	p.Send("nGreet in a hurry\r\x15~/fast\r\x1b[B\r") // all at once: new task, goal, folder, "I write them myself"
+	p.Send("nGreet in a hurry\r\x15~/fast\r\x1b[B\x1b[B\r") // all at once: new task, goal, folder, "I write them myself" (the third way since 3 January 2027)
 	p.See("2 of 3", "Greet in a hurry", "- [ ]")
 }
 
@@ -199,7 +199,7 @@ func TestEmptyGoalIsNotADeadEnd(t *testing.T) {
 	p.Quiet()
 	p.Press("enter")
 	p.Quiet()
-	p.Press("down")
+	p.Press("down", "down") // "I write them myself" is the third way since 3 January 2027
 	p.Quiet()
 	p.Press("enter")
 	p.See("2 of 3", "Greet after all")
@@ -670,13 +670,13 @@ func TestPastedStepsArriveWhole(t *testing.T) {
 	p := w.Screen()
 	p.See("No tasks yet")
 	p.fill("Many lines", "~/many")
-	p.Press("down", "enter")
+	p.Press("down", "down", "enter") // "I write them myself" is the third way since 3 January 2027
 	p.See("2 of 3")
 	var steps []string
 	for n := 1; n <= 300; n++ {
 		steps = append(steps, fmt.Sprintf("Write f%d.txt :: grep -q hello f%d.txt", n, n))
 	}
-	for range 12 {
+	for range 16 { // the page has notes for the person since 3 January 2027, and more lines to empty
 		p.Press("ctrl+k", "down")
 	}
 	for range 12 {
@@ -993,5 +993,49 @@ func TestATaskWithoutItsQueueCanBeStopped(t *testing.T) {
 	p.See("Remove")
 	p.Press("y")
 	p.See("No tasks yet")
+	p.QuitClean()
+}
+
+// The talk about a plan is `untildone plan` in the terminal of the screen: the screen steps aside for it and comes back. Both worlds say so,
+// a talk that is left goes on later with the same choice, and the plan that the talk put in line is what the person lands on.
+func TestTheTalkOfAPlanLeavesTheScreenAndComesBack(t *testing.T) {
+	t.Parallel()
+	w := NewWorld(t)
+	w.Set("UNTILDONE_SEARCH", "none") // nothing leaves this machine in a test
+	p := w.Screen(100, 30)
+	p.See("No tasks yet")
+	p.fill("Write hello.txt that greets my guests", "~/guests")
+	p.Press("down")
+	p.See("We talk it through first", "this screen steps aside")
+	p.Press("enter")
+	answer := func(question, with string) {
+		t.Helper()
+		p.Until(question, long, func(s string) bool { return strings.Contains(s, question) })
+		p.Type(with)
+		p.Press("enter")
+	}
+	p.Until("the talk says where the screen is", long, func(s string) bool {
+		return missing(s, []string{"the screen steps aside for the talk", "It comes back when the talk is over", "type: quit"}) == ""
+	})
+	answer("Did I understand correctly?", "quit")
+	p.See("New task", "You are back from the talk. The plan is not finished, and your answers are kept")
+	if rows := w.Rows(); len(rows) != 0 {
+		t.Fatalf("a talk that was left put something in line: %+v", rows)
+	}
+
+	p.See("› We talk it through first", "enter go on") // the goal and the folder are still there, and the cursor is on the choice
+	p.Press("enter")
+	answer("Did I understand correctly?", "yes")
+	answer("Which one?", "1")
+	answer("ok: this is the list", "ok")
+	answer("back: change the checklist", "3")
+	answer("Approve?", "yes")
+	answer("Add this project to the queue?", "y")
+	p.See("Tasks", "You are back from the talk. Your plan is in line as task 1.", "Start it now?", "Write hello.txt that greets my guests", "waiting, next in line")
+	if rows := w.Rows(); len(rows) != 1 || rows[0].Dir != filepath.Join(w.Home, "guests") {
+		t.Fatalf("the plan is not in line once, in its folder: %+v", rows)
+	}
+	p.Press("n")
+	p.See("1 task waits", "Press s to start")
 	p.QuitClean()
 }

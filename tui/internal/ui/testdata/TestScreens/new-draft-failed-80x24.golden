@@ -12,8 +12,8 @@
 
    Who writes the steps?
    › The model writes them, I look them over
-     I write them myself
      We talk it through first, and I give examples
+     I write them myself
 
 
 
@@ -21,4 +21,4 @@
  No steps came. No model server at http://127.0.0.1:11434/v1. Start it first.
  Then try again, or choose “I write them myself”.
 
- enter next  esc leave  ctrl+o folders  ctrl+j new line  f1 help
+ enter next  esc leave  ctrl+o folders  ctrl+j new line  ctrl+g help

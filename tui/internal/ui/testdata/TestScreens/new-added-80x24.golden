@@ -2,13 +2,13 @@
  · Queue stopped   ✓ Server up   Model qwen2.5-coder:1.5b
 
   · Sort the diary entries by date
-    waiting   ~/projects/diary
+    waiting, next in line   ~/projects/diary
 
 ▌ · Count words
-▌   waiting   ~/projects/garden
+▌   waiting, 2nd in line   ~/projects/garden
 
   · A command that counts words in text files            1/4 steps
-    waiting, goes on where it was   ~/projects/wordcount
+    waiting, 3rd in line, goes on where it was   ~/projects/wordcount
 
   ! Port the script to Go
     could not run (exit 3)   ~/projects/broken
@@ -19,6 +19,6 @@
   ✓ Say hello in three languages                         2/2 steps        7 min
     done, every check passed   ~/projects/hello
 
- Your task is in line. Press s to start.
+ Your task is in line. The queue is stopped. Start it now?
 
- enter open  n new  s start  ? help  q quit  x remove  K J move  / filter …
+ y yes, start  n no

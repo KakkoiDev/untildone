@@ -37,4 +37,4 @@
 
  One “- [ ]” line per step. The command after “check:” decides whether a step is done, not the model.
 
- ctrl+s go on  esc back  f1 help
+ ctrl+s go on  esc back  ctrl+g help

@@ -3,7 +3,7 @@
 ▌ ▶ A command that counts words in… 1/4
 ▌   working: the model is writing
   · Sort the diary entries by date
-    waiting   ~/projects/diary
+    waiting, next   ~/projects/diary
 
  Ollama does not answer at
  http://127.0.0.1:11434/v1. Start it,

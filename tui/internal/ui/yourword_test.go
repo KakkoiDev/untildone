@@ -25,9 +25,19 @@ func TestTheListSaysThatATaskWaitsForTheWordOfThePerson(t *testing.T) {
 	}
 	s := newSim(t, unproven(0), 100, 30)
 	s.see("All work is over. Press enter to see how a task went, or n for a new one.")
+	// Until 3 January 2027 this test asked for "Press enter to look at it" here, where the cursor stands on another task, the newest: enter
+	// opened a task that was a SUCCESS. The line says where the task is, and "press enter" when the cursor is on it.
 	s = newSim(t, unproven(1), 100, 30)
+	s.see("All work is over. One task (?) is finished but not proven: only you can say whether it is right. Go to it with ↓ and press enter.")
+	s.press("down", "down")
 	s.see("All work is over. One task (?) is finished but not proven: only you can say whether it is right. Press enter to look at it.")
+	s.press("enter")
+	s.see("Task 1", "Only you can say whether it is right.")
 	s = newSim(t, unproven(2), 100, 30)
-	s.see("All work is over. 2 tasks (?) are finished but not proven: only you can say whether they are right.")
+	s.see("All work is over. 2 tasks (?) are finished but not proven: only you can say whether they are right. Go to one with ↓ and press enter.")
+	s.press("down")
+	s.see("only you can say whether they are right. Press enter to look at this one.")
+	s.press("down", "up", "up")
+	s.see("only you can say whether they are right. Go to one with ↓ and press enter.")
 	fits(t, s.a, nil)
 }

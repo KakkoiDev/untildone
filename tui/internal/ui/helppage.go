@@ -90,7 +90,7 @@ func (p *helpPage) update(msg tea.Msg) tea.Cmd {
 		return nil
 	}
 	s := k.String()
-	if s == "?" || s == "f1" {
+	if s == "?" || s == "ctrl+g" || s == "f1" {
 		return p.app.goTo(p.back)
 	}
 	if len(s) == 1 && s[0] >= '1' && int(s[0]-'1') < len(topics) {
@@ -227,8 +227,8 @@ func taskHelp(b *painter) {
 	b.say("Press n. Your own words are enough, but an example helps most: “sum.py adds up the second column of sales.csv; for a,1 and b,2 it prints 3”.")
 	b.part("Who writes the steps?", [][2]string{
 		{"The model", "the quick way. You see them before anything happens"},
-		{"You", "for somebody who knows which command proves each step"},
 		{"Together", "the model asks, you answer and give examples. It takes longer, and the result can be trusted most"},
+		{"You", "you write each step, and a command that proves it if you know one. The page says how"},
 	})
 	b.say("If you have a TASK.md already, type its path where the wish is asked.",
 		"Take a folder of its own for each task. The model runs commands there; your files in it are copied to .untildone/original before anything changes them.")
@@ -277,7 +277,7 @@ func checksHelp(b *painter) {
 }
 
 func queueHelp(b *painter) {
-	b.say("Tasks are worked on one after the other. You can add and move them while it runs.")
+	b.say("Tasks are worked on one after the other. The list says of each waiting one where it stands: next in line, 2nd, 3rd. You can add and move them while it runs.")
 	b.part("In the list", [][2]string{
 		{"s", "start or stop. Stopping loses nothing: started again, it goes on where it was"},
 		{"K J", "move a waiting task up or down; shift+↑↓ too"},
@@ -310,7 +310,7 @@ func keysHelp(b *painter) {
 		{"↑↓ or j k", "move"},
 		{"enter", "open, or the next field"},
 		{"esc", "back"},
-		{"? or f1", "help; f1 also while you type"},
+		{"? or ctrl+g", "help; ctrl+g also while you type, and f1"},
 		{"q", "quit; the queue goes on"},
 		{"ctrl+c", "quit, also while you type"},
 	})
