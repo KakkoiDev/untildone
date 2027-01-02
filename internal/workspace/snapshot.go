@@ -38,14 +38,27 @@ func (s *Space) SaveOriginal(where string) error {
 	return s.save(where, copyAll, copyMany, knownMany, false)
 }
 
+// alive gives a sign of life after every 20 MB or 2000 files that it is told of, as Try does: a snapshot of thousands of files, on a slow
+// disk, takes longer than a worker may be silent.
+func (s *Space) alive() func(size int64) {
+	unsaid := int64(0)
+	return func(size int64) {
+		if unsaid += size + 10_000; unsaid > 20_000_000 {
+			s.Beat(15, "tool")
+			unsaid = 0
+		}
+	}
+}
+
 // asBegan: the copy of the originals has this file as it is now, by size and time.
 func (s *Space) asBegan(rel string, info fs.FileInfo) bool {
 	was, err := os.Lstat(s.at(filepath.Join(".untildone/original/files", rel)))
 	return err == nil && was.Mode().IsRegular() && slices.Equal(stamp(was), stamp(info))
 }
 
-// changed: of the files after the first `many`, up to as many again are copied when they are not as in the originals.
-func (s *Space) save(where string, largest int64, many, known int, changed bool) error {
+// step: of the files after the first `many`, up to as many again are copied when they are not as in the originals, and it gives signs of
+// life. The copy of the originals is made under the promise of a worker that begins, which is longer.
+func (s *Space) save(where string, largest int64, many, known int, step bool) error {
 	// The list goes first: files without a list are no snapshot, a list without files would be a wrong one.
 	if err := os.Remove(filepath.Join(where, "list.json")); err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission) {
 		return err
@@ -56,14 +69,17 @@ func (s *Space) save(where string, largest int64, many, known int, changed bool)
 		return err // files that were not seen would later pass for new ones
 	}
 	files = union(files, s.likeFolders())
-	rows, without, total, more := py.NewObject(), py.NewObject(), int64(0), 0
+	rows, without, total, more, alive := py.NewObject(), py.NewObject(), int64(0), 0, s.alive()
 	for n, path := range files {
 		info, err := os.Stat(path)
 		if err != nil {
 			continue
 		}
 		rel := s.Rel(path)
-		wanted := n < many || changed && more < many && !s.asBegan(rel, info)
+		if step {
+			alive(info.Size())
+		}
+		wanted := n < many || step && more < many && !s.asBegan(rel, info)
 		// It can be gone meanwhile, not readable, or there is no room: then it is never brought back, and named when it changes.
 		kept := wanted && info.Size() <= largest && total+info.Size() <= copyAll && copy2(path, filepath.Join(where, "files", rel)) == nil
 		if kept && n >= many {
@@ -341,8 +357,9 @@ func (s *Space) BackTo(where, aside string, newFiles bool) ([]string, error) {
 		undone, problems = append(undone, moved...), append(problems, wrong...)
 	}
 	slices.Sort(names)
-	began, texts := Began{s: s, where: where, saved: saved}, []string{}
+	began, texts, alive := Began{s: s, where: where, saved: saved}, []string{}, s.alive()
 	for _, rel := range names {
+		alive(0)
 		path, copied := s.at(rel), filepath.Join(where, "files", rel)
 		kept, old := saved.kept[rel]
 		if old && !kept {

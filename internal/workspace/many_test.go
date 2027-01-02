@@ -78,3 +78,23 @@ func TestBetweenBehindThousandsOfFiles(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
+
+// A worker that is silent for longer than it promised is taken for frozen and killed. A snapshot of thousands of files, and the way back
+// to it, said nothing until they were done: on a slow disk the next worker began with the same snapshot, and was killed as well.
+func TestASnapshotOfThousandsOfFilesGivesSignsOfLife(t *testing.T) {
+	s := manyFiles(t)
+	beats := 0
+	s.Beat = func(float64, string) { beats++ }
+	snap := s.at(".untildone/snapshot/step1")
+	if err := s.Save(snap); err != nil {
+		t.Fatal(err)
+	}
+	if beats == 0 {
+		t.Error("no sign of life while the snapshot was made")
+	}
+	beats = 0
+	must(s.BackTo(snap, s.at(".untildone/aside"), true))
+	if beats == 0 {
+		t.Error("no sign of life on the way back to it")
+	}
+}
