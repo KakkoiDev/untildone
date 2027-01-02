@@ -114,7 +114,8 @@ func failure(output string, code int) error {
 	}
 	var lines []string
 	for line := range strings.Lines(output) {
-		if line = oneLine(line); line != "" {
+		// Which model a command takes when none was chosen is a note and no reason, and it names an option that the screen does not have.
+		if line = oneLine(line); line != "" && !strings.HasPrefix(line, "No --model given:") {
 			lines = append(lines, line)
 		}
 	}
