@@ -353,6 +353,9 @@ func onlyLooked(s *task.Step) string {
 	if s.NoTests {
 		return ", its check runs the tests, and there are none: " + py.Head(oneLine(s.Check), 300)
 	}
+	if worker.OnlyWords(s) {
+		return ", its check only looks for words in the text of the program, and does not run it: " + py.Head(oneLine(s.Check), 300)
+	}
 	return ", its check only looks whether the program is there or can be started: " + py.Head(oneLine(s.Check), 300)
 }
 

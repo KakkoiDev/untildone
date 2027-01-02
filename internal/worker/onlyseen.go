@@ -83,6 +83,13 @@ func sources(command string) (names []string, known bool) {
 
 // seen are the programs that a check is about, when it proves nothing of what they do. there: it only looks whether they are there and can be read.
 func seen(check string) (programs []string, there bool) {
+	programs, there, _ = seenHow(check)
+	return programs, there
+}
+
+// seenHow is seen, and more: some part of the check does more than look whether a file is there or has words in it: it reads the program as
+// one, compiles it or starts it.
+func seenHow(check string) (programs []string, there, more bool) {
 	check = bareImport.ReplaceAllString(check, "python3 -m py_compile a.py")
 	check = quotedPart.ReplaceAllStringFunc(check, func(text string) string {
 		if strings.ContainsAny(text, "$`") && text[0] == '"' {
@@ -97,7 +104,7 @@ func seen(check string) (programs []string, there bool) {
 	})
 	check = toNowhere.ReplaceAllString(check, "")
 	if strings.ContainsAny(check, "$`|!<>") {
-		return nil, false
+		return nil, false, false
 	}
 	there = true
 	add := func(name string) {
@@ -113,22 +120,23 @@ func seen(check string) (programs []string, there bool) {
 			add(m[1])
 		} else if m := isReadable.FindStringSubmatch(part); m != nil {
 			add(m[1])
+			more = true
 		} else if m := searchesIn.FindStringSubmatch(part); m != nil && isSource(m[1]) {
 			add(m[1])
 			there = false
 		} else if m := startsAlone.FindStringSubmatch(part); m != nil && !testLike.MatchString(filepath.Base(m[1]+m[2])) {
 			add(m[1] + m[2])
-			there = false
+			there, more = false, true
 		} else if names, known := sources(part); known {
 			for _, name := range names {
 				add(name)
 			}
-			there = there && !startsOther.MatchString(part)
+			there, more = there && !startsOther.MatchString(part), true
 		} else {
-			return nil, false
+			return nil, false, false
 		}
 	}
-	return programs, there
+	return programs, there, more
 }
 
 // onlySeen: the step made a program, and its check says nothing of what the program does.
@@ -139,11 +147,23 @@ func onlySeen(step *task.Step) bool {
 	if step.NoTests {
 		return true
 	}
-	programs, there := seen(step.Check)
+	programs, there, more := seenHow(step.Check)
 	if makesRunnable.MatchString(step.Text) && asksRunnable.MatchString(step.Check) { // "Make tool.sh executable": that is what it does
 		return false
 	}
-	return len(programs) > 0 && !slices.ContainsFunc(programs, isTest) && (there || step.CheckFrom == "model")
+	// The rule words-in-source. `untildone plan` writes `grep -qF -- enumerate number.py` when the person has nothing to compare and the program is
+	// there already, and says in PLAN.md that nothing is checked but the word. In the TASK.md it was a check of the person, and a number.py with the
+	// word in a remark was a SUCCESS. Nobody can tell there who typed it: a look for words in the text of a program, with nothing run, proves as
+	// little as the look whether it is there, whoever wrote it. Only in these shapes, `grep WORDS PROGRAM` alone or beside `test -s FILE`, and not
+	// when the person gave the check to `rework`: then it is known who typed it, and what they look for is their decision.
+	words := !there && !more && !step.OwnCheck && !step.Added && !ruleOff("words-in-source")
+	return len(programs) > 0 && !slices.ContainsFunc(programs, isTest) && (there || words || step.CheckFrom == "model")
+}
+
+// OnlyWords: the check of this step looks for words in the text of a program, and does nothing else with it.
+func OnlyWords(step *task.Step) bool {
+	programs, there, more := seenHow(step.Check)
+	return len(programs) > 0 && !slices.ContainsFunc(programs, isTest) && !there && !more
 }
 
 // provenElsewhere: a later step proves something with the program in it. The person who gives a part `test -s part.py` and the whole a real

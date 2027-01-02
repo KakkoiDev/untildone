@@ -17,8 +17,8 @@ func TestOnlySeen(t *testing.T) {
 		{"[ -f 'app.py' ] && python3 -m py_compile app.py > /dev/null 2>&1", true, true},
 		{"node --check app.js && test -s app.js", true, true},
 		{"bash -n app.sh && grep -q echo app.sh", true, false},
-		{"grep -q 'def subtract(a, b)' calc.py", true, false},
-		{`grep -q "a | b && c" calc.py`, true, false},
+		{"grep -q 'def subtract(a, b)' calc.py", true, true}, // a look for words in the text of a program: it is none of the person either (words-in-source)
+		{`grep -q "a | b && c" calc.py`, true, true},
 		{"test -s app.py && python3 app.py", true, false},
 		{"python3 app.py in.txt > /dev/null", true, false},
 		{"./app.sh", true, false},
@@ -128,5 +128,35 @@ func TestThatAFileIsGoneProvesAStepThatOnlyDeletesIt(t *testing.T) {
 	t.Setenv("UNTILDONE_WITHOUT", "only-gone")
 	if !Unproven(&task.Step{Status: "done", Text: "Delete old.txt.", Check: "test ! -e old.txt", CheckFrom: "file"}) {
 		t.Error("without the rule it is as before")
+	}
+}
+
+// As `untildone plan` writes a task when the program is there already and the person has nothing to compare: a word in a remark made any program a
+// SUCCESS. A look for words in the text of a program, with nothing run, proves as little as the look whether it is there, whoever typed it.
+func TestWordsInTheTextOfAProgramProveNothing(t *testing.T) {
+	for check, want := range map[string]bool{
+		"grep -qF -- enumerate number.py": true, "grep -q 'def add' calc.py": true, "test -s number.py && grep -qi ENUMERATE ./number.py": true, "egrep -c 'a|b' main.rs": true,
+		"python3 -c 'import page' && grep -q page up.py": false, "python3 -m py_compile number.py && grep -q enumerate number.py": false, // not these shapes: as before
+		"grep -qF -- number.py README.md": false, "grep -q ok out.txt": false, "grep -q enumerate number.py && python3 number.py n.txt | grep -qx 1": false,
+		"python3 number.py n.txt | grep -q 1": false, "! grep -q TODO number.py": false, "grep -q enumerate number.py && grep -q ok out.txt": false,
+		"grep -q test_add test_calc.py": false, // a file of tests is no program that a test has to prove
+	} {
+		step := &task.Step{ID: 1, Text: "Write it", Check: check, CheckFrom: "user", Status: "done"}
+		if onlySeen(step) != want || OnlyWords(step) != want {
+			t.Errorf("%s: only seen %v, only words %v, want %v", check, onlySeen(step), OnlyWords(step), want)
+		}
+	}
+	step := &task.Step{ID: 1, Text: "Write it", Check: "grep -qF -- enumerate number.py", CheckFrom: "user", Status: "done"}
+	if t.Setenv("UNTILDONE_WITHOUT", "words-in-source"); onlySeen(step) {
+		t.Error("without the rule the look of the person is their proof")
+	}
+	if step.CheckFrom = "model"; !onlySeen(step) {
+		t.Error("the same look by the model never was a proof")
+	}
+	t.Setenv("UNTILDONE_WITHOUT", "")
+	for name, typed := range map[string]*task.Step{"--step N --check": {OwnCheck: true}, "words and --check": {Added: true}} {
+		if typed.Check, typed.CheckFrom, typed.Status = step.Check, "user", "done"; onlySeen(typed) {
+			t.Errorf("a check given to rework with %s is known to be the person's, and what they look for is their decision", name)
+		}
 	}
 }
