@@ -3279,6 +3279,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** `no-tests-ran` (P1007) knows unittest; lines are noted with the trace of a debugger before 3.12 (a loop of 3 million rounds took 0.9 s in place of 0.06 s); the name in a `NameError` is read from its message.
 - **Lesson:** A help that switches itself off without a word must be tried where it is off.
 
+### Who judges a case can say that the task leaves it open
+
+- **Question:** Does the rule `task-decides` keep back cases that no program can pass, and does it cost cases that show a real mistake?
+- **Setup:** Night of ten projects, set 05 with trouble 05, Claude Haiku at low effort on `ef43f654`. All 60 questions "What must command N print" of that night (30 pairs) were asked once more with the new answer `decided`. One answer for each question. Not measured with Flint, and not with a whole bench with and without the rule.
+- **Result:** the night: 10 of 10 programs right by the hidden checks, 9 `SUCCESS`, the interpreter `UNPROVEN` after 32 turns for a list that holds itself, of which the task says nothing. The questions: 19 cases stood before. Of 5 of them one or both judges now said that the task leaves them open: that list, two orders with the same number, `&` in a tag, `1.0` for a whole number, and a point with an empty label. By reading the tasks, all 5 are open. 4 other pairs changed although both said `yes` (2 stand no more, 2 stand now): that is chance, each question was answered anew.
+- **Verdict:** worked, for the questions of one night with a model that is stronger than Flint.
+- **What it changed:** the rule `task-decides` (P1072).
+- **Lesson:** A question whose answers have no room for "nobody can say" gets an invented answer, also from a model that writes beside it that it does not know.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

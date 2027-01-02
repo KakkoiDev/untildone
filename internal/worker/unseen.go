@@ -27,6 +27,7 @@ const (
 	mostDecided   = 3    // commands of one case that are asked about with thinking, also when the time for the look is over
 	mostPrinted   = 2500 // characters of an output that is asked about
 	nothingShown  = "(nothing)"
+	leftOpen      = "(the TASK leaves this open)" // an answer of the rule task-decides, and how the third reader sees it
 )
 
 var makesFiles = regexp.MustCompile(`^(?:printf|echo|mkdir|touch|rm|cp|mv|cd)\b`)
@@ -213,6 +214,22 @@ func (w *Worker) decided(about, command string, number int, expected, printed st
 		return clip(out, mostPrinted)
 	}
 	many, longest := answerRoom(asSpelled(expected), asSpelled(printed))
+	// The rule task-decides. A list that holds itself was printed. Both judges wrote that the task has no rule for that and that only the line before it
+	// is fixed, and all they could answer with was that line: a program that prints anything there could not pass. So they can say that it is left open.
+	// Who says so does not speak against the program, and does not take back what another one says against it either: then the third one decides.
+	ask, form := "", py.NewObject("because", text(5, 400))
+	if !ruleOff("task-decides") {
+		ask = " `decided` is `no` when the TASK leaves open what one of these lines is, so that two programs that both do what it says could print something else there."
+		form.Set("decided", oneOf("yes", "no"))
+	}
+	form.Set("prints", lines(0, longest, 0, many))
+	isOpen := func(answer *py.Object) bool {
+		if answer.Get("decided") != "no" {
+			return false
+		}
+		w.log("left_open", "command", command, "because", answer.Get("because"))
+		return true
+	}
 	var answers, reasons []string
 	tries := 2
 	if ruleOff("no-answer") {
@@ -221,9 +238,13 @@ func (w *Worker) decided(about, command string, number int, expected, printed st
 	for _, pair := range [][2]string{{expected, printed}, {printed, expected}} {
 		prompt := about + fmt.Sprintf("\nTwo programs were written for this TASK. They print the same up to command %d. For command %d, `%s`,\n\nA prints:\n%s\n\nB prints:\n%s\n\n"+
 			"One of them may be right, or none. What must command %d print by the TASK? First say in `because` what the commands before it have done to what this one works with, "+
-			"and which rule of the TASK decides it. `prints` are the lines that command %d must print, exactly, and an empty list for nothing.",
-			number, number, command, show(pair[0]), show(pair[1]), number, number)
-		for answer := range w.judged(request{}, prompt, object(py.NewObject("because", text(5, 400), "prints", lines(0, longest, 0, many))), tries) {
+			"and which rule of the TASK decides it. `prints` are the lines that command %d must print, exactly, and an empty list for nothing.%s",
+			number, number, command, show(pair[0]), show(pair[1]), number, number, ask)
+		for answer := range w.judged(request{}, prompt, object(form), tries) {
+			if isOpen(answer) {
+				answers, reasons = append(answers, leftOpen), append(reasons, answer.String("because"))
+				break
+			}
 			said := stringsOf(answer.Get("prints"))
 			if !answer.Has("prints") && tries > 1 {
 				continue
@@ -255,8 +276,13 @@ func (w *Worker) decided(about, command string, number int, expected, printed st
 	}
 	// The rule any-two-answers: a third answer was asked for only when one of the two was the program's and the other what had been expected. Two answers that
 	// both spoke against the program, in other words, did not agree either, and counted as "the program is right". Now it is right when two of three say so.
+	against := func(s string) bool { return s != printed && s != leftOpen }
+	if !slices.ContainsFunc(answers, against) {
+		return 0, ""
+	}
 	one := func(s string) bool { return s == expected || s == printed }
-	if len(answers) == 2 && answers[0] != answers[1] && (one(answers[0]) && one(answers[1]) || !ruleOff("any-two-answers")) && !ruleOff("third-judge") {
+	open := slices.Contains(answers, leftOpen)
+	if len(answers) == 2 && answers[0] != answers[1] && (open || one(answers[0]) && one(answers[1]) || !ruleOff("any-two-answers")) && !ruleOff("third-judge") {
 		if answers[1] == printed { // what the program printed comes first
 			slices.Reverse(answers)
 			slices.Reverse(reasons)
@@ -264,8 +290,14 @@ func (w *Worker) decided(about, command string, number int, expected, printed st
 		third := ""
 		prompt := about + fmt.Sprintf("\nTwo readers of the TASK do not agree what command %d, `%s`, must print.\n\nOne says:\n%s\nbecause: %s\n\nThe other says:\n%s\nbecause: %s\n\n"+
 			"Look for the sentence of the TASK that is about this command and decides it, and write it down in `because`. `prints` are the lines that command %d must print by that sentence, exactly, "+
-			"and an empty list for nothing.", number, command, show(answers[0]), reasons[0], show(answers[1]), reasons[1], number)
-		for answer := range w.judged(request{}, prompt, object(py.NewObject("because", text(5, 400), "prints", lines(0, longest, 0, many))), 1) {
+			"and an empty list for nothing.%s", number, command, show(answers[0]), reasons[0], show(answers[1]), reasons[1], number, ask)
+		for answer := range w.judged(request{}, prompt, object(form), 1) {
+			if isOpen(answer) {
+				if !against(answers[0]) || !against(answers[1]) { // two of three do not speak against the program
+					return 0, ""
+				}
+				break
+			}
 			third = withoutEmpty(strings.Join(stringsOf(answer.Get("prints")), "\n"))
 			if third == nothingShown && !one(third) {
 				third = ""
@@ -273,20 +305,20 @@ func (w *Worker) decided(about, command string, number int, expected, printed st
 			w.log("third_judge", "command", command, "one", answers[0], "other", answers[1], "says", third)
 			if slices.Contains(answers, third) && third != printed {
 				return number, third
-			} else if third == printed && answers[0] == printed {
+			} else if third == printed && (answers[0] == printed || open) {
 				return 0, ""
 			}
 		}
 		if w.parted == nil && !w.cfg.Over(0) {
 			for _, said := range []string{expected, answers[1], answers[0]} { // what one of them has said against the program, if it is not silence: no check can want that alone
-				if slices.Contains(answers, said) && said != printed && (w.parted == nil || w.parted.expected == "") {
+				if slices.Contains(answers, said) && against(said) && (w.parted == nil || w.parted.expected == "") {
 					w.parted = &parted{number, said}
 				}
 			}
 		}
 		return 0, ""
 	}
-	if len(answers) != 2 || answers[0] != answers[1] || answers[0] == printed {
+	if len(answers) != 2 || answers[0] != answers[1] {
 		return 0, ""
 	}
 	return number, answers[0]

@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**287 experiments:** 119 worked, 67 failed or were refuted, 53 mixed, 30 inconclusive, 18 other.
+**288 experiments:** 120 worked, 67 failed or were refuted, 53 mixed, 30 inconclusive, 18 other.
 
 ## What failed or was refuted
 
@@ -462,3 +462,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [A whole night with trouble, set 10, and three rules out of it](EXPERIMENTS.md#a-whole-night-with-trouble-set-10-and-three-rules-out-of-it) | **mixed** The promise held, but a right program stayed unproven. The rules `case-beside`, `left-stays` and `left-example` are shown by contract tests only; none was measured alone with a bench. | `left-example` takes the `SUCCESS` from a right program whose task names example files without a command that is checked; whether that price is right has to be measured. |
 | [The website builder from zero: a right SUCCESS](EXPERIMENTS.md#the-website-builder-from-zero-a-right-success) | **worked** One run. | A right SUCCESS of a bigger project with this model is possible; how often, one run does not say. |
 | [The contract with the Python of a Mac](EXPERIMENTS.md#the-contract-with-the-python-of-a-mac) | **worked** The gaps are closed, but for one hint: what an error said that a program caught and returned is known from 3.12 on only. | A help that switches itself off without a word must be tried where it is off. |
+| [Who judges a case can say that the task leaves it open](EXPERIMENTS.md#who-judges-a-case-can-say-that-the-task-leaves-it-open) | **worked** For the questions of one night with a model that is stronger than Flint. | A question whose answers have no room for "nobody can say" gets an invented answer, also from a model that writes beside it that it does not know. |

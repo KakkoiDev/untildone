@@ -1244,8 +1244,9 @@ class Rules(Case):
                 self.assertEqual(self.text("show.py"), left, (self.out, self.journal("rule_tried")))
                 self.assertEqual("  4 of the 4 rules in the task" in self.out, bool(off), self.out)
                 self.assertNotIn("NOT TRIED to the end", self.out)
-    def judged(self, first, case, decided, blind=lambda n: {}, repair=ONCE, off="", code=0):
-        """One run with the same case for every rule. decided(text): what the one command must print; blind(n): what each does, said for the n-th time."""
+    def judged(self, first, case, decided, blind=lambda n: {}, repair=ONCE, off="", code=0, sure=lambda text: "yes", third=None):
+        """One run with the same case for every rule. decided(text): what the one command must print; blind(n): what each does, said for the n-th time;
+        sure(text): whether the task decides it, where the form asks for that; third: what the third reader answers."""
         self.tearDown()
         self.setUp()
         self.env["UNTILDONE_WITHOUT"] = off
@@ -1254,8 +1255,11 @@ class Rules(Case):
         def script(n, body):
             text = body["messages"][-1]["content"]
             if "What must command" in text:
-                room = body["response_format"]["json_schema"]["schema"]["properties"]["prints"]["maxItems"]
-                return {"because": "of the rule", "prints": decided(text)[:room]}            # as a server cuts it that keeps to the form
+                form = body["response_format"]["json_schema"]["schema"]["properties"]
+                room = form["prints"]["maxItems"]                                           # as a server cuts it that keeps to the form
+                return {"because": "of the rule", **({"decided": sure(text)} if "decided" in form else {}), "prints": decided(text)[:room]}
+            if "Two readers of the TASK do not agree" in text and third:
+                return {"because": "of the rule", **third}
             if "What does each command print" in text:
                 times.append(n)
                 return {k: {"command": "x", "because": "of the rule", "prints": v[:20]} for k, v in blind(len(times)).items()}
@@ -1344,6 +1348,32 @@ class Rules(Case):
             with self.subTest(off=off):
                 tried = self.judged(quiet, case, lambda text: ["(nothing)"], lambda n: {"1": ["a"], "2": ["c"]}, off=off, code=code, repair=quiet)
                 self.assertEqual([e["stands"] for e in tried[-1:]], [stands], tried)
+
+    @proves("P1072")
+    def test_what_the_task_leaves_open_is_no_mistake(self):
+        """Real: a list that holds itself was printed. Both judges wrote that the task has no rule for it and "only the 2 is fixed", and could only answer with
+        the lines that are: `2`, and no line for the list. No program that prints something there could pass, and two attempts went into it."""
+        words = {"case": "what nobody spoke of", "files": [], "commands": [["python3", "show.py", "c", "d"]], "must_print": ["d"]}
+        one, both, none = (lambda text: "no" if "A prints:\nd" in text else "yes"), (lambda text: "no"), (lambda text: "yes")
+        no, yes = {"decided": "no", "prints": []}, lambda *said: {"decided": "yes", "prints": [*said]}
+        for first, case, must, sure, third, off, code, stands in (
+                (ONCE, words, ["d"], both, None, "", 0, False), (ONCE, words, ["d"], one, no, "", 0, False), (ONCE, words, ["d"], one, yes("c", "d"), "", 0, False),
+                (ONCE, words, ["d"], both, None, "task-decides", 4, True), (PLAIN, TWICE, ["c"], none, None, "", 0, True)):
+            with self.subTest(off=off, right=first is ONCE, both=sure is both, third=third):
+                tried = self.judged(first, case, lambda text: must, lambda n: {"1": ["c", "d"] if case is words else ["c"]}, off=off, code=code, sure=sure, third=third)
+                self.assertEqual([e["stands"] for e in tried[:1]], [stands], tried)
+                self.assertEqual(self.text("show.py"), ONCE, self.out)
+
+    @proves("P1072", "P1117")
+    def test_one_who_says_that_the_task_leaves_it_open_does_not_make_a_program_right(self):
+        """One of two said what is wrong, the other that the task does not decide it: the wrong program was a SUCCESS. Now the third decides."""
+        case = {**TWICE, "must_print": ["c"]}
+        half = lambda text: "no" if "A prints:\nc\n\nB" in text else "yes"                               # noqa: E731
+        for third, code, left, stands in (({"decided": "yes", "prints": ["c"]}, 0, ONCE, True), ({"decided": "yes", "prints": ["x"]}, 4, PLAIN, True), ({"decided": "no", "prints": []}, 0, PLAIN, False)):
+            with self.subTest(third=third):
+                tried = self.judged(PLAIN, case, lambda text: ["c"], lambda n: {"1": ["c"]}, code=code, sure=half, third=third)
+                self.assertEqual([e["stands"] for e in tried[:1]], [stands], tried)
+                self.assertEqual(self.text("show.py"), left, self.out)
 
     @proves("P913")
     def test_who_judges_a_case_sees_a_character_that_cannot_be_seen(self):

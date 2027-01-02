@@ -315,6 +315,8 @@ func sentence(r row) (string, bool) {
 		return fmt.Sprintf("The case %s gave the program a file that it makes itself. It is tried without that file.", r.str("script")), false
 	case "case_again_written":
 		return "A case that the model thought up showed nothing, so it writes another.", false
+	case "left_open":
+		return "The task does not decide what a case asks for, so the program is not changed for it.", false
 	case "cases_parted":
 		return fmt.Sprintf("Some of the cases in step %.0f pass now. They are in step %.0f, and the report names only the others.", r.num("step"), r.num("done")), false
 	case "case_again":
