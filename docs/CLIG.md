@@ -25,7 +25,7 @@ Every section of [clig.dev](https://clig.dev), tried with the real program (`u` 
 | `--plain` | - | - | Nothing is split over lines for people; `--json` is for scripts |
 | Say what was changed | part | ok | `u queue remove 1`: before nothing, now `task 1 (..., in ...) is out of the line. Its folder is as it was`; a new task says where the old records are |
 | Show the state, suggest the next command | part | ok | at a terminal, after `u status`: `Not finished. Go on with: untildone run` |
-| Only expected files and servers | ok | ok | `internal/llm` talks to `--url`, and `plan` to the search engine, which it says before it does. Written: the project folder, `~/.untildone/` for the queue |
+| Only expected files and servers | ok | ok | `internal/llm` talks to `--url`, and `plan` to the search engine, which it says before it does. Written: the project folder, `~/.untildone/` for the queue, and `untildone/` in the cache folder of the user (`~/Library/Caches`, `~/.cache`): a helper that checks get in front of `PYTHONPATH`, and the folders in which `bench` lets its runs work |
 | Colour with a meaning; none in a pipe, with NO_COLOR, TERM=dumb, --no-color | - | ok | There was none. Now `[x]` green, `[~]` yellow, `[!]` and PROBLEM red; each of the four switches gives text without `ESC` |
 | No animation without a terminal | - | ok | `u run ... \| cat`: only the report |
 | Not for the makers only | part | part | The report is plain; the last line ("the harness stepped in: ...") needs the README |
@@ -67,7 +67,7 @@ Every section of [clig.dev](https://clig.dev), tried with the real program (`u` 
 | `.env` | no | no | Left: the model can write in the folder. For the same reason `untildone.conf` cannot set address, key or programs |
 | **Naming** | ok | ok | one word, lowercase |
 | **Distribution.** One program | ok | ok | `go build`: one file |
-| Easy to uninstall | part | ok | README.md, "Try the new version": one file to remove, and where the rest is |
+| Easy to uninstall | part | ok | README.md, "Install": one file to remove, and where the rest is |
 | **Analytics.** None | ok | ok | none |
 
 One more, not in the guidelines: at a terminal control characters in what a model wrote are shown as `�`, so that a log cannot steer the terminal.

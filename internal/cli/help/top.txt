@@ -34,12 +34,14 @@ OPTIONS
   --no-input    never ask a question, never open a pager
 
 EXIT CODES
-  0    every check passed
+  0    SUCCESS: every check passed
   1    status, log: nothing has run here; check: a check has a problem
-  2    a mistake in the command line, or out of time: not finished
+  2    a mistake in the command line, or FAILED: out of time, not finished
   3    it could not run
-  4    finished, but nobody checked the content of some step
-  5    finished, but some check does not pass
+  4    UNPROVEN: finished, but something is not proven; the first line of
+       the report says what (nothing tested a step, only tests of the model
+       passed, the rules of the task were not tried, ...)
+  5    FAILED: finished, but some check does not pass
   130  interrupted; the same command goes on later
 
 MORE

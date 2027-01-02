@@ -149,6 +149,9 @@ func onlySeen(step *task.Step) bool {
 // provenElsewhere: a later step proves something with the program in it. The person who gives a part `test -s part.py` and the whole a real
 // check has the part proven by the whole, also when no name says so. An earlier step says nothing of what came after it: what a person missed in
 // a finished program was "proven" by the example that it had passed before.
+//
+// A later step that only looks whether a file is there tests nothing, and so proves no part. `untildone plan` writes `test -s sum.py` and
+// `test -s README.md` when the person has no example: the look for the README counted as the test of the whole, and any program was SUCCESS.
 func provenElsewhere(state *task.State, step *task.Step) bool {
 	if !onlySeen(step) {
 		return false
@@ -156,6 +159,9 @@ func provenElsewhere(state *task.State, step *task.Step) bool {
 	programs, _ := seen(step.Check)
 	return slices.ContainsFunc(state.Steps, func(s *task.Step) bool {
 		if s.ID <= step.ID || s.Status != "done" || s.Check == "" || Unproven(s) || s.CheckFrom != "user" && s.CheckFrom != "model" {
+			return false
+		}
+		if _, there := seen(s.Check); there { // `test -s README.md`, `true`: it is passed by any content
 			return false
 		}
 		return step.CheckFrom == "user" || slices.ContainsFunc(programs, func(name string) bool {
