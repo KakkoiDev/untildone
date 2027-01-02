@@ -74,7 +74,19 @@ func simpler(body *py.Object, without map[string]bool) *py.Object {
 		if messages, good := value.([]Message); good && without["roles"] {
 			value = onlyUser(messages)
 		}
+		if messages, good := value.([]Message); good && without["switches"] {
+			value = noThoughts(messages)
+		}
 		out.Set(key, value)
+	}
+	return out
+}
+
+// noThoughts: a server may refuse a field that it does not know.
+func noThoughts(messages []Message) []Message {
+	out := slices.Clone(messages)
+	for i := range out {
+		out[i].Thinking = ""
 	}
 	return out
 }

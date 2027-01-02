@@ -20,6 +20,7 @@ type briefing func(ledger []string, budget int) string
 // server's memory use is too.
 type conversation struct {
 	system     string
+	shown      []llm.Message // turns of other work, which show how to think: see shown.go
 	brief      briefing
 	ctx, reply int
 	ratio      float64    // characters per token; corrected by what the server reports
@@ -44,7 +45,8 @@ func (c *conversation) messages() []llm.Message {
 	if !c.built {
 		c.head, c.built = c.fitting(c.ledger[:len(c.ledger)-len(c.turns)]), true
 	}
-	out := []llm.Message{{Role: "system", Content: c.system}, {Role: "user", Content: c.head}}
+	out := append([]llm.Message{{Role: "system", Content: c.system}}, c.shown...)
+	out = append(out, llm.Message{Role: "user", Content: c.head})
 	for _, turn := range c.turns {
 		out = append(out, alternate(turn)...)
 	}
@@ -56,7 +58,7 @@ func (c *conversation) messages() []llm.Message {
 // nothing is won by cutting the rest, and the server says how much it takes.
 func (c *conversation) fitting(ledger []string) string {
 	budget := c.budget()
-	full, room := c.brief(ledger, budget), budget-py.Len(c.system)-32
+	full, room := c.brief(ledger, budget), budget-py.Len(c.system)-32-sizeOf(c.shown)
 	for _, turn := range c.turns {
 		for _, text := range turn {
 			room -= py.Len(text) + 16
@@ -89,9 +91,13 @@ func alternate(texts []string) []llm.Message {
 func (c *conversation) budget() int { return int(float64(c.ctx-c.reply-256) * c.ratio) }
 
 func (c *conversation) size() int {
+	return sizeOf(c.messages())
+}
+
+func sizeOf(messages []llm.Message) int {
 	total := 0
-	for _, m := range c.messages() {
-		total += py.Len(m.Content) + 16
+	for _, m := range messages {
+		total += py.Len(m.Content) + py.Len(m.Thinking) + 16
 	}
 	return total
 }

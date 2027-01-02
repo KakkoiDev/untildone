@@ -32,7 +32,7 @@ type row struct {
 func plainText(messages []Message) []Message {
 	out := make([]Message, len(messages))
 	for i, m := range messages {
-		out[i] = Message{m.Role, guard.Unmark(m.Content)}
+		out[i] = Message{m.Role, guard.Unmark(m.Content), m.Thinking}
 	}
 	return out
 }

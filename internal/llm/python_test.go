@@ -85,7 +85,7 @@ func (r *replay) answer(conn net.Conn) {
 func conversation(value any) []Message {
 	out := []Message{}
 	for _, m := range value.([]any) {
-		out = append(out, Message{m.([]any)[0].(string), m.([]any)[1].(string)})
+		out = append(out, Message{Role: m.([]any)[0].(string), Content: m.([]any)[1].(string)})
 	}
 	return out
 }

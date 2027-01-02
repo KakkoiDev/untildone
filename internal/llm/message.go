@@ -8,11 +8,17 @@ import (
 	"github.com/KakkoiDev/untildone/internal/py"
 )
 
-// Message is one entry of a conversation.
-type Message struct{ Role, Content string }
+// Message is one entry of a conversation. Thinking is what the assistant thought before it: most are sent without.
+type Message struct{ Role, Content, Thinking string }
 
 // JSONValue keeps the order of the keys: kept replies are found by the hash of this text.
-func (m Message) JSONValue() any { return py.NewObject("role", m.Role, "content", m.Content) }
+func (m Message) JSONValue() any {
+	out := py.NewObject("role", m.Role, "content", m.Content)
+	if m.Thinking != "" {
+		out.Set("reasoning_content", m.Thinking)
+	}
+	return out
+}
 
 // Usage is what the server counted: "prompt_tokens", "completion_tokens". A server may leave out either.
 type Usage map[string]int

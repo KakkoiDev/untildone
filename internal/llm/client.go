@@ -296,7 +296,7 @@ func (c *Client) Trial(model string) (int, string) {
 	if model != "" {
 		name = model
 	}
-	body := py.NewObject("model", name, "max_tokens", 1, "messages", []Message{{"user", "hi"}})
+	body := py.NewObject("model", name, "max_tokens", 1, "messages", []Message{{Role: "user", Content: "hi"}})
 	status, answer, _ := c.ask("POST", c.api("/chat/completions"), py.Dumps(body, true), c.patient())
 	return status, answer
 }

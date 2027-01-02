@@ -112,7 +112,7 @@ func TestNothingGetsAroundTheLimits(t *testing.T) {
 				<-gone
 			})
 			started := time.Now()
-			reply, err := client.Chat([]Message{{"user", "x"}}, nil, 100, 0, 1, nil, "", nil)
+			reply, err := client.Chat([]Message{{Role: "user", Content: "x"}}, nil, 100, 0, 1, nil, "", nil)
 			took := time.Since(started).Seconds()
 			if err != nil || reply.Cut != c.cut || took < c.least || took > c.most+0.7 { // 0.7: a busy machine
 				t.Errorf("cut %q (want %q) after %.2f s, %v", reply.Cut, c.cut, took, err)
@@ -153,7 +153,7 @@ func TestAServerThatDoesNotReadTheRequest(t *testing.T) {
 	c := New("http://"+listener.Addr().String(), "m", "", 0)
 	c.FirstTokenS = 0.3
 	started := time.Now()
-	if reply, err := c.Chat([]Message{{"user", strings.Repeat("a", 30<<20)}}, nil, 1, 0, 1, nil, "", nil); reply.Cut != "first-token" || err != nil || time.Since(started) > 20*time.Second { // 30 MB of text on a busy machine with the race detector took 5.3 s
+	if reply, err := c.Chat([]Message{{Role: "user", Content: strings.Repeat("a", 30<<20)}}, nil, 1, 0, 1, nil, "", nil); reply.Cut != "first-token" || err != nil || time.Since(started) > 20*time.Second { // 30 MB of text on a busy machine with the race detector took 5.3 s
 		t.Error(reply.Cut, err, time.Since(started))
 	}
 }
@@ -378,7 +378,7 @@ func TestSlowIsGivenMoreTime(t *testing.T) {
 		turn, after float64
 	}{{1000, 0.3, 0.6}, {1, 0.3, 0.3}, {1000, 0.6, 1.2}} {
 		client.TurnS = c.turn
-		reply, err := client.Chat([]Message{{"user", "hi"}}, nil, c.room, 0, 1, nil, "", nil)
+		reply, err := client.Chat([]Message{{Role: "user", Content: "hi"}}, nil, c.room, 0, 1, nil, "", nil)
 		if err != nil || reply.Cut != "turn-time" || client.TurnS != c.after {
 			t.Error(c, err, reply.Cut, client.TurnS)
 		}
@@ -404,7 +404,7 @@ func TestAnErrorThatPassesIsNoRefusalOfTheForm(t *testing.T) {
 			}
 			io.WriteString(conn, headers+word("hello")+"data: [DONE]\n\n")
 		})
-		_, err := client.Chat([]Message{{"user", "x"}}, nil, 100, 0, 1, nil, "", nil)
+		_, err := client.Chat([]Message{{Role: "user", Content: "x"}}, nil, 100, 0, 1, nil, "", nil)
 		if (err == nil) != c.refused || client.without["switches"] != c.refused {
 			t.Errorf("%d %s: error %v, left out from now on: %v", c.status, c.said, err, client.without)
 		}
