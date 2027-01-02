@@ -58,7 +58,7 @@ func (s *Space) Try() (*Trial, error) {
 		}
 	}
 	if filepath.Dir(where) == trials { // elsewhere other folders of ours have such names, and live for days
-		os.WriteFile(filepath.Join(where, "owner"), []byte(strconv.Itoa(os.Getpid())), 0o666)
+		os.WriteFile(filepath.Join(where, "owner"), []byte(owner(os.Getpid())), 0o666)
 		clearDead(where)
 	}
 	t := &Trial{s: s, where: where, began: time.Now()}
@@ -90,8 +90,14 @@ func (t *Trial) copy(rel string) string { return filepath.Join(t.where, "files",
 
 var trialName = regexp.MustCompile(`^untildone-[0-9]+$`)
 
+// owner is what a copy says about who made it: the process, and the machine, as two containers can share a folder and not their processes.
+func owner(pid int) string {
+	host, _ := os.Hostname()
+	return strconv.Itoa(pid) + "\n" + host + "\n"
+}
+
 // clearDead removes the copies of trials whose process is gone: a worker that is killed in the middle of one cannot end it, and left up
-// to 200 MB each time. A copy that does not say whose it is comes from an older version, when it is a day old.
+// to 200 MB each time. A copy that does not say whose it is comes from an older version, when it is a day old and holds nothing but files/.
 func clearDead(own string) {
 	entries, _ := os.ReadDir(filepath.Dir(own))
 	for _, e := range entries {
@@ -99,15 +105,22 @@ func clearDead(own string) {
 		if !e.IsDir() || !trialName.MatchString(e.Name()) || path == own {
 			continue
 		}
-		if owner, err := os.ReadFile(filepath.Join(path, "owner")); err == nil {
-			if pid, _ := strconv.Atoi(strings.TrimSpace(string(owner))); pid <= 0 || syscall.Kill(pid, 0) != syscall.ESRCH {
-				continue
+		if whose, err := os.ReadFile(filepath.Join(path, "owner")); err == nil {
+			pid, _ := strconv.Atoi(strings.SplitN(string(whose), "\n", 2)[0])
+			if pid <= 0 || string(whose) != owner(pid) || syscall.Kill(pid, 0) != syscall.ESRCH {
+				continue // it lives, or it is of another machine, or one cannot tell
 			}
-		} else if info, bad := e.Info(); !errors.Is(err, fs.ErrNotExist) || bad != nil || time.Since(info.ModTime()) < 24*time.Hour {
+		} else if info, bad := e.Info(); !errors.Is(err, fs.ErrNotExist) || bad != nil || time.Since(info.ModTime()) < 24*time.Hour || !onlyFiles(path) {
 			continue
 		}
 		RemoveAll(path)
 	}
+}
+
+// onlyFiles: the folder holds what a trial of an older version left, and nothing else. Other folders of ours have such names, too.
+func onlyFiles(path string) bool {
+	inside, err := os.ReadDir(path)
+	return err == nil && (len(inside) == 0 || len(inside) == 1 && inside[0].Name() == "files" && inside[0].IsDir())
 }
 
 // End gives the room back.

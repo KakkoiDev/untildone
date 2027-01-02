@@ -19,30 +19,35 @@ func TestTheCopiesOfDeadTrialsAreCleared(t *testing.T) {
 	if err := dead.Run(); err != nil {
 		t.Fatal(err)
 	}
-	left := func(name, owner string, age time.Duration) string {
+	left := func(name, whose string, age time.Duration) string {
 		path := filepath.Join(trials, name)
 		if err := os.MkdirAll(filepath.Join(path, "files"), 0o777); err != nil {
 			t.Fatal(err)
 		}
-		if owner != "" {
-			os.WriteFile(filepath.Join(path, "owner"), []byte(owner), 0o666)
+		if whose != "" {
+			os.WriteFile(filepath.Join(path, "owner"), []byte(whose), 0o666)
 		}
 		when := time.Now().Add(-age)
 		os.Chtimes(path, when, when)
 		return path
 	}
 	gone := []string{
-		left("untildone-111", strconv.Itoa(dead.Process.Pid), time.Minute), // its process is gone
-		left("untildone-222", "", 48*time.Hour),                            // of an older version, which did not say whose it is
+		left("untildone-111", owner(dead.Process.Pid), time.Minute), // its process is gone
+		left("untildone-222", "", 48*time.Hour),                     // of an older version, which did not say whose it is
 	}
+	other := left("untildone-777", "", 48*time.Hour) // not the layout of a trial: a folder of ours with such a name, when TMPDIR is this folder
+	os.WriteFile(filepath.Join(other, "results.json"), []byte("{}"), 0o666)
+	old := time.Now().Add(-48 * time.Hour)
+	os.Chtimes(other, old, old)
 	stay := []string{
-		left("untildone-333", strconv.Itoa(os.Getpid()), 48*time.Hour), // a trial that is going on, in this or another process
-		left("untildone-444", "", time.Minute),                         // just made: its owner is not written yet
-		left("untildone-probe-555", "", 48*time.Hour),                  // something else of ours
+		left("untildone-333", owner(os.Getpid()), 48*time.Hour),                                   // a trial that is going on, in this or another process
+		left("untildone-444", "", time.Minute),                                                    // just made: its owner is not written yet
+		left("untildone-probe-555", "", 48*time.Hour),                                             // something else of ours
+		left("untildone-888", strconv.Itoa(dead.Process.Pid)+"\nanother-machine\n", 48*time.Hour), // of a container that shares the folder
+		other,
 	}
 	file := filepath.Join(trials, "untildone-666") // the second copy of set-aside is a file with such a name
 	os.WriteFile(file, []byte("x"), 0o666)
-	old := time.Now().Add(-48 * time.Hour)
 	os.Chtimes(file, old, old)
 
 	s := newSpace(t, "echo mine > a.txt")
