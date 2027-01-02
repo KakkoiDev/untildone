@@ -78,6 +78,7 @@ func (w *Worker) saidCheck(program string) string {
 		return ""
 	}
 	var checks, kept []string
+	var said [][2]string // an answer, and the command that the task says for it
 	add := func(name, command string) {
 		answer, command := name, inKnownForm(command)
 		start, both := strings.CutSuffix(command, " 2>&1") // the person says that the messages for standard error are in the answer too
@@ -97,6 +98,9 @@ func (w *Worker) saidCheck(program string) string {
 		}
 		if !slices.Contains(checks, check) && len(checks) < mostSaid {
 			checks, kept = append(checks, check), append(append(kept, answer), inputs...)
+			if !both {
+				said = append(said, [2]string{answer, command})
+			}
 		}
 	}
 	for _, paragraph := range strings.Split(unwrapped(w.state.Goal), "\n\n") {
@@ -120,6 +124,9 @@ func (w *Worker) saidCheck(program string) string {
 				add(paragraph[m[4]:m[5]], paragraph[m[2]:m[3]])
 			}
 		}
+	}
+	for _, pair := range w.sameWay(said) {
+		add(pair[0], pair[1])
 	}
 	written, its := w.saidWritten(program) // a program may print one thing and write another: both count
 	checks, kept = append(checks, written...), append(kept, its...)

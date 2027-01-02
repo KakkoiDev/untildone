@@ -338,6 +338,27 @@ class LastLooks(Case):
         self.assertEqual(self.cli("rework", "--step", "1", "--check", both, *self.options(*LOOKS, "--effort", "3"))[0], 5, self.out)     # a check of the person looks at all of them
         self.assertNotIn("none compares", self.out)
 
+    @proves("P1063")
+    def test_an_example_whose_command_follows_from_the_others_is_compared(self):
+        """Seven files with what must be printed; the task wrote four commands out and named the rest. A right program was UNPROVEN, and a wrong one was not repaired."""
+        goal = ("`python3 calc.py FILE COMMAND` prints what COMMAND asks for about the numbers in FILE:\n\n- `sum`: all together.\n- `largest`: the largest one.\n- `first COUNT`: the first "
+                "COUNT.\n\nThe folder expected has what is printed for it: sum.txt for `python3 calc.py in.txt sum`, first-1.txt for `python3 calc.py in.txt first 1`, and largest.txt.")
+        right = ("import sys\nn = [int(l) for l in open(sys.argv[1]) if l.strip()]\n"
+                 "print({'sum': lambda: sum(n), 'largest': lambda: max(n), 'first': lambda: n[0]}[sys.argv[2]]())\n")
+        wrong = right.replace("max(n)", "min(n)")
+        for program, without, code in ((right, "", 0), (right, "same-way", 4), (wrong, "", 5), (wrong, "same-way", 4)):
+            with self.subTest(wrong=program == wrong, without=without):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = ",".join(filter(None, ("tried-rules", without)))
+                self.put("in.txt", "4\n9\n")
+                self.put("expected/sum.txt", "13\n")
+                self.put("expected/first-1.txt", "4\n")
+                self.put("expected/largest.txt", "9\n")
+                script = self.writer("calc.py", lambda text: program, what="Print the sum")
+                self.assertEqual(self.run_task(script, *LOOKS, "--effort", "3", task=goal, check=""), code, self.out)
+                self.assertEqual("`python3 calc.py in.txt largest` prints what is in expected/largest.txt" in self.out, program == right and not without, self.out)
+
     def show_second(self):
         script = self.show()
 
