@@ -30,17 +30,18 @@ var (
 		`\b(?:not an?|no|isn't an?) (?:whole |valid )?(?:number|date|time|price)\b|\bother \w+\b[^.]{0,40}\b(?:left out|nothing|not)\b|` +
 		`\bwithout (?:an?|the|its|any) (?:\w+ )?(?:line|header|section|name|value|number|price|date|time|part|field|column)|\btoo (?:many|few)\b|` +
 		`\bempty (?:field|value|name|price|column|part|file)|\b(?:more|fewer|less) than \w+ (?:parts|fields|words|columns|values)|\b(?:may|can|might) (?:also )?(?:be|have|contain|hold)\b`)
-	saysSpaces  = regexp.MustCompile(`(?i)\bspaces?\b|\bwhitespace\b|\bblanks?\b|\bindent|\btrailing\b|\bstrip|\btrim`)
-	saysNumber  = regexp.MustCompile(`(?i)\b(?:numbers?|integers?|percent|decimals?|digits?)\b`)
-	saysWhole   = regexp.MustCompile(`(?i)\bwhole\b|\bintegers?\b`)
-	saysPlaces  = regexp.MustCompile(`(?i)\bdecimals?\b|\bdigits? after\b|\bcents\b`)
-	isQuantity  = regexp.MustCompile(`^(?:COUNT|NUMBER|PRICE|AMOUNT|TIME|MINUTES|SECONDS|HOURS|DAYS|MS|WIDTH|HEIGHT|SIZE|X|Y|TOTAL|STOCK|DISCOUNT|PERCENT|QUANTITY|YEAR|DATE)$`)
-	isAnyText   = regexp.MustCompile(`^(?:NAME|KEY|TEXT|WORDS?|TITLE|CODE|ID|ADDRESS|LABEL)$`)
-	isWhole     = regexp.MustCompile(`^[+-]?\d+$`)
-	isNumber    = regexp.MustCompile(`^[+-]?\d+(?:\.\d+)?$`)
-	timeLike    = regexp.MustCompile(`\b[HMS]:(?:MM|SS)\b`)
-	isDate      = regexp.MustCompile(`^\d{4}-\d\d-\d\d$`)
-	placesAfter = regexp.MustCompile(`\.(\d+)$`)
+	saysSpaces   = regexp.MustCompile(`(?i)\bspaces?\b|\bwhitespace\b|\bblanks?\b|\bindent|\btrailing\b|\bstrip|\btrim`)
+	speaksQuotes = regexp.MustCompile(`(?i:\bquot)|\bCSV\b`)
+	saysNumber   = regexp.MustCompile(`(?i)\b(?:numbers?|integers?|percent|decimals?|digits?)\b`)
+	saysWhole    = regexp.MustCompile(`(?i)\bwhole\b|\bintegers?\b`)
+	saysPlaces   = regexp.MustCompile(`(?i)\bdecimals?\b|\bdigits? after\b|\bcents\b`)
+	isQuantity   = regexp.MustCompile(`^(?:COUNT|NUMBER|PRICE|AMOUNT|TIME|MINUTES|SECONDS|HOURS|DAYS|MS|WIDTH|HEIGHT|SIZE|X|Y|TOTAL|STOCK|DISCOUNT|PERCENT|QUANTITY|YEAR|DATE)$`)
+	isAnyText    = regexp.MustCompile(`^(?:NAME|KEY|TEXT|WORDS?|TITLE|CODE|ID|ADDRESS|LABEL)$`)
+	isWhole      = regexp.MustCompile(`^[+-]?\d+$`)
+	isNumber     = regexp.MustCompile(`^[+-]?\d+(?:\.\d+)?$`)
+	timeLike     = regexp.MustCompile(`\b[HMS]:(?:MM|SS)\b`)
+	isDate       = regexp.MustCompile(`^\d{4}-\d\d-\d\d$`)
+	placesAfter  = regexp.MustCompile(`\.(\d+)$`)
 )
 
 // lineForm is a form that the task gives for a line, such as `buy NAME COUNT PRICE`.
@@ -229,7 +230,7 @@ func notTheForm(goal, example, text string) (odd string, known bool) {
 	}
 	tidy := !saysSpaces.MatchString(goal) && !slices.ContainsFunc(theirs, edged)
 	for _, line := range lines {
-		if strings.Contains(line, `"`) && !strings.Contains(example, `"`) {
+		if strings.Contains(line, `"`) && (strings.Contains(example, `"`) || speaksQuotes.MatchString(goal)) {
 			continue // a part in quotes may have anything in it
 		}
 		if form, _ := fits(forms, line); form == nil {
