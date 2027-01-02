@@ -2066,6 +2066,31 @@ class Tasks(Case):
         self.assertEqual(self.run_task(script, task="TASK.md"), 0, self.out)
         self.assertEqual([("--- small/long.txt" in t, "--- small/b3.txt" in t) for t in (texts[1], texts[2])], [(True, False), (True, True)])
 
+    @proves("P213")
+    def test_a_file_in_the_folder_that_this_check_reads_is_not_kept_for_later(self):
+        """The script of this step gives the program the folder small, and the script of a later step names small/log.txt in it. The file is input of this
+        step: without it the model cannot see what it has to count. Before the names in scripts counted (P213) it was shown; now the prompt says
+        "Only for later steps, not needed now: ... small/log.txt" (review of 2027-01-03)."""
+        self.asks_first()
+        self.put("small/log.txt", "NEEDED one\nNEEDED two\n")
+        self.put("small/more.txt", "MORE three\n")
+        self.put("one.sh", "python3 count.py small\n")
+        self.put("one.out", "3\n")
+        self.put("two.sh", "python3 count.py small small/log.txt\n")
+        self.put("two.out", "2\n")
+        self.put("TASK.md", "# `python3 count.py FOLDER` prints how many lines the files in FOLDER have together, and with a FILE after it only those of FILE.\n## Steps\n"
+                 "- [ ] Write count.py for a folder\n  check: `bash one.sh | diff - one.out`\n- [ ] Add the file to count.py\n  check: `bash two.sh | diff - two.out`\n")
+        program = "import os, sys\nnames = sys.argv[2:] or [os.path.join(sys.argv[1], n) for n in os.listdir(sys.argv[1])]\nprint(sum(len(open(n).readlines()) for n in names))\n"
+        texts = {}
+
+        def script(n, body):
+            texts.setdefault(step_of(body), head(body))
+            return {**WRITE, "path": "count.py", "content": program}
+        self.run_task(script, task="TASK.md")
+        self.assertIn("--- small/more.txt", texts[1])
+        self.assertIn("NEEDED one", texts[1], texts[1])
+        self.assertNotRegex(texts[1], r"Only for later steps, not needed now: .*small/log\.txt")
+
     @proves("P212", "P219", "P220", "P221", "P222")
     def test_who_says_what_a_case_must_print_has_not_seen_the_program(self):
         """Real: the model named a mistake in words, and copied it from the program into what must be printed. The run was a false SUCCESS."""
