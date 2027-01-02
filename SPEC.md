@@ -1240,7 +1240,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P686** After the limit of `--hours`, a command or check that did not end in the 10 seconds of P4, and whose files are as they were, is not run again: what it said stands. A check whose time ran out is not run a second time to be traced. One hanging check made a run of 4 seconds take almost a minute.
 
-**P687** When the 90 seconds of the last look (P190) were not enough for all runs of the example or all variations, the report says so.
+**P687** When the 90 seconds of the last look (P190) were not enough for all runs of the example or all variations, the report says so. For other input there is always time for eight runs of the program, also when those of the example took all of the 90 seconds; only the limit of the run ends that sooner.
 
 **P620** A check of the model that ends with `kill` of what it started (`server & curl URL | grep -q hello; kill $!`) has the status of what it looked at, not that of the `kill`: the `kill` is taken off (the rule `own-status`). What a command starts is ended with it in any case (P42).
 

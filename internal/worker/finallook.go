@@ -262,7 +262,13 @@ func (w *Worker) finalLook() (unsteady *task.Step, why string) {
 				w.state.Looked = append(w.state.Looked, line)
 			}
 			for _, c := range found {
-				for _, line := range w.vary(step.ID, w.asRun(step), c, until) {
+				// The runs of the example may have taken all the time. Of a slow program nobody knew then whether it uses what goes in, and that was no
+				// reason against a SUCCESS: so there is always time for its own run, the five variations and two of otherTexts.
+				enough := time.Now().Add(time.Duration(8 * min(w.recheckCost, 60) * float64(time.Second)))
+				if enough.Before(until) {
+					enough = until
+				}
+				for _, line := range w.vary(step.ID, w.asRun(step), c, enough) {
 					if !slices.Contains(w.state.Looked, line) {
 						w.state.Looked = append(w.state.Looked, line)
 					}

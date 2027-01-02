@@ -96,3 +96,25 @@ func TestAProgramThatEndsWithAnErrorInTheCopyIsNotCalledSlow(t *testing.T) {
 		}
 	}
 }
+
+// The runs of the example took all the 90 seconds of the look, so a program of 14 seconds was not tried on any other input: one with a typed answer was a
+// SUCCESS, and the same one without its sleep UNPROVEN. That it was not looked at said nothing against it.
+func TestTheRunsOfTheExampleLeaveTimeForOtherInput(t *testing.T) {
+	defer func(was float64) { allLooks = was }(allLooks)
+	allLooks = 1
+	for name, prints := range map[string]string{"typed": "open(sys.argv[1]).read(); print('a\\nb')", "right": "print(open(sys.argv[1]).read(), end='')"} {
+		root := t.TempDir()
+		for file, text := range map[string]string{"in.txt": "a\nb\n", "in.out": "a\nb\n", "p.py": "import sys, time\ntime.sleep(0.4)\n" + prints + "\n"} {
+			must(os.WriteFile(filepath.Join(root, file), []byte(text), 0o666))
+		}
+		store, err := task.Open(root)
+		must(err)
+		must(store.Create("It prints the lines.", nil, []string{}, task.Config{}))
+		w := &Worker{store: store, state: store.State, space: workspace.New(root, nil, 30), cfg: &task.Config{Deadline: 1e12, CheckTimeout: 30}}
+		w.state.Steps = []*task.Step{{ID: 1, Status: "done", Check: "python3 p.py in.txt | diff - in.out", CheckFrom: "user"}}
+		w.finalLook()
+		if same := len(w.state.SameAlways) > 0; same != (name == "typed") {
+			t.Errorf("%s: %v %q", name, w.state.SameAlways, w.state.Looked)
+		}
+	}
+}
