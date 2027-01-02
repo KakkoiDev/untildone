@@ -325,6 +325,17 @@ class VerdictsWithRules(Case):
                 self.assertIn(change[0], right)
                 self.assertIn(self.verdict("a_rule_beside_the_list", right.replace(*change)), (4, 5), "wrong, and not called so\n" + self.out)
 
+    @proves("P1100", "P600")
+    def test_a_rule_about_very_large_numbers_is_tried_with_one(self):
+        """The task says "A and B may be very large", the case of the model for that rule is `python3 div.py 99999999999999999999 7`, and it is not run: "goes
+        in: a number with 20 digits" (plain-input), twice, so the rule counts as one for which no case could be run, which leaves the verdict as it is
+        (P718). A program that divides as floats breaks exactly this rule of the list and was a SUCCESS. P1100 lets such input in when the task speaks
+        of it; only a number of 12 digits written in the task did that (review of 2027-01-03)."""
+        right = WITH_RULES["a_message_to_standard_error"][5]
+        wrong = right.replace("a // b, 'rest', a % b", "int(a / b), 'rest', a - int(a / b) * b")
+        self.assertNotEqual(wrong, right)
+        self.assertIn(self.verdict("a_message_to_standard_error", wrong), (4, 5), "wrong, and not called so\n" + self.out)
+
     @proves("P1120")
     def test_without_the_rule_nobody_sees_where_a_message_goes(self):
         _, _, _, _, _, right, wrong = WITH_RULES["a_message_to_standard_error"]
