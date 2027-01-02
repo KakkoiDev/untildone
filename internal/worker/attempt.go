@@ -388,7 +388,12 @@ func lookWorth(c *actions.Action) float64 {
 
 // lookedEnough: from now on only what can change something is offered, until something has changed. This one number stands for four that had grown
 // beside each other and disagreed: one gave a program of several parts more looks, and another refused each of them.
-func (a *attempt) lookedEnough() bool { return a.looked >= float64(3+a.moreToRead()) }
+//
+// It also holds from the turn on at which an attempt with one file would be over (StallTurns): the turns that a program of several files has more are
+// for changing something. Each command counted a half, so an attempt of two files ended after six of them without ever hearing that it looked enough.
+func (a *attempt) lookedEnough() bool {
+	return a.looked >= float64(3+a.moreToRead()) || a.looked > 0 && a.idle >= a.cfg.StallTurns
+}
 
 // mustWrite: it has looked enough, and the step is to write a file. In 211 steps that got stuck, half of all turns only looked around.
 func (a *attempt) mustWrite() bool {

@@ -21,13 +21,25 @@ func TestAProgramOfAnotherLanguageThatIsOnlyThereOrCompiledIsNotProven(t *testin
 			}
 		}
 	}
-	for _, check := range []string{"go run main.go", "go run .", "cargo run", "gcc -o app main.c && ./app", "deno run app.ts", "grep -q 'fn main' main.rs"} {
+	for _, check := range []string{"go run main.go", "go run .", "cargo run", "gcc -o app main.c && ./app", "deno run app.ts"} {
 		if !unproven(check, "model") {
 			t.Errorf("the model's proof: %s", check)
 		}
 		if unproven(check, "user") {
 			t.Errorf("the person's check is no proof: %s", check)
 		}
+	}
+	// A look for words in the text of a program was a proof when the person had written it. In a TASK.md nobody can tell whether a person or `plan` did
+	// (P1171), so there it is none any more; given with --check it was typed, and is the person's decision.
+	words := &task.Step{Text: "Write the program", Check: "grep -q 'fn main' main.rs", CheckFrom: "user", Status: "done"}
+	if !Unproven(words) {
+		t.Error("words in the text of a program, in a task file, are a proof")
+	}
+	if words.Typed = true; Unproven(words) {
+		t.Error("the person typed the check, and it is no proof")
+	}
+	if !unproven(words.Check, "model") {
+		t.Error("the model's proof: words in the text of a program")
 	}
 	for _, check := range []string{"go test ./...", "cargo test", "go build ./... && go test ./...", "gcc -o t test_calc.c calc.c && ./t",
 		"go run main.go | grep -q 42", "gcc -o app main.c && ./app | grep -q 42", "make test", "test -s notes.txt"} {

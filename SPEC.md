@@ -265,6 +265,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `not_asked` | `name` | the plan had a step for a database that the task does not name; the program makes it |
 | `part_apart` | `step`, `program`, `apart` | when all was there, the program did not use this part, nor did anything that it uses (P922); `apart` false: now it does |
 | `renamed` | `from`, `to` | a planned file had the name of a module of Python and got another one, or it got the name that the task has for it (P924) |
+| `not_loaded` | `step` `unused` | `unused` true: the check of this step only looks whether its program is there, and no later check that tests something runs or loads that program, so the step is not proven (P1172); false: one does now |
 | `not_a_file` | `name` | the plan had a step for something that is no file to write: words and no name, or the file that holds the task |
 | `check_proposed` | `step` `check` `rejected` | the model proposed a check; `rejected`: why not, empty when taken |
 | `proposal_undone` | `check` `files` `lost` `kept_in` | trying a proposed check, or one in a plan, had changed files; they are as before again. `lost`: those that could not be put back. What it wrote is in `kept_in` |

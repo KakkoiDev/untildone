@@ -499,6 +499,11 @@ func sentence(r row) (string, bool) {
 		return "The plan named only files that are there already, so the whole task is the step.", false
 	case "old_output":
 		return fmt.Sprintf("Step %d passed its check only because of files that an earlier version of the program had written: %s. The program does not write them now.", r.count("step"), r.names("files", 3)), true
+	case "not_loaded":
+		if r.yes("unused") {
+			return fmt.Sprintf("Step %d was only looked for, and no later check runs or loads its program: nothing proves it yet.", r.count("step")), false
+		}
+		return fmt.Sprintf("A later check runs or loads the program of step %d now.", r.count("step")), false
 	case "from_before":
 		if r.yes("once") {
 			return step + " is right only once: the second time the program dies" + because(clip(r.str("died"), 120)) + ".", false
