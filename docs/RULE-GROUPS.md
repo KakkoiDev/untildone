@@ -23,3 +23,20 @@ No new rule meanwhile, but for a false `SUCCESS`, a hang or lost work.
 - **"Which file is missing?" has eight functions** over the same three inputs: `missing`, `stillToCome`, `listed`, `notMade`, `stillToWrite`, `leftOut`, `missed`, `notStarted`.
   (groups `act`, `plan`, `guard`)
 - `said-names` and `real-names` say the same thing in two ways. (group `plan`)
+
+## Improvements noticed on the way
+
+The owner, 2 January 2027: all improvements that are noticed get made. In the groups that are there, by correcting, fusing or removing; each is measured on the
+short project before and after.
+
+| Noticed in | What | Group | State |
+|---|---|---|---|
+| `hours`, all rules, round 1, step 1 | The model read the example outputs of later steps one after the other (`cost.out`, `days.out`, `problems.out`); only `people.out` belongs to the step. The attempt ran out of turns, the next one needed two. | `sight`, `act` | open |
+| the same | Asked for a file it had just written, the model wrote the same content again: 50 seconds and no change | `act` | open |
+| audit | Four counters for "it only looks" that contradict each other | `act` | open |
+| audit | Four lists of verbs for "this file is to go" | `guard`, `plan` | open |
+| audit | Eight functions for "which file is missing" | `act`, `plan`, `guard` | open |
+| audit | `said-names` and `real-names` are the same rule twice | `plan` | open |
+| audit | The answer of the third judge is not checked for being complete, as the first two are | `rules` | open |
+| interpreter, second run, step 2 | Eight turns in a row without a change, also with the five rules against lost thoughts | `act`, `sight` | open, the replay test is ready for it |
+| interpreter | Trying the rules of the task took an hour after the program was right | `rules` | open |
