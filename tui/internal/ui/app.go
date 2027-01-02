@@ -430,6 +430,10 @@ func (a *App) snapshot(m snapshotMsg) tea.Cmd {
 }
 
 func (a *App) key(msg tea.KeyPressMsg) tea.Cmd {
+	// Two quick presses of esc that arrive in one read are the same bytes as alt+esc. Nothing happened, and the page stayed.
+	if msg.String() == "alt+esc" {
+		msg = tea.KeyPressMsg{Code: tea.KeyEscape}
+	}
 	if a.notice.text != "" && a.now().Sub(a.noticeAt) > time.Second {
 		a.notice = note{}
 	}
