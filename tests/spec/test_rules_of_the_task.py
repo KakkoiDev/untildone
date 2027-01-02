@@ -711,6 +711,22 @@ class Rules(Case):
                 self.assertEqual(self.run_task(script, *OPTIONS, "--effort", "3", "--think", "on", task=SMALL, check=""), 4 if off else 0, self.out)
                 self.assertEqual(any(e["stands"] for e in self.journal("rule_tried")), bool(off), self.out)
 
+    @proves("P1140")
+    def test_a_sign_of_the_shell_alone_belongs_to_the_command_before(self):
+        """Real: the program was started with its output into the file that it was to read, and a right program was UNPROVEN."""
+        right = "import sys\nprint(*sorted(set(open(sys.argv[1]).read().split())), sep='\\n')\n"
+        case = {"case": "twice", "files": [], "commands": [["printf", "%s", "b\na\nb\n"], [">", "on.txt"], ["python3", "show.py", "on.txt"]], "must_print": ["a", "b"]}
+        for off in "", "sign-joined":
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                code = self.run_task(self.doubting(lambda rule, text: case, right, right, "no such value", prints=lambda text: ["a", "b"]), *OPTIONS, "--effort", "3", "--think", "on", task=SMALL, check="")
+                self.assertEqual(code, 0, self.out)
+                tried = self.journal("rule_tried")                 # without the rule nothing is tried: the program dies of the empty file
+                self.assertEqual({e["why"] == "holds" for e in tried}, {not off}, tried)
+                self.assertEqual({"printf %s" in e["commands"] and "> on.txt" in e["commands"] for e in tried}, {not off}, tried)
+
     @proves("P758")
     def test_a_file_that_the_program_makes_itself_is_left_out_of_the_case(self):
         """Real: `printf '' > db` in front of a right program: "no such table: books"."""
