@@ -70,3 +70,27 @@ func TestAFormNamesTheKeysOfTheFieldOneIsIn(t *testing.T) {
 	s.until("the command", func() bool { return s.a.current.(*setup).form.GetFocusedField().GetKey() == "command" })
 	has(s, "command of the server", []string{"enter save", "esc leave", "shift+tab back"}, "enter next")
 }
+
+// Found by using it in a window of 60 by 15: of the three ways to get steps only the first was in sight, and nothing said that there are
+// others. The question says how many there are, and which keys show them.
+func TestALowWindowSaysThatThereAreMoreChoices(t *testing.T) {
+	s := newSim(t, fakeAt(), 60, 15)
+	s.see("Server up")
+	s.press("n")
+	s.see("Who writes the steps? (3 ways: ↑↓)")
+	s.write("Count words")
+	s.press("enter")
+	s.focus("dir")
+	s.press("enter")
+	s.focus("how")
+	s.see("The model writes them")
+	s.press("down", "down")
+	s.see("We talk it through first")
+	fits(t, s.a, nil)
+
+	s = newSim(t, fakeAt(), 80, 24) // all three are in sight
+	s.see("Server up")
+	s.press("n")
+	s.see("Who writes the steps?", "The model writes them", "I write them myself", "We talk it through first")
+	s.not("ways: ↑↓")
+}

@@ -213,6 +213,11 @@ func (c *create) resize(w, h int) {
 	}
 	c.what.Description(about).Lines(max(least, min(6, h-13)))
 	c.who.Height(1 + map[bool]int{true: 2, false: c.ways}[h < 14]) // the list scrolls in a low window: what is typed needs the room
+	who := "Who writes the steps?"
+	if h < 14 { // one or two of them are in sight there, and nothing said that there are more
+		who += fmt.Sprintf(" (%d ways: ↑↓)", c.ways)
+	}
+	c.who.Title(who)
 	c.form.WithWidth(w - 2).WithHeight(h)
 	if c.form.GetFocusedField().GetKey() != "dir" {
 		c.where.field.Value(&c.dir) // else it goes on showing the end that a narrower window had room for
