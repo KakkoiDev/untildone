@@ -6,3 +6,4 @@ tui/bin/
 dist/
 untildone-test
 /untildone
+.outside-*/

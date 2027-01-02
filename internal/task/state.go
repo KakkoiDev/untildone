@@ -185,8 +185,10 @@ type Config struct {
 	MaxWait      float64 `json:"max_wait"`
 	ServerWait   float64 `json:"server_wait"`
 	ReplyTokens  int     `json:"reply_tokens,omitempty"`
-	Share        bool    `json:"share,omitempty"` // the time is the share of a task of the queue, which goes on with it later
-	Until        float64 `json:"until,omitempty"` // the deadline on the clock of Passed
+	Share        bool    `json:"share,omitempty"`      // the time is the share of a task of the queue, which goes on with it later
+	Until        float64 `json:"until,omitempty"`      // the deadline on the clock of Passed
+	Confine      string  `json:"confine,omitempty"`    // how commands are kept from writing outside the project folder: sandbox-exec, landlock
+	Unconfined   string  `json:"unconfined,omitempty"` // why they are not
 
 	read *py.Object
 }

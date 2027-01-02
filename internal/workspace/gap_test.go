@@ -18,6 +18,9 @@ import (
 
 // The test program is also a worker that runs one command.
 func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == Helper { // and, on Linux, what a confined command begins as
+		os.Exit(Confine(os.Args[2:]))
+	}
 	if folder := os.Getenv("ONE_COMMAND_IN"); folder != "" {
 		heart := proc.NewHeart(filepath.Join(folder, ".untildone/heartbeat.json"))
 		s := New(folder, nil, 30)

@@ -17,6 +17,7 @@ import (
 	"github.com/KakkoiDev/untildone/internal/proc"
 	"github.com/KakkoiDev/untildone/internal/task"
 	"github.com/KakkoiDev/untildone/internal/worker"
+	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
 // UI opens the screen. The main program sets it, because the screen is a module above this one.
@@ -24,6 +25,9 @@ var UI func(args []string) int
 
 // Main runs one command and returns its exit code.
 func Main(argv []string) int {
+	if len(argv) > 0 && argv[0] == workspace.Helper { // a command of the model begins, on Linux: before all that takes time
+		return workspace.Confine(argv[1:])
+	}
 	if len(argv) > 0 && argv[0] == "bench" {
 		return bench.Main(argv[1:], UserOptions, pageForBench)
 	}

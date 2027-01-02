@@ -21,6 +21,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/KakkoiDev/untildone/internal/proc"
+	"github.com/KakkoiDev/untildone/internal/worker"
 	"github.com/KakkoiDev/untildone/internal/workspace"
 )
 
@@ -221,10 +222,14 @@ var tidy struct {
 }
 
 // trials prepares a workspace for trying checks: what they write is undone, also when the user stops us in the middle. The project may
-// have no .untildone, and gets none here, so what they wrote is kept with the temporary files.
+// have no .untildone, and gets none here, so what they wrote is kept with the temporary files. What they write outside of the project cannot be
+// undone: so they are kept from it as the commands of a run are, where the system can do it (the rule `confined`).
 func trials(space *workspace.Space) (aside string) {
 	if tidy.aside == "" {
 		tidy.aside = filepath.Join(os.TempDir(), fmt.Sprintf("untildone-undone-%d", time.Now().UnixNano()))
+	}
+	if !worker.RuleOff("confined") {
+		space.Confine, _ = workspace.Confinement()
 	}
 	space.OnChild, space.OnTrial = onChild, func(trial *workspace.Trial) { tidy.trial.Store(trial) }
 	return tidy.aside

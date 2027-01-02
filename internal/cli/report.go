@@ -175,6 +175,9 @@ func report(store *task.Store, active bool) string {
 	} else if state.Trouble != "" { // nobody waits any more
 		out = append(out, "  When it ended, "+state.Trouble)
 	}
+	if why := state.Config.Unconfined; why != "" {
+		out = append(out, "  Commands were NOT kept inside the project folder, so they could write wherever you can: "+why)
+	}
 	if closed := readOnly(filepath.Dir(store.Dir), state); len(closed) > 0 {
 		out = append(out, fmt.Sprintf("  WARNING, read-only, so nothing could be written there: %s. If it has to be changed, give yourself the right (chmod u+w NAME), then: untildone rework%s", some(closed), at(filepath.Dir(store.Dir))))
 	}

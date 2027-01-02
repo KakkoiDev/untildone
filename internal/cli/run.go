@@ -80,6 +80,20 @@ func configuration(a *Args) task.Config {
 	return cfg
 }
 
+// confinement is how the commands of this run are kept from writing outside of the project folder, or why they are not (the rule `confined`).
+// With the rule switched off it is neither, and nothing is said of it.
+func confinement(cfg task.Config) (how, why string) {
+	switch {
+	case worker.RuleOff("confined"):
+		return "", ""
+	case cfg.Unconfined != "": // only a test can have said so
+		return "", cfg.Unconfined
+	case cfg.ShellPrefix != "": // a person who names a box of their own has it run in there; ours around theirs would break it, or confine the wrong thing
+		return "", "they run through --shell-prefix, and untildone does not look into that"
+	}
+	return workspace.Confinement()
+}
+
 // unlikely: nobody has a window of 7 tokens; whoever says so does not know.
 const unlikely = 255
 
@@ -824,11 +838,17 @@ func run(a *Args, root string) int {
 			}
 		}
 		store.BeginRun()
+		cfg.Confine, cfg.Unconfined = confinement(cfg)
 		store.State.Config, store.State.Status, store.State.Trouble = cfg, "running", ""
 		err = store.Save()
 	}
 	if err != nil {
 		return problem("%s", proc.Error(err))
+	}
+	if cfg.Confine != "" {
+		store.Log("confined", "how", cfg.Confine, "places", workspace.Writable(root))
+	} else if cfg.Unconfined != "" {
+		store.Log("confined", "how", "", "why", cfg.Unconfined)
 	}
 	stop := signals()
 	hint("Working in %s. Ctrl-C stops it, and `untildone run` goes on later.", root)

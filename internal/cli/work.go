@@ -97,7 +97,7 @@ func work(folder string, supervisorPid int) int {
 // begin makes the worker of this folder.
 func begin(store *task.Store, heart *proc.Heart, client *llm.Client, folder string, prefix []string) *worker.Worker {
 	space := workspace.New(folder, prefix, store.State.Config.CommandS)
-	space.Named = ofPerson(store.State)
+	space.Named, space.Confine = ofPerson(store.State), store.State.Config.Confine
 	space.Beat, space.OnChild, space.Running = heart.Beat, heart.OnChild, func(command string) { heart.Running(store.Hide(command)) }
 	return worker.New(store, space, client, &store.State.Config)
 }

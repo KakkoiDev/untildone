@@ -232,6 +232,11 @@ func sentence(r row) (string, bool) {
 	switch r.str("event") {
 	case "worker_start":
 		return "The work starts with the model " + modelName(r.str("model")) + ".", false
+	case "confined":
+		if r.str("how") == "" {
+			return "Commands are NOT kept inside the project folder" + because(reason) + ": they can write wherever you can.", true
+		}
+		return "Commands can write only inside the project folder and in the folders for temporary files.", false
 	case "worker_restart":
 		return "The work stopped unexpectedly" + because(stopped(reason)) + " and is started again; nothing is lost.", false
 	case "server_start":

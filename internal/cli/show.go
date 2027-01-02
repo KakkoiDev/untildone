@@ -36,6 +36,8 @@ type statusJSON struct {
 	Lost    []workspace.Loss `json:"lost"`
 	Verdict string           `json:"verdict"` // SUCCESS, UNPROVEN, FAILED; "" while there is none
 	Read    []string         `json:"read"`    // documents that nothing tested: a person has to read them
+	// why the commands of the last run were not kept from writing outside of the project folder; not there when they were
+	Unconfined string `json:"unconfined,omitempty"`
 }
 
 type stepJSON struct {
@@ -55,7 +57,7 @@ type stepJSON struct {
 
 func statusOf(store *task.Store) statusJSON {
 	s, root := store.State, filepath.Dir(store.Dir)
-	out := statusJSON{s.Status, !free(root), root, s.Goal, s.Model, s.Turns, s.Created, s.Ended, s.Why, s.Trouble, []stepJSON{}, nil, nil, []workspace.Loss{}, "", []string{}}
+	out := statusJSON{s.Status, !free(root), root, s.Goal, s.Model, s.Turns, s.Created, s.Ended, s.Why, s.Trouble, []stepJSON{}, nil, nil, []workspace.Loss{}, "", []string{}, s.Config.Unconfined}
 	if !out.Active {
 		out.Verdict, _ = verdict(s)
 		_, read := worker.Untested(s)

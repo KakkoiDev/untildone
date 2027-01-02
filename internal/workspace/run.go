@@ -120,6 +120,10 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 	defer write.Close()
 
 	words := append(append([]string{}, s.Prefix...), "bash", "-o", "pipefail", "-c", command)
+	program := words[0]
+	if _, err := exec.LookPath("bash"); s.Confine != "" && err == nil { // without bash the error is the one of bash, as ever
+		words = confining(s.Confine, Writable(s.Root, s.home), words)
+	}
 	s.Running(strings.TrimPrefix(command, linuxSed))
 	cmd, err := proc.StartSmall(func() *exec.Cmd {
 		cmd := proc.Command(s.Root, words...)
@@ -135,7 +139,7 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 		return NotStarted, "could not start: " + proc.Error(err)
 	}
 	if err != nil {
-		name := words[0]
+		name := program
 		if !isDir(s.Root) {
 			name = s.Root
 		}
@@ -153,6 +157,9 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 	code, wrong, late := s.watch(cmd, own, said, &timeout, over)
 	said.finish()
 	text := strings.ReplaceAll(py.Strip(py.Decode(said.ends())), s.Root+"/", "") // long absolute paths cost tokens, and small models copy them (wrongly) into their next command
+	if s.Confine != "" && !s.NoReason {
+		text += s.refused(text)
+	}
 	if wrong != "" {
 		text = fmt.Sprintf("%s\n[stopped: %s]", py.Tail(text, 1500), wrong)
 	}
