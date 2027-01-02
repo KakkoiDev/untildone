@@ -3388,6 +3388,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The limit of 1,000 is measured in whole projects. Reading the moments showed a fault of the harness: in all 7 stuck moments of step 3 the input of the check was not in the prompt, because only the script `names.sh` names it, and 17 examples of later steps were (P213).
 - **Lesson:** read what the model was shown before you ask why it thinks so long. A dozen settings could not help it out of a moment in which the thing it needed was missing.
 
+### The right files, a started thought and a stop at the first code, on the same 16 moments
+
+- **Question:** Does it help to show the input that the check uses, to begin the thought for the model, or to end it where it writes code?
+- **Setup:** The moments and the model of the entry before this one, once each.
+- **Result:** Right files: in the 4 good moments 4 passed their check, with a limit of 1,000 tokens too (in 12.3 seconds each); as it is 1 passed, with the limit alone 2. In the 12 stuck moments nobody passed; useful 75 %, with the limit 83 % at 25.0 seconds each. Thought begun for it ("The next thing to do in this step is to"): 42 % useful and 83.4 seconds each. Stop at the first code: 67 %, 44.1. Limit and its own words: 58 %, 31.6.
+- **Verdict:** mixed. The right files help while the model is on its way, and do not free it when it is stuck. To begin the thought made it worse.
+- **What it changed:** The files of P213 stay. The started thought and the stop at code are not built.
+- **Lesson:** four moments are few. What a stuck model has before it, a long conversation of failed turns, is tested next.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

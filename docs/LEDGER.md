@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**299 experiments:** 125 worked, 67 failed or were refuted, 56 mixed, 30 inconclusive, 21 other.
+**300 experiments:** 125 worked, 67 failed or were refuted, 57 mixed, 30 inconclusive, 21 other.
 
 ## What failed or was refuted
 
@@ -474,3 +474,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [A step that names four files, and the model that only read (2027-01-02)](EXPERIMENTS.md#a-step-that-names-four-files-and-the-model-that-only-read-2027-01-02) | **worked** One run. It is the third of the four bigger projects that ends right from zero and says so. | What the harness can know, it should not ask. When a file is missing and has to be written, the next action has one answer. |
 | [Where 58 minutes of an interpreter went: the thought was right, and lost (2027-01-02)](EXPERIMENTS.md#where-58-minutes-of-an-interpreter-went-the-thought-was-right-and-lost-2027-01-02) | **other** The cause is found; the repairs are not measured yet. | "It thinks too much" was a symptom. It thought the same again, because what it had found out was thrown away. |
 | [Eleven ways to shorten a thought, on 16 recorded moments](EXPERIMENTS.md#eleven-ways-to-shorten-a-thought-on-16-recorded-moments) | **other** Partly worked. A limit of 1,000 halves the cost of a useful action; the differences in what is useful are one or two moments of 12. | read what the model was shown before you ask why it thinks so long. A dozen settings could not help it out of a moment in which the thing it needed was missing. |
+| [The right files, a started thought and a stop at the first code, on the same 16 moments](EXPERIMENTS.md#the-right-files-a-started-thought-and-a-stop-at-the-first-code-on-the-same-16-moments) | **mixed** The right files help while the model is on its way, and do not free it when it is stuck. To begin the thought made it worse. | four moments are few. What a stuck model has before it, a long conversation of failed turns, is tested next. |
