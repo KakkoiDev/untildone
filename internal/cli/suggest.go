@@ -54,6 +54,9 @@ func (c *command) unknown(rest []string, more []option) error {
 		if c.file == "queue-rework" {
 			text += `. What is wrong needs quotes: untildone queue rework 3 "the seconds are missing"`
 		}
+		if c.file == "log" { // status takes its folder as a word, log does not
+			text += ". The folder is given with --dir: untildone log --dir " + py.Quote(word)
+		}
 		if c.file == "plan" {
 			text += `. A problem of more than one word needs quotes: untildone plan "sum sales.csv by month"`
 		}

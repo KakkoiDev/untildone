@@ -41,7 +41,8 @@ EXIT CODES
   4    UNPROVEN: finished, but something is not proven; the first line of
        the report says what (nothing tested a step, only tests of the model
        passed, the rules of the task were not tried, ...)
-  5    FAILED: finished, but some check does not pass
+  5    FAILED: finished, but a step was given up: its check does not pass,
+       or it has none and the model never said that it is done
   130  interrupted; the same command goes on later
 
 MORE

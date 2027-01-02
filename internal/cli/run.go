@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -176,6 +177,27 @@ func unfit(root string) string {
 		return fmt.Sprintf("%s is a link to %s, which is not there. If that is on another disk, connect it", root, to)
 	}
 	return ""
+}
+
+// noPrefix: the --shell-prefix cannot be split into words, or its program is not there. The first only the worker found out: it was started 17
+// times, and the run ended with "it crashes at once". With the second every command and every check "could not start": the model used all its
+// tries on steps that nothing could pass, and the report said that it had made nothing. root "": the folder is not known yet.
+func noPrefix(a *Args, root string) string {
+	words, err := py.ShlexSplit(a.ShellPrefix)
+	if err != nil {
+		return fmt.Sprintf("--shell-prefix cannot be read as the words of a command: %v", err)
+	}
+	if len(words) == 0 {
+		return ""
+	}
+	if name := words[0]; !strings.Contains(name, "/") {
+		if _, err := exec.LookPath(name); err == nil {
+			return ""
+		}
+	} else if root == "" || exists(name) && filepath.IsAbs(name) || exists(filepath.Join(root, name)) { // as it is started: from the project folder
+		return ""
+	}
+	return fmt.Sprintf("--shell-prefix: %s is not installed on this computer, or not in PATH, so no command and no check could run", words[0])
 }
 
 // open is task.Open for a person who begins. task.Open takes for itself the right to write, against a command of the model that took it.
@@ -635,7 +657,7 @@ func run(a *Args, root string) int {
 			wrong = nothingToRepair
 		}
 	}
-	if wrong = cmp.Or(wrong, llm.BadAddress(a.URL)); wrong != "" {
+	if wrong = cmp.Or(wrong, llm.BadAddress(a.URL), noPrefix(a, root)); wrong != "" {
 		return problem("%s", wrong)
 	}
 	made := !exists(root)

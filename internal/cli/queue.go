@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/KakkoiDev/untildone/internal/llm"
 	"github.com/KakkoiDev/untildone/internal/proc"
 	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/supervisor"
@@ -56,6 +57,9 @@ func lineUp(a *Args, options []string) int {
 		say("no runner works on the queue now. To start one: untildone queue run")
 		return 0
 	case "run":
+		if wrong := noRun(options); wrong != "" {
+			return problem("%s", wrong)
+		}
 		proc.StayAwake(runtime.GOOS)
 		return runQueue(line, options, cmp.Or(a.Hours, a.Slice), a.Watch)
 	}
@@ -82,6 +86,21 @@ func lineUp(a *Args, options []string) int {
 	}
 	afterFailure(rows)
 	return 0
+}
+
+// noRun is what every run of the line would refuse before it began (3): an address that is none, a key file that is not there, a shell prefix
+// that is not installed. With it each task was tried three times, and the whole line stood there as `could not run`.
+func noRun(options []string) string {
+	given, _, err := parse(append([]string{"run"}, options...))
+	if err != nil {
+		return "" // said already
+	}
+	if given.KeyFile != "" {
+		if _, err := key(given); err != nil {
+			return err.Error()
+		}
+	}
+	return cmp.Or(llm.BadAddress(given.URL), noPrefix(given, ""))
 }
 
 func afterFailure(rows []*task.Row) {
@@ -376,7 +395,7 @@ func runQueue(line *task.Queue, options []string, hours float64, watch bool) int
 	say(task.Text(rows))
 	afterFailure(rows)
 	for _, row := range rows {
-		if row.Status != "finished" || row.Result == results[5] {
+		if row.Status != "finished" || failedWords(row.Result) {
 			return 1
 		}
 	}
@@ -401,7 +420,7 @@ func asReported(rows []*task.Row) {
 		case "UNPROVEN":
 			row.Result = resultOf(row.Dir, 4)
 		case "FAILED":
-			row.Result = results[5]
+			row.Result = resultOf(row.Dir, 5)
 		}
 	}
 }
@@ -605,13 +624,25 @@ func gotTo(folder string) (at struct{ turns, plans, over, looks, looked, rounds 
 // resultOf is what the line says of a task that is over. "Not proven" (4) has more reasons than a step without a check: then it is the one
 // that stands in the report.
 func resultOf(folder string, code int) string {
-	if state := task.ReadState(filepath.Join(folder, ".untildone", "state.json")); code == 4 && state != nil {
+	state := task.ReadState(filepath.Join(folder, ".untildone", "state.json"))
+	if code == 4 && state != nil {
 		untested, _ := worker.Untested(state)
 		if word, why := verdict(state); word == "UNPROVEN" && (len(untested) == 0 || state.Status == "finished") {
 			return py.Head("finished, not proven: "+why, 300)
 		}
 	}
+	// "Some checks do not pass" was said of a task whose only step had no check at all: then the line says what the report says.
+	if code == 5 && state != nil && !slices.ContainsFunc(state.Steps, func(s *task.Step) bool { return s.Status != "done" && s.Check != "" }) {
+		if word, why := verdict(state); word == "FAILED" {
+			return py.Head(task.NotDone+why, 300)
+		}
+	}
 	return results[code]
+}
+
+// failedWords: what the line says of this task is that it ended FAILED.
+func failedWords(result string) bool {
+	return result == results[5] || strings.HasPrefix(result, task.NotDone)
 }
 
 // whyNot is what kept a task from running, as far as its folder tells: a mistake in its settings, a task file that cannot be read, or what the run found out at the server.

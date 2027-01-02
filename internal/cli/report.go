@@ -77,7 +77,7 @@ func report(store *task.Store, active bool) string {
 		}
 	}
 	slices.Sort(cuts)
-	done, settled, unchecked, empty, unworked := 0, 0, 0, 0, 0
+	done, settled, unchecked, empty, unworked, idle := 0, 0, 0, 0, 0, 0
 	for _, s := range state.Steps {
 		switch {
 		case s.Status == "done":
@@ -86,6 +86,8 @@ func report(store *task.Store, active bool) string {
 			empty++
 		case s.Status == "settled" && s.Suspected && s.Turns == 0 && s.Attempts == 0:
 			unworked++
+		case s.Status == "settled" && s.Check != "" && s.Turns == 0 && s.Attempts == 0: // the worker broke off on it each time: "worked on" was not true
+			idle++
 		case s.Status == "settled" && s.Check == "":
 			unchecked++
 		case s.Status == "settled":
@@ -101,6 +103,7 @@ func report(store *task.Store, active bool) string {
 		first += ", model " + state.Model
 	}
 	out, weak := []string{first}, 0
+	space := workspace.New(filepath.Dir(store.Dir), nil, 120)
 	word, why := "", ""
 	if !active {
 		word, why = verdict(state)
@@ -124,6 +127,11 @@ func report(store *task.Store, active bool) string {
 			mark = "~"
 		}
 		known := trust[s.CheckFrom]
+		if files, tests := worker.OfPerson(store, space, s); len(files) > 0 { // who wrote what: the answer is the person's
+			known = " (this check compares the result with your " + strings.Join(files, " and ") + ")"
+		} else if tests {
+			known = " (the model chose this check; the tests that it runs are yours)"
+		}
 		if s.Status == "done" && s.Attempts == 0 && s.Turns == 0 && s.Check != "" {
 			known += " (its check passed without any work on this step)"
 		}
@@ -157,6 +165,9 @@ func report(store *task.Store, active bool) string {
 	} else if unworked > 0 {
 		out = append(out, "  [~] = the check does not pass; the program was not changed for it")
 	}
+	if idle > 0 {
+		out = append(out, "  [~] = the check does not pass; nothing was changed for it, because the work on it never began")
+	}
 	if unchecked > 0 {
 		out = append(out, "  [~] = worked on, but never said to be done, and there is no check to tell: the model's best version was kept")
 	}
@@ -181,7 +192,6 @@ func report(store *task.Store, active bool) string {
 	if closed := readOnly(filepath.Dir(store.Dir), state); len(closed) > 0 {
 		out = append(out, fmt.Sprintf("  WARNING, read-only, so nothing could be written there: %s. If it has to be changed, give yourself the right (chmod u+w NAME), then: untildone rework%s", some(closed), at(filepath.Dir(store.Dir))))
 	}
-	space := workspace.New(filepath.Dir(store.Dir), nil, 120)
 	changed, lost := space.ChangedSince(filepath.Join(store.Dir, "original"))
 	if made := space.NewSince(filepath.Join(store.Dir, "original")); len(made) > 0 {
 		out = append(out, "  new files: "+some(made))

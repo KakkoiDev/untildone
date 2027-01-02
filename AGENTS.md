@@ -41,7 +41,7 @@ the person confirm them; go back when something is not feasible), then **impleme
 (bench the result). Several projects wait in a **queue** that can be reordered, paused and added to while it runs. The person who is
 not technical should still get engineering discipline: tests first, checks that prove the work, an honest report.
 
-Today: `untildone plan`, `untildone run`, `untildone queue ...`, `untildone bench ...`, `untildone status|log`, and the TUI.
+Today: `untildone plan`, `untildone draft`, `untildone check`, `untildone run`, `untildone rework`, `untildone queue ...`, `untildone bench ...`, `untildone status|log`, and the TUI (`untildone ui`).
 
 ## Layout
 
