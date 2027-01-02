@@ -71,6 +71,16 @@ func (w *Worker) stillToCome(step *task.Step) []string {
 	})
 }
 
+// listed is the rule listed-files: those of them that the step orders all the same, one after the other and each with words of its own. The check
+// passed without rules.py, so the step was done, and a SUCCESS did not say that a file of the task was never written.
+func (w *Worker) listed(step *task.Step) []string {
+	if ruleOff("listed-files") {
+		return nil
+	}
+	names := listed(step.Text)
+	return keepIf(w.stillToCome(step), func(name string) bool { return slices.Contains(names, name) })
+}
+
 // usedThere, the rule used-there: "Write rules.py and use it in library.py" names two files to change. Once rules.py was there, only that one
 // counted: a 40B model was told that nothing calls it, and was asked nine times which line of rules.py is wrong. As long as nothing calls
 // what the step made, the programs that it names and that are there are to be changed too, and they come first; what was changed so stays.
@@ -194,8 +204,9 @@ func (w *Worker) notMade(step *task.Step) []string {
 	}
 	made := toMake(step.Text)
 	whole := len(w.state.Steps) == 1 && takesAway.Search(step.Text) == nil // the step is the task: the program that it starts is what it is for
+	listed := w.listed(step)
 	return keepIf(w.absent(w.spoken(step.Text)), func(name string) bool {
-		return (whole && w.startedBy(name) || slices.ContainsFunc(made, func(o output) bool { return o.name == name })) &&
+		return (whole && w.startedBy(name) || slices.ContainsFunc(made, func(o output) bool { return o.name == name }) || slices.Contains(listed, name)) &&
 			!slices.ContainsFunc(w.carried(step), func(a arrival) bool { return a.from == name }) && !w.takenLater(step, name)
 	})
 }

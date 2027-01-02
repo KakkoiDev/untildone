@@ -647,6 +647,31 @@ class Ends(Case):
         self.assertEqual(self.state()["steps"][0]["turns"], 12)
         self.assertIn("  [~] 1. Write c.txt and d.txt", self.out)
 
+    @proves("P1078", "P7")
+    def test_each_file_of_a_list_with_descriptions_is_asked_for(self):
+        """Real: a step ordered reading.py, rules.py and shop.py and said of each what it does. Its check passed without rules.py, which was never
+        written, and the SUCCESS did not say so."""
+        order = "Write cut.py, which cuts the words, sums.py, which counts them, and main.py with the command `all`."
+        text = {"cut.py": "def cut(text):\n    return text.split()\n", "sums.py": "def count(words):\n    return len(words)\n", "main.py": "print(3)\n"}
+        for off in ("listed-files", ""):
+            for lazy in (False, True):
+                with self.subTest(off=off, lazy=lazy):
+                    self.again()
+                    for name in text:
+                        (self.root / name).unlink(missing_ok=True)
+                    self.env["UNTILDONE_WITHOUT"] = off
+                    self.steps(order + " | python3 main.py | grep -qx 3")
+
+                    def script(n, body):
+                        for name in text:
+                            if wants_file(body, name):
+                                return "```python\n" + text["main.py" if lazy and name == "sums.py" else name] + "```"
+                        missing = [name for name in text if not self.there(name)[0] and not (lazy and name == "sums.py")]
+                        return {"thought": "", "tool": "write_file", "path": "main.py" if "main.py" in missing else (missing or ["main.py"])[0]} if kind(body) == "action" else {"command": "none"}
+                    code = self.run_task(script, "--effort", "4", "--rework", "0", "--hours", "0.1", task="TASK.md", check="")
+                    self.assertEqual((code, self.there("sums.py")[0]), (0, False) if off else (5, False) if lazy else (0, True), self.out)
+                    (self.assertIn if lazy and not off else self.assertNotIn)("Required file missing: sums.py", self.out)
+
     @proves("P7")
     def test_endless_hesitation_ends(self):
         self.asks_first()

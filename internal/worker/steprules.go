@@ -200,6 +200,47 @@ func orders(text string) []order {
 	return out
 }
 
+var (
+	describes  = rule(`<Q>,?\s+(?:which|that)\b(?!\s+(?:is|are|was|were|has|have|exists?|already|stays?|you|we|I)\b)`, py.I)
+	nextListed = rule(`,\s*(?:and\s+)?<Q>(FILE)(?=<Q>\s*(?:,?\s+(?:which|that|with)\b|:|\.?\s*$))`, py.I)
+	endsInFile = rule(`FILE<Q>\s*$`, py.I)
+)
+
+// listed are the further files of an order that says of each what it does: "Write a.py, which reads the file, b.py, which cuts it, and c.py." For
+// toMake a sentence ends at its first "which", so only a.py was ordered. A file counts here when it has words of its own like the first one, or
+// stands behind one that has. Behind another file it may belong to what that one does ("which uses b.py, c.py"), and then the list is over.
+func listed(text string) (names []string) {
+	defer tooLong()
+	text = sentences(text)
+	if unsure.Search(text) != nil || elsewhere.Search(text) != nil {
+		return nil
+	}
+	for _, sentence := range split(sentenceEnd, text) {
+		verb := firstVerb.Match(sentence)
+		if verb == nil || writes.Fullmatch(py.Lower(verb.Group(1))) == nil {
+			continue
+		}
+		rest := verb.Group(2)
+		first := written.Match(rest)
+		if first == nil {
+			continue
+		}
+		rest = rest[first.End(0):]
+		for n := 0; describes.Match(rest) != nil; n++ {
+			next := nextListed.Search(rest)
+			if next == nil || endsInFile.Search(rest[:next.Start(0)]) != nil {
+				break
+			}
+			rest = rest[next.End(0):]
+			if n == 0 && describes.Match(rest) == nil {
+				break
+			}
+			names = append(names, next.Group(1))
+		}
+	}
+	return names
+}
+
 // output is a file that a step makes.
 type output struct {
 	name  string

@@ -1377,6 +1377,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1131** The examples of a folder are all compared, not the first three only (the rule `every-example`). When three pairs of a folder go into a check (P127), the other pairs in the same folders with the same two endings go into it too, up to 12 of one kind; a file that the task orders to be written is none. When a passing check compares some pairs of a kind in a folder and does not go over that folder by itself (`for f in examples/*`), each other pair of that kind that no passing check compares is an example that nobody looked at: the run is `UNPROVEN`, and the report names it (P171).
 
+**P1078** A step that orders several programs and says of each what it does (`Write a.py, which reads the file, b.py, which cuts it, and c.py`) is not done while one of them is not there, as in P7 (the rule `listed-files`). Not when another step makes it, when the step takes something away, or when the name belongs to what another file does (`which uses b.py, c.py`).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
