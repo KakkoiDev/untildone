@@ -3352,6 +3352,24 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** the rule `listed-files` (P1078), and a plain repair: the count of interruptions of the look at the rules begins again with each run.
 - **Lesson:** A night with a fast model ends before most of the trouble comes; the trouble has to be paced by the work, not by the clock.
 
+### The first whole night of Flint on the Mac: ten projects with trouble (2027-01-02)
+
+- **Question:** Does a queue of ten projects, four of them large, get through a night with the 40B model on the owner's Mac, and is each verdict true?
+- **Setup:** `bench/night/night.py`, set 01, version `c9cfdd1`, Flint 1.1, context 32768, thinking on, one slot. Runners and workers were killed, the line was stopped, started and changed.
+- **Result:** The line itself came through all of it. Of the ten: 6 `SUCCESS` and right (agent, colors, shop, config, uptime, mentions), 1 right and called `UNPROVEN` (proxy), 1 `FAILED` and said so (website builder, 163 turns), **1 false `SUCCESS`** (library), 1 not finished (interpreter: no step done in an hour and 77 turns; the night was stopped there by hand, because the cause was known).
+- **Verdict:** partly worked. The queue does what it should; a false `SUCCESS` is the worst end there is, and two projects were lost to mistakes of the harness.
+- **What it changed:** each has a cause in the harness. *library*: two answers that do not agree ended the question; now a third one decides (`third-judge`), which was not tried with Flint yet. The hidden check has a second line that fails, about a database whose columns have no type; the task does not ask for that. *proxy*: a case said which sign the shell adds, and that stood alone (`sign-joined`, P1140). *website builder*: the plan had a step "Write source/posts/bread.md" and the model wrote over the example of the person (`folder-input`, P1142). *interpreter*: see the next entry. And a task whose share of the queue's time ends is told so, not that `--hours` is over (P1141).
+- **Lesson:** A night shows what single runs hide: the mistakes were in how steps, examples and files of a person are treated, not in the queue.
+
+### A step that names four files, and the model that only read (2027-01-02)
+
+- **Question:** Why does the interpreter get no step done in an hour, when each of its files is written in seconds?
+- **Setup:** The journal of that night, project `lang`, step 1 "Write lexer.py …, tree.py …, runner.py …, and mini.py". Then the same project from zero with the repaired version `3114e27`.
+- **Result:** The harness asked straight for the first file only, and it came in 13 seconds. From then on the model could choose: 51 of 70 turns were commands, and 20 changed something. `mini.py`, which every check starts, was missing. It was written once, in step 2, and the fresh start took it away with a `tree.py` that did not compile. With the repairs all four files were there after 2.2 minutes, step 1 passed after 11.4 and step 2 after 14.5.
+- **Verdict:** worked for these two steps. One run; whether the project ends right is not known yet.
+- **What it changed:** the rules `each-file` (P1143) and `several-stay` (P1144).
+- **Lesson:** What the harness can know, it should not ask. When a file is missing and has to be written, the next action has one answer.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
