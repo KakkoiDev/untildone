@@ -644,10 +644,15 @@ func talkLines(items []engine.Exchange, before *engine.Exchange, w int) []line {
 		}
 		head := "── " + x.Time.Local().Format("Mon 2 Jan 15:04:05") + " "
 		b.out = append(b.out, line{text: " " + head + strings.Repeat("─", max(0, w-2-width(head))), tone: dim})
-		for _, m := range x.New {
-			who := "The task and the rules"
-			if m.Role != "system" {
-				who = "To the model"
+		for n, m := range x.New {
+			who := "To the model"
+			switch {
+			case m.Role == "system":
+				who = "The task and the rules"
+			case m.Role == "assistant" && n == len(x.New)-1: // nobody said this to the model: its answer goes on from here
+				who = "The answer was begun for the model with"
+			case m.Role == "assistant":
+				who = "The model had answered before"
 			}
 			b.add(" ", plain, who, bold)
 			b.add("   ", plain, strings.TrimRight(clean(m.Content), "\n"), dim)
