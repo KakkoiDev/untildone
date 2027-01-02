@@ -185,7 +185,7 @@ func (a *attempt) oneTurn() string {
 			// the format ends a field that goes on and on; the stop is for a server that does not hold the model to the format
 			schema, stops = actions.Short(schema, a.longestCommand()), []llm.Stop{{Text: "", Cut: "long", Room: longestAction + a.longestCommand(), Not: actions.Writing}}
 		}
-		reply, err = a.ask(request{messages: a.talk.messages(), schema: schema, stops: stops, quiet: a.bad > 0 && !ruleOff("act-now"), brief: a.thinksToWrite(),
+		reply, err = a.ask(request{messages: a.talk.messages(), schema: schema, stops: stops, quiet: a.bad > 0 && !ruleOff("act-now"),
 			temperature: min(1.2, a.heat+float64(0.25*float64(a.bad))+a.idleHeat()), seed: a.seed(a.step.ID, a.step.Attempts, a.turn, a.bad)})
 		if err != nil {
 			a.refit(a.talk)
@@ -532,7 +532,7 @@ func (a *attempt) fill(c *call) (bool, string) {
 		asked = a.stillToAdd(a.step, path) + asked
 	}
 	c.said = append(c.said, asked+oneBlock)
-	if (a.cfg.Think == 0 || writesQuietly()) && !(c.Tool == "write_file" && a.thinksToWrite()) {
+	if a.cfg.Think == 0 || writesQuietly() {
 		c.start = actions.Opening(path)
 	}
 	heat, seed := min(1.2, a.heat+a.idleHeat()), a.seed(a.step.ID, a.step.Attempts, a.turn, "body")

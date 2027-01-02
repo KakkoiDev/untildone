@@ -26,7 +26,7 @@ func (w *Worker) written(step *task.Step, path, start, change string, temperatur
 	added := w.newPart(step, path, temperature, seed)
 	for range fittings { // each time it did not fit the job is told shorter
 		prompt := w.job(step, w.wish(step, path, change, added)+lacks(step, path), path)
-		reply, err := w.ask(request{messages: w.askToWrite(prompt, start), temperature: temperature, seed: seed, stops: w.fileEnds(prompt, start), quiet: writesQuietly() && !w.thinksToWrite()})
+		reply, err := w.ask(request{messages: dialog(writer, prompt, start), temperature: temperature, seed: seed, stops: w.fileEnds(prompt, start), quiet: writesQuietly()})
 		if err == nil {
 			return closed(reply)
 		}
