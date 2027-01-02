@@ -1,0 +1,72 @@
+[
+ {
+  "project": "01-19-pages",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "02-lang",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "03-26-build",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "04-library",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "05-33-sync",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "06-40-ask",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "07-shop",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "08-47-site",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "09-site",
+  "verdict": "UNPROVEN",
+  "right": true,
+  "failed": [],
+  "judgement": "right, but not said"
+ },
+ {
+  "project": "10-04-routes",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ }
+]

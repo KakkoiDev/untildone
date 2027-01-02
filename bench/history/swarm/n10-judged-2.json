@@ -1,0 +1,72 @@
+[
+ {
+  "project": "01-05-patch",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "02-shop",
+  "verdict": "UNPROVEN",
+  "right": true,
+  "failed": [],
+  "judgement": "right, but not said"
+ },
+ {
+  "project": "03-12-store",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "04-site",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "05-19-pages",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "06-26-build",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "07-lang",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "08-33-sync",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "09-library",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "10-40-ask",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ }
+]

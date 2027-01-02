@@ -37,12 +37,14 @@ The entries with questions, set-ups and results are in [EXPERIMENTS.md](EXPERIME
 | Lines added and removed | | 48,558 and 2,482 |
 | Commits in the two days | | 924, of which 747 changed the program |
 | Commits that changed the list of rules | | 138 |
-| Branches `swarm/*` on GitHub | 0 | **177** |
+| Branches `swarm/*` on GitHub | 0 | **177**, deleted in the evening |
 
 - **Rules.** Nearly each failure got a rule of its own, and nearly none was measured alone with a real model. They repeat and contradict each other: see [RULE-GROUPS.md](RULE-GROUPS.md).
 - **For one line removed about twenty were added.** The swarms were told to repair and to test, not to simplify. That was a mistake in the order, not of the agents.
-- **Branches.** 19 of the 177 hold nothing that is missing here. The other 158 hold at least one commit without an identical twin: results of runs, tools, and repairs that were
-  taken in another form. That each of them is covered has not been proven branch by branch, so none was deleted.
+- **Branches.** All 177 were compared with `blood` on 2 January, in the evening, and then deleted. Of 714 commits that were not there as they are, 570 were there under the same title, 94 had
+  only results or texts, and 50 were looked at one by one, with their own tests run on the version of the day. Three repairs had been missed or taken in part only, though it had been
+  said that all were taken: a file of a person called `build`, `dist` or `target` was not among the saved originals; a change to such a file between two runs was not seen; and a check in a
+  code block that is never closed became the command `bash`, which always passes. They are in now. Results: `bench/history/swarm`.
 - **Files of the work itself.** Most of the 244 new files in `bench/cases-parts` are examples, expected answers and solutions of the big projects, and are wanted. The journals of the swarm are on
   its branches, not in `blood` or `main`. About 720 MB of copies are in the temporary folder of the session on the Mac.
 
@@ -65,4 +67,4 @@ today which of the 146 rules added since help Flint, and that is being measured 
 3. An agent that repairs is asked first to correct or remove what is there. Adding is the last choice.
 4. Fewer agents at once, and no more than can be read and tested before the next come.
 5. Each agent pushes early, and its branch goes as soon as its work is taken.
-6. The 177 branches: compare each with `blood`, keep the results that are nowhere else, then delete them when the owner agrees.
+6. "All repairs are taken" is said after the tests of each have run on the merged version, and not before.

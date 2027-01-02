@@ -184,6 +184,16 @@ class Kept(Case):
         self.bin, self.start = [str(program)], lambda *args, **options: start(*args, user=54321, group=54321, extra_groups=[], **options)
 
     @proves("P46")
+    def test_a_file_with_the_name_of_a_folder_that_is_left_out(self):
+        for name in ("build", "dist", "target"):
+            self.put(name, f"#!/bin/sh\necho my only {name} script\n")
+        self.asks_first()
+        self.run_task(lambda n, body: shell("rm -f build dist target; echo ok > out.txt"))
+        for name in ("build", "dist", "target"):
+            self.assertEqual(self.text(".untildone/original/files/" + name), f"#!/bin/sh\necho my only {name} script\n")
+        self.assertIn("LOST? build ", self.out)
+
+    @proves("P46")
     def test_what_has_no_copy_is_said_to_have_none(self):
         with open(self.root / "huge.img", "wb") as file:
             file.truncate(250_000_000)                                  # takes no room on the disk

@@ -108,7 +108,7 @@ func command(text string) string { return unprompted([]string{unquoted(text)})[0
 
 func unquoted(text string) string {
 	text = py.Strip(text)
-	if strings.Trim(text, "`") == "" { // the shell would run nothing, and that passes
+	if strings.Trim(text, "`") == "" || opens.Match(text) != nil { // the shell would run nothing, or an idle bash, and that passes
 		return ""
 	}
 	around := text[:len(text)-len(strings.TrimLeft(text, "`"))]

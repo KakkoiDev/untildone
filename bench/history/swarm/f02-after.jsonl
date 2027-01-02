@@ -1,0 +1,11 @@
+{"case": "48-invoice", "exit": 0, "hidden": true, "s": 178, "out": ""}
+{"case": "22-config", "exit": 0, "hidden": true, "s": 190, "out": ""}
+{"case": "30-playlist", "exit": 0, "hidden": true, "s": 139, "out": ""}
+{"case": "25-logins", "exit": 0, "hidden": true, "s": 92, "out": ""}
+{"case": "17-trades", "exit": 0, "hidden": true, "s": 140, "out": ""}
+{"case": "49-hosts", "exit": 0, "hidden": true, "s": 78, "out": ""}
+{"case": "23-subtitles", "exit": 0, "hidden": true, "s": 62, "out": ""}
+{"case": "38-draw", "exit": 0, "hidden": true, "s": 243, "out": ""}
+{"case": "28-notes", "exit": 0, "hidden": true, "s": 130, "out": ""}
+{"case": "41-groups", "exit": 0, "hidden": true, "s": 179, "out": ""}
+{"case": "shop", "exit": 0, "hidden": false, "s": 419, "out": "1,5c1,4\n< K1 10 Big candle\n< K2 0 Small candle\n< M5 498 Matches\n< Q7 0 Vase\n< Z9 0 Lamp\n---\n> A1 9 Tea pot\n> B2 30 Cup\n> C3 0 Green tea\n> D4 84 Spoon\n"}

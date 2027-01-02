@@ -1,0 +1,72 @@
+[
+ {
+  "project": "01-07-skills",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "02-shop",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "03-14-tree",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "04-site",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "05-21-mirror",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "06-28-notes",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "07-lang",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "08-35-links",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "09-library",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "10-42-home",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ }
+]

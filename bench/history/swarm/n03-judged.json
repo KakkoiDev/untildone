@@ -1,0 +1,72 @@
+[
+ {
+  "project": "01-13-wrap",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "02-site",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "03-20-chatlog",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "04-lang",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "05-27-downloads",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "06-34-queue",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "07-library",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "08-41-groups",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "09-shop",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "10-48-invoice",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ }
+]

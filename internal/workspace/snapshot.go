@@ -42,6 +42,7 @@ func (s *Space) save(where string, largest int64, many, known int) error {
 	if err != nil && (!errors.Is(err, fs.ErrPermission) || slices.Contains(closed, ".")) {
 		return err // files that were not seen would later pass for new ones
 	}
+	files = union(files, s.likeFolders())
 	rows, without, total := py.NewObject(), py.NewObject(), int64(0)
 	for n, path := range files {
 		info, err := os.Stat(path)
@@ -71,6 +72,20 @@ func (s *Space) save(where string, largest int64, many, known int) error {
 		list.Set("wanted", namesToText(s.wanted))
 	}
 	return writeWhole(filepath.Join(where, "list.json"), []byte(toJSON(list))) // written last: no list, no snapshot
+}
+
+// likeFolders are the files with the name of a folder that is left out, such as a script called build. They are no part of the listed work,
+// but they are the person's: without a copy one that a command deleted was gone without a trace.
+func (s *Space) likeFolders() (found []string) {
+	s.walk(func(folder string, _, names []string) bool {
+		for _, name := range names {
+			if path := filepath.Join(folder, name); skip[name] && name != ".git" && name != ".DS_Store" && normal(path) {
+				found = append(found, path)
+			}
+		}
+		return true
+	})
+	return found
 }
 
 func stamp(info fs.FileInfo) []any { return []any{info.Size(), info.ModTime().UnixNano()} }

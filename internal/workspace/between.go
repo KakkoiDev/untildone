@@ -20,7 +20,7 @@ const ended = ".untildone/ended.json"
 // Leave writes down how the files are when a run has ended, so that the next one can tell what a person changed in between. See Between.
 func (s *Space) Leave() error {
 	rows := py.NewObject()
-	for _, path := range s.Files() {
+	for _, path := range union(s.Files(), s.likeFolders()) {
 		rows.Set(bytesToText(s.Rel(path)), content(path))
 	}
 	return writeWhole(s.at(ended), []byte(toJSON(rows)))
@@ -54,7 +54,7 @@ func digestOf(path string) string {
 // Between names the files that a person changed, made or deleted since the last run ended: they are not as Leave wrote them down. When everything
 // was killed at once nothing was written down; then it is what changed after the last sign of life, as in GiveBack, and nothing when that is not known.
 func (s *Space) Between(killed bool) []string {
-	names, now := []string{}, s.Files()
+	names, now := []string{}, union(s.Files(), s.likeFolders())
 	data, err := os.ReadFile(s.at(ended))
 	read, _ := fromJSON(data)
 	rows, _ := read.(*py.Object)

@@ -1,0 +1,6 @@
+{"app": "16-changelog", "words": "the list is wrong", "exit": 0, "first": "SUCCESS: every check passes.", "changed": true, "hidden": "hidden: ok ok"}
+{"app": "25-logins", "words": "the total is wrong", "exit": 0, "first": "SUCCESS: every check passes.", "changed": true, "hidden": "hidden: ok ok"}
+{"app": "31-workflow", "words": "it does not work", "exit": 4, "first": "UNPROVEN: everything was made, but nothing tested what step 2 made. Look at it yourself.", "changed": false, "hidden": "hidden: ok ok"}
+{"app": "34-queue", "words": "the messages come out in the wrong order", "exit": 5, "first": "FAILED: step 3 does not pass its check.", "changed": true, "hidden": "hidden: ok ok"}
+{"app": "13-wrap", "words": "that is not what I wanted", "exit": 0, "first": "SUCCESS: every check passes.", "changed": true, "hidden": "hidden: ok ok"}
+END
