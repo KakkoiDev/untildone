@@ -495,6 +495,23 @@ class LastLooks(Case):
                     steps = json.loads((self.root / ".untildone/state.json").read_text())["steps"]
                     self.assertEqual([s["check_from"] for s in steps], ["user"] if without else ["model", "user"])
 
+    @proves("P1125")
+    def test_files_listed_behind_the_shown_commands_are_compared_with_their_command(self):
+        """The command was shown for two files and the third was only listed. It was never compared: a right program was UNPROVEN in every run."""
+        goal = ("`python3 calc.py FILE WORD` prints what WORD asks for of the numbers in FILE. The words:\n\n- `sum`: the sum.\n- `count`: how many.\n- `largest`: the largest.\n\n"
+                "The folder expected has what is printed for in.txt: sum.txt for `python3 calc.py in.txt sum`, count.txt for `python3 calc.py in.txt count` and largest.txt.")
+        right = "import sys\nn = [int(l) for l in open(sys.argv[1]) if l.strip()]\nprint({'sum': sum, 'count': len, 'largest': max}[sys.argv[2]](n))\n"
+        for program, without, code in ((right, "", 0), (right, "listed-pair", 4), (right.replace(": max", ": min"), "", 5)):
+            with self.subTest(right=program == right, without=without):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = ",".join(filter(None, ("tried-rules", without)))
+                self.put("in.txt", "4\n9\n")
+                for name, text in (("sum", "13\n"), ("count", "2\n"), ("largest", "9\n")):
+                    self.put(f"expected/{name}.txt", text)
+                script = self.writer("calc.py", lambda text, program=program: program, what="Print the sum")
+                self.assertEqual(self.run_task(script, *LOOKS, "--effort", "3", task=goal, check=""), code, self.out)
+
     def show_second(self):
         script = self.show()
 

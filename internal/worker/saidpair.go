@@ -115,6 +115,9 @@ func (w *Worker) saidCheck(program string) string {
 					add(m[1], m[2])
 				}
 			}
+			for _, pair := range w.listedPairs(paragraph) {
+				add(pair[0], pair[1])
+			}
 		}
 		for _, m := range saidPrintsNamed.FindAllStringSubmatch(paragraph, -1) {
 			if !ruleOff("said-commands") {
@@ -145,6 +148,51 @@ func (w *Worker) saidCheck(program string) string {
 	w.keep(kept)
 	return strings.Join(checks, " && ")
 }
+
+// listedPairs is the rule listed-pair: "stock.txt for `python3 shop.py data stock`, best-2.txt for `python3 shop.py data best 2`, months.txt and
+// problems.txt". The command is shown for the first files of a list, and the others are named after what the command is asked for. They were never
+// compared, and a right program of this kind was UNPROVEN in every run. Only when at least two commands of the sentence end in the name of their file
+// and are alike before it, and only for a file that stands alone in the list and is called like a command that the task shows in backticks.
+func (w *Worker) listedPairs(paragraph string) (pairs [][2]string) {
+	if ruleOff("listed-pair") {
+		return nil
+	}
+	for _, sentence := range split(sentenceEnd, paragraph) {
+		shown := saidFor.FindAllStringSubmatch(sentence, -1)
+		before, ending, folder, alike := "", "", "", len(shown) > 1
+		for n, m := range shown {
+			ext := filepath.Ext(m[1])
+			prefix, ends := strings.CutSuffix(m[2], " "+strings.ReplaceAll(strings.TrimSuffix(filepath.Base(m[1]), ext), "-", " "))
+			answer := m[1]
+			if !w.exists(answer) {
+				answer = w.theOneCalled(answer)
+			}
+			if n == 0 {
+				before, ending, folder = prefix, ext, filepath.Dir(answer)
+			}
+			alike = alike && ends && answer != "" && prefix == before && ext == ending && filepath.Dir(answer) == folder
+		}
+		if !alike {
+			continue
+		}
+		for _, item := range listItem.Split(saidFor.ReplaceAllString(sentence, ","), -1) {
+			name := strings.TrimRight(strings.TrimSpace(item), ".;:!?")
+			stem := strings.TrimSuffix(name, ending)
+			if stem == name || !commandWord.MatchString(stem) || !regexp.MustCompile("`"+stem+"(?: [A-Z<\\[][^`\n]*)?`").MatchString(w.state.Goal) {
+				continue
+			}
+			if answer := filepath.Join(folder, name); w.exists(answer) {
+				pairs = append(pairs, [2]string{answer, before + " " + stem})
+			}
+		}
+	}
+	return pairs
+}
+
+var (
+	listItem    = regexp.MustCompile(`,|\band\b`)
+	commandWord = regexp.MustCompile(`^[a-z][a-z_]*$`)
+)
 
 // saidAll is the rule said-to-its-end: rest is what follows on "`COMMAND` prints what is in FILE". "`python3 p.py` prints what is in notes.txt, sorted" names
 // what goes in, and not what comes out: no right program could print the file as it is, and the run was FAILED. Only what changes nothing may follow.
