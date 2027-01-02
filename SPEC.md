@@ -1343,6 +1343,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1063** An example whose command the task leaves out is compared too when the others show how (the rule `same-way`): "stock.txt for `python3 shop.py data stock`, best-2.txt for `python3 shop.py data best 2`, and customers.txt" means `python3 shop.py data customers`. That is so when at least two examples of its folder have a command that is said (P198), each of them is called like the last words of its command, and all these commands are the same before those words; when the file is named in the task and has the same ending; and when its name is a command that the task shows in backticks, with as many words (`customers`, `best COUNT`). Else it stays an example that nothing was compared with (P1089).
 
+**P1064** The words of the task that P227 wants may have the values of the case in them (the rule `filled-in`): for a task with `cannot read line N` in backticks, "cannot read line 2" is copied from it. A word in capitals within backticks stands for one to six words; everything else has to be as in the task, and at least two words and eight letters of it. Without that the message counts as one that the task does not speak of, and is not tried.
+
 **P1095** `queue rework ID --accept` (P713) also answers the cases that the model thought up and that the program does not pass (P201), when nothing else is open: the person says that the result is right, so these cases are wrong. They do not count any more, and the report names them (the rule `yes-counts`).
 
 ## Appendix: the texts of the prompts

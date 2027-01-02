@@ -93,7 +93,7 @@ func (w *Worker) tryPlace(about, blind string, place task.Place, number int) (ch
 	for try := 0; try < 2 && !reached && !w.cfg.Over(0); try++ {
 		for found := range w.forms(request{quiet: try == 0}, prompt+missed, shape, 1) {
 			words = strings.Trim(found.String("words"), " .`\"'")
-			if len(flat(words)) < 8 || !strings.Contains(bareWords(w.state.Goal), bareWords(words)) {
+			if len(flat(words)) < 8 || !strings.Contains(bareWords(w.state.Goal), bareWords(words)) && !filledIn(w.state.Goal, words) {
 				words = ""
 				continue
 			}
@@ -377,6 +377,59 @@ func (w *Worker) started(words, start []string) []string {
 	}
 	return append(slices.Clone(start), words...)
 }
+
+// filledIn is the rule filled-in: the task says "only `cannot read line N` is printed", and the model copied that as "cannot read line 2", as its case has
+// it. Letter by letter that is not in the task, so a message that the task does speak of was not tried: a wrong one stayed in a SUCCESS. A word
+// in capitals within backticks stands for what the case has in its place. The rest has to be as it is, and two words of it at least.
+func filledIn(goal, words string) bool {
+	if ruleOff("filled-in") {
+		return false
+	}
+	type part struct {
+		text  string
+		stand bool // for something else
+	}
+	parts := func(text string, inside bool) (out []part) {
+		for _, word := range strings.Fields(text) {
+			bare := strings.Trim(word, ".,;:!?()*\"'`")
+			if bare != "" {
+				out = append(out, part{strings.ToLower(bare), inside && placeholder.MatchString(bare)})
+			}
+		}
+		return out
+	}
+	var task []part
+	for n, text := range strings.Split(goal, "`") {
+		task = append(task, parts(text, n%2 == 1)...)
+	}
+	said := parts(words, false)
+	var fits func(at, from, same, letters int, filled bool) bool
+	fits = func(at, from, same, letters int, filled bool) bool {
+		if from == len(said) {
+			return filled && same >= 2 && letters >= 8
+		}
+		if at == len(task) {
+			return false
+		}
+		if task[at].text == said[from].text && fits(at+1, from+1, same+1, letters+len(said[from].text), filled) {
+			return true
+		}
+		for n := 1; task[at].stand && n <= mostFilled && from+n <= len(said); n++ { // "error on line N: MESSAGE"
+			if fits(at+1, from+n, same, letters, true) {
+				return true
+			}
+		}
+		return false
+	}
+	for at := range task {
+		if fits(at, 0, 0, 0, false) {
+			return true
+		}
+	}
+	return false
+}
+
+const mostFilled = 6 // so many words stand in the place of one
 
 func bareWords(s string) string {
 	return strings.ToLower(flat(strings.NewReplacer("`", "", "\"", "", "*", "").Replace(s)))

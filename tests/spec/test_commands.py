@@ -2191,6 +2191,38 @@ class Tasks(Case):
                 self.assertEqual((bool(judged), "not lent" in self.text("back.py")), (tried, repaired), self.out)
                 self.assertEqual("NOT TESTED, no check makes the program say this" in self.out, not repaired, self.out)
 
+    @proves("P1064")
+    def test_a_message_that_the_model_quotes_with_the_number_in_it_is_tried(self):
+        """Real: the task says `cannot read line N`, the model copied "cannot read line 2" from its case, and the journal said that the task does not speak of it."""
+        bad = ("import sys\nfor n, l in enumerate(open(sys.argv[1])):\n    if not l.strip().isdigit():\n        print(f'cannot read line {n}')\n        sys.exit(1)\n"
+               "print(sum(int(l) for l in open(sys.argv[1])))\n")
+        for name, words, tried in (("filled in", "cannot read line 2", True), ("a whole sentence", "only `cannot read line 2` is printed", True), ("as it stands", "cannot read line N", True),
+                                   ("other words", "cannot open line 2", False), ("off", "cannot read line 2", False)):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = "filled-in" if name == "off" else ""
+                self.put("in.txt", "4\n9\n")
+                self.put("in.out", "13\n")
+                judged = []
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if "No check has ever run the line of sum.py marked with >>" in text:
+                        return {"words": words, "files": [{"name": "bad.txt", "content": "4\nx\n"}], "commands": [["python3", "sum.py", "bad.txt"]]}
+                    if "One program printed this for it, and it may be right or wrong:\ncannot read line 1\n" in text:
+                        judged.append(1)
+                        return {"because": "of the rule", "prints": ["cannot read line 2"]}
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "adds", "file": "sum.py", "do": "Add the numbers", "contains": ["print"]}]}
+                    if kind(body) == "action" or wants_file(body):
+                        return {**WRITE, "path": "sum.py", "content": bad.replace("{n}", "{n + 1}") if judged else bad}
+                    return {"command": "none"}
+                task = ("`python3 sum.py FILE` adds the numbers in FILE. When a line is no number, only `cannot read line N` is printed, with the number of the line. "
+                        "in.out is what is printed for `python3 sum.py in.txt`.")
+                self.assertEqual(self.run_task(script, "--ctx", "16384", "--rework", "0", "--hours", "0.1", task=task, check=""), 0, self.out)
+                self.assertEqual((bool(judged), "{n + 1}" in self.text("sum.py")), (tried, tried), self.out)
+
     @proves("P228", "P229", "P330")
     def test_a_task_without_a_list_has_its_sentences_tried(self):
         """Real: both false SUCCESS of 50 small apps broke a sentence that the example does not reach, and nothing was tried."""
