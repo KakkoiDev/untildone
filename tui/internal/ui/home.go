@@ -339,6 +339,8 @@ func (h *home) note() note {
 		return note{warn, text}
 	case a.emptyServer():
 		return note{warn, noModel}
+	case a.serverFails():
+		return note{warn, serverFails}
 	case a.lacksModel():
 		text := "The server does not have the model " + a.model() + ". Press o to choose one that it has"
 		if strings.Contains(a.settings.URL, ":11434") {

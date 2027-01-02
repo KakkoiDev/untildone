@@ -721,6 +721,8 @@ func (a *App) status(w int) string {
 	case a.server.Up:
 		if a.emptyServer() {
 			parts = append(parts, t.warn.Render("! Server up, but it has no model"))
+		} else if a.serverFails() {
+			parts = append(parts, t.warn.Render("! Server has a problem"))
 		} else {
 			parts = append(parts, t.good.Render("✓ Server up"))
 		}
@@ -754,6 +756,16 @@ func (a *App) model() string {
 	}
 	return ""
 }
+
+// serverFails: it says which models it has, and a task that is worked on cannot get an answer from it. "Server up" stood in green above a
+// task that said "the model server keeps failing".
+func (a *App) serverFails() bool {
+	return a.known() && a.server.Up && slices.ContainsFunc(a.tasks, func(t engine.Task) bool {
+		return (t.Status == engine.Running || workedOnAlone(&t)) && t.Project.Alive && onServer(t.Project.Now)
+	})
+}
+
+const serverFails = "The model server answers, but it fails when it is asked to work. untildone waits and tries again by itself; if it goes on, restart the server."
 
 // emptyServer: it is new and has no model at all. Others than Ollama may only not say what they have.
 func (a *App) emptyServer() bool {

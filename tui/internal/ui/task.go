@@ -363,6 +363,8 @@ func (p *taskPage) note() note {
 		return note{plain, "The queue is stopped. Press s to start."}
 	case p.task.Project.Alive && onServer(p.task.Project.Now) && p.app.known() && !p.app.server.Up:
 		return note{warn, noServer(p.app.settings.URL, p.app.server, fromOther)}
+	case p.task.Project.Alive && onServer(p.task.Project.Now) && p.app.serverFails():
+		return note{warn, serverFails}
 	case (p.tab == activity || p.tab == talk) && len(at.lines) > at.h:
 		if at.follow && p.task.Status == engine.Running {
 			return note{dim, "New lines appear by themselves."}
