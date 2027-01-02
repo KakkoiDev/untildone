@@ -55,7 +55,7 @@ func (w *Worker) content(talk *conversation, said []string, start string, temper
 	}
 	for range fittings {
 		messages := append(talk.messages(), alternate(said)...)
-		reply, err := w.ask(request{messages: messages, temperature: temperature, seed: seed, stops: w.fileEnds(messages[1].Content, start), quiet: writesQuietly()})
+		reply, err := w.ask(request{messages: messages, temperature: temperature, seed: seed, stops: w.fileEnds(talk.head, start), quiet: writesQuietly()})
 		if err == nil {
 			return closed(reply)
 		}
