@@ -2,7 +2,6 @@ package worker
 
 import (
 	"os"
-	"slices"
 	"strings"
 )
 
@@ -17,8 +16,8 @@ var Rules = []string{"closed", "examples-stay", "sound-plan", "both-ways", "stri
 
 // Without is the list of rules that are off, in the order of Rules; a name that is no rule is an error of the caller.
 func Without() (off []string, unknown []string) {
-	for _, name := range strings.FieldsFunc(os.Getenv("UNTILDONE_WITHOUT"), func(r rune) bool { return r == ',' || r == ' ' }) {
-		if !slices.Contains(Rules, name) {
+	for _, name := range switches() {
+		if !isSwitch(name) {
 			unknown = append(unknown, name)
 		}
 	}
@@ -43,6 +42,8 @@ func writesQuietly() bool { return !ruleOff("write-quietly") }
 // RuleOff is for the rules of the other packages, such as plan-gaps.
 func RuleOff(rule string) bool { return ruleOff(rule) }
 
-func ruleOff(rule string) bool {
-	return slices.Contains(strings.FieldsFunc(os.Getenv("UNTILDONE_WITHOUT"), func(r rune) bool { return r == ',' || r == ' ' }), rule)
+func ruleOff(rule string) bool { return switchedOff(switches(), rule) }
+
+func switches() []string {
+	return strings.FieldsFunc(os.Getenv("UNTILDONE_WITHOUT"), func(r rune) bool { return r == ',' || r == ' ' })
 }

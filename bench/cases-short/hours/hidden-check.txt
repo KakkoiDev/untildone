@@ -1,0 +1,6 @@
+for c in people days cost problems; do python3 hours.py small $c | diff - "$CASE/start/$c.out" || exit 1; done
+# Another log by the same rules: past midnight, equal times, more than ten hours, parts of a cent.
+python3 hours.py "$CASE/hidden/data" people | diff - "$CASE/hidden/expected/people.txt"
+python3 hours.py "$CASE/hidden/data" days | diff - "$CASE/hidden/expected/days.txt"
+python3 hours.py "$CASE/hidden/data" cost | diff - "$CASE/hidden/expected/cost.txt"
+python3 hours.py "$CASE/hidden/data" problems | diff - "$CASE/hidden/expected/problems.txt"
