@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/KakkoiDev/untildone/tui/internal/engine"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // Found by using it: the first task of a newcomer, with every choice left as proposed, ended with "UNPROVEN: every check passes, but the
@@ -54,4 +55,26 @@ func TestAnUnprovenFirstTaskSaysWhatToPress(t *testing.T) {
 	s.press("4")
 	s.see("[Result]", "done, not proven: 1/1 steps")
 	s.not("TASK.md still has") // the first line of the report is the verdict, which stands above in the words of the screen
+}
+
+// On the tab Result, what the person can do now stands right below the verdict, before the paths: in a window of 24 lines "Is it right?"
+// was the last line of the page.
+func TestTheResultSaysFirstWhatThePersonCanDo(t *testing.T) {
+	const dir = "/home/ada/my-first-task"
+	f := emptyFake()
+	f.TaskList = []engine.Task{{ID: 1, Goal: "Write hello.txt", Dir: dir, Status: engine.Finished}}
+	f.Projects = map[string]engine.Project{dir: {Exists: true, Status: "done", Verdict: "UNPROVEN", Why: "every check passes, but " + draftedForCLI + ". Look at the result yourself.", Drafted: true,
+		Steps: []engine.Step{{ID: 1, Text: "Write hello.txt", Check: "test -s hello.txt", CheckFrom: "user", Status: "done"}}}}
+	s := newSim(t, f, 80, 24)
+	s.see("UNPROVEN")
+	s.press("enter", "4")
+	s.see("[Result]", "Is it right?", "Something is wrong or missing?", "Your folder")
+	page := ansi.Strip(s.a.compose())
+	right, wrong, folder := strings.Index(page, "Is it right?"), strings.Index(page, "Something is wrong or missing?"), strings.Index(page, "Your folder")
+	if !(right < wrong && wrong < folder) {
+		t.Errorf("the order is not: is it right, something is wrong, where it is\n%s", page)
+	}
+	if lines := strings.Split(page, "\n"); len(lines) < 12 || !strings.Contains(strings.Join(lines[:12], "\n"), "then press a") {
+		t.Errorf("what to press is not in the upper half:\n%s", page)
+	}
 }

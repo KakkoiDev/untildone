@@ -542,20 +542,21 @@ func (p *taskPage) resultLines(w int) []line {
 	b.gap()
 	home := p.app.opt.Home
 	record := filepath.Join(t.Dir, ".untildone")
+	// What the person can do now comes before where things are: in a window of 24 lines "Is it right?" was the last line, below three paths.
+	if canRework(t) {
+		if canAccept(t) {
+			b.add("   ", plain, "Is it right?", bold)
+			b.add("   ", plain, "Look at the files (f), then press a. Until then it stays unproven.", plain)
+		}
+		b.add("   ", plain, "Something is wrong or missing?", bold)
+		b.add("   ", plain, "Press r and say what: the model repairs it.", plain)
+	}
 	b.add("   ", plain, "Your folder", bold)
 	b.add("   ", plain, shortPath(t.Dir, home, 0), plain)
 	b.add("   ", plain, "Your files as they were before", bold)
 	b.add("   ", plain, shortPath(filepath.Join(record, "original", "files"), home, 0), plain)
 	b.add("   ", plain, "Every prompt, answer and action", bold)
 	b.add("   ", plain, shortPath(record, home, 0), plain)
-	if canRework(t) {
-		b.add("   ", plain, "Something is wrong or missing?", bold)
-		b.add("   ", plain, "Press r and say what: the model repairs it.", plain)
-		if canAccept(t) {
-			b.add("   ", plain, "Is it right?", bold)
-			b.add("   ", plain, "Look at the files (f), then press a. Until then it stays unproven.", plain)
-		}
-	}
 	if p.report != "" {
 		b.gap()
 		b.add("   ", plain, "Report", bold)
