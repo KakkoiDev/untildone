@@ -636,6 +636,9 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 	hardest := "When you find no such case, take the hardest case of the rule."
 	if !ruleOff("plain-input") {
 		hardest = "When you find no such case, take one in which everything that the rule says counts." + plainInput
+		if aboutSize(rule) {
+			hardest += sizeAsked
+		}
 	}
 	prompt := about + "The program is right for this example. It may still break this rule of the task:\n" + rule +
 		"\n\nGo through the rule word by word and look in the code for a case that it gets wrong. Then write the case down so that it can be tried: " + commandsHow + "`must_print` is every line that all these commands together print, one after the other, when the program does what the TASK says, not " +
@@ -671,7 +674,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 			w.untried = append(w.untried, py.Head(rule, 120))
 			return "", ""
 		}
-		if odd := oddInput(commands, w.state.Goal+"\n"+blind); odd != "" && given == nil {
+		if odd := oddInput(commands, w.state.Goal+"\n"+blind, rule); odd != "" && given == nil {
 			if refused == "" && !ruleOff("second-case") && !w.cfg.Over(0) && time.Now().Before(w.casesUntil) {
 				w.log("case_again_written", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "why", "goes in: "+odd)
 				return w.tryCase(about, blind, rule, fmt.Sprintf("\n\nYou wrote this case before: %s\nBut %s goes in there, and nobody would type that. Write a case for this rule with what a person who uses the "+

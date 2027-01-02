@@ -335,7 +335,7 @@ class VerdictsWithRules(Case):
         self.assertEqual(self.verdict("a_rule_beside_the_list", right.replace(*wrong[0]), without="beside-lists"), 0, self.out)
         self.assertIn("3 of the 3 rules in the task", self.out)
 
-    @proves("P1100", "P600")
+    @proves("P1153", "P1100", "P600")
     def test_a_rule_about_very_large_numbers_is_tried_with_one(self):
         """The task says "A and B may be very large", the case of the model for that rule is `python3 div.py 99999999999999999999 7`, and it is not run: "goes
         in: a number with 20 digits" (plain-input), twice, so the rule counts as one for which no case could be run, which leaves the verdict as it is
@@ -345,6 +345,17 @@ class VerdictsWithRules(Case):
         wrong = right.replace("a // b, 'rest', a % b", "int(a / b), 'rest', a - int(a / b) * b")
         self.assertNotEqual(wrong, right)
         self.assertIn(self.verdict("a_message_to_standard_error", wrong), (4, 5), "wrong, and not called so\n" + self.out)
+        self.assertNotIn("no case could be run", self.out)
+        asked = [r["messages"][-1]["content"] for r in self.requests if RULE in r["messages"][-1]["content"]]
+        told = {text.split(RULE)[1].split("\n")[0] for text in asked if "this rule speaks of how large or how long something may be" in text}
+        self.assertEqual(told, {"A and B may be very large."}, "only the model that writes the case for this rule is told that it may be large")
+
+    @proves("P1153")
+    def test_without_the_rule_a_very_large_number_is_refused_for_the_rule_that_asks_for_it(self):
+        right = WITH_RULES["a_message_to_standard_error"][5]
+        self.verdict("a_message_to_standard_error", right.replace("a // b, 'rest', a % b", "int(a / b), 'rest', a - int(a / b) * b"), without="asked-size")
+        self.assertRegex(self.out, r"NOT TRIED: no case could be run for 1 of the \d rules in the task: A and B may be very large\.")
+        self.assertEqual(list(self.root.glob("rule-*.sh")), [], self.out)
 
     @proves("P1120")
     def test_without_the_rule_nobody_sees_where_a_message_goes(self):

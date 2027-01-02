@@ -27,8 +27,38 @@ func TestACaseHasWhatAPersonWouldType(t *testing.T) {
 		{"python3 isbn.py 9783161484100", "isbn.py NUMBER, such as 9780306406157", false},
 		{"printf '10\u00a0000' > t.txt", "Amounts are written like 10\u00a0000.", false},
 	} {
-		if got := oddInput(c.commands, c.shown); (got != "") != c.odd {
+		if got := oddInput(c.commands, c.shown, "A book has a title and an author."); (got != "") != c.odd {
 			t.Errorf("%.70q: %q", c.commands, got)
 		}
+	}
+}
+
+// P1153
+func TestWhatTheRuleAsksForIsNoOddInput(t *testing.T) {
+	const task = "`python3 div.py A B` divides two whole numbers. `python3 div.py 17 5`"
+	huge, long := "python3 div.py 99999999999999999999 7", "python3 calc.py '"+strings.Repeat("(", 300)+"'"
+	for _, c := range []struct {
+		rule, commands string
+		odd            bool
+	}{
+		{"A and B may be very large.", huge, false},
+		{"Numbers of any size are divided exactly.", huge, false},
+		{"A number may have up to 30 digits.", huge, false},
+		{"There is no limit to how many brackets are open.", long, false},
+		{"A line may be longer than the window.", long, false},
+		{"It does not overflow.", huge, false},
+		{"A and B may be very large.", "python3 div.py '9\u200b9' 7", true}, // the rule does not speak of signs
+		{"R is printed also when it is 0.", huge, true},
+		{"R is printed also when it is 0.", long, true},
+		{"It reads as long as there are lines.", huge, true},
+		{"The largest one comes first.", huge, true},
+	} {
+		if got := oddInput(c.commands, task, c.rule); (got != "") != c.odd {
+			t.Errorf("%q, %.50q: %q", c.rule, c.commands, got)
+		}
+	}
+	t.Setenv("UNTILDONE_WITHOUT", "asked-size")
+	if oddInput(huge, task, "A and B may be very large.") == "" {
+		t.Error("without the rule it is refused as before")
 	}
 }
