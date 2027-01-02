@@ -26,7 +26,7 @@ Read in this order: [AGENTS.md](../AGENTS.md), this page, [STATUS.md](STATUS.md)
 | Branch | Commit | What is on it | Pushed |
 |---|---|---|---|
 | `main` | `4505f5b2` | the state of 2 January | yes |
-| `blood` | `git log -1 origin/blood` | **everything but `fable-loop`**: the limit of 1,000 tokens for a thought, all of section 3, the second design review, the repairs of nine workers, the screen work. On this Mac at `8898ae41`, all suites: 1,325 contract tests passed, 7 skipped, 1 failed that passes alone (section 10), no promise without a test, every Go test with the race detector, 48 random runs with kills without a problem | yes. Read GitHub's Ubuntu job before you build on it |
+| `blood` | `git log -1 origin/blood` | **everything but `fable-loop`**: the limit of 1,000 tokens for a thought, all of section 3, the second design review, the repairs of nine workers, the screen work. On this Mac at `8898ae41`, all suites: 1,325 contract tests passed, 7 skipped, 1 failed that passes alone (section 10), no promise without a test, every Go test with the race detector, 48 random runs with kills without a problem | yes, but not confirmed on Linux: GitHub's Ubuntu job for `72e0e06e` was cut off at its limit of 45 minutes (section 7, point 1) |
 | `short-thoughts` | the same as `blood` | where tonight's work was put together; not needed any more | yes |
 | `fable-loop` | `7752090a` | **unfinished**, and not merged (section 6) | yes |
 | the other `fable-...` | | merged into `short-thoughts` (`fable-tui` into `blood`) | no need |
@@ -194,8 +194,11 @@ approval of the owner: its questions go to the owner (section 8).
 
 ## 7. What is next, in order
 
-1. **Read GitHub's Ubuntu job for `blood`.** It is the first time that Landlock (`fable-confine`) and the merged whole run on Linux. `main` stays at `4505f5b2`
-   until that is green and the owner says so.
+1. **Get a whole run on Linux.** GitHub's Ubuntu job for `72e0e06e` was cut off at its limit of 45 minutes, in the middle of the contract tests: the tests of
+   3 January made it longer than that (the version before took 44). Build, vet, the Go tests and the older outside tests passed; how the contract tests
+   and the random runs end on Linux, also with the confined commands (`fable-confine`, Landlock), is not known. The new `go.yml` runs the contract
+   in two halves and is ready on the branch `workflow-file`, but only the owner can put it on GitHub (section 8, point 1). Without it no
+   push can become green. `main` stays at `4505f5b2` until one is, and the owner says so.
 2. **`fable-loop`**: test it, repair it, merge it (section 6).
 3. **The library with Flint on the merged version:** `caffeinate -i ~/.local/share/untildone-bench/untildone-VERSION bench run bench/cases-parts/library --model flint-1.1 --runs 1 --url
    http://127.0.0.1:8099/v1 --out runs/library-VERSION.jsonl -- --ctx 32768 --think on`. No `--hours`. The verdict became stricter in three places, so
@@ -224,7 +227,7 @@ approval of the owner: its questions go to the owner (section 8).
 
 Do none of these without an answer.
 
-1. `.github/workflows/go.yml`: GitHub refuses the push without the `workflow` scope; `gh auth refresh -h github.com -s workflow` failed twice with
+1. **First of all:** `.github/workflows/go.yml`. Without the new one the Ubuntu job runs out of time and nothing can go to `main`. GitHub refuses the push without the `workflow` scope; `gh auth refresh -h github.com -s workflow` failed twice with
    `request_failed`. The owner can paste the file on the website (it is on the branch `workflow-file`).
 2. Line 5 of the library's hidden check (columns without a type): take it out, or put the demand into the task?
 3. GitHub's macOS job is cut off at 45 minutes: shall the full run on this Mac stand in for it?
