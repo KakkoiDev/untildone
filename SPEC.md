@@ -1358,7 +1358,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1060** A place in a command of the task is no file to write (the rule `plan-places`). When the task starts a program as `site.py SOURCE TARGET`, a step that the model plans for `TARGET/index.html` or `SOURCE.txt` is left out (`not_a_file` in the journal). It stays when the task orders that file by this name, and when the file, or a folder of that name, is there.
 
-**P1069** `rework --step N --check COMMAND` for a finished step keeps what is proven already (the rule `proof-stays`): while the record names examples that nothing was compared with (`not_compared`), and the check of that step compares with files that the new check does not name, the check of the person becomes a step of its own and the old one stays. Else it takes the place of the old one (P161), and the next report would name the examples that had been compared before.
+**P1069** `rework --step N --check COMMAND` for a finished step keeps what is proven already (the rule `proof-stays`): while the record names examples that nothing was compared with (`not_compared`), the new check names one of them, and the check of that step compares with files that the new check does not name, the check of the person becomes a step of its own and the old one stays. Else it takes the place of the old one (P161), and the next report would name the examples that had been compared before.
 
 ## Appendix: the texts of the prompts
 

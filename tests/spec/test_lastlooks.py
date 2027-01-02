@@ -361,6 +361,19 @@ class LastLooks(Case):
                 self.assertEqual(self.run_task(script, *LOOKS, "--effort", "3", task=goal, check=""), code, self.out)
                 self.assertEqual("`python3 calc.py in.txt largest` prints what is in expected/largest.txt" in self.out, program == right and not without, self.out)
 
+    @proves("P1069")
+    def test_a_check_that_looks_at_all_examples_by_itself_takes_the_place_of_the_old_one(self):
+        """`bash all.sh` names no example. Beside the old check, which compares one, the other was said to be compared by nobody: UNPROVEN, for ever."""
+        goal = ("`python3 calc.py FILE WORD` prints the sum or the largest of the numbers in FILE. The folder expected has what is printed for in.txt: expected/sum.txt is what is "
+                "printed for `python3 calc.py in.txt sum`, and for largest it is largest.txt.")
+        calc = "import sys\nn = [int(l) for l in open(sys.argv[1]) if l.strip()]\nprint({'sum': sum(n), 'largest': max(n)}[sys.argv[2]])\n"
+        self.env["UNTILDONE_WITHOUT"] = "tried-rules"
+        for name, text in (("in.txt", "4\n9\n"), ("expected/sum.txt", "13\n"), ("expected/largest.txt", "9\n"),
+                           ("all.sh", "for w in sum largest; do python3 calc.py in.txt $w | diff - expected/$w.txt || exit 1; done\n")):
+            self.put(name, text)
+        self.assertEqual(self.run_task(self.writer("calc.py", lambda text: calc, what="Print the sum"), *LOOKS, task=goal, check=""), 4, self.out)
+        self.assertEqual(self.cli("rework", "--step", "1", "--check", "bash all.sh", *self.options(*LOOKS, "--effort", "2"))[0], 0, self.out)
+
     @proves("P1075")
     def test_who_says_that_the_result_is_right_has_looked_at_what_nothing_compared(self):
         """Real: the program was right, the report said "Look at it yourself", the person did and said so with --accept. The run began again and ended

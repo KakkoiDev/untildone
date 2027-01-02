@@ -164,11 +164,14 @@ func (w *Worker) leftBeside(known []string) (missing []string) {
 // StillToCompare is the rule proof-stays. The report named examples that nothing was compared with, the person gave a check for them, and it took the place
 // of the one that compared the others: the next report named those, and a right program was UNPROVEN for ever. When the finished step compares with
 // files that the new check does not name, the new one is a step of its own, which says these words. "": it takes the place of the old one, as ever.
+// So it is when the new check names none of the missing examples: `bash all.sh` looks at all of them by itself, and with the old check beside it they were
+// still said to be compared by nobody.
 func StillToCompare(state *task.State, step *task.Step, check string) string {
 	named := func(name string) bool {
 		return regexp.MustCompile(`(?:^|[^\w.-])` + py.Literal(name) + `(?:[^\w.-]|$)`).MatchString(check)
 	}
-	if ruleOff("proof-stays") || step.Status != "done" || len(state.NotCompared) == 0 ||
+	isMissing := func(name string) bool { return named(name) || named(filepath.Base(name)) }
+	if ruleOff("proof-stays") || step.Status != "done" || !slices.ContainsFunc(state.NotCompared, isMissing) ||
 		!slices.ContainsFunc(comparedIn(step), func(c compared) bool { return !named(fileOf(c.answer)) }) {
 		return ""
 	}
