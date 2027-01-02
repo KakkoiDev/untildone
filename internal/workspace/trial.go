@@ -1,12 +1,16 @@
 package workspace
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -42,13 +46,20 @@ type found struct {
 // rights that chmod sets
 const rights = fs.ModePerm | fs.ModeSetuid | fs.ModeSetgid | fs.ModeSticky
 
+// trials is where the copies are made. Nobody empties it, so each trial clears what dead ones left there.
+var trials = "/var/tmp" // /tmp can be memory
+
 // Try copies the project aside. The trial has to be ended with End. OnTrial hears of it before the copying.
 func (s *Space) Try() (*Trial, error) {
-	where, err := os.MkdirTemp("/var/tmp", "untildone-") // /tmp can be memory
+	where, err := os.MkdirTemp(trials, "untildone-")
 	if err != nil {
 		if where, err = os.MkdirTemp("", "untildone-"); err != nil {
 			return nil, err
 		}
+	}
+	if filepath.Dir(where) == trials { // elsewhere other folders of ours have such names, and live for days
+		os.WriteFile(filepath.Join(where, "owner"), []byte(strconv.Itoa(os.Getpid())), 0o666)
+		clearDead(where)
 	}
 	t := &Trial{s: s, where: where, began: time.Now()}
 	t.lock.Lock() // who stops the program meanwhile waits until the copy is whole
@@ -76,6 +87,28 @@ func (s *Space) Try() (*Trial, error) {
 }
 
 func (t *Trial) copy(rel string) string { return filepath.Join(t.where, "files", rel) }
+
+var trialName = regexp.MustCompile(`^untildone-[0-9]+$`)
+
+// clearDead removes the copies of trials whose process is gone: a worker that is killed in the middle of one cannot end it, and left up
+// to 200 MB each time. A copy that does not say whose it is comes from an older version, when it is a day old.
+func clearDead(own string) {
+	entries, _ := os.ReadDir(filepath.Dir(own))
+	for _, e := range entries {
+		path := filepath.Join(filepath.Dir(own), e.Name())
+		if !e.IsDir() || !trialName.MatchString(e.Name()) || path == own {
+			continue
+		}
+		if owner, err := os.ReadFile(filepath.Join(path, "owner")); err == nil {
+			if pid, _ := strconv.Atoi(strings.TrimSpace(string(owner))); pid <= 0 || syscall.Kill(pid, 0) != syscall.ESRCH {
+				continue
+			}
+		} else if info, bad := e.Info(); !errors.Is(err, fs.ErrNotExist) || bad != nil || time.Since(info.ModTime()) < 24*time.Hour {
+			continue
+		}
+		RemoveAll(path)
+	}
+}
 
 // End gives the room back.
 func (t *Trial) End() {
