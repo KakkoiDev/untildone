@@ -133,6 +133,26 @@ class Requests(Case):
                 self.assertEqual(asked[0], 0, asked)               # the first choice of an attempt: nothing has failed yet
                 self.assertIn(1000, asked[1:3], asked)             # the same look again brought nothing new
 
+    @proves("P1242")
+    def test_after_a_change_that_left_the_check_failing_a_model_that_thinks_thinks_again(self):
+        """Without a thought a 40B model wrote the files of a hard step five times in a row, each with another failure, which counted as getting on:
+        3 runs of 3 lost that attempt. With a thought after every miss the step took 2.9 minutes of a project and not 5.7."""
+        for off in ("", "thinks-after-a-miss"):
+            with self.subTest(off=off):
+                self.again()
+                self.env["UNTILDONE_WITHOUT"] = off
+                written = []
+
+                def script(n, body):
+                    if kind(body) == "action":
+                        return {k: v for k, v in WRITE.items() if k != "content"}
+                    written.append(n)
+                    return {**WRITE, "content": "ok\n" if len(written) > 2 else "no %d\n" % len(written)}   # two misses, each with another content
+                self.assertEqual(self.run_task(script, "--think", "on"), 0, self.out)
+                asked = [body["reasoning_budget_tokens"] for body in self.requests if kind(body) == "action"]
+                self.assertEqual(asked[0], 0, asked)                               # the first try is free
+                self.assertEqual(asked[1:3], [0, 0] if off else [1000, 1000], asked)  # a new failure each time: without the rule that is getting on
+
     ENOUGH = "\n\nI have thought enough; time to act.\n"
 
     THINKING = {"reasoning_budget_tokens", "chat_template_kwargs", "reasoning_effort"}
