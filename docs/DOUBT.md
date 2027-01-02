@@ -113,6 +113,14 @@ It passed a quick check, 12 of 12 questions where the model as it is had 11. No 
 The direction can be taken out of the matrices that write into the state. Then every server can host the model, without an option. Not tried, and
 only worth it when a strength of recipe 3 has passed.
 
+## How overthinking is seen
+
+- `python3 bench/overthinking.py [--steps] FOLDER...` reads the records of finished or running projects, in a second and without a model.
+- The share of thinking is not the sign: it is about 80 percent in good runs too. The signs are many turns in a row without a change, and the same
+  files looked at again. An interpreter that took 58 minutes had 27 such turns in a row in one step, and 14 minutes went into files it had seen.
+- It does not say whether the work is right. The library project with the direction of doubt at 0.06 thought least of all (33 percent) and changed
+  something in most of its turns, and it failed.
+
 ## How a setting is judged
 
 - The same tasks with it and without it, more than one run.
