@@ -424,6 +424,9 @@ func (r *Row) Name() string {
 	return py.Head(name, 80)
 }
 
+// NotDone begins what the line says of a task that ended FAILED without a check that fails: a step without a check has none that does not pass.
+const NotDone = "finished, not done: "
+
 // Text is the line for people.
 func Text(rows []*Row) string {
 	finished := 0
@@ -434,7 +437,7 @@ func Text(rows []*Row) string {
 		case "finished":
 			mark = "x"
 			finished++
-			if strings.Contains(r.Result, "do not pass") { // as in the report of a run
+			if strings.Contains(r.Result, "do not pass") || strings.HasPrefix(r.Result, NotDone) { // as in the report of a run
 				mark = "~"
 			}
 		case "failed":

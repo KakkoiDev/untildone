@@ -1428,6 +1428,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1181** The report says so when a finished program was not tried beyond its check: when all is done, a command checks a step that made a program, and no check compares what a program prints with an example, the part `WHAT WAS TESTED` has the line `The program was NOT tried with other input: no check compares what it prints with an example`. Then nothing ran the program again, varied what goes in or tried the rules of the task (P190, P191, P201), as happens for an example. It is a line of the report; verdict and exit code are as before.
 
+**P1182** The line says of no check that it does not pass when there is none. A task that ended `FAILED` and in which no step that is not done has a check (a step without a check that the model never called done, or only the last round that did not come to its end) has the `result` `finished, not done: <the reason of the verdict>` (P160), and no longer `finished, some checks do not pass`. It is a failure of the line as the other is: `[~]` in `queue`, and exit code 1 of `queue run` (P712).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
