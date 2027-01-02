@@ -221,6 +221,15 @@ WITH_RULES = {
                                       ("A file that is there already is not changed.", {"c.txt": "a\n", "d.txt": "old\n"}, ["python3 loud.py c.txt d.txt", "cat d.txt"]),
                                       ("Digits stay as they are.", {"e.txt": "a1\n"}, ["python3 loud.py e.txt f.txt", "cat f.txt"])],
                                      "loud.py", WRITES, [("    sys.exit(1)\n", "    open(target, 'w').write('ABC\\n')\n    sys.exit(1)\n"), ("open(source).read().upper()", "'ABC\\n'")]),
+    # the rules that the wrong ones break stand in sentences of the task, beside a list of three points that they all keep (review of 2027-01-03).
+    # The last wrong one has no line that no check reaches: nothing in the report speaks of it.
+    "a_rule_beside_the_list": ({}, "python3 div.py 17 5",
+                               "`python3 div.py A B` divides two whole numbers and prints `Q rest R`. When B is 0, it prints `error: division by zero` to standard error "
+                               "and ends with exit code 2. The rest is never negative: for a negative A, Q is rounded down.",
+                               [("R is printed also when it is 0.", {}, ["python3 div.py 6 3"]), ("A may be smaller than B.", {}, ["python3 div.py 3 7"]),
+                                ("A may be 0.", {}, ["python3 div.py 0 5"])],
+                               "div.py", DIVIDES, [("sys.exit(2)", "sys.exit(1)"), ("division by", "divided by"),
+                                                   ("a // b, 'rest', a % b", "int(a / b), 'rest', a - int(a / b) * b")]),
 }
 
 
@@ -303,6 +312,18 @@ class VerdictsWithRules(Case):
     @proves("P1120")
     def test_a_message_to_standard_error(self):
         self.both_ways("a_message_to_standard_error")
+
+    @proves("P600")
+    def test_a_rule_in_a_sentence_beside_a_list(self):
+        """A task with a list of three points has rules in its sentences too: "When END is earlier than START, the work went on past midnight" stood between
+        two lists of bench/cases-short/hours, no example reached it, and only the points of the lists were tried (P201, P228). Here every point of the list
+        holds, and the sentence about B = 0 is broken: that is a wrong program, and the report must not call it a SUCCESS with "3 of the 3 rules in the task"."""
+        right, wrong = WITH_RULES["a_rule_beside_the_list"][5:]
+        self.assertEqual(self.verdict("a_rule_beside_the_list", right), 0, "right, and not called so\n" + self.out)
+        for change in wrong:
+            with self.subTest(change=change):
+                self.assertIn(change[0], right)
+                self.assertIn(self.verdict("a_rule_beside_the_list", right.replace(*change)), (4, 5), "wrong, and not called so\n" + self.out)
 
     @proves("P1120")
     def test_without_the_rule_nobody_sees_where_a_message_goes(self):
