@@ -2,6 +2,8 @@
 import json
 import re
 import signal
+import subprocess
+import sys
 import time
 
 from harness import LOOK, WRITE, Case, aside_from, kind, proves, shell, step_of
@@ -129,6 +131,37 @@ class Rework(Case):
         self.put("b.txt", "two\n")
         code, out = self.rework(writes([("a.txt", "one\n"), ("b.txt", "two\n"), ("calc.py", RIGHT)]), WORDS)
         self.assertEqual((code, [s["text"] for s in self.state()["steps"]], self.text("calc.py")), (0, ["make a.txt", "make b.txt", WORDS], RIGHT), out)
+
+    @proves("P1071")
+    def test_the_words_of_a_person_are_tested_on_what_runs(self):
+        """Real: site.py had its own copy of a function, the part beside it was unused. The test and the repair went into that part: SUCCESS, nothing changed."""
+        main = "import sys\n\ndef add(a, b):\n    return a - b\n\nif __name__ == '__main__':\n    print(add(int(sys.argv[1]), int(sys.argv[2])))\n"
+        uses = "import sys\nfrom calc import add\n\nif __name__ == '__main__':\n    print(add(int(sys.argv[1]), int(sys.argv[2])))\n"
+        words = "`python3 main.py 2 3` must print 5"
+        for start, off, says, sums in ((main, "", words, "5"), (main, "test-what-runs", words, "-1"), (uses, "", words, "5"), (main, "", words + ", and calc.py too", "-1")):
+            with self.subTest(off=off, says=says, used=start is uses):
+                self.anew()
+                self.put("calc.py", WRONG)
+                self.put("main.py", start)
+                self.put("zero.txt", "0\n")
+                self.put("zero.sh", "python3 main.py 0 0\n")
+                self.steps("make out.txt | bash zero.sh | diff - zero.txt && grep -q ok out.txt")
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
+                tests = []
+
+                def script(n, body):
+                    last = body["messages"][-1]["content"]
+                    if "with ONE test that shows" in last:
+                        tests.append(last)
+                        return "```\n" + (SHOWS.replace("from calc", "from main") if "It tests calc.py" in last else SHOWS) + "```"
+                    name = "main.py" if "from main" in "".join(p.read_text() for p in self.root.glob("test_rework_*.py")) else "calc.py"
+                    text = self.text(name).replace("a - b", "a + b")
+                    return {**WRITE, "path": name, "content": text} if kind(body) == "action" else f"```\n{text}```" if kind(body) == "text" else {"command": "none"}
+                code, out = self.rework(script, says)
+                self.assertEqual(code, 0, out)
+                self.assertEqual(subprocess.run([sys.executable, "main.py", "2", "3"], cwd=self.root, capture_output=True, text=True).stdout.strip(), sums, out)
+                self.assertEqual(any("It tests calc.py, and the program does not use that file" in t for t in tests), off == "" and says == words and start is main, tests)
 
     @proves("P165", "P166")
     def test_a_test_file_that_is_there_already_is_not_written_over_or_deleted(self):

@@ -59,9 +59,10 @@ func (w *Worker) failFirst(step *task.Step) string {
 	}
 	// The rule test-of-all. A program of several files was shown by one of them, the first: of a shop whose amounts were wrong in money.py the
 	// model saw only main.py, and a test of money.py was refused for calling no function of it.
+	idle := w.nobodyUses(step)
 	var shown []string
 	for _, name := range names {
-		if tested(name) && !isTest(name) && w.exists(name) && (isBlood(name) || strings.HasSuffix(name, ".py")) && !slices.Contains(shown, name) {
+		if tested(name) && !slices.Contains(idle, name) && !isTest(name) && w.exists(name) && (isBlood(name) || strings.HasSuffix(name, ".py")) && !slices.Contains(shown, name) {
 			shown = append(shown, name)
 		}
 	}
@@ -131,6 +132,11 @@ func (w *Worker) failFirst(step *task.Step) string {
 			continue
 		}
 		why := missesPoint(source, text)
+		for _, name := range idle {
+			if why == "" && usesProgram(name).Search(text) != nil {
+				why = fmt.Sprintf("It tests %s, and the program does not use that file: what is in it changes nothing in what the person sees. Test %s.", name, strings.Join(shown, " or "))
+			}
+		}
 		code, output, good := 1, "", false
 		if why == "" {
 			write(file, strings.TrimRight(text, "\n")+"\n")
@@ -154,6 +160,53 @@ func (w *Worker) failFirst(step *task.Step) string {
 	}
 	os.Remove(file)
 	return ""
+}
+
+var startedPython = regexp.MustCompile(`\bpython3? +(?:-[uBEsSO]+ +)*(?:\./)?([\w./-]+\.py)\b`)
+
+// nobodyUses are the programs that what the person starts does not use, nor anything that it uses. The rule test-what-runs: a site builder had
+// its own copy of a function in site.py, and the part marks.py that was made for it lay unused beside it. The person said which line came out
+// wrong, the test called the function in marks.py, that was repaired, the test passed: SUCCESS, and the line came out wrong as before. What the
+// person names is no such file. None when it cannot be said what is started, or what it uses.
+func (w *Worker) nobodyUses(step *task.Step) (idle []string) {
+	if step.Prove || ruleOff("test-what-runs") {
+		return nil
+	}
+	programs := keepIf(w.programs(), func(name string) bool { return strings.HasSuffix(name, ".py") && !isTest(name) })
+	started := map[string]bool{}
+	note := func(text string) {
+		for _, m := range startedPython.FindAllStringSubmatch(text, -1) {
+			started[filepath.Clean(m[1])] = true
+		}
+	}
+	note(step.Text)
+	for _, s := range w.state.Steps {
+		note(s.Check)
+	}
+	for _, path := range w.space.FilesN(300) { // also by a script: `bash post.sh | diff - post.out`
+		if filepath.Ext(path) == ".sh" {
+			text, _ := readStrict(path)
+			note(text)
+		}
+	}
+	used := map[string]bool{}
+	for _, name := range programs {
+		if !started[name] && !w.startedBy(name) {
+			continue
+		}
+		uses := w.uses(name)
+		if uses == nil {
+			return nil
+		}
+		for other := range uses {
+			used[other] = true
+		}
+	}
+	if len(used) == 0 {
+		return nil
+	}
+	said := w.spoken(step.Text)
+	return keepIf(programs, func(name string) bool { return !used[name] && !slices.Contains(said, name) })
 }
 
 // missesPoint says why a test cannot show anything, before it is run: a 40B model gave the whole program again when it was asked for its
