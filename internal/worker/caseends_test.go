@@ -1,0 +1,44 @@
+package worker
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestACaseShowsHowTheProgramEnded(t *testing.T) {
+	start, rule := []string{"python3", "a.py"}, "When N is 0, it ends with exit code 2."
+	for step, shown := range map[string]bool{
+		"python3 a.py 0":                           true,
+		"python3 ./a.py 0":                         true,
+		"printf '%s' 'x; y\n' > t; python3 a.py t": true,
+		"LANG=C python3 a.py 'a|b'":                true,
+		"python3 a.py 0 2>&1":                      true,
+		"python3 a.py 0 | head":                    false, // that is the end of head
+		"python3 a.py 0; echo $?":                  false,
+		"python3 a.py 0 || echo $?":                false,
+		"run() { python3 a.py \"$@\"; }":           false,
+		"cat a.py":                                 false,
+		"printf '%s' 'python3 a.py 0\n' > try.sh":  false,
+	} {
+		want := step
+		if shown {
+			want += showsEnd
+		}
+		if got := withEnds(rule, []string{step}, start); !slices.Equal(got, []string{want}) {
+			t.Errorf("%q became %q", step, got)
+		}
+	}
+	for rule, about := range map[string]bool{
+		"The exit code is 1 when a line is bad, else 0.": true,
+		"It prints `no` and ends with 1.":                true,
+		"It exits with 0 also when nothing was found.":   true,
+		"In that case the status code is 3.":             true,
+		"Each line ends with 2 columns.":                 false,
+		"`exit` ends the talk.":                          false,
+		"The words are sorted.":                          false,
+	} {
+		if aboutEnd(rule) != about {
+			t.Errorf("%q: %v", rule, !about)
+		}
+	}
+}

@@ -536,19 +536,23 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 			// "All is in small letters without punctuation", and the case was a question with a full stop: a repair that nobody asked for.
 			"What goes in is as the TASK says that it is: when it says that something does not occur, the case does not have it. "
 	}
+	ends := ""
+	if aboutEnd(rule) {
+		ends = endsTold
+	}
 	hardest := "When you find no such case, take the hardest case of the rule."
 	if !ruleOff("plain-input") {
 		hardest = "When you find no such case, take one in which everything that the rule says counts." + plainInput
 	}
 	prompt := about + "The program is right for this example. It may still break this rule of the task:\n" + rule +
 		"\n\nGo through the rule word by word and look in the code for a case that it gets wrong. Then write the case down so that it can be tried: " + commandsHow + "`must_print` is every line that all these commands together print, one after the other, when the program does what the TASK says, not " +
-		"what this code does. " + hardest + refused
+		"what this code does." + ends + " " + hardest + refused
 	cases := w.forms(request{}, prompt, shape, 1)
 	if given != nil {
 		cases = slices.Values([]*py.Object{given})
 	}
 	for found := range cases {
-		steps := w.caseSteps(found, startOf(blind))
+		steps := withEnds(rule, w.caseSteps(found, startOf(blind)), startOf(blind))
 		commands, must := strings.Join(steps, "\n"), strings.TrimRight(strings.Join(stringsOf(found.Get("must_print")), "\n"), "\n")
 		script, answer := fmt.Sprintf("rule-%d.sh", number), fmt.Sprintf("rule-%d.out", number)
 		// The rule asks-for-answer: a case without what must be printed was given up at once. That was so for most of the rules that stayed untried:
@@ -595,7 +599,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 			w.untried = append(w.untried, py.Head(rule, 120))
 			return "", ""
 		}
-		if w.againstExample(found, startOf(blind)) {
+		if w.againstExample(withoutEnds(rule, found), startOf(blind)) {
 			w.log("rule_tried", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "must", must, "got", "", "stands", false, "why", "the example says otherwise")
 			w.untried = append(w.untried, py.Head(rule, 120)) // it was not run, so it says nothing of the rule
 			return "", ""
@@ -619,12 +623,12 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		ended, printed := w.runCase(script, limit)
 		asItWas := commands
 		if made := w.selfMade(found, startOf(blind), printed, must, func(other []string) (int, string) {
-			commands = strings.Join(other, "\n")
+			commands = strings.Join(withEnds(rule, other, startOf(blind)), "\n")
 			put()
 			return w.runCase(script, limit)
 		}); made != nil {
 			w.log("case_self_made", "rule", py.Head(rule, 120), "script", script, "said", py.Head(printed[strings.LastIndex("\n"+strings.TrimRight(printed, "\n"), "\n"):], 200))
-			found, steps = made, w.caseSteps(made, startOf(blind))
+			found, steps = made, withEnds(rule, w.caseSteps(made, startOf(blind)), startOf(blind))
 			code, _ = w.space.Prove(check, limit, false)
 			ended, printed = w.runCase(script, limit)
 		} else if commands != asItWas {

@@ -2,8 +2,13 @@
 
 The model writes its program at once and has no other. None of these tasks is one of the bench. A new kind is one more entry in KINDS.
 """
+import re
+import shlex
 import shutil
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 
 from harness import WRITE, Case, kind, proves, shell, wants_file
 
@@ -181,3 +186,94 @@ for name in KINDS:
     setattr(Verdicts, test.__name__, proves("P600", *{"a_folder": ["P348"], "a_refusal": ["P411"], **{kind_: ["P782"] for kind_ in SAID}}.get(name, []))(test))
     setattr(Verdicts, test.__name__, proves("P600", *{"a_folder": ["P348"], "a_folder_with_its_slash": ["P348"], "one_digit": ["P731"], "two_files_that_may_be_empty": ["P191"], "a_refusal": ["P411"]}.get(name, []))(test))
     setattr(Verdicts, test.__name__, proves("P600", *{"a_folder": ["P348"], "one_digit": ["P731"], "two_files_that_may_be_empty": ["P191"], "a_refusal": ["P411"]}.get(name, []))(test))
+
+
+RULE = "It may still break this rule of the task:\n"
+DIVIDES = ("import sys\na, b = map(int, sys.argv[1:3])\nif b == 0:\n    print('error: division by zero', file=sys.stderr)\n    sys.exit(2)\n"
+           "print(a // b, 'rest', a % b)\n")
+CHECKS = READ + ("bad = [n for n, line in enumerate(lines, 1) if line.count(';') != 2]\nfor n in bad:\n    print(f'line {n} is bad')\nif not bad:\n    print('all good')\n"
+                 "sys.exit(1 if bad else 0)\n")
+
+# name: the files of the person, the command of the example, the task, the rules (the sentence, the files and the commands of a case for it), the program, its right
+# text, and the wrong ones, as above: each passes the example and breaks one rule.
+WITH_RULES = {
+    "an_exit_code": ({}, "python3 div.py 17 5", "`python3 div.py A B` divides two whole numbers and prints `Q rest R`.",
+                     [("When B is 0, it prints `error: division by zero`.", {}, ["python3 div.py 4 0"]), ("When B is 0, it ends with exit code 2.", {}, ["python3 div.py 5 0"]),
+                      ("R is printed also when it is 0.", {}, ["python3 div.py 6 3"])],
+                     "div.py", DIVIDES, [("sys.exit(2)", "sys.exit(1)"), ("    sys.exit(2)\n", "    sys.exit()\n"), ("division by", "divided by")]),
+    "an_exit_code_of_a_check": ({"in.txt": "a;b;c\n"}, "python3 valid.py in.txt", "`python3 valid.py FILE` looks whether each line has three parts with `;` between them, and prints `all good`.",
+                                [("For each line that has not three parts it prints `line N is bad`.", {"one.txt": "a\nb;c;d\ne\n"}, ["python3 valid.py one.txt"]),
+                                 ("The exit code is 1 when a line is bad, else 0.", {"two.txt": "a\n"}, ["python3 valid.py two.txt"]),
+                                 ("A part of a line may be empty.", {"three.txt": ";;\n"}, ["python3 valid.py three.txt"])],
+                                "valid.py", CHECKS, [("sys.exit(1 if bad else 0)\n", ""), ("in bad:", "in bad[:1]:")]),
+}
+
+
+class VerdictsWithRules(Case):
+    """The same for the rules of a task that the example does not reach. The model knows what is right, as it has the right program to ask, and it writes the
+    wrong one all the same."""
+
+    def printed(self, files, file, program, commands):
+        """What each command prints, run one after the other."""
+        with tempfile.TemporaryDirectory() as folder:
+            for name, text in {**files, file: program}.items():
+                (Path(folder) / name).parent.mkdir(exist_ok=True)
+                (Path(folder) / name).write_text(text)
+            return [subprocess.run(["bash", "-c", "exec 2>&1\n" + command], cwd=folder, env={**self.env, "folder": folder}, capture_output=True, text=True).stdout.splitlines() for command in commands]
+
+    def verdict(self, name, program, repair=None, without=""):
+        files, command, task, rules, file, right, _ = WITH_RULES[name]
+        self.tearDown()
+        self.setUp()
+        self.env["UNTILDONE_WITHOUT"] = without
+        for path, text in files.items():
+            self.put(path, text)
+        self.put("example.out", "\n".join(self.printed(files, file, right, [command])[0]) + "\n")
+
+        def asked(text):
+            """The numbered commands of a question, and what each prints."""
+            block = re.split(r"\n(?:What does each|What must command|Two programs|Two readers)", text.rsplit("copy of the project folder:\n", 1)[1])[0]
+            commands = re.split(r"(?:^|\n)\d+\. ", block.rstrip("\n"))[1:]
+            return commands, self.printed(files, file, right, commands)
+
+        def script(n, body):
+            text = body["messages"][-1]["content"]
+            if RULE in text:
+                rule = text.split(RULE)[1].split("\n")[0]
+                _, more, commands = next((r for r in rules if r[0] in rule), rules[0])
+                shown = [c + '; echo "exit code $?"' for c in commands] if "its exit code is printed" in text else commands
+                return {"case": "a case of this rule", "files": [{"name": n, "content": c} for n, c in more.items()], "commands": [shlex.split(c) for c in commands],
+                        "must_print": sum(self.printed({**files, **more}, file, right, shown), [])}
+            if "What does each command print" in text:
+                return {str(i + 1): {"command": c, "because": "the task says so", "prints": p} for i, (c, p) in enumerate(zip(*asked(text)))}
+            if "What must command" in text:
+                return {"because": "the task says so", "prints": asked(text)[1][-1]}
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "the program", "file": file, "do": "Do it", "contains": ["="]}]}
+            if kind(body) == "action" or wants_file(body):
+                return {**WRITE, "path": file, "content": repair if repair and "do not hold yet" in str(body["messages"]) else program}
+            return {"command": "none", "file": "none"}
+        task = f"Write {file}. {task} example.out is what is printed for `{command}`.\n\n" + "".join(f"- {rule[0]}\n" for rule in rules)
+        return self.run_task(script, "--ctx", "16384", "--rework", "0", "--effort", "1", "--hours", "0.1", task=task, check="")
+
+    def both_ways(self, name):
+        right, wrong = WITH_RULES[name][5:]
+        self.assertEqual(self.verdict(name, right), 0, "right, and not called so\n" + self.out)
+        for change in wrong:
+            with self.subTest(change=change):
+                self.assertIn(change[0], right)
+                self.assertEqual(self.verdict(name, right.replace(*change)), 4, "wrong, and not called so\n" + self.out)
+        self.assertEqual(self.verdict(name, right.replace(*wrong[0]), repair=right), 0, "repaired, and not called so\n" + self.out)
+
+    @proves("P1119")
+    def test_an_exit_code(self):
+        self.both_ways("an_exit_code")
+
+    @proves("P1119")
+    def test_an_exit_code_of_a_check(self):
+        self.both_ways("an_exit_code_of_a_check")
+
+    @proves("P1119")
+    def test_without_the_rule_nobody_sees_the_exit_code(self):
+        _, _, _, _, _, right, wrong = WITH_RULES["an_exit_code"]
+        self.assertEqual(self.verdict("an_exit_code", right.replace(*wrong[0]), without="ends-seen"), 0, self.out)
