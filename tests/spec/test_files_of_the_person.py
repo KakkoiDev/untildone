@@ -1,5 +1,6 @@
 """Nothing of the person is ever lost: whatever a command of the model does to a file, what was in it can be had back, and the report says where."""
 import os
+import shutil
 import subprocess
 import unittest
 
@@ -173,12 +174,23 @@ class Kept(Case):
         self.assertEqual(self.text(".untildone/original/files/code.txt"), "my work that I have not committed\n")
         self.assertIn("LOST? code.txt ", self.out)
 
+    def as_somebody_else(self):
+        program = self.base / "untildone"
+        shutil.copy(self.bin[0], program)
+        program.chmod(0o755)
+        for path in (self.base, *self.base.rglob("*")):
+            os.chown(path, 54321, 54321)
+        start = self.start
+        self.bin, self.start = [str(program)], lambda *args, **options: start(*args, user=54321, group=54321, extra_groups=[], **options)
+
     @proves("P46")
     def test_what_has_no_copy_is_said_to_have_none(self):
         with open(self.root / "huge.img", "wb") as file:
             file.truncate(250_000_000)                                  # takes no room on the disk
         self.put("closed.txt", "not to be read\n")
         (self.root / "closed.txt").chmod(0)
+        if os.geteuid() == 0:                                           # root reads every file: the program runs as somebody else
+            self.as_somebody_else()
         self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: shell("rm -f huge.img closed.txt; echo ok > out.txt")), 0, self.out)
         self.assertIn("there is NO copy (too large, or not readable): closed.txt, huge.img", self.out)
