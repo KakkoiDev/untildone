@@ -2025,7 +2025,7 @@ class Tasks(Case):
         fussy = "import sys\nif len(sys.argv) < 3 or sys.argv[1] == 'c':\n    sys.exit(1)\n" + plain      # refuses what the case asks, without a word
         # the program, the rule that is off, what is said of the task alone, what is said of the one command, how the run ends
         for program, off, unseen, last, code in ((plain, "", good, [["b", "c"]] * 2, 4), (plain, "unseen-program", good, [["b", "c"]] * 2, 0), (right, "", good, [["c", "b"]] * 2, 0),
-                                                 (right, "", bad, [["b", "c"]] * 2, 0), (right, "", bad, [["nothing"], ["b", "c"]], 0),
+                                                 (right, "", bad, [["b", "c"]] * 2, 0), (right, "", bad, [["nothing"], ["b", "c"]], 0), (right, "third-judge", bad, [["nothing"], ["b", "c"]], 0),
                                                  (plain, "", odd, [["b", "c"]] * 2, 4), (plain, "all-commands", odd, [["b", "c"]] * 2, 0),
                                                  (fussy, "", {"python3 show.py a": [], "python3 show.py c b": ["b", "c"]}, [["b", "c"]] * 2, 0),
                                                  (fussy, "silent-refusal", {"python3 show.py a": [], "python3 show.py c b": ["b", "c"]}, [["b", "c"]] * 2, 4),
@@ -2048,6 +2048,8 @@ class Tasks(Case):
                         seen.append("import sys" in text)
                         shape = body["response_format"]["json_schema"]["schema"]["properties"]
                         return {k: {"command": v["properties"]["command"]["const"], "because": "of the rule", "prints": unseen[v["properties"]["command"]["const"]]} for k, v in shape.items()}
+                    if "Two readers of the TASK do not agree" in text:
+                        return {"because": "of the rule", "prints": ["b", "c"]}
                     if "What must command 1 print by the TASK?" in text:
                         return {"because": "of the example", "prints": ["a"]}
                     if "What must command 2 print by the TASK?" in text:
