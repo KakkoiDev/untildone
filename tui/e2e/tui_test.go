@@ -85,7 +85,11 @@ func TestFirstStart(t *testing.T) {
 	p.Press("esc")
 	p.See("No tasks yet")
 	p.QuitClean()
-	if left := w.Processes(); len(left) > 0 {
+	left := w.Processes()
+	for end := time.Now().Add(3 * time.Second); len(left) > 0 && time.Now().Before(end); left = w.Processes() {
+		time.Sleep(50 * time.Millisecond) // a question for the version that was on its way ends by itself
+	}
+	if len(left) > 0 {
 		t.Errorf("left running: %v", left)
 	}
 }
