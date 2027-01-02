@@ -166,6 +166,21 @@ func TestAServerInASessionOfItsOwnEndsWithTheCommand(t *testing.T) {
 	}
 }
 
+// A case works on a copy of the project and takes it away when it ends. Of each case whose program went on for ever the whole copy stayed in the
+// folder for temporary files: after a night with an interpreter there were two.
+func TestACaseThatIsStoppedTakesItsCopyAway(t *testing.T) {
+	s, there := newSpace(t, ":"), filepath.Join(t.TempDir(), "copy")
+	os.WriteFile(filepath.Join(s.Root, "case.sh"), []byte("mkdir '"+there+"'; trap 'rm -rf \""+there+"\"' EXIT\ncd '"+there+"'\npython3 -c 'while True: pass'\n"), 0o666)
+	code, _ := s.Run("bash case.sh | cat", 1, false)
+	if _, err := os.Stat(there); code != TimedOut || err == nil {
+		t.Error("the copy is still there", code)
+	}
+	started := time.Now() // and nothing can hold that up
+	if code, _ := s.Run("trap '' TERM; while true; do sleep 0.1; done", 1, false); code != TimedOut || time.Since(started) > 5*time.Second {
+		t.Error(code, time.Since(started))
+	}
+}
+
 func TestTheHeartBeatsWhileACommandRuns(t *testing.T) {
 	s := newSpace(t, ":")
 	var beats []time.Time

@@ -222,7 +222,7 @@ func (s *Space) watch(cmd *exec.Cmd, own *proc.Marked, said *collected, timeout 
 		close(ended)
 	}()
 	defer func() { // also ends anything the command left in the background
-		if wrong != "" || late {
+		if late || said.size.Load() > mostOutput { // not one that multiplies or eats the memory: that ends at once
 			proc.EndGroup(pid)
 		}
 		for range 5 { // more than once: new ones may start meanwhile
