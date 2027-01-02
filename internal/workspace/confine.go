@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -9,6 +10,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/KakkoiDev/untildone/internal/py"
@@ -16,7 +18,11 @@ import (
 
 // Commands write in the project folder and nowhere else (the rule `confined`). A reader of the design had a command of the model write over a file
 // in the home folder, and no report mentioned it. Reading stays free everywhere: a program needs its interpreter and its libraries.
-const bySandbox = "sandbox-exec" // macOS
+const (
+	bySandbox  = "sandbox-exec" // macOS
+	byLandlock = "landlock"     // Linux
+	Helper     = "_confine"     // the hidden command of untildone that is Confine
+)
 
 // Writable are the folders that a confined command may write in: the project, and for a copy of it (Twin) also the project that it is a copy of;
 // where temporary files go; the devices, for /dev/null and /dev/tty; and the caches of the person, which pip and compilers fill and anybody may
@@ -52,13 +58,23 @@ func confining(how string, places, words []string) []string {
 			front, rule = append(front, "-D", fmt.Sprintf("W%d=%s", n, place)), rule+fmt.Sprintf(` (subpath (param "W%d"))`, n)
 		}
 		return slices.Concat(front, []string{"-p", rule + ")"}, words)
+	case byLandlock: // this program, also when its file was replaced meanwhile: it gives up the right and becomes the command, see Confine
+		return slices.Concat([]string{fmt.Sprintf("/proc/%d/exe", os.Getpid()), Helper}, places, []string{"--"}, words)
 	}
 	return words
 }
 
 // Confinement tries, once for a run, whether this system keeps a command from writing outside of a folder, and says how; or "", and why not.
 func Confinement() (how, why string) {
-	if how = bySandbox; runtime.GOOS != "darwin" {
+	switch runtime.GOOS {
+	case "darwin":
+		how = bySandbox
+	case "linux":
+		how = byLandlock
+		if why := noLandlock(landlockVersion()); why != "" {
+			return "", why
+		}
+	default:
 		return "", "untildone cannot do that on " + runtime.GOOS
 	}
 	folder, err := os.MkdirTemp("", "untildone-confine-")
@@ -77,4 +93,36 @@ func Confinement() (how, why string) {
 		return "", fmt.Sprintf("%s does not work here (%s)", how, py.Head(strings.Join(strings.Fields(string(said)+" "+err.Error()), " "), 160))
 	}
 	return how, ""
+}
+
+// noLandlock says why the Landlock of this Linux cannot be used, or "". Version 3 (Linux 6.2) is the first that knows every way to change a
+// file: 2 brought moving it to another folder, 3 cutting it short.
+func noLandlock(version int, err error) string {
+	switch {
+	case errors.Is(err, syscall.EOPNOTSUPP):
+		return "Landlock is switched off in this Linux"
+	case err != nil:
+		return "this Linux has no Landlock (" + err.Error() + ")"
+	case version < 3:
+		return fmt.Sprintf("the Landlock of this Linux is version %d, and version 3 is needed (Linux 6.2)", version)
+	}
+	return ""
+}
+
+// Confine is `untildone _confine PLACE... -- COMMAND...`: it gives up the right to write outside of the places, for itself and all that it
+// starts, and becomes the command. So only the command is confined, and never untildone. A command that cannot be confined does not begin.
+func Confine(args []string) int {
+	at := slices.Index(args, "--")
+	err := errors.New("usage: PLACE... -- COMMAND...")
+	if at >= 0 && at+1 < len(args) {
+		runtime.LockOSThread() // the right is given up by this thread, and the command has to begin in it
+		if err = restrict(args[:at]); err == nil {
+			var path string
+			if path, err = exec.LookPath(args[at+1]); err == nil {
+				err = syscall.Exec(path, args[at+1:], os.Environ())
+			}
+		}
+	}
+	fmt.Fprintln(os.Stderr, "untildone: the command was not started, because it could not be kept inside the project folder:", err)
+	return NotStarted
 }

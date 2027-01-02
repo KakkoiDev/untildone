@@ -13,11 +13,11 @@ import (
 )
 
 // confined is a project whose commands are confined, and a folder beside this package that is in none of the places they may write in: the folders
-// of the tests are temporary ones, and those a command may write in. On GitHub a Mac can do it, so there it is not skipped.
+// of the tests are temporary ones, and those a command may write in. On GitHub both systems can do it, so there nothing is skipped.
 func confined(t *testing.T) (s *Space, outside string) {
 	t.Helper()
 	how, why := Confinement()
-	if how == "" && os.Getenv("GITHUB_ACTIONS") != "" && runtime.GOOS == "darwin" {
+	if how == "" && os.Getenv("GITHUB_ACTIONS") != "" {
 		t.Fatal(why)
 	} else if how == "" {
 		t.Skip(why)
@@ -107,6 +107,37 @@ func TestAConfinedCommandEndsAsEver(t *testing.T) {
 	}
 	if code, said := s.Run("kill -9 $$", 0, false); code != -9 {
 		t.Error(code, said)
+	}
+}
+
+// What can be tried of the part for Linux on every system: the words that begin a command, when Landlock is too old, and that a command which
+// cannot be confined does not begin.
+func TestTheHelperOfLinux(t *testing.T) {
+	words := confining(byLandlock, []string{"/p", "/tmp"}, []string{"bash", "-c", "echo"})
+	if want := []string{"/proc/" + strconv.Itoa(os.Getpid()) + "/exe", "_confine", "/p", "/tmp", "--", "bash", "-c", "echo"}; !slices.Equal(words, want) {
+		t.Error(words)
+	}
+	for _, c := range []struct {
+		version int
+		err     error
+		want    string
+	}{
+		{0, syscall.ENOSYS, "this Linux has no Landlock (function not implemented)"}, {0, syscall.EOPNOTSUPP, "Landlock is switched off in this Linux"},
+		{1, nil, "the Landlock of this Linux is version 1, and version 3 is needed (Linux 6.2)"}, {2, nil, "the Landlock of this Linux is version 2, and version 3 is needed (Linux 6.2)"},
+		{3, nil, ""}, {7, nil, ""},
+	} {
+		if got := noLandlock(c.version, c.err); got != c.want {
+			t.Errorf("%d %v: %q", c.version, c.err, got)
+		}
+	}
+	cases := [][]string{nil, {"/tmp"}, {"/tmp", "--"}}
+	if runtime.GOOS != "linux" { // there it would confine this test
+		cases = append(cases, []string{"/tmp", "--", "true"})
+	}
+	for _, args := range cases {
+		if code := Confine(args); code != NotStarted {
+			t.Error(args, code)
+		}
 	}
 }
 

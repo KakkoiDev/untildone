@@ -2,7 +2,7 @@
 write over a file in the home folder, and no report mentioned it.
 
 The folders of these tests are temporary ones, where a command may write. So each test has a folder of its own beside this file, which is in none
-of the places. On GitHub a Mac can confine, and nothing here is skipped there."""
+of the places. On GitHub both systems can confine, and nothing here is skipped there."""
 import json
 import os
 import shlex
@@ -15,7 +15,7 @@ from pathlib import Path
 
 from harness import HERE, WRITE, Case, alive, proves, shell
 
-HOW = {"darwin": "sandbox-exec"}.get(sys.platform, "")
+HOW = {"darwin": "sandbox-exec", "linux": "landlock"}.get(sys.platform, "")
 
 
 class Confined(Case):
@@ -33,7 +33,7 @@ class Confined(Case):
         """How the commands of the run were confined; the test is over where the system cannot do it."""
         row = self.journal("confined")[-1]
         if not row["how"]:
-            (self.fail if os.environ.get("GITHUB_ACTIONS") and sys.platform == "darwin" else self.skipTest)(row["why"])
+            (self.fail if os.environ.get("GITHUB_ACTIONS") else self.skipTest)(row["why"])
         return row["how"]
 
     def steals(self, *options, check="grep -q ok out.txt"):
@@ -79,3 +79,17 @@ class Confined(Case):
                          self.out + json.dumps([b["messages"][-1] for b in self.requests[:3]]))
         self.how()
         self.assertFalse(alive(int(self.text("pid"))))
+
+    @proves("P1161")
+    def test_only_the_command_is_confined_and_one_that_cannot_be_does_not_begin(self):
+        """The hidden command that begins a command on Linux. On another system it cannot confine, and then nothing of the command happens."""
+        inside = shlex.quote(str(self.root / "in.txt"))
+        code, out = self.cli("_confine", self.root, "/dev", "--", "bash", "-c", f"echo in > {inside}; echo out > {shlex.quote(str(self.made))}; cat {shlex.quote(str(self.kept))}")
+        if sys.platform == "linux" and (code != 126 or os.environ.get("GITHUB_ACTIONS")):
+            self.assertEqual((code, self.there("in.txt"), self.made.exists()), (0, [True], False), out)
+            self.assertIn("of the person", out)                                  # reading is free
+            self.assertIn("Permission denied", out)
+        else:
+            self.assertEqual((code, self.there("in.txt"), self.made.exists()), (126, [False], False), out)
+            self.assertIn("untildone: the command was not started, because it could not be kept inside the project folder", out)
+        self.assertEqual(self.cli("_confine", self.root)[0], 126)
