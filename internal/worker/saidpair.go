@@ -78,8 +78,10 @@ func (w *Worker) saidCheck(program string) string {
 		return ""
 	}
 	var checks, kept []string
-	var said [][2]string // an answer, and the command that the task says for it
+	var said [][2]string      // an answer, and the command that the task says for it
+	told := map[string]bool{} // for these the task says how they come about, also when that is no command that can be taken
 	add := func(name, command string) {
+		told[filepath.Base(name)] = true
 		answer, command := name, inKnownForm(command)
 		start, both := strings.CutSuffix(command, " 2>&1") // the person says that the messages for standard error are in the answer too
 		if both = both && !ruleOff("said-commands"); both {
@@ -125,8 +127,13 @@ func (w *Worker) saidCheck(program string) string {
 			}
 		}
 	}
+	for _, pair := range w.saidFiles() {
+		told[filepath.Base(pair[0])] = true
+	}
 	for _, pair := range w.sameWay(said) {
-		add(pair[0], pair[1])
+		if !told[filepath.Base(pair[0])] { // "customers.txt for `python3 shop.py data customers | sort`"
+			add(pair[0], pair[1])
+		}
 	}
 	written, its := w.saidWritten(program) // a program may print one thing and write another: both count
 	checks, kept = append(checks, written...), append(kept, its...)

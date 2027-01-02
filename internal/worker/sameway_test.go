@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -37,6 +38,29 @@ func TestTheCommandOfAnExampleIsReadFromTheOthers(t *testing.T) {
 		w.state.Goal = c.goal
 		if got := w.sameWay(c.said); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %q", name, got)
+		}
+	}
+}
+
+// The task says itself how customers.txt comes about, in a way that is not taken as a command. What the name says would be another thing, and no right
+// program could pass that.
+func TestNoCommandIsReadFromTheNameOfAnExampleThatTheTaskExplains(t *testing.T) {
+	for name, c := range map[string]struct {
+		tail string
+		want int
+	}{
+		"only named":       {"and customers.txt. It is printed.", 1},
+		"through a pipe":   {"and customers.txt for `python3 shop.py data customers | sort`. It is printed.", 0},
+		"with the errors":  {"and customers.txt for `python3 shop.py data customers 2>&1`. It is printed.", 1},
+		"written, not so":  {"and more. It is printed.\n\n`python3 shop.py data customers` writes a file. expected/customers.txt is what must be in out.txt.", 0},
+		"written in ticks": {"and more. It is printed.\n\n`python3 shop.py data customers` writes a file. `expected/customers.txt` is what must be in `out.txt`.", 0},
+	} {
+		w, _ := idle(t, nil, nil)
+		fill(t, w, map[string]string{"expected/stock.txt": "1\n", "expected/best-2.txt": "1\n", "expected/customers.txt": "1\n", "data/a.csv": "1\n"})
+		w.keep([]string{"expected/stock.txt", "expected/best-2.txt", "expected/customers.txt"})
+		w.state.Goal = "Commands: `stock`, `customers`, `best COUNT`.\n\nIn expected: stock.txt for `python3 shop.py data stock`, best-2.txt for `python3 shop.py data best 2`, " + c.tail
+		if check := w.saidCheck("shop.py"); strings.Count(check, "python3 shop.py data customers") != c.want || !strings.Contains(check, "data stock") {
+			t.Errorf("%s: %s", name, check)
 		}
 	}
 }
