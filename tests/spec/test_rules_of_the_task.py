@@ -1071,6 +1071,34 @@ class Rules(Case):
         self.assertEqual(self.run_task(script, *OPTIONS, "--effort", "3", task=TASK, check=""), code, self.out)
         return self.journal("rule_tried")
 
+    @proves("P1067")
+    def test_after_a_repair_the_example_is_still_the_one_of_the_person(self):
+        """Real: three cases of the model were repaired, and for the rules that were left `bash rule-1.sh` was shown as how the program is used."""
+        task = TASK + "\n- A word may have any length.\n- A word of one letter is a word, too.\n- Nothing else is printed."
+        for off in ("", "own-example"):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                words = iter("cdefghijklmnop")
+
+                def case(rule):
+                    word = next(words)
+                    return {"case": f"{word} twice", "files": [], "commands": [["python3", "show.py", word, word]], "must_print": [word]}
+                plain = self.writer(case)
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if "What must command" in text or "What does each command print" in text:
+                        right = [re.findall(r"show\.py (\w) \1", text)[-1]]
+                        return {"because": "once", "prints": right} if "What must command" in text else {"1": {"command": "x", "because": "once", "prints": right}}
+                    return plain(n, body)
+                self.assertEqual(self.run_task(script, *OPTIONS, task=task, check=""), 0, self.out)
+                self.assertEqual(self.there("rule-1.sh", "rule-3.sh"), [True, True], self.out)
+                shown = [m[1] for r in self.requests if (m := re.search(r"HOW IT IS USED\n(.*)", r["messages"][-1]["content"]))]
+                self.assertEqual("bash rule-1.sh" in shown, bool(off), shown)
+                self.assertGreater(shown.count("bash example.sh") + shown.count("bash rule-1.sh"), 12, shown)
+
     @proves("P793")
     def test_an_answer_that_had_no_room_for_all_lines_is_no_mistake_of_the_program(self):
         """A right program printed 25 lines, both answers were cut after 20, and agreed: no program could pass that, and the run was UNPROVEN."""

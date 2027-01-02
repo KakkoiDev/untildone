@@ -71,12 +71,18 @@ func sentencesOf(goal string) (rules []string) {
 
 // provenRun is the finished step whose program is compared with an example, and the command of the example: the last one, which in a project
 // of several steps has the most of the program in it.
+//
+// The rule own-example: when cases of the model were repaired, the last one was the script of such a case. The rules whose turn came after that were
+// judged with this beside them in place of the example of the person, and a case that the example refutes stood: a right program was UNPROVEN.
 func (w *Worker) provenRun() (*task.Step, string) {
 	steps := slices.Clone(w.state.Steps)
 	if !ruleOff("plain-diff") {
 		slices.Reverse(steps)
 	}
 	for _, s := range steps {
+		if s.Suspected && !ruleOff("own-example") {
+			continue
+		}
 		if found := comparedIn(s); s.Status == "done" && len(found) > 0 {
 			return s, found[0].command
 		}
@@ -216,8 +222,8 @@ func (w *Worker) tryRound() bool {
 			}
 		}
 	}
-	about := fmt.Sprintf("TASK\n%s\n\nTHE PROGRAM\n%s\nHOW IT IS USED\n%s\n\n", w.goalNow(), code, used)
 	blind := fmt.Sprintf("TASK\n%s\n\nHOW IT IS USED\n%s\n\n", w.goalNow(), used)
+	about := fmt.Sprintf("TASK\n%s\n\nTHE PROGRAM\n%s\nHOW IT IS USED\n%s\n\n", w.goalNow(), code, used)
 	until := time.Now().Add(time.Duration(min(rulesMinutes*60, w.cfg.Left()/2) * float64(time.Second)))
 	if w.casesUntil = until; r.done == 0 {
 		w.untried, w.doubted, w.unclear = nil, nil, nil
