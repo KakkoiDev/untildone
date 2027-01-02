@@ -80,6 +80,7 @@ Today: `untildone plan`, `untildone run`, `untildone queue ...`, `untildone benc
 | `docs/HANDOFF-REVIEW.md` | for an agent that checks untildone independently: where the bugs are likely, which tests not to trust, what to hand back |
 | `docs/DESIGN-REVIEW.md` | what a reader without any history found sound and unsound in the design (2027-01-01) |
 | `docs/SUCCESSES-AND-FAILURES.md` | the short version of all experiments: what worked, what failed, what we did wrong |
+| `docs/RULE-GROUPS.md` | the 13 groups of rules, how they are measured and fused, and where rules repeat or contradict each other |
 | `docs/PYTHON-OR-BLOOD.md`, `docs/DOUBT.md` | which language to choose, with the numbers; the recipe against useless doubt in a model |
 | `docs/` | BENCH, GUARDRAILS, CLIG, SEARCH, RESULTS, STATUS, ROADMAP, EXPERIMENTS, LEDGER (index of the experiments), SPEED (the model speed-up, with its failures) |
 
