@@ -51,14 +51,16 @@ func endsAreTold(rule string) (told string) {
 }
 
 // withEnds are the commands of a case for this rule: those that start the program, and nothing behind it, say how it ended, and what it wrote where.
-func withEnds(rule string, steps, start []string) []string {
+// programs are those that this run wrote, in any language: of a shell script that ended with the wrong code nothing was seen as long as only the start
+// of a Python program was known.
+func withEnds(rule string, steps, programs []string) []string {
 	end, errors := aboutEnd(rule), aboutErrors(rule)
-	if !end && !errors || len(start) < 2 {
+	if !end && !errors {
 		return steps
 	}
 	out := slices.Clone(steps)
 	for i, step := range steps {
-		if startsLast(step, start) {
+		if startsLast(step, programs) {
 			if errors {
 				out[i] = strings.TrimSuffix(out[i], " 2>&1") + setsAway
 			}
@@ -73,15 +75,29 @@ func withEnds(rule string, steps, start []string) []string {
 	return out
 }
 
-// startsLast: the last command of this line is a start of the program, by itself: of `python3 a.py | head` the end is the one of head.
-func startsLast(step string, start []string) bool {
+var runsPrograms = regexp.MustCompile(`^(?:python[\d.]*|bash|sh|zsh|node|ruby|perl|php)$`)
+
+// startsLast: the last command of this line is a start of a program, by itself: of `python3 a.py | head` the end is the one of head.
+func startsLast(step string, programs []string) bool {
 	bare := caseTexts.ReplaceAllStringFunc(step, func(text string) string { return strings.Repeat("x", len(text)) })
 	last := bare[strings.LastIndex(bare, ";")+1:]
 	words := strings.Fields(last)
 	for len(words) > 0 && setsValue.MatchString(words[0]) {
 		words = words[1:]
 	}
-	return !isJoined.MatchString(strings.ReplaceAll(last, "2>&1", "")) && len(words) > 1 && words[0] == start[0] && strings.TrimPrefix(words[1], "./") == strings.TrimPrefix(start[1], "./")
+	if len(words) == 0 || isJoined.MatchString(strings.ReplaceAll(last, "2>&1", "")) {
+		return false
+	}
+	name, itself := strings.CutPrefix(words[0], "./")
+	if !itself && len(words) > 1 && runsPrograms.MatchString(words[0]) {
+		name, itself = strings.TrimPrefix(words[1], "./"), true
+	}
+	return itself && slices.Contains(programs, name)
+}
+
+// endsOf is withEnds for the programs of this run; the scripts of the person start them, and are none.
+func (w *Worker) endsOf(rule string, steps []string) []string {
+	return withEnds(rule, steps, keepIf(w.programs(), func(name string) bool { return !w.space.IsProtected(name) }))
 }
 
 // inOne is what a case printed without the marks of errors-seen: a crash is known by how its line begins.

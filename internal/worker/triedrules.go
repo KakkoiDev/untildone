@@ -572,7 +572,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		cases = slices.Values([]*py.Object{given})
 	}
 	for found := range cases {
-		steps := withEnds(rule, w.caseSteps(found, startOf(blind)), startOf(blind))
+		steps := w.endsOf(rule, w.caseSteps(found, startOf(blind)))
 		commands, must := strings.Join(steps, "\n"), strings.TrimRight(strings.Join(stringsOf(found.Get("must_print")), "\n"), "\n")
 		script, answer := fmt.Sprintf("rule-%d.sh", number), fmt.Sprintf("rule-%d.out", number)
 		// The rule asks-for-answer: a case without what must be printed was given up at once. That was so for most of the rules that stayed untried:
@@ -653,13 +653,13 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		ended, printed := w.runCase(script, limit)
 		asItWas := commands
 		if made := w.selfMade(found, startOf(blind), inOne(printed), must, func(other []string) (int, string) {
-			commands = strings.Join(withEnds(rule, other, startOf(blind)), "\n")
+			commands = strings.Join(w.endsOf(rule, other), "\n")
 			put()
 			code, printed := w.runCase(script, limit)
 			return code, inOne(printed)
 		}); made != nil {
 			w.log("case_self_made", "rule", py.Head(rule, 120), "script", script, "said", py.Head(printed[strings.LastIndex("\n"+strings.TrimRight(printed, "\n"), "\n"):], 200))
-			found, steps = made, withEnds(rule, w.caseSteps(made, startOf(blind)), startOf(blind))
+			found, steps = made, w.endsOf(rule, w.caseSteps(made, startOf(blind)))
 			code, _ = w.space.Prove(check, limit, false)
 			ended, printed = w.runCase(script, limit)
 		} else if commands != asItWas {

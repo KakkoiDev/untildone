@@ -212,6 +212,11 @@ WITH_RULES = {
                                  ("The exit code is 1 when a line is bad, else 0.", {"two.txt": "a\n"}, ["python3 valid.py two.txt"]),
                                  ("A part of a line may be empty.", {"three.txt": ";;\n"}, ["python3 valid.py three.txt"])],
                                 "valid.py", CHECKS, [("sys.exit(1 if bad else 0)\n", ""), ("in bad:", "in bad[:1]:")]),
+    "an_exit_code_of_a_shell_script": ({"in.txt": "a\nb\n"}, "bash short.sh in.txt", "`bash short.sh FILE` counts the lines of FILE and prints `fine: N`.",
+                                       [("With more than 3 lines it prints `too long: N`.", {"one.txt": "a\nb\nc\nd\n"}, ["bash short.sh one.txt"]),
+                                        ("With more than 3 lines the exit code is 1.", {"two.txt": "a\nb\nc\nd\n"}, ["bash short.sh two.txt"]),
+                                        ("Empty lines do not count.", {"three.txt": "a\n\n\n\nb\n"}, ["bash short.sh three.txt"])],
+                                       "short.sh", 'n=$(grep -c . "$1")\nif [ "$n" -gt 3 ]; then\n    echo "too long: $n"\n    exit 1\nfi\necho "fine: $n"\n', [("    exit 1\n", "    exit\n"), ("-c .", "-c ''")]),
     "a_file_that_is_there_already": ({"in.txt": "abc\n", "try.sh": "python3 loud.py in.txt new.txt\ncat new.txt\n"}, "bash try.sh", "`python3 loud.py IN OUT` writes IN in capital letters into the file OUT and prints `written`.",
                                      [("When OUT is there already, it prints `error: OUT is there already` with the name of the file.", {"a.txt": "a\n", "b.txt": "old\n"}, ["python3 loud.py a.txt b.txt"]),
                                       ("A file that is there already is not changed.", {"c.txt": "a\n", "d.txt": "old\n"}, ["python3 loud.py c.txt d.txt", "cat d.txt"]),
@@ -254,7 +259,7 @@ class VerdictsWithRules(Case):
                 _, more, commands = next((r for r in rules if r[0] in rule), rules[0])
                 ends = '; echo "exit code $?"' if "its exit code is printed" in text else ""
                 errors = (' 2> errors', "; sed 's/^/standard error: /' errors; rm errors") if "that it wrote to standard error" in text else ("", "")
-                shown = [c + errors[0] + ends + errors[1] if c.startswith("python3") else c for c in commands]
+                shown = [c + errors[0] + ends + errors[1] if c.startswith(("python3", "bash")) else c for c in commands]
                 return {"case": "a case of this rule", "files": [{"name": n, "content": c} for n, c in more.items()], "commands": [shlex.split(c) for c in commands],
                         "must_print": sum(self.printed({**files, **more}, file, right, shown), [])}
             if "What does each command print" in text:
@@ -291,6 +296,10 @@ class VerdictsWithRules(Case):
         """The right one found the output of the example in every copy and refused, as it must: "the program prints the same whatever is in in.txt"."""
         self.both_ways("a_file_that_is_there_already")
         self.assertIn("variations of what goes in", self.out)
+
+    @proves("P1119")
+    def test_an_exit_code_of_a_shell_script(self):
+        self.both_ways("an_exit_code_of_a_shell_script")
 
     @proves("P1120")
     def test_a_message_to_standard_error(self):
