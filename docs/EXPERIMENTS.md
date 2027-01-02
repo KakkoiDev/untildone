@@ -3325,6 +3325,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** a file listed behind at least two shown commands that are alike is compared with its command (`listed-pair`, P1125).
 - **Lesson:** people show a command for the first files of a list and only name the rest.
 
+### A whole night with trouble, set 03, and two rules about the judges of thought-up cases
+
+- **Question:** does a line of ten projects survive a night of trouble, is every verdict true, and does `rework` repair what is not?
+- **Setup:** `bench/night/night.py`, set 03, `--trouble 03`, Claude Haiku at low effort behind `bench/haiku/serve.py`, context 32768, thinking off, 4 cores. The first night ran on `ef43f654`. The second ran from zero with the repairs below and `NIGHT_PACE=0.15`, so that trouble came about seven times as often. One run for each project in each night.
+- **Result:** first night: the line ended by itself after 68 minutes; only three troubles came (a task added, a worker killed, a task moved). 8 of 10 `SUCCESS`, 7 of them right; `07-library` was a **false `SUCCESS`**; `02-site` and `03-20-chatlog` were right and `UNPROVEN`. One round of `queue rework` (`--accept` twice, words with one example once) made all ten `SUCCESS` and right. Second night: 67 minutes, 10 of 10 `SUCCESS` and right. The line was killed 3 times and stopped 4 times, a run was killed 3 times, a worker was killed 4 times and stood still 3 times: each time the work went on, and no step was done twice. The questions to the judges of the first night were asked again with the example's output in them: 4 of 4 wrong answers became right, and 6 of 6 about real mistakes stayed.
+- **Verdict:** mixed: the line held and the two unproven programs have a cause that is repaired, but there was one false `SUCCESS` and nothing was changed against it. That the second night was right throughout is one run of each and proves neither rule: neither was measured alone with a bench.
+- **What it changed:** `example-answer` (P1066): who judges a case sees what comes out of the person's example. `own-example` (P1067): after a repair, later rules are still judged beside the example of the person and not beside a thought-up case. And a plain repair: after `--accept` the words of the harness on a repaired case are not taken for words of the person.
+- **Lesson:** the false `SUCCESS` came in while a thought-up case was repaired: the program then passed a number as text, which SQLite finds in its own typed tables and not in a file whose columns have no types. Neither the task nor its example shows such a file, so no check could know. `07-library` being right in the second night is chance, not a repair.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
