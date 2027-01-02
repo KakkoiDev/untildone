@@ -15,12 +15,13 @@ import (
 )
 
 type home struct {
-	last int // the task that the cursor was at last
-	app  *App
-	list list.Model
-	want int       // go to this task when it is there
-	more []tea.Cmd // the moves that were asked for while another one was under way
-	w, h int
+	last  int         // the task that the cursor was at last
+	place map[int]int // of each waiting task: 1 is the next one
+	app   *App
+	list  list.Model
+	want  int       // go to this task when it is there
+	more  []tea.Cmd // the moves that were asked for while another one was under way
+	w, h  int
 }
 
 type row struct{ engine.Task }
@@ -91,8 +92,9 @@ func (h *home) fill() {
 		return 2
 	}
 	at := map[int]int{}
+	h.place = map[int]int{}
 	for i, t := range h.line() {
-		at[t.ID] = i
+		at[t.ID], h.place[t.ID] = i, i+1
 	}
 	slices.SortStableFunc(tasks, func(x, y engine.Task) int {
 		if d := cmp.Compare(rank(x), rank(y)); d != 0 {
@@ -469,7 +471,7 @@ func (p rowPainter) Render(out io.Writer, m list.Model, index int, item list.Ite
 		return
 	}
 	t, w := p.app.theme, min(m.Width(), wide)
-	s := taskState(&r.Task)
+	s := p.app.state(&r.Task)
 	bar, goalStyle := "  ", t.plain
 	if index == m.Index() {
 		bar, goalStyle = t.accent.Render("▌")+" ", t.bold

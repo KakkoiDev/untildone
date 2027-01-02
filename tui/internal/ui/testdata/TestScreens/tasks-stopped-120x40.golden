@@ -2,10 +2,10 @@
  · Queue stopped   ✓ Server up   Model qwen2.5-coder:1.5b
 
 ▌ · Sort the diary entries by date
-▌   waiting   ~/projects/diary
+▌   waiting, next in line   ~/projects/diary
 
   · A command that counts words in text files                                          1/4 steps
-    waiting, goes on where it was   ~/projects/wordcount
+    waiting, 2nd in line, goes on where it was   ~/projects/wordcount
 
   ! Port the script to Go
     could not run (exit 3)   ~/projects/broken

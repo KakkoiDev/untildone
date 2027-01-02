@@ -244,7 +244,7 @@ func (p *taskPage) resize(w, h int) {
 
 func (p *taskPage) view() string {
 	t, a := &p.task, p.app
-	s := taskState(t)
+	s := a.state(t)
 	room := p.w - 4
 	add := func(more string) {
 		if width(s.words+more) <= room {

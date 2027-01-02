@@ -277,7 +277,7 @@ func checksHelp(b *painter) {
 }
 
 func queueHelp(b *painter) {
-	b.say("Tasks are worked on one after the other. You can add and move them while it runs.")
+	b.say("Tasks are worked on one after the other. The list says of each waiting one where it stands: next in line, 2nd, 3rd. You can add and move them while it runs.")
 	b.part("In the list", [][2]string{
 		{"s", "start or stop. Stopping loses nothing: started again, it goes on where it was"},
 		{"K J", "move a waiting task up or down; shift+↑↓ too"},

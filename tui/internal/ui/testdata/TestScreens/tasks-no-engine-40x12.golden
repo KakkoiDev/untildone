@@ -3,7 +3,7 @@
 ▌ ▶ A command that counts words in… 1/4
 ▌   working: the model is writing
   · Sort the diary entries by date
-    waiting   ~/projects/diary
+    waiting, next   ~/projects/diary
 
  untildone is not installed, or this
  shell does not find it. Install it
