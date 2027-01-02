@@ -80,7 +80,7 @@ func New(store *task.Store, space *workspace.Space, client *llm.Client, cfg *tas
 	if space != nil {
 		space.Left, space.OwnSed, space.NoVenv, space.OwnWords, space.OldNot = cfg.Left, ruleOff("linux-sed"), ruleOff("own-venv"), ruleOff("plain-messages"), ruleOff("not-in-pipe")
 		space.OwnCat = ruleOff("linux-cat")
-		space.MarkCuts = !ruleOff("long-line-marked")
+		space.MarkCuts, space.NoReason = !ruleOff("long-line-marked"), ruleOff("outside-said")
 	}
 	kept := llm.NewKept(filepath.Join(store.Dir, "replies.json"))
 	kept.Secret = func(text string) bool { return store.Hide(text) != text }

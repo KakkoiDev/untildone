@@ -45,6 +45,7 @@ type Space struct {
 	Named    string                // what the person wrote: a secret of the environment that is named there is given to commands
 	MarkCuts bool                  // a line that a page of a long file shows only in part says so (the rule long-line-marked)
 	Confine  string                // how commands are kept from writing outside of the project folder, see Confinement; "": they are not
+	NoReason bool                  // a write that was refused for being outside is not explained, see refused
 
 	protected map[string]frozen
 	held      held

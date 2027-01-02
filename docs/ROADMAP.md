@@ -127,7 +127,7 @@ From the review of the design ([DESIGN-REVIEW.md](DESIGN-REVIEW.md), findings 4 
 3. **Switch off what shows no use**, in groups. Many rules are there for FrogNano, so none goes because of Flint alone: the same comparison with FrogNano
    comes first. A group stays when without it there is less finished work or one more false `SUCCESS`.
 4. **Commands write in the project folder only**, where the system offers it, switched on by default, and the report says when it could not be done.
-   This comes before a release. *Built (SPEC.md P1160 to P1162, the rule `confined`): `sandbox-exec` on macOS, Landlock on Linux.
+   This comes before a release. *Built (SPEC.md P1160 to P1163, the rules `confined` and `outside-said`): `sandbox-exec` on macOS, Landlock on Linux.
    Not measured with a model yet. The part for Linux was written on a Mac and has never run: the tests on Ubuntu (CI) are its first trial.*
 
 ### 6. After that

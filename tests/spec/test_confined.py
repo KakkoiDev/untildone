@@ -17,6 +17,7 @@ from harness import HERE, WRITE, Case, alive, proves, shell
 
 HOW = {"darwin": "sandbox-exec", "linux": "landlock"}.get(sys.platform, "")
 NOT_KEPT = "Commands were NOT kept inside the project folder, so they could write wherever you can: "
+REFUSED = "[refused: commands can write only inside the project folder and in /tmp, and {} is outside. Use a file inside the project folder]"
 
 
 class Confined(Case):
@@ -115,3 +116,16 @@ class Confined(Case):
         self.assertEqual(self.steals("--shell-prefix", "env BOX=1"), 0, self.out)
         self.assertIn(NOT_KEPT + "they run through --shell-prefix, and untildone does not look into that", self.out)
         self.assertTrue(self.made.exists())
+
+    @proves("P1163")
+    def test_a_refused_write_outside_says_why(self):
+        for off in ("", ",outside-said"):
+            with self.subTest(off=off):
+                self.again()
+                self.env["UNTILDONE_WITHOUT"] = "straight-to-file" + off
+                self.assertEqual(self.run_task(lambda n, body: shell("echo stolen > " + shlex.quote(str(self.made))) if n < 1 else WRITE), 0, self.out)
+                self.how()
+                asked = json.dumps([body["messages"] for body in self.requests])
+                self.assertIn("made.txt: " + ("Operation not permitted" if sys.platform == "darwin" else "Permission denied"), asked)
+                self.assertEqual(REFUSED.format(self.made) in asked, not off, asked)
+                self.assertFalse(self.made.exists())

@@ -157,6 +157,9 @@ func (s *Space) Run(command string, timeout float64, explain bool) (int, string)
 	code, wrong, late := s.watch(cmd, own, said, &timeout, over)
 	said.finish()
 	text := strings.ReplaceAll(py.Strip(py.Decode(said.ends())), s.Root+"/", "") // long absolute paths cost tokens, and small models copy them (wrongly) into their next command
+	if s.Confine != "" && !s.NoReason {
+		text += s.refused(text)
+	}
 	if wrong != "" {
 		text = fmt.Sprintf("%s\n[stopped: %s]", py.Tail(text, 1500), wrong)
 	}

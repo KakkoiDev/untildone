@@ -50,6 +50,7 @@ func TestACommandWritesInTheProjectAndNotOutsideOfIt(t *testing.T) {
 	if code == 0 || exists(made) {
 		t.Error("written outside", code, said)
 	}
+	has(t, said, "\n[refused: commands can write only inside the project folder and in /tmp, and "+made+" is outside. Use a file inside the project folder]")
 	for _, command := range []string{"echo more >> " + kept, "rm " + kept, "echo new > new.txt; mv new.txt " + kept, "mkdir " + outside + "/folder",
 		"ln -s " + outside + " link; echo by a link > link/made.txt", "python3 -c 'open(\"" + made + "\", \"w\")'", "cp sub/in.txt " + made} {
 		code, said := s.Run(command, 0, false)
@@ -61,9 +62,43 @@ func TestACommandWritesInTheProjectAndNotOutsideOfIt(t *testing.T) {
 	if code, said := s.Run("cat "+kept, 0, false); code != 0 || said != "of the person" {
 		t.Error("reading is free", code, said)
 	}
+	s.NoReason = true
+	if _, said := s.Run("echo out > "+made, 0, false); strings.Contains(said, "[refused") || exists(made) {
+		t.Error("switched off:", said)
+	}
 	s.Confine = ""
 	if code, _ := s.Run("echo out > "+made, 0, false); code != 0 || !exists(made) {
 		t.Error("not confined: as ever", code)
+	}
+}
+
+// The line is not said for a file in the project or in the folder for temporary files, for a name that does not say where the file is, and for
+// the words that this system has for its own rights.
+func TestARefusalIsOnlyExplainedWhenTheFolderIsTheReason(t *testing.T) {
+	s, outside := confined(t)
+	if os.Getuid() == 0 {
+		t.Skip("nothing is closed to root")
+	}
+	os.WriteFile(filepath.Join(s.Root, "closed.txt"), nil, 0o444)
+	other := "/etc/hosts: Permission denied"
+	if runtime.GOOS != "darwin" {
+		other = "/etc/hosts: Operation not permitted"
+	}
+	for _, command := range []string{"echo x > closed.txt", "echo x > " + s.Root + "/closed.txt", "echo 'cat: " + other + "'; false",
+		"echo '/tmp/x: Operation not permitted, Permission denied'; echo 'x: Operation not permitted, Permission denied'; false"} {
+		if code, said := s.Run(command, 0, false); code == 0 || strings.Contains(said, "[refused") {
+			t.Errorf("%s: %d %s", command, code, said)
+		}
+	}
+	beside, _ := filepath.Rel(s.Root, filepath.Join(outside, "made.txt")) // refused for the folder, but the name does not say where it is
+	if code, said := s.Run("echo x > "+beside, 0, false); code == 0 || strings.Contains(said, "[refused") || exists(filepath.Join(outside, "made.txt")) {
+		t.Error(code, said)
+	}
+	for said, name := range map[string]string{"touch: cannot touch ‘/home/a b/x’: Permission denied": "/home/a b/x", "PermissionError: [Errno 1] Operation not permitted: '/Users/a/x.txt'": "/Users/a/x.txt",
+		"bash: line 1: /Users/a b/x.txt: Operation not permitted": "/Users/a b/x.txt", "open /srv/x: permission denied": "/srv/x"} {
+		if got := s.refused(said); refusal.MatchString(said) && !strings.Contains(got, "and "+name+" is outside.") {
+			t.Errorf("%s: %q", said, got)
+		}
 	}
 }
 

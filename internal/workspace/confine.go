@@ -1,12 +1,14 @@
 package workspace
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -125,4 +127,35 @@ func Confine(args []string) int {
 	}
 	fmt.Fprintln(os.Stderr, "untildone: the command was not started, because it could not be kept inside the project folder:", err)
 	return NotStarted
+}
+
+// refusal is what this system says to a write that the confinement refuses. macOS says "Permission denied" only for its own rights.
+var refusal = regexp.MustCompile(map[bool]string{true: `(?i)operation not permitted`, false: `(?i)permission denied`}[runtime.GOOS == "darwin"])
+
+// refusedName is the name in quotes, as Python and GNU print it, or before a colon, as bash and the tools of macOS do.
+var refusedName = regexp.MustCompile(`['"‘](/[^'"’\n]+)['"’]|(?:^|\s)(/[^:'"\n]*[^:'"\s]):`)
+
+// refused is one line for the model when a command was refused a write outside of the project folder: "Operation not permitted" alone does not
+// say that a rule of the harness is the reason, and that the same file inside the project would do. It is said when the refusal names a full
+// path that is in none of the places. A name without its folders is not looked for: nobody knows where the command was at that moment. And
+// nothing is asked of the system about the file: that question itself did not come back for a file of the system.
+func (s *Space) refused(said string) string {
+	if !refusal.MatchString(said) {
+		return ""
+	}
+	places := append(Writable(s.Root, s.home), named(s.Root, s.home)...)
+	for line := range strings.Lines(said) {
+		if !refusal.MatchString(line) {
+			continue
+		}
+		for _, found := range refusedName.FindAllStringSubmatch(line, -1) {
+			name := filepath.Clean(cmp.Or(found[1], found[2]))
+			if !slices.ContainsFunc(places, func(place string) bool {
+				return place != "" && (name == place || strings.HasPrefix(name, strings.TrimSuffix(place, "/")+"/"))
+			}) {
+				return fmt.Sprintf("\n[refused: commands can write only inside the project folder and in /tmp, and %s is outside. Use a file inside the project folder]", name)
+			}
+		}
+	}
+	return ""
 }
