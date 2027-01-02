@@ -31,7 +31,8 @@ from program import choose  # noqa: E402
 
 signal.signal(signal.SIGINT, signal.default_int_handler)   # a script that starts this with & has it ignored, and untildone respects that
 
-LIMIT = 240             # seconds; no run needs that long
+LIMIT = 400             # seconds; no run needs that long. 240 was for one round of the work; since it is taken up again by itself (--rework 1), two
+                        # seeds needed up to 240 beside all other suites, and 29 to 194 alone
 SMALL = range(48)
 WAITS = {"max_wait": 0.3, "poll": 0.05, "grace": 6}
 LONG = "a" * 300        # no system takes such a name

@@ -2487,6 +2487,37 @@ class Tasks(Case):
         shown = json.loads(self.cli("status", "--json")[1])["steps"]
         self.assertEqual([(s["status"], s["no_work"]) for s in shown], [("done", "")] + [("done", f"{name} is what step 1 is checked against") for name in files])
 
+    @proves("P1142")
+    def test_a_text_in_the_folder_that_goes_in_is_no_work(self):
+        """Real: "Write source/posts/bread.md" wrote another post into the person's example. Two steps changed it to and fro for two hours: FAILED."""
+        files = {"source/a.md": "one\n", "source/b.md": "two\n", "expected/a.html": "<p>one</p>\n", "expected/b.html": "<p>two</p>\n"}
+        goal = ("`python3 site.py SOURCE TARGET` reads the texts in the folder SOURCE and writes a page for each into the folder TARGET, which it makes when it is not there.\n\n"
+                "The folder source is an example, and the folder expected has the pages that `python3 site.py source out` writes into the folder out for it.")
+        program = ("import pathlib, sys\nsource, target = map(pathlib.Path, sys.argv[1:])\ntarget.mkdir(exist_ok=True)\n"
+                   "for post in source.glob('*.md'):\n    (target / (post.stem + '.html')).write_text('<p>' + post.read_text().strip() + '</p>\\n')\n")
+
+        def script(n, body):
+            text = body["messages"][-1]["content"]
+            if kind(body) == "plan":
+                return {"steps": [{"asked": "program", "file": "site.py", "do": "Write the pages", "contains": ["site"]}, {"asked": "post", "file": "source/a.md", "do": "Keep or create the post", "contains": ["new"]}]}
+            if kind(body) == "action" or wants_file(body):
+                post = "a.md" in text and (self.root / "site.py").exists()
+                return {**WRITE, "path": "source/a.md" if post else "site.py", "content": "new\n" if post else program}
+            return {"command": "grep -q new source/a.md", "check": "grep -q new source/a.md", "file": "neither"}
+        for off in "", "folder-input":
+            with self.subTest(off=off):
+                for name, content in files.items():
+                    self.put(name, content)
+                self.env["UNTILDONE_WITHOUT"] = off
+                code = self.run_task(script, "--rework", "0", "--effort", "3", task=goal, check="")
+                self.assertEqual([e["files"] for e in self.journal("no_work")], [] if off else [["source/a.md"]], self.out)
+                if not off:
+                    self.assertEqual({name: self.text(name) for name in files}, files)
+                    self.assertIn(code, (0, 4), self.out)          # what the stand-in says about the rules of the task is no matter here
+                    self.assertIn("nothing to do: source/a.md is what step 1 is checked against", self.out)
+                self.again()
+                (self.root / "site.py").unlink(missing_ok=True)
+
     @proves("P127")
     def test_two_answers_that_do_not_agree_are_no_example(self):
         """Which file goes in decides a check that is never given up: the model is asked twice, in other words, and must say the same."""

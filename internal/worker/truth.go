@@ -98,12 +98,25 @@ func (w *Worker) holds(check, name string) bool {
 	}
 	drafting := !exists(filepath.Join(w.store.Dir, "protected", "list.json")) // nothing is worked on, so nothing is protected
 	return slices.ContainsFunc(comparisons(check), func(c compared) bool {
-		return (drafting || w.space.IsProtected(fileOf(c.answer))) && (c.answer == py.Quote(name) || strings.HasPrefix(name, fileOf(c.answer)+"/") || given(c.command, name) || strings.HasSuffix(c.command, `"file://$PWD/`+name+`"`))
+		return (drafting || w.space.IsProtected(fileOf(c.answer)) || !ruleOff("folder-input") && w.space.ProtectsIn(fileOf(c.answer))) && (c.answer == py.Quote(name) || strings.HasPrefix(name, fileOf(c.answer)+"/") || given(c.command, name) || w.inGivenFolder(c.command, name) || strings.HasSuffix(c.command, `"file://$PWD/`+name+`"`))
 	})
 }
 
 // given: the command gets this file.
 func given(command, name string) bool { return slices.Contains(handedTo(command), name) }
+
+// inGivenFolder, the rule folder-input: the command gets a folder of the person, and this text is in it. For `python3 site.py source out` a plan had the
+// step "Write source/posts/bread.md: Keep or create the example". It wrote another post there, the step with the example wrote the old one back, and so
+// they went on for two hours: the run was FAILED. A program in the folder may be what is to be changed.
+func (w *Worker) inGivenFolder(command, name string) bool {
+	if ruleOff("folder-input") || isProgramName(name) || !w.isOfPerson(name) {
+		return false
+	}
+	return slices.ContainsFunc(handedTo(command), func(folder string) bool {
+		folder = strings.TrimSuffix(folder, "/")
+		return filepath.IsLocal(folder) && folder != "." && strings.HasPrefix(name, folder+"/") && isFolder(under(w.space.Root, folder)) && !w.writtenByCheck(folder)
+	})
+}
 
 var checkWord = py.Compile(`[\w./-]+`)
 

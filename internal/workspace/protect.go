@@ -202,6 +202,16 @@ func (s *Space) IsProtected(rel string) bool {
 	return there || isSettings(rel)
 }
 
+// ProtectsIn: a file in this folder is protected.
+func (s *Space) ProtectsIn(folder string) bool {
+	for rel := range s.protected {
+		if strings.HasPrefix(rel, strings.TrimSuffix(folder, "/")+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 // isSettings also of a file in a folder of that name, which would be made for it. A Mac does not know Untildone.conf from untildone.conf.
 func isSettings(rel string) bool {
 	first, _, _ := strings.Cut(rel, "/")
