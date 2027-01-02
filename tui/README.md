@@ -41,7 +41,7 @@ model in `untildone.conf`, unless you choose one on the page. The output of the 
 | Where | Key | Does |
 |---|---|---|
 | Everywhere | `↑` `↓` or `j` `k`, `enter`, `esc` | move, open, back |
-| | `?`, `f1` | help: a menu of topics; `f1` also while you type |
+| | `?`, `ctrl+g` | help: a menu of topics; `ctrl+g` also while you type, and `f1` |
 | | `q`, `ctrl+c` | quit; the queue goes on |
 | Tasks | `n` | new task |
 | | `s` | start or stop the queue; stopping loses nothing |

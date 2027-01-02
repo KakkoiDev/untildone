@@ -21,4 +21,4 @@
  ! Ollama does not answer at http://127.0.0.1:11434/v1. Start it, then press
  ctrl+t to try again.
 
- enter next  ctrl+s save  esc leave  ctrl+t test  f1 help
+ enter next  ctrl+s save  esc leave  ctrl+t test  ctrl+g help

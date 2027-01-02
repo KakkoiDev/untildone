@@ -78,6 +78,15 @@ func oneLiner(f *huh.Form) bool {
 	return yes
 }
 
+// choosing says whether the field in use is a list of choices.
+func choosing(f *huh.Form) bool {
+	switch f.GetFocusedField().(type) {
+	case *huh.Select[string], *huh.Select[int], *huh.Select[bool]:
+		return true
+	}
+	return false
+}
+
 // firstLine is the first line with something in it. more: there are others.
 func firstLine(text string) (first string, more bool) {
 	for l := range strings.Lines(text) {

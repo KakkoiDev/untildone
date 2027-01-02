@@ -182,10 +182,11 @@ func (c *create) title() string {
 	return "New task  1 of 3"
 }
 
-func (c *create) typing() bool  { return c.stage == asking || c.stage == editing }
-func (c *create) working() bool { return c.stage == drafting || c.stage == checking }
-func (c *create) tick() tea.Cmd { return nil }
-func (c *create) oneLine() bool { return c.stage == asking && oneLiner(c.form) }
+func (c *create) typing() bool   { return c.stage == asking || c.stage == editing }
+func (c *create) working() bool  { return c.stage == drafting || c.stage == checking }
+func (c *create) tick() tea.Cmd  { return nil }
+func (c *create) oneLine() bool  { return c.stage == asking && oneLiner(c.form) }
+func (c *create) choosing() bool { return c.stage == asking && choosing(c.form) }
 
 func (c *create) open() tea.Cmd {
 	switch c.stage {
@@ -633,7 +634,7 @@ func (c *create) keys() []key.Binding {
 	switch c.stage {
 	case asking:
 		// The keys of the field one is in: "ctrl+j new line" stood under a list of three choices, and nothing said that the arrows choose.
-		leave, folders, back, help := bind("esc", "leave", "esc"), bind("ctrl+o", "folders", "ctrl+o"), bind("shift+tab", "back", "shift+tab"), bind("f1", "help", "f1")
+		leave, folders, back, help := bind("esc", "leave", "esc"), bind("ctrl+o", "folders", "ctrl+o"), bind("shift+tab", "back", "shift+tab"), c.app.helpKey()
 		switch c.form.GetFocusedField().GetKey() {
 		case "dir":
 			return []key.Binding{bind("enter", "next", "enter"), leave, folders, back, help}
@@ -644,15 +645,15 @@ func (c *create) keys() []key.Binding {
 	case drafting:
 		return []key.Binding{bind("esc", "cancel", "esc")}
 	case editing:
-		return []key.Binding{bind("ctrl+s", "go on", "ctrl+s"), bind("esc", "back", "esc"), bind("f1", "help", "f1")}
+		return []key.Binding{bind("ctrl+s", "go on", "ctrl+s"), bind("esc", "back", "esc"), helpTyping}
 	case checking:
 		return []key.Binding{bind("esc", "skip this", "esc")}
 	}
 	keys := []key.Binding{bind("enter", "choose", "enter"), bind("esc", "back", "esc"), bind("↑↓", "move", "up", "down")}
 	if len(c.report.lines) > c.report.h { // where it is not named, nobody finds it
-		keys = slices.Insert(keys, 1, bind("pgdn", "more", "pgdown"))
+		keys = slices.Insert(keys, 2, bind("pgdn", "more", "pgdown")) // behind the way back: in 40 columns one of them gives way to the help
 	}
-	return keys
+	return append(keys, helpKey)
 }
 
 func (c *create) note() note {

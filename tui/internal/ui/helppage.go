@@ -90,7 +90,7 @@ func (p *helpPage) update(msg tea.Msg) tea.Cmd {
 		return nil
 	}
 	s := k.String()
-	if s == "?" || s == "f1" {
+	if s == "?" || s == "ctrl+g" || s == "f1" {
 		return p.app.goTo(p.back)
 	}
 	if len(s) == 1 && s[0] >= '1' && int(s[0]-'1') < len(topics) {
@@ -310,7 +310,7 @@ func keysHelp(b *painter) {
 		{"↑↓ or j k", "move"},
 		{"enter", "open, or the next field"},
 		{"esc", "back"},
-		{"? or f1", "help; f1 also while you type"},
+		{"? or ctrl+g", "help; ctrl+g also while you type, and f1"},
 		{"q", "quit; the queue goes on"},
 		{"ctrl+c", "quit, also while you type"},
 	})

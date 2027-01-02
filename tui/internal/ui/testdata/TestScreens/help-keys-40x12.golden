@@ -1,12 +1,12 @@
  Help  All keys               untildone
  ▶ Queue running   ✓ Server up
  Everywhere
-   ↑↓ or j k  move
-   enter      open, or the next field
-   esc        back
-   ? or f1    help; f1 also while you
-              type
-   q          quit; the queue goes on
-   ctrl+c     quit, also while you type
+   ↑↓ or j k    move
+   enter        open, or the next field
+   esc          back
+   ? or ctrl+g  help; ctrl+g also while
+                you type, and f1
+   q            quit; the queue goes on
+   ctrl+c       quit, also while you
  There is more below.
  esc all topics  tab next topic …

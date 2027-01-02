@@ -460,7 +460,8 @@ func (a *App) key(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	}
-	if _, open := a.current.(*helpPage); !open && msg.String() == "f1" && !a.current.working() {
+	_, helpOpen := a.current.(*helpPage)
+	if k := msg.String(); !helpOpen && (k == "ctrl+g" || k == "f1" || k == "?" && a.choosing()) {
 		return a.goTo(newHelp(a, a.current))
 	}
 	if !a.current.typing() {
@@ -472,7 +473,7 @@ func (a *App) key(msg tea.KeyPressMsg) tea.Cmd {
 			}
 			return tea.Quit
 		case "?":
-			if _, open := a.current.(*helpPage); !open {
+			if !helpOpen {
 				return a.goTo(newHelp(a, a.current))
 			}
 		}
@@ -548,7 +549,51 @@ func (a *App) shownKeys() []key.Binding {
 	if a.ask != nil {
 		return []key.Binding{bind("y", "yes, "+a.ask.yes, "y"), bind("n", "no", "n", "esc")}
 	}
-	return a.current.keys()
+	keys := inSight(a.current.keys(), a.w-2)
+	if _, open := a.current.(*helpPage); !open && !slices.ContainsFunc(keys, isHelp) {
+		keys = append(keys, a.helpKey()) // it can be opened from everywhere; where one only types a word to look for, it is named when there is room
+	}
+	return keys
+}
+
+// The help has two keys. ? is a letter where one types, and there it is ctrl+g: every terminal hands that on, and f1, which works too, is
+// the brightness of the display on the keyboard of a laptop.
+var (
+	helpKey    = bind("?", "help", "?")
+	helpTyping = bind("ctrl+g", "help", "ctrl+g", "f1")
+)
+
+func isHelp(k key.Binding) bool { return k.Help().Desc == "help" }
+
+// helpKey is the one that opens the help from where the person is.
+func (a *App) helpKey() key.Binding {
+	if a.current.typing() && !a.choosing() {
+		return helpTyping
+	}
+	return helpKey
+}
+
+// choosing: the field in use is a list of choices, where a letter is no text.
+func (a *App) choosing() bool {
+	p, ok := a.current.(interface{ choosing() bool })
+	return ok && p.choosing()
+}
+
+// inSight moves the help forward until the line of keys has room for it. It names every other key, so it is the one that stays when the
+// window is too narrow for all of them: between 40 and 60 columns the line ended before it.
+func inSight(keys []key.Binding, w int) []key.Binding {
+	keys = slices.DeleteFunc(slices.Clone(keys), func(k key.Binding) bool { return !k.Enabled() })
+	at := slices.IndexFunc(keys, isHelp)
+	long := func(n int) (sum int) {
+		for _, k := range keys[:n] {
+			sum += width(k.Help().Key) + 1 + width(k.Help().Desc) + 2
+		}
+		return sum - 2
+	}
+	for ; at > 0 && long(at+1) > w; at-- {
+		keys[at-1], keys[at] = keys[at], keys[at-1]
+	}
+	return keys
 }
 
 func bind(show, does string, keys ...string) key.Binding {

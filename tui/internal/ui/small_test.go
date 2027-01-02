@@ -21,7 +21,7 @@ func TestASmallWindowNamesTheWayOut(t *testing.T) {
 	s := newSim(t, fakeAt(), 40, 12)
 	s.see("Server up")
 	s.press("n")
-	s.see("esc leave", "ctrl+o")
+	s.see("esc leave", "ctrl+g help") // until 3 January 2027 "ctrl+o" was asked for here: there is no room for both, and the help names it
 	s.press("ctrl+o")
 	s.see("esc back")
 	s.press("esc")

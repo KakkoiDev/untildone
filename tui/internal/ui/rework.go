@@ -116,13 +116,14 @@ func (r *rework) ask() {
 	r.w = 0
 }
 
-func (r *rework) title() string { return fmt.Sprintf("Task %d  Repair", r.task.ID) }
-func (r *rework) open() tea.Cmd { return r.form.Init() }
-func (r *rework) tick() tea.Cmd { return nil }
-func (r *rework) oneLine() bool { return oneLiner(r.form) }
-func (r *rework) dirty() bool   { return strings.TrimSpace(r.said+r.check) != "" }
-func (r *rework) typing() bool  { return !r.sending }
-func (r *rework) working() bool { return r.sending }
+func (r *rework) title() string  { return fmt.Sprintf("Task %d  Repair", r.task.ID) }
+func (r *rework) open() tea.Cmd  { return r.form.Init() }
+func (r *rework) tick() tea.Cmd  { return nil }
+func (r *rework) oneLine() bool  { return oneLiner(r.form) }
+func (r *rework) choosing() bool { return !r.sending && choosing(r.form) }
+func (r *rework) dirty() bool    { return strings.TrimSpace(r.said+r.check) != "" }
+func (r *rework) typing() bool   { return !r.sending }
+func (r *rework) working() bool  { return r.sending }
 
 func (r *rework) update(msg tea.Msg) tea.Cmd {
 	a := r.app
@@ -207,7 +208,7 @@ func (r *rework) note() note {
 
 func (r *rework) keys() []key.Binding {
 	// The keys of the field one is in. On the last one enter sends it all, and the line said "enter next".
-	leave, back, help := bind("esc", "leave", "esc"), bind("shift+tab", "back", "shift+tab"), bind("f1", "help", "f1")
+	leave, back, help := bind("esc", "leave", "esc"), bind("shift+tab", "back", "shift+tab"), r.app.helpKey()
 	switch r.form.GetFocusedField().GetKey() {
 	case "step":
 		return []key.Binding{bind("↑↓", "choose", "up", "down"), bind("enter", "next", "enter"), leave, back, help}

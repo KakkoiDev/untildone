@@ -9,4 +9,4 @@
      The first one the server has
    › qwen2.5-coder:1.5b
  ✓ The server answers. It has 3 models.
- enter next  ctrl+s save  esc leave …
+ enter next  ctrl+s save  ctrl+g help
