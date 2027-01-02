@@ -197,7 +197,7 @@ approval of the owner: its questions go to the owner (section 8).
 1. **Get a whole run on Linux.** GitHub's Ubuntu job for `72e0e06e` was cut off at its limit of 45 minutes, in the middle of the contract tests: the tests of
    3 January made it longer than that (the version before took 44). Build, vet, the Go tests and the older outside tests passed; how the contract tests
    and the random runs end on Linux, also with the confined commands (`fable-confine`, Landlock), is not known. The new `go.yml` runs the contract
-   in two halves and is ready on the branch `workflow-file`, but only the owner can put it on GitHub (section 8, point 1). Without it no
+   in two halves and is ready on the branch `workflow-file` (only on this Mac: `git show workflow-file:.github/workflows/go.yml`), but only the owner can put it on GitHub (section 8, point 1). Without it no
    push can become green. `main` stays at `4505f5b2` until one is, and the owner says so.
 2. **`fable-loop`**: test it, repair it, merge it (section 6).
 3. **The library with Flint on the merged version:** `caffeinate -i ~/.local/share/untildone-bench/untildone-VERSION bench run bench/cases-parts/library --model flint-1.1 --runs 1 --url
