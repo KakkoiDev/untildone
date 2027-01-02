@@ -101,6 +101,25 @@ func (w *Worker) butTaken(step *task.Step) string {
 	return strings.Join(parts, " && ")
 }
 
+// alsoGone, the rule said-gone, is a check of the model for a step that is to be finished, and before it the look that the files which the step says to
+// delete are gone. "add has to add. Delete old.txt." got a test of add; it passed, the step was done, the run said SUCCESS, and old.txt was there. Not
+// for finished work: a later step may make a file of that name again.
+func (w *Worker) alsoGone(step *task.Step) string {
+	if ruleOff("said-gone") || step.Status == "done" || step.Check == "" {
+		return step.Check
+	}
+	check := ""
+	for _, name := range unique(toDelete(step.Text)) {
+		if gone := "test ! -e " + py.Quote(name); !strings.Contains(step.Check, gone) {
+			check += "{ " + gone + " || { echo " + py.Quote(name+" is to be deleted, and it is still there") + "; false; }; } && "
+		}
+	}
+	if check == "" {
+		return step.Check
+	}
+	return check + "{ " + step.Check + "\n}"
+}
+
 // stillThere is the last look at a step without a check: nothing measures it but the files that must be there.
 func (w *Worker) stillThere(step *task.Step) bool {
 	missing := unique(slices.Concat(w.notStarted(step), w.goneSince(step)))

@@ -4,7 +4,7 @@ import re
 import signal
 import time
 
-from harness import LOOK, WRITE, Case, kind, proves, shell, step_of
+from harness import LOOK, WRITE, Case, aside_from, kind, proves, shell, step_of
 
 WORDS = "add in calc.py must add, not subtract"
 WRONG, RIGHT = "def add(a, b):\n    return a - b\n", "def add(a, b):\n    return a + b\n"
@@ -293,6 +293,38 @@ class Rework(Case):
         self.steps("make calc.py")
         self.assertEqual(self.run_task(writes([("calc.py", WRONG)]), "--rework", "0", task="TASK.md"), 4, self.out)
         self.assertRegex(self.out, r"To have a test written for it: +untildone rework")
+
+    def work_on_a_sum(self, deletes):
+        """calc.py adds wrongly and old.txt is not wanted. The model writes a test for the sum and repairs it; whether it deletes old.txt is up to the test."""
+        self.put("calc.py", WRONG)
+        self.put("old.txt", "old\n")
+        self.steps("make out.txt | grep -q ok out.txt")
+        self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
+        right = writes([("calc.py", RIGHT)])
+
+        def script(n, body):
+            if "with ONE test that shows" in body["messages"][-1]["content"]:
+                return "```\n" + SHOWS + "```"
+            if kind(body) == "action" and deletes and self.text("calc.py") == RIGHT:
+                return shell("rm old.txt")
+            return right(n, body)
+        return self.rework(script, "add has to add the two numbers. Delete old.txt.")
+
+    @proves("P1062")
+    def test_what_the_person_wants_deleted_is_gone_before_it_is_done(self):
+        """Real: "delete TARGET/NAME.html and TARGET/index.html". The test that the model wrote for these words passed, the step was done, and both were there."""
+        code, out = self.work_on_a_sum(deletes=False)
+        self.assertEqual((code, self.there("old.txt")), (5, [True]), out)
+        self.assertRegex(out, r"(?s)^FAILED.*old\.txt is to be deleted, and it is still there")
+        self.anew()
+        code, out = self.work_on_a_sum(deletes=True)
+        self.assertEqual((code, self.there("old.txt"), self.text("calc.py")), (0, [False], RIGHT), out)
+
+    @proves("P1062")
+    @aside_from("said-gone")
+    def test_without_the_rule_only_the_test_counts(self):
+        code, out = self.work_on_a_sum(deletes=False)
+        self.assertEqual((code, self.there("old.txt")), (0, [True]), out)
 
     @proves("P161", "P166")
     def test_the_check_of_the_person_is_not_replaced_by_a_test_that_was_still_to_be_written(self):

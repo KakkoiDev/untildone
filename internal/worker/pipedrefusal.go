@@ -25,6 +25,9 @@ func (w *Worker) asRun(step *task.Step) string {
 	if step.CheckFrom == "file" {
 		return w.butTaken(step)
 	}
+	if step.CheckFrom == "model" {
+		return w.alsoGone(step)
+	}
 	if step.CheckFrom != "user" || ruleOff("piped-refusal") || ruleOff("shown-refusal") || ruleOff("plain-diff") {
 		return check
 	}
