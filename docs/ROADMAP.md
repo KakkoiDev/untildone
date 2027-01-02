@@ -12,9 +12,9 @@ how clever the model is. Each gate has a measurement; a gate is passed when the 
 |---|---|---|
 | G1. It always ends | 0 hangs, 0 crashes and 0 runs over their limit in 100 real-model runs, on at least two models | 12 of 12 and earlier 20 of 20, twice. 100 runs: not done |
 | G2. It survives | random kills of worker, supervisor and model server lose no finished step; the queue loses no finished task | passed in tests and in one real queue run |
-| G3. It does not lie | a false "done" without a `WEAK CHECK` warning in under 2% of runs when the checks come from the person (plan mode or `--check`) | not measured in that form. With model-written checks: 2 of 12 |
-| G4. It runs for a day | a queue of 20 or more tasks runs 24 hours on one machine with no person, and ends with every task finished or honestly given up | longest run so far about 40 minutes |
-| G5. It runs where people are | Mac with Ollama, Linux with llama.cpp, a slow machine (4 cores, 8 GB) with a 2B to 4B model | Linux measured; Mac and Ollama not tried |
+| G3. It does not lie | a false "done" without a `WEAK CHECK` warning in under 2% of runs when the checks come from the person (plan mode or `--check`) | not measured in that form. With model-written checks: 2 of 12 in December (such runs end as `UNPROVEN` since 1 January, P711). With one example in the task: 0 of 50 small apps on 1 January, one run each ([STATUS.md](STATUS.md)) |
+| G4. It runs for a day | a queue of 20 or more tasks runs 24 hours on one machine with no person, and ends with every task finished or honestly given up | one night with Flint and ten projects (2 January, [STATUS.md](STATUS.md)); 24 hours with 20 tasks: not done |
+| G5. It runs where people are | Mac with Ollama, Linux with llama.cpp, a slow machine (4 cores, 8 GB) with a 2B to 4B model | Linux with llama.cpp measured, and a Mac mini with llama.cpp and Flint; Ollama and a slow machine with the version of today: not tried |
 | G6. A person can use it | someone who has not seen it installs it, plans a task, runs it and understands the report, from the README alone | not tried |
 | G7. It can be released | tests green on Linux and macOS, release files built at the tagged commit, install in one command, MIT license | all there except the tag |
 
@@ -30,7 +30,7 @@ fixed when other tasks would hit it too, so the final count is taken in one roun
 
 ### 1. Release 0.1.0 as a preview (days)
 
-- Merge `blood` into `main` (it holds everything of `next`): until then the install line of the README fails. Build `dist/` at the final commit. Write the release notes. The owner publishes the release.
+- `main` has the Go version since 1 January 2027, and the install line of the README works from an empty home folder ([STATUS.md](STATUS.md)). Still to do: build `dist/` at the final commit. Write the release notes. The owner publishes the release.
 - Say plainly in the notes what is measured and what is not (the "Not verified" list of STATUS.md).
 
 ### 2. Close the honest-report gap (G3)
