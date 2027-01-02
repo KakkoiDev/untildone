@@ -1,0 +1,12 @@
+ New task  2 of 3: the steps  untildone
+ ▶ Queue running   ✓ Server up
+ line. The model proposes one then, and
+ you judge the result.
+ When you are done, press ctrl+s. -->
+
+ ## Steps
+ - [ ] Say here what the first step is
+ One “- [ ]” line per step. The command
+ after “check:” decides whether a step
+ is done, not the model.
+ ctrl+s go on  esc back  ctrl+g help

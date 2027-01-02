@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -36,7 +37,28 @@ const (
 	byTalk  = "talk"
 )
 
-const example = "Say here what the first step is"
+// What stands in the page of somebody who writes the steps themselves, until they have put their own words there.
+const (
+	example      = "Say here what the first step is"
+	exampleCheck = "a command that succeeds when the step is done"
+)
+
+// notes say in plain words how that page is written, for somebody who has never seen a TASK.md. They are for the person alone: task() takes
+// them out, because the engine would hand a comment to the model as a part of the goal.
+const notes = `<!-- Notes for you; the model does not see them.
+Write one line for each step, beginning with "- [ ]".
+Under it, "check:" and a command between two ` + "`" + ` marks. The step is done when that command succeeds.
+Example, for "the program prints 18":
+  check: ` + "`python3 sum.py sales.csv | grep -qx 18`" + `
+You know no command? Delete the check line. The model proposes one then, and you judge the result.
+When you are done, press ctrl+s. -->
+
+`
+
+var ownNotes = regexp.MustCompile(`(?s)<!-- Notes for you; the model does not see them\..*?-->\n*`)
+
+// withoutNotes is the text without them.
+func withoutNotes(text string) string { return ownNotes.ReplaceAllString(text, "") }
 
 type create struct {
 	app   *App
@@ -127,18 +149,20 @@ func (c *create) path() string { return fullPath(c.dir, c.app.opt.Home, c.app.op
 // ask makes the first form. Huh forms end when they are complete, so coming back needs a new one.
 func (c *create) ask() {
 	c.stage = asking
+	// The two ways that need no command from the person come first: "I write them myself" stood second, and led somebody who is no
+	// programmer to a page with a command to fill in.
 	options := []huh.Option[string]{
 		huh.NewOption("The model writes them, I look them over", byModel),
-		huh.NewOption("I write them myself", byHand),
 		huh.NewOption("We talk it through first, and I give examples", byTalk),
+		huh.NewOption("I write them myself", byHand),
 	}
 	if strings.TrimSpace(c.steps.Value()) != "" {
 		c.how = keep
 		options = []huh.Option[string]{
 			huh.NewOption("Go on with the steps I have", keep),
 			huh.NewOption("The model writes new ones, mine are dropped", byModel),
-			huh.NewOption("I start again, mine are dropped", byHand),
 			huh.NewOption("We talk it through first, mine are dropped", byTalk),
+			huh.NewOption("I start again, mine are dropped", byHand),
 		}
 	} else if c.how == keep {
 		c.how = byModel
@@ -213,7 +237,14 @@ func (c *create) resize(w, h int) {
 		about = "In your own words, or the path of a TASK.md that you have."
 	}
 	c.what.Description(about).Lines(max(least, min(6, h-13)))
-	c.who.Height(1 + map[bool]int{true: 2, false: c.ways}[h < 14]) // the list scrolls in a low window: what is typed needs the room
+	easy := 0
+	if h >= 18 && c.how != keep { // which of the ways are for somebody who is no programmer
+		easy = 1
+		c.who.Description("The first two ways need no command from you.")
+	} else {
+		c.who.Description("")
+	}
+	c.who.Height(1 + easy + map[bool]int{true: 2, false: c.ways}[h < 14]) // the list scrolls in a low window: what is typed needs the room
 	who := "Who writes the steps?"
 	if h < 14 { // one or two of them are in sight there, and nothing said that there are more
 		who += fmt.Sprintf(" (%d ways: ↑↓)", c.ways)
@@ -273,16 +304,20 @@ func (c *create) task() string {
 	if c.file != "" && c.steps.Value() == c.shown {
 		return c.file
 	}
-	return c.steps.Value()
+	return withoutNotes(c.steps.Value())
 }
 
 func (c *create) check() tea.Cmd {
-	if strings.TrimSpace(c.steps.Value()) == "" {
+	if strings.TrimSpace(c.task()) == "" {
 		c.problem = "There is nothing here yet. Write at least one line that says what you want."
 		return nil
 	}
-	if strings.Contains(c.steps.Value(), example) {
+	if strings.Contains(c.task(), example) {
 		c.problem = "Replace “" + example + "” with your own first step."
+		return nil
+	}
+	if strings.Contains(c.task(), exampleCheck) { // it would be tried as a command, and "a: command not found" is no answer for a newcomer
+		c.problem = "Replace “" + exampleCheck + "” with your own command, or delete that line."
 		return nil
 	}
 	ctx, job := c.begin(checking)
@@ -539,7 +574,17 @@ func (c *create) goOn() tea.Cmd {
 		if rest = strings.TrimSpace(rest); rest != "" {
 			text += "\n" + rest + "\n"
 		}
-		return c.edit(text + "\n## Steps\n- [ ] " + example + "\n  check: `a command that succeeds when the step is done`\n")
+		text += "\n" + notes + "## Steps\n"
+		cmd := c.edit(text + "- [ ] " + example + "\n  check: `" + exampleCheck + "`\n")
+		c.steps.MoveToEnd() // the cursor stands where the first words are to be written: a low window shows the step then, and not the notes
+		for range 8 {
+			if c.steps.Line() <= strings.Count(text, "\n") {
+				break
+			}
+			c.steps.CursorUp()
+		}
+		c.steps.SetCursorColumn(len("- [ ] "))
+		return cmd
 	case keep:
 		return c.edit("")
 	}

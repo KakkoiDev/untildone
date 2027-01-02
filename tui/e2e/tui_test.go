@@ -153,7 +153,7 @@ func TestOwnSteps(t *testing.T) {
 	p := w.Screen()
 	p.See("No tasks yet")
 	p.fill("Greet by hand", "~/hand")
-	p.Press("down", "enter")
+	p.Press("down", "down", "enter") // "I write them myself" is the third way since 3 January 2027
 	p.See("2 of 3", "Greet by hand", "- [ ]")
 	p.Press("ctrl+s")
 	p.See("Replace", "2 of 3") // the example is not a step
@@ -181,7 +181,7 @@ func TestTypingAhead(t *testing.T) {
 	w := NewWorld(t)
 	p := w.Screen()
 	p.See("No tasks yet")
-	p.Send("nGreet in a hurry\r\x15~/fast\r\x1b[B\r") // all at once: new task, goal, folder, "I write them myself"
+	p.Send("nGreet in a hurry\r\x15~/fast\r\x1b[B\x1b[B\r") // all at once: new task, goal, folder, "I write them myself" (the third way since 3 January 2027)
 	p.See("2 of 3", "Greet in a hurry", "- [ ]")
 }
 
@@ -199,7 +199,7 @@ func TestEmptyGoalIsNotADeadEnd(t *testing.T) {
 	p.Quiet()
 	p.Press("enter")
 	p.Quiet()
-	p.Press("down")
+	p.Press("down", "down") // "I write them myself" is the third way since 3 January 2027
 	p.Quiet()
 	p.Press("enter")
 	p.See("2 of 3", "Greet after all")
@@ -670,13 +670,13 @@ func TestPastedStepsArriveWhole(t *testing.T) {
 	p := w.Screen()
 	p.See("No tasks yet")
 	p.fill("Many lines", "~/many")
-	p.Press("down", "enter")
+	p.Press("down", "down", "enter") // "I write them myself" is the third way since 3 January 2027
 	p.See("2 of 3")
 	var steps []string
 	for n := 1; n <= 300; n++ {
 		steps = append(steps, fmt.Sprintf("Write f%d.txt :: grep -q hello f%d.txt", n, n))
 	}
-	for range 12 {
+	for range 16 { // the page has notes for the person since 3 January 2027, and more lines to empty
 		p.Press("ctrl+k", "down")
 	}
 	for range 12 {

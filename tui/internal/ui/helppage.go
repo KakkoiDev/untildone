@@ -227,8 +227,8 @@ func taskHelp(b *painter) {
 	b.say("Press n. Your own words are enough, but an example helps most: “sum.py adds up the second column of sales.csv; for a,1 and b,2 it prints 3”.")
 	b.part("Who writes the steps?", [][2]string{
 		{"The model", "the quick way. You see them before anything happens"},
-		{"You", "for somebody who knows which command proves each step"},
 		{"Together", "the model asks, you answer and give examples. It takes longer, and the result can be trusted most"},
+		{"You", "you write each step, and a command that proves it if you know one. The page says how"},
 	})
 	b.say("If you have a TASK.md already, type its path where the wish is asked.",
 		"Take a folder of its own for each task. The model runs commands there; your files in it are copied to .untildone/original before anything changes them.")
