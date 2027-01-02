@@ -1,6 +1,6 @@
 # Where untildone is
 
-State of 1 January 2027, evening, branches `blood` and `main`. Update this file when a number or a branch changes. The plan is in [ROADMAP.md](ROADMAP.md),
+State of 2 January 2027, afternoon, branches `blood` and `main`. Update this file when a number or a branch changes. The plan is in [ROADMAP.md](ROADMAP.md),
 the history of every experiment in [EXPERIMENTS.md](EXPERIMENTS.md), and how to work on the code in [AGENTS.md](../AGENTS.md).
 
 ## In one paragraph
@@ -11,15 +11,16 @@ with 32 GB, and programs are written in Python unless the task asks for Blood. R
 Version 0.1.0 is not released. Since the evening of 1 January a run says `SUCCESS` only when the rules of the task were tried to the end (P718), and runs of
 bigger projects have no time limit: correct comes before fast.
 
-## What stands between this and a release (1 January 2027)
+## What stands between this and a release (2 January 2027)
 
 | Needed ([the bar](ROADMAP.md)) | State |
 |---|---|
 | 40 of the 50 small apps work, in one round on one version | **reached: 50 of 50** (`869bc1f`, `bench/history/stars-python-869bc1f.jsonl`); before that 49 (`8778ce3`) and 47 (`bd17215`) |
 | no false `SUCCESS` in that round | **reached: 0 of 50** (`869bc1f`); before that 1 of 50 (`8778ce3`) and 2 of 50 (`bd17215`; a third one, `27-downloads`, was right: its hidden input was unclear and was corrected on 30 December). Each broke a sentence of the task that the example does not reach |
-| one project of several parts works | **not reached**: the library in nine steps. `35c2ea5`: the program is right (4 of 4 hidden checks), the verdict was `UNPROVEN`. `f9ae41a`: `SUCCESS` with 3 of 4, a false one: the rule that was broken had never been tried. Since P718 such a run ends as `UNPROVEN`; being measured again without a time limit |
-| `rework` repairs real failures of Python programs | not tried |
-| a queue runs unattended over a night | not tried |
+| bigger projects work | **two of four right from zero with Flint and said to be `SUCCESS`**: the website builder and the shop. The library ended as a false `SUCCESS` in the night of 2 January (repaired by `third-judge`, not tried again yet); the interpreter is being built again after two repairs (`each-file`, `several-stay`) |
+| `rework` repairs real failures of Python programs | reached, on the website builder and on small apps, also with a weak model of the cloud |
+| a queue runs unattended over a night | **partly reached**: the line itself came through a night with Flint, with kills, stops and changes. Of ten projects 6 were right and said so, 1 right and `UNPROVEN`, 1 `FAILED` and said so, 1 false `SUCCESS`, 1 not finished (EXPERIMENTS, 2 January) |
+| the 50 small apps once more, on the version to be released | not done; the rules for the verdict became stricter since the last round |
 | installing as the README says, on a clean machine | **reached**: `go install ...@latest` from an empty home folder gives a program that starts (1 January 2027, `main` at `f35c36b`) |
 
 ## The Blood language (28 December 2026)
