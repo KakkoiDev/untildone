@@ -2,11 +2,13 @@ package worker
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/KakkoiDev/untildone/internal/py"
 )
@@ -22,7 +24,7 @@ import (
 
 const (
 	answersUnseen = 3
-	mostDecided   = 3    // commands of one case that are asked about with thinking
+	mostDecided   = 3    // commands of one case that are asked about with thinking, also when the time for the look is over
 	mostPrinted   = 2500 // characters of an output that is asked about
 	nothingShown  = "(nothing)"
 )
@@ -87,6 +89,7 @@ func (w *Worker) firstFound(about string, steps, printed, hint []string, fails f
 			}
 		}
 	}
+	settled := 0 // the command that was asked about already
 	if at, expected := hinted(steps, printed, hint); at > 0 && !is && !ruleOff("hinted") {
 		shown, own := echoed(steps[at-1], printed[at-1])
 		if own == "" && !ruleOff("silent-refusal") && fails(at) {
@@ -97,7 +100,10 @@ func (w *Worker) firstFound(about string, steps, printed, hint []string, fails f
 				return at, below(shown, right)
 			}
 		}
-		return 0, ""
+		if ruleOff("every-suspect") {
+			return 0, ""
+		}
+		settled = at
 	}
 	shape := py.NewObject()
 	for i, command := range steps {
@@ -134,8 +140,15 @@ func (w *Worker) firstFound(about string, steps, printed, hint []string, fails f
 			}
 			votes = fair
 		}
-		for expected, many := range votes {
-			if many*2 > answersUnseen && expected != own {
+		if i+1 == settled {
+			continue
+		}
+		for expected, many := range suspected(votes, own) {
+			if many*2 > answersUnseen && expected != own || !ruleOff("every-suspect") {
+				if asked >= mostDecided && time.Now().After(w.casesUntil) && !ruleOff("every-suspect") && !w.cfg.Over(0) { // not all of it was looked at
+					w.silent = true
+					return 0, ""
+				}
 				// The rule silent-refusal: `add-book Dune Frank Herbert 1` without quotes has four values, and the program that wants three ended
 				// without a word. Told of the four, a 40B model still said four times of four that it must print "book 1". What crashes says so.
 				if own == "" && !ruleOff("silent-refusal") && fails(i+1) {
@@ -150,13 +163,35 @@ func (w *Worker) firstFound(about string, steps, printed, hint []string, fails f
 				if ruleOff("all-commands") {
 					return 0, ""
 				}
-				if asked++; asked >= mostDecided || w.cfg.Over(0) {
+				if asked++; asked >= mostDecided && ruleOff("every-suspect") || w.cfg.Over(0) {
 					return 0, ""
 				}
 			}
 		}
 	}
 	return 0, ""
+}
+
+// suspected is what most of the answers without the program expect of a command, when the program did not print it; empty when most of them expect what
+// it printed.
+//
+// The rule every-suspect: two of three answers said that the program is wrong, each in its own words, and that was no majority; the program was right for
+// three commands, and the fourth was never asked about; the case named a mistake where there was none, and what came after it was not looked at. Each
+// time the program counted as right. Whoever says something else of a command makes it one that is asked about.
+func suspected(votes map[string]int, own string) map[string]int {
+	if ruleOff("every-suspect") {
+		return votes
+	}
+	most, found := 0, ""
+	for _, expected := range slices.Sorted(maps.Keys(votes)) {
+		if expected != own && votes[expected] > most {
+			most, found = votes[expected], expected
+		}
+	}
+	if most == 0 || votes[own]*2 > answersUnseen {
+		return nil
+	}
+	return map[string]int{found: most}
 }
 
 // noAnswer, the rule no-answer: nobody has said what this command must print. An answer was cut in its middle, had no form, or filled all the room that it

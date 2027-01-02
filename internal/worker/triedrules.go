@@ -346,7 +346,7 @@ func (w *Worker) tryRound() bool {
 		name := py.Head(rule, 120)
 		return slices.Contains(w.unjudged, name) && !judged[name] && !broken[rule] && !slices.Contains(left, rule)
 	}); len(silent) > 0 {
-		if len(left) == 0 {
+		if len(left) == 0 && time.Now().Before(until) {
 			why = "no answer came to what the program must print"
 		}
 		left, tried = slices.Concat(left, silent), tried-len(silent)

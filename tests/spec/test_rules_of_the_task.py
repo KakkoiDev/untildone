@@ -439,6 +439,20 @@ class Rules(Case):
                 self.assertEqual("1 rule of the task was not tried to the end" in self.out, code == 4, self.out)
                 self.assertEqual("NOT TRIED to the end (no answer came to what the program must print): 1 of the 3 rules in the task: It prints each word once." in self.out, code == 4, self.out)
 
+    @proves("P1116")
+    def test_a_case_without_an_answer_is_remembered_over_a_killed_worker(self):
+        """The worker that got no answer was killed at the next rule. The one after it goes on behind the rule, and must know that nobody judged it."""
+        killed = []
+
+        def case(rule):
+            if "sorted" in rule and not killed:
+                killed.append(self.worker_pid())
+                os.kill(killed[-1], signal.SIGKILL)
+            return TWICE if "once" in rule else UNREADABLE
+        self.assertEqual(self.said_of(PLAIN, case, lambda number, times: "no form", lambda times: {"1": ["c"]}), 4, self.out)
+        self.assertEqual((len(killed), len(self.journal("worker_start"))), (1, 2), self.out)
+        self.assertIn("1 rule of the task was not tried to the end", self.out)
+
     @proves("P1117")
     def test_two_answers_against_the_program_that_differ_do_not_make_it_right(self):
         """Both said that the program is wrong, one of them with another word in its answer. They did not agree, so the program was right: SUCCESS."""
@@ -456,6 +470,24 @@ class Rules(Case):
                 self.assertEqual((self.text("show.py"), self.times.get("third", 0)), (left, 0 if off else 1), self.out)
                 self.assertEqual(bool(self.journal("case_open")), code == 4, self.out)
                 self.assertEqual("it is not clear from the task what must be printed there" in self.out, code == 4, self.out)
+
+    @proves("P1118")
+    def test_every_command_about_which_somebody_says_something_else_is_asked_about(self):
+        """The program was right for the three commands that were asked about, and that was the end of the case. The mistake was in the fourth."""
+        show = lambda *words: ["python3", "show.py", *words]
+        calls = [show("a"), show("b"), show("d"), show("c", "c")]
+        prints = {1: ["a"], 2: ["b"], 3: ["d"], 4: ["c"]}
+        case = {"case": "a word twice, at last", "files": [], "commands": calls, "must_print": ["a", "b", "d", "c", "c"]}
+        named = {**case, "must_print": ["word a", "b", "d", "c"]}              # wrong about the first command, and right about the last
+        others = lambda times: {"1": ["1 a"], "2": ["2 b"], "3": ["3 d"], "4": ["c"]}
+        known = lambda times: {"1": ["a"], "2": ["b"], "3": ["d"], "4": ["c"]}
+        apart = lambda times: {"1": ["a"], "2": ["b"], "3": ["d"], "4": [["c"], ["c."], ["c", "c"]][(times - 1) % 3]}    # two of three say that it is wrong
+        for name, case, blind in (("the fourth", case, others), ("after the one that the case names", named, known), ("two that differ", case, apart)):
+            for first, off, left in ((PLAIN, "", ONCE), (PLAIN, "every-suspect", PLAIN), (ONCE, "", ONCE)):
+                with self.subTest(name, off=off, right=first is ONCE):
+                    mine = case if first is PLAIN else {**case, "must_print": [*case["must_print"][:3], "c", "c"][:4 if case is not named else 5]}
+                    self.assertEqual(self.said_of(first, mine, lambda number, times: prints[number], blind, off=off), 0, self.out)
+                    self.assertEqual(self.text("show.py"), left, self.journal("rule_tried"))
 
     @proves("P725")
     def test_a_first_case_that_nobody_judged_is_not_forgotten_for_the_second(self):
@@ -1270,7 +1302,8 @@ class Rules(Case):
                 with self.subTest(must=must, commands=commands, off=off, right=program is ONCE):
                     right = {n + 1: sorted(set(c[2:])) for n, c in enumerate(commands)}
                     case = {"case": "a line too few", "files": [], "commands": commands, "must_print": must if program is first else [*must, "end"]}
-                    tried = self.judged(program, case, lambda text: right[int(text.split("What must command ")[1].split()[0])], nobody, off=off)
+                    tried = self.judged(program, case, lambda text: right[int(text.split("What must command ")[1].split()[0])], nobody,
+                                        off=off and off + ",every-suspect")         # that one asks about what nobody agrees on, and finds it as well
                     self.assertEqual([e["stands"] for e in tried[:1]], [stands], tried)
                     self.assertEqual(self.text("show.py"), ONCE if stands else program, self.out)
                     if stands:
@@ -1367,7 +1400,8 @@ class Rules(Case):
         case = {"case": "c is not shown", "files": [], "commands": [["python3", "show.py", "a"], ["python3", "show.py", "c"]], "must_print": ["a"]}
         for first, off, stands in ((loud, "", True), (loud, "lines-too-many", False), (mute, "", False)):
             with self.subTest(off=off, right=first is mute):
-                tried = self.judged(first, case, lambda text: [], lambda n: {"1": ["a"], "2": [str(n)]}, repair=mute, off=off)
+                tried = self.judged(first, case, lambda text: [], lambda n: {"1": ["a"], "2": [str(n)]}, repair=mute,
+                                    off=off and off + ",every-suspect")             # as above
                 self.assertEqual([e["stands"] for e in tried[:1]], [stands], tried)
                 self.assertEqual(self.text("show.py"), mute if stands else first, self.out)
                 if stands:
