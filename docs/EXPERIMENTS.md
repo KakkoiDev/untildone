@@ -3334,6 +3334,14 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** `example-answer` (P1066): who judges a case sees what comes out of the person's example. `own-example` (P1067): after a repair, later rules are still judged beside the example of the person and not beside a thought-up case. And a plain repair: after `--accept` the words of the harness on a repaired case are not taken for words of the person.
 - **Lesson:** the false `SUCCESS` came in while a thought-up case was repaired: the program then passed a number as text, which SQLite finds in its own typed tables and not in a file whose columns have no types. Neither the task nor its example shows such a file, so no check could know. `07-library` being right in the second night is chance, not a repair.
 
+### Swarm f08: the project `lang` with a weak model, and an example that was never run (2027-01-02)
+
+- **Setup:** Claude Haiku at low effort through `bench/haiku/serve.py`, `--ctx 32768 --think off`, no time limit; `cases-projects/lang` (one piece) and `cases-parts/lang` (in steps), each from nothing three times, then once more in one piece with the repair. Journals in `results/f08`.
+- **Result:** all 7 programs passed every hidden check. 6 `SUCCESS`, 1 `UNPROVEN` (a right program; the model had made up a case, a list inside itself, that no program could pass, and 32 turns went into it). No false `SUCCESS`. 12 to 23 minutes a run, most of it in the cases of the rules of the task.
+- **Found:** three of the four pairs in `examples` went into the check. The fourth was never run and the report did not name it: a program wrong for it would have been a `SUCCESS`. Repaired (`every-example`, P1131).
+- **Verdict:** worked, for the fourth example (contract test fails before and passes after; one real run has all four in the check). Not measured with and without the rule on a case that the model gets wrong.
+- **Lesson:** a limit on what goes into a check has to be said in the report, or not be a limit.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
