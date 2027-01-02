@@ -315,6 +315,10 @@ func sentence(r row) (string, bool) {
 		return fmt.Sprintf("The case %s gave the program a file that it makes itself. It is tried without that file.", r.str("script")), false
 	case "case_again_written":
 		return "A case that the model thought up showed nothing, so it writes another.", false
+	case "no_answer":
+		return "Nobody could say what a case must print, so its rule is not called tried.", false
+	case "yes_over":
+		return "The program has changed since you said that it is right, so that does not count for it any more.", false
 	case "left_open":
 		return "The task does not decide what a case asks for, so the program is not changed for it.", false
 	case "cases_parted":
