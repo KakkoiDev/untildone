@@ -110,6 +110,9 @@ func (w *Worker) alsoGone(step *task.Step) string {
 	}
 	check := ""
 	for _, name := range unique(toDelete(step.Text)) {
+		if onlyAtTimes(step.Text, name) {
+			continue
+		}
 		if gone := "test ! -e " + py.Quote(name); !strings.Contains(step.Check, gone) {
 			check += "{ " + gone + " || { echo " + py.Quote(name+" is to be deleted, and it is still there") + "; false; }; } && "
 		}
@@ -118,6 +121,22 @@ func (w *Worker) alsoGone(step *task.Step) string {
 		return step.Check
 	}
 	return check + "{ " + step.Check + "\n}"
+}
+
+var (
+	endOfOrder = regexp.MustCompile(`[.!?;](?:\s|$)|\n`)
+	atTimes    = regexp.MustCompile(`(?i)\b(?:when|whenever|if|unless|once|until|while|after|before|each|every|on|at)\b|(?:^|\s|` + "`" + `)--?[a-z]`)
+)
+
+// onlyAtTimes: "Remove todo.txt when it is empty", "On exit, delete lock.txt" say what the program does, and not that the file has to go now. To ask for
+// that would have the model delete a file of the person.
+func onlyAtTimes(text, name string) bool {
+	for _, order := range endOfOrder.Split(text, -1) {
+		if strings.Contains(order, name) && len(toDelete(order)) > 0 && !atTimes.MatchString(order) {
+			return false
+		}
+	}
+	return true
 }
 
 // stillThere is the last look at a step without a check: nothing measures it but the files that must be there.

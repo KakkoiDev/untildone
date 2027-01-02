@@ -294,7 +294,7 @@ class Rework(Case):
         self.assertEqual(self.run_task(writes([("calc.py", WRONG)]), "--rework", "0", task="TASK.md"), 4, self.out)
         self.assertRegex(self.out, r"To have a test written for it: +untildone rework")
 
-    def work_on_a_sum(self, deletes):
+    def work_on_a_sum(self, deletes, order="Delete old.txt."):
         """calc.py adds wrongly and old.txt is not wanted. The model writes a test for the sum and repairs it; whether it deletes old.txt is up to the test."""
         self.put("calc.py", WRONG)
         self.put("old.txt", "old\n")
@@ -308,7 +308,7 @@ class Rework(Case):
             if kind(body) == "action" and deletes and self.text("calc.py") == RIGHT:
                 return shell("rm old.txt")
             return right(n, body)
-        return self.rework(script, "add has to add the two numbers. Delete old.txt.")
+        return self.rework(script, "add has to add the two numbers. " + order)
 
     @proves("P1062")
     def test_what_the_person_wants_deleted_is_gone_before_it_is_done(self):
@@ -319,6 +319,15 @@ class Rework(Case):
         self.anew()
         code, out = self.work_on_a_sum(deletes=True)
         self.assertEqual((code, self.there("old.txt"), self.text("calc.py")), (0, [False], RIGHT), out)
+
+    @proves("P1062")
+    def test_what_the_program_deletes_at_times_does_not_have_to_be_gone(self):
+        """These words say what the program does. Asked to have the file gone, the model would delete a file of the person."""
+        for order in ("Delete old.txt when the sum is 0.", "On exit, delete old.txt."):
+            with self.subTest(order):
+                self.anew()
+                code, out = self.work_on_a_sum(deletes=False, order=order)
+                self.assertEqual((code, self.there("old.txt")), (0, [True]), out)
 
     @proves("P1062")
     @aside_from("said-gone")

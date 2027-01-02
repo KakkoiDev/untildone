@@ -1381,7 +1381,7 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1061** A file that a step made, and that a later step, or the person with `rework`, orders to be deleted, moved or renamed by its name, is not missed when it is gone and that later step has begun (the rule `taken-away`): the check of the harness that the file is there (`test -s b.txt`) is then no broken work, and the file is not put back. Any other file that is gone is.
 
-**P1062** What a step, or the person with `rework`, orders to be deleted by its name has to be gone before the step is done, also when the step has a check that the model wrote, as the test of P165 (the rule `said-gone`). While it is there the check fails and says `old.txt is to be deleted, and it is still there`. A finished step is not looked at again for this: a later one may make a file of that name.
+**P1062** What a step, or the person with `rework`, orders to be deleted by its name has to be gone before the step is done, also when the step has a check that the model wrote, as the test of P165 (the rule `said-gone`). While it is there the check fails and says `old.txt is to be deleted, and it is still there`. A finished step is not looked at again for this: a later one may make a file of that name. An order with a condition or a time ("Remove todo.txt when it is empty", "On exit, delete lock.txt") says what the program does: for that no file has to go.
 
 ## Appendix: the texts of the prompts
 
