@@ -104,6 +104,9 @@ func (s *Space) save(where string, largest int64, many, known int, step bool) er
 	if len(s.wanted) > 0 {
 		list.Set("wanted", namesToText(s.wanted))
 	}
+	if _, err := os.Lstat(s.at(".git")); err == nil { // no copy is made of it, but that it is gone can be told, see ChangedSince
+		list.Set("git", true)
+	}
 	return writeWhole(filepath.Join(where, "list.json"), []byte(toJSON(list))) // written last: no list, no snapshot
 }
 
@@ -197,6 +200,7 @@ type snapshot struct {
 	folders []string
 	closed  []string // folders that could not be read
 	wanted  []string // see LookAt
+	git     bool     // there was a .git
 }
 
 // readSnapshot takes no list that names something outside of the project: we wrote no such list, the folder came from somebody else or a
@@ -213,6 +217,7 @@ func readSnapshot(where string) (*snapshot, bool) {
 		return nil, false
 	}
 	out := &snapshot{kept: map[string]bool{}, without: map[string][]any{}}
+	out.git, _ = list.Get("git").(bool)
 	for _, name := range rows.Keys() {
 		kept, _ := rows.Get(name).(bool)
 		out.kept[textToBytes(name)] = kept
@@ -289,6 +294,10 @@ func (s *Space) ChangedSince(where string) (changed, lost []string) {
 		if info, err := os.Stat(s.at(rel)); err != nil || !slices.Equal(stamp(info), was) {
 			lost = append(lost, rel)
 		}
+	}
+	// The history of the project. It is in no copy, and `rm -rf .git` by the model went unnoticed: the report said nothing.
+	if _, err := os.Lstat(s.at(".git")); saved.git && err != nil {
+		lost = append(lost, ".git")
 	}
 	slices.Sort(changed)
 	slices.Sort(lost)

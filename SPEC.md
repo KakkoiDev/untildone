@@ -1426,6 +1426,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1200** The snapshots of a step (P48, P49, P50) know as many files as `original/files/` copies: 20,000. Of what comes after the first 4000 they copy what is not as in `original/files/`, which is the work of the model (up to 4000 more files); the rest comes back from there. What a person changed between two runs is seen among as many files. Before, a folder of more than 4000 files of data that came before the program left the program out of every snapshot: the best version was not kept, and finished work that a later step broke did not come back.
 
+**P1201** `.git` is in no copy. When the project had one before the task and it is gone afterwards, the report names it in the line of what is changed or gone without a copy, and `status --json` has it in `no_copy`: a command of the model that deleted it took the history of the project, and nothing said so.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

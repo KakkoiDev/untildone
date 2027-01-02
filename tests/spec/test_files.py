@@ -390,5 +390,21 @@ class AfterANewStart(Case):
         self.assertTrue(self.journal("old_output"))
 
 
+class TheHistory(Case):
+    @proves("P1201")
+    def test_a_git_folder_that_the_model_deleted_is_named(self):
+        """.git is in no copy, and the report said nothing when it was gone."""
+        for command, told in (("rm -rf .git; echo ok > out.txt", True), ("echo more > .git/index; echo ok > out.txt", False)):
+            with self.subTest(command):
+                self.again()
+                (self.root / ".git/objects").mkdir(parents=True, exist_ok=True)
+                self.put(".git/HEAD", "ref: refs/heads/main\n")
+                self.asks_first()
+                self.assertEqual(self.run_task(lambda n, body: shell(command)), 0, self.out)
+                self.assertEqual("there is NO copy (too large, or not readable): .git" in self.out, told, self.out)
+                code, out = self.cli("status", "--json")
+                self.assertEqual(json.loads(out)["no_copy"], [".git"] if told else [], out)
+
+
 if __name__ == "__main__":
     unittest.main()
