@@ -232,6 +232,8 @@ func TestAFrozenWorkerIsReplacedWithItsCommand(t *testing.T) {
 
 // A worker that froze held the run for all of its promise, also past the time limit: four minutes and a half with the usual settings.
 func TestAFrozenWorkerDoesNotHoldTheRunPastItsLimit(t *testing.T) {
+	defer func(was float64) { lastLook = was }(lastLook)
+	lastLook = 0.5
 	r := prepare(t, "promise exit=12") // the next worker ends the run as every worker does at the limit
 	r.keeper.Config.EndIn(1)
 	began := time.Now()

@@ -340,7 +340,7 @@ func (s *Supervisor) hung() error {
 const mostMisses = 8 // about two minutes
 
 // lastLook is the longest promise that counts after the time limit, in seconds: a worker only looks at the checks once more then, and
-// says every 15 that it does.
+// says every 15 that it does. A command that runs at the limit is promised for 20.
 var lastLook = 20.0
 
 var oneStart = time.Minute // not more often is a server started again that fails
@@ -390,13 +390,10 @@ func end(path string, most int64) []byte {
 	return text
 }
 
-// within is how long a promise of that many seconds counts. Not beyond the time limit: there a worker ends what it does and says so. And after
-// the limit not longer than the last look needs. A worker that froze before a wait for the server held the run for four minutes and a half.
+// within is how long a promise of that many seconds counts: not for longer after the time limit than a worker needs there to say that it lives.
+// At the limit it ends what it does. One that froze before a wait for the server held the run for four minutes and a half.
 func (s *Supervisor) within(promised float64) time.Duration {
-	if left := s.Config.Left(); left > 0 {
-		return seconds(min(promised, left))
-	}
-	return seconds(min(promised, lastLook))
+	return seconds(min(promised, max(s.Config.Left(), 0)+lastLook))
 }
 
 func (s *Supervisor) expectWorker() {
