@@ -579,6 +579,15 @@ class WhatProvesTheWords(Case):
                 self.assertEqual(got, code, out)
                 self.assertIn(line, out)
 
+    def test_in_a_folder_where_nothing_was_made_it_does_not_say_to_give_a_task(self):
+        """`rework "the total is wrong"`, typed one folder too high: "nothing to continue here; give a task"."""
+        self.model(lambda n, body: LOOK)
+        code, out = self.cli("rework", "the total is wrong", *self.options())
+        self.assertEqual((code, self.there(".untildone")), (3, [False]), out)
+        self.assertIn("nothing to repair", out)
+        self.assertIn("--dir", out)
+        self.assertNotIn("give a task", out)
+
 
 if __name__ == "__main__":
     import unittest

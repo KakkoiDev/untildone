@@ -570,6 +570,9 @@ func setAside(store *task.Store) (back func(), err error) {
 	return back, nil
 }
 
+const nothingToRepair = "nothing was made in this folder, so there is nothing to repair. Go into the folder of the project, or name it: " +
+	`untildone rework "what should be different" --dir FOLDER`
+
 const nothingToGoOn = `nothing to continue here; give a task, for example: untildone run "make hello.txt". Or write one with: untildone draft`
 
 // hasFiles: is there anything of the person in the folder, besides the task?
@@ -614,6 +617,8 @@ func run(a *Args, root string) int {
 	if !exists(filepath.Join(root, ".untildone")) && wrong == "" { // a mistake here leaves no folder behind
 		if wrong = nothingToGoOn; a.Task != "" {
 			_, _, _, wrong = assignment(a, root)
+		} else if a.Cmd == "rework" { // typed in another folder: told to give a task, a person would have begun anew there
+			wrong = nothingToRepair
 		}
 	}
 	if wrong = cmp.Or(wrong, llm.BadAddress(a.URL)); wrong != "" {
