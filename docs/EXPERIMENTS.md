@@ -3288,6 +3288,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** the rule `task-decides` (P1072).
 - **Lesson:** A question whose answers have no room for "nobody can say" gets an invented answer, also from a model that writes beside it that it does not know.
 
+### 25 small tasks with two or three wrong programs each: where a false SUCCESS comes from
+
+- **Question:** does a program that passes the example and breaks one rule of the task, as a weak programmer would, ever end as `SUCCESS`?
+- **Setup:** 25 kinds (text, files, dates, CSV, JSON, SQLite, exit codes, messages, commands that build on each other, output into a file), each with an example, 2 or 3 rules, a right program and 2 or 3 wrong ones: 25 right, 61 wrong. No real model: a stand-in writes the program, has a case for each rule that reaches it, and knows what is right from the right program. Once it always answers rightly, and twice (two seeds) wrongly one time in three. Context 16384, `--rework 0`, `--effort 1`. `results/f04/hunt.py` and `kinds.py` on the branch `swarm/f04`.
+- **Result:** with right answers 5 of 61 wrong programs were a `SUCCESS`, all five over an exit code or the standard error, which no case showed; and 1 right program was `UNPROVEN` (it does not write over a file, and found the output of the example). With answers that are wrong one time in three, and the exit code and the standard error shown, 31 of 122 were a `SUCCESS`; with the third answer asked for whenever two do not agree, 17 of 122. No right program lost its `SUCCESS` by that (50 of 50 before and after).
+- **Verdict:** worked. With a stand-in only: nothing of it is measured with a real model, and one that thinks is wrong less often and not by dice.
+- **What it changed:** `ends-seen` (P1119), `errors-seen` (P1120), the third answer for whenever two do not agree (built twice at once; here it is `any-two-answers`, P1117), and other input is tried without what the example has left.
+- **Lesson:** What a case does not show, nobody can judge. The 17 that are left had two wrong answers of three. Still open: an answer that says that the program must print the `Traceback` it printed counts like any other; and a right program that does not write over a file ends as `FAILED` when the example is the command itself and no script.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
