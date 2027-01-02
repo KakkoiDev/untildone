@@ -339,6 +339,10 @@ func (s *Supervisor) hung() error {
 
 const mostMisses = 8 // about two minutes
 
+// lastLook is the longest promise that counts after the time limit, in seconds: a worker only looks at the checks once more then, and
+// says every 15 that it does.
+var lastLook = 20.0
+
 var oneStart = time.Minute // not more often is a server started again that fails
 
 var missPause = time.Second
@@ -386,8 +390,17 @@ func end(path string, most int64) []byte {
 	return text
 }
 
+// within is how long a promise of that many seconds counts. Not beyond the time limit: there a worker ends what it does and says so. And after
+// the limit not longer than the last look needs. A worker that froze before a wait for the server held the run for four minutes and a half.
+func (s *Supervisor) within(promised float64) time.Duration {
+	if left := s.Config.Left(); left > 0 {
+		return seconds(min(promised, left))
+	}
+	return seconds(min(promised, lastLook))
+}
+
 func (s *Supervisor) expectWorker() {
-	s.promise, s.beat = time.Now().Add(time.Minute), py.NewObject()
+	s.promise, s.beat = time.Now().Add(s.within(60)), py.NewObject()
 	task.WriteJSON(s.beatPath(), py.NewObject("due", task.Now()+60, "in", 60, "note", "start", "child", nil))
 }
 
@@ -556,7 +569,7 @@ func (s *Supervisor) look() {
 		return
 	}
 	if news := beat.Get("due") != s.beat.Get("due"); news && s.worker != nil && integer(beat.Get("pid")) == s.worker.cmd.Process.Pid {
-		s.promise = time.Now().Add(seconds(Float(beat.Get("in"))))
+		s.promise = time.Now().Add(s.within(Float(beat.Get("in"))))
 	}
 	s.beat = beat
 }

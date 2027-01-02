@@ -101,6 +101,9 @@ func standIn(script []string, folder, supervisor string) {
 			time.Sleep(50 * time.Millisecond)
 		}
 		os.Exit(0)
+	case "promise": // a long one, as before a wait for the server, and then nothing: frozen
+		heart.Beat(300, "wait")
+		time.Sleep(5 * time.Minute)
 	case "command": // it runs until somebody ends it
 		heart.Running(map[string]string{"": "pkill untildone; sleep 300", "check": "sleep 300", "other": "killall untildone"}[arg])
 		child, _ := proc.Start(func() *exec.Cmd { return proc.Command("", "sleep", "300") }, 1, nil)
@@ -225,6 +228,33 @@ func TestAFrozenWorkerIsReplacedWithItsCommand(t *testing.T) {
 	text, _ := os.ReadFile(filepath.Join(r.keeper.Store.Dir, "child"))
 	child, _ := strconv.Atoi(string(text))
 	r.until(func() bool { return gone(child) })
+}
+
+// A worker that froze held the run for all of its promise, also past the time limit: four minutes and a half with the usual settings.
+func TestAFrozenWorkerDoesNotHoldTheRunPastItsLimit(t *testing.T) {
+	r := prepare(t, "promise exit=12") // the next worker ends the run as every worker does at the limit
+	r.keeper.Config.EndIn(1)
+	began := time.Now()
+	r.ends(Incomplete)
+	if took, restarts := time.Since(began), r.events("worker_restart"); took > 20*time.Second || len(restarts) != 1 || restarts[0].String("why") != "no sign of life (last: wait)" {
+		t.Errorf("%v, %v", took, restarts)
+	}
+}
+
+// Nor does one that freezes after the limit, whatever it promised: then a worker only looks at the checks once more.
+func TestAWorkerThatFreezesAfterTheLimitIsNotWaitedForLong(t *testing.T) {
+	defer func(was float64) { lastLook = was }(lastLook)
+	lastLook = 0.5
+	r := prepare(t, "promise")
+	r.keeper.Config.EndIn(-9)
+	began := time.Now()
+	r.ends(Incomplete)
+	if took := time.Since(began); took > 20*time.Second {
+		t.Error(took)
+	}
+	if store, _ := task.Open(filepath.Dir(r.keeper.Store.Dir)); store.State.Status != "incomplete" {
+		t.Errorf("%+v", store.State)
+	}
 }
 
 func TestAWorkerThatNeverStartsIsGivenUp(t *testing.T) {

@@ -1424,6 +1424,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1071** The test that is written for the words of a person (P165) calls what the person starts: a Python file that no started program uses, nor anything that one uses, is not shown to who writes the test, and a test that imports it is not taken (the rule `test-what-runs`). Started is what a check, a shell script of the project or a command in the task starts. A file that the person names is allowed, and so is every file when a program loads others by names that it works out, or when nothing is known to be started.
 
+**P1190** A promise in `heartbeat.json` counts until the limit of `--hours` and not beyond it: at the limit a worker ends what it does and says so. After the limit no promise counts for more than 20 s, in which a worker that looks at the checks once more has said so again. So a worker that froze is replaced, or the run ended, 20 s after the limit at the latest (P14), whatever it had promised. One that froze while it waited for a server that failed held a run of 5 seconds for 43, and with the usual settings for up to four minutes and a half.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be
