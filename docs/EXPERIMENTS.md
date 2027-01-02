@@ -3316,6 +3316,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** Such a case is asked for once more; when the second is no better, the rule of the task is named as NOT TRIED. The rule is silent when the task says what happens with other input, when the person's own file does not fit the form, and when in doubt.
 - **Lesson:** The form stands in the task between backticks, and the person's own file shows whether it is meant strictly. Not seen yet: an extra word when the last part is free text, comments after a name, lines of only spaces in a CSV file, and cases of the right form about which the task is silent (two orders with one number in shop).
 
+### The shop project with Haiku, and the files listed without a command
+
+- **Question:** does `shop`, in one piece and in steps, end truthfully with a weak model?
+- **Setup:** `bench/cases-projects/shop` and `bench/cases-parts/shop` from zero, three runs each on `ca2d7799`, then three more of the one piece with the rule `listed-pair`. Claude Haiku at low effort behind `bench/haiku/serve.py`, context 32768, thinking off, cloud machine with 4 cores, one run at a time.
+- **Result:** all nine programs pass all hidden checks. In steps: `SUCCESS` 3 of 3 (7 to 9 minutes). In one piece before the rule: `UNPROVEN` 3 of 3, because `customers.txt`, `months.txt` and `problems.txt` are listed without a command and were never compared. With the rule: `SUCCESS` 3 of 3 (8 to 11 minutes). Journals in `results/f06`.
+- **Verdict:** worked. One task, with another model than Flint. Runs before and after differ in what the model wrote, not in what the rule does: the comparison is made from the task alone.
+- **What it changed:** a file listed behind at least two shown commands that are alike is compared with its command (`listed-pair`, P1125).
+- **Lesson:** people show a command for the first files of a list and only name the rest.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
