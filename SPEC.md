@@ -251,7 +251,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `second_programs` | `programs`, `same` | how many other programs for the same task were written, and how many of them print for a case what the finished one prints (P710) |
 | `case_open` | `rule`, `script` | three answers to what the program must print in this case were no majority: it stays, and the program is not changed for it (P1101) |
 | `no_answer` | `command` | no answer that could be used came to what this command of a case must print, also when it was asked for again (P1116) |
-| `third_judge` | `command`, `one`, `other`, `says` | two answers did not agree whether the program printed the right thing (`one`) or must print `other`; a third one says this (P1101) |
+| `third_judge` | `command`, `one`, `other`, `says` | two answers did not agree what the command must print: `one`, which is what the program printed when one of them said that, or `other`; a third one says this (P1101, P1117) |
 | `case_doubted` | `rule`, `script`, `value`, `says` | the task seems to rule out what goes into the case: it stays, and the program is not changed for it (P715) |
 | `case_self_made` | `rule`, `script`, `said` | a case gave the program a file that it makes itself; it is tried without that file |
 | `case_again_written` | `rule`, `case`, `commands`, `why` | a case showed nothing, or could not be run, so the model writes another (P234) |
@@ -1205,6 +1205,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P1120** When a rule of the task speaks of the standard error, the case for it (P201) shows what the program wrote there: after the normal output of each command that starts the program by itself (and after the exit code, P1119) come these lines with `standard error: ` in front (the rule `errors-seen`). The model is told that `must_print` has them so. Both outputs were compared as one, so a program that printed its error message as if it were the answer was a `SUCCESS`.
 
 **P1116** An answer about a case (P201, P212, P222) that does not come does not make the program right: one that was cut off in its middle, that has not the form, or that filled all the room it had (P793). The same question is asked once more. When one of the two answers is missing even then, or none of the three without the program says anything of a command, and the case does not stand for another command, it was not judged (`rule_tried`: `not judged`): its rule is one that was not tried to the end (P725), the look goes on with it, and what is left of these at the end makes the run `UNPROVEN` (P718). Another case of the same rule that was judged is enough (the rule `no-answer`).
+
+**P1117** A third answer (P1101) is asked for whenever the two do not agree, also when neither of them is what the program printed, or one is what nobody had said before. The program is right at this command when two of the three answers say so, and wrong when two of them say the same other thing; else the case stays for the person as in P1101, and the run ends as `UNPROVEN`. That one answer repeats the line with which the case shows its command (P220) is no difference (the rule `any-two-answers`; without it two answers that both speak against the program and differ count for it).
 
 **P719** When the case that the model writes for a rule has nothing that must be printed, or no command, it is asked once more and told why (the rule `asks-for-answer`; event `case_again_written`).
 

@@ -207,6 +207,9 @@ func (w *Worker) decided(about, command string, number int, expected, printed st
 			if right == nothingShown && (expected == "" || printed == "") && !strings.Contains(w.state.Goal, nothingShown) && !ruleOff("nothing-said") {
 				right = ""
 			}
+			if !ruleOff("any-two-answers") { // the line of the case that one answer repeats and the other leaves out is no difference
+				_, right = echoed(command, right)
+			}
 			answers, reasons = append(answers, right), append(reasons, answer.String("because"))
 			break
 		}
@@ -215,9 +218,11 @@ func (w *Worker) decided(about, command string, number int, expected, printed st
 		w.noAnswer(command)
 		return 0, ""
 	}
+	// The rule any-two-answers: a third answer was asked for only when one of the two was the program's and the other what had been expected. Two answers that
+	// both spoke against the program, in other words, did not agree either, and counted as "the program is right". Now it is right when two of three say so.
 	one := func(s string) bool { return s == expected || s == printed }
-	if len(answers) == 2 && answers[0] != answers[1] && one(answers[0]) && one(answers[1]) && !ruleOff("third-judge") {
-		if answers[0] == expected { // what the program printed comes first
+	if len(answers) == 2 && answers[0] != answers[1] && (one(answers[0]) && one(answers[1]) || !ruleOff("any-two-answers")) && !ruleOff("third-judge") {
+		if answers[1] == printed { // what the program printed comes first
 			slices.Reverse(answers)
 			slices.Reverse(reasons)
 		}
@@ -230,15 +235,19 @@ func (w *Worker) decided(about, command string, number int, expected, printed st
 			if third == nothingShown && !one(third) {
 				third = ""
 			}
-			w.log("third_judge", "command", command, "one", printed, "other", expected, "says", third)
-			if third == expected {
-				return number, expected
-			} else if third == printed {
+			w.log("third_judge", "command", command, "one", answers[0], "other", answers[1], "says", third)
+			if slices.Contains(answers, third) && third != printed {
+				return number, third
+			} else if third == printed && answers[0] == printed {
 				return 0, ""
 			}
 		}
 		if w.parted == nil && !w.cfg.Over(0) {
-			w.parted = &parted{number, expected}
+			for _, said := range []string{expected, answers[1], answers[0]} { // what one of them has said against the program, if it is not silence: no check can want that alone
+				if slices.Contains(answers, said) && said != printed && (w.parted == nil || w.parted.expected == "") {
+					w.parted = &parted{number, said}
+				}
+			}
 		}
 		return 0, ""
 	}

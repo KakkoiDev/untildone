@@ -439,6 +439,24 @@ class Rules(Case):
                 self.assertEqual("1 rule of the task was not tried to the end" in self.out, code == 4, self.out)
                 self.assertEqual("NOT TRIED to the end (no answer came to what the program must print): 1 of the 3 rules in the task: It prints each word once." in self.out, code == 4, self.out)
 
+    @proves("P1117")
+    def test_two_answers_against_the_program_that_differ_do_not_make_it_right(self):
+        """Both said that the program is wrong, one of them with another word in its answer. They did not agree, so the program was right: SUCCESS."""
+        blind = lambda times: {"1": ["c"]}
+        for name, first, said, third, off, code, left in (
+                ("both against it, the third finds the mistake", PLAIN, (["c"], ["c once"]), ["c"], "", 0, ONCE),
+                ("both against it, the third says something else", PLAIN, (["c"], ["c once"]), ["one c"], "", 4, PLAIN),
+                ("both against it, the third for it", PLAIN, (["c"], ["c once"]), ["c", "c"], "", 4, PLAIN),
+                ("one for it, one says what nobody had said", PLAIN, (["c", "c"], ["c once"]), ["one c"], "", 4, PLAIN),
+                ("one for it, and the third as well", ONCE, (["c"], ["c once"]), ["c"], "", 0, ONCE),
+                ("without the rule", PLAIN, (["c"], ["c once"]), None, "any-two-answers", 0, PLAIN)):
+            with self.subTest(name):
+                case = TWICE if first is PLAIN else {**TWICE, "must_print": ["c", "c"]}
+                self.assertEqual(self.said_of(first, case, lambda number, times: said[(times - 1) % 2], blind, third, off), code, self.out)
+                self.assertEqual((self.text("show.py"), self.times.get("third", 0)), (left, 0 if off else 1), self.out)
+                self.assertEqual(bool(self.journal("case_open")), code == 4, self.out)
+                self.assertEqual("it is not clear from the task what must be printed there" in self.out, code == 4, self.out)
+
     @proves("P725")
     def test_a_first_case_that_nobody_judged_is_not_forgotten_for_the_second(self):
         """The first case of a rule showed nothing and was to be judged later, the second could not be run, and three other rules were broken: then the
