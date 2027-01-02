@@ -32,3 +32,11 @@ func (w *Worker) showHow(c *conversation) {
 		c.shown = shownTurns
 	}
 }
+
+// thinksWhenStuck (the rule thinks-when-stuck): the next action is chosen without thinking while the work gets on, and with a thought
+// when the turn before brought nothing new. The action has a thought of its own, one line, and that is the decision.
+//
+// In six runs of one project a 40B model thought 35,664 tokens before choosing actions, which are one line each, and 393 before the
+// 19,106 tokens of its files. The quickest run of that project was the one in which it was asked least: three thoughts, 2.1 minutes.
+// To let it think while it writes the file instead was worse: 13 of 15 thoughts went to the limit, 5.2 minutes.
+func (a *attempt) thinksWhenStuck() bool { return a.cfg.Think != 0 && !ruleOff("thinks-when-stuck") }
