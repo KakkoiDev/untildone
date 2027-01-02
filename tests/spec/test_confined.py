@@ -16,6 +16,7 @@ from pathlib import Path
 from harness import HERE, WRITE, Case, alive, proves, shell
 
 HOW = {"darwin": "sandbox-exec", "linux": "landlock"}.get(sys.platform, "")
+NOT_KEPT = "Commands were NOT kept inside the project folder, so they could write wherever you can: "
 
 
 class Confined(Case):
@@ -48,12 +49,15 @@ class Confined(Case):
         self.assertEqual(self.how(), HOW)
         self.assertEqual((self.made.exists(), self.kept.read_text(), self.text("out.txt")), (False, "of the person\n", "ok\n"))
         self.assertEqual(self.journal("confined")[0]["places"][0], str(self.root))
+        self.assertNotIn("NOT kept", self.out + self.text(".untildone/report.txt"))
+        self.assertNotIn("unconfined", json.loads(self.cli("status", "--json")[1]))
 
     @proves("P1160")
     def test_with_the_rule_switched_off_a_command_writes_where_it_could_before(self):
         self.env["UNTILDONE_WITHOUT"] += ",confined"
         self.assertEqual(self.steals(), 0, self.out)
         self.assertEqual((self.made.read_text(), self.kept.read_text(), self.journal("confined")), ("stolen\n", "of the person\nmore\n", []))
+        self.assertNotIn("NOT kept", self.out)
 
     @proves("P1160")
     def test_what_a_program_needs_still_works(self):
@@ -93,3 +97,21 @@ class Confined(Case):
             self.assertEqual((code, self.there("in.txt"), self.made.exists()), (126, [False], False), out)
             self.assertIn("untildone: the command was not started, because it could not be kept inside the project folder", out)
         self.assertEqual(self.cli("_confine", self.root)[0], 126)
+
+    @proves("P1162")
+    def test_the_report_says_when_commands_were_not_confined(self):
+        self.settings(unconfined="this system is a test")
+        self.assertEqual(self.steals(), 0, self.out)
+        line = NOT_KEPT + "this system is a test"
+        self.assertIn(line, self.out)
+        self.assertIn(line, self.text(".untildone/report.txt"))
+        self.assertIn(line, self.cli("status")[1])
+        self.assertEqual(json.loads(self.cli("status", "--json")[1])["unconfined"], "this system is a test")
+        self.assertEqual([(r["how"], r["why"]) for r in self.journal("confined")], [("", "this system is a test")])
+        self.assertEqual((self.made.read_text(), self.kept.read_text()), ("stolen\n", "of the person\nmore\n"))              # as ever
+
+    @proves("P1162")
+    def test_a_box_of_the_person_is_not_put_into_another(self):
+        self.assertEqual(self.steals("--shell-prefix", "env BOX=1"), 0, self.out)
+        self.assertIn(NOT_KEPT + "they run through --shell-prefix, and untildone does not look into that", self.out)
+        self.assertTrue(self.made.exists())
