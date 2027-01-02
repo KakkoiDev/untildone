@@ -97,4 +97,9 @@ func TestEveryExampleOfAFolderIsCompared(t *testing.T) {
 	if got := w.notCompared(); len(got) != 0 {
 		t.Errorf("a check that goes over the folder: %v", got)
 	}
+	fill(t, w, map[string]string{"all.sh": "for f in examples/*.in; do python3 app.py $f | diff - ${f%.in}.out || exit 1; done\n"})
+	step.Check = sameAs("python3 app.py examples/a.in", "examples/a.out") + " && bash all.sh"
+	if got := w.notCompared(); len(got) != 0 {
+		t.Errorf("a script that goes over the folder: %v", got)
+	}
 }

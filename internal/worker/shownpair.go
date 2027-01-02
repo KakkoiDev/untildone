@@ -85,6 +85,9 @@ func (w *Worker) notCompared() (missing []string) {
 	for _, s := range w.state.Steps {
 		if s.Status == "done" {
 			all = append(all, s.Check)
+			for _, run := range bashRun.FindAllString(s.Check, -1) { // `bash all.sh` may go over the folder
+				all = append(all, w.scriptOf(run))
+			}
 			checked = append(checked, comparisons(s.Check)...)
 			if s.CheckFrom == "user" {
 				own = append(own, s.Check)
@@ -124,6 +127,8 @@ func (w *Worker) notCompared() (missing []string) {
 	}
 	return append(missing, w.leftBeside(missing)...)
 }
+
+var bashRun = regexp.MustCompile(`\bbash [\w./-]+`)
 
 // goesOver: a check goes over the files of the folder by itself (`for f in examples/*.mini`), so which of them it compares is not to be read from it.
 func goesOver(checks []string, folder string) bool {
