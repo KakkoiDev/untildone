@@ -1424,6 +1424,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1071** The test that is written for the words of a person (P165) calls what the person starts: a Python file that no started program uses, nor anything that one uses, is not shown to who writes the test, and a test that imports it is not taken (the rule `test-what-runs`). Started is what a check, a shell script of the project or a command in the task starts. A file that the person names is allowed, and so is every file when a program loads others by names that it works out, or when nothing is known to be started.
 
+**P1180** Beside a step the report says who wrote what. A check that the model put together and that compares the result with a file of the person (it was there before the work, and no step made it) ends in ` (this check compares the result with your <file>)`; one that runs tests of the person ends in ` (the model chose this check; the tests that it runs are yours)`; only a check that rests on nothing of the person ends in ` (the model wrote this check)`, as section 2 says. `check_from` is `model` for all three, and the verdict is as before: it counted the first two as proof of the person already (P711).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

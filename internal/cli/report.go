@@ -101,6 +101,7 @@ func report(store *task.Store, active bool) string {
 		first += ", model " + state.Model
 	}
 	out, weak := []string{first}, 0
+	space := workspace.New(filepath.Dir(store.Dir), nil, 120)
 	word, why := "", ""
 	if !active {
 		word, why = verdict(state)
@@ -124,6 +125,11 @@ func report(store *task.Store, active bool) string {
 			mark = "~"
 		}
 		known := trust[s.CheckFrom]
+		if files, tests := worker.OfPerson(store, space, s); len(files) > 0 { // who wrote what: the answer is the person's
+			known = " (this check compares the result with your " + strings.Join(files, " and ") + ")"
+		} else if tests {
+			known = " (the model chose this check; the tests that it runs are yours)"
+		}
 		if s.Status == "done" && s.Attempts == 0 && s.Turns == 0 && s.Check != "" {
 			known += " (its check passed without any work on this step)"
 		}
@@ -178,7 +184,6 @@ func report(store *task.Store, active bool) string {
 	if closed := readOnly(filepath.Dir(store.Dir), state); len(closed) > 0 {
 		out = append(out, fmt.Sprintf("  WARNING, read-only, so nothing could be written there: %s. If it has to be changed, give yourself the right (chmod u+w NAME), then: untildone rework%s", some(closed), at(filepath.Dir(store.Dir))))
 	}
-	space := workspace.New(filepath.Dir(store.Dir), nil, 120)
 	changed, lost := space.ChangedSince(filepath.Join(store.Dir, "original"))
 	if made := space.NewSince(filepath.Join(store.Dir, "original")); len(made) > 0 {
 		out = append(out, "  new files: "+some(made))
