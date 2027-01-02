@@ -198,3 +198,35 @@ func TestTheWordsOfTheHarnessAreNotThoseOfThePerson(t *testing.T) {
 		}
 	}
 }
+
+// P718: "NOT TRIED: no case could be run for 1 of the 3 rules", and the run was a SUCCESS.
+func TestARuleWithoutACaseThatCouldBeRunMakesTheRunUnsure(t *testing.T) {
+	for _, c := range []struct{ off, unsure string }{{"", "no case could be run for 3 rules of the task"}, {"untried-counts", ""}, {"to-the-end", ""}} {
+		t.Setenv("UNTILDONE_WITHOUT", c.off)
+		w, _ := idle(t, nil, func(_ int, q *asked) answer { // no case of it starts the program
+			return answer{text: `{"case": "a file", "files": [], "commands": [["cat", "gone.txt"]], "must_print": ["c"]}`}
+		})
+		w.cfg.Ctx = 16384
+		w.state.Goal = "Show the words.\n\n- It prints each word once.\n- The words are sorted.\n- Each word is on a line of its own."
+		write(under(w.space.Root, "show.py"), "import sys\nprint(*sorted(sys.argv[1:]), sep='\\n')\n")
+		write(under(w.space.Root, "example.out"), "a\nb\n")
+		w.state.Steps = []*task.Step{{ID: 1, Status: "done", Check: "python3 show.py a b | diff - example.out", CheckFrom: "user", Creates: []string{"show.py"}}}
+		if w.tryRules() {
+			t.Errorf("without %q: a repair, and no case was run", c.off)
+		}
+		if said := "NOT TRIED: no case could be run for 3 of the 3 rules in the task: "; w.state.Unsure != c.unsure || !slices.ContainsFunc(w.state.Looked, func(line string) bool { return strings.HasPrefix(line, said) }) {
+			t.Errorf("without %q: unsure %q, %q", c.off, w.state.Unsure, w.state.Looked)
+		}
+		if NoCaseOnly(w.state) != (c.unsure != "") {
+			t.Errorf("without %q: %v", c.off, NoCaseOnly(w.state))
+		}
+	}
+	state := &task.State{Looked: []string{"2 of the 4 rules in the task, each with a case that the model thought up: none was found broken", "NOT TRIED: no case could be run for 1 of the 4 rules in the task: a", "Once more", "NOT TRIED: no case could be run for 1 of the 4 rules in the task: b"}}
+	if n := rulesWithoutCase(state); n != 2 {
+		t.Errorf("%d", n)
+	}
+	state.Unsure = "no case could be run for 2 rules of the task"
+	if !YesToNoCase(state) || state.Unsure != "" || rulesWithoutCase(state) != 0 || state.Looked[1] != "You said that the result is right, so this does not count: no case could be run for 1 of the 4 rules in the task: a" || YesToNoCase(state) {
+		t.Errorf("after the yes: %q, %q", state.Unsure, state.Looked)
+	}
+}

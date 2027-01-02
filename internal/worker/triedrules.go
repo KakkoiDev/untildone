@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -193,11 +194,52 @@ func (w *Worker) tryRules() bool {
 		w.state.Unsure = fmt.Sprintf("%d %s of the task %s not tried to the end", n, map[bool]string{true: "rule", false: "rules"}[n == 1], map[bool]string{true: "was", false: "were"}[n == 1])
 	} else if w.noLook || slices.ContainsFunc(w.state.Looked, func(line string) bool { return strings.HasPrefix(line, notTried) }) {
 		w.state.Unsure = "the rules of the task were not tried"
+	} else if n := rulesWithoutCase(w.state); n > 0 && !ruleOff("untried-counts") {
+		w.state.Unsure = fmt.Sprintf("%s%d %s of the task", noCaseUnsure, n, map[bool]string{true: "rule", false: "rules"}[n == 1])
 	} else {
 		w.state.Unsure = ""
 	}
 	w.save()
 	return false
+}
+
+// The rule untried-counts. A rule for which the model wrote no case, or none that could be run, was named in the report, and the run was a SUCCESS:
+// "A and B may be very large" had its case refused twice, and a program that divided as floats was called right. Nobody has tried such a rule, as
+// nobody has tried one whose turn did not come, so the verdict is the same: UNPROVEN, and the first line says for how many.
+const (
+	noCaseSays   = "NOT TRIED: no case could be run for " // in Looked: N of the M rules in the task, and their words
+	noCaseUnsure = "no case could be run for "            // in Unsure: N rules of the task
+	noCaseYes    = "You said that the result is right, so this does not count: no case could be run for "
+)
+
+// rulesWithoutCase is how many rules of the task had no case that could be run, by what the report says of them.
+func rulesWithoutCase(state *task.State) (n int) {
+	for _, line := range state.Looked {
+		if rest, is := strings.CutPrefix(line, noCaseSays); is {
+			count, _, _ := strings.Cut(rest, " ")
+			one, _ := strconv.Atoi(count)
+			n += one
+		}
+	}
+	return n
+}
+
+// NoCaseOnly: nobody can be sure of the run only because rules had no case that could be run. Another run does not try these again.
+func NoCaseOnly(state *task.State) bool { return strings.HasPrefix(state.Unsure, noCaseUnsure) }
+
+// YesToNoCase: the person has looked at the result and says that it is right (`queue rework ID --accept`). Then the rules for which no case could be
+// run do not make it unproven any more, as the cases of the model that it does not pass do not (yes-counts). The report still names them. It says
+// whether there were any.
+func YesToNoCase(state *task.State) (any bool) {
+	for i, line := range state.Looked {
+		if rest, is := strings.CutPrefix(line, noCaseSays); is {
+			state.Looked[i], any = noCaseYes+rest, true
+		}
+	}
+	if any && NoCaseOnly(state) {
+		state.Unsure = ""
+	}
+	return any
 }
 
 // brokenAgain puts the rules in line once more that a case found broken and that were repaired since. The rule broken-again: one point of a task
@@ -457,7 +499,7 @@ func (w *Worker) tryRound() bool {
 		w.state.Looked = append(w.state.Looked, fmt.Sprintf("%s%s%s", of, ThoughtUpCases, cmp.Or(strings.Join(told, "; "), "none was found broken")))
 	}
 	if len(w.untried) > 0 {
-		w.state.Looked = append(w.state.Looked, fmt.Sprintf("NOT TRIED: no case could be run for %d of the %d rules in the task: %s", len(w.untried), all, strings.Join(w.untried, "; ")))
+		w.state.Looked = append(w.state.Looked, fmt.Sprintf("%s%d of the %d rules in the task: %s", noCaseSays, len(w.untried), all, strings.Join(w.untried, "; ")))
 	}
 	w.noTurn(left, all, why)
 	w.state.RulesTried = true

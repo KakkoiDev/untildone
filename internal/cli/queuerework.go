@@ -188,10 +188,12 @@ func accept(store *task.Store, row *task.Row) string {
 		state.Steps = slices.DeleteFunc(state.Steps, func(s *task.Step) bool { return slices.Contains(open, s.ID) })
 		ids = append(ids, open...)
 	}
+	// A rule of the task for which no case could be run makes the run UNPROVEN (P718), and the report asks the person to look: the yes answers that too.
+	noCase := !worker.RuleOff("yes-counts") && !worker.RuleOff("untried-counts") && worker.YesToNoCase(state)
 	// The rule yes-seen: an example that no check compared is what the report asks the person to look at. They had, and the same UNPROVEN came again.
 	if state.Status == "done" && len(state.NotCompared) > 0 && !worker.RuleOff("yes-seen") {
 		state.YesTo, state.YesOf, state.YesSaw = append(state.YesTo, state.NotCompared...), "", worker.ProgramsIn(filepath.Dir(store.Dir))
-	} else if len(ids) == 0 {
+	} else if len(ids) == 0 && !noCase {
 		return "no check of the model waits for your yes here. To see what proves the work: untildone status " + py.Quote(row.Dir)
 	}
 	if state.Drafted {

@@ -406,6 +406,10 @@ func whatNow(word string, state *task.State, same string) (out []string) {
 			"  Or say what proves it:          untildone rework --step N --check \"COMMAND\"")
 	}
 	if untested, _ := worker.Untested(state); word == "UNPROVEN" && state.Unsure != "" && !state.LookSkipped && len(untested) == 0 && len(worker.OnlySuspected(state)) == 0 {
+		if worker.NoCaseOnly(state) { // another run would write no other cases for these rules: it does not try them again
+			return append(out, "  If you looked and it is right:  nothing, the program is finished as it is (to have it said for a task of the line: untildone queue rework ID --accept)",
+				"  If something in it is wrong:    untildone rework \"what should be different\"")
+		}
 		try, room := "untildone run", ""
 		if state.Config.Ctx < worker.RoomForRules {
 			try += fmt.Sprintf(" --ctx %d", worker.RoomForRules)
