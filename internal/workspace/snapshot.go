@@ -27,12 +27,25 @@ const (
 )
 
 // Save copies the files as they are, taken when a step starts. Covers what shell commands change, too.
-func (s *Space) Save(where string) error { return s.save(where, copyFile, mostFiles, mostFiles) }
+//
+// It knows as many files as the originals copy. It took the first 4000 and knew nothing of the rest: behind a folder of data the program of the
+// model was in no snapshot, "the best version was kept" left the last one, and finished work that a later step broke did not come back. Of
+// what comes after the first 4000 it copies what is not as in the originals, which is the work of the model; the rest comes back from there.
+func (s *Space) Save(where string) error { return s.save(where, copyFile, mostFiles, copyMany, true) }
 
 // SaveOriginal is for the copy that stays: whatever the model does to a file of the user can be undone, or is at least told.
-func (s *Space) SaveOriginal(where string) error { return s.save(where, copyAll, copyMany, knownMany) }
+func (s *Space) SaveOriginal(where string) error {
+	return s.save(where, copyAll, copyMany, knownMany, false)
+}
 
-func (s *Space) save(where string, largest int64, many, known int) error {
+// asBegan: the copy of the originals has this file as it is now, by size and time.
+func (s *Space) asBegan(rel string, info fs.FileInfo) bool {
+	was, err := os.Lstat(s.at(filepath.Join(".untildone/original/files", rel)))
+	return err == nil && was.Mode().IsRegular() && slices.Equal(stamp(was), stamp(info))
+}
+
+// changed: of the files after the first `many`, up to as many again are copied when they are not as in the originals.
+func (s *Space) save(where string, largest int64, many, known int, changed bool) error {
 	// The list goes first: files without a list are no snapshot, a list without files would be a wrong one.
 	if err := os.Remove(filepath.Join(where, "list.json")); err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission) {
 		return err
@@ -43,15 +56,19 @@ func (s *Space) save(where string, largest int64, many, known int) error {
 		return err // files that were not seen would later pass for new ones
 	}
 	files = union(files, s.likeFolders())
-	rows, without, total := py.NewObject(), py.NewObject(), int64(0)
+	rows, without, total, more := py.NewObject(), py.NewObject(), int64(0), 0
 	for n, path := range files {
 		info, err := os.Stat(path)
 		if err != nil {
 			continue
 		}
 		rel := s.Rel(path)
+		wanted := n < many || changed && more < many && !s.asBegan(rel, info)
 		// It can be gone meanwhile, not readable, or there is no room: then it is never brought back, and named when it changes.
-		kept := n < many && info.Size() <= largest && total+info.Size() <= copyAll && copy2(path, filepath.Join(where, "files", rel)) == nil
+		kept := wanted && info.Size() <= largest && total+info.Size() <= copyAll && copy2(path, filepath.Join(where, "files", rel)) == nil
+		if kept && n >= many {
+			more++
+		}
 		if kept {
 			total += info.Size()
 		} else if exists(path) {

@@ -1424,6 +1424,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1071** The test that is written for the words of a person (P165) calls what the person starts: a Python file that no started program uses, nor anything that one uses, is not shown to who writes the test, and a test that imports it is not taken (the rule `test-what-runs`). Started is what a check, a shell script of the project or a command in the task starts. A file that the person names is allowed, and so is every file when a program loads others by names that it works out, or when nothing is known to be started.
 
+**P1200** The snapshots of a step (P48, P49, P50) know as many files as `original/files/` copies: 20,000. Of what comes after the first 4000 they copy what is not as in `original/files/`, which is the work of the model (up to 4000 more files); the rest comes back from there. What a person changed between two runs is seen among as many files. Before, a folder of more than 4000 files of data that came before the program left the program out of every snapshot: the best version was not kept, and finished work that a later step broke did not come back.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

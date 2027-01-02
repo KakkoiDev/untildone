@@ -20,7 +20,7 @@ const ended = ".untildone/ended.json"
 // Leave writes down how the files are when a run has ended, so that the next one can tell what a person changed in between. See Between.
 func (s *Space) Leave() error {
 	rows := py.NewObject()
-	for _, path := range union(s.Files(), s.likeFolders()) {
+	for _, path := range union(s.FilesN(copyMany), s.likeFolders()) { // as many as a snapshot knows: what it knows, it puts back
 		rows.Set(bytesToText(s.Rel(path)), content(path))
 	}
 	return writeWhole(s.at(ended), []byte(toJSON(rows)))
@@ -54,7 +54,7 @@ func digestOf(path string) string {
 // Between names the files that a person changed, made or deleted since the last run ended: they are not as Leave wrote them down. When everything
 // was killed at once nothing was written down; then it is what changed after the last sign of life, as in GiveBack, and nothing when that is not known.
 func (s *Space) Between(killed bool) []string {
-	names, now := []string{}, union(s.Files(), s.likeFolders())
+	names, now := []string{}, union(s.FilesN(copyMany), s.likeFolders())
 	data, err := os.ReadFile(s.at(ended))
 	read, _ := fromJSON(data)
 	rows, _ := read.(*py.Object)
@@ -71,7 +71,7 @@ func (s *Space) Between(killed bool) []string {
 	for _, path := range now {
 		rel := s.Rel(path)
 		there[rel] = true
-		if key := bytesToText(rel); !rows.Has(key) && rows.Len() < mostFiles || rows.Has(key) && rows.Get(key) != any(content(path)) {
+		if key := bytesToText(rel); !rows.Has(key) && rows.Len() < copyMany || rows.Has(key) && rows.Get(key) != any(content(path)) {
 			names = append(names, rel)
 		}
 	}

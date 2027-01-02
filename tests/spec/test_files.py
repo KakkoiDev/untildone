@@ -271,6 +271,18 @@ class Kept(Case):
                                        "--effort", "8", check="python3 test_x.py", task="make the file right"), 5, self.out)
         self.assertEqual(self.text("out.txt"), "one two\n")
 
+    @proves("P48", "P1200")
+    def test_the_best_version_is_kept_behind_thousands_of_files(self):
+        """A folder of data came before the program. The snapshot of a step took the first 4000 files, so the program was in none: the report
+        said that the best version was kept, and the last one was there."""
+        for n in range(4100):
+            self.put(f"data/{n}.txt", "")
+        self.put("test_x.py", "t = open('src/out.txt').read()\nassert 'one' in t\nassert 'two' in t\nassert 'three' in t\n")
+        write = {**WRITE, "path": "src/out.txt"}
+        self.assertEqual(self.run_task(lambda n, body: {**write, "content": "one two\n" if n == 1 else f"nothing {n}\n"} if kind(body) == "action" else "```\nzero\n```",
+                                       "--effort", "2", "--rework", "0", "--hours", "0.1", check="python3 test_x.py", task="make the file right", limit=400), 5, self.out)
+        self.assertEqual(self.text("src/out.txt"), "one two\n")
+
     @proves("P164")
     def test_the_model_reads_what_the_broken_check_said(self):
         """Real: "this BROKE finished work", and not that the compiler had named the line. Five minutes of guessing."""
