@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/KakkoiDev/untildone/internal/task"
@@ -52,5 +53,22 @@ func TestWhatWasTriedInWords(t *testing.T) {
 		if got := Tried(root, &task.Step{Check: check, CheckFrom: "model"}); !slices.Equal(got, want) {
 			t.Errorf("%s:\n%q", check, got)
 		}
+	}
+}
+
+// Where there is no pytest the tests are run in another way. There the report did not say which tests passed, and not that the model wrote them.
+func TestTheReportKnowsATestWithoutPytest(t *testing.T) {
+	root := t.TempDir()
+	write(filepath.Join(root, "test_rework_2.py"), "class T:\n    def test_five(self):\n        pass\n")
+	check := `out=$(python3 -m unittest test_rework_2.py 2>&1); echo "$out"; echo "$out" | grep -qx OK && ! echo "$out" | grep -q '^Ran 0 tests'`
+	for _, check := range []string{check, "python3 -m pytest -q -p no:cacheprovider test_rework_2.py"} {
+		said := strings.Join(Tried(root, &task.Step{Added: true, CheckFrom: "model", Check: check}), " ")
+		if !strings.Contains(said, "the tests in test_rework_2.py pass: test_five (the model wrote this test from your words.") {
+			t.Errorf("%s: %s", check, said)
+		}
+	}
+	t.Setenv("PATH", t.TempDir()) // no python3, so no pytest: it is the text that runsTests writes
+	if got := runsTests("test_rework_2.py"); got != check {
+		t.Errorf("another form: %s", got)
 	}
 }

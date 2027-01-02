@@ -59,9 +59,10 @@ func Untested(state *task.State) (steps []*task.Step, read []string) {
 }
 
 var (
-	testFile  = regexp.MustCompile(`(?:^|/)(?:test_[^/]*\.py|[^/]*_tests?\.(?:py|blood))$`)
-	onlyTests = regexp.MustCompile(`^(?:grep -q '\^test ' \S+ && [^|;]*\bblood test\b[^|;&]*|python3 -m (?:pytest|unittest)\b[^|;&]*)$`)
-	aTest     = regexp.MustCompile(`(?m)^(?:test\s+"([^"\n]+)"|test\s+(\w+)|\s*(?:async )?def (test\w*))`)
+	testFile   = regexp.MustCompile(`(?:^|/)(?:test_[^/]*\.py|[^/]*_tests?\.(?:py|blood))$`)
+	onlyTests  = regexp.MustCompile(`^(?:grep -q '\^test ' \S+ && [^|;]*\bblood test\b[^|;&]*|python3 -m (?:pytest|unittest)\b[^|;&]*)$`)
+	byUnittest = regexp.MustCompile(`^out=\$\((python3 -m unittest [^|;&]*?) 2>&1\); echo "\$out"; echo "\$out" \| grep -qx OK && ! echo "\$out" \| grep -q '\^Ran 0 tests'$`)
+	aTest      = regexp.MustCompile(`(?m)^(?:test\s+"([^"\n]+)"|test\s+(\w+)|\s*(?:async )?def (test\w*))`)
 )
 
 // Tried says in words what the check of a finished step tried. What it has no words for it shows as it is.
@@ -82,6 +83,9 @@ func Tried(root string, step *task.Step) (out []string) {
 		rest = "" // the rest of it is the comparison
 	}
 	rest = strings.Trim(rest, " &")
+	if m := byUnittest.FindStringSubmatch(rest); m != nil { // as runsTests writes it where there is no pytest
+		rest = m[1]
+	}
 	if rest == "" {
 		return out
 	}
