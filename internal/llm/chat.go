@@ -177,7 +177,8 @@ func (c *Client) Chat(messages []Message, schema any, maxTokens int, temperature
 			isNew = isNew || !without[part]
 			without[part] = true
 		}
-		if !isNew || schema == nil && slices.Equal(more, []string{"schema"}) {
+		// what is not in the request cannot be what the server refuses
+		if !isNew || schema == nil && slices.Equal(more, []string{"schema"}) || (!thoughtful(messages) || c.without["switches"]) && slices.Equal(more, []string{"thoughts"}) {
 			continue
 		}
 		reply, err := c.stream(simpler(body, without), stops, soFar, keep)

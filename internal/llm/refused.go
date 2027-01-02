@@ -58,7 +58,10 @@ func failed(status int, text string) error {
 
 // forms are tried in this order when the server refuses the request: which parts to leave out. A refusal comes at once, so it costs
 // little to find out which part it was.
-var forms = [][]string{nil, {"switches"}, {"schema"}, {"roles"}, {"switches", "schema", "roles"}}
+//
+// The thoughts in the messages come first and alone. They went with the switches, and a server that only knows no thought in a message
+// lost the limit of a thought, the seed and the count of its tokens with them, for the rest of the run.
+var forms = [][]string{nil, {"thoughts"}, {"switches"}, {"schema"}, {"roles"}, {"switches", "schema", "roles"}}
 
 // good to have
 var switches = []string{"reasoning_budget_tokens", "reasoning_budget_message", "chat_template_kwargs", "reasoning_effort", "stream_options", "seed", "logit_bias"}
@@ -74,12 +77,17 @@ func simpler(body *py.Object, without map[string]bool) *py.Object {
 		if messages, good := value.([]Message); good && without["roles"] {
 			value = onlyUser(messages)
 		}
-		if messages, good := value.([]Message); good && without["switches"] {
+		if messages, good := value.([]Message); good && (without["thoughts"] || without["switches"]) {
 			value = noThoughts(messages)
 		}
 		out.Set(key, value)
 	}
 	return out
+}
+
+// thoughtful: is there a thought in the messages that a server could refuse?
+func thoughtful(messages []Message) bool {
+	return slices.ContainsFunc(messages, func(m Message) bool { return m.Thinking != "" })
 }
 
 // noThoughts: a server may refuse a field that it does not know.
