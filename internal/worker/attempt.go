@@ -42,6 +42,7 @@ type attempt struct {
 	spared     int             // turns that got the language farther through the file: they are not taken from the attempt's turns
 	askedFor   map[string]bool // the files that the harness asked for in this attempt because they were missing (stillToWrite)
 	same       string          // the file it wrote again without a change
+	misses     int             // changes of this attempt after which the check still failed
 }
 
 // result of a call, and the state of the files right after it.
@@ -185,7 +186,7 @@ func (a *attempt) oneTurn() string {
 			// the format ends a field that goes on and on; the stop is for a server that does not hold the model to the format
 			schema, stops = actions.Short(schema, a.longestCommand()), []llm.Stop{{Text: "", Cut: "long", Room: longestAction + a.longestCommand(), Not: actions.Writing}}
 		}
-		reply, err = a.ask(request{messages: a.talk.messages(), schema: schema, stops: stops, quiet: a.bad > 0 && !ruleOff("act-now") || a.thinksWhenStuck() && a.idle == 0,
+		reply, err = a.ask(request{messages: a.talk.messages(), schema: schema, stops: stops, quiet: a.bad > 0 && !ruleOff("act-now") || a.thinksWhenStuck() && a.idle == 0 && (a.misses == 0 || ruleOff("thinks-after-a-miss")),
 			temperature: min(1.2, a.heat+float64(0.25*float64(a.bad))+a.idleHeat()), seed: a.seed(a.step.ID, a.step.Attempts, a.turn, a.bad)})
 		if err != nil {
 			a.refit(a.talk)

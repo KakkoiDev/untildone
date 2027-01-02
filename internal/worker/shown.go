@@ -40,3 +40,7 @@ func (w *Worker) showHow(c *conversation) {
 // 19,106 tokens of its files. The quickest run of that project was the one in which it was asked least: three thoughts, 2.1 minutes.
 // To let it think while it writes the file instead was worse: 13 of 15 thoughts went to the limit, 5.2 minutes.
 func (a *attempt) thinksWhenStuck() bool { return a.cfg.Think != 0 && !ruleOff("thinks-when-stuck") }
+
+// The rule thinks-after-a-miss: the first try of an attempt is free, and after a change that left the check failing the model thinks again,
+// also when the failure is a new one. Without a thought it wrote the files of a hard step five times in a row, each with another
+// failure, which counted as getting on (3 of 3 runs lost that attempt); with a thought at every choice the same step took 4 to 6 turns.

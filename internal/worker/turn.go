@@ -333,6 +333,9 @@ func (a *attempt) noteProgress(c *call, passed verdict) {
 		a.idle = 0
 	}
 	a.acted = a.acted || c.changed || c.Tool == "run"
+	if c.changed && fails(passed) {
+		a.misses++
+	}
 }
 
 // message is what the model hears about its call.
