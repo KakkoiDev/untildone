@@ -360,6 +360,20 @@ func (h *home) note() note {
 	case a.running:
 		return note{dim, "You may close this screen (q): the work goes on without it."}
 	}
+	// A task with the mark ? is through, and the list said only "All work is over": that it waits for the word of the person stood on its
+	// own page alone.
+	unproven := 0
+	for i := range a.tasks {
+		if canAccept(&a.tasks[i]) {
+			unproven++
+		}
+	}
+	switch {
+	case unproven == 1:
+		return note{plain, "All work is over. One task (?) is finished but not proven: only you can say whether it is right. Press enter to look at it."}
+	case unproven > 1:
+		return note{plain, fmt.Sprintf("All work is over. %d tasks (?) are finished but not proven: only you can say whether they are right. Press enter to look at one.", unproven)}
+	}
 	return note{dim, "All work is over. Press enter to see how a task went, or n for a new one."}
 }
 
