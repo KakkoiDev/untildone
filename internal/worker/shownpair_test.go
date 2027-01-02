@@ -71,3 +71,30 @@ func TestAProgramWithTheNameOfItsExample(t *testing.T) {
 		t.Errorf("pairs: %+v", got)
 	}
 }
+
+// "The folder examples has files that end in .in": three of four went into the check, no sentence names the fourth, and the run said SUCCESS.
+func TestEveryExampleOfAFolderIsCompared(t *testing.T) {
+	w, _ := idle(t, []task.Item{{Text: "Write app.py"}}, func(int, *asked) answer { return answer{} })
+	w.state.Goal = "Make app.py. The folder examples has files that end in .in, and beside each one a file that ends in .out."
+	files := map[string]string{}
+	for _, n := range []string{"a", "b", "c", "d"} {
+		files["examples/"+n+".in"], files["examples/"+n+".out"] = n+"\n", n+"!\n"
+	}
+	fill(t, w, files)
+	if got := w.andBeside(w.pairs()); len(got) != 4 {
+		t.Errorf("into the check: %v", got)
+	}
+	var checks []string
+	for _, n := range []string{"a", "b", "c"} {
+		checks = append(checks, sameAs("python3 app.py examples/"+n+".in", "examples/"+n+".out"))
+	}
+	step := w.state.Steps[0]
+	step.Status, step.Check, step.CheckFrom = "done", strings.Join(checks, " && "), "model"
+	if got := w.notCompared(); !slices.Equal(got, []string{"examples/d.in", "examples/d.out"}) {
+		t.Errorf("unchecked fourth example: %v", got)
+	}
+	step.Check, step.CheckFrom = "for f in examples/*.in; do python3 app.py $f | diff - ${f%.in}.out || exit 1; done && "+step.Check, "user"
+	if got := w.notCompared(); len(got) != 0 {
+		t.Errorf("a check that goes over the folder: %v", got)
+	}
+}

@@ -81,8 +81,10 @@ func (w *Worker) yesOver() {
 func (w *Worker) notCompared() (missing []string) {
 	var checked []compared
 	var own []string // checks of the person
+	var all []string // every check that passed
 	for _, s := range w.state.Steps {
 		if s.Status == "done" {
+			all = append(all, s.Check)
 			checked = append(checked, comparisons(s.Check)...)
 			if s.CheckFrom == "user" {
 				own = append(own, s.Check)
@@ -106,13 +108,27 @@ func (w *Worker) notCompared() (missing []string) {
 			})
 		})
 	}
-	for _, e := range w.allPairs() { // every pair, also those beyond the three that go into a check
-		if !w.calledExample(e.input, e.answer) || matches(e.input, e.answer) || e.either && matches(e.answer, e.input) {
+	looked := func(e example) bool { return matches(e.input, e.answer) || e.either && matches(e.answer, e.input) }
+	pairs := w.allPairs()
+	seen := map[string]bool{} // the kinds of examples of a folder that a check compares one of (the rule every-example)
+	for _, e := range pairs {
+		if !ruleOff("every-example") && filepath.Dir(e.input) != "." && looked(e) && !goesOver(all, filepath.Dir(e.input)) {
+			seen[e.kind()] = true
+		}
+	}
+	for _, e := range pairs { // every pair, also those beyond the three that go into a check
+		if !w.calledExample(e.input, e.answer) && (!seen[e.kind()] || w.ordered(e.input) || w.ordered(e.answer)) || looked(e) {
 			continue
 		}
 		missing = append(missing, e.input, e.answer)
 	}
 	return append(missing, w.leftBeside(missing)...)
+}
+
+// goesOver: a check goes over the files of the folder by itself (`for f in examples/*.mini`), so which of them it compares is not to be read from it.
+func goesOver(checks []string, folder string) bool {
+	over := regexp.MustCompile(`(?:^|[\s"'=(/])` + py.Literal(folder) + `/[^\s"';|&]*[$*?{\[]`)
+	return slices.ContainsFunc(checks, over.MatchString)
 }
 
 // leftBeside is the rule left-example: a folder has what must be printed for several commands, the task names the files in it, and the check that

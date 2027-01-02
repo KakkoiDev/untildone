@@ -364,6 +364,44 @@ class Tasks(Case):
         self.assertEqual(code, 5, self.out)
         self.assertIn("{ python3 say.py bad; [ $? = 1 ]; }", self.state()["steps"][0]["check"])
 
+    @proves("P1131")
+    def test_every_example_of_a_folder_is_compared(self):
+        """Real: "the folder examples has programs that end in .mini, and beside each one a file ... .out". Three of the four went into the check,
+        the fourth was never tried and nothing said so: a program that was wrong for it was a SUCCESS."""
+        task = "Write up.py: it prints the file it is given in capitals. The folder examples has files that end in .in, and beside each one a file of the same name that ends in .out with what is printed for it."
+
+        def run(count, wrong, off=""):
+            self.again()
+            self.env["UNTILDONE_WITHOUT"] = off
+            (self.root / "up.py").unlink(missing_ok=True)
+            names = ["e%02d" % n for n in range(count)]
+            for name in names:
+                self.put(f"examples/{name}.in", f"{name}\n")
+                self.put(f"examples/{name}.out", f"{name.upper()}\n")
+            program = "import sys\nprint('?' if sys.argv[1].endswith('%s') else open(sys.argv[1]).read().upper(), end='')\n" % (wrong or "never")
+
+            def script(n, body):
+                if kind(body) == "plan":
+                    return {"steps": [{"asked": "capitals", "file": "up.py", "do": "Write it", "contains": ["print"]}]}
+                if kind(body) == "action" or wants_file(body):
+                    return {**WRITE, "path": "up.py", "content": program}
+                asked = body["response_format"]["json_schema"]["schema"]["properties"]
+                return {"command": asked["command"]["enum"][0] if "enum" in asked.get("command", {}) else "none"}
+            code = self.run_task(script, "--rework", "0", "--effort", "1", task=task, check="")
+            return code, self.state()["steps"][0].get("check", "")
+
+        code, check = run(4, "")
+        self.assertEqual(code, 0, self.out)
+        self.assertIn("examples/e03.out", check)
+        code, check = run(4, "e03.in")
+        self.assertEqual(code, 5, self.out)
+        code, check = run(14, "e13.in")  # more than one check holds: what nobody compared is said
+        self.assertEqual(code, 4, self.out)
+        self.assertIn("examples/e13.out", self.out)
+        code, check = run(4, "e03.in", off="every-example")
+        self.assertEqual(code, 0, self.out)
+        self.assertNotIn("examples/e03.out", check)
+
     @proves("P171")
     def test_an_unchecked_person_example_cannot_be_success(self):
         self.put("sample.in", "tea\n")

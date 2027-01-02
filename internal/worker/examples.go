@@ -20,6 +20,7 @@ import (
 
 const (
 	mostExamples = 3
+	mostBeside   = 12 // with the rule every-example: as many pairs of one kind in one folder as a check compares
 	largeAnswer  = 20_000
 )
 
@@ -492,7 +493,7 @@ func (w *Worker) exampleCheck(step *task.Step) string {
 	between, turned := []string{" ", " < "}[chosen%2], chosen >= 2
 	endings := func(e example) [2]string { return [2]string{filepath.Ext(e.input), filepath.Ext(e.answer)} }
 	var all []string
-	for _, e := range found {
+	for _, e := range w.andBeside(found) {
 		if e.either && endings(e) != endings(first) {
 			continue // another kind of pair: nobody said which of its two comes out
 		}
@@ -502,6 +503,36 @@ func (w *Worker) exampleCheck(step *task.Step) string {
 		all = append(all, w.sameAsShown(command(e, between), e.answer))
 	}
 	return strings.Join(all, " && ")
+}
+
+// The rule every-example: "the folder examples has programs that end in .mini, and beside each one a file that ends in .out with what is printed for
+// it". Three of the four went into the check, the fourth was never run, and nothing said so: a program that was wrong for it was a SUCCESS.
+
+// kind is what the pairs of one set of examples have in common: the folders of the two files and the two endings.
+func (e example) kind() string {
+	a, b := filepath.Dir(e.input)+"/*"+filepath.Ext(e.input), filepath.Dir(e.answer)+"/*"+filepath.Ext(e.answer)
+	if e.either && b < a {
+		a, b = b, a
+	}
+	return a + " " + b
+}
+
+// andBeside is found, and the other pairs in a folder that are of the same kind as one of them: at most mostBeside of a kind.
+func (w *Worker) andBeside(found []example) []example {
+	if ruleOff("every-example") {
+		return found
+	}
+	count, out := map[string]int{}, slices.Clone(found)
+	for _, e := range found {
+		count[e.kind()]++
+	}
+	for _, e := range w.allPairs() {
+		if n := count[e.kind()]; n > 0 && n < mostBeside && filepath.Dir(e.input) != "." && !slices.Contains(found, e) && !w.ordered(e.input) && !w.ordered(e.answer) {
+			count[e.kind()]++
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // scriptRuns: the example of this check is a script of the person that starts the program too.
