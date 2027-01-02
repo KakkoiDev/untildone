@@ -90,6 +90,36 @@ func (w *Worker) provenRun() (*task.Step, string) {
 	return nil, ""
 }
 
+// shownAnswer is what the person says comes out of the command of the example: a file, or the first files of a folder. "" when it is not theirs.
+//
+// The rule example-answer: who judges a case saw the input of the example and not what comes out. The task said "prints `**ROLE:** CONTENT`", the
+// example `**user:** Hello!`, and both judges wanted `**USER:**`: the case stood, and a right program was UNPROVEN.
+func (w *Worker) shownAnswer(step *task.Step, command string) (out string) {
+	began := w.space.Began(filepath.Join(w.store.Dir, "original"))
+	theirs := func(name string) bool {
+		return !caseFile.MatchString(strings.TrimSuffix(name, ".out")+".sh") && (began != nil && began.File(name) || w.space.IsProtected(name))
+	}
+	for _, c := range comparedIn(step) {
+		answer := filepath.Clean(strings.Trim(c.answer, `'"`))
+		if c.command != command || !filepath.IsLocal(answer) || ruleOff("example-answer") {
+			continue
+		}
+		names, most := []string{answer}, 1500
+		if isFolder(under(w.space.Root, answer)) {
+			names, most = firstOf(keepIf(w.filesOf([]string{answer}), theirs), 8), 400
+		}
+		for _, name := range names {
+			if text, ok := readStrict(under(w.space.Root, name)); ok && theirs(name) {
+				out += fmt.Sprintf("\n--- %s\n%s", name, clipHead(text, most))
+			}
+		}
+		if out != "" {
+			return "\n\nWHAT COMES OUT THERE, and it is right:" + out
+		}
+	}
+	return ""
+}
+
 // tryRules adds a step for the cases that stand. It says whether there is one.
 //
 // The rule to-the-end: the look at the rules ended after 20 minutes and after 12 rules, and what was left was only named: a SUCCESS that nobody
@@ -222,7 +252,7 @@ func (w *Worker) tryRound() bool {
 			}
 		}
 	}
-	blind := fmt.Sprintf("TASK\n%s\n\nHOW IT IS USED\n%s\n\n", w.goalNow(), used)
+	blind := fmt.Sprintf("TASK\n%s\n\nHOW IT IS USED\n%s\n\n", w.goalNow(), used+w.shownAnswer(step, command))
 	about := fmt.Sprintf("TASK\n%s\n\nTHE PROGRAM\n%s\nHOW IT IS USED\n%s\n\n", w.goalNow(), code, used)
 	until := time.Now().Add(time.Duration(min(rulesMinutes*60, w.cfg.Left()/2) * float64(time.Second)))
 	if w.casesUntil = until; r.done == 0 {

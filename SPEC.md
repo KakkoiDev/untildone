@@ -1350,6 +1350,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1075** `queue rework ID --accept` (P713) also answers "none compares the result with your example" (P1089; state: `yes_to`, `yes_of`): the person has looked at what the report asked them to look at (the rule `yes-seen`). The report names these examples as seen by nobody else. The yes is for the program that the person saw: when the program changes after that, or the person says what should be different, it does not count any more.
 
+**P1066** Who says what a case of P201 must print (P212) is shown the whole example: how the program is started, what goes in, and what the person says comes out (the rule `example-answer`). Of a file the first 1500 characters are shown, of a folder 400 of each of its first 8 files, and only files that the person gave. With the input alone, "prints `**ROLE:** CONTENT`" was read as capital letters although the example prints `**user:** Hello!`, and a right program was `UNPROVEN`.
+
 **P1067** The example that stands beside the rules of the task (P201, P212) is always one of the person, also after cases that the model thought up were repaired (the rule `own-example`). Before, the script of the newest of these cases took its place for the rules whose turn came after the repair (P655), and a case that the example refutes could stand.
 
 ## Appendix: the texts of the prompts

@@ -1071,6 +1071,18 @@ class Rules(Case):
         self.assertEqual(self.run_task(script, *OPTIONS, "--effort", "3", task=TASK, check=""), code, self.out)
         return self.journal("rule_tried")
 
+    @proves("P1066", "P212")
+    def test_who_judges_a_case_sees_what_the_example_prints(self):
+        """Real: "prints `**ROLE:** CONTENT`", with an example that prints `**user:** Hello!`. Who judged was shown the input of the example and not what comes
+        out, said `**USER:**` each time, and the right program was UNPROVEN."""
+        case = {"case": "another word", "files": [], "commands": [["python3", "show.py", "c"]], "must_print": ["C"]}
+        sees = lambda text: ["c"] if "--- example.out\na\nb\n" in text else ["C"]
+        for off, code, stands in (("", 0, False), ("example-answer", 4, True)):
+            with self.subTest(off=off):
+                tried = self.judged(ONCE, case, sees, lambda n: {"1": sees(self.requests[-1]["messages"][-1]["content"])}, off=off, code=code)
+                self.assertEqual([e["stands"] for e in tried[:1]], [stands], tried)
+                self.assertEqual(self.text("show.py"), ONCE, self.out)
+
     @proves("P1067")
     def test_after_a_repair_the_example_is_still_the_one_of_the_person(self):
         """Real: three cases of the model were repaired, and for the rules that were left `bash rule-1.sh` was shown as how the program is used."""
