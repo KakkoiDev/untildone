@@ -15,9 +15,9 @@ OPTIONS
   --no-color    no colours
   --no-input    never ask a question (status never does)
 
-"finished": some check does not pass. "incomplete": out of time. [x] done,
-[ ] open, [~] the check does not pass (the best version was kept), [!] the
-model produced nothing for the step, [-] there is nothing to do for it.
-Exit codes: 0; 1 nothing has run here.
+The first line is the verdict: SUCCESS, UNPROVEN or FAILED. Then "done": every
+check passes; "finished": some check does not pass; "incomplete": out of time.
+[x] done, [ ] open, [~] the check does not pass (the best version was kept),
+[!] nothing was made, [-] nothing to do. Exit codes: 0; 1 nothing has run here.
 
 MORE https://github.com/KakkoiDev/untildone#what-happened

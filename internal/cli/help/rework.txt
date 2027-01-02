@@ -73,9 +73,10 @@ OPTIONS
   --no-color       no colours
   --no-input       never ask a question (rework never does)
 
-Exit codes as for run: 0 every check passed; 4 nobody checked the content of
-some step; 5 some check does not pass; 2 a mistake in the command line, or out
-of time; 3 it could not run; 130 interrupted.
+Exit codes as for run: 0 every check passed (SUCCESS); 4 finished, but
+something is not proven (UNPROVEN); 5 some check does not pass (FAILED); 2 a
+mistake in the command line, or out of time; 3 it could not run, or there is
+nothing to repair; 130 interrupted.
 
 MORE
   https://github.com/KakkoiDev/untildone#first-steps

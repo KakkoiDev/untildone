@@ -10,6 +10,7 @@ step is really done, and gets them back on track when they are stuck. It is not 
 smarter. It gets the most out of the model you have:
 
 - **Reliable.** Whatever the model, its server or the machine does, the run goes on and ends by itself. Every step is done or given up, never silently dropped.
+  One thing it waits for without end, and says so: a model server that does not answer any more. `--hours` is the limit that holds then, too.
 - **Honest.** "Done" means that a command said so, not the model. What was not checked, or does not pass, is reported as such.
 - **Auditable.** Every prompt, reply, action and rescue is in plain files in your project folder, and your original files are kept.
 - **Local.** untildone sends nothing anywhere, except the prompts to the model server that you choose, and, while you plan, the few words of a web search
@@ -37,7 +38,9 @@ If the shell does not find `untildone` afterwards, add Go's folder for programs 
 export PATH="$PATH:$(go env GOPATH)/bin"
 ```
 
-Update: the same `go install` line again. Remove: delete that one file, `rm "$(go env GOPATH)/bin/untildone"`.
+Update: the same `go install` line again. Remove: delete that one file, `rm "$(go env GOPATH)/bin/untildone"`. What it wrote besides: `.untildone/` in each
+project folder, the queue in `~/.untildone/`, your settings in `~/.config/untildone/`, and a small helper for checks in the cache folder of your user
+(`~/Library/Caches/untildone` on a Mac, `~/.cache/untildone` on Linux).
 
 ## First steps
 
@@ -164,7 +167,7 @@ The first line of the report is the answer:
 
 | It says | It means |
 |---|---|
-| `SUCCESS` | every check passed at the end, and each of them looked at what the program prints or makes |
+| `SUCCESS` | every check passed at the end, and a check, an example or a test of yours is among them. A check of yours counts as you wrote it, also a weak one: read the lines below the first one, and look for `WEAK CHECK`, `NOT TESTED` and `the model thought this up` |
 | `UNPROVEN` | it was finished, but something is not proven. The line says what, and what to look at yourself |
 | `FAILED` | some check does not pass, or the time was over. The report says which step, and what its check said |
 
@@ -172,7 +175,9 @@ Below it stands what was tested, with which input. Where a check compares what t
 finished program again before it says `SUCCESS`: your example five times more, the
 example with other input (empty, a line missing, a line twice), and once with an open keyboard, because a program that waits for somebody to type something
 stands still in your terminal. With a context of 16384 tokens or more (`--ctx`), the model also thinks up a case for the rules of your task. When the program gets one
-wrong, it is repaired, but never at the cost of your own example.
+wrong, it is repaired, but never at the cost of your own example. In a smaller window the rules cannot be tried, and such a run ends as `UNPROVEN`, also
+when the program is right: the report says so, and how to have them tried. All of this is done only where a check compares with an example. When a command
+of yours is the only check (`--check "python3 sum.py a.csv | grep -qx 18"`), that command is all that was tried.
 
 It is not right? Say what is wrong, in your own words. The model writes a test for it first, sees it fail, and then repairs the program:
 
@@ -212,11 +217,11 @@ The marks in `status` and in the report:
 
 | Exit code | Meaning |
 |---|---|
-| 0 | every check passed, all together, at the end |
-| 2 | a mistake in the command line, or the limit of `--hours` or `--attempts` was reached: not finished |
+| 0 | `SUCCESS`: every check passed, all together, at the end |
+| 2 | a mistake in the command line (nothing was done), or `FAILED`: the limit of `--hours` or `--attempts` was reached, not finished |
 | 3 | it could not run: wrong address, no key, no such model, or it crashed again and again |
-| 4 | finished, but for some step nobody checked the content |
-| 5 | finished, but the check of some step does not pass. They are listed, and their best version was kept. Also when the model wrote that check and it was dropped because it never passed |
+| 4 | `UNPROVEN`: finished, but something is not proven. Nothing tested what some step made, only tests that the model thought up passed, no check compares with your example, the finished program broke on other input that the task speaks of, or the rules of the task were not tried. The first line of the report says which |
+| 5 | `FAILED`: finished, but the check of some step does not pass. They are listed, and their best version was kept. Also when the model wrote that check and it was dropped because it never passed |
 | 130 | interrupted; run again to continue |
 
 ## How reliable is your model?
