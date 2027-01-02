@@ -118,6 +118,13 @@ func TestFromGoalToResult(t *testing.T) {
 	p.Until("the finished task", long, func(s string) bool { return missing(s, []string{"?", "UNPROVEN: every check passes", "2/2"}) == "" })
 	w.Wait("the queue has ended", patience, func() bool { return len(w.Runners()) == 0 })
 	p.Until("a stopped queue", patience, func(s string) bool { return strings.Contains(s, "Queue stopped") })
+	p.Press("enter") // why it is not proven is said in the words of the screen: the key a, and no command or file to edit
+	p.See("[Steps]", "you have not said yet that they are right", "then press a for yes")
+	if s := p.Screen(); strings.Contains(s, "untildone draft") || strings.Contains(s, "TASK.md still has") {
+		t.Errorf("the reason speaks of the command line:\n%s", s)
+	}
+	p.Press("esc")
+	p.See("Tasks", "a it is right")
 	p.Press("a")
 	p.See("is it what you wanted?")
 	p.Press("y")
