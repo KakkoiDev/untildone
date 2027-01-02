@@ -61,8 +61,8 @@ OPTIONS
                         sick
   --ctx N               context window to use (default: the server's, at most
                         16384)
-  --think on|off|N      on: the model thinks as it and its server see fit, off:
-                        not at all, N: up to N characters per turn (default off)
+  --think on|off|N      on: the model thinks, for at most 1,000 tokens a turn,
+                        off: not at all, N: at most N characters (default off)
   --no-constrain        send no action schema, for servers that cannot use it
 
   Limits in seconds

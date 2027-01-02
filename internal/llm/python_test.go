@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -134,6 +135,8 @@ func TestSameAsPython(t *testing.T) {
 	}
 }
 
+var newer = regexp.MustCompile(`, "reasoning_budget_tokens": 1000|, "reasoning_budget_message": "[^"]*"`)
+
 func sameTurn(t *testing.T, client *Client, server *replay, turn *py.Object) bool {
 	t.Helper()
 	server.status, server.raw = py.Str(turn.Get("status")), turn.String("raw")
@@ -176,7 +179,8 @@ func sameTurn(t *testing.T, client *Client, server *replay, turn *py.Object) boo
 	slices.Sort(without)
 	check("without", append([]string{}, without...), turn.Get("without"))
 	check("requests", server.times, turn.Get("times"))
-	check("request", server.asked, turn.String("asked"))
+	// Python left the limit of a thought to the server, and had no sentence for its end
+	check("request", newer.ReplaceAllString(server.asked, ""), turn.String("asked"))
 	check("patience", client.patience, turn.Get("patience"))
 	check("kept", []any{kept, last, now}, []any{turn.Get("kept"), turn.Get("last"), turn.Get("now")})
 	if err == nil {

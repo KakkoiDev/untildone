@@ -51,10 +51,17 @@ type Client struct {
 	http       *http.Client
 }
 
-// ThinkOn leaves thinking to the model and its server: a request says nothing about it. An endless thought is still cut.
+// ThinkOn lets the model think, up to fullThought where its server can end a thought. An endless thought is still cut.
 const ThinkOn = -1
 
 const briefThought = 1280 // characters, 256 tokens
+
+// fullThought is how long a model may think with ThinkOn, in characters: 1,000 tokens. At 2,000 a 40B model wrote programs in its head and was cut off
+// in the middle of them. With half of it a useful action cost 21 seconds and not 48, and a project of four steps was right three times of three.
+const fullThought = 5000
+
+// enough ends a thought that came to its limit. Without a sentence the model goes on in its answer as if it still thought.
+const enough = "\n\nI have thought enough; time to act.\n"
 
 // Characters. With ThinkOn the model's server may end the thought itself, often at 4,000 tokens, which is about 16,000 characters. The
 // cut must come well after that, or it throws away replies that are whole.
