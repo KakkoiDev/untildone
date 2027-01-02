@@ -206,7 +206,15 @@ func (r *rework) note() note {
 }
 
 func (r *rework) keys() []key.Binding {
-	return []key.Binding{bind("enter", "next", "enter"), bind("esc", "leave", "esc"), bind("ctrl+j", "new line", "ctrl+j"), bind("shift+tab", "back", "shift+tab"), bind("f1", "help", "f1")}
+	// The keys of the field one is in. On the last one enter sends it all, and the line said "enter next".
+	leave, back, help := bind("esc", "leave", "esc"), bind("shift+tab", "back", "shift+tab"), bind("f1", "help", "f1")
+	switch r.form.GetFocusedField().GetKey() {
+	case "step":
+		return []key.Binding{bind("↑↓", "choose", "up", "down"), bind("enter", "next", "enter"), leave, back, help}
+	case "check":
+		return []key.Binding{bind("enter", "put it back in line", "enter"), leave, back, help}
+	}
+	return []key.Binding{bind("enter", "next", "enter"), leave, bind("ctrl+j", "new line", "ctrl+j"), help}
 }
 
 // canAccept: everything passed, and only checks that the model thought up say so. The yes of a person is what is missing.

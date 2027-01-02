@@ -48,8 +48,15 @@ func TestACommandForSeveralOpenStepsNeedsTheStep(t *testing.T) {
 	if f.Count("Rework") != 0 {
 		t.Error("it was sent")
 	}
+	// Until the keys of a form followed its field, "new" stood on this very page ("ctrl+j new line"), and the line below was true before esc
+	// was read. The way back to the list goes through the question, because something was typed.
 	x.press("esc")
-	x.see("new")
+	x.see("Leave and lose what you wrote here?")
+	x.press("y")
+	x.see("n new", "Tasks")
+	if f.Count("Rework") != 0 {
+		t.Error("it was sent")
+	}
 }
 
 func TestWhatPassedNeedsWords(t *testing.T) {

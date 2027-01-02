@@ -271,8 +271,14 @@ func (p *setup) note() note {
 func (p *setup) keys() []key.Binding {
 	keys := []key.Binding{bind("enter", "next", "enter"), bind("ctrl+s", "save", "ctrl+s"), bind("esc", "leave", "esc"),
 		bind("shift+tab", "back", "shift+tab"), bind("ctrl+t", "test", "ctrl+t"), bind("f1", "help", "f1")}
-	if at := p.form.GetFocusedField().GetKey(); at == "model" || at == "search" {
+	switch at := p.form.GetFocusedField().GetKey(); at {
+	case "model", "search":
 		keys = slices.Insert(keys, 1, bind("↑↓", "choose", "up", "down"))
+	case "url": // the first field has none before it
+		keys = slices.Delete(keys, 3, 4)
+	case "command": // on the last one enter saves, and the line said "enter next"
+		keys = slices.Delete(keys, 0, 2)
+		keys = slices.Insert(keys, 0, bind("enter", "save", "enter", "ctrl+s"))
 	}
 	return keys
 }

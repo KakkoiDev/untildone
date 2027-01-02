@@ -627,8 +627,15 @@ func (c *create) key(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 func (c *create) keys() []key.Binding {
 	switch c.stage {
 	case asking:
-		return []key.Binding{bind("enter", "next", "enter"), bind("esc", "leave", "esc"), bind("ctrl+o", "folders", "ctrl+o"),
-			bind("ctrl+j", "new line", "ctrl+j"), bind("shift+tab", "back", "shift+tab"), bind("f1", "help", "f1")}
+		// The keys of the field one is in: "ctrl+j new line" stood under a list of three choices, and nothing said that the arrows choose.
+		leave, folders, back, help := bind("esc", "leave", "esc"), bind("ctrl+o", "folders", "ctrl+o"), bind("shift+tab", "back", "shift+tab"), bind("f1", "help", "f1")
+		switch c.form.GetFocusedField().GetKey() {
+		case "dir":
+			return []key.Binding{bind("enter", "next", "enter"), leave, folders, back, help}
+		case "how":
+			return []key.Binding{bind("↑↓", "choose", "up", "down"), bind("enter", "go on", "enter"), leave, back, help}
+		}
+		return []key.Binding{bind("enter", "next", "enter"), leave, folders, bind("ctrl+j", "new line", "ctrl+j"), help}
 	case drafting:
 		return []key.Binding{bind("esc", "cancel", "esc")}
 	case editing:
