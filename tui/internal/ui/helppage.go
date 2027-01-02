@@ -196,12 +196,16 @@ func (b *painter) say(paragraphs ...string) {
 // part is a heading with rows: a key or a mark, and what it means.
 func (b *painter) part(name string, rows [][2]string, k ...tone) {
 	b.add(" ", plain, name, bold)
+	column := 11
+	for _, r := range rows { // a longer one is not cut: "python3 x.…" said nothing
+		column = max(column, min(width(r[0])+2, 16))
+	}
 	for i, r := range rows {
 		color := accent
 		if k != nil {
 			color = k[i]
 		}
-		b.add("   "+fit(r[0], 11), color, r[1], plain)
+		b.add("   "+fit(r[0], column), color, r[1], plain)
 	}
 	b.gap()
 }
