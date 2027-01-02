@@ -173,3 +173,10 @@ The owner asked for a conversation: what makes it think on when it could act? It
 In these thoughts much is no doubt about the answer but reading the prompt again: "Let me parse this", who is speaking, the whole question quoted, the conditions as a list. If that holds in real
 work too, each further rule in the prompt makes the thought longer. A conversation has no check and no file, so this message was not made for it: the 16 moments of the replay test decide about it.
 Records: `bench/history/flint-talk`.
+
+### What the thoughts in real work consist of
+
+The talk misled: in the kept runs of `hours` thoughts are made of other things. By the beginnings of their sentences 52 % is work on code, 7 % doubt, 4 % reading the prompt again, 2 % decision.
+200 thoughts ran to the limit: 37 % of their words stand in the prompt (code and examples too), 22 % say again what the same thought said before, 22 % what an earlier thought of the run said.
+Read in full, one of them drafts the whole program line by line, works out the outputs of LATER steps by hand, and is cut off in the middle of a function; then the file is written from the start.
+**So the waste is less doubt than work done in the head that belongs into the file.** That also explains why taking out the direction of doubt did not help.
