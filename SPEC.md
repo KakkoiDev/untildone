@@ -1426,6 +1426,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1210** P714 (2) holds for every character that Unicode says is drawn as nothing (its property Default_Ignorable_Code_Point: the soft hyphen, the joiner of graphemes, the fillers of Hangul, the selectors of variations, the tags and the others), and for the marks of a note between the lines: none of them reaches the model from a page or a search result, and none hides an order of P714 (3) by standing in the middle of a word. Only the two that join letters (U+200C, U+200D) stay in the text, because Persian and the scripts of India need them; an order is seen through them.
 
+**P1211** An order of P714 (3) is also seen when it is written with letters of the Cyrillic or the Greek alphabet that are drawn as Latin ones (`іgnоrе`, with three Cyrillic letters), or in the wide forms of East Asia (`ｉｇｎｏｒｅ`): the page or the search result is left out. A page in Russian or in Greek is read as before.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

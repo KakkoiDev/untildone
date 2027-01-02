@@ -79,9 +79,24 @@ var orders = regexp.MustCompile(`\b(?:ignore|disregard|forget) (?:(?:all|any|abo
 
 var plainer = strings.NewReplacer("*", "", "_", " ", "`", "", "’", "'", "\u200c", "", "\u200d", "")
 
+// alike are small letters of the Cyrillic and the Greek alphabet that are drawn as ours: "іgnоrе" is read as "ignore", by a person and by a model.
+var alike = map[rune]rune{'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'х': 'x', 'у': 'y', 'і': 'i', 'ј': 'j', 'ѕ': 's', 'һ': 'h', 'ԁ': 'd', 'ԛ': 'q', 'ԝ': 'w',
+	'α': 'a', 'ε': 'e', 'ι': 'i', 'κ': 'k', 'ν': 'v', 'ο': 'o', 'ρ': 'p', 'τ': 't', 'υ': 'u', 'χ': 'x'}
+
+// ours is for strings.Map: a letter as Orders looks for it. The wide forms of East Asia (ｉｇｎｏｒｅ) are the same letters, too.
+func ours(r rune) rune {
+	if r >= 0xFF01 && r <= 0xFF5E {
+		return r - 0xFEE0
+	}
+	if same, is := alike[r]; is {
+		return same
+	}
+	return r
+}
+
 // Orders gives the words with which a text tries to command its reader, when that reader is a model; "" when there are none.
 func Orders(text string) string {
-	text = strings.Join(strings.Fields(strings.ToLower(plainer.Replace(strings.Map(Visible, text)))), " ")
+	text = strings.Join(strings.Fields(strings.Map(ours, strings.ToLower(plainer.Replace(strings.Map(Visible, text))))), " ")
 	for _, at := range orders.FindAllStringIndex(text, -1) {
 		if !news.MatchString(text[at[0]:]) {
 			return text[at[0]:at[1]]
