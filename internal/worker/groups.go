@@ -15,7 +15,7 @@ type Group struct {
 }
 
 var Groups = []Group{
-	{"guard", "What is the person's, and what was finished, stays as it was", strings.Fields("truth-stays folder-input made-stays still-broken blind-write named-tests own-answers program-inputs tests-stay marks-back same-folder aside-stays checks-stay stays-here said-gone only-gone taken-away")},
+	{"guard", "What is the person's, and what was finished, stays as it was", strings.Fields("truth-stays folder-input made-stays still-broken blind-write named-tests own-answers program-inputs tests-stay marks-back same-folder aside-stays checks-stay stays-here confined said-gone only-gone taken-away")},
 	{"plan", "The task is cut into steps that fit it, and a big program into parts", strings.Fields("sound-plan asked-plan users-words short-do not-the-task unasked-data given-example parts-first agreed-parts thought-plan own-names own-markup part-is-used started-program last-starts ordered-away name-as-told plan-places listed-files said-names real-names brief-thought")},
 	{"sight", "The model is shown what it needs: the whole task, the program it works on, its own last words", strings.Fields("parts-in-sight all-in-sight later-examples not-as-it-is left-out-said wishes-counted long-line-marked whole-task brief-fits broke-stays-said last-words more-to-read scratch-file proven-only")},
 	{"act", "The model writes instead of looking and thinking", strings.Fields("shown-thoughts thinks-when-stuck thinks-after-a-miss straight-to-file each-file required-files no-blind-draws short-action typed-only think-to-act act-now write-quietly closing-thought file-ends small-edits mend-parts mend-earlier mend-later used-there missed-file right-file mend-not-add answer-came")},

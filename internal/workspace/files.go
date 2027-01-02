@@ -44,6 +44,7 @@ type Space struct {
 	Theirs   []string              // tests that the person wrote or changed between two runs: no work of the model, although they came later
 	Named    string                // what the person wrote: a secret of the environment that is named there is given to commands
 	MarkCuts bool                  // a line that a page of a long file shows only in part says so (the rule long-line-marked)
+	Confine  string                // how commands are kept from writing outside of the project folder, see Confinement; "": they are not
 
 	protected map[string]frozen
 	held      held

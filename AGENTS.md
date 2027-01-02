@@ -146,6 +146,8 @@ then record again with `-record`.
 - **Random names hide loops.** Temporary file names differ on every turn; compare what was done without them (`unsteady` in `rules.go`).
 - **Prompts are part of the contract.** Their texts are in the appendix of SPEC.md and in the recorded scenes.
 - **Model servers hang.** The supervisor restarts them; never wait on a server without a limit.
+- **Commands are confined to the project folder** (`internal/workspace/confine.go`), but the folders for temporary files are open to them, and
+  every test has its project there. A test that must see a write refused needs a folder of its own elsewhere, as `tests/spec/test_confined.py` has.
 - **On a small machine run one model server at a time**, and do not run the Go tests at full speed next to a measurement (`nice`).
 - The model named FrogNano / nanofrog in older notes is written `frognano-4b` in results and file names.
 

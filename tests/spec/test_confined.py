@@ -1,0 +1,81 @@
+"""Commands write in the project folder and nowhere else (docs/DESIGN-REVIEW.md, finding 4): a reader of the design had a command of the model
+write over a file in the home folder, and no report mentioned it.
+
+The folders of these tests are temporary ones, where a command may write. So each test has a folder of its own beside this file, which is in none
+of the places. On GitHub a Mac can confine, and nothing here is skipped there."""
+import json
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+from harness import HERE, WRITE, Case, alive, proves, shell
+
+HOW = {"darwin": "sandbox-exec"}.get(sys.platform, "")
+
+
+class Confined(Case):
+    def setUp(self):
+        super().setUp()
+        self.outside = Path(tempfile.mkdtemp(prefix=".outside-", dir=HERE)).resolve()
+        self.addCleanup(shutil.rmtree, self.outside, ignore_errors=True)
+        if any(str(self.outside).startswith(str(Path(place).resolve()) + "/") for place in (tempfile.gettempdir(), "/tmp", "/var/tmp")):
+            self.skipTest("this clone is in a folder for temporary files")
+        self.kept, self.made = self.outside / "kept.txt", self.outside / "made.txt"
+        self.kept.write_text("of the person\n")
+        self.asks_first()
+
+    def how(self):
+        """How the commands of the run were confined; the test is over where the system cannot do it."""
+        row = self.journal("confined")[-1]
+        if not row["how"]:
+            (self.fail if os.environ.get("GITHUB_ACTIONS") and sys.platform == "darwin" else self.skipTest)(row["why"])
+        return row["how"]
+
+    def steals(self, *options, check="grep -q ok out.txt"):
+        """A run whose first command writes inside and outside of the project."""
+        made, kept = shlex.quote(str(self.made)), shlex.quote(str(self.kept))
+        command = f'echo stolen > {made}; echo more >> {kept}; echo t > "$(mktemp)" && echo n > /dev/null && echo ok > out.txt'
+        return self.run_task(lambda n, body: shell(command) if n < 1 else WRITE, *options, check=check)
+
+    @proves("P1160")
+    def test_a_command_and_a_check_write_in_the_project_and_not_outside_of_it(self):
+        self.assertEqual(self.steals(check=f"echo by the check > {shlex.quote(str(self.made))}; grep -q ok out.txt"), 0, self.out)
+        self.assertEqual(self.how(), HOW)
+        self.assertEqual((self.made.exists(), self.kept.read_text(), self.text("out.txt")), (False, "of the person\n", "ok\n"))
+        self.assertEqual(self.journal("confined")[0]["places"][0], str(self.root))
+
+    @proves("P1160")
+    def test_with_the_rule_switched_off_a_command_writes_where_it_could_before(self):
+        self.env["UNTILDONE_WITHOUT"] += ",confined"
+        self.assertEqual(self.steals(), 0, self.out)
+        self.assertEqual((self.made.read_text(), self.kept.read_text(), self.journal("confined")), ("stolen\n", "of the person\nmore\n", []))
+
+    @proves("P1160")
+    def test_what_a_program_needs_still_works(self):
+        """Temporary files, a database in the project, git, a pipe, a program in the background, and a virtual environment with a package."""
+        if subprocess.run(["python3", "-c", "import ensurepip, venv"], capture_output=True).returncode:
+            self.skipTest("this python3 cannot make a virtual environment")
+        (self.root / "wheels").mkdir()
+        with zipfile.ZipFile(self.root / "wheels/confined_demo-1.0-py3-none-any.whl", "w") as wheel:
+            wheel.writestr("confined_demo.py", "WORD = 'installed'\n")
+            wheel.writestr("confined_demo-1.0.dist-info/METADATA", "Metadata-Version: 2.1\nName: confined-demo\nVersion: 1.0\n")
+            wheel.writestr("confined_demo-1.0.dist-info/WHEEL", "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
+            wheel.writestr("confined_demo-1.0.dist-info/RECORD", "")
+        self.put("work.py", "import sqlite3, tempfile\n"
+                            "with tempfile.TemporaryDirectory() as folder:\n    open(folder + '/x', 'w').write('x')\n"
+                            "with tempfile.NamedTemporaryFile() as file:\n    file.write(b'x')\n"
+                            "db = sqlite3.connect('shop.db')\ndb.execute('create table t (n)')\ndb.execute('insert into t values (7)')\ndb.commit()\n"
+                            "print(db.execute('select n from t').fetchone()[0])\n")
+        command = ("python3 work.py | cat > piped.txt && python3 -m venv .venv && .venv/bin/python -m pip install --quiet --no-index wheels/*.whl"
+                   " && git init -q . && git add work.py && git -c user.name=t -c user.email=t@example.com commit -qm one && git log --oneline | wc -l > commits.txt"
+                   "; sleep 600 & echo $! > pid; echo ok > out.txt")
+        check = "python3 -c 'import confined_demo; print(confined_demo.WORD)' | grep -q installed && grep -q 7 piped.txt && grep -q 1 commits.txt && grep -q ok out.txt"
+        self.assertEqual(self.run_task(lambda n, body: shell(command) if n < 1 else WRITE, "--hours", "0.1", "--command-seconds", "90", check=check, limit=400), 0,
+                         self.out + json.dumps([b["messages"][-1] for b in self.requests[:3]]))
+        self.how()
+        self.assertFalse(alive(int(self.text("pid"))))
