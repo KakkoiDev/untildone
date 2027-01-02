@@ -290,17 +290,17 @@ func queueHelp(b *painter) {
 
 func serverHelp(b *painter) {
 	b.say("The model runs in a server on your machine, for example Ollama or llama.cpp. The line at the top says whether it answers.")
+	b.part("You have no server yet?", [][2]string{
+		{"1. Ollama", "get it from ollama.com and start it. It is free, and the model stays on your machine"},
+		{"2. A model", "in a terminal, once: ollama pull qwen3:1.7b"},
+		{"3. Here", "the line at the top says “Server up” a few seconds later. If not, press o and look at the address"},
+	})
 	b.part("Press o for the settings", [][2]string{
 		{"Server", "its address; for Ollama http://127.0.0.1:11434/v1"},
 		{"Model", "one that the server has"},
 		{"Web", "while you plan with the model, it can look things up. It needs no account, and No switches it off"},
 		{"Hours", "after this time without an answer, the next task has its turn"},
 		{"Command", "starts the server by itself, and again when it dies. Leave it empty when you start it yourself"},
-	})
-	b.part("You have no server yet?", [][2]string{
-		{"1. Ollama", "get it from ollama.com and start it. It is free, and the model stays on your machine"},
-		{"2. A model", "in a terminal, once: ollama pull qwen3:1.7b"},
-		{"3. Here", "the line at the top says “Server up” a few seconds later. If not, press o and look at the address"},
 	})
 	b.say("When the server goes away in the middle of the work, untildone waits for it and goes on.")
 }
