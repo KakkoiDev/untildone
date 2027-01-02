@@ -697,8 +697,18 @@ class Rules(Case):
                 self.tearDown()
                 self.setUp()
                 self.env["UNTILDONE_WITHOUT"] = off
-                self.assertEqual(self.run_task(self.doubting(lambda rule, text: case, right, right, "no such value", prints=lambda text: ["a"] if "show in.txt" in text and not off else ["z"]),
-                                               *OPTIONS, "--effort", "3", "--think", "on", task=SMALL, check=""), 4 if off else 0, self.out)
+                plain = self.doubting(lambda rule, text: case, right, right, "no such value", prints=lambda text: ["z"])
+
+                def script(n, body):                             # who judges knows what each command prints
+                    text = body["messages"][-1]["content"]
+                    what = lambda command: {"command": command, "because": "the task says so", "prints": {"show in.txt": ["a"], "show on.txt": ["z"]}.get(command, ["z"] if command.endswith("show.py on.txt") else [])}
+                    if off or "What must command" not in text and "What does each command print" not in text:
+                        return plain(n, body)
+                    if "What must command" in text:
+                        return {k: v for k, v in what(re.search(r"(?:For command \d+, |must print\.|what command \d+, )`(.*?)`", text, re.S)[1]).items() if k != "command"}
+                    shape = body["response_format"]["json_schema"]["schema"]["properties"]
+                    return {k: what(v["properties"]["command"]["const"]) for k, v in shape.items()}
+                self.assertEqual(self.run_task(script, *OPTIONS, "--effort", "3", "--think", "on", task=SMALL, check=""), 4 if off else 0, self.out)
                 self.assertEqual(any(e["stands"] for e in self.journal("rule_tried")), bool(off), self.out)
 
     @proves("P758")
