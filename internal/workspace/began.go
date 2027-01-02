@@ -1,6 +1,8 @@
 package workspace
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -61,7 +63,7 @@ func (b *Began) Kept(name string) string {
 // Is says whether the file at path has the content that name had. Without a copy the size has to do.
 func (b *Began) Is(path, name string) bool {
 	if from := b.Kept(name); from != "" {
-		return same(b.s.at(path), from)
+		return sameOrHidden(b.s.at(path), from)
 	}
 	info, err := os.Stat(b.s.at(path))
 	was := b.saved.without[name]
@@ -77,10 +79,41 @@ func (b *Began) GiveBack(name, aside string) error {
 		return setAside(b.s.at(name), aside, name)
 	}
 	from := b.Kept(name)
-	if from == "" || normal(b.s.at(name)) && b.s.block(name) == "" && same(b.s.at(name), from) {
+	if from == "" || normal(b.s.at(name)) && b.s.block(name) == "" && sameOrHidden(b.s.at(name), from) {
 		return nil
 	}
-	return b.s.restore(name, from, aside, b.s.at(".untildone/ready.tmp"))
+	info, err := os.Lstat(from)
+	if err != nil || !hidden(from) {
+		return b.s.restore(name, from, aside, b.s.at(".untildone/ready.tmp"))
+	}
+	// Nobody may read it, as a command wanted. So there is no copy from the beginning, and what is in set-aside is all there is of it.
+	if err := os.Chmod(from, info.Mode().Perm()|0o400); err != nil {
+		return err
+	}
+	defer os.Chmod(from, info.Mode().Perm())
+	if err := b.s.restore(name, from, aside, b.s.at(".untildone/ready.tmp")); err != nil {
+		return err
+	}
+	return os.Chmod(b.s.at(name), info.Mode().Perm())
+}
+
+// hidden: the file is there, and we may not read it.
+func hidden(path string) bool {
+	file, err := os.Open(path)
+	if err == nil {
+		file.Close()
+	}
+	return errors.Is(err, fs.ErrPermission)
+}
+
+// sameOrHidden is same, where the size and the time have to do for a file that nobody may read.
+func sameOrHidden(a, b string) bool {
+	if !hidden(a) && !hidden(b) {
+		return same(a, b)
+	}
+	one, err := os.Lstat(a)
+	two, err2 := os.Lstat(b)
+	return err == nil && err2 == nil && one.Mode().IsRegular() && two.Mode().IsRegular() && slices.Equal(stamp(one), stamp(two))
 }
 
 // Copy puts the content that name had at the end of path in the workspace: for a moment, to see what the check says to it.
