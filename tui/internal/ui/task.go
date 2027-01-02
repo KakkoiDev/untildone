@@ -390,7 +390,8 @@ func (p *taskPage) keys() []key.Binding {
 	if at.query != "" {
 		return []key.Binding{bind("n", "next", "n"), bind("N", "previous", "N"), bind("esc", "end the search", "esc")}
 	}
-	keys := []key.Binding{bind("tab", "next tab", "tab"), back}
+	// What a newcomer needs comes first: in 80 columns the line ends after six or seven keys, and the help was not among them.
+	keys := []key.Binding{bind("tab", "next tab", "tab"), back, bind("f", "files", "f"), bind("?", "help", "?")}
 	if len(at.lines) > at.h {
 		keys = append(keys, bind("↑↓", "scroll", "up", "down"))
 	}
@@ -408,7 +409,7 @@ func (p *taskPage) keys() []key.Binding {
 	if canAccept(&p.task) {
 		keys = slices.Insert(keys, 1, bind("a", "it is right", "a"))
 	}
-	return append(keys, bind("f", "files", "f"), bind("x", "remove", "x"), bind("?", "help", "?"), bind("q", "quit", "q"))
+	return append(keys, bind("x", "remove", "x"), bind("q", "quit", "q"))
 }
 
 // painter collects wrapped lines.
