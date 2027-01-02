@@ -11,7 +11,7 @@ says truly that it did not, and why.**
 | 50 small apps in one file, Python | Flint 1.1 | **works: 48 to 50 of 50** in each of three rounds, about 20 minutes a round |
 | The same 50 in Blood | Flint 1.1 | not good enough: 28 of 50; the bar is 40 |
 | Six harder tasks in Blood, three runs each | Flint 1.1 | 12 of 18, all 18 reports true, counted without a line that the task never asked for |
-| Programs of several files, Python | Flint 1.1 | December: `shop` works (once, 49 s); `library` and `site` not yet; `lang` failed three times. **3 January: `site`, `shop` and `lang` right from zero in 6 to 9 steps and said so; `library` right as its task says it and `UNPROVEN`** |
+| Programs of several files, Python | Flint 1.1 | December: `shop` works (once, 49 s); `library` and `site` not yet; `lang` failed three times. **3 January: `site`, `shop` and `lang` right from zero in 6 to 9 steps and said so; `library` right as its task says it, and said so for the first time** |
 | A short project of four steps, from zero | Flint 1.1 | 12 to 30 minutes on 2 January, about 3 on 3 January, right each time: the model is asked for a thought only when it is stuck |
 | The same without untildone | Flint 1.1 | 0 of 6, four of them cut off by our limit |
 | Programs in Blood | FrogNano, 4B | 0 of 31 |
@@ -64,7 +64,7 @@ says truly that it did not, and why.**
 - **Several rules went into one version of the bigger projects**, so nobody can say which of them helped.
 - **A test of ours reached the Ollama server of the owner** and made it load a 40B model; the model server of the bench broke in the same minute. A test that names no server now gets a dead address.
 - **Two of the repairs made something worse**, one of them a false `SUCCESS`. Older tests caught both before they were used.
-- **Rules went from 76 to 255 in four days** (January), most with one run behind them. They are sorted into 13 groups now; half of the groups are measured.
+- **Rules went from 76 to 263 in four days** (January), most with one run behind them. They are sorted into 13 groups now; half of the groups are measured.
 - **A push made the branch red on GitHub** (January): the recorded scenes lacked a line of a request that had changed. Repaired in the next commit.
 - **Examples that were shown to the model were about the same things as the test project** (January). Three pairs of runs had to be thrown away.
 
@@ -78,8 +78,8 @@ says truly that it did not, and why.**
 
 As of 3 January 2027; the order with its commands is in [HANDOFF.md](HANDOFF.md), section 7.
 
-1. The branch `short-thoughts` and the repairs of the ten agents go into `blood`, with every suite green.
-2. The library project right and said so; then a night with a queue without a false `SUCCESS`.
+1. The branch `fable-loop` is tested, repaired and merged; the merged version is tried with Flint.
+2. Fewer thoughts while the rules of the task are tried: 50 of the 60 minutes of the library went there. Then a night with a queue without a false `SUCCESS`.
 3. The thinking: two short fields in the answer in place of a thought, a limit that halves after it was hit, a warmer thought. One at a time.
 4. The 50 small apps once more on the version to be released, then the four projects that were never run.
 5. A finished program packed into one file. FrogNano: faster, then trained on Blood (Akaeru).

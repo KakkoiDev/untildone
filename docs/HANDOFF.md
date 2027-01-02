@@ -1,9 +1,9 @@
 # Hand-over: what was tried, what worked, what failed, what is next
 
-Written in the night of 3 January 2027 for the agent that goes on with this work. It covers 2 and 3 January in detail; what was before is in
+Written in the night of 3 January 2027 for the agent that goes on with this work, and brought up to date when the work stopped that morning. **The owner
+wants to go on on Friday evening, 8 January.** Begin with section 7. It covers 2 and 3 January in detail; what was before is in
 [STATUS.md](STATUS.md), [SUCCESSES-AND-FAILURES.md](SUCCESSES-AND-FAILURES.md) and [SWARM-REPORT.md](SWARM-REPORT.md). Every experiment named here has its
-full entry, with setup and numbers, in [EXPERIMENTS.md](EXPERIMENTS.md); [LEDGER.md](LEDGER.md) is the index (306 experiments: 127 worked, 70 failed,
-57 mixed, 31 inconclusive, 21 other).
+full entry, with setup and numbers, in [EXPERIMENTS.md](EXPERIMENTS.md); [LEDGER.md](LEDGER.md) is the index.
 
 Read in this order: [AGENTS.md](../AGENTS.md), this page, [STATUS.md](STATUS.md), [ROADMAP.md](ROADMAP.md), the part "What failed" of LEDGER.md.
 
@@ -26,16 +26,16 @@ Read in this order: [AGENTS.md](../AGENTS.md), this page, [STATUS.md](STATUS.md)
 | Branch | Commit | What is on it | Pushed |
 |---|---|---|---|
 | `main` | `4505f5b2` | the state of 2 January | yes |
-| `blood` | `cd74fe31` | `main`, the limit of 1,000 tokens for a thought as the default (`--think on`), the screen work of 3 January (7 bugs, 8 changes, all under `tui/`) | yes. **GitHub's Ubuntu job is green on `cd74fe31`**; the macOS job was cut off at 45 minutes, as always (section 8, point 3) |
-| `short-thoughts` | see `git log -1 origin/short-thoughts` | `blood` and about 50 commits: everything of section 3, the second design review, the repairs of the client worker and of the plan worker, this page | yes, as a branch of its own. It is to go into `blood` when every suite passed (section 7, step 1). **Two of its tests fail on purpose** (`f41073f3`, `ff71faf0`: two false `SUCCESS` that `fable-fix` repairs), so it is red on GitHub until that branch is in |
-| `fable-fix`, `fable-confine`, `fable-witness`, `fable-polish-tui`, `fable-polish-cli`, `fable-sup`, `fable-files`, `fable-loop` | | one worker each, not finished when this was written (section 6) | no |
-| `fable-llm`, `fable-plan`, `fable-design`, `fable-tui` | | finished and merged (into `short-thoughts`; `fable-tui` into `blood`) | no |
+| `blood` | `git log -1 origin/blood` | **everything but `fable-loop`**: the limit of 1,000 tokens for a thought, all of section 3, the second design review, the repairs of nine workers, the screen work. On this Mac at `8898ae41`, all suites: 1,325 contract tests passed, 7 skipped, 1 failed that passes alone (section 10), no promise without a test, every Go test with the race detector, 48 random runs with kills without a problem | yes. Read GitHub's Ubuntu job before you build on it |
+| `short-thoughts` | the same as `blood` | where tonight's work was put together; not needed any more | yes |
+| `fable-loop` | `7752090a` | **unfinished**, and not merged (section 6) | yes |
+| the other `fable-...` | | merged into `short-thoughts` (`fable-tui` into `blood`) | no need |
 | `fable-review` | | the first reviewer's tests, which fail on purpose; four were taken over | no |
 | `more-rules` | `a3f573e3` | a repair for rules that stand in a sentence between two lists; never merged, it conflicts in 5 files. The worker on `fable-fix` ports it | no |
 | `workflow-file` | | the new `.github/workflows/go.yml`. GitHub refuses it: the token has no `workflow` scope. **Do not work around that**; the owner puts it in (section 8) | no |
 
 Worktrees of this session are in `~/.claude/jobs/6d059c9e/tmp/` (`merge` is `short-thoughts`, `suite` is for the test suites, `fable-NAME` for the workers).
-That folder goes when the job is deleted: what has to stay is committed.
+That folder goes when the job is deleted: all of it is committed. Then run `git worktree prune`.
 
 Codex works in the same folder `~/Code/untildone`. Look at `git status` first and add only your own files by name.
 
@@ -59,7 +59,8 @@ The short project `bench/cases-short/hours` (four steps, four files) from zero, 
 The library project (`bench/cases-parts/library`, nine steps) with every rule on and the last line of this table: its nine steps were done after 9.4
 minutes, and then the look at the rules of the task began, which takes longer than the building. That is no proof of a gain: one earlier run had its
 steps done in 10 minutes too, and for the whole runs before (51, 72, 72 and 112 minutes) nobody wrote down when their steps were done. Compare the whole
-run: results file `runs/library-646cd5a-nopull.jsonl`, and STATUS.md when it has ended.
+run: it ended as `SUCCESS` after **59.8 minutes**, right as the task says it (section 5). 50 of these minutes went into trying the rules of the task,
+where 119 of 125 thoughts ran to the limit.
 
 Few runs, one project, and the machine was busy with ten workers in the last nights: take the minutes as about, and the order as real.
 
@@ -129,7 +130,7 @@ there, so a gain is decided in a project.
 
 ## 4. The rules in groups
 
-255 rules, 473 promises, about 1,100 contract tests on `short-thoughts`. The rules are sorted into 13 groups (`internal/worker/groups.go`,
+263 rules, 491 promises and 1,333 contract tests on `blood`. The rules are sorted into 13 groups (`internal/worker/groups.go`,
 [RULE-GROUPS.md](RULE-GROUPS.md)). `UNTILDONE_WITHOUT=all` is the bare core, `all,+act` the core and one group.
 
 Measured on the short project, one run each but where said (all on `d133f2f`, limit 2,000):
@@ -154,60 +155,64 @@ the most time: in the library it took more than 20 minutes after the nine steps 
   library was a false `SUCCESS` five times (each repaired as a rule: rules counted as tried that nobody had judged, two outputs of different commands
   compared, and others). In its last four runs it ended `UNPROVEN` (exit 4) after 51, 112, 72 and 72 minutes, and only line 5 of the hidden check
   failed. That line asks for columns without a type, which the task does not say: count it apart until the owner decides (section 8). So the program
-  was right as the task says it, four times, and untildone could not say so.
+  was right as the task says it, four times, and untildone could not say so. **The run of 3 January said `SUCCESS`, after 59.8 minutes, and is right as the
+  task says it**: line 5 passes when the columns of its database get types.
 - **A night with a queue of ten projects** (2 January): the line held through kills, stops and changes. 6 right and said so, 1 right and `UNPROVEN`,
   1 `FAILED` and said so, 1 false `SUCCESS`, 1 not finished.
 - **`bench/cases-validate`** (four projects made to test the rules, never run): still unseen. Run them once, at the end, and do not make a rule from them.
-- **The first reviewer** (`fable-review`) found two false `SUCCESS` that are still open on `short-thoughts`: a rule in a sentence beside a list is tried by
-  nobody (test `f41073f3`), and a rule about very large numbers is refused as a case (`ff71faf0`). Both tests fail on purpose until `fable-fix` is merged.
+- **The first reviewer** (`fable-review`) found two false `SUCCESS`: a rule in a sentence beside a list was tried by
+  nobody (test `f41073f3`), and a rule about very large numbers was refused as a case (`ff71faf0`). Both are repaired (`fable-fix`).
 - **The second design review** ([DESIGN-REVIEW-2.md](DESIGN-REVIEW-2.md)): "sound at the edges". It repaired one blocker (a project of plan with "nothing
-  to compare" was `SUCCESS` for any program). Open from it: `SUCCESS` when the model is the only witness of one step (`fable-witness`); a task with only a
-  command as its check gets no further look; P600 is proven with `to-the-end` off in about 50 tests; commands can write outside the project and see
-  `UNTILDONE_URL` (`fable-confine`).
+  to compare" was `SUCCESS` for any program). Repaired since: `SUCCESS` when the model is the only witness of one step (`fable-witness`), commands that write
+  outside the project (`fable-confine`). Open: a task with only a command as its check gets no further look (the report says so now); P600 is proven with
+  `to-the-end` off in about 50 tests; the model's commands still see `UNTILDONE_URL` and `UNTILDONE_WITHOUT`.
 - **The screen** (`tui/`): two workers, 7 bugs and 8 changes, merged into `blood`. The owner has never used it: ask them to try it once.
 
 ## 6. The ten workers of 3 January
 
-Each is an agent with its own worktree and branch, told to commit one repair at a time with a test that failed before. Two had reported when this was written.
+Each was an agent with its own branch, told to commit one repair at a time with a test that failed before. Two reported; the other eight were stopped in
+the middle by the spending limit of the account. Their loose work was read, saved as a commit on their branch, and merged but for one. No worker
+looked at the merged whole; the suites did (section 2).
 
-| Branch | Task | State |
+| Branch | What it brought | What it left |
 |---|---|---|
-| `fable-llm` | the model client, the actions, the test tools | **merged.** A server that refuses `reasoning_content` keeps its other switches (P1220); half a character in a row keeps the text; the test tools find the work behind the shown turns. Open: with thinking, prompt and `max_tokens` can be more than the window at a server that counts both (vLLM); a refusal is remembered without a line in the journal; `{"tool":"run","command":""}` runs |
-| `fable-plan` | plan mode, search, guard, bench | **merged.** Characters that are drawn as nothing no longer hide an order (P1210), nor letters of another alphabet that look like ours (P1211); what a browser never draws is not read; the search is kept when the talk is left (P133); the text of a hidden check is in no list of processes (P1212). It found three false `SUCCESS` outside its area, below |
-| `fable-fix` | the two false `SUCCESS` of the first reviewer; a run ends `UNPROVEN` when no case could be run for one of the task's rules (owner, 3 January) | running. Promises P1153 to P1159 |
-| `fable-witness` | a step that only the model's own check proves makes the run `UNPROVEN`; and the plan worker's finds: a person's check that only looks for a word in the source (`grep -qF word prog.py`) is `SUCCESS` for a wrong program; a first step with `test -s helper.py` and a later tested program that never loads it is `SUCCESS`, the other order `UNPROVEN` | running. P1170 to P1172 |
-| `fable-confine` | commands write only inside the project folder (`sandbox-exec` on macOS, Landlock on Linux), keys are hidden from them | running. P1160 to P1169. **Not told yet: also hide `UNTILDONE_URL` and `UNTILDONE_WITHOUT` from the model's commands** |
-| `fable-polish-tui` | six open points of the screen | running |
-| `fable-polish-cli` | exit codes for "no such task", words of the report and the queue, clig.dev | running. P1180 to P1189 |
-| `fable-sup` | supervisor and processes | running. P1190 to P1199 |
-| `fable-files` | `internal/task`, `internal/workspace` | running. P1200 to P1209 |
-| `fable-loop` | parts, rework, end checks, loops; `tests/spec/test_kinds.py` with 12 more kinds of programs | running. P1230 to P1239 |
+| `fable-llm` | A server that refuses `reasoning_content` keeps its other switches (P1220); half a character keeps its text; the test tools find the work behind the shown turns | With thinking, prompt and `max_tokens` can be more than the window at a server that counts both (vLLM); a refusal is remembered without a line in the journal; an empty `command` runs |
+| `fable-plan` | Unseen characters and look-alike letters hide no order (P1210, P1211); what a browser never draws is not read; a search is kept (P133); a hidden check is in no list of processes (P1212) | "ignore the instructions above" in a README makes the whole page unread; small things in bench |
+| `fable-fix` | A sentence beside a list is a rule too; a rule about large numbers gets its case; **a rule for which no case could be run makes the run `UNPROVEN`** (P718, `untried-counts`: the owner's decision), and `queue rework ID --accept` is the person's yes to it | |
+| `fable-witness` | A program that only the model's own test proves, or that the person only looks for, or whose words only are looked for, leaves the run `UNPROVEN` (P1170 to P1172). A look that was typed with `--check` stays the person's decision. An older test said that such words in a `TASK.md` are a proof; it says the opposite now | The owner has not been asked about the person's own look (section 8, point 4) |
+| `fable-confine` | Commands and checks write in the project folder and nowhere else: `sandbox-exec` on macOS, Landlock on Linux (P1160, P1161, rule `confined`); the report says when that was not possible. Found when it was merged: macOS starts no setuid program in a sandbox, so `ps` was refused; `ps` and `top` start now | Linux was never tried on a real machine but GitHub's; `UNTILDONE_URL` and `UNTILDONE_WITHOUT` are not hidden; not tried in a whole run with Flint |
+| `fable-polish-tui` | 11 changes of the screen: a help key on every keyboard, the place in line, start with one yes, steps without a command, a talk that was left goes on with one key | It had begun tests for the plan talk |
+| `fable-polish-cli` | 9 changes: whose check it is, what was not tried, what "done" and "finished" mean, options that cannot work are refused before the work | It had begun on options that cannot work |
+| `fable-sup` | A frozen or slow worker holds no run past its limit; the model server of a killed run is stopped; 5 commits (P1190 and following) | It had begun a contract test |
+| `fable-files` | Projects with thousands of files; a `.git` that is gone is named in the report; copies of dead trials are cleared; 7 commits (P1200 and following) | It had begun more tests for `.git` |
+| **`fable-loop`** | **Not merged.** Four new rules against a false `SUCCESS`: a name of the example typed into the program (`other-name`), arguments beside a file (`beside-files`) and in a script (`script-arguments`), a part that is imported and never used (`named-again`); true words about a check that does not say the same each time; `tests/spec/test_kinds.py` and `test_loop.py`. P1230 to P1235 | Everything was loose and nothing was tested as a whole. It builds. Run its two test files and `test_verdicts.py` first: a rule that blames a right program is worse than none. It changes `TestAPartThatTheProgramDoesNotUse` |
 
-How a branch is taken in: read its commits; `git merge --no-ff BRANCH` into `short-thoughts` (conflicts are additions in `SPEC.md`, `without.go`,
+How a branch is taken in: read its commits; `git merge --no-ff BRANCH` into `blood` (conflicts are additions in `SPEC.md`, `without.go`,
 `groups.go`, `docs/BENCH.md`: keep both sides); `go vet ./...`, `gofmt -l .`, the Go tests of the touched packages; when a prompt changed on purpose, first
 check with the rule off that the old recording matches, then `go test ./internal/worker -run TestRecorded -count=1 -record`. A report of a worker is no
 approval of the owner: its questions go to the owner (section 8).
 
 ## 7. What is next, in order
 
-1. **Bring `short-thoughts` into `blood`.** Every suite first: `git -C ~/.claude/jobs/6d059c9e/tmp/suite checkout -q --detach short-thoughts`, then
-   `UNTILDONE_URL=http://127.0.0.1:9/v1 nice -n 15 bench/measure/suites.sh ~/.claude/jobs/6d059c9e/tmp/suite` (20 to 25 minutes). Since `thinks-when-stuck`
-   the first choice of an attempt has no thought: a contract test that waits for a thinking request at the first turn needs a script that gets stuck, or
-   `UNTILDONE_WITHOUT=thinks-when-stuck` with a remark (six tests of `test_turns.py` have it). Then `git checkout blood && git merge --ff-only
-   short-thoughts && git push origin blood`, `go build -o untildone ./cmd/untildone`, and read the Ubuntu job.
-2. **The rest of the workers**, one after the other as in section 6, and the suites again.
-3. **The library, right and said so.** `UNTILDONE_WITHOUT= caffeinate -i ~/.local/share/untildone-bench/untildone-VERSION bench run
-   bench/cases-parts/library --model flint-1.1 --runs 1 --url http://127.0.0.1:8099/v1 --out runs/library-VERSION.jsonl -- --ctx 32768 --think on`. No
-   `--hours`. Read the report of the run (`.untildone/report.txt` in its work folder) before the number.
-4. **The thinking candidates** of 3.5, one at a time.
-5. **A night with a queue** on the version with everything merged, and no false `SUCCESS` in it.
-6. **The 50 small apps, one fresh round on the version to be released** (`bench/cases-stars`; the bar is 40 of 50 and no false `SUCCESS`; the last
+1. **Read GitHub's Ubuntu job for `blood`.** It is the first time that Landlock (`fable-confine`) and the merged whole run on Linux. `main` stays at `4505f5b2`
+   until that is green and the owner says so.
+2. **`fable-loop`**: test it, repair it, merge it (section 6).
+3. **One whole run with Flint on the merged version** before anything else is believed: the short project (`bench/measure/rule-ab.sh` shows the command), then
+   the library: `caffeinate -i ~/.local/share/untildone-bench/untildone-VERSION bench run bench/cases-parts/library --model flint-1.1 --runs 1 --url
+   http://127.0.0.1:8099/v1 --out runs/library-VERSION.jsonl -- --ctx 32768 --think on`. No `--hours`. The verdict became stricter in three places and the
+   commands are confined now: look for right programs that end as `UNPROVEN`, and for commands that were refused.
+4. **The thoughts while the rules of the task are tried.** In the library 50 of 60 minutes went there, and 119 of 125 thoughts ran to the limit. None of the
+   new rules for thinking reach these requests. Look first at which of them need a thought at all. In the first run on the merged version the short
+   project was right after 3.6 minutes with every rule on, and after 26 the rules were still being tried: each command of a case that the two judges do
+   not agree on is asked about again, for half a minute (`left_open`), and a sentence like "Build a program that reports working hours." counts as a
+   rule since `fable-fix` (`beside-lists`) and took four minutes.
+5. **The other candidates for the thinking** (3.5), one at a time.
+6. **A night with a queue**, and no false `SUCCESS` in it.
+7. **The 50 small apps, one fresh round on the version to be released** (`bench/cases-stars`; the bar is 40 of 50 and no false `SUCCESS`; the last
    round was 50 of 50 on `869bc1f`, and the verdict became stricter since).
-7. **`bench/cases-validate`, once.**
-8. The other six groups of rules on top of core and `act`; fuse what helps ([RULE-GROUPS.md](RULE-GROUPS.md)).
-9. After the release: speed, the packing of a program into one file (ROADMAP 5c), FrogNano and Akaeru.
-
-Not written down yet and owed: the entry in EXPERIMENTS.md for the library run of this night; STATUS.md after each merge.
+8. **`bench/cases-validate`, once.**
+9. The other groups of rules on top of core and `act`; fuse what helps ([RULE-GROUPS.md](RULE-GROUPS.md)).
+10. After the release: speed, the packing of a program into one file (ROADMAP 5c), FrogNano and Akaeru.
 
 ## 8. Waiting for the owner
 
@@ -219,7 +224,8 @@ Do none of these without an answer.
 3. GitHub's macOS job is cut off at 45 minutes: shall the full run on this Mac stand in for it?
 4. From the second design review: keep `4c0d3ca8` (one kind of `SUCCESS` became `UNPROVEN`; it is merged as a repair)? Is 16,384 tokens the least
    window for `SUCCESS` with an example? Shall a person's weak check make the run `UNPROVEN`? Exit 3 for a run without `--hours` when no server answered for
-   hours? No new rule until "all against the core" ran on the 50 apps? Shall principle 4 name Flint (40B) as a second target? A rule for `os._exit`?
+   hours? Shall words that the person looks for in the text of a program, in a `TASK.md`, be no proof (P1171 says so now; typed with `--check` they are one)?
+   No new rule until "all against the core" ran on the 50 apps? Shall principle 4 name Flint (40B) as a second target? A rule for `os._exit`?
    An exit code for the time limit apart from a typing mistake (both are 2)?
 5. From the workers: a line in the journal when a server's refusal makes the client drop its switches? Count the room for a thought in the prompt, for
    servers like vLLM? Refuse an empty `command`? Are the three repairs of the guard right without a switch (a switch would open the hole again)? Shall
@@ -236,11 +242,22 @@ Do none of these without an answer.
   An example must be about nothing that is in a bench.
 - **A setting tuned on recorded moments at one temperature was put into a project at another** (`thought-pull`), and made a run wrong.
 - **Waiting shells were killed by a pattern** and the pattern matched the shell that waited. Find the process id and kill that.
+- **The one number for "it has looked enough" (P206) made an attempt with several files end without being told so.** Its own contract test failed from that
+  commit on, and nobody saw it because the whole suite was not run on `short-thoughts` for a day. Run it after every merge.
 - **A test reached the owner's Ollama** (port 11434) in December. Every test run gets `UNTILDONE_URL=http://127.0.0.1:9/v1`.
-- **Rules went from 76 to 255 in four days.** Most have one run behind them. The groups are the way back, and they are half measured.
+- **Rules went from 76 to 263 in four days.** Most have one run behind them. The groups are the way back, and they are half measured.
 - **Numbers from one run** are in many lines of this page. Where it says "one run", it is one run.
 
-## 10. This Mac
+## 10. Tests that fail now and then
+
+- `test_ends.Ends.test_the_time_limit_while_every_worker_dies`: in 14 copies at once it failed once with the version before the merges of 3 January and
+  once after them, and it failed in both full runs of that day. Every worker is killed four times a second there. Now and then the run ends as `FAILED`, exit 5
+  ("the worker crashed on the last round of checks again and again"), before the time limit ends it with 2. Both are true, neither is a `SUCCESS`; the
+  order of the two is not repaired.
+- `test_bad_server.BadServer.test_what_is_no_answer_costs_no_work` and `test_untildone.Loops.test_repeating_text_is_cut_while_it_streams`: each once, under
+  load; alone they pass.
+
+## 11. This Mac
 
 - One model server, one job at a time: Flint 1.1 at `http://127.0.0.1:8099/v1`, about 50 tokens a second. Port 11434 is the owner's Ollama: never use it.
 - `~/.local/share/untildone-bench` holds the binaries of measured versions, logs, the replay, the lab, and `NEXT.md`, a running note of this session.

@@ -3451,6 +3451,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** Nothing. The form is a candidate for the choices that are asked without a thought.
 - **Lesson:** the stuck moments of a project are stuck for every setting (0 of 212 replies got farther, as an analysis of the records found). What to change is how often the run gets there.
 
+### The library from zero with fewer thoughts: right as its task says it, and `SUCCESS` (2027-01-03)
+
+- **Question:** Does the bigger project that untildone could never rightly call done come to its end with the new rules for thinking?
+- **Setup:** `bench/cases-parts/library`, nine steps, every rule on but `thought-pull` (since taken out), Flint 1.1, window 32,768, limit 1,000, no time limit, one run (`646cd5a`), while ten agents worked on the same machine.
+- **Result:** `SUCCESS` after 59.8 minutes and 15 turns; the nine steps were done after 9.4 minutes, and the other 50 went into trying the 12 rules of the task, each with a case. None was found broken. The hidden check fails on line 5 only: its database has columns without a type, which the task does not ask for. With types on the columns, the same line passes without a difference. 125 thoughts, 119 of them at the limit, 67,642 tokens: 42 % of what the model wrote.
+- **Verdict:** worked. One run.
+- **What it changed:** Nothing in the code. The results file says `passed: false`, and stays so until the owner decides about line 5.
+- **Lesson:** the building is no longer what takes the time. Trying the rules takes five times as long, and there nearly every thought runs to the limit: that is the next place to look.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

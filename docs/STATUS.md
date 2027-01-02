@@ -14,9 +14,9 @@ only a command as its check is not looked at in that way (P201, [DESIGN-REVIEW-2
 bigger projects have no time limit: correct comes before fast.
 
 Since 2 January the work is on how Flint thinks: 80 % of what it wrote in a project was thought, and most long thoughts were lost. A thought is now closed
-at 1,000 tokens (`blood`), and on the branch `short-thoughts`, which is not in `blood` yet, it is asked for only when the work does not get on or a change
-missed: the short project of four steps went from 12 to 30 minutes to about 3, right each time ([HANDOFF.md](HANDOFF.md), section 3). Ten agents are
-repairing bugs on branches of their own; two are merged into `short-thoughts`. Five kinds of false `SUCCESS` that reviewers found are open there, each with an agent on it ([HANDOFF.md](HANDOFF.md), sections 5 and 6).
+at 1,000 tokens (`blood`), and it is asked for only when the work does not get on or a change
+missed: the short project of four steps went from 12 to 30 minutes to about 3, right each time ([HANDOFF.md](HANDOFF.md), section 3). Ten agents
+repaired bugs until their limit ended; nine are merged into `blood`, one is saved unfinished on `fable-loop` ([HANDOFF.md](HANDOFF.md), section 6).
 
 ## What stands between this and a release (2 January 2027)
 
@@ -24,7 +24,7 @@ repairing bugs on branches of their own; two are merged into `short-thoughts`. F
 |---|---|
 | 40 of the 50 small apps work, in one round on one version | **reached: 50 of 50** (`869bc1f`, `bench/history/stars-python-869bc1f.jsonl`); before that 49 (`8778ce3`) and 47 (`bd17215`) |
 | no false `SUCCESS` in that round | **reached: 0 of 50** (`869bc1f`); before that 1 of 50 (`8778ce3`) and 2 of 50 (`bd17215`; a third one, `27-downloads`, was right: its hidden input was unclear and was corrected on 30 December). Each broke a sentence of the task that the example does not reach |
-| bigger projects work | **three of four right from zero with Flint and said to be `SUCCESS`**: the website builder, the shop and the interpreter. The library was a false `SUCCESS` five times, each repaired; in its last four runs it ended `UNPROVEN` after 51 to 112 minutes with a program that fails only a line of the hidden check that the task does not ask for. A run with the new thinking was under way in the night of 3 January |
+| bigger projects work | **three of four right from zero with Flint and said to be `SUCCESS`**: the website builder, the shop and the interpreter. The library was a false `SUCCESS` five times, each repaired; in its last four runs it ended `UNPROVEN` after 51 to 112 minutes with a program that fails only a line of the hidden check that the task does not ask for. **On 3 January a run from zero ended as `SUCCESS` after 60 minutes**, with the same line as the only one that fails (`646cd5a`, one run) |
 | `rework` repairs real failures of Python programs | reached, on the website builder and on small apps, also with a weak model of the cloud |
 | a queue runs unattended over a night | **partly reached**: the line itself came through a night with Flint, with kills, stops and changes. Of ten projects 6 were right and said so, 1 right and `UNPROVEN`, 1 `FAILED` and said so, 1 false `SUCCESS`, 1 not finished (EXPERIMENTS, 2 January) |
 | the 50 small apps once more, on the version to be released | not done; the rules for the verdict became stricter since the last round |
