@@ -178,11 +178,39 @@ func provenElsewhere(state *task.State, step *task.Step) bool {
 	}
 	programs, _ := seen(step.Check)
 	return slices.ContainsFunc(state.Steps, func(s *task.Step) bool {
-		return testsLater(step, s) && (step.CheckFrom == "user" || slices.ContainsFunc(programs, func(name string) bool {
+		return testsLater(step, s) && (step.CheckFrom == "user" && !step.Unused || slices.ContainsFunc(programs, func(name string) bool {
 			stem := strings.TrimSuffix(filepath.Base(name), filepath.Ext(name))
 			return regexp.MustCompile(`(?:^|[^a-zA-Z0-9])` + py.Literal(stem) + `(?:$|[^a-zA-Z0-9])`).MatchString(s.Text + "\n" + s.Check)
 		}))
 	})
+}
+
+// notLoaded is the rule loaded-later. The whole proves a part that the person only looks for, "also when no name says so": with a helper words.py,
+// `test -s words.py`, and after it number.py with an example, a words.py that held `garbage = 1` and that number.py never loaded was proven by
+// the example, and the run a SUCCESS. The same two steps the other way round were UNPROVEN. Now that all is there, it can be seen, as for the
+// parts of a plan (partsApart): a program that no later check which tests something runs or loads is not proven by it.
+func (w *Worker) notLoaded() {
+	reached := map[*task.Step]map[string]bool{}
+	for _, s := range w.state.Steps {
+		unused := false
+		if programs, _ := seen(s.Check); !ruleOff("loaded-later") && s.CheckFrom == "user" && onlySeen(s) {
+			programs = keepIf(programs, func(name string) bool { return w.exists(name) && !isTest(name) })
+			later := slices.DeleteFunc(slices.Clone(w.state.Steps), func(l *task.Step) bool { return !testsLater(s, l) })
+			// Where nothing is tested later, nothing is said to prove it either.
+			unused = len(later) > 0 && slices.ContainsFunc(programs, func(name string) bool {
+				return !slices.ContainsFunc(later, func(l *task.Step) bool {
+					if _, known := reached[l]; !known {
+						reached[l] = w.reachedBy(l)
+					}
+					return w.exercises(l, reached[l], name)
+				})
+			})
+		}
+		if unused != s.Unused {
+			s.Unused = unused
+			w.log("not_loaded", "step", s.ID, "unused", unused)
+		}
+	}
 }
 
 // testsLater: this step comes after the other one, is done, and its check tests something.

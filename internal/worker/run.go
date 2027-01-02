@@ -232,6 +232,7 @@ func (w *Worker) lastLook() string {
 	}
 	if len(broken) == 0 {
 		w.partsApart()
+		w.notLoaded()
 	}
 	if len(broken) == 0 && w.rework() {
 		return ""

@@ -160,3 +160,33 @@ func TestWordsInTheTextOfAProgramProveNothing(t *testing.T) {
 		}
 	}
 }
+
+// The verdict does not depend on the order of the steps: a helper that the person only looks for, and that the tested program never loads, is
+// not proven by the example of that program. With words.py as `garbage = 1` the run was a SUCCESS; the other way round it was UNPROVEN.
+func TestAProgramThatNothingLoadsIsNotProvenByALaterTest(t *testing.T) {
+	loads, alone := "import sys\nfrom words import numbered\nprint(numbered(sys.argv[1]))\n", "import sys\nprint(sys.argv[1])\n"
+	example := "python3 number.py names.txt | diff - names.out"
+	for name, one := range map[string]struct {
+		number, helper, later, off string
+		unproven                   bool
+	}{
+		"the program loads it":             {loads, "test -s words.py", example, "", false},
+		"the program never loads it":       {alone, "test -s words.py", example, "", true},
+		"looked for by its words":          {alone, "grep -qF -- numbered words.py", example, "", true},
+		"the later check names it":         {alone, "test -s words.py", "python3 -c 'import words; assert words.numbered' && " + example, "", false},
+		"a later look at a text":           {alone, "test -s words.py", "grep -q ann names.txt", "", true},
+		"without the rule":                 {alone, "test -s words.py", example, "loaded-later", false},
+		"a later look whether it is there": {loads, "test -s words.py", "test -s number.py", "", true},
+	} {
+		t.Setenv("UNTILDONE_WITHOUT", one.off)
+		w, _ := idle(t, []task.Item{{Text: "Write words.py", Check: one.helper}, {Text: "Write number.py", Check: one.later}}, nil)
+		putFiles(t, w, map[string]string{"words.py": "def numbered(a):\n    return a\n", "number.py": one.number, "names.txt": "ann\n", "names.out": "ann\n"})
+		for _, s := range w.state.Steps {
+			s.Status = "done"
+		}
+		w.notLoaded()
+		if found, _ := Untested(w.state); (len(found) > 0) != one.unproven {
+			t.Errorf("%s: unproven %v, want %v (unused: %v)", name, len(found) > 0, one.unproven, w.state.Steps[0].Unused)
+		}
+	}
+}

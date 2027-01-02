@@ -309,7 +309,11 @@ func whatWasTested(root string, state *task.State, same string) (out []string) {
 		out = append(out, "  You said that the result is right, and nothing else looked at: "+strings.Join(state.YesTo, ", "))
 	}
 	for _, s := range untested {
-		out = append(out, fmt.Sprintf("  Step %d: NOT TESTED", s.ID)+onlyLooked(s))
+		line := fmt.Sprintf("  Step %d: NOT TESTED", s.ID) + onlyLooked(s)
+		if s.Unused { // the rule loaded-later
+			line += ". No later check that tests something runs or loads this program"
+		}
+		out = append(out, line)
 	}
 	for i, p := range state.Unrun {
 		if i == mostUnrun {
