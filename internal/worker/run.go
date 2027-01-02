@@ -459,6 +459,9 @@ func (w *Worker) leave(step *task.Step, why string) {
 // The rule parts-stay: a program of several parts is not put back to its first draft. A 40B model had two of three examples right after 19
 // minutes; 17 minutes later, without a third one, all its repairs were taken away, and it wrote the three files again. What ended worse than
 // the best version goes back to that one at the end of each attempt.
+//
+// The rule several-stay: nor is a step of a person that is about several programs. mini.py was there at last, and was taken away with a tree.py that did
+// not compile; then the check could not even begin.
 func (w *Worker) prepare(step *task.Step) {
 	task.ClearWay(w.store.Dir)
 	w.partsOpen(step)
@@ -475,7 +478,7 @@ func (w *Worker) prepare(step *task.Step) {
 	if stale && step.Turns-step.Cleaned >= w.cfg.CleanTurns {
 		step.Cleaned = step.Turns
 	}
-	if step.Turns-step.Cleaned >= w.cfg.CleanTurns && (ruleOff("parts-stay") || len(w.partFiles(step)) == 0) {
+	if step.Turns-step.Cleaned >= w.cfg.CleanTurns && (ruleOff("parts-stay") || len(w.partFiles(step)) == 0) && (ruleOff("several-stay") || len(w.programsOf(step)) < 2) {
 		step.Cleaned = step.Turns
 		w.startClean(step)
 		if step.Check != "" {

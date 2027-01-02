@@ -38,6 +38,26 @@ class LooksAfterChecks(Case):
         self.assertIn("read_file is not available", self.journal("attempt_over")[0]["why"], self.out)   # only looked: it is no longer offered
 
 
+class EachFile(Case):
+    @proves("P1143")
+    def test_each_program_that_is_missing_is_asked_for(self):
+        """Real: a 40B model wrote the first of four files, and read the task for 77 turns. It writes what it is asked for, and looks when it is asked what to do."""
+        texts = {"lexer.py": "def words(text):\n    return text.split()\n", "mini.py": "import sys\nfrom lexer import words\n\nprint(words(sys.argv[1])[1])\n"}
+
+        def script(n, body):
+            if wants_file(body):
+                return texts[next(f for f in texts if f"content of {f}" in body["messages"][-1]["content"])]
+            return {"thought": "", "tool": "run", "command": f"echo look {n}"} if kind(body) == "action" else {"command": "none"}
+        for off in "", "each-file":
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.steps("Write lexer.py, which cuts the text into words, and mini.py: `print` with a number. | python3 mini.py 'print 1' | grep -qx 1".replace("' | grep", "' > out.txt; grep").replace("-qx 1", "-qx 1 out.txt"))
+                self.assertEqual(self.run_task(script, "--rework", "0", "--effort", "1", task="TASK.md", check=""), 5 if off else 0, self.out)
+                self.assertEqual([e["path"] for e in self.journal("straight_to_file")][:2], ["lexer.py", "mini.py"][:1 if off else 2] + ["lexer.py"] * 0, self.journal("straight_to_file"))
+
+
 class Requests(Case):
     @proves("P27")
     def test_the_shape_of_a_request(self):

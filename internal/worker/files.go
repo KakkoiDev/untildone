@@ -34,6 +34,45 @@ func (w *Worker) named(step *task.Step) []string {
 
 var moduleMissed = regexp.MustCompile(`(?:No module named|Cannot find module) '([^']+)'`)
 
+// As Python and Node say it, and sh. A name without an ending is none of a program that is written here.
+var programMissed = regexp.MustCompile(`(?:can't open file|Cannot find module|cannot open) '?([^'\n]+?\.\w+)'?(?::|$|\n)`)
+
+// stillToWrite is the next program that is missing and that only has to be written: of a step that makes several, and what the check of this one starts.
+//
+// The rule each-file. Which action comes next has one answer then, as at the start of a step that makes one file (straightTo). A 40B model was to
+// write lexer.py, tree.py, runner.py and mini.py. It was asked for the first one, which came in 13 seconds, and then what it wants to do: it read the
+// task and the examples, over and over. After 77 turns in three steps there was no mini.py, which every check starts.
+func (w *Worker) stillToWrite(step *task.Step) []string {
+	if ruleOff("each-file") || step.Suspected || step.Aim.Gone != "" || takesAway.Search(step.Text) != nil {
+		return nil
+	}
+	files := append(slices.Clone(w.missed(step)), w.missing(step)...)
+	if len(w.programsOf(step)) > 1 {
+		files = append(files, w.listed(step)...)
+	} else {
+		files = w.missed(step) // a step for one file begins with it, and then the model says what follows from the result
+	}
+	owing := w.owing(step)
+	// In the order of the step, which puts the parts before the program that uses them; what another step left out comes last.
+	named := w.spoken(step.Text)
+	slices.SortStableFunc(files, func(a, b string) int { return placeIn(named, a) - placeIn(named, b) })
+	return keepIf(unique(files), func(name string) bool {
+		return isProgramName(name) && !w.exists(name) && !slices.ContainsFunc(owing, func(o arrival) bool { return slices.Contains(o.to, name) })
+	})
+}
+
+func placeIn(names []string, name string) int {
+	if at := slices.Index(names, name); at >= 0 {
+		return at
+	}
+	return len(names)
+}
+
+// programsOf are the programs that a step names and that it makes or works on.
+func (w *Worker) programsOf(step *task.Step) []string {
+	return keepIf(unique(w.spoken(step.Text)), func(name string) bool { return isProgramName(name) && !isTest(name) })
+}
+
 // missed is the rule missed-file: the files of other steps that are not there, and that the program of this one asks for already, as the check
 // says. The site.py of a 4-file program imported pages.py, which a later step makes. Only the files of this step could be named, so for
 // 5 turns the model said that it writes pages.py now, and wrote posts.py once more.
@@ -44,6 +83,11 @@ func (w *Worker) missed(step *task.Step) []string {
 	var wanted []string
 	for _, m := range moduleMissed.FindAllStringSubmatch(step.LastCheck, -1) {
 		wanted = append(wanted, filepath.Base(strings.ReplaceAll(strings.TrimSuffix(strings.TrimSuffix(m[1], ".js"), ".mjs"), ".", "/")))
+	}
+	if !ruleOff("each-file") { // the check starts a program that an earlier step was to make
+		for _, m := range programMissed.FindAllStringSubmatch(step.LastCheck, -1) {
+			wanted = append(wanted, strings.TrimSuffix(filepath.Base(m[1]), filepath.Ext(m[1])))
+		}
 	}
 	if len(wanted) == 0 {
 		return nil

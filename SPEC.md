@@ -767,6 +767,10 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P136** When a step has exactly one file to make, of a kind that people write by hand (P139), an attempt that writes the files that the step names begins with the request for the content of that file, and the journal says that the harness chose this (`straight_to_file`). In every other turn, and for every other step, the model is asked for an action first (8.3).
 
+**P1143** When a step makes several programs, each one that is missing is asked for directly, one after the other in the order of the step, once in each attempt that may write files, and these turns are not taken from those of the attempt (the rule `each-file`; `straight_to_file` in the journal). The same counts for a program that the check of this step starts, that is not there, and that another step names (`can't open file 'mini.py'`). Asked what to do, a model that had written the first of four files read the task for 77 turns.
+
+**P1144** A step that names several programs does not start again from the files as they were (`start_clean`), just as a program of several parts does not (the rule `several-stay`). What ended worse than the best version still goes back to that one.
+
 **P137** An action has a largest size, since the content of a file is never part of it: the form limits its command to 1000 characters and the text of a note to 500. A reply to the question for an action that is longer than 1640 characters is stopped at once (`cut`: `long`), and a command of 1000 characters or more is not run: its end is missing. The model is told so, and the turn is a useless reply like any other (`no_action`).
 
 **P138** In the comparison with an example, white space that the program prints at the end of a line with something in it is a difference, also a carriage return, whatever the answer has there (the rule `exact-ends`). The model is shown the line as it printed it and as it must be, with the white space made visible, and is told in words what is at the end ("1 space", "3 spaces", "a carriage return").

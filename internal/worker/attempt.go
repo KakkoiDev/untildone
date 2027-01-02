@@ -42,6 +42,7 @@ type attempt struct {
 	checked    string          // the files as they were when the check last failed in this attempt
 	mended     map[string]bool // the lines that were asked for once, by where and what the language said
 	spared     int             // turns that got the language farther through the file: they are not taken from the attempt's turns
+	askedFor   map[string]bool // the files that the harness asked for in this attempt because they were missing (stillToWrite)
 	same       string          // the file it wrote again without a change
 }
 
@@ -265,6 +266,16 @@ func (a *attempt) straightTo(allowed []string) string {
 	}
 	if file := a.toRework(); file != "" {
 		return file
+	}
+	for _, file := range a.stillToWrite(a.step) {
+		if !a.askedFor[file] { // once in each attempt
+			if a.askedFor == nil {
+				a.askedFor = map[string]bool{}
+			}
+			a.askedFor[file] = true
+			a.spared++ // the turns of an attempt are for what comes after: to make the program work
+			return file
+		}
 	}
 	if a.turn != 1 || a.way != "named" {
 		return ""
