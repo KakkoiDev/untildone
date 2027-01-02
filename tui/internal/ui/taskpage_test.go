@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -181,5 +182,26 @@ func TestTheFilesOfALinkedFolderAreShown(t *testing.T) {
 	os.Symlink("disk", filepath.Join(dir, "app"))
 	if got := filesIn(filepath.Join(dir, "app")); len(got.rows) != 1 || got.rows[0].name != "main.py" {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// Found by using it: to have a file written, untildone begins the answer of the model itself, with "```text". The page showed that
+// under "To the model", as if somebody had said it, and an earlier answer of the model in the same way.
+func TestWhatTheModelSaidIsNotShownAsSaidToIt(t *testing.T) {
+	said := func(list []engine.Message) (heads []string) {
+		for _, l := range talkLines([]engine.Exchange{{New: list, Reply: "```\nhello\n```"}}, nil, 80) {
+			if l.lead == " " && l.tone == bold {
+				heads = append(heads, l.text)
+			}
+		}
+		return heads
+	}
+	got := said([]engine.Message{{Role: "system", Content: "You write one file."}, {Role: "user", Content: "Write hello.txt."}, {Role: "assistant", Content: "```text\n"}})
+	if want := []string{"The task and the rules", "To the model", "The answer was begun for the model with"}; !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
+	got = said([]engine.Message{{Role: "assistant", Content: "I wrote hello.txt."}, {Role: "user", Content: "Its check fails."}})
+	if want := []string{"The model had answered before", "To the model"}; !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
 	}
 }

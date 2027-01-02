@@ -59,6 +59,10 @@ func newHelp(a *App, back screen) *helpPage {
 		}
 	case *setup:
 		p.at = helpServer
+	case *home:
+		if a.known() && (!a.server.Up || a.emptyServer()) { // nothing can work: that is what somebody asks about now
+			p.at = helpServer
+		}
 	}
 	return p
 }
@@ -192,12 +196,16 @@ func (b *painter) say(paragraphs ...string) {
 // part is a heading with rows: a key or a mark, and what it means.
 func (b *painter) part(name string, rows [][2]string, k ...tone) {
 	b.add(" ", plain, name, bold)
+	column := 11
+	for _, r := range rows { // a longer one is not cut: "python3 x.…" said nothing
+		column = max(column, min(width(r[0])+2, 16))
+	}
 	for i, r := range rows {
 		color := accent
 		if k != nil {
 			color = k[i]
 		}
-		b.add("   "+fit(r[0], 11), color, r[1], plain)
+		b.add("   "+fit(r[0], column), color, r[1], plain)
 	}
 	b.gap()
 }
@@ -282,6 +290,11 @@ func queueHelp(b *painter) {
 
 func serverHelp(b *painter) {
 	b.say("The model runs in a server on your machine, for example Ollama or llama.cpp. The line at the top says whether it answers.")
+	b.part("You have no server yet?", [][2]string{
+		{"1. Ollama", "get it from ollama.com and start it. It is free, and the model stays on your machine"},
+		{"2. A model", "in a terminal, once: ollama pull qwen3:1.7b"},
+		{"3. Here", "the line at the top says “Server up” a few seconds later. If not, press o and look at the address"},
+	})
 	b.part("Press o for the settings", [][2]string{
 		{"Server", "its address; for Ollama http://127.0.0.1:11434/v1"},
 		{"Model", "one that the server has"},

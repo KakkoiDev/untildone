@@ -390,7 +390,8 @@ func (p *taskPage) keys() []key.Binding {
 	if at.query != "" {
 		return []key.Binding{bind("n", "next", "n"), bind("N", "previous", "N"), bind("esc", "end the search", "esc")}
 	}
-	keys := []key.Binding{bind("tab", "next tab", "tab"), back}
+	// What a newcomer needs comes first: in 80 columns the line ends after six or seven keys, and the help was not among them.
+	keys := []key.Binding{bind("tab", "next tab", "tab"), back, bind("f", "files", "f"), bind("?", "help", "?")}
 	if len(at.lines) > at.h {
 		keys = append(keys, bind("↑↓", "scroll", "up", "down"))
 	}
@@ -408,7 +409,7 @@ func (p *taskPage) keys() []key.Binding {
 	if canAccept(&p.task) {
 		keys = slices.Insert(keys, 1, bind("a", "it is right", "a"))
 	}
-	return append(keys, bind("f", "files", "f"), bind("x", "remove", "x"), bind("?", "help", "?"), bind("q", "quit", "q"))
+	return append(keys, bind("x", "remove", "x"), bind("q", "quit", "q"))
 }
 
 // painter collects wrapped lines.
@@ -541,24 +542,28 @@ func (p *taskPage) resultLines(w int) []line {
 	b.gap()
 	home := p.app.opt.Home
 	record := filepath.Join(t.Dir, ".untildone")
+	// What the person can do now comes before where things are: in a window of 24 lines "Is it right?" was the last line, below three paths.
+	if canRework(t) {
+		if canAccept(t) {
+			b.add("   ", plain, "Is it right?", bold)
+			b.add("   ", plain, "Look at the files (f), then press a. Until then it stays unproven.", plain)
+		}
+		b.add("   ", plain, "Something is wrong or missing?", bold)
+		b.add("   ", plain, "Press r and say what: the model repairs it.", plain)
+	}
 	b.add("   ", plain, "Your folder", bold)
 	b.add("   ", plain, shortPath(t.Dir, home, 0), plain)
 	b.add("   ", plain, "Your files as they were before", bold)
 	b.add("   ", plain, shortPath(filepath.Join(record, "original", "files"), home, 0), plain)
 	b.add("   ", plain, "Every prompt, answer and action", bold)
 	b.add("   ", plain, shortPath(record, home, 0), plain)
-	if canRework(t) {
-		b.add("   ", plain, "Something is wrong or missing?", bold)
-		b.add("   ", plain, "Press r and say what: the model repairs it.", plain)
-		if canAccept(t) {
-			b.add("   ", plain, "Is it right?", bold)
-			b.add("   ", plain, "Look at the files (f), then press a. Until then it stays unproven.", plain)
-		}
-	}
 	if p.report != "" {
 		b.gap()
 		b.add("   ", plain, "Report", bold)
 		report := p.report
+		if strings.Contains(report, "untildone r") { // "take that line out of TASK.md, then: untildone run --dir ..." is the way of the command line
+			b.add("   ", plain, forCommandLine, dim)
+		}
 		if first, rest, _ := strings.Cut(report, "\n"); pr.Verdict != "" && strings.HasPrefix(first, pr.Verdict+": ") {
 			report = strings.TrimLeft(rest, "\n") // the verdict stands above already
 		}
@@ -577,6 +582,8 @@ func (p *taskPage) resultLines(w int) []line {
 	}
 	return b.out
 }
+
+const forCommandLine = "It is written for the command line. Where it names a command, the keys r and a do the same here."
 
 const lineSize = 100 // of a line on the screen, besides its text
 
@@ -644,10 +651,15 @@ func talkLines(items []engine.Exchange, before *engine.Exchange, w int) []line {
 		}
 		head := "── " + x.Time.Local().Format("Mon 2 Jan 15:04:05") + " "
 		b.out = append(b.out, line{text: " " + head + strings.Repeat("─", max(0, w-2-width(head))), tone: dim})
-		for _, m := range x.New {
-			who := "The task and the rules"
-			if m.Role != "system" {
-				who = "To the model"
+		for n, m := range x.New {
+			who := "To the model"
+			switch {
+			case m.Role == "system":
+				who = "The task and the rules"
+			case m.Role == "assistant" && n == len(x.New)-1: // nobody said this to the model: its answer goes on from here
+				who = "The answer was begun for the model with"
+			case m.Role == "assistant":
+				who = "The model had answered before"
 			}
 			b.add(" ", plain, who, bold)
 			b.add("   ", plain, strings.TrimRight(clean(m.Content), "\n"), dim)
