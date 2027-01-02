@@ -1,7 +1,8 @@
 """What a person reads at the command line, and what was not true in it: who wrote a check, what the line says of a task, what was not tried."""
 import json
+import subprocess
 
-from harness import WRITE, Case, aside_from, kind, proves, shell, wants_file
+from harness import BIN, WRITE, Case, aside_from, kind, proves, shell, wants_file
 
 ALL = "import sys\nprint(sum(int(l) for l in open(sys.argv[1])))\n"
 SUM = "Write add.py: `python3 add.py FILE` prints the sum of the numbers in FILE. n.out is what is printed for `python3 add.py n.txt`."
@@ -155,3 +156,29 @@ class OptionsThatCannotWork(Case):
                 self.assertEqual([(row["status"], row["errors"], row["rounds"]) for row in self.rows()], [("waiting", 0, 0)] * 2, out)
         self.assertEqual(self.cli("queue", "run", *self.options())[0], 0, self.out)
         self.assertEqual([row["result"] for row in self.rows()], ["done, every check passed"] * 2)
+
+
+class TheTalkThatNeverWas(Case):
+    def two(self, *args):
+        """(exit code, stdout, stderr), without a terminal."""
+        done = subprocess.run([BIN, *args], cwd=self.root, env=self.env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+        return done.returncode, done.stdout, done.stderr
+
+    @proves("P1184")
+    def test_a_run_that_never_reached_a_model_is_not_said_to_be_no_run(self):
+        """Found by hand: no server, a run that ends at its limit, then `log --full` to see why: "nothing has run here"."""
+        self.assertEqual(self.cli("run", "make out.txt say ok", "--url", "http://127.0.0.1:9/v1", "--hours", "0.0005")[0], 2, self.out)
+        self.assertIn("out of time while no model server answered", self.cli("log")[1])
+        for args in (("log", "--full"), ("log", "--full", "--json"), ("log", "--full", "--last", "2")):
+            code, out, err = self.two(*args)
+            self.assertEqual((code, out), (0, ""), (args, err))                   # no row is shown, and that is the answer
+            self.assertNotIn("nothing has run here", err)
+            self.assertIn("No prompt was sent to a model here", err)
+            self.assertIn("untildone log", err)                                   # where the person reads what did happen
+
+    @proves("P1184")
+    def test_where_nothing_ran_it_is_still_said_that_nothing_ran(self):
+        for args in (("log", "--full"), ("log",)):
+            code, out, err = self.two(*args)
+            self.assertEqual((code, out), (1, ""), args)
+            self.assertIn("nothing has run here", err)

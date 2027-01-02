@@ -1432,6 +1432,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1183** What no run can work with is said before anything is done or written (3): a `--shell-prefix` that cannot be split into words, or whose program is not installed. With the first the worker was started 17 times (P74); with the second no command and no check could start, and the model used all its tries. `queue run` looks at its options in the same way before it takes a task: with an address that is none, a key file that cannot be read or such a shell prefix it ends with 3, and the line is as it was. Each task was tried three times before, and all of them stood there as `could not run`.
 
+**P1184** `log --full` in a folder where a run was, but where no prompt was ever sent to a model (no server answered until the limit, or the run was stopped before), prints nothing, says on stderr `No prompt was sent to a model here, so there is no prompt and no reply to show. What happened instead: untildone log`, and ends with 0. It said `nothing has run here` (1), beside a `status` and a `log` that showed the run. Where nothing ran, `log` and `log --full` say that as before (1).
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

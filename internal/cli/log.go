@@ -21,6 +21,10 @@ func story(a *Args, root string) int {
 	path := filepath.Join(root, ".untildone", name)
 	file, err := os.Open(path)
 	if err != nil {
+		if full && isFile(filepath.Join(root, ".untildone", "journal.jsonl")) { // a run was here, but it never came to speak with a model
+			tell("No prompt was sent to a model here, so there is no prompt and no reply to show. What happened instead: untildone log" + at(root))
+			return 0
+		}
 		return nothingHere(root)
 	}
 	file.Close()
