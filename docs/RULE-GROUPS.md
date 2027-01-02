@@ -40,3 +40,6 @@ short project before and after.
 | audit | The answer of the third judge is not checked for being complete, as the first two are | `rules` | open |
 | interpreter, second run, step 2 | Eight turns in a row without a change, also with the five rules against lost thoughts | `act`, `sight` | open, the replay test is ready for it |
 | interpreter | Trying the rules of the task took an hour after the program was right | `rules` | open |
+| `hours`, all rules, round 1 | The program was right after 13.6 minutes. The look at the rules took the other 16.4, up to the limit, found no mistake, and the run ended as `UNPROVEN` for cases that the model had made up and nobody could judge | `rules` | open |
+| the same | "When END is earlier than START, the work went on past midnight" got no case: only the points of the lists were tried, and this rule stands in a sentence between them | `rules` | open |
+| the same | The same case was judged again and again: eight answers were left open, for about a minute each | `rules` | open |
