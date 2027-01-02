@@ -3261,6 +3261,16 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **Merged:** other agents had repaired two of these in the same night: `case-in-folder` (P1054) stands for `case-beside`, and what P718 says for `left-stays`; that a case knows what the person said since is now the rule `said-since` (P1088).
 - **Lesson:** `left-example` takes the `SUCCESS` from a right program whose task names example files without a command that is checked; whether that price is right has to be measured.
 
+### A whole night with trouble, set 04: a false SUCCESS, and a `rework` that repaired a file nobody uses
+
+- **Question:** Does a line of ten projects survive a night with trouble, and is every verdict true?
+- **Setup:** `bench/night/night.py`, set 04, `--trouble 04`, on `ef43f654`, Haiku at low effort behind `bench/haiku/serve.py`, context 32768, thinking off, 4 cores. One run for each project. From 02:20 on trials of this agent used the same model server, which made the last project slower. The repairs were made with the rules below.
+- **Result:** the line ended by itself after 1 h 37 min. 7 of 10 `SUCCESS` and right; the interpreter and the shop right and `UNPROVEN`; the website builder `SUCCESS` and wrong. A run and the whole line were killed, the line was stopped, a worker stood still for two minutes, tasks were added and moved: each time the work went on and nothing was lost. The false one: the rule about the marks in a text was broken by two mistakes; a case found one, it was repaired, and the rule counted as tried. `rework` with a line and its right result said `SUCCESS` and changed nothing that runs: the program has its own copy of a function, and the test and the repair went into the unused part beside it.
+- **Measured alone:** `broken-again`, by putting the broken rules of finished projects back in line on copies: 3 of 3 second looks found the other mistake of the website builder, and 2 of the 3 programs were really right after it; in the third only marks in the other order were repaired, and it was still a false `SUCCESS`; five right programs stayed right with the same verdict, and the look took 3 to 15 minutes more for these and 25 to 27 for the website builder, with 5 runs on one model server at a time. `test-what-runs`, the same words of `rework` on the same program: right in 3 of 3 with it, 0 of 1 without it. `proof-stays`, on a copy of the shop: `SUCCESS` with it, `UNPROVEN` without it, one run each.
+- **Verdict:** mixed: the line held, one verdict was false.
+- **What it changed:** `proof-stays` (P1069), `broken-again` (P1070), `test-what-runs` (P1071).
+- **Lesson:** That a mistake was found in a rule says that the rule is hard, not that it is done. And a test proves a repair only when it goes through what the person starts.
+
 ### The website builder from zero: a right SUCCESS
 
 - **Question:** Does a bigger project end in a right SUCCESS from zero, without `rework`?

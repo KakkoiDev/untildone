@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**290 experiments:** 121 worked, 67 failed or were refuted, 54 mixed, 30 inconclusive, 18 other.
+**291 experiments:** 121 worked, 67 failed or were refuted, 55 mixed, 30 inconclusive, 18 other.
 
 ## What failed or was refuted
 
@@ -460,6 +460,7 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [Two nights of ten projects with Haiku and trouble](EXPERIMENTS.md#two-nights-of-ten-projects-with-haiku-and-trouble) | **worked** With a model that is stronger than Flint. | What is left is a right program that is not called right, and not a wrong one that is. |
 | [The book-lending project from zero, on the merged version](EXPERIMENTS.md#the-book-lending-project-from-zero-on-the-merged-version) | **other** Partly worked. The program is right by all that the task says; the verdict is not. | Before a case is held against a program, every line of its output must come from the program. |
 | [A whole night with trouble, set 10, and three rules out of it](EXPERIMENTS.md#a-whole-night-with-trouble-set-10-and-three-rules-out-of-it) | **mixed** The promise held, but a right program stayed unproven. The rules `case-beside`, `left-stays` and `left-example` are shown by contract tests only; none was measured alone with a bench. | `left-example` takes the `SUCCESS` from a right program whose task names example files without a command that is checked; whether that price is right has to be measured. |
+| [A whole night with trouble, set 04: a false SUCCESS, and a `rework` that repaired a file nobody uses](EXPERIMENTS.md#a-whole-night-with-trouble-set-04-a-false-success-and-a-rework-that-repaired-a-file-nobody-uses) | **mixed** The line held, one verdict was false. | That a mistake was found in a rule says that the rule is hard, not that it is done. And a test proves a repair only when it goes through what the person starts. |
 | [The website builder from zero: a right SUCCESS](EXPERIMENTS.md#the-website-builder-from-zero-a-right-success) | **worked** One run. | A right SUCCESS of a bigger project with this model is possible; how often, one run does not say. |
 | [The contract with the Python of a Mac](EXPERIMENTS.md#the-contract-with-the-python-of-a-mac) | **worked** The gaps are closed, but for one hint: what an error said that a program caught and returned is known from 3.12 on only. | A help that switches itself off without a word must be tried where it is off. |
 | [Who judges a case can say that the task leaves it open](EXPERIMENTS.md#who-judges-a-case-can-say-that-the-task-leaves-it-open) | **worked** For the questions of one night with a model that is stronger than Flint. | A question whose answers have no room for "nobody can say" gets an invented answer, also from a model that writes beside it that it does not know. |

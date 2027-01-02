@@ -825,7 +825,7 @@ class Rules(Case):
             with self.subTest(commands=commands, off=off):
                 self.tearDown()
                 self.setUp()
-                self.env["UNTILDONE_WITHOUT"] = off
+                self.env["UNTILDONE_WITHOUT"] = f"{off},broken-again".strip(",")               # one look: what each case printed then is compared below
                 plain = self.writer(lambda rule: {"case": "a word twice", "files": [], "commands": commands, "must_print": ["c"]})
 
                 def script(n, body):
