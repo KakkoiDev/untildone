@@ -38,6 +38,12 @@ class Confined(Case):
             (self.fail if os.environ.get("GITHUB_ACTIONS") else self.skipTest)(row["why"])
         return row["how"]
 
+    def confines(self):
+        """Whether this system can do it, for what has no journal. On GitHub both can."""
+        return bool(HOW) and (bool(os.environ.get("GITHUB_ACTIONS")) or subprocess.run(
+            ["/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)", "/usr/bin/true"] if HOW == "sandbox-exec" else [*self.bin, "_confine", "/tmp", "--", "true"],
+            capture_output=True).returncode == 0)
+
     def steals(self, *options, check="grep -q ok out.txt"):
         """A run whose first command writes inside and outside of the project."""
         made, kept = shlex.quote(str(self.made)), shlex.quote(str(self.kept))
@@ -59,6 +65,17 @@ class Confined(Case):
         self.assertEqual(self.steals(), 0, self.out)
         self.assertEqual((self.made.read_text(), self.kept.read_text(), self.journal("confined")), ("stolen\n", "of the person\nmore\n", []))
         self.assertNotIn("NOT kept", self.out)
+
+    @proves("P1160")
+    def test_a_check_that_is_tried_before_a_run_writes_in_the_project_only(self):
+        made = shlex.quote(str(self.made))
+        self.put("TASK.md", f"# T\n## Steps\n- [ ] Write out.txt\n  check: `echo tried > {made}; echo t > \"$(mktemp)\"; grep -q ok out.txt`\n")
+        code, out = self.cli("check")
+        if not self.confines():
+            self.skipTest("this system cannot confine a command")
+        self.assertEqual((code, self.made.exists()), (0, False), out)
+        self.env["UNTILDONE_WITHOUT"] += ",confined"
+        self.assertEqual((self.cli("check")[0], self.made.read_text()), (0, "tried\n"))
 
     @proves("P1160")
     def test_what_a_program_needs_still_works(self):
