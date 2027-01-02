@@ -496,6 +496,50 @@ class Rules(Case):
                 self.assertEqual((huge in stood, " c c" in stood, any(told)), (bool(off), not off and not stubborn, not off), self.out)
                 self.assertEqual(self.text("show.py"), PLAIN if stubborn else ONCE, self.out)
 
+    @proves("P1113")
+    def test_a_case_that_breaks_the_form_of_the_task_is_none(self):
+        """Real: `order 1 Ann Lee 2026-01-15` where the task says `order NUMBER CUSTOMER DATE`, and a customers.csv without its first line. A right shop was UNPROVEN."""
+        task = ("`python3 show.py FILE` sums up what was sold. The first line of FILE is `name,count`, and each other line is a name and a whole number. "
+                "example.out is what is printed for `bash example.sh`, and sold.csv belongs to it.\n\n"
+                "- It prints each name once.\n- The names are sorted.\n- Behind each name stands its sum.")
+        sums = ("import sys\nsums = {}\nfor line in open(sys.argv[1]).read().split('\\n')[1:-1]:\n    name, count = line.split(',')\n    sums[name] = sums.get(name, 0) + int(count)\n"
+                "for name in sorted(sums):\n    print(name, sums[name])\n")
+        last = sums.replace("sums.get(name, 0) + ", "")                          # right for the example, and breaks the third rule
+        bent = sums.replace("sums = {}\n", "sums = {}  # bent\n")
+        many, headless = ("name,count\ntea, green,2\n", ["tea, green 2"]), ("tea,2\ncup,3\n", ["cup 3", "tea 2"])
+        twice, told = ("name,count\ntea,2\ntea,3\n", ["tea 5"]), " For a line that has more than two parts it prints `bad line`."
+        for name, (text, must), first, said, off, stands, left in (
+                ("a part too many", many, sums, "", "", False, sums), ("a part too many", many, sums, "", "known-form", True, bent),
+                ("no first line", headless, sums, "", "", False, sums), ("no first line", headless, sums, "", "known-form", True, bent),
+                ("a mistake of the program", twice, last, "", "", True, sums),
+                ("the task says what happens then", ("name,count\ntea, green,2\n", ["bad line"]), sums, told, "", True, bent)):
+            with self.subTest(name, off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                asked = []
+                case = {"case": name, "files": [{"name": "new.csv", "content": text}], "commands": [["python3", "show.py", "new.csv"]], "must_print": must}
+                plain = self.writer(lambda rule: case, first=first, repair=sums if first == last else bent)
+                self.put("sold.csv", "name,count\ntea,2\ncup,10\n")
+                self.put("example.sh", "python3 show.py sold.csv\n")
+                self.put("example.out", "cup 10\ntea 2\n")
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if RULE in text:
+                        asked.append("the form that the TASK gives" in text)
+                    if "What must command" in text:
+                        return {"because": "so it is", "prints": must}
+                    if "What does each command print" in text:
+                        return {"1": {"command": "x", "because": "so it is", "prints": must}}
+                    return plain(n, body)
+                self.run_task(script, *OPTIONS, "--effort", "2", task=task + said, check="")
+                self.assertEqual(any(e["stands"] for e in self.journal("rule_tried")), stands, self.out)
+                self.assertEqual((self.text("show.py"), any(asked)), (left, not stands), self.out)
+                if not stands:
+                    self.assertIn("NOT TRIED: no case could be run for 3 of the 3 rules", self.out)
+                    self.assertIn("SUCCESS", self.out)
+
     @proves("P755")
     def test_a_text_that_is_called_a_database_changes_no_program(self):
         """Real: after such a case the program deleted every file that was no database."""

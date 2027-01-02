@@ -588,6 +588,16 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 			w.untried = append(w.untried, py.Head(rule, 120))
 			return "", ""
 		}
+		if odd := w.unknownForm(found, startOf(blind)); odd != "" && given == nil {
+			if refused == "" && !ruleOff("second-case") && !w.cfg.Over(0) && time.Now().Before(w.casesUntil) {
+				w.log("case_again_written", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "why", "not the form: "+odd)
+				return w.tryCase(about, blind, rule, fmt.Sprintf("\n\nYou wrote this case before: %s\nBut it has %s and the TASK does not say what happens then, so nobody can say what is right. Write a case for this rule "+
+					"in which every file that goes in has the form that the TASK gives for it.", found.Get("case"), odd), nil, later, number)
+			}
+			w.log("rule_tried", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "must", must, "got", "", "stands", false, "why", "not the form: "+odd)
+			w.untried = append(w.untried, py.Head(rule, 120))
+			return "", ""
+		}
 		if name, folder := w.besideFolder(found); name != "" {
 			if refused == "" && given == nil && !ruleOff("second-case") && !w.cfg.Over(0) && time.Now().Before(w.casesUntil) {
 				w.log("case_again_written", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "why", "its files are not read")
