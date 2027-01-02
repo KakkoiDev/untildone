@@ -80,7 +80,7 @@ func (w *Worker) provenRun() (*task.Step, string) {
 		slices.Reverse(steps)
 	}
 	for _, s := range steps {
-		if s.Suspected && !ruleOff("own-example") {
+		if (s.Suspected || s.Added && strings.HasPrefix(s.Text, RulesBroken)) && !ruleOff("own-example") {
 			continue
 		}
 		if found := comparedIn(s); s.Status == "done" && len(found) > 0 {
