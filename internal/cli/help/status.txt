@@ -16,8 +16,8 @@ OPTIONS
   --no-input    never ask a question (status never does)
 
 The first line is the verdict: SUCCESS, UNPROVEN or FAILED. Then "done": every
-check passes; "finished": some check does not pass; "incomplete": out of time.
-[x] done, [ ] open, [~] the check does not pass (the best version was kept),
-[!] nothing was made, [-] nothing to do. Exit codes: 0; 1 nothing has run here.
+step is done; "finished": it ended, but a step was given up; "incomplete": out
+of time. [x] done, [ ] open, [~] given up, the best version was kept, [!]
+nothing was made, [-] nothing to do. Exit codes: 0; 1 nothing has run here.
 
 MORE https://github.com/KakkoiDev/untildone#what-happened

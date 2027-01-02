@@ -19,8 +19,11 @@ COMMANDS
   move    give a waiting task another place, also while the line runs
   remove  take a task out of the line
 
-In front of a task: [x] done, [~] finished, but some check does not pass,
-[!] could not run, [>] runs now, [ ] waits.
+In front of a task: [x] over: SUCCESS, or UNPROVEN (the line says why),
+[~] over: FAILED, a step was given up, [!] could not run, [>] runs now,
+[ ] waits. "2/3 tasks finished" counts [x] and [~]: in the line a finished
+task is one that is over, however it ended. In a report "finished" is a run
+that ended with a step given up, and "done" one with every step done.
 
 OPTIONS
   --json      the line for other programs; the fields are described in SPEC.md
