@@ -1424,6 +1424,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1071** The test that is written for the words of a person (P165) calls what the person starts: a Python file that no started program uses, nor anything that one uses, is not shown to who writes the test, and a test that imports it is not taken (the rule `test-what-runs`). Started is what a check, a shell script of the project or a command in the task starts. A file that the person names is allowed, and so is every file when a program loads others by names that it works out, or when nothing is known to be started.
 
+**P1210** P714 (2) holds for every character that Unicode says is drawn as nothing (its property Default_Ignorable_Code_Point: the soft hyphen, the joiner of graphemes, the fillers of Hangul, the selectors of variations, the tags and the others), and for the marks of a note between the lines: none of them reaches the model from a page or a search result, and none hides an order of P714 (3) by standing in the middle of a word. Only the two that join letters (U+200C, U+200D) stay in the text, because Persian and the scripts of India need them; an order is seen through them.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

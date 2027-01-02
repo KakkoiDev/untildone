@@ -11,15 +11,17 @@ import (
 )
 
 // Visible is for strings.Map. It takes out what a person cannot see: characters that steer a terminal, turn text around, or carry words
-// that only a program reads.
+// that only a program reads. These are the characters that Unicode says are drawn as nothing (Default_Ignorable_Code_Point) and the marks
+// of a note between the lines, without the two that join letters (U+200C, U+200D), which Persian and the scripts of India need.
 func Visible(r rune) rune {
 	switch {
 	case r == '\n', r == '\t':
 		return r
 	case unicode.IsControl(r), r == 0xA0:
 		return ' '
-	case r == 0xAD, r == 0x200B, r == 0x200E, r == 0x200F, r >= 0x202A && r <= 0x202E, r >= 0x2060 && r <= 0x2069, r == 0xFEFF,
-		r >= 0xE0000 && r <= 0xE007F, r >= 0xE0100 && r <= 0xE01EF:
+	case r == 0xAD, r == 0x34F, r == 0x61C, r == 0x115F, r == 0x1160, r == 0x17B4, r == 0x17B5, r >= 0x180B && r <= 0x180F, r == 0x200B, r == 0x200E, r == 0x200F,
+		r >= 0x202A && r <= 0x202E, r >= 0x2060 && r <= 0x206F, r == 0x3164, r >= 0xFE00 && r <= 0xFE0F, r == 0xFEFF, r == 0xFFA0, r >= 0xFFF0 && r <= 0xFFFB,
+		r >= 0x1BCA0 && r <= 0x1BCA3, r >= 0x1D173 && r <= 0x1D17A, r >= 0xE0000 && r <= 0xE0FFF:
 		return -1
 	}
 	return r
