@@ -185,11 +185,12 @@ func notTheForm(goal, example, text string) (odd string, known bool) {
 	}
 	forms, firsts := formsIn(goal)
 	if sentence, is := firsts[theirs[0]]; is {
-		if known = true; len(lines) == 0 || lines[0] != theirs[0] {
+		at := slices.Index(lines, theirs[0]) // below a line of another kind it is still there
+		if known = true; at < 0 {
 			return fmt.Sprintf("a file without its first line `%s`,", theirs[0]), true
 		}
 		rows := newForm(theirs[0])
-		if theirs, lines = theirs[1:], lines[1:]; rows != nil && len(rows.names) > 1 && regexp.MustCompile(`^[a-z_]+(?:[,;|][a-z_]+)+$`).MatchString(rows.said) {
+		if theirs, lines = theirs[1:], slices.Delete(lines, at, at+1); rows != nil && len(rows.names) > 1 && regexp.MustCompile(`^[a-z_]+(?:[,;|][a-z_]+)+$`).MatchString(rows.said) {
 			if !strings.Contains(example, `"`) { // the last column has no comma in it either
 				rows.parts = regexp.MustCompile(strings.TrimSuffix(rows.parts.String(), `(.*)$`) + `([^,;|]*)$`)
 			}

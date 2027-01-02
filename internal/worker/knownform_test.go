@@ -35,6 +35,7 @@ func TestACaseHasTheFormThatTheTaskGives(t *testing.T) {
 		{shopTask, customers, "name,discount\n", false},
 		{iniTask, ini, "name=Notes\n", true},
 		{iniTask, ini, "[main]\nname=My own notes\n", false},
+		{iniTask, ini, "a=b\n[main]\nname=My own notes\n", false},
 		// a part too many, or one of another kind
 		{shopTask, shopOrders, "order 1 Ann Lee 2026-01-15\nTEA 2\n", true},
 		{shopTask, shopOrders, "order 1 anna 15.01.2026\nTEA 2\n", true},
