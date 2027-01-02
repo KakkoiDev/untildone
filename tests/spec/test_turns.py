@@ -640,6 +640,20 @@ class Conversations(Case):
         self.assertTrue(self.journal("overflow"))
         self.assertEqual(self.journal("server_error"), [])
 
+    @proves("P35", "P1152")
+    def test_a_prompt_with_shown_turns_that_the_server_refuses_is_made_smaller_too(self):
+        """The window is far smaller than --ctx says. Without the shown turns (P1152) the third prompt fits, in the same attempt. With them the attempt keeps
+        them after the window has turned out to be under 16,384: four prompts in a row have the same size, each refusal takes 30% off the window that
+        is believed, and the attempt ends with "the prompt did not fit" (review of 2027-01-03)."""
+        ends = {}
+        for given in ((), ("--think", "on")):
+            self.again()
+            self.put("notes.txt", "some words here\n" * 280)
+            self.assertEqual(self.run_task(lambda n, body: WRITE, *given, "--ctx", "32768", server={"n_ctx": 1000}), 0, self.out)
+            ends[given] = (self.state()["steps"][0]["attempts"], [e["why"] for e in self.journal("attempt_over")], self.state()["config"]["ctx"])
+        self.assertEqual(ends[()][:2], (1, []))
+        self.assertEqual(ends["--think", "on"], ends[()])
+
 
 class Repairs(Case):
     @proves("P37")
