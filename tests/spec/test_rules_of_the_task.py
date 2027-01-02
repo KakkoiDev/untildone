@@ -1386,6 +1386,37 @@ class Rules(Case):
                 self.assertEqual([e["stands"] for e in tried[:1]], [stands], tried)
                 self.assertEqual(self.text("show.py"), ONCE, self.out)
 
+    @proves("P1117")
+    def test_two_answers_against_the_program_that_do_not_agree_do_not_make_it_right(self):
+        """The case itself had a slip (`cx`), one answer said the same, and the other said rightly `c`. The program had printed `c c`, nobody was for it, and
+        it was a SUCCESS. And when one answer is for the program and the other says something that nobody printed, the third decides as well."""
+        slip, mine = {**TWICE, "must_print": ["cx"]}, ["c", "c"]
+        for name, off, first, two, third, code, left in (("both against it, and the third agrees with one", "", PLAIN, (["cx"], ["c"]), ["c"], 0, ONCE),
+                                                         ("both against it, and the third for it", "", PLAIN, (["cx"], ["c"]), mine, 4, PLAIN),
+                                                         ("one for it, and the third against it", "", PLAIN, (["c"], mine), ["c"], 0, ONCE),
+                                                         ("one for it, and the third for it", "", PLAIN, (["c"], mine), mine, 0, PLAIN),
+                                                         ("the program is right", "", ONCE, (["cx"], ["c"]), ["c"], 0, ONCE),
+                                                         ("without the rule", "any-two-answers", PLAIN, (["cx"], ["c"]), None, 0, PLAIN)):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                whole, asked, said = self.writer(lambda rule: slip if "once" in rule else UNREADABLE, first=first), [], []
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if "Two readers of the TASK do not agree" in text:
+                        asked.append(text)
+                        return {"because": "it prints each word once", "prints": third}
+                    if "What must command" in text:
+                        said.append(text)
+                        return {"because": "so it is", "prints": two[(len(said) - 1) % 2]}
+                    return whole(n, body)
+                self.assertEqual(self.run_task(script, *OPTIONS, task=TASK, check=""), code, self.out)
+                self.assertEqual(self.text("show.py"), left, self.out)
+                self.assertEqual(len(asked), 0 if off else 1, self.out)
+                self.assertEqual(bool(self.journal("case_open")), code == 4, self.out)
+
     @proves("P1072", "P1117")
     def test_one_who_says_that_the_task_leaves_it_open_does_not_make_a_program_right(self):
         """One of two said what is wrong, the other that the task does not decide it: the wrong program was a SUCCESS. Now the third decides."""
