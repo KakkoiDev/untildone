@@ -46,16 +46,16 @@ class EachFile(Case):
 
         def script(n, body):
             if wants_file(body):
-                return texts[next(f for f in texts if f"content of {f}" in body["messages"][-1]["content"])]
+                return "```\n" + texts[next(f for f in texts if wants_file(body, f))] + "```"
             return {"thought": "", "tool": "run", "command": f"echo look {n}"} if kind(body) == "action" else {"command": "none"}
         for off in "", "each-file":
             with self.subTest(off=off):
                 self.tearDown()
                 self.setUp()
                 self.env["UNTILDONE_WITHOUT"] = off
-                self.steps("Write lexer.py, which cuts the text into words, and mini.py: `print` with a number. | python3 mini.py 'print 1' | grep -qx 1".replace("' | grep", "' > out.txt; grep").replace("-qx 1", "-qx 1 out.txt"))
+                self.steps("Write lexer.py, which cuts the text into words, and mini.py, which prints the number. | python3 mini.py 'print 1' > out.txt; grep -qx 1 out.txt")
                 self.assertEqual(self.run_task(script, "--rework", "0", "--effort", "1", task="TASK.md", check=""), 5 if off else 0, self.out)
-                self.assertEqual([e["path"] for e in self.journal("straight_to_file")][:2], ["lexer.py", "mini.py"][:1 if off else 2] + ["lexer.py"] * 0, self.journal("straight_to_file"))
+                self.assertEqual([e["path"] for e in self.journal("straight_to_file")][:2], ["lexer.py", "mini.py"][:1 if off else 2], self.journal("straight_to_file"))
 
 
 class Requests(Case):
