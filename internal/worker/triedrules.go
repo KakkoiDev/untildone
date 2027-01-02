@@ -341,7 +341,7 @@ func (w *Worker) tryRound() bool {
 		for _, s := range w.state.Steps {
 			last = max(last, s.ID)
 		}
-		w.store.AddStep(last+1, "The example comes out right, but these rules of the task do not hold yet:\n- "+strings.Join(told, "\n- ")+
+		w.store.AddStep(last+1, RulesBroken+"\n- "+strings.Join(told, "\n- ")+
 			"\nRepair the program so that they hold, and everything else stays as it is.", strings.Join(checks, " && "), "model")
 		added := w.state.Steps[len(w.state.Steps)-1]
 		added.Added, added.Suspected, added.Creates = true, true, programs
@@ -470,6 +470,9 @@ type caseLater struct {
 
 // ThoughtUpCases stands in Looked before what came of the cases.
 const ThoughtUpCases = ", each with a case that the model thought up: "
+
+// RulesBroken begins what a step that repairs such cases says to the model.
+const RulesBroken = "The example comes out right, but these rules of the task do not hold yet:"
 
 // tryCase gives the check of a case that stands, and the case in words. The case is thought up, or given; what looks right goes into later.
 func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, later *[]caseLater, number int) (check, tale string) {

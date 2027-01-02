@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/KakkoiDev/untildone/internal/task"
+	"github.com/KakkoiDev/untildone/internal/worker"
 )
 
 // reportOf is the report of a run that has ended in this state.
@@ -88,4 +89,20 @@ func TestACaseThatWasRepairedIsSaidToBeRepaired(t *testing.T) {
 		})
 		says(t, text, []string{want}, nil)
 	}
+}
+
+// Real, in a night of ten projects: the person said with --accept that the result is right. The report then ticked a step called "these rules of the
+// task do not hold yet", and told of the repaired mistakes as if the program still made them.
+func TestACaseThatWasRepairedIsStillSaidToBeRepairedWhenThePersonHasAcceptedIt(t *testing.T) {
+	saw := "1 of the 3 rules in the task, each with a case that the model thought up: each once (rule-1.sh): the program prints it twice"
+	text := reportOf(t, func(s *task.State) {
+		repair := &task.Step{ID: 2, Text: "The example comes out right, but these rules of the task do not hold yet:\n- each once (rule-1.sh)", Added: true,
+			Check: "bash rule-1.sh | diff - rule-1.out", CheckFrom: "model", Status: "done", Suspected: true, Turns: 1, Attempts: 1}
+		worker.TakeUp(repair, "", repair.Check) // what --accept does
+		repair.Status = "done"
+		s.Status, s.Looked = "done", []string{saw}
+		s.Steps = []*task.Step{{ID: 1, Text: "make", Check: "bash try.sh | grep a", CheckFrom: "user", Status: "done", Turns: 1, Attempts: 1}, repair}
+	})
+	says(t, text, []string{"SUCCESS:", "2. Repair the program for cases that the model thought up: rule-1.sh", "Not right at first, and right now: each once (rule-1.sh)"},
+		[]string{"do not hold yet"})
 }

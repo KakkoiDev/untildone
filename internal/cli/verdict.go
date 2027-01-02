@@ -254,7 +254,7 @@ func notInstalled(s *task.Step) string {
 // titleOf is what a step is about. The steps that the harness added say to the model what is wrong now; a report is read when that is over.
 func titleOf(s *task.Step) string {
 	switch {
-	case s.Suspected && s.CheckFrom == "model":
+	case s.Suspected && s.CheckFrom == "model", s.Added && strings.HasPrefix(s.Text, worker.RulesBroken) && ruleScript.MatchString(s.Check): // also when the person has accepted these cases
 		return "Repair the program for cases that the model thought up: " + strings.Join(ruleScript.FindAllString(s.Check, -1), ", ")
 	case s.Waits:
 		return "Repair the program that waited for somebody to type something"
@@ -313,7 +313,7 @@ func repaired(state *task.State, line string) string {
 	all, right := ruleScript.FindAllString(line, -1), []string{}
 	for _, s := range state.Steps {
 		for _, name := range ruleScript.FindAllString(s.Check, -1) {
-			if s.Suspected && s.Status == "done" && strings.Contains(line, "("+name+")") && !slices.Contains(right, name) {
+			if s.Status == "done" && strings.Contains(line, "("+name+")") && !slices.Contains(right, name) {
 				right = append(right, name)
 			}
 		}
