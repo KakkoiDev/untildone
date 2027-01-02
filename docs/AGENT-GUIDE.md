@@ -1,7 +1,7 @@
 # How to use untildone: a guide for an agent
 
 For an AI agent (or a person) that hands work to untildone and must report truthfully what came of it. Commands were checked against
-`--help` on 2026-12-29, and the parts about the end of a run on 2027-01-01. When this page and `untildone COMMAND --help` differ, the help is right; correct this page.
+`--help` on 2026-12-29, and the parts about the end of a run on 2027-01-01 and, with a scripted model, on 2027-01-03. When this page and `untildone COMMAND --help` differ, the help is right; correct this page.
 
 ## The three phases
 
@@ -50,7 +50,7 @@ untildone run P/TASK.md --dir P --model flint-1.1 --url http://127.0.0.1:8099/v1
 | Exit code | Verdict | What to tell the person |
 |---|---|---|
 | 0 | `SUCCESS` | it passes; name what was tested, and every line with `NOT TESTED`, from `WHAT WAS TESTED` in the report |
-| 4 | `UNPROVEN` | it is finished, but something is not proven: nobody checked the content of some step, or only tests that the model thought up passed. Give an example or a check of the person in the task, and it can be `SUCCESS` |
+| 4 | `UNPROVEN` | it is finished, but something is not proven, and the first line says what: nothing tested what some step made, only tests that the model thought up passed, or the rules of the task were not tried (then `--ctx 16384` or more). Give an example or a check of the person in the task, and it can be `SUCCESS` |
 | 5 | `FAILED` | some check does not pass; the best version was kept |
 | 2 | `FAILED` | the limit of `--hours` or `--attempts` was reached |
 | 2 | none | a mistake in the command line: nothing was done |
@@ -60,6 +60,11 @@ untildone run P/TASK.md --dir P --model flint-1.1 --url http://127.0.0.1:8099/v1
 - The report is `P/.untildone/report.txt`. Read it before you say anything about the result.
 - `SUCCESS` says that the checks pass, not that the program is right. It was false for 1 or 2 of 50 small apps in each round and for each finished run of one
   bigger project, always over a rule that the example did not reach.
+- `SUCCESS` is said of the whole run, and proof belongs to each step. A step whose line under `WHAT WAS TESTED` says `(the model thought this up)` has
+  no proof of the person, also when another step has one: name it as unproven. A step with `WEAK CHECK` would also pass with an empty result.
+- The finished program is run again, tried with other input and against the rules of the task only where a check compares it with an example
+  (point 2 above). When a command is the only check (`--check COMMAND`), that command is all that was tried, and the report does not say more than
+  `Nothing else was tried`.
 - `NOT TESTED, no check makes the program say this` names a message of the program that nobody has seen. Look whether the task asks for it.
 - `NOT TRIED: no case could be run for N of the M rules in the task` names rules that only your own check can prove.
 - `rule-1.sh` with `rule-1.out` is a case that the model thought up and that the program did not pass. Read it: the model can be wrong.
