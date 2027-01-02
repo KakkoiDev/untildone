@@ -89,3 +89,28 @@ func TestAnAnswerThatNobodyLooksAtIsNoProofWithWget(t *testing.T) {
 		t.Error("an answer that is looked at is a proof")
 	}
 }
+
+// Real, with a stand-in for the model: "Delete old.txt." after a run, old.txt was deleted, and the run was UNPROVEN with the advice to say what proves it.
+func TestThatAFileIsGoneProvesAStepThatOnlyDeletesIt(t *testing.T) {
+	for _, one := range []struct {
+		text, check, from string
+		unproven          bool
+	}{
+		{"Delete old.txt.", "test ! -e old.txt", "file", false},
+		{"Please delete old.txt and notes.txt", "test ! -e old.txt && test ! -e notes.txt", "file", false},
+		{"Delete old.txt and notes.txt.", "test ! -e old.txt", "file", true},          // nothing looks whether notes.txt is gone
+		{"Delete old.txt and make add.py faster.", "test ! -e old.txt", "file", true}, // it says more than to delete
+		{"Delete old.txt.", "test -s old.txt", "file", true},                          // not the look that it is gone
+		{"Write old.txt.", "test -s old.txt", "file", true},                           // as ever
+		{"Delete old.txt.", "", "none", true},                                         // nothing looked at all
+		{"Delete old.txt when the sum is 0.", "test ! -e old.txt", "file", true},      // what a program does
+	} {
+		if got := Unproven(&task.Step{Status: "done", Text: one.text, Check: one.check, CheckFrom: one.from}); got != one.unproven {
+			t.Errorf("%s, with %q: unproven %v, want %v", one.text, one.check, got, one.unproven)
+		}
+	}
+	t.Setenv("UNTILDONE_WITHOUT", "only-gone")
+	if !Unproven(&task.Step{Status: "done", Text: "Delete old.txt.", Check: "test ! -e old.txt", CheckFrom: "file"}) {
+		t.Error("without the rule it is as before")
+	}
+}
