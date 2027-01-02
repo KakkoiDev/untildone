@@ -85,7 +85,7 @@ func closed(reply llm.Reply) llm.Reply {
 	return reply
 }
 
-// The rule repair-is-no-add: "Run mini.py on all the examples, and repair what is not right" adds nothing to mini.py. Told that it has to be added there, a
+// triesAndRepairs, for the rule mend-not-add: "Run mini.py on all the examples, and repair what is not right" adds nothing to mini.py. Told that it has to be added there, a
 // 40B model wrote mini.py again, and the mistake was in tree.py.
 var triesAndRepairs = rule(`(?:^|[.;,:]\s+|\b(?:and|then)\s+)(?:repair|fix|correct|debug|mend)\b`, py.I|py.M)
 
@@ -96,11 +96,8 @@ var triesAndRepairs = rule(`(?:^|[.;,:]\s+|\b(?:and|then)\s+)(?:repair|fix|corre
 // the file back as it was, 6 times of 6. Told that the file does not do this yet, with the step said last, it wrote the new
 // function 5 times of 6.
 func (w *Worker) notYet(step *task.Step, name string) bool {
-	if (step.Suspected || step.Waits) && !ruleOff("mend-not-add") {
+	if (step.Suspected || step.Waits || triesAndRepairs.Search(step.Text) != nil) && !ruleOff("mend-not-add") {
 		return false // its cases show that a line is wrong. Asked for "only the NEW code", a 40B model that knew the wrong word gave the file back as it was, four times
-	}
-	if triesAndRepairs.Search(step.Text) != nil && !ruleOff("repair-is-no-add") {
-		return false
 	}
 	return name != "" && name != w.unseen && step.Aim.File == "" && w.began(step) != nil && slices.Contains(w.named(step), name) && w.untouched(name) && w.proven(step, name)
 }

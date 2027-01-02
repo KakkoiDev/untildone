@@ -2646,7 +2646,7 @@ class Tasks(Case):
     @proves("P53")
     def test_what_the_step_deletes_must_be_gone(self):
         self.put("old.tmp", "x")
-        self.assertEqual(self.own_check("Delete old.tmp", "true", lambda n: shell("rm old.tmp")), 4, self.out)
+        self.assertEqual(self.own_check("Delete old.tmp", "true", lambda n: shell("rm old.tmp")), 0, self.out)  # it was to go, and the harness saw that it is gone: P1150
         self.assertEqual(self.there("old.tmp"), [False])
 
     @proves("P53")
