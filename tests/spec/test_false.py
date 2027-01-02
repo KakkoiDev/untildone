@@ -49,8 +49,10 @@ class False_(Case):
         self.assertEqual(self.writes({"app.py": HELLO}, task="TASK.md"), (4, "UNPROVEN"), self.out)
         self.assertIn("NOT TESTED, its check only looks whether the program is there or can be started: test -s app.py", self.out)
         self.assertIn('Say what proves it:             untildone rework --step N --check "COMMAND"', self.out)
-        self.steps("Write part.py | test -s part.py\nWrite app.py | python3 app.py | grep -q hello")   # the whole proves the part
-        self.assertEqual(self.writes({"part.py": "x = 1\n", "app.py": HELLO}, task="TASK.md"), (0, "SUCCESS"), self.out)
+        self.steps("Write part.py | test -s part.py\nWrite app.py | python3 app.py | grep -q hello")   # the whole proves the part that it loads (P1172)
+        self.assertEqual(self.writes({"part.py": "x = 1\n", "app.py": HELLO}, task="TASK.md"), (4, "UNPROVEN"), self.out)   # and not one that it never loads
+        (self.root / "app.py").unlink()
+        self.assertEqual(self.writes({"part.py": "x = 1\n", "app.py": "import part\n" + HELLO}, task="TASK.md"), (0, "SUCCESS"), self.out)
         self.steps("Write note.txt | test -s note.txt")                                                 # a text is for the person to read
         self.assertEqual(self.writes({"note.txt": "hello\n"}, task="TASK.md"), (0, "SUCCESS"), self.out)
         self.assertIn("only that note.txt is there and not empty. What is in it was NOT tested", self.out)

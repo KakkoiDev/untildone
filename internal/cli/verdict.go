@@ -70,6 +70,13 @@ func verdict(state *task.State) (word, why string) {
 			}
 			return "UNPROVEN", "every check passes, but " + by + ". Look at the result yourself"
 		}
+		if len(state.OwnSteps) > 0 { // something is the person's, but not for these steps (the rule own-step)
+			var own []string
+			for _, id := range state.OwnSteps {
+				own = append(own, fmt.Sprint(id))
+			}
+			return "UNPROVEN", "every check passes, but only the model's own test proves what " + steps(own) + " made, so a mistake in what it understood would not show. Look at the result yourself"
+		}
 		if state.Unsure != "" {
 			return "UNPROVEN", "every check passes, but " + state.Unsure + ", see below. Look at the result yourself"
 		}
@@ -268,10 +275,11 @@ func titleOf(s *task.Step) string {
 	return firstLine(s.Text)
 }
 
-// lastTested is the last finished step that the model tested.
+// lastTested is the last finished step that the model tested: of those that made a program which nothing else proves, if there are any, because
+// the yes of the person is missing there.
 func lastTested(state *task.State) (last *task.Step) {
 	for _, s := range state.Steps {
-		if s.Status == "done" && s.CheckFrom == "model" && s.Check != "" {
+		if s.Status == "done" && s.CheckFrom == "model" && s.Check != "" && (len(state.OwnSteps) == 0 || slices.Contains(state.OwnSteps, s.ID)) {
 			last = s
 		}
 	}
@@ -301,7 +309,11 @@ func whatWasTested(root string, state *task.State, same string) (out []string) {
 		out = append(out, "  You said that the result is right, and nothing else looked at: "+strings.Join(state.YesTo, ", "))
 	}
 	for _, s := range untested {
-		out = append(out, fmt.Sprintf("  Step %d: NOT TESTED", s.ID)+onlyLooked(s))
+		line := fmt.Sprintf("  Step %d: NOT TESTED", s.ID) + onlyLooked(s)
+		if s.Unused { // the rule loaded-later
+			line += ". No later check that tests something runs or loads this program"
+		}
+		out = append(out, line)
 	}
 	for i, p := range state.Unrun {
 		if i == mostUnrun {
@@ -344,6 +356,9 @@ func onlyLooked(s *task.Step) string {
 	}
 	if s.NoTests {
 		return ", its check runs the tests, and there are none: " + py.Head(oneLine(s.Check), 300)
+	}
+	if worker.OnlyWords(s) {
+		return ", its check only looks for words in the text of the program, and does not run it: " + py.Head(oneLine(s.Check), 300)
 	}
 	return ", its check only looks whether the program is there or can be started: " + py.Head(oneLine(s.Check), 300)
 }
@@ -396,7 +411,7 @@ func whatNow(word string, state *task.State, same string) (out []string) {
 		return append(out, "  If something in it is wrong:    untildone rework \"what should be different\"",
 			"  Or say what proves it:          untildone rework --step N --check \"COMMAND\"")
 	}
-	if word == "UNPROVEN" && state.OnlyOwn && !state.LookSkipped && len(first(worker.Untested(state))) == 0 {
+	if word == "UNPROVEN" && (state.OnlyOwn || len(state.OwnSteps) > 0) && !state.LookSkipped && len(first(worker.Untested(state))) == 0 {
 		if state.Drafted {
 			out = append(out, "  If the checks are right:        take that line out of TASK.md, then: untildone run")
 		} else if s := lastTested(state); s != nil && !strings.ContainsAny(s.Check, "\n") && len(s.Check) <= 200 {

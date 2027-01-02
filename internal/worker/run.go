@@ -232,6 +232,7 @@ func (w *Worker) lastLook() string {
 	}
 	if len(broken) == 0 {
 		w.partsApart()
+		w.notLoaded()
 	}
 	if len(broken) == 0 && w.rework() {
 		return ""
@@ -263,6 +264,7 @@ func (w *Worker) lastLook() string {
 		}
 		state.NotCompared = w.notSeen(w.notCompared())
 		state.OnlyOwn = w.onlyOwnTests()
+		state.OwnSteps = w.onlyOwnSteps()
 		return "done"
 	}
 	var ids []string

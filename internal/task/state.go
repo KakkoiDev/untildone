@@ -42,6 +42,7 @@ type State struct {
 	Ruined      []string `json:"ruined,omitempty"`         // files of the person that the model itself changed, not a program (the rule data-afresh)
 	EmptyBreaks []string `json:"empty_breaks,omitempty"`   // files of the example: the task speaks of an empty one, and the program breaks off on it
 	OnlyOwn     bool     `json:"only_own_tests,omitempty"` // only tests of the model prove the work
+	OwnSteps    []int    `json:"only_own_steps,omitempty"` // the steps that made a program which only a test of the model proves
 	Drafted     bool     `json:"drafted,omitempty"`        // the checks of the TASK.md are from `untildone draft`, and nobody said that they are right
 	LookSkipped bool     `json:"look_skipped,omitempty"`   // a compared program could not be tried on other input before the run ended
 	Agreed      string   `json:"agreed,omitempty"`         // what the parts of the program have for each other
@@ -127,6 +128,8 @@ type Step struct {
 	Replaced       string   `json:"replaced,omitempty"`  // the check of the TASK.md in whose place OwnCheck is
 	PartOf         string   `json:"part_of,omitempty"`   // the program that puts this part together with others
 	Apart          bool     `json:"apart,omitempty"`     // a part that its program does not use, so that the program proves nothing of it
+	Typed          bool     `json:"typed,omitempty"`     // its check came with --check of `run`: somebody typed it, no plan wrote it into a task file
+	Unused         bool     `json:"unused,omitempty"`    // its check only looks whether its program is there, and no later check that tests something runs or loads that program
 	Away           bool     `json:"away,omitempty"`      // a step of a plan that only deletes a file: that it is gone proves it
 	OnlyEnd        bool     `json:"only_end,omitempty"`  // what its check compares is right; it fails because a command in front of its | ended with an error
 	NoWork         string   `json:"no_work,omitempty"`   // why there is nothing to do for it: the step is done, and nobody worked on it

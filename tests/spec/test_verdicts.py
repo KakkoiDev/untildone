@@ -173,6 +173,29 @@ class Verdicts(Case):
         code, out = self.cli("rework", "--effort", "1", "--rework", "0", "--hours", "0.1", *self.options())
         self.assertEqual(code, 0, "repaired, and not called so\n" + out)
 
+    @proves("P1170", "P600")
+    def test_a_program_beside_a_step_that_the_person_proves(self):
+        """A kind of task, not of program: a TASK.md in which one step has a check of the person and the program has none. The model writes the average
+        in place of the median, and a test that the average passes: that was a SUCCESS. Whatever the program is, nothing of the person says so: it is
+        never a SUCCESS. With their example for the program the right one is, and the wrong one is not."""
+        right = "import sys\nn = sorted(int(l) for l in open(sys.argv[1]))\nprint(n[len(n) // 2])\n"
+        wrong, example = right.replace("n[len(n) // 2]", "sum(n) // len(n)"), " | python3 median.py k.txt | diff - k.out"
+        for theirs, program, codes in (("", wrong, (4,)), ("", right, (4,)), (example, right, (0,)), (example, wrong, (4, 5))):
+            with self.subTest(theirs=theirs, program=program):
+                self.tearDown()
+                self.setUp()
+                for name, text in {"n.txt": "1\n2\n3\n", "k.txt": "1\n2\n9\n", "k.out": "2\n"}.items():
+                    self.put(name, text)
+                self.steps("Write out.txt that says ok | grep -q ok out.txt\nWrite median.py: `python3 median.py FILE` prints the median of the numbers in FILE" + theirs)
+
+                def script(n, body, program=program):
+                    if kind(body) == "command":
+                        return {"file": "median.py", "check": "python3 median.py n.txt | grep -qx 2"}
+                    second = wants_file(body, "median.py") or kind(body) == "action" and (self.root / "out.txt").exists()
+                    return {**WRITE, "path": "median.py", "content": program} if second else WRITE
+                self.assertIn(self.run_task(script, "--rework", "0", "--effort", "1", "--hours", "0.1", task="TASK.md", check=None), codes, self.out)
+                self.assertEqual("only the model's own test proves what step 2 made" in self.out.splitlines()[0], not theirs, self.out)
+
 
 for name in KINDS:
     def test(self, name=name):

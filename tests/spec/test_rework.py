@@ -217,7 +217,7 @@ class Rework(Case):
     def test_a_check_with_a_way_around_it_is_not_taken(self):
         """`RUN IT AND COMPARE || grep -q print calc.py`: a wrong program had the word in it, and the run ended as SUCCESS."""
         runs = "python3 calc.py 2 3 | grep -qx 5"
-        for off, code in (("", 5), ("no-way-around", 0)):
+        for off, code in (("", 5), ("no-way-around", 4)):       # it is taken then, and was a SUCCESS until P1170: only this test of the model proves calc.py
             with self.subTest(off=off):
                 self.anew()
                 self.env["UNTILDONE_WITHOUT"] = off

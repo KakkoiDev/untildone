@@ -156,8 +156,12 @@ func rework(store *task.Store, a *Args) (problem string) {
 				store.Log("rework", "steps", []int{}, "said", "")
 				return ""
 			case len(untested) > 0 && !slices.ContainsFunc(untested, worker.Provable):
-				return fmt.Sprintf("nothing failed here, but your own check of step %d only looks whether the program is there. Say what proves it: untildone rework --step %d --check \"COMMAND\", "+
-					"or what is wrong: untildone rework \"what should be different\"", untested[0].ID, untested[0].ID)
+				looks := "whether the program is there"
+				if worker.OnlyWords(untested[0]) {
+					looks = "for words in the text of the program"
+				}
+				return fmt.Sprintf("nothing failed here, but your own check of step %d only looks %s. Say what proves it: untildone rework --step %d --check \"COMMAND\", "+
+					"or what is wrong: untildone rework \"what should be different\"", untested[0].ID, looks, untested[0].ID)
 			}
 			return "nothing failed here, so say what is wrong: untildone rework \"what should be different\""
 		}
@@ -252,7 +256,7 @@ func onlyApproves(said string) bool {
 // onlyYesMissing: the work is UNPROVEN because only the model stands behind its checks, and for no other reason.
 func onlyYesMissing(state *task.State) bool {
 	untested, _ := worker.Untested(state)
-	return state.Status == "done" && state.OnlyOwn && state.Unsure == "" && len(state.NotCompared)+len(state.SameAlways)+len(state.EmptyBreaks)+len(untested) == 0
+	return state.Status == "done" && (state.OnlyOwn || len(state.OwnSteps) > 0) && state.Unsure == "" && len(state.NotCompared)+len(state.SameAlways)+len(state.EmptyBreaks)+len(untested) == 0
 }
 
 // sayYes is how a person takes over the checks of the model, or "" when the command is too long to be typed.
