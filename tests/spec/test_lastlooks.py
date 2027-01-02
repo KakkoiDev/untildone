@@ -1,4 +1,5 @@
 """What happens after the last check has passed, and the way from there to SUCCESS."""
+import json
 import os
 import signal
 
@@ -358,6 +359,47 @@ class LastLooks(Case):
                 script = self.writer("calc.py", lambda text: program, what="Print the sum")
                 self.assertEqual(self.run_task(script, *LOOKS, "--effort", "3", task=goal, check=""), code, self.out)
                 self.assertEqual("`python3 calc.py in.txt largest` prints what is in expected/largest.txt" in self.out, program == right and not without, self.out)
+
+    @proves("P1075")
+    def test_who_says_that_the_result_is_right_has_looked_at_what_nothing_compared(self):
+        """Real: the program was right, the report said "Look at it yourself", the person did and said so with --accept. The run began again and ended
+        with the same UNPROVEN. The yes is for the program that the person saw: after other words it counts no more."""
+        goal = ("`python3 calc.py FILE WORD` prints the sum or the largest of the numbers in FILE. The folder expected has what is printed for in.txt: expected/sum.txt is what is "
+                "printed for `bash sum.sh`, and for largest it is largest.txt.")
+        program = "import sys\nn = [int(l) for l in open(sys.argv[1]) if l.strip()]\nprint({'sum': sum(n), 'largest': max(n)}[sys.argv[2]])\n"
+        for without in ("", "yes-seen"):
+            with self.subTest(without=without):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = ",".join(filter(None, ("tried-rules", without)))
+                self.put("in.txt", "4\n9\n")
+                self.put("sum.sh", "python3 calc.py in.txt sum\n")                                              # watched over from the moment its step is done
+                self.put("expected/sum.txt", "13\n")
+                self.put("expected/largest.txt", "9\n")
+                self.put("TASK.md", goal)
+                self.model(self.writer("calc.py", lambda text: program + "# again\n" if "a comment" in text else program, what="Print the sum"))
+                self.cli("queue", "add", "TASK.md")
+                run = lambda: self.cli("queue", "run", *self.options(*LOOKS, "--effort", "3"))[0]
+                row = lambda: json.loads((self.base / "line/queue.json").read_text())[0]["result"]
+                self.assertEqual(run(), 0, self.out)
+                self.assertIn("none compares the result with your example expected/largest.txt", row())
+                self.assertEqual(self.cli("queue", "rework", "1", "--accept")[0], 0, self.out)
+                self.assertEqual(run(), 0, self.out)
+                self.assertEqual(row().startswith("done, every check passed"), not without, row())
+                self.assertEqual("You said that the result is right, and nothing else looked at: expected/largest.txt" in self.out, not without, self.out)
+                if not without:
+                    self.assertEqual(run(), 0, self.out)
+                    self.assertEqual(self.cli("run", *self.options(*LOOKS))[0], 0, self.out)                     # and it stays so
+                    saw = self.text("calc.py")
+                    self.put("calc.py", saw.replace("max(n)", "min(n)"))
+                    self.assertEqual(self.cli("run", *self.options(*LOOKS))[0], 4, self.out)                     # nobody has looked at this program
+                    self.assertIn("none compares the result with your example expected/largest.txt", self.out)
+                    self.put("calc.py", saw)
+                    self.assertEqual(self.cli("queue", "rework", "1", "--accept")[0], 0, self.out)
+                    self.assertEqual(self.cli("run", *self.options(*LOOKS))[0], 0, self.out)
+                    self.assertEqual(self.cli("queue", "rework", "1", "put a comment at the end")[0], 0, self.out)
+                    run()
+                    self.assertFalse(row().startswith("done, every check passed"), row())                       # another program, which nobody has seen
 
     def show_second(self):
         script = self.show()

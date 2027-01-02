@@ -291,6 +291,9 @@ func whatWasTested(root string, state *task.State, same string) (out []string) {
 	for _, line := range state.Looked {
 		out = append(out, "  "+repaired(state, line))
 	}
+	if len(state.YesTo) > 0 {
+		out = append(out, "  You said that the result is right, and nothing else looked at: "+strings.Join(state.YesTo, ", "))
+	}
 	for _, s := range untested {
 		out = append(out, fmt.Sprintf("  Step %d: NOT TESTED", s.ID)+onlyLooked(s))
 	}
@@ -381,8 +384,11 @@ func whatNow(word string, state *task.State, same string) (out []string) {
 			"  If something else is wrong:     untildone rework \"what should be different\""}
 	}
 	if word == "UNPROVEN" && len(state.NotCompared)+len(state.SameAlways)+len(state.EmptyBreaks) > 0 && len(first(worker.Untested(state))) == 0 {
-		return []string{"  If something in it is wrong:    untildone rework \"what should be different\"",
-			"  Or say what proves it:          untildone rework --step N --check \"COMMAND\""}
+		if len(state.NotCompared) > 0 && !worker.RuleOff("yes-seen") {
+			out = append(out, "  If you looked and it is right:  nothing, the program is finished as it is (to have it said for a task of the line: untildone queue rework ID --accept)")
+		}
+		return append(out, "  If something in it is wrong:    untildone rework \"what should be different\"",
+			"  Or say what proves it:          untildone rework --step N --check \"COMMAND\"")
 	}
 	if word == "UNPROVEN" && state.OnlyOwn && !state.LookSkipped && len(first(worker.Untested(state))) == 0 {
 		if state.Drafted {

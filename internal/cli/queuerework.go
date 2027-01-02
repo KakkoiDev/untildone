@@ -166,7 +166,10 @@ func accept(store *task.Store, row *task.Row) string {
 		state.Steps = slices.DeleteFunc(state.Steps, func(s *task.Step) bool { return slices.Contains(open, s.ID) })
 		ids = append(ids, open...)
 	}
-	if len(ids) == 0 {
+	// The rule yes-seen: an example that no check compared is what the report asks the person to look at. They had, and the same UNPROVEN came again.
+	if state.Status == "done" && len(state.NotCompared) > 0 && !worker.RuleOff("yes-seen") {
+		state.YesTo, state.YesOf = append(state.YesTo, state.NotCompared...), ""
+	} else if len(ids) == 0 {
 		return "no check of the model waits for your yes here. To see what proves the work: untildone status " + py.Quote(row.Dir)
 	}
 	if state.Drafted {

@@ -281,6 +281,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `prove` | `steps` | these steps were finished and unproven; a test is to be written for each (P166) |
 | `changed_between` | `files` `steps` | a person changed these files since the last run (P430); `steps` go on from them as they are |
 | `best_kept` | `step` `kept_in` | the step goes on from the files of the person; its best version until then is in the folder `kept_in` |
+| `yes_over` | `to` | the program has changed since the person said that it is right (P1075): that says nothing any more of the examples `to` |
 | `rework` | `steps` `said` | a person gave the result back (P161): the steps that are worked on again or that came with it, and their words |
 | `search_refused` | `step` `command` | a search of the whole disk or home folder was not run (P154) |
 | `repeat_refused` | `step` `call` `strikes` | the same action again |
@@ -1346,6 +1347,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P1064** The words of the task that P227 wants may have the values of the case in them (the rule `filled-in`): for a task with `cannot read line N` in backticks, "cannot read line 2" is copied from it. A word in capitals within backticks stands for one to six words; everything else has to be as in the task, and at least two words and eight letters of it. Without that the message counts as one that the task does not speak of, and is not tried.
 
 **P1095** `queue rework ID --accept` (P713) also answers the cases that the model thought up and that the program does not pass (P201), when nothing else is open: the person says that the result is right, so these cases are wrong. They do not count any more, and the report names them (the rule `yes-counts`).
+
+**P1075** `queue rework ID --accept` (P713) also answers "none compares the result with your example" (P1089; state: `yes_to`, `yes_of`): the person has looked at what the report asked them to look at (the rule `yes-seen`). The report names these examples as seen by nobody else. The yes is for the program that the person saw: when the program changes after that, or the person says what should be different, it does not count any more.
 
 ## Appendix: the texts of the prompts
 

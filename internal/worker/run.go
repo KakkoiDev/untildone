@@ -32,6 +32,9 @@ func (w *Worker) Run() string {
 	w.yoursStays()
 	w.guardOwn()
 	w.keep(keepIf(state.Guarded, func(name string) bool { return isFile(under(w.space.Root, name)) && !w.toWrite(name) }))
+	if len(state.YesTo) > 0 && state.YesOf == "" { // only now: what is watched over is no part of it
+		state.YesOf = w.programsNow()
+	}
 	if len(state.Steps) == 0 {
 		state.Plans++ // counted before the work: a worker that is killed halfway must not start over for ever
 		w.save()
@@ -254,7 +257,7 @@ func (w *Worker) lastLook() string {
 		if slices.ContainsFunc(state.Steps, func(s *task.Step) bool { return s.Status == "settled" }) {
 			return "finished"
 		}
-		state.NotCompared = w.notCompared()
+		state.NotCompared = w.notSeen(w.notCompared())
 		state.OnlyOwn = w.onlyOwnTests()
 		return "done"
 	}

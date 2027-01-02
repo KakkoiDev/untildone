@@ -111,6 +111,7 @@ func rework(store *task.Store, a *Args) (problem string) {
 		}
 	}
 	if said != "" {
+		state.YesTo, state.YesOf = nil, "" // something is not right after all
 		for _, s := range state.Steps {
 			if s.Said == said && s.Status == "done" {
 				s.Earlier = s.Attempts // said once more: the work of before was not enough

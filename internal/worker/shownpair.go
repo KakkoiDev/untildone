@@ -62,6 +62,16 @@ func (w *Worker) keepExamples(found []example) {
 	}
 }
 
+// notSeen takes out what the person has looked at (the rule yes-seen). Their yes is for the program that they saw: when it has changed since, by a
+// repair or by hand, nobody has seen what it prints now.
+func (w *Worker) notSeen(names []string) []string {
+	if len(w.state.YesTo) > 0 && w.state.YesOf != w.programsNow() {
+		w.log("yes_over", "to", w.state.YesTo)
+		w.state.YesTo, w.state.YesOf = nil, ""
+	}
+	return slices.DeleteFunc(names, func(name string) bool { return slices.Contains(w.state.YesTo, name) })
+}
+
 // notCompared are the examples of the person that no passing check compared.
 func (w *Worker) notCompared() (missing []string) {
 	var checked []compared
