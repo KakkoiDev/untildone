@@ -42,12 +42,14 @@ func taskState(t *engine.Task) state {
 		}
 		return state{"!", bad, words + "; to try again, press r"}
 	}
-	var fails, empty, open int
+	var fails, empty, open, unsaid int
 	for _, s := range p.Steps {
 		if s.Status == "todo" || s.Status == "active" {
 			open++
 		} else if s.Status == "settled" && s.Empty {
 			empty++
+		} else if s.Status == "settled" && strings.TrimSpace(s.Check) == "" {
+			unsaid++
 		} else if s.Status == "settled" {
 			fails++
 		}
@@ -58,7 +60,7 @@ func taskState(t *engine.Task) state {
 		switch {
 		case p.Verdict == "SUCCESS":
 			return state{"✓", good, words}
-		case fails > 0 && empty == 0:
+		case fails+unsaid > 0 && empty == 0:
 			return state{"~", warn, words}
 		case p.Verdict == "UNPROVEN":
 			return state{"?", warn, words}
@@ -73,14 +75,17 @@ func taskState(t *engine.Task) state {
 		}
 		parts = append(parts, engine.Plural(fails, "check")+does)
 	}
+	if unsaid > 0 { // as the report says it: a step without a check has none that does not pass
+		parts = append(parts, engine.Plural(unsaid, "step")+" without a check not finished")
+	}
 	if empty > 0 {
 		parts = append(parts, engine.Plural(empty, "step")+" given up")
 	}
 	switch {
 	case empty > 0:
 		return state{"!", bad, "finished: " + strings.Join(parts, ", ")}
-	case fails > 0:
-		return state{"~", warn, "finished: " + parts[0]}
+	case fails+unsaid > 0:
+		return state{"~", warn, "finished: " + strings.Join(parts, ", ")}
 	case open > 0: // a repair since then ended without a report
 		return state{"~", warn, "stopped before it was done; to go on, press r"}
 	case strings.HasPrefix(t.Result, "done"):
@@ -160,6 +165,9 @@ func stepState(s engine.Step) state {
 		}
 		if s.Suspected {
 			return state{"~", warn, "the model's own case still does not come out right; the case may be what is wrong"}
+		}
+		if strings.TrimSpace(s.Check) == "" { // nothing failed: there was nothing that could tell
+			return state{"~", warn, "worked on, but never said to be done, and it has no check to tell; the best version was kept"}
 		}
 		return state{"~", warn, "finished, but its check does not pass; the best version was kept"}
 	case "active":
