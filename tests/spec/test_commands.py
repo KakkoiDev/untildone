@@ -2261,6 +2261,38 @@ class Tasks(Case):
                 self.assertEqual(self.run_task(script, "--ctx", "16384", "--rework", "0", "--hours", "0.1", task=task, check=""), 0, self.out)
                 self.assertEqual((bool(judged), "{n + 1}" in self.text("sum.py")), (tried, tried), self.out)
 
+    @proves("P1122")
+    def test_a_message_that_is_handed_back_and_that_no_check_has_seen_is_named_and_tried(self):
+        """Real: SUCCESS, while `return` by somebody who is no member said "no member": a `return` of the rules, that the program prints elsewhere."""
+        rule = "When nothing is lent it prints error: not lent."
+        bad = "import sys\ndef give(name):\n    if name != 'a b':\n        return 'error: no member'\n    return 'fine'\nprint(give(sys.argv[1]))\n"
+        for off in ("", "returned-messages"):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.put("try.sh", "python3 back.py 'a b'\n")
+                self.put("try.out", "fine\n")
+                judged = []
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if "No check has ever run the line of back.py marked with >>" in text:
+                        self.assertIn(">>         return 'error: no member'", text)
+                        return {"words": rule, "files": [], "commands": [["python3", "back.py", "c d"]]}
+                    if "One program printed this for it, and it may be right or wrong:\nerror: no member\n" in text:
+                        judged.append(1)
+                        return {"because": "of the rule", "prints": ["error: not lent"]}
+                    if kind(body) == "plan":
+                        return {"steps": [{"asked": "gives back", "file": "back.py", "do": "Give it back", "contains": ["print"]}]}
+                    if kind(body) == "action" or wants_file(body):
+                        return {**WRITE, "path": "back.py", "content": bad.replace("no member", "not lent") if judged else bad}
+                    return {"command": "none"}
+                task = f"`python3 back.py NAME` gives a book back. {rule} Of a stranger: error: no member. try.out is what is printed for `bash try.sh`."
+                self.assertEqual(self.run_task(script, "--ctx", "16384", "--rework", "0", "--hours", "0.1", task=task, check=""), 0, self.out)
+                self.assertEqual((bool(judged), "not lent" in self.text("back.py")), (not off, not off), self.out)
+                self.assertNotIn("NOT TESTED, no check makes the program say this", self.out)
+
     @proves("P228", "P229", "P330")
     def test_a_task_without_a_list_has_its_sentences_tried(self):
         """Real: both false SUCCESS of 50 small apps broke a sentence that the example does not reach, and nothing was tried."""

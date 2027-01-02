@@ -161,3 +161,37 @@ func TestWhatNoCheckMadeTheProgramSayIsReadAsPythonReadsIt(t *testing.T) {
 		t.Errorf("%v %+v", known, places)
 	}
 }
+
+// The rule returned-messages: a program of several files hands its messages back and prints them in one place. A line that no check ran, with
+// words that the task quotes, is named as the print of it would be.
+func TestAMessageThatIsHandedBackAndThatNoCheckRanIsKnown(t *testing.T) {
+	w, _ := idle(t, nil, func(int, *asked) answer { return answer{} })
+	put := func(name, text string) { write(under(w.space.Root, name), text) }
+	put("rules.py", `def give(name, book):
+    """error: no member NAME"""
+    if name == "x":
+        return f"error: no member {name}"
+    if book == "y":
+        return ["error: not lent"]
+    if book == "z":
+        raise ValueError("error: no book %s" % book)
+    if book == "q":
+        return "SELECT id FROM books"
+    return "returned"
+`)
+	put("main.py", `import sys, rules
+print(rules.give("anna", "fine"))
+`)
+	w.state.Goal = "`give NAME BOOK` prints `returned`. Else `error: no member NAME`, `error: not lent` or `error: no book BOOK`."
+	w.state.Steps = []*task.Step{{ID: 1, Status: "done", Check: "python3 main.py"}}
+	places, known := w.notRun()
+	want := []task.Place{{File: "rules.py", Line: "4", Text: `return f"error: no member {name}"`}, {File: "rules.py", Line: "6", Text: `return ["error: not lent"]`},
+		{File: "rules.py", Line: "8", Text: `raise ValueError("error: no book %s" % book)`}}
+	if !known || !slices.Equal(places, want) {
+		t.Errorf("%v %+v", known, places)
+	}
+	t.Setenv("UNTILDONE_WITHOUT", "returned-messages")
+	if places, known := w.notRun(); !known || len(places) != 0 {
+		t.Errorf("without the rule: %v %+v", known, places)
+	}
+}

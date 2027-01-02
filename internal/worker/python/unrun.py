@@ -1,9 +1,12 @@
-"""Arguments: Python files of the project. Standard input: PATH<tab>LINE for each line that was run. Prints FILE<tab>LINE<tab>TEXT for each
-place that says something to the person who uses the program and that was never run."""
+"""Arguments: Python files of the project. Standard input: one line with the TASK as a JSON string, then PATH<tab>LINE for each line that was
+run. Prints FILE<tab>LINE<tab>TEXT for each place that says something to the person who uses the program and that was never run."""
 import ast
+import json
+import re
 import sys
 import tokenize
 
+task = " ".join(json.loads(sys.stdin.readline() or '""').split())  # empty: nothing that is handed back counts
 ran = {}
 for row in sys.stdin.read().splitlines():
     path, _, line = row.rpartition("\t")
@@ -49,6 +52,29 @@ for tree, _ in trees.values():
                    and not words(c) for c in ast.walk(f)):
                 own.add(f.name)
 
+def messages(value):
+    """The strings in a value, each as its parts that are written in the program: what stands between the values that are put in."""
+    if isinstance(value, ast.JoinedStr):
+        yield [p.value for p in value.values if isinstance(p, ast.Constant)]
+    elif isinstance(value, ast.Constant) and isinstance(value.value, str):
+        yield re.split(r"\{[^{}]*\}|%[-#0-9.]*[a-zA-Z]", value.value)
+    elif value is not None:
+        for child in ast.iter_child_nodes(value):
+            yield from messages(child)
+
+
+def asked(parts):
+    """A message that the task quotes: every part with letters stands in the task, and one of them has more than a word."""
+    parts = [" ".join(p.split()) for p in parts if any(c.isalpha() for c in p)]
+    return any(" " in p for p in parts) and all(p in task for p in parts)
+
+
+def handed_back(node):
+    """`return f"error: no member {name}"`: a function of a program of several files hands its words back, and another line prints them."""
+    return isinstance(node, (ast.Return, ast.Raise)) and any(map(asked, messages(node.value if isinstance(node, ast.Return) else node.exc)))
+
+
+found = []                                     # (0 for what the task quotes and 1 for the rest, then as the files stand)
 for name, (tree, lines) in trees.items():
     seen = set()
     for path, numbers in ran.items():          # a check may run a copy of the project in another folder
@@ -56,7 +82,13 @@ for name, (tree, lines) in trees.items():
             seen |= numbers
     if not seen:                               # no check runs this file at all: that is another matter
         continue
-    places = [n for n in ast.walk(tree) if isinstance(n, ast.Expr) and isinstance(n.value, ast.Call) and says(n.value, own) and words(n.value)]
-    for n in sorted(places, key=lambda n: n.lineno):
-        if seen.isdisjoint(range(n.lineno, n.end_lineno + 1)):
-            print(name, n.lineno, lines[n.lineno - 1].strip().replace("\t", " ")[:160], sep="\t")
+    said = [n for n in ast.walk(tree) if isinstance(n, ast.Expr) and isinstance(n.value, ast.Call) and says(n.value, own) and words(n.value)]
+    back = [n for n in ast.walk(tree) if task and handed_back(n)]
+    # What the task quotes comes first: a case is written for the first few places only, and only for words of the task (P227).
+    for rank, places in enumerate((back, said)):
+        for n in sorted(places, key=lambda n: n.lineno):
+            if seen.isdisjoint(range(n.lineno, n.end_lineno + 1)):
+                found.append((rank, name, n.lineno, lines[n.lineno - 1].strip().replace("\t", " ")[:160]))
+
+for _, name, number, text in sorted(found, key=lambda f: f[0]):
+    print(name, number, text, sep="\t")
