@@ -665,7 +665,7 @@ class Ends(Case):
                     def script(n, body):
                         for name in text:
                             if wants_file(body, name):
-                                return "```python\n" + text["main.py" if lazy and name == "sums.py" else name] + "```"
+                                return "" if lazy and name == "sums.py" else "```python\n" + text[name] + "```"
                         missing = [name for name in text if not self.there(name)[0] and not (lazy and name == "sums.py")]
                         return {"thought": "", "tool": "write_file", "path": "main.py" if "main.py" in missing else (missing or ["main.py"])[0]} if kind(body) == "action" else {"command": "none"}
                     code = self.run_task(script, "--effort", "4", "--rework", "0", "--hours", "0.1", task="TASK.md", check="")

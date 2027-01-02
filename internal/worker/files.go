@@ -46,11 +46,9 @@ func (w *Worker) stillToWrite(step *task.Step) []string {
 	if ruleOff("each-file") || step.Suspected || step.Aim.Gone != "" || takesAway.Search(step.Text) != nil {
 		return nil
 	}
-	files := append(slices.Clone(w.missed(step)), w.missing(step)...)
-	if len(w.programsOf(step)) > 1 {
-		files = append(files, w.listed(step)...)
-	} else {
-		files = w.missed(step) // a step for one file begins with it, and then the model says what follows from the result
+	files := w.leftOut(step)
+	if len(w.programsOf(step)) > 1 { // a step for one file begins with it, and then the model says what follows from the result
+		files = append(append(files, w.missing(step)...), w.listed(step)...)
 	}
 	owing := w.owing(step)
 	// In the order of the step, which puts the parts before the program that uses them; what another step left out comes last.
@@ -59,6 +57,20 @@ func (w *Worker) stillToWrite(step *task.Step) []string {
 	return keepIf(unique(files), func(name string) bool {
 		return isProgramName(name) && !w.exists(name) && !slices.ContainsFunc(owing, func(o arrival) bool { return slices.Contains(o.to, name) })
 	})
+}
+
+// leftOut are the programs that the check of this step starts, and that a step before was to make and did not. Only these: a module that a later
+// step makes may be written now (missed), and is not ordered.
+func (w *Worker) leftOut(step *task.Step) (names []string) {
+	for _, m := range programMissed.FindAllStringSubmatch(step.LastCheck, -1) {
+		for _, other := range w.state.Steps {
+			if other == step {
+				break
+			}
+			names = append(names, keepIf(w.absent(w.spoken(other.Text)), func(name string) bool { return ended(other) && filepath.Base(name) == filepath.Base(m[1]) })...)
+		}
+	}
+	return names
 }
 
 func placeIn(names []string, name string) int {
@@ -83,11 +95,6 @@ func (w *Worker) missed(step *task.Step) []string {
 	var wanted []string
 	for _, m := range moduleMissed.FindAllStringSubmatch(step.LastCheck, -1) {
 		wanted = append(wanted, filepath.Base(strings.ReplaceAll(strings.TrimSuffix(strings.TrimSuffix(m[1], ".js"), ".mjs"), ".", "/")))
-	}
-	if !ruleOff("each-file") { // the check starts a program that an earlier step was to make
-		for _, m := range programMissed.FindAllStringSubmatch(step.LastCheck, -1) {
-			wanted = append(wanted, strings.TrimSuffix(filepath.Base(m[1]), filepath.Ext(m[1])))
-		}
 	}
 	if len(wanted) == 0 {
 		return nil

@@ -1042,7 +1042,7 @@ class Tasks(Case):
                     tools = offered(body) if kind(body) == "action" else {}
                     if kind(body) == "action" and "write_file" not in tools:
                         return {**LOOK}
-                    path = "words.py" if "words.py" in tools.get("write_file", {}).get("path", {}).get("enum", []) or "content of words.py" in json.dumps(body["messages"][-1]) else "count.py"
+                    path = "words.py" if "words.py" in tools.get("write_file", {}).get("path", {}).get("enum", []) or wants_file(body, "words.py") else "count.py"
                     if tools and (self.root / "words.py").exists() and not (self.root / "count.py").exists():
                         path = "count.py"
                     right = (self.root / "count.py").exists()
