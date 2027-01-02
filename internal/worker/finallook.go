@@ -314,6 +314,42 @@ func wrote(twin *workspace.Space, c compared, check string) bool {
 	return err == nil
 }
 
+// withoutEarlier is the copy for the variations without what earlier runs of the example have left in the project, and what takes that away again before
+// each run. Of a right program that says `error: new.txt is there already`, as the task wants it, every variation found the new.txt of the
+// example, so it said the same each time: "the program prints the same whatever is in in.txt", UNPROVEN. Only when a script of the person
+// gives its answer without these files: it may need one that another program has made.
+func (w *Worker) withoutEarlier(twin *workspace.Space, folder string, c compared, command string, limit float64) (*workspace.Space, func()) {
+	made, changed := w.leftOver()
+	made = append(made, w.leftFolders(made)...)
+	answer, known := readStrict(under(w.space.Root, strings.Trim(c.answer, `'"`)))
+	if w.scriptOf(c.command) == "" || len(made)+len(changed) == 0 || !known {
+		return twin, func() {}
+	}
+	began := w.asItBegan(folder, made, changed)
+	if began != nil {
+		data := map[string][]byte{} // what the person had in the files that programs change
+		for _, name := range changed {
+			data[name], _ = os.ReadFile(under(began.Root, name))
+		}
+		if _, said := began.Run(command, limit, false); withoutEmpty(said) == withoutEmpty(strings.TrimSpace(answer)) {
+			anew := func() {
+				for _, name := range made { // the folders come last
+					os.Remove(under(began.Root, name))
+				}
+				for name, text := range data {
+					_ = os.WriteFile(under(began.Root, name), text, 0o666)
+				}
+			}
+			anew()
+			return began, anew
+		}
+	}
+	if whole, err := w.space.Twin(folder); err == nil {
+		return whole, func() {}
+	}
+	return twin, func() {}
+}
+
 // vary runs a command of an example on variations of each text that goes in, in a copy of the project: what the program writes there
 // spoils nothing.
 func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []string) {
@@ -331,6 +367,7 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 		return []string{fmt.Sprintf("Step %d: it could not be tried on other input: only in the whole check does `%s` get a value for $%s", id, c.command, missing)}
 	}
 	command := begin + c.shows(check)
+	twin, anew := w.withoutEarlier(twin, folder, c, command, limit)
 	ended, usual := twin.Run(command, limit, false)
 	refuses := shownRefusal(check, c)
 	if stoppedLate(ended, usual) && w.cfg.Over(0) {
@@ -367,7 +404,7 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 				whole, late = false, true
 				break
 			}
-			if os.WriteFile(under(twin.Root, name), []byte(v.text), 0o666) != nil {
+			if anew(); os.WriteFile(under(twin.Root, name), []byte(v.text), 0o666) != nil {
 				break
 			}
 			code, said := twin.Run(command, limit, false)
@@ -414,6 +451,7 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 	for _, name := range names {
 		at := under(twin.Root, name)
 		if held := keepIf(texts, func(file string) bool { return strings.HasPrefix(file, filepath.Clean(name)+"/") }); isFolder(at) && len(held) > 0 && !time.Now().After(until) {
+			anew()
 			more := under(twin.Root, filepath.Join(filepath.Dir(held[0]), "one-more"+filepath.Ext(held[0])))
 			if text, err := os.ReadFile(under(twin.Root, held[0])); err == nil && os.WriteFile(more, text, 0o666) == nil {
 				if _, said := twin.Run(command, limit, false); said == usual && py.Strip(said) != "" {
@@ -441,7 +479,7 @@ func (w *Worker) vary(id int, check string, c compared, until time.Time) (saw []
 				continue
 			}
 			for _, text := range otherTexts(string(was), usual, programs) {
-				if time.Now().After(until) || os.WriteFile(path, []byte(text), 0o666) != nil {
+				if anew(); time.Now().After(until) || os.WriteFile(path, []byte(text), 0o666) != nil {
 					break
 				}
 				code, said := twin.Run(command, limit, false)

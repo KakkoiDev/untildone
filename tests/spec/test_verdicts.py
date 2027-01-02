@@ -191,6 +191,8 @@ for name in KINDS:
 RULE = "It may still break this rule of the task:\n"
 DIVIDES = ("import sys\na, b = map(int, sys.argv[1:3])\nif b == 0:\n    print('error: division by zero', file=sys.stderr)\n    sys.exit(2)\n"
            "print(a // b, 'rest', a % b)\n")
+WRITES = ("import os, sys\nsource, target = sys.argv[1:3]\nif os.path.exists(target):\n    print(f'error: {target} is there already')\n    sys.exit(1)\n"
+          "open(target, 'w').write(open(source).read().upper())\nprint('written')\n")
 CHECKS = READ + ("bad = [n for n, line in enumerate(lines, 1) if line.count(';') != 2]\nfor n in bad:\n    print(f'line {n} is bad')\nif not bad:\n    print('all good')\n"
                  "sys.exit(1 if bad else 0)\n")
 
@@ -206,6 +208,11 @@ WITH_RULES = {
                                  ("The exit code is 1 when a line is bad, else 0.", {"two.txt": "a\n"}, ["python3 valid.py two.txt"]),
                                  ("A part of a line may be empty.", {"three.txt": ";;\n"}, ["python3 valid.py three.txt"])],
                                 "valid.py", CHECKS, [("sys.exit(1 if bad else 0)\n", ""), ("in bad:", "in bad[:1]:")]),
+    "a_file_that_is_there_already": ({"in.txt": "abc\n", "try.sh": "python3 loud.py in.txt new.txt\ncat new.txt\n"}, "bash try.sh", "`python3 loud.py IN OUT` writes IN in capital letters into the file OUT and prints `written`.",
+                                     [("When OUT is there already, it prints `error: OUT is there already` with the name of the file.", {"a.txt": "a\n", "b.txt": "old\n"}, ["python3 loud.py a.txt b.txt"]),
+                                      ("A file that is there already is not changed.", {"c.txt": "a\n", "d.txt": "old\n"}, ["python3 loud.py c.txt d.txt", "cat d.txt"]),
+                                      ("Digits stay as they are.", {"e.txt": "a1\n"}, ["python3 loud.py e.txt f.txt", "cat f.txt"])],
+                                     "loud.py", WRITES, [("    sys.exit(1)\n", "    open(target, 'w').write('ABC\\n')\n    sys.exit(1)\n"), ("open(source).read().upper()", "'ABC\\n'")]),
 }
 
 
@@ -272,6 +279,12 @@ class VerdictsWithRules(Case):
     @proves("P1119")
     def test_an_exit_code_of_a_check(self):
         self.both_ways("an_exit_code_of_a_check")
+
+    @proves("P600", "P190")
+    def test_a_file_that_is_there_already(self):
+        """The right one found the output of the example in every copy and refused, as it must: "the program prints the same whatever is in in.txt"."""
+        self.both_ways("a_file_that_is_there_already")
+        self.assertIn("variations of what goes in", self.out)
 
     @proves("P1119")
     def test_without_the_rule_nobody_sees_the_exit_code(self):
