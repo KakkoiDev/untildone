@@ -146,6 +146,7 @@ func (w *Worker) tryRules() bool {
 	}
 	w.noLook = false
 	for {
+		w.brokenAgain()
 		before, began := len(w.state.RulesLeft), w.state.RulesTried
 		if w.tryRound() {
 			return true // the repair comes first; then the look goes on
@@ -163,6 +164,43 @@ func (w *Worker) tryRules() bool {
 	}
 	w.save()
 	return false
+}
+
+// brokenAgain puts the rules in line once more that a case found broken and that were repaired since. The rule broken-again: one point of a task
+// often asks for several things, and its first mistake hides the next. Of a site builder the point about the marks in a text was found broken by
+// one mistake, that was repaired, and the rule counted as tried: marks within marks were never looked at, a false SUCCESS. Each rule once.
+func (w *Worker) brokenAgain() {
+	if ruleOff("broken-again") || !w.state.RulesTried || len(w.state.RulesLeft) > 0 {
+		return
+	}
+	var again []string
+	rules := w.allRules()
+	for _, rule := range rules {
+		repaired := func(s *task.Step) bool {
+			_, script, told := strings.Cut(s.Text, "\n- "+py.Head(rule, 200)+" (")
+			script, _, _ = strings.Cut(script, ")")
+			return s.Suspected && s.Status == "done" && told && strings.Contains(s.Check, script) // its text may name a case that is open still
+		}
+		if !slices.Contains(w.state.RulesAgain, rule) && slices.ContainsFunc(w.state.Steps, repaired) {
+			again = append(again, rule)
+		}
+	}
+	if len(again) > 0 {
+		w.state.RulesAgain = append(w.state.RulesAgain, again...)
+		w.noTurn(again, len(rules), "a mistake in it was repaired, and then nobody looked at it again")
+		w.save()
+	}
+}
+
+// allRules are the points of the task, or its sentences when it has no list.
+func (w *Worker) allRules() []string {
+	rules := rulesOf(w.state.Goal)
+	if len(rules) < fewestRules && !ruleOff("prose-rules") {
+		return sentencesOf(w.state.Goal)
+	} else if len(rules) < fewestRules {
+		return nil
+	}
+	return rules
 }
 
 // RoomForRules is the smallest context window in which the rules of a task are tried.
@@ -190,12 +228,7 @@ func LookLeft(state *task.State) int {
 }
 
 func (w *Worker) tryRound() bool {
-	rules := rulesOf(w.state.Goal)
-	if len(rules) < fewestRules && !ruleOff("prose-rules") {
-		rules = sentencesOf(w.state.Goal)
-	} else if len(rules) < fewestRules {
-		rules = nil
-	}
+	rules := w.allRules()
 	step, command := w.provenRun()
 	all := len(rules)
 	again := w.state.RulesTried && len(w.state.RulesLeft) > 0 && (w.state.RulesBegan <= 2 || w.state.RulesAnew) && !ruleOff("rest-of-rules")
@@ -380,8 +413,11 @@ func (w *Worker) tryRound() bool {
 	}
 	// In 36 of 62 runs with a real model a case was empty or could not be run, and the report said that its rule had been tried.
 	if tried -= len(w.untried); len(rules) > 0 && (tried > 0 || len(told) > 0) {
-		w.state.Looked = append(w.state.Looked, fmt.Sprintf("%d of the %d rules in the task%s%s", tried, all, ThoughtUpCases,
-			cmp.Or(strings.Join(told, "; "), "none was found broken")))
+		of := fmt.Sprintf("%d of the %d rules in the task", tried, all)
+		if len(w.state.RulesAgain) > 0 { // else "1 of the 3 rules" stood twice, and who reads it takes them for two different ones
+			of = fmt.Sprintf("Once more, after the repair: %d of the rules", tried)
+		}
+		w.state.Looked = append(w.state.Looked, fmt.Sprintf("%s%s%s", of, ThoughtUpCases, cmp.Or(strings.Join(told, "; "), "none was found broken")))
 	}
 	if len(w.untried) > 0 {
 		w.state.Looked = append(w.state.Looked, fmt.Sprintf("NOT TRIED: no case could be run for %d of the %d rules in the task: %s", len(w.untried), all, strings.Join(w.untried, "; ")))
@@ -825,7 +861,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 			return "", ""
 		}
 		w.firstPrinted(script, strings.TrimRight(printed, "\n"))
-		return check, fmt.Sprintf("%s (%s): %v", py.Head(rule, 200), script, found.Get("case"))
+		return check, fmt.Sprintf("%s (%s): %v", py.Head(rule, 200), script, found.Get("case")) // brokenAgain reads it
 	}
 	w.untried = append(w.untried, py.Head(rule, 120)) // no case came
 	return "", ""

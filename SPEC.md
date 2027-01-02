@@ -1389,6 +1389,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1062** What a step, or the person with `rework`, orders to be deleted by its name has to be gone before the step is done, also when the step has a check that the model wrote, as the test of P165 (the rule `said-gone`). While it is there the check fails and says `old.txt is to be deleted, and it is still there`. A finished step is not looked at again for this: a later one may make a file of that name. For words that only delete files (`Delete old.txt.`) no test of P165 is asked for: no program is wrong (the rule `only-gone`).
 
+**P1070** A rule of the task that a case found broken (P201) is tried once more when that is repaired (the rule `broken-again`; state: `rules_again`, the rules that had it): one rule often asks for several things, and the first mistake hides the next. Each rule gets this once. Until it had it the rule counts as not tried to the end (P718, P725). A rule whose case is still open does not get it.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

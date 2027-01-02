@@ -50,6 +50,7 @@ type State struct {
 	RulesBegan  int      `json:"rules_began,omitempty"`    // how often that was begun: a worker can be killed in the middle
 	RulesAnew   bool     `json:"rules_anew,omitempty"`     // another run began since: what was interrupted before it does not count in rules_began
 	RulesLeft   []string `json:"rules_left,omitempty"`     // rules of the task whose turn did not come
+	RulesAgain  []string `json:"rules_again,omitempty"`    // rules that a case found broken and that got their second look (broken-again)
 	Unsure      string   `json:"unsure,omitempty"`         // why nobody can be sure of a run whose checks all pass: rules that were not tried
 	Reworks     int      `json:"reworks,omitempty"`        // rounds of --rework so far
 	Yours       []string `json:"yours,omitempty"`          // what a person changed since the last run, until the worker has seen it

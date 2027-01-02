@@ -1074,6 +1074,35 @@ class Rules(Case):
         self.assertNotIn("NOT tried", self.out)
         self.assertEqual(self.text("show.py"), ONCE, self.out)
 
+    @proves("P1070")
+    def test_a_rule_that_was_broken_is_looked_at_again_when_it_is_repaired(self):
+        """Real: the rule about marks in a text was broken twice. One mistake was found and repaired, the rule counted as tried: a false SUCCESS."""
+        task = TASK.replace("prints each word once", "prints each word once, and in small letters")
+        small = {"case": "capital letters", "files": [], "commands": [["python3", "show.py", "C"]], "must_print": ["c"]}
+        both = "import sys\nprint(*sorted(set(w.lower() for w in sys.argv[1:])), sep='\\n')\n"
+        for off, program, looks in (("", both, 2), ("broken-again", ONCE, 1)):
+            with self.subTest(off=off):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                looked = []
+
+                def case(rule):
+                    if "once" not in rule:
+                        return UNREADABLE
+                    looked.append(self.text("show.py"))
+                    return TWICE if looked[-1] == PLAIN else small
+                plain = self.writer(case)
+
+                def script(n, body):
+                    if "do not hold yet" in str(body["messages"]) and "capital letters" in str(body["messages"]) and (kind(body) == "action" or wants_file(body)):
+                        return {**WRITE, "path": "show.py", "content": both}
+                    return plain(n, body)
+                self.assertEqual(self.run_task(script, *OPTIONS, task=task, check=""), 0, self.out)
+                self.assertEqual(self.text("show.py"), program, self.out)
+                self.assertEqual(len(looked), looks, looked)                    # once more, and not for ever
+                self.assertNotIn("NOT TRIED to the end", self.out)
+
     @proves("P718")
     def test_who_cannot_be_sure_says_unproven(self):
         """The rules were not tried, for want of room: every check passed, the program broke one of them, and it was a SUCCESS."""
@@ -1263,7 +1292,7 @@ class Rules(Case):
             with self.subTest(off=off, again=again["must_print"]):
                 self.tearDown()
                 self.setUp()
-                self.env["UNTILDONE_WITHOUT"] = off
+                self.env["UNTILDONE_WITHOUT"] = f"{off},broken-again".strip(",")       # one look at each rule: how often it asks is counted below
                 script = self.writer(lambda rule: again if "was empty" in self.requests[-1]["messages"][-1]["content"] else mute)
                 self.assertEqual(self.run_task(script, *OPTIONS, task=TASK, check=""), 0, self.out)
                 self.assertEqual(self.text("show.py"), program, self.out)
@@ -1297,7 +1326,7 @@ class Rules(Case):
         sure(text): whether the task decides it, where the form asks for that; third: what the third reader answers."""
         self.tearDown()
         self.setUp()
-        self.env["UNTILDONE_WITHOUT"] = off
+        self.env["UNTILDONE_WITHOUT"] = f"{off},broken-again".strip(",")               # one look: this case is the same in the next one
         plain, times = self.writer(lambda rule: case, first=first, repair=repair), []
 
         def script(n, body):
