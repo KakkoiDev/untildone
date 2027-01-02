@@ -29,3 +29,15 @@ func TestACheckThatGoesIntoAnotherFolder(t *testing.T) {
 		}
 	}
 }
+
+func TestATestThatStartsTheProgram(t *testing.T) {
+	files := []string{"calc.py"}
+	if !starts("subprocess.run([sys.executable, os.path.join(HERE, 'calc.py')])", files) {
+		t.Error("a test that runs the program is not seen to")
+	}
+	for _, test := range []string{"assert os.path.exists('calc.py')", "subprocess.run(['true'])", "import subprocess\nassert True  # calc.py"} {
+		if starts(test, files) {
+			t.Error("taken for one that runs the program:", test)
+		}
+	}
+}

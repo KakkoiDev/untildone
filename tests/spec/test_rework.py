@@ -499,6 +499,12 @@ class Rework(Case):
         self.assertNotIn("--url ADDRESS", out)
 
 
+TOPPED = "def twice(x):\n    return 2 * x\n\n\nprint(twice(2) - 1)\n"
+TOPPED_RIGHT = "def twice(x):\n    return 2 * x\n\n\nprint(twice(2) + 1)\n"
+STARTS = ("import subprocess\nimport sys\nimport unittest\n\nclass T(unittest.TestCase):\n    def test_five(self):\n"
+          "        out = subprocess.run([sys.executable, 'calc.py'], capture_output=True, text=True).stdout\n        self.assertEqual(out, '5\\n')\n")
+
+
 class WhatProvesTheWords(Case):
     @proves("P1137")
     def test_a_check_of_the_model_that_goes_into_another_folder_is_not_taken(self):
@@ -528,6 +534,27 @@ class WhatProvesTheWords(Case):
                 refused = [r for r in self.journal("check_proposed") if r["check"] == other and r["rejected"]]
                 self.assertEqual(bool(refused), not off, self.out)
                 self.assertEqual(str(elsewhere) in self.state()["steps"][0]["check"], bool(off), self.out)
+
+    @proves("P1138")
+    def test_a_test_that_starts_the_program_shows_a_mistake_that_is_in_no_function(self):
+        """The order was wrong in the lines below the one function. Four tests that ran the program were refused for calling no function of
+        it, and what proved the words then was a command that the model thought up."""
+        for off, taken in (("", True), ("starting-test", False)):
+            with self.subTest(off):
+                self.again()
+                (self.root / "test_rework_2.py").unlink(missing_ok=True)
+                self.put("calc.py", TOPPED)
+                self.steps("make out.txt | grep -q ok out.txt")
+                self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
+                self.env["UNTILDONE_WITHOUT"] = off
+
+                def script(n, body):
+                    if "with ONE test that shows this mistake" in body["messages"][-1]["content"]:
+                        return "```\n" + STARTS + "```"
+                    return "```\n" + TOPPED_RIGHT + "```" if kind(body) != "action" else {**WRITE, "path": "calc.py", "content": TOPPED_RIGHT}
+                self.model(script)
+                code, out = self.cli("rework", "it must print 5", *self.options("--effort", "4"))
+                self.assertEqual("test_rework_2.py" in (self.state()["steps"][-1].get("check") or ""), taken, out)
 
 if __name__ == "__main__":
     import unittest

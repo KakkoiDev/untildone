@@ -132,6 +132,9 @@ func (w *Worker) failFirst(step *task.Step) string {
 			continue
 		}
 		why := missesPoint(source, text)
+		if why == noCall && !ruleOff("starting-test") && starts(text, shown) { // what is wrong can be in no function: the lines below them
+			why = ""
+		}
 		for _, name := range idle {
 			if why == "" && usesProgram(name).Search(text) != nil {
 				why = fmt.Sprintf("It tests %s, and the program does not use that file: what is in it changes nothing in what the person sees. Test %s.", name, strings.Join(shown, " or "))
@@ -224,7 +227,19 @@ func missesPoint(program, test string) string {
 			return ""
 		}
 	}
-	return "It calls no function of the program, so it says nothing about it."
+	return noCall
+}
+
+const noCall = "It calls no function of the program, so it says nothing about it."
+
+var runsOther = regexp.MustCompile(`\b(?:subprocess|runpy)\.\w+\s*\(|\bos\.(?:system|popen)\s*\(`)
+
+// starts: the test runs one of these files as a program, as a person does.
+func starts(test string, files []string) bool {
+	return runsOther.MatchString(test) && slices.ContainsFunc(files, func(file string) bool {
+		name := filepath.Base(file)
+		return regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\b`).MatchString(test)
+	})
 }
 
 // shownMistake: the check of the step is a test that was written for it here, and that was seen to run. It is not given up as an idea of
