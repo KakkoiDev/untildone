@@ -1111,6 +1111,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P635** What `rework` is given in words is not taken as done because the check of an open step passes by itself, for example after the person repaired the file by hand. When no attempt has been made since the words were said, they become a step of their own at the end, as when nothing had failed (P161), with its own test. So do words about a step whose check the person gave with an earlier `rework`; words that came together with the check are proven by it. Words that were said about several open steps and with which one of them was worked on become no step of their own because another one passes by itself.
 
+**P1128** Of the words of `rework` that became a step of their own, a file name that names nothing in the folder is a file that the step has to make only when the words say to make it (the rule `said-names`). An address in a link or the input of a command is no such file: it is not asked for, not written into the folder, and not what the report looks at.
+
 **P636** The same words of `rework --step N` typed again, while the step that was made of them is not done (the server could not be reached, say), take up that step. They do not make a second one.
 
 **P637** When the model server was not working at the end of a run, `WHAT YOU CAN DO` says that the commands need a server that answers, and that `--url ADDRESS` names another one.

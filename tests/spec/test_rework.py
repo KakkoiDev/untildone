@@ -41,6 +41,18 @@ class Rework(Case):
     def done(self):
         return {s["id"]: s["status"] == "done" for s in self.state()["steps"]}
 
+    @proves("P1128")
+    def test_a_name_that_the_words_only_mention_is_not_a_file_to_make(self):
+        """`rework '... <a href="u.html"> ...'` on a finished website: u.html was taken for the file of the step. The model was made to write it into
+        the folder, three other versions of it were tried, and the report warned that the step also passes when u.html is empty."""
+        words = 'add is wrong: the link <a href="u.html">x</a> must be counted, so add(2, 3) is 5'
+        self.put("calc.py", WRONG)
+        self.failed()
+        self.put("out.txt", "ok\n")
+        code, out = self.rework(writes([("calc.py", RIGHT)]), words)
+        self.assertEqual((code, self.text("calc.py"), self.there("u.html")), (0, RIGHT, [False]), out)
+        self.assertNotIn("u.html", [r["path"] for r in self.journal("straight_to_file")])
+
     @proves("P635")
     def test_words_are_not_taken_as_done_because_the_file_was_put_right_by_hand(self):
         """`rework "..."` after the person had repaired out.txt: SUCCESS, no request to the model, and nothing done."""

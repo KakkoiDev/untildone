@@ -24,7 +24,7 @@ func (w *Worker) named(step *task.Step) []string {
 	if told := keepIf(w.spoken(step.Said), w.exists); len(told) > 0 {
 		return unique(append(told, w.spoken(step.Text)...))
 	}
-	names := w.spoken(step.Text)
+	names := w.ofStep(step)
 	// "Write demo.py using cart.py": demo.py stays the file to work on once it exists, and cart.py is finished work
 	if made := keepIf(step.Creates, func(name string) bool { return slices.Contains(names, name) }); len(made) > 0 {
 		return unique(append(w.usedThere(step, made, names), made...))
@@ -183,9 +183,24 @@ func (w *Worker) absent(names []string) []string {
 	return keepIf(names, func(name string) bool { return !w.exists(name) })
 }
 
+// ofStep are the files that the step is about. What a person says of a finished result (`rework "..."`) names files as examples too: the address
+// in `<a href="u.html">`, the input of a command. The rule said-names: of those words, a name that is not there counts only when they say to
+// make it. Else u.html was the file of the step: the model was made to write it into the project, and the report warned that the step also
+// passes when u.html is empty.
+func (w *Worker) ofStep(step *task.Step) []string {
+	names := w.spoken(step.Text)
+	if !step.Added || step.Suspected || step.Waits || ruleOff("said-names") {
+		return names
+	}
+	made := toMake(step.Text)
+	return keepIf(names, func(name string) bool {
+		return w.exists(name) || slices.ContainsFunc(made, func(o output) bool { return o.name == name })
+	})
+}
+
 // missing is what the step asks to make and is not there. In "Make main.py stop writing debug.log" that is not debug.log.
 func (w *Worker) missing(step *task.Step) []string {
-	names := w.spoken(step.Text)
+	names := w.ofStep(step)
 	absent, made := w.absent(names), toMake(step.Text)
 	asked := keepIf(absent, func(name string) bool {
 		return slices.ContainsFunc(made, func(o output) bool { return o.name == name })
