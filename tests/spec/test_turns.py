@@ -94,6 +94,25 @@ class Requests(Case):
         self.assertFalse({"response_format", "chat_template_kwargs", "reasoning_effort"} & set(body))
         self.assertEqual((body["reasoning_budget_tokens"], body["reasoning_budget_message"]), (200, self.ENOUGH))
 
+    @proves("P1152")
+    def test_a_model_that_thinks_is_shown_short_thoughts(self):
+        for off in ("", "shown-thoughts"):
+            for given in (("--think", "on", "--ctx", "32768"), ("--think", "on", "--ctx", "8192"), ("--ctx", "32768")):
+                with self.subTest(off=off, given=given):
+                    self.again()
+                    self.env["UNTILDONE_WITHOUT"] = off
+                    self.assertEqual(self.run_task(lambda n, body: WRITE, *given), 0, self.out)
+                    system, *shown, work = self.requests[0]["messages"]
+                    self.assertEqual((system["role"], work["role"]), ("system", "user"))
+                    if off or "--think" not in given or "8192" in given:
+                        self.assertEqual(shown, [])
+                        continue
+                    self.assertEqual([m["role"] for m in shown], ["user", "assistant"] * 4)
+                    for m in shown[1::2]:
+                        self.assertLess(len(m["reasoning_content"]), 500)
+                        self.assertIn("tool", json.loads(m["content"]))
+                    self.assertNotIn("reasoning_content", work)
+
     ENOUGH = "\n\nI have thought enough; time to act.\n"
 
     THINKING = {"reasoning_budget_tokens", "chat_template_kwargs", "reasoning_effort"}
