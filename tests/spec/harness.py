@@ -45,7 +45,9 @@ def proves(*promises):
 
 def aside_from(*rules):
     """The test is about something else than these rules, which would change how its runs end. `to-the-end`: the model server of the tests has
-    a window of 8192, too small to try the rules of a task, so a right program ends as UNPROVEN and not as SUCCESS."""
+    a window of 8192, too small to try the rules of a task, so a right program ends as UNPROVEN and not as SUCCESS. `beside-lists`: the test counts
+    the rules of its task, or the questions about them, as they were before the sentences beside a list were rules too (P726); its task has such a
+    sentence. Marked on 2027-01-03 and not rewritten: whether these numbers are changed is for the owner to say."""
     def mark(test):
         test.not_about = rules
         return test

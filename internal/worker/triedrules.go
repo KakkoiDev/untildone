@@ -57,12 +57,46 @@ func rulesOf(goal string) (rules []string) {
 	return rules
 }
 
+var sentenceStops = regexp.MustCompile(`([.!?])\s+`) // and not at a `;`: what a task says of a program is full of them
+
+// besidesOf are the sentences of a task that stand outside of its lists. The rule beside-lists: a task with a list says rules in sentences too.
+// "When END is earlier than START, the work went on past midnight" stood between two lists, only the points of the lists had a case, and a
+// program that added one hour and not 24 was a SUCCESS with "6 of the 6 rules in the task". They are rules as in a task without a list
+// (sentencesOf), and come after the points. What leads to a list (it ends with `:`), a heading, a table and what stands between ``` are none.
+func besidesOf(goal string) (rules []string) {
+	var rows []string
+	fenced, listed := false, false
+	for _, line := range append(strings.Split(goal, "\n"), "") {
+		item := itemBegins.MatchString(line) || listed && strings.HasPrefix(line, " ")
+		if strings.HasPrefix(line, "```") {
+			fenced = !fenced
+		} else if !fenced && !item && py.Strip(line) != "" && !strings.ContainsAny(line[:1], "#|") {
+			rows, listed = append(rows, line), false
+			continue
+		}
+		listed = item || listed && py.Strip(line) == ""
+		for _, sentence := range strings.Split(sentenceStops.ReplaceAllString(flat(strings.Join(rows, " ")), "$1\n"), "\n") { // the paragraph ends here
+			if saysARule(sentence) && !strings.HasSuffix(sentence, ":") {
+				rules = append(rules, sentence)
+			}
+		}
+		rows = nil
+	}
+	return rules
+}
+
+// saysARule: a sentence says something that can be tried. One of under five words mostly does not ("Write div.py."), and
+// "a.txt is an example, and a.out is what is printed for it" says where things are.
+func saysARule(sentence string) bool {
+	return len(py.Split(sentence)) >= 5 && !tellsOfExample.MatchString(sentence)
+}
+
 // sentencesOf are the rules of a task without a list. The rule prose-rules: "a small task says everything in its example" was wrong. Of 50
 // small apps the two that ended with a false SUCCESS each broke a sentence that the example does not reach ("each line that is exactly OLD",
 // "how many different ones"), and the rules were never tried, because the task had no list.
 func sentencesOf(goal string) (rules []string) {
 	for _, sentence := range split(sentenceEnd, flat(goal)) {
-		if sentence = py.Strip(sentence); len(py.Split(sentence)) >= 5 && !tellsOfExample.MatchString(sentence) {
+		if sentence = py.Strip(sentence); saysARule(sentence) {
 			rules = append(rules, sentence)
 		}
 	}
@@ -192,13 +226,16 @@ func (w *Worker) brokenAgain() {
 	}
 }
 
-// allRules are the points of the task, or its sentences when it has no list.
+// allRules are the points of the task and the sentences beside its lists, or all its sentences when it has no list.
 func (w *Worker) allRules() []string {
 	rules := rulesOf(w.state.Goal)
 	if len(rules) < fewestRules && !ruleOff("prose-rules") {
 		return sentencesOf(w.state.Goal)
 	} else if len(rules) < fewestRules {
 		return nil
+	}
+	if !ruleOff("beside-lists") {
+		rules = append(rules, besidesOf(w.state.Goal)...)
 	}
 	return rules
 }

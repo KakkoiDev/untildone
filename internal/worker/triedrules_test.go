@@ -26,6 +26,27 @@ func TestTheSentencesAreTheRulesOfATaskWithoutAList(t *testing.T) {
 	}
 }
 
+func TestTheSentencesBesideTheListsAreRulesToo(t *testing.T) {
+	goal := "# Books\n\nBuild it in Python. `b.py DIR`\nprints the books of DIR.\n\nThe files:\n- a.csv: one\n  goes on here for some words\n\n  and here for some more\n\nA wrong order; it counts\nnowhere at all. Duplicates count once. The commands:\n- x\n- y\n" +
+		"The sums have two decimals, for example 1.50.\n\n```\na b c d e f\n```\n\n| a | b | c | d | e |\n\nThe folder data is an example. It has all the files in it.\n"
+	want := []string{"`b.py DIR` prints the books of DIR.", "A wrong order; it counts nowhere at all.", "The sums have two decimals, for example 1.50.", "It has all the files in it."}
+	if got := besidesOf(goal); !slices.Equal(got, want) {
+		t.Errorf("%q", got)
+	}
+	w := &Worker{state: &task.State{Goal: goal}}
+	if got := w.allRules(); !slices.Equal(got, append([]string{"a.csv: one goes on here for some words", "x", "y"}, want...)) {
+		t.Errorf("the points come first: %q", got)
+	}
+	t.Setenv("UNTILDONE_WITHOUT", "beside-lists")
+	if got := w.allRules(); len(got) != 3 {
+		t.Errorf("without the rule: %q", got)
+	}
+	w.state.Goal = "Build it. It prints the books of a folder.\n\n- x\n- y\n"
+	if got := w.allRules(); !slices.Equal(got, []string{"It prints the books of a folder."}) { // as ever: a list of two is no list (P228)
+		t.Errorf("%q", got)
+	}
+}
+
 func TestACaseStandsOnlyWhenNoAnswerIsAgainstIt(t *testing.T) {
 	for votes, want := range map[string]bool{"A B": true, "A neither": true, "neither B": true, "neither neither": false, "A A": false, "B B": false, "B A": false} {
 		say, n := strings.Fields(votes), 0

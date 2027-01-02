@@ -231,6 +231,10 @@ WITH_RULES = {
                                "div.py", DIVIDES, [("sys.exit(2)", "sys.exit(1)"), ("division by", "divided by"),
                                                    ("a // b, 'rest', a % b", "int(a / b), 'rest', a - int(a / b) * b")]),
 }
+# The cases that the model has for the sentences beside the list (P726), as above for the points. Without them its case for such a sentence was that of the
+# first point, which shows nothing: the sentences were tried, "6 of the 6 rules", and no wrong program could be found by a model that had no case for it.
+BESIDE = {"a_rule_beside_the_list": [("When B is 0, it prints `error: division by zero` to standard error and ends with exit code 2.", {}, ["python3 div.py 4 0"]),
+                                     ("The rest is never negative: for a negative A, Q is rounded down.", {}, ["python3 div.py -7 2"])]}
 
 
 class VerdictsWithRules(Case):
@@ -264,7 +268,7 @@ class VerdictsWithRules(Case):
             text = body["messages"][-1]["content"]
             if RULE in text:
                 rule = text.split(RULE)[1].split("\n")[0]
-                _, more, commands = next((r for r in rules if r[0] in rule), rules[0])
+                _, more, commands = next((r for r in [*rules, *BESIDE.get(name, [])] if r[0] in rule), rules[0])
                 ends = '; echo "exit code $?"' if "its exit code is printed" in text else ""
                 errors = (' 2> errors', "; sed 's/^/standard error: /' errors; rm errors") if "that it wrote to standard error" in text else ("", "")
                 shown = [c + errors[0] + ends + errors[1] if c.startswith(("python3", "bash")) else c for c in commands]
@@ -313,7 +317,7 @@ class VerdictsWithRules(Case):
     def test_a_message_to_standard_error(self):
         self.both_ways("a_message_to_standard_error")
 
-    @proves("P600")
+    @proves("P726", "P600")
     def test_a_rule_in_a_sentence_beside_a_list(self):
         """A task with a list of three points has rules in its sentences too: "When END is earlier than START, the work went on past midnight" stood between
         two lists of bench/cases-short/hours, no example reached it, and only the points of the lists were tried (P201, P228). Here every point of the list
@@ -324,6 +328,12 @@ class VerdictsWithRules(Case):
             with self.subTest(change=change):
                 self.assertIn(change[0], right)
                 self.assertIn(self.verdict("a_rule_beside_the_list", right.replace(*change)), (4, 5), "wrong, and not called so\n" + self.out)
+
+    @proves("P726")
+    def test_without_the_rule_a_sentence_beside_a_list_is_not_tried(self):
+        _, _, _, _, _, right, wrong = WITH_RULES["a_rule_beside_the_list"]
+        self.assertEqual(self.verdict("a_rule_beside_the_list", right.replace(*wrong[0]), without="beside-lists"), 0, self.out)
+        self.assertIn("3 of the 3 rules in the task", self.out)
 
     @proves("P1100", "P600")
     def test_a_rule_about_very_large_numbers_is_tried_with_one(self):

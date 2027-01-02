@@ -1299,6 +1299,7 @@ class Tasks(Case):
         self.assertEqual([s["turns"] for s in steps[1:]], [0] * len(steps[1:]), self.out)
 
     @proves("P201")
+    @aside_from("to-the-end", "beside-lists")
     def test_the_rules_of_the_task_are_tried(self):
         """Real: a program printed its whole example rightly and broke two rules that the example does not reach."""
         task = ("`python3 count.py WORDS` counts words. example.out is what is printed for `bash example.sh`.\n\n- It prints the number of words.\n- Equal words count once.\n"
@@ -1340,6 +1341,7 @@ class Tasks(Case):
                 self.assertEqual("rule-1.sh" in self.out.split("\n")[0] + self.out[self.out.index(word):].split("\n")[0], code == 4, self.out)
 
     @proves("P234")
+    @aside_from("to-the-end", "beside-lists")
     def test_a_case_that_shows_nothing_is_written_once_more(self):
         """Real: the model knew the mistake, wrote down a case that the program gets right, and the run ended with a SUCCESS that was false."""
         task = "`python3 show.py WORDS` shows words. example.out is what is printed for `bash example.sh`.\n\n- It prints each word once.\n- The words are sorted.\n- Each word is on a line of its own."
@@ -2092,6 +2094,7 @@ class Tasks(Case):
         self.assertNotRegex(texts[1], r"Only for later steps, not needed now: .*small/log\.txt")
 
     @proves("P212", "P219", "P220", "P221", "P222")
+    @aside_from("to-the-end", "beside-lists")
     def test_who_says_what_a_case_must_print_has_not_seen_the_program(self):
         """Real: the model named a mistake in words, and copied it from the program into what must be printed. The run was a false SUCCESS."""
         task = ("`python3 show.py WORDS` shows words. example.out is what is printed for `bash example.sh`.\n\n- It prints each word on a line.\n- The words are sorted.\n"
@@ -2146,6 +2149,7 @@ class Tasks(Case):
                     self.assertEqual((self.root / "rule-1.out").read_text(), "b\nc\n" if program == fussy else "a\nb\nc\n")
 
     @proves("P223")
+    @aside_from("to-the-end", "beside-lists")
     def test_a_case_that_the_program_refuses_is_written_again(self):
         """Real: `add-book Dune Frank Herbert 1` without its quotes was refused without a word, and the mistake that the case was made for stayed unseen."""
         program = "import sys\nif len(sys.argv) != 3:\n    sys.exit(1)\nprint(sys.argv[1], sys.argv[2])\n"      # wrong: it should sort the two
@@ -2180,6 +2184,7 @@ class Tasks(Case):
                 self.assertEqual(asked, [False] * 3 if off else [False, True] * 3)
 
     @proves("P224")
+    @aside_from("to-the-end", "beside-lists")
     def test_every_rule_has_its_case_before_one_that_looks_right_is_judged(self):
         """Real: the time was over after 9 of 12 rules, and the program broke the tenth."""
         for off, order in (("", ["case"] * 6 + ["judge"] * 9), ("second-case", ["case"] * 3 + ["judge"] * 9), ("suspects-first,second-case", (["case"] + ["judge"] * 3) * 3)):

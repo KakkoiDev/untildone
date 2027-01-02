@@ -4,7 +4,7 @@ import json
 import os
 import signal
 
-from harness import WRITE, Case, kind, proves, wants_file
+from harness import WRITE, Case, aside_from, kind, proves, wants_file
 
 RULE = "It may still break this rule of the task:\n"
 SHOW = "`python3 show.py WORDS` shows words. example.out is what is printed for `bash example.sh`.\n\n- It prints each word once.\n- The words are sorted.\n- Each word is on a line of its own."
@@ -114,6 +114,7 @@ class LastLooks(Case):
                 self.assertEqual("rules of the task were NOT tried" in self.out, times == 2, self.out)
 
     @proves("P1082")
+    @aside_from("to-the-end", "beside-lists")
     def test_a_look_at_the_rules_that_is_killed_goes_on_where_it_was(self):
         """A night with a kill now and then: each took away all that was found of the rules, and after the second the broken program was left as it was."""
         rules = [line[2:] for line in SHOW.split("\n") if line.startswith("- ")]
@@ -142,6 +143,7 @@ class LastLooks(Case):
                 self.assertEqual(self.there(".untildone/rules.json"), [False])
 
     @proves("P201")
+    @aside_from("to-the-end", "beside-lists")
     def test_rules_for_which_no_case_could_be_tried_are_not_said_to_hold(self):
         script = self.show()
 
@@ -174,6 +176,7 @@ class LastLooks(Case):
         self.assertEqual(self.text("show.py"), ONCE, self.out)
 
     @proves("P330", "P733")
+    @aside_from("to-the-end", "beside-lists")
     def test_a_case_that_says_otherwise_than_the_example_is_dropped(self):
         """The example says what `a b` prints. A case that wants another thing of the same words was kept, and a right program worked on."""
         script = self.show()
@@ -242,6 +245,7 @@ class LastLooks(Case):
                 self.assertFalse([e for e in self.journal("rule_tried") if e["why"] == "the example says otherwise"])
 
     @proves("P330")
+    @aside_from("to-the-end", "beside-lists")
     def test_a_rule_of_which_one_of_two_cases_was_run_is_tried(self):
         script = self.show(repaired=DOUBLE)
 
