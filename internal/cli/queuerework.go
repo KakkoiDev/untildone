@@ -30,6 +30,10 @@ func putBack(line *task.Queue, a *Args) int {
 		}
 	}
 	words := py.Strip(a.Said) != "" || a.Check != "" || a.Step != 0 || a.Accept
+	open := ""
+	if row != nil && a.Accept {
+		open = staysOpen(row)
+	}
 	switch {
 	case row == nil:
 		tell(noTask(a.ID))
@@ -74,8 +78,26 @@ func putBack(line *task.Queue, a *Args) int {
 		return 2
 	}
 	say(fmt.Sprintf("task %d is in line again", row.ID))
+	if open != "" {
+		tell(fmt.Sprintf("note: your yes counts for the checks of the model, and does not answer this, so the task can end as UNPROVEN again: %s. What does: "+
+			"untildone queue rework %d --step N --check \"COMMAND\" (N is in: untildone status %s)", open, row.ID, py.Quote(row.Dir)))
+	}
 	hint("Work through the line with: untildone queue run")
 	return 0
+}
+
+// staysOpen is why a finished task is UNPROVEN when --accept is no answer to that: an example that nothing was compared with, for example. The task went
+// back in line without a word, all of it ran again, and the same UNPROVEN came, with "Look at it yourself" to somebody who had just done so.
+func staysOpen(row *task.Row) string {
+	state := task.ReadState(filepath.Join(row.Dir, ".untildone", "state.json"))
+	if state != nil && !worker.RuleOff("yes-seen") {
+		state.NotCompared = nil // the yes does answer that (P1075)
+	}
+	if state == nil || state.Status != "done" || len(state.NotCompared)+len(state.SameAlways)+len(state.EmptyBreaks) == 0 {
+		return ""
+	}
+	_, why := verdict(state)
+	return strings.TrimSuffix(why, ". Look at it yourself")
 }
 
 // reopened takes up in the record of the task what has to be done again. "" when that went well.

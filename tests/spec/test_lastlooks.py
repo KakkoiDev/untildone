@@ -340,6 +340,37 @@ class LastLooks(Case):
         self.assertEqual(self.cli("rework", "--step", "1", "--check", both, *self.options(*LOOKS, "--effort", "3"))[0], 5, self.out)     # a check of the person looks at all of them
         self.assertNotIn("none compares", self.out)
 
+    @proves("P713")
+    def test_a_yes_that_does_not_answer_what_is_open_says_so(self):
+        """`--accept` on an example that nothing was compared with: "task 1 is in line again", all of it ran, and the same UNPROVEN came without a word why."""
+        goal = ("`python3 calc.py FILE WORD` prints the sum or the largest of the numbers in FILE. The folder expected has what is printed for in.txt: expected/sum.txt is what is "
+                "printed for `python3 calc.py in.txt sum`, and for largest it is largest.txt.")
+        program = "import sys\nn = [int(l) for l in open(sys.argv[1]) if l.strip()]\nprint({'sum': sum(n), 'largest': max(n)}[sys.argv[2]])\n"
+        self.env["UNTILDONE_WITHOUT"] = "tried-rules,yes-seen"                                                # with that rule the yes does answer it (P1075)
+        for name, text in (("TASK.md", f"# Goal\n\n{goal}\n"), ("in.txt", "4\n9\n"), ("expected/sum.txt", "13\n"), ("expected/largest.txt", "9\n")):
+            self.put(name, text)
+        self.model(self.writer("calc.py", lambda text: program, what="Print the sum"))
+        self.cli("queue", "add", "TASK.md")
+        self.assertEqual(self.cli("queue", "run", *self.options(*LOOKS, "--effort", "3"))[0], 0, self.out)
+        self.assertIn("none compares the result with your example expected/largest.txt", self.out)
+        self.assertEqual(self.cli("queue", "rework", "1", "--accept")[0], 0, self.out)
+        self.assertIn("task 1 is in line again", self.out)
+        self.assertIn("does not answer this, so the task can end as UNPROVEN again: every check passes, but none compares the result with your example expected/largest.txt", self.out)
+        self.assertIn('queue rework 1 --step N --check "COMMAND"', self.out)
+
+    @proves("P713")
+    def test_a_yes_does_not_answer_that_a_program_never_looks_at_its_input(self):
+        """A program with the answer typed in: a yes cannot make that proven, and it says so at once, not after another run."""
+        self.env["UNTILDONE_WITHOUT"] = "tried-rules"
+        for name, text in (("TASK.md", "# Goal\n\n`python3 add.py FILE` adds the numbers in FILE. in.out is what is printed for `python3 add.py in.txt`.\n"), ("in.txt", "4\n9\n"), ("in.out", "13\n")):
+            self.put(name, text)
+        self.model(self.writer("add.py", lambda text: "import sys\nopen(sys.argv[1])\nprint(13)\n", what="Print the sum"))
+        self.cli("queue", "add", "TASK.md")
+        self.assertEqual(self.cli("queue", "run", *self.options(*LOOKS, "--effort", "3"))[0], 0, self.out)
+        self.assertIn("UNPROVEN", self.out)
+        self.cli("queue", "rework", "1", "--accept")
+        self.assertIn("does not answer this, so the task can end as UNPROVEN again", self.out)
+
     @proves("P1063")
     def test_an_example_whose_command_follows_from_the_others_is_compared(self):
         """Seven files with what must be printed; the task wrote four commands out and named the rest. A right program was UNPROVEN, and a wrong one was not repaired."""
