@@ -89,6 +89,8 @@ class Requests(Case):
 
     @proves("P27")
     def test_without_a_schema_and_with_thinking(self):
+        # when a thought is asked for is P1240; this test is about the thought itself, so every choice asks for one
+        self.env["UNTILDONE_WITHOUT"] = "thinks-when-stuck"
         self.assertEqual(self.run_task(lambda n, body: WRITE, "--no-constrain", "--think", "1000"), 0, self.out)
         body = self.requests[0]
         self.assertFalse({"response_format", "chat_template_kwargs", "reasoning_effort"} & set(body))
@@ -113,6 +115,24 @@ class Requests(Case):
                         self.assertIn("tool", json.loads(m["content"]))
                     self.assertNotIn("reasoning_content", work)
 
+    @proves("P1240")
+    def test_a_model_that_thinks_is_asked_for_a_thought_only_when_the_work_does_not_get_on(self):
+        """In six runs of a project a 40B model thought 35,664 tokens before choosing its actions, one line each. Asked for a thought only after a
+        turn that brought nothing new, it built the same project in 3.2 to 3.6 minutes (4.2 to 11.9 before), right in 3 runs of 3."""
+        self.put("a.txt", "one\n")
+        for off in ("", "thinks-when-stuck"):
+            with self.subTest(off=off):
+                self.again()
+                self.put("a.txt", "one\n")
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.assertEqual(self.run_task(lambda n, body: LOOK if n < 3 else WRITE, "--think", "on"), 0, self.out)
+                asked = [body["reasoning_budget_tokens"] for body in self.requests if kind(body) == "action"]
+                if off:
+                    self.assertEqual(asked[:3], [1000] * 3, asked)
+                    continue
+                self.assertEqual(asked[0], 0, asked)               # the first choice of an attempt: nothing has failed yet
+                self.assertIn(1000, asked[1:3], asked)             # the same look again brought nothing new
+
     ENOUGH = "\n\nI have thought enough; time to act.\n"
 
     THINKING = {"reasoning_budget_tokens", "chat_template_kwargs", "reasoning_effort"}
@@ -121,7 +141,8 @@ class Requests(Case):
     def test_a_model_may_think_up_to_a_limit(self):
         """Some models work better when they think. With 1,000 tokens Flint was right three times of three in 6 to 10 minutes. A server without limits is cut off."""
         self.asks_first()
-        self.env["UNTILDONE_WITHOUT"] = "act-now"
+        # when a thought is asked for is P1240; this test is about the thought itself, so every choice asks for one
+        self.env["UNTILDONE_WITHOUT"] = "act-now,thinks-when-stuck"
         self.assertEqual(self.run_task(lambda n, body: ("think", 200_000) if n < 2 else ("thinks", 17_000, WRITE, False), "--think", "on"), 0, self.out)
         for body in self.requests:
             self.assertEqual({k: body.get(k) for k in self.THINKING}, {"reasoning_budget_tokens": 1000, "chat_template_kwargs": None, "reasoning_effort": None})
@@ -132,6 +153,8 @@ class Requests(Case):
     def test_after_a_thought_without_an_action_it_acts_without_thinking(self):
         """A 40B model thought for minutes, turn after turn, and did nothing."""
         self.asks_first()
+        # when a thought is asked for is P1240; this test is about the thought itself, so every choice asks for one
+        self.env["UNTILDONE_WITHOUT"] = "thinks-when-stuck"
         self.assertEqual(self.run_task(lambda n, body: ("think", 200_000) if n < 1 else WRITE, "--think", "on"), 0, self.out)
         self.assertEqual([(b["reasoning_budget_tokens"], b.get("reasoning_effort")) for b in self.requests[:2]], [(1000, None), (0, "none")])
 
@@ -144,7 +167,7 @@ class Requests(Case):
             with self.subTest(off=off):
                 self.again()
                 self.asks_first()
-                self.env["UNTILDONE_WITHOUT"] = off
+                self.env["UNTILDONE_WITHOUT"] = ",".join(filter(None, (off, "thinks-when-stuck")))   # when a thought is asked for is P1240
                 self.run_task(script, "--think", "on", task="Write out.txt with ok in it. Then write a note.", check="")
                 asked = [b["reasoning_budget_tokens"] < 1000 for b in self.requests if kind(b) != "action"]
                 acted = [b["reasoning_budget_tokens"] < 1000 for b in self.requests if kind(b) == "action"]
@@ -155,6 +178,8 @@ class Requests(Case):
         """80 tokens were asked for one line and 8,080 were sent: the line came, and 30,000 characters after it."""
         self.asks_first()
         choose = {k: v for k, v in WRITE.items() if k != "content"}
+        # when a thought is asked for is P1240; this test is about the thought itself, so every choice asks for one
+        self.env["UNTILDONE_WITHOUT"] = ",".join(filter(None, (self.env.get("UNTILDONE_WITHOUT", ""), "thinks-when-stuck")))
         self.assertEqual(self.run_task(lambda n, body: choose if kind(body) == "action" else WRITE, "--think", "on"), 0, self.out)
         room = {"reasoning_effort" in b: b["max_tokens"] for b in self.requests}
         self.assertLessEqual(room[True], 2048, room)
@@ -169,6 +194,8 @@ class Requests(Case):
                 self.asks_first()
                 self.env["UNTILDONE_WITHOUT"] += "," + off
                 choose = {k: v for k, v in WRITE.items() if k != "content"}
+                # when a thought is asked for is P1240; this test is about the thought itself, so every choice asks for one
+                self.env["UNTILDONE_WITHOUT"] = ",".join(filter(None, (self.env.get("UNTILDONE_WITHOUT", ""), "thinks-when-stuck")))
                 self.assertEqual(self.run_task(lambda n, body: choose if kind(body) == "action" else WRITE, "--think", "on"), 0, self.out)
                 acted = [b for b in self.requests if kind(b) == "action"]
                 wrote = [b for b in self.requests if wants_file(b)]
