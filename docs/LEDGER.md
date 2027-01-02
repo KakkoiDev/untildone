@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**289 experiments:** 121 worked, 67 failed or were refuted, 53 mixed, 30 inconclusive, 18 other.
+**290 experiments:** 121 worked, 67 failed or were refuted, 53 mixed, 30 inconclusive, 19 other.
 
 ## What failed or was refuted
 
@@ -464,3 +464,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [The contract with the Python of a Mac](EXPERIMENTS.md#the-contract-with-the-python-of-a-mac) | **worked** The gaps are closed, but for one hint: what an error said that a program caught and returned is known from 3.12 on only. | A help that switches itself off without a word must be tried where it is off. |
 | [Who judges a case can say that the task leaves it open](EXPERIMENTS.md#who-judges-a-case-can-say-that-the-task-leaves-it-open) | **worked** For the questions of one night with a model that is stronger than Flint. | A question whose answers have no room for "nobody can say" gets an invented answer, also from a model that writes beside it that it does not know. |
 | [25 small tasks with two or three wrong programs each: where a false SUCCESS comes from](EXPERIMENTS.md#25-small-tasks-with-two-or-three-wrong-programs-each-where-a-false-success-comes-from) | **worked** With a stand-in only: nothing of it is measured with a real model, and one that thinks is wrong less often and not by dice. | What a case does not show, nobody can judge. The 17 that are left had two wrong answers of three. Still open: an answer that says that the program must print the `Traceback` it printed counts like any other; and a right program that does not write over a file ends as `FAILED` when the example is the command itself and no script. |
+| [Cases whose input breaks the form that the task gives](EXPERIMENTS.md#cases-whose-input-breaks-the-form-that-the-task-gives) | **other** Kept: it stops cases that prove nothing, and no case that it stopped was about something that the task rules on. One run per app says little about the numbers of a live run. | The form stands in the task between backticks, and the person's own file shows whether it is meant strictly. Not seen yet: an extra word when the last part is free text, comments after a name, lines of only spaces in a CSV file, and cases of the right form about which the task is silent (two orders with one number in shop). |

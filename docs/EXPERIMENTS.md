@@ -3297,6 +3297,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** `ends-seen` (P1119), `errors-seen` (P1120), the third answer for whenever two do not agree (built twice at once; here it is `any-two-answers`, P1117), and other input is tried without what the example has left.
 - **Lesson:** What a case does not show, nobody can judge. The 17 that are left had two wrong answers of three. Still open: an answer that says that the program must print the `Traceback` it printed counts like any other; and a right program that does not write over a file ends as `FAILED` when the example is the command itself and no script.
 
+### Cases whose input breaks the form that the task gives
+
+- **Question:** A right program is made UNPROVEN, or is changed for nothing, by a made-up case whose input has not the form that the task gives (`green tea 2 3.50` for `NAME COUNT PRICE`, a CSV file without its first line, `1.0` for a whole number). Can such a case be told from one about something that the task rules on, without asking the model?
+- **Setup:** Rule `known-form` (P1113). First the cases recorded in 288 earlier runs of the small apps and of `cases-parts/shop`: 1459 cases, of which 533 had stood. Then 10 small apps and shop, one run each without and with the rule, with Claude Haiku at low effort, `--think off`. The hidden checks say which programs are right.
+- **Result:** Of the 533 recorded cases that stood, `plain-input` stops 159 today and `known-form` 34 more; 340 still count. `known-form` names 38 in all, and all 38 were read: each breaks the written form. The least clear one is a bare `+` for `+ NEW`. Live, 21 cases stood before and 13 after; by reading, 7 of the 21 broke the form and none of the 13 that the rule can see. The rule acted in 3 of the 11 runs. All 22 runs ended in SUCCESS and all 22 programs are right, so **these runs show no change of a verdict**; that a right program ends UNPROVEN without the rule and in SUCCESS with it is shown by the contract test with the fake model only. In the recorded runs 8 of 286 right programs were UNPROVEN; how many of those 8 the rule would have saved was not measured.
+- **Verdict:** kept: it stops cases that prove nothing, and no case that it stopped was about something that the task rules on. One run per app says little about the numbers of a live run.
+- **What it changed:** Such a case is asked for once more; when the second is no better, the rule of the task is named as NOT TRIED. The rule is silent when the task says what happens with other input, when the person's own file does not fit the form, and when in doubt.
+- **Lesson:** The form stands in the task between backticks, and the person's own file shows whether it is meant strictly. Not seen yet: an extra word when the last part is free text, comments after a name, lines of only spaces in a CSV file, and cases of the right form about which the task is silent (two orders with one number in shop).
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
