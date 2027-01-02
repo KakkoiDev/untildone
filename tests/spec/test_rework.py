@@ -280,6 +280,20 @@ class Rework(Case):
         self.assertEqual(self.run_task(writes([("calc.py", WRONG)]), "--rework", "0", task="TASK.md"), 4, self.out)
         self.no_server()
 
+    @proves("P160", "P166")
+    def test_a_test_is_offered_only_where_one_can_be_written(self):
+        """Real: two pages that nothing had tested. "To have a test written for it: untildone rework" asked the model nothing, and the report said it again."""
+        self.steps("make page.html")
+        for _ in range(2):
+            self.assertEqual(self.run_task(lambda n, body: {**WRITE, "path": "page.html", "content": "<p>ok</p>\n"}, "--rework", "0", task="TASK.md"), 4, self.out)
+            self.assertNotIn("have a test written", self.out)
+            self.assertRegex(self.out, r"Say what proves it: +untildone rework --step N --check")
+        self.assertEqual(self.rework(lambda n, body: LOOK, "--step", "1", "--check", "grep -q ok page.html")[0], 0, self.out)     # and that does it
+        self.anew()
+        self.steps("make calc.py")
+        self.assertEqual(self.run_task(writes([("calc.py", WRONG)]), "--rework", "0", task="TASK.md"), 4, self.out)
+        self.assertRegex(self.out, r"To have a test written for it: +untildone rework")
+
     @proves("P161", "P166")
     def test_the_check_of_the_person_is_not_replaced_by_a_test_that_was_still_to_be_written(self):
         """`rework --step 1 --check CMD` after that: the model wrote a test, and it took the place of CMD, which never ran."""

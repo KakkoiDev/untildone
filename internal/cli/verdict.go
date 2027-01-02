@@ -442,7 +442,7 @@ func whatNow(word string, state *task.State, same string) (out []string) {
 			"  Better, say what is wrong:      untildone rework \"what should be different\"",
 			"  Or say what proves it:          untildone rework --step N --check \"COMMAND\""}
 	case "UNPROVEN":
-		if untested, _ := worker.Untested(state); !slices.ContainsFunc(untested, worker.Provable) { // the checks are the person's own
+		if untested, _ := worker.Untested(state); !slices.ContainsFunc(untested, worker.Testable) { // the checks are the person's own, or it is no program
 			return []string{"  Say what proves it:             untildone rework --step N --check \"COMMAND\"",
 				"  If something in it is wrong:    untildone rework \"what should be different\""}
 		}

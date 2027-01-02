@@ -167,3 +167,9 @@ func provenElsewhere(state *task.State, step *task.Step) bool {
 
 // Provable: a test can be written for a step that nothing tested. The check of the person stays as it is; they say themselves what proves it.
 func Provable(step *task.Step) bool { return step.CheckFrom != "user" }
+
+// Testable: and it names a program of a kind whose tests can be run, as failFirst wants it. For a page or a list of data none is ever written: the
+// report offered it, the `rework` asked the model nothing, and the report offered the same again.
+func Testable(step *task.Step) bool {
+	return Provable(step) && slices.ContainsFunc(fileNames(step.Text), func(name string) bool { return tested(name) && !isTest(name) })
+}
