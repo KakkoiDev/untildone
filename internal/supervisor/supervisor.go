@@ -512,7 +512,11 @@ func (s *Supervisor) onlyOurSkip() {
 func (s *Supervisor) stopWorker() {
 	s.worker.kill()
 	s.look()
-	proc.KillGroup(integer(s.beat.Get("child"))) // read when nobody writes it any more
+	end := proc.EndGroup
+	if s.blamed { // at once: forgive drops the signals that come until then, and the second one of a person was among them
+		end = proc.KillGroup
+	}
+	end(integer(s.beat.Get("child"))) // read when nobody writes it any more
 	s.own.End()
 	if !s.Folder.Gone() {
 		workspace.UndoTrial(filepath.Dir(s.Store.Dir), false)

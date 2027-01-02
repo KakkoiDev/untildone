@@ -107,6 +107,22 @@ func KillGroup(pid int) error {
 	return syscall.Kill(-pid, syscall.SIGKILL)
 }
 
+// takesItsThings is how long a command that is stopped may take to put away what it made.
+const takesItsThings = 2 * time.Second
+
+// EndGroup asks a process and everything it started to end, and kills what is still there after that: killed at once, the script of a case left
+// its copy of the whole project in /tmp each time that the program hung.
+func EndGroup(pid int) error {
+	if pid > 1 && syscall.Kill(-pid, syscall.SIGTERM) == nil {
+		for until := time.Now().Add(takesItsThings); time.Now().Before(until); time.Sleep(20 * time.Millisecond) {
+			if count, _ := size(pid, nil); count == 0 { // dead ones that nobody collects do not count
+				break
+			}
+		}
+	}
+	return KillGroup(pid)
+}
+
 // size is (processes, bytes of memory) of a process group and of what left it. It stops counting above Most: they multiply meanwhile.
 func size(group int, left *Marked) (int, uint64) {
 	if _, err := os.Stat("/proc/self/stat"); err == nil {

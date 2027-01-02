@@ -104,6 +104,29 @@ func itoa(n int) string {
 	return text
 }
 
+// A case that the model thought up works in a copy of the project that its script takes away at its end. Each one that hung left its copy in /tmp.
+func TestAStoppedCommandTakesAwayWhatItMade(t *testing.T) {
+	for name, command := range map[string]string{
+		"its time is over":   "bash case.sh python3 -c 'while True: pass' | cat",
+		"it prints for ever": "bash case.sh yes",
+		"it does not listen": "(trap '' TERM; while :; do sleep 0.1; done) & bash case.sh sleep 60",
+	} {
+		t.Run(name, func(t *testing.T) {
+			left := t.TempDir()
+			t.Setenv("LEFT", left)
+			s := newSpace(t, `echo 'folder=$(mktemp -d "$LEFT/copy.XXXX"); trap "rm -rf $folder" EXIT; cp case.sh $folder; cd $folder; "$@"; true' > case.sh`)
+			started := time.Now()
+			s.Run(command, 1, false)
+			if spent := time.Since(started); spent > 15*time.Second {
+				t.Error("it took", spent)
+			}
+			if entries, _ := os.ReadDir(left); len(entries) > 0 {
+				t.Error("still there:", entries)
+			}
+		})
+	}
+}
+
 func TestEndlessOutput(t *testing.T) {
 	s := newSpace(t, ":")
 	var before, after runtime.MemStats

@@ -222,6 +222,9 @@ func (s *Space) watch(cmd *exec.Cmd, own *proc.Marked, said *collected, timeout 
 		close(ended)
 	}()
 	defer func() { // also ends anything the command left in the background
+		if wrong != "" || late {
+			proc.EndGroup(pid)
+		}
 		for range 5 { // more than once: new ones may start meanwhile
 			if proc.KillGroup(pid) != nil {
 				break

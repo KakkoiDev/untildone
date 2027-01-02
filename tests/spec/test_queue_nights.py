@@ -346,6 +346,21 @@ class Night(Case):
         self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
         self.assertEqual(self.there(".untildone-123456789", "src/.untildone-42", ".untildone-notes"), [False, False, True])
 
+    @proves("P59")
+    def test_a_stopped_line_lets_a_check_take_away_what_it_made(self):
+        """The script of a case that the model thought up removes its copy of the project at its end. Each stop in the middle left one in /tmp."""
+        left = self.base / "left"
+        left.mkdir()
+        self.env["LEFT"] = str(left)
+        self.put("one/check.sh", 'folder=$(mktemp -d "$LEFT/copy.XXXX"); trap \'rm -rf "$folder"\' EXIT\ntest -e out.txt || exit 1\nsleep 60\n')
+        self.model_by_project()
+        self.project("one", "bash check.sh")
+        runner = self.start("queue", "run", *self.options("--quiet", "--hours", "0.1"))
+        self.wait_for(lambda: self.there("one/out.txt") == [True] and list(left.iterdir()), 30)
+        self.assertEqual(self.cli("queue", "stop")[0], 0, self.out)
+        self.assertEqual(self.ended(runner, 30), 130)
+        self.assertEqual(list(left.iterdir()), [])
+
     @proves("P93")
     def test_a_run_that_is_killed_now_and_then_but_works_in_between_is_not_given_up(self):
         killed = []
