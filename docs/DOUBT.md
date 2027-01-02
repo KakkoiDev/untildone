@@ -145,3 +145,16 @@ From 16 kept runs of projects in several files with Flint: the 490 turns that en
 The best thoughts have 150 to 800 tokens. 180 of 490 turns thought longer than 1,400, took 140 of 197 minutes, and were six to ten times as dear for each step that passed. No thought at all
 is no answer either. This is what was seen and no experiment: a hard moment makes a long thought, and a shorter limit may only cut it off earlier. The replay test sends the same moments
 with different limits and decides it. Files that were written are not in the table, because their text and the thought are counted together.
+
+## What papers say (looked up on 2 January 2027, from search summaries, not checked by us)
+
+| Way | Claim | Source |
+|---|---|---|
+| Stop when the model itself is nearly ready to end the thought | the best possible stop: 72 % fewer tokens, 8 % more right (with hindsight, a ceiling) | ThinkBrake, arXiv 2510.00546 |
+| Try an answer where the thought turns ("Wait"), stop when it is sure | 19 to 80 % shorter, 0.3 to 5 % more right | DEER, arXiv 2504.15895 |
+| Hold back words of doubt only while the model is sure | shorter with little loss, models of 4B to 32B | CGRS, arXiv 2508.05337 |
+| A very small limit before each tool call | best at 8 to 16 tokens of 0 to 512; single function calls, no programming | arXiv 2604.02155 |
+| Smaller limits for code | often harmless on ordinary tasks, rarely on hard ones | arXiv 2511.05874 |
+| Train on short right thoughts (SFT), then on pairs short/long (DPO) | SFT alone loses accuracy, DPO after it brings it back | arXiv 2509.05226; also 2505.18440, 2508.10164 |
+
+Common to all: a limit that depends on the state beats one fixed number, and training shortens most but costs most.
