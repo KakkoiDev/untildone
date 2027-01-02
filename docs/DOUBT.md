@@ -128,3 +128,20 @@ only worth it when a strength of recipe 3 has passed.
 - False `SUCCESS` is counted. A setting that brings one more is refused: with too little doubt a model says "done" sooner.
 - `benches/doubt_meter.py` in colibri-poc tells useless doubts (guessing, checking again what is settled) from useful ones.
 - The tasks of the test are not among the thoughts that the direction was made from.
+
+## Does a longer thought pay? (2 January 2027)
+
+From 16 kept runs of projects in several files with Flint: the 490 turns that ended in a command or a look, by the length of the thought before it.
+
+| Thought (tokens) | Turns | Changed a file | Step passed | Minutes | Minutes for each pass |
+|---|---|---|---|---|---|
+| under 150 | 112 | 4 % | 1 % | 8 | 8.2 |
+| 150 to 400 | 54 | 15 % | 9 % | 10 | **2.0** |
+| 400 to 800 | 52 | 25 % | 12 % | 14 | **2.4** |
+| 800 to 1400 | 53 | 15 % | 9 % | 25 | 5.0 |
+| 1400 to 2000 | 35 | 11 % | 3 % | 23 | 23.4 |
+| to the limit of 2000 | 145 | 9 % | 6 % | **117** | 14.6 |
+
+The best thoughts have 150 to 800 tokens. 180 of 490 turns thought longer than 1,400, took 140 of 197 minutes, and were six to ten times as dear for each step that passed. No thought at all
+is no answer either. This is what was seen and no experiment: a hard moment makes a long thought, and a shorter limit may only cut it off earlier. The replay test sends the same moments
+with different limits and decides it. Files that were written are not in the table, because their text and the thought are counted together.
