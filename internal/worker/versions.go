@@ -26,7 +26,9 @@ func (a *attempt) otherVersions(step *task.Step, system, start string, action *a
 	}
 	// The same holds for the steps of a person (the rule no-blind-draws). In the saved projects of several files 109 versions were drawn in 34
 	// rounds of about a minute, and not one passed: what one file lacks was often in the other.
-	if !ruleOff("no-blind-draws") && slices.Contains(w.together(step), filepath.Clean(name)) {
+	// And for a model that thinks: in 1,114 runs of a 40B model 30 of 2,802 versions passed, and they took 213 minutes. In one of them it named the wrong line
+	// of reading.py four times in ten minutes, while other versions of sums.py and hours.py were drawn. It repairs what it has named, if it is let.
+	if !ruleOff("no-blind-draws") && (w.cfg.Think != 0 || slices.Contains(w.together(step), filepath.Clean(name))) {
 		return base, false
 	}
 	focus := w.named(step)

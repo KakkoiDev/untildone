@@ -179,4 +179,6 @@ Records: `bench/history/flint-talk`.
 The talk misled: in the kept runs of `hours` thoughts are made of other things. By the beginnings of their sentences 52 % is work on code, 7 % doubt, 4 % reading the prompt again, 2 % decision.
 200 thoughts ran to the limit: 37 % of their words stand in the prompt (code and examples too), 22 % say again what the same thought said before, 22 % what an earlier thought of the run said.
 Read in full, one of them drafts the whole program line by line, works out the outputs of LATER steps by hand, and is cut off in the middle of a function; then the file is written from the start.
-**So the waste is less doubt than work done in the head that belongs into the file.** That also explains why taking out the direction of doubt did not help.
+Of the 200, 77 (38 %) write at least three lines of code, from 41 % of the thought on; 52 (26 %) speak of other or later steps. So there is no single cause: drafting a program in the head
+is the largest that we can see, then the sums of the examples and of later steps, then saying the same again. Words of doubt are the smallest part, which fits that taking out the direction of
+doubt did not help.
