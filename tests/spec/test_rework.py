@@ -499,6 +499,36 @@ class Rework(Case):
         self.assertNotIn("--url ADDRESS", out)
 
 
+class WhatProvesTheWords(Case):
+    @proves("P1137")
+    def test_a_check_of_the_model_that_goes_into_another_folder_is_not_taken(self):
+        """`cd /tmp/tmpXYZ && python3 config.py ...` was the check of "the sorting is wrong". It failed because the folder was empty, so it was
+        taken; the model copied the project there, and from then on the copy was tried and not the program: SUCCESS, and in the report a
+        command that no person can run."""
+        elsewhere = self.base / "elsewhere"
+        elsewhere.mkdir()
+        other = f"cd {elsewhere} && python3 hello.py | grep -q hello"
+        here = "python3 hello.py | grep -q hello"
+        for off in ("", "stays-here"):
+            with self.subTest(off):
+                self.again()
+                (self.root / "hello.py").unlink(missing_ok=True)
+                self.env["UNTILDONE_WITHOUT"] = off
+                self.steps("write hello.py that prints hello")
+                asked = []
+
+                def script(n, body):
+                    if kind(body) == "command":
+                        asked.append(1)
+                        return {"file": "hello.py", "check": other if len(asked) == 1 else here}
+                    if kind(body) == "action":
+                        return {**WRITE, "path": "hello.py", "content": "print('hello')\n"}
+                    return "```\nprint('hello')\n```" if kind(body) == "text" else {"command": "none"}
+                self.run_task(script, "--effort", "3", "--rework", "0", task="TASK.md")
+                refused = [r for r in self.journal("check_proposed") if r["check"] == other and r["rejected"]]
+                self.assertEqual(bool(refused), not off, self.out)
+                self.assertEqual(str(elsewhere) in self.state()["steps"][0]["check"], bool(off), self.out)
+
 if __name__ == "__main__":
     import unittest
     unittest.main()

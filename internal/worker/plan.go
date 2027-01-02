@@ -647,6 +647,9 @@ func (w *Worker) useless(step *task.Step, check string) string {
 		}
 		return ""
 	}
+	if place := goesElsewhere(check, w.space.Root, w.state.Goal+"\n"+w.asked()); place != "" && !ruleOff("stays-here") { // before it is run: it would run there
+		return "it goes into " + place + ", and what is tried there is not the project; run it here, without cd"
+	}
 	for _, name := range wantsGone(check, w.space.Root) {
 		if !mayGo(step.Text, name) {
 			return fmt.Sprintf("it wants %s gone, and the step does not ask for that", name)

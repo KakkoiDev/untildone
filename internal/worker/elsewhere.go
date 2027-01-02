@@ -1,8 +1,10 @@
 package worker
 
 import (
+	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -108,4 +110,54 @@ func (w *Worker) asked() string {
 		texts = append(texts, step.Text)
 	}
 	return strings.Join(texts, "\n")
+}
+
+// goesElsewhere gives the folder outside of the project that a command goes into before it tries something: `cd /tmp/tmpXYZ && python3
+// x.py`. What it tries there is not what is in the project: such a check of "the sorting is wrong" failed because the folder was empty,
+// so it was taken, the model copied the project there, and from then on the copy was tried: SUCCESS, whatever became of the program.
+// Not one that the command itself has copied the work to, not a folder that the task names, and not a command that names the project
+// (`cd /tmp && python3 /home/ann/work/x.py`). "" else.
+func goesElsewhere(command, root, task string) string {
+	if strings.Contains(command, root) || strings.Contains(command, "OLDPWD") {
+		return ""
+	}
+	brought := []string{} // where the command itself has copied or linked something to
+	for _, part := range commandParts.Split(quotedText.ReplaceAllStringFunc(command, plainWords), -1) {
+		words := strings.Fields(part)
+		for len(words) > 0 && slices.Contains([]string{"{", "then", "do", "else", "!"}, words[0]) {
+			words = words[1:]
+		}
+		if len(words) < 2 {
+			continue
+		}
+		last := strings.TrimRight(strings.Trim(words[len(words)-1], `"'`), "/")
+		switch words[0] {
+		case "cp", "ln", "rsync":
+			brought = append(brought, last)
+		case "cd", "pushd":
+			name := strings.Trim(words[1], `"'`)
+			if name == "--" && len(words) > 2 {
+				name = strings.Trim(words[2], `"'`)
+			}
+			path, home := name, os.Getenv("HOME")
+			for _, short := range []string{"~", "$HOME", "${HOME}"} {
+				if path == short || strings.HasPrefix(path, short+"/") {
+					path = home + strings.TrimPrefix(path, short)
+				}
+			}
+			switch {
+			case path == ".." || strings.HasPrefix(path, "../"):
+				path = filepath.Join(root, path)
+			case !filepath.IsAbs(path): // a folder of the project, or one that only the shell knows: `cd "$d"`
+				continue
+			}
+			inside, err := filepath.Rel(root, filepath.Clean(path))
+			if err == nil && inside != ".." && !strings.HasPrefix(inside, "../") || slices.Contains(brought, strings.TrimRight(name, "/")) ||
+				name != "/" && strings.Contains(task, strings.TrimRight(name, "/")) {
+				continue
+			}
+			return name
+		}
+	}
+	return ""
 }
