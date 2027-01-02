@@ -335,6 +335,35 @@ class Rework(Case):
         code, out = self.work_on_a_sum(deletes=False)
         self.assertEqual((code, self.there("old.txt")), (0, [True]), out)
 
+    def only_a_file_to_delete(self):
+        """A right program of the person, and a file that is not wanted. The model writes the test that it is asked for, of a mistake that is none."""
+        self.put("calc.py", RIGHT)
+        self.put("old.txt", "old\n")
+        self.steps("make out.txt | grep -q ok out.txt")
+        self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
+
+        def script(n, body):
+            if "with ONE test that shows" in body["messages"][-1]["content"]:
+                return "```\n" + SHOWS.replace("add(2, 3), 5", "add(0.1, 0.2), 0.3") + "```"
+            if kind(body) != "action":
+                return "```\ndef add(a, b):\n    return round(a + b, 9)\n```"
+            return shell("rm old.txt") if self.there("old.txt") == [True] else {**WRITE, "path": "calc.py", "content": "def add(a, b):\n    return round(a + b, 9)\n"}
+        return self.rework(script, "Please delete the file old.txt.")
+
+    @proves("P1062")
+    def test_words_that_only_delete_a_file_change_no_program(self):
+        """Real, three times of three: "Delete old.txt." A failing test was asked for, the model found that add(0.1, 0.2) is not 0.3, and the right calc.py of the person was changed."""
+        code, out = self.only_a_file_to_delete()
+        self.assertEqual((self.there("old.txt"), self.text("calc.py"), self.there("test_rework_2.py")), ([False], RIGHT, [False]), out)
+        self.assertIn(code, (0, 4), out)            # that a file is gone counts as not tested
+
+    @proves("P1062")
+    @aside_from("only-gone")
+    def test_without_the_rule_a_test_is_written_for_it(self):
+        code, out = self.only_a_file_to_delete()
+        self.assertEqual((self.there("old.txt"), self.there("test_rework_2.py")), ([False], [True]), out)
+        self.assertNotEqual(self.text("calc.py"), RIGHT, out)
+
     @proves("P161", "P166")
     def test_the_check_of_the_person_is_not_replaced_by_a_test_that_was_still_to_be_written(self):
         """`rework --step 1 --check CMD` after that: the model wrote a test, and it took the place of CMD, which never ran."""

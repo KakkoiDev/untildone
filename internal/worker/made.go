@@ -139,6 +139,22 @@ func onlyAtTimes(text, name string) bool {
 	return true
 }
 
+// onlyGone, the rule only-gone: the step says to delete files, and nothing else, so no test of a program can show it. "Delete old.txt." had a test asked
+// for that fails: a model found that add(0.1, 0.2) is not 0.3, and a right program of the person was changed for it. Any other word is a reason to ask.
+func onlyGone(text string) bool {
+	names := toDelete(text)
+	if ruleOff("only-gone") || len(names) == 0 {
+		return false
+	}
+	slices.SortFunc(names, func(a, b string) int { return len(b) - len(a) })
+	for _, name := range names {
+		text = strings.ReplaceAll(text, name, " ")
+	}
+	return strings.Trim(ofDeleting.ReplaceAllString(text, ""), " \t\r\n.,;!`'\"/") == ""
+}
+
+var ofDeleting = regexp.MustCompile(`(?i)\b(?:please|delete|remove|erase|the|files?|folders?|and|also|too)\b|[,` + "`" + `'"/]`)
+
 // stillThere is the last look at a step without a check: nothing measures it but the files that must be there.
 func (w *Worker) stillThere(step *task.Step) bool {
 	missing := unique(slices.Concat(w.notStarted(step), w.goneSince(step)))

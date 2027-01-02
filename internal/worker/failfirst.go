@@ -49,7 +49,7 @@ func showsMistake(name string, code int, output string) bool {
 
 // failFirst writes such a test and gives the check of the step, "" when there is no program to test or no test came that shows it.
 func (w *Worker) failFirst(step *task.Step) string {
-	if !step.Added && !step.Prove || ruleOff("fail-first") {
+	if !step.Added && !step.Prove || ruleOff("fail-first") || onlyGone(step.Text) {
 		return ""
 	}
 	program := ""
