@@ -159,8 +159,14 @@ func (e *Engine) afterQuestions() {
 func (e *Engine) findOptions(ctx context.Context) error {
 	s := &e.State
 	if s.Ask == "searching" || s.Options == nil {
-		if err := e.research(ctx); err != nil {
-			return err
+		if !s.Research.Done { // else the talk was left while the model thought about the ways: the web is not asked a second time (P133)
+			if err := e.research(ctx); err != nil {
+				return err
+			}
+			s.Research.Done = true
+			if err := e.save(); err != nil {
+				return err
+			}
 		}
 		good, err := e.propose(ctx)
 		if err != nil {
@@ -242,7 +248,7 @@ func (e *Engine) takeOption(text string) {
 		if s.Hint = text; text == "" {
 			s.Hint = "something else"
 		}
-		s.Ask = "searching"
+		s.Ask, s.Research.Done = "searching", false
 	case s.Ask == "anyway" && one(text, yesses):
 		e.changeWay(s.Wanted)
 		e.enter(Checklist)
@@ -250,7 +256,7 @@ func (e *Engine) takeOption(text string) {
 		s.Ask = "pick"
 	case strings.EqualFold(word, "more"):
 		if s.Ask = "hint"; rest != "" {
-			s.Hint, s.Ask = strings.TrimSpace(rest), "searching"
+			s.Hint, s.Ask, s.Research.Done = strings.TrimSpace(rest), "searching", false
 		}
 	case err != nil || number < 1 || number > len(s.Options):
 		e.note("Please give a number from 1 to %d, or `more`, or `back`.", len(s.Options))

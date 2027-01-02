@@ -52,6 +52,24 @@ class Guarded(Case):
         self.assertNotIn("left out", out)
         self.assertIn(russian, asked)
 
+    @proves("P133")
+    def test_the_web_is_searched_once_when_the_server_goes_away_while_the_model_thinks_about_the_ways(self):
+        """The search was kept only together with the ways. The same words went to the search engines again, and the pages were read again."""
+        web = test_plan.FakeWeb()
+        self.addCleanup(web.close)
+        (self.base / "answers").write_text("I have files with numbers and want their sum\n\nyes\nquit\n", "utf-8")
+        self.model(lambda n, body: ("http", 500) if kind(body) == "options" else self.script(n, body))
+        plan = ["plan", "--answers", self.base / "answers", "--search", "test", "--search-url", web.url]
+        code, out = self.cli(*plan, "--url", self.models[-1].url)
+        self.assertEqual((code, "Your answers are kept" in out), (3, True), out)
+        searched = list(web.paths)
+        self.assertEqual(len(searched), 2, searched)                                            # one search, one page
+        self.model(self.script)
+        (self.base / "answers").write_text("quit\n", "utf-8")
+        code, out = self.cli(*plan, "--url", self.models[-1].url)
+        self.assertEqual((code, "Ways to solve it" in out, web.paths), (130, True, searched), out)
+        self.assertEqual([kind(r) for r in self.requests], ["options"])                         # the words to search for were not asked for again
+
 
 if __name__ == "__main__":
     unittest.main()

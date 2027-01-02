@@ -47,6 +47,7 @@ type Research struct {
 	Pages   []Page   `json:"pages"`
 	LeftOut []string `json:"left_out,omitempty"` // pages that gave orders to the model
 	Why     string   `json:"why"`                // why there is nothing from the web, for the person
+	Done    bool     `json:"done,omitempty"`     // the search has come to its end, and is not made again for the same ways
 }
 
 const fromMemory = "these options come from what the model knows, which may be old"
