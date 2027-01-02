@@ -1354,6 +1354,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1067** The example that stands beside the rules of the task (P201, P212) is always one of the person, also after cases that the model thought up were repaired (the rule `own-example`). Before, the script of the newest of these cases took its place for the rules whose turn came after the repair (P655), and a case that the example refutes could stand.
 
+**P1060** A place in a command of the task is no file to write (the rule `plan-places`). When the task starts a program as `site.py SOURCE TARGET`, a step that the model plans for `TARGET/index.html` or `SOURCE.txt` is left out (`not_a_file` in the journal). It stays when the task orders that file by this name, and when the file, or a folder of that name, is there.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

@@ -276,3 +276,49 @@ class Unplanned(Case):
         self.env["UNTILDONE_WITHOUT"] = "started-program"
         self.work()
         self.assertEqual(self.there("calc.py", "lexer.py"), [False, True], self.out)
+
+
+class StandsForOthers(Case):
+    """The task shows how the program is started, `site.py SOURCE TARGET`, and the plan of the model takes TARGET for a folder."""
+
+    SITE = "import os, sys\nos.makedirs(sys.argv[2], exist_ok=True)\nopen(sys.argv[2] + '/index.html', 'w').write(open(sys.argv[1] + '/a.md').read())\n"
+
+    def work(self, *planned, task="Write site.py. `python3 site.py SOURCE TARGET` reads the folder SOURCE and writes the page index.html into the folder TARGET. "
+                                  "The folder source is an example, and the folder expected has what `python3 site.py source out` writes into the folder out for it."):
+        self.put("source/a.md", "hello\n")
+        self.put("expected/index.html", "hello\n")
+
+        def script(n, body):
+            if kind(body) == "plan":
+                return {"steps": [{"asked": name, "file": name, "do": "It holds what the task says", "contains": ["hello"]} for name in ("site.py", *planned)]}
+            may = offered(body).get("write_file", {}).get("path", {}).get("enum", []) if kind(body) == "action" else []
+            path = next((p for p in may if not (self.root / p).exists()), "site.py")
+            if kind(body) == "action":
+                return {**WRITE, "path": path, "content": self.SITE if path.endswith(".py") else "hello\n"}
+            return f"```\n{self.SITE if wants_file(body, 'site.py') else 'hello'}\n```" if wants_file(body) else {"command": "none", "check": "none"}
+        return self.run_task(script, "--rework", "0", "--effort", "2", "--turns", "4", check="", task=task)
+
+    @proves("P1060")
+    @aside_from("to-the-end")
+    def test_a_place_in_the_command_of_the_task_is_no_folder_to_write(self):
+        """Real: TARGET/NAME.html and TARGET/index.html were written, lay in the finished project, and a right program was UNPROVEN for them."""
+        self.assertEqual(self.work("TARGET/NAME.html", "TARGET/index.html"), 0, self.out)
+        self.assertEqual((len(self.state()["steps"]), self.there("TARGET", "out/index.html")), (1, [False, True]), self.out)
+        self.assertEqual([r["name"] for r in self.journal("not_a_file")], ["TARGET/NAME.html", "TARGET/index.html"])
+
+    @proves("P1060")
+    @aside_from("to-the-end", "plan-places")
+    def test_without_the_rule_the_places_are_written(self):
+        self.assertEqual(self.work("TARGET/index.html"), 4, self.out)
+        self.assertEqual(self.there("TARGET/index.html"), [True])
+
+    @proves("P1060")
+    @aside_from("to-the-end")
+    def test_what_is_there_or_ordered_or_no_place_stays_in_the_plan(self):
+        """A folder of the person with that name, a file that the task orders, and a name in capitals that no command has."""
+        self.put("TARGET/old.html", "old\n")
+        self.work("TARGET/index.html")
+        self.assertEqual(self.there("TARGET/index.html"), [True], self.out)
+        self.again()
+        self.work("README.md", "NOTES.md", task="Write site.py and README.md. `python3 site.py README FOLDER` writes a page into the folder FOLDER. Say in NOTES.md what it does.")
+        self.assertEqual([s["text"].split()[1].rstrip(".:") for s in self.state()["steps"]], ["site.py", "README.md", "NOTES.md"], self.out)

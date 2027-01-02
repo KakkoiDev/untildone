@@ -122,7 +122,7 @@ func (w *Worker) Plan(ask bool) {
 		var found []part
 		if ask {
 			for value := range w.forms(request{quiet: shortAnswer() && ruleOff("thought-plan"), brief: shortAnswer() && !ruleOff("thought-plan")}, prompt, shape, 2) {
-				if found = w.notTheTask(w.sound(w.asTheTaskNames(planned(value.Get("steps"))), said), said); len(found) > 0 {
+				if found = w.notAPlace(w.notTheTask(w.sound(w.asTheTaskNames(planned(value.Get("steps"))), said), said), said); len(found) > 0 {
 					break
 				}
 			}
@@ -249,6 +249,38 @@ func (w *Worker) notTheTask(steps []part, said map[string]bool) (out []part) {
 			continue
 		}
 		out = append(out, step)
+	}
+	return out
+}
+
+// notAPlace, the rule plan-places, leaves out a step for a file whose name is a place in a command of the task: with "`python3 site.py SOURCE
+// TARGET` writes the pages into the folder TARGET", a plan had the steps TARGET/NAME.html and TARGET/index.html. They were written, beside the
+// program that makes the real ones, nothing could test them, and a right program was UNPROVEN. A file that the task orders by this name, or a
+// folder of this name that is there, is meant as it is written.
+func (w *Worker) notAPlace(steps []part, said map[string]bool) (out []part) {
+	if ruleOff("plan-places") {
+		return steps
+	}
+	places := map[string]bool{}
+	for _, m := range inBackticks.FindAllStringSubmatch(w.state.Goal, -1) {
+		words := strings.Fields(m[1])
+		if at := slices.IndexFunc(words, isProgramName); at >= 0 {
+			for _, word := range keepIf(words[at+1:], placeholder.MatchString) {
+				places[strings.Trim(word, "<[]>.")] = true
+			}
+		}
+	}
+	for _, step := range steps {
+		first, _, inside := strings.Cut(step.key, "/")
+		if !inside {
+			first = strings.TrimSuffix(first, filepath.Ext(first))
+		}
+		if step.key == step.do || !places[first] && !places[step.key] || w.exists(step.key) || inside && w.exists(first) || w.toBeWritten(step.key) {
+			out = append(out, step)
+		} else if !said[step.key] {
+			said[step.key] = true
+			w.log("not_a_file", "name", step.key)
+		}
 	}
 	return out
 }
