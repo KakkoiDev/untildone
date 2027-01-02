@@ -334,10 +334,8 @@ func (s *stream) take(got row) error {
 		s.ended = true
 		return nil
 	}
-	if !utf8.Valid(got.text) {
-		return nil
-	}
-	value, err := py.LoadsHalves(string(got.text))
+	// A row that is no UTF-8 is read as far as it is: a server cut a character in two, and the rest of both rows is still the reply.
+	value, err := py.LoadsHalves(py.Decode(got.text))
 	if err != nil {
 		return nil
 	}
