@@ -302,6 +302,9 @@ func (w *Worker) decided(about, command string, number int, expected, printed st
 			if third == nothingShown && !one(third) {
 				third = ""
 			}
+			if !ruleOff("any-two-answers") { // as of the two answers: with the line of the case in it the third one agreed with nobody
+				_, third = echoed(command, third)
+			}
 			w.log("third_judge", "command", command, "one", answers[0], "other", answers[1], "says", third)
 			if slices.Contains(answers, third) && third != printed {
 				return number, third
