@@ -1,7 +1,7 @@
 # For agents and people who work on untildone
 
 Read this first. It says what the project is for, how the repository is laid out, how a change is made, and what not to do.
-Then read [docs/STATUS.md](docs/STATUS.md) (where we are), [docs/ROADMAP.md](docs/ROADMAP.md) (what comes next) and
+Then read [docs/HANDOFF.md](docs/HANDOFF.md) (what the last agent left, and what is next), [docs/STATUS.md](docs/STATUS.md) (where we are), [docs/ROADMAP.md](docs/ROADMAP.md) (what comes next) and
 [docs/AGENT-GUIDE.md](docs/AGENT-GUIDE.md) (how to use untildone and read its results) and
 [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md) (everything that was tried, with the failures; [docs/LEDGER.md](docs/LEDGER.md) is its index, one line per experiment, made by `python3 docs/ledger.py`).
 
@@ -77,6 +77,9 @@ Today: `untildone plan`, `untildone run`, `untildone queue ...`, `untildone benc
 | `docs/BLOOD-LANGUAGE.md`, `docs/blood-trials/` | a reference of the Blood language and repository, and the small programs that proved its claims (branch `blood`) |
 | `train/` | training data and scripts that teach a model Blood on a Mac (branch `blood`; `train/README.md`) |
 | `docs/AGENT-GUIDE.md` | for agents: write a task that can be proven, run it, read the verdict, have it repaired, bench it |
+| `docs/HANDOFF.md` | **for the agent that takes the work over**: what was tried on 2 and 3 January 2027, what worked, what failed, what is next with the commands, what waits for the owner |
+| `docs/thinking/` | three studies of why a 40B model thinks long and what a server can do about it: the records of 73 projects, published work, the llama.cpp server |
+| `bench/measure/` | the scripts that made the numbers of January 2027, as they were used on the owner's Mac |
 | `docs/HANDOFF-REVIEW.md` | for an agent that checks untildone independently: where the bugs are likely, which tests not to trust, what to hand back |
 | `docs/DESIGN-REVIEW.md` | what a reader without any history found sound and unsound in the design (2027-01-01) |
 | `docs/SUCCESSES-AND-FAILURES.md` | the short version of all experiments: what worked, what failed, what we did wrong |

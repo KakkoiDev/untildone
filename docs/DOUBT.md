@@ -182,3 +182,10 @@ Read in full, one of them drafts the whole program line by line, works out the o
 Of the 200, 77 (38 %) write at least three lines of code, from 41 % of the thought on; 52 (26 %) speak of other or later steps. So there is no single cause: drafting a program in the head
 is the largest that we can see, then the sums of the examples and of later steps, then saying the same again. Words of doubt are the smallest part, which fits that taking out the direction of
 doubt did not help.
+
+## What came of it (3 January 2027)
+
+Words did not shorten a thought and the direction did not make a project better. What did: closing the thought at 1,000 tokens, and asking for one only
+when the work does not get on or a change missed (the rules `thinks-when-stuck` and `thinks-after-a-miss`). In a project of four steps thinking fell from
+80 % of what the model wrote to 37 %, and the time from 12 to 30 minutes to about 3. The whole list of what was tried, with the failures, is in
+[HANDOFF.md](HANDOFF.md), section 3; the three studies behind it are in [thinking/](thinking/).

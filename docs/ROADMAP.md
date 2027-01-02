@@ -96,6 +96,11 @@ Python, one for each system, and must be installed first. What was packed is run
 
 ### 5d. A setting against doubt (asked for by the owner twice, never built)
 
+**3 January 2027: answered another way.** The direction was measured at 0.06 on the library project: thoughts 62 % shorter, the project no better. The
+owner then ruled out retraining. What shortened the thinking is in the harness: a limit of 1,000 tokens, and a thought only when the work does not get on
+or a change missed (80 % of the output was thought, now 37 %). What was tried, what failed and what is left: [HANDOFF.md](HANDOFF.md), section 3, and
+[docs/thinking/](thinking/). The text below is the plan of December.
+
 A direction in the model's inner state, from 256 pairs of its own thoughts (deciding and doubting), added while it runs: no training, and it
 can be switched off. The pairs and the tool are ready. In the runs of the project `library`, 42 of 110 turns only looked after a thought that
 ran to the limit of 2,000 tokens: 32 of 70 minutes. To be measured on the same tasks with and without it, at two or three strengths: minutes,
