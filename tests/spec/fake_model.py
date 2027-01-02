@@ -154,7 +154,8 @@ class FakeModel:
 
         self.server = Quick(("127.0.0.1", port), Handler)
         self.server.daemon_threads = True
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        # close() waits until serve_forever looks: with its half second, each test waited a quarter of one for each of its servers
+        threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True).start()
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}/v1"
 
     def close(self):

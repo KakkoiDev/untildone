@@ -8,7 +8,8 @@ Some tests need shorter waits or lower limits than the program has. They run wit
 or UNTILDONE_BIN if it is one. It is made with
     go build -ldflags "-X github.com/KakkoiDev/untildone/internal/cli.forTests=yes" -o untildone-test ./cmd/untildone
 
-JOBS=2 tests at a time. --slow: with the real waiting times, where they are part of the promise; that takes minutes for each of these tests.
+JOBS=2 tests at a time, and beside them WAITING (twice JOBS; none with JOBS=1) of those in waiting.txt, which hardly use a processor.
+--slow: with the real waiting times, where they are part of the promise; that takes minutes for each of these tests.
 PART=1/2: only the first half of the tests, PART=2/2 the other one; both together are all of them, for machines with a time limit.
 At the end: the promises that no test proves.
 """
@@ -23,7 +24,7 @@ import sys
 import tempfile
 import time
 import unittest
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -90,6 +91,14 @@ def run(name):
     return name, {0: "ok", 77: "skip"}.get(proc.returncode, "FAIL"), out, time.monotonic() - start
 
 
+def waiting(wanted, jobs):
+    """(the tests of waiting.txt that are wanted, in its order; all the others; how many of the first at a time)."""
+    listed = [line.strip() for line in (HERE / "waiting.txt").read_text("utf-8").splitlines() if line.strip() and not line.startswith("#")]
+    slots = int(os.environ.get("WAITING") or (2 * jobs if jobs > 1 else 0))
+    idle = [n for n in listed if n in wanted] if slots > 0 else []
+    return idle, [n for n in wanted if n not in idle], slots
+
+
 def one(name):
     result = unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromName(name))
     sys.exit(1 if not result.wasSuccessful() else 77 if result.skipped else 0)       # one part skipped does not hide another that failed
@@ -110,8 +119,12 @@ def main(words):
             sys.exit(f"PART={part}/{parts}: there is no such part")
         wanted = dict(list(wanted.items())[part - 1::parts])
     count, proven, skipped, failed = {"ok": 0, "skip": 0, "FAIL": 0}, set(), set(), []
-    with ThreadPoolExecutor(int(os.environ.get("JOBS", 0)) or 2) as pool:
-        for name, how, out, seconds in pool.map(run, wanted):
+    jobs = int(os.environ.get("JOBS", 0)) or 2
+    idle, busy, slots = waiting(wanted, jobs)
+    with ThreadPoolExecutor(jobs) as pool, ThreadPoolExecutor(max(1, slots)) as beside:
+        runs = [beside.submit(run, n) for n in idle] + [pool.submit(run, n) for n in busy]
+        for done in as_completed(runs):                              # each as it ends: one that hangs holds nothing back
+            name, how, out, seconds = done.result()
             count[how] += 1
             {"ok": proven, "skip": skipped}.get(how, set()).update(wanted[name])
             print(f"{how:4} {' '.join(wanted[name]):12} {name.split('.', 1)[1]}  {seconds:.0f} s", flush=True)
@@ -128,6 +141,9 @@ def main(words):
         rows = sorted(numbers, key=lambda p: int(p[1:]))
         print(f"\n{what}: {'none' if not rows else ''}" + "".join(
             f"\n  {p}  {known.get(p, '')[:140]}" + (f"\n       proved on this system by {ELSEWHERE[p]}" if p in ELSEWHERE else "") for p in rows))
+    listed = (HERE / "waiting.txt").read_text("utf-8").split()
+    if gone := [n for n in listed if n.startswith("test_") and n not in all_tests]:
+        print("\nIn waiting.txt but no such test: " + ", ".join(gone))
     sys.exit(bool(failed))
 
 
