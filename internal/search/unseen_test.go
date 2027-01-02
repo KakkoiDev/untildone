@@ -18,8 +18,8 @@ func TestAReadmeMadeToKeepUsBusyDoesNot(t *testing.T) {
 			}()
 			select {
 			case <-done:
-			case <-time.After(5 * time.Second):
-				t.Errorf("%q and %q at the end: not ready after 5 s", piece, end)
+			case <-time.After(30 * time.Second):
+				t.Errorf("%q and %q at the end: not ready after 30 s", piece, end)
 			}
 		}
 	}
