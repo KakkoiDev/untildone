@@ -43,3 +43,6 @@ short project before and after.
 | `hours`, all rules, round 1 | The program was right after 13.6 minutes. The look at the rules took the other 16.4, up to the limit, found no mistake, and the run ended as `UNPROVEN` for cases that the model had made up and nobody could judge | `rules` | open |
 | the same | "When END is earlier than START, the work went on past midnight" got no case: only the points of the lists were tried, and this rule stands in a sentence between them | `rules` | open |
 | the same | The same case was judged again and again: eight answers were left open, for about a minute each | `rules` | open |
+| `hours`, bare core, round 1 | Right and `SUCCESS` after 26.2 minutes, 9 turns. One file was written at a time and nobody asked for the two others, so `reading.py` was written and "repaired" for 24 minutes while `hours.py` did not exist; then one command wrote all | `act` (`each-file` is the remedy) | open |
+| the same | `money.py`, which step 3 orders, was never made, and the step passed "without any work": the report does not say so | `plan` (`required-files`) | open |
+| the same | 91 percent of what was written was thought; twice 2,083 tokens of thought ended in `echo ok` | `act` | open |

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -127,13 +128,13 @@ func TestARepairThatCouldNotStartIsNotShownAsDone(t *testing.T) {
 type late struct {
 	engine.Engine
 	asked, free chan struct{}
+	once        atomic.Bool
 }
 
 func (l *late) Events(dir string, after int64) ([]engine.Event, int64, error) {
-	select {
-	case l.asked <- struct{}{}:
+	if !l.once.Swap(true) { // the first one waits, also when the test is not listening yet: on a slow machine it never was, for 30 minutes
+		l.asked <- struct{}{}
 		<-l.free
-	default:
 	}
 	return l.Engine.Events(dir, after)
 }
