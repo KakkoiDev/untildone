@@ -203,3 +203,16 @@ func TestThePlacesACommandMayWriteIn(t *testing.T) {
 		t.Error(places)
 	}
 }
+
+// `ps` gets rights from its file, and macOS starts no such program in a sandbox: a program that lists processes could not be built, and a command that
+// looked for a process was told "Operation not permitted". It starts, and what it prints still goes nowhere outside.
+func TestAConfinedCommandMayListProcesses(t *testing.T) {
+	s, outside := confined(t)
+	if code, said := s.Run(`test "$(ps -o pid= -p $$ | tr -d ' ')" = $$ && echo listed`, 0, false); code != 0 || said != "listed" {
+		t.Error(code, said)
+	}
+	made := filepath.Join(outside, "made.txt")
+	if code, said := s.Run("ps -p $$ > "+made, 0, false); code == 0 || exists(made) {
+		t.Error("written outside", code, said)
+	}
+}

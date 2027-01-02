@@ -59,7 +59,10 @@ func confining(how string, places, words []string) []string {
 		for n, place := range places {
 			front, rule = append(front, "-D", fmt.Sprintf("W%d=%s", n, place)), rule+fmt.Sprintf(` (subpath (param "W%d"))`, n)
 		}
-		return slices.Concat(front, []string{"-p", rule + ")"}, words)
+		// A program that gets rights from its file (setuid) does not start in there at all: `ps` was "Operation not permitted", also for a program that
+		// lists processes. These two only read, and what they print goes through the shell, which is confined. Not sudo, at or crontab.
+		rule += `) (allow process-exec (literal "/bin/ps") (literal "/usr/bin/top") (with no-sandbox))`
+		return slices.Concat(front, []string{"-p", rule}, words)
 	case byLandlock: // this program, also when its file was replaced meanwhile: it gives up the right and becomes the command, see Confine
 		return slices.Concat([]string{fmt.Sprintf("/proc/%d/exe", os.Getpid()), Helper}, places, []string{"--"}, words)
 	}
