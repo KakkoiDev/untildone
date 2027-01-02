@@ -69,6 +69,21 @@ func sentencesOf(goal string) (rules []string) {
 	return rules
 }
 
+// What a step that the harness added begins with.
+const (
+	casesSay  = "The example comes out right, but these rules of the task do not hold yet:"
+	waitsSays = "The program of step %d waits for its standard input, which the task does not speak of: in a terminal it stands still. " +
+		"Find where it reads the standard input and take that out; everything else stays as it is."
+)
+
+// OfCases and OfWaiting are the steps that the harness added for cases of the model and for a program that waits, also when the person has said
+// since that the result is right: then they are no guess any more (TakeUp), and their words are still not those of the person.
+func OfCases(step *task.Step) bool { return step.Suspected || strings.HasPrefix(step.Text, casesSay) }
+
+func OfWaiting(step *task.Step) bool {
+	return step.Waits || strings.HasSuffix(step.Text, waitsSays[strings.Index(waitsSays, " waits"):])
+}
+
 // provenRun is the finished step whose program is compared with an example, and the command of the example: the last one, which in a project
 // of several steps has the most of the program in it.
 //
@@ -80,7 +95,7 @@ func (w *Worker) provenRun() (*task.Step, string) {
 		slices.Reverse(steps)
 	}
 	for _, s := range steps {
-		if (s.Suspected || s.Added && strings.HasPrefix(s.Text, RulesBroken)) && !ruleOff("own-example") {
+		if OfCases(s) && !ruleOff("own-example") {
 			continue
 		}
 		if found := comparedIn(s); s.Status == "done" && len(found) > 0 {
@@ -394,7 +409,7 @@ func (w *Worker) tryRound() bool {
 		for _, s := range w.state.Steps {
 			last = max(last, s.ID)
 		}
-		w.store.AddStep(last+1, RulesBroken+"\n- "+strings.Join(told, "\n- ")+
+		w.store.AddStep(last+1, casesSay+"\n- "+strings.Join(told, "\n- ")+
 			"\nRepair the program so that they hold, and everything else stays as it is.", strings.Join(checks, " && "), "model")
 		added := w.state.Steps[len(w.state.Steps)-1]
 		added.Added, added.Suspected, added.Creates = true, true, programs
@@ -440,7 +455,7 @@ func (w *Worker) goalNow() string {
 	goal, said := clipHead(w.state.Goal, 6000), []string{}
 	for _, s := range w.state.Steps {
 		words := s.Said
-		if s.Added && !s.Suspected && !s.Waits {
+		if s.Added && !OfCases(s) && !OfWaiting(s) {
 			words = s.Text
 		}
 		if words != "" && !slices.Contains(said, words) {
@@ -523,9 +538,6 @@ type caseLater struct {
 
 // ThoughtUpCases stands in Looked before what came of the cases.
 const ThoughtUpCases = ", each with a case that the model thought up: "
-
-// RulesBroken begins what a step that repairs such cases says to the model.
-const RulesBroken = "The example comes out right, but these rules of the task do not hold yet:"
 
 // tryCase gives the check of a case that stands, and the case in words. The case is thought up, or given; what looks right goes into later.
 func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, later *[]caseLater, number int) (check, tale string) {

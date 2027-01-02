@@ -162,3 +162,18 @@ func TestACaseIsNotAskedAboutBeforeThereIsAnAnswer(t *testing.T) {
 		t.Errorf("asked %d times, and then %q is written down", times, text)
 	}
 }
+
+// Once the person had said with --accept that the result is right, the words of the harness about a repaired case counted as theirs: who judged the
+// rules that were left read under "SINCE THEN THE PERSON SAID" that rules do not hold yet.
+func TestTheWordsOfTheHarnessAreNotThoseOfThePerson(t *testing.T) {
+	for _, text := range []string{casesSay + "\n- each word once (rule-1.sh): a word twice", fmt.Sprintf(waitsSays, 1)} {
+		w, _ := idle(t, nil, func(int, *asked) answer { return answer{} })
+		w.state.Goal = "Print it."
+		step := &task.Step{ID: 2, Text: text, Check: "bash rule-1.sh", CheckFrom: "model", Status: "done", Added: true, Suspected: true}
+		TakeUp(step, "", step.Check)
+		w.state.Steps = []*task.Step{step, {ID: 3, Text: "the sum in euros", Status: "done", Added: true}}
+		if got := w.goalNow(); strings.Contains(got, text[:20]) || !strings.Contains(got, "the sum in euros") {
+			t.Errorf("%s", got)
+		}
+	}
+}

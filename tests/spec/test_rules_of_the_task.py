@@ -136,6 +136,31 @@ class Rules(Case):
         self.assertRegex(self.out.split("WHAT WAS TESTED")[1], r"Step \d: `bash rule-2.sh` prints what is in rule-2.out")
         self.assertEqual([(s["status"], "rule-1.sh" in s["check"], "rule-2.sh" in s["check"]) for s in self.state()["steps"][1:]], [("settled", True, False), ("done", False, True)])
 
+    @proves("P1095")
+    def test_a_repaired_case_is_not_said_to_be_broken_after_the_person_said_yes(self):
+        """Real: a SUCCESS after --accept that listed `[x] 3. The example comes out right, but these rules of the task do not hold yet:`."""
+        guess = {"case": "two words", "files": [], "commands": [["python3", "show.py", "x", "y"]], "must_print": ["y"]}
+        plain = self.writer(lambda rule: TWICE if "sorted" in rule else guess if "once" in rule else UNREADABLE)
+
+        def script(n, body):
+            text = body["messages"][-1]["content"]
+            if "show.py x y" in text and "What must command" in text:
+                return {"because": "the last one", "prints": ["y"]}
+            if "show.py x y" in text and "What does each command print" in text:
+                return {"1": {"command": "x", "because": "the last one", "prints": ["y"]}}
+            return plain(n, body)
+        self.model(script)
+        self.put("TASK.md", TASK)
+        self.cli("queue", "add", "TASK.md")
+        run = lambda: self.cli("queue", "run", *self.options(*OPTIONS, "--effort", "3"))[0]
+        self.assertEqual(run(), 0, self.out)
+        self.assertIn("UNPROVEN", self.out)
+        self.assertEqual(self.cli("queue", "rework", "1", "--accept")[0], 0, self.out)
+        self.assertEqual(run(), 0, self.out)
+        self.assertIn("SUCCESS: every check passes", self.out)
+        self.assertRegex(self.out, r"\[x\] \d\. Repair the program for cases that the model thought up: rule-2\.sh")
+        self.assertNotIn("do not hold yet", self.out)
+
     @proves("P706")
     def test_rules_that_are_not_tried_for_the_size_of_the_program_are_said_to_be_not_tried(self):
         """Half a program cannot be judged. The report said nothing of the rules, and read as if all had been done."""

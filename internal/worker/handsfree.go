@@ -67,8 +67,7 @@ func (w *Worker) handsFree() bool {
 		if !waits {
 			continue
 		}
-		w.store.AddStep(last+1, fmt.Sprintf("The program of step %d waits for its standard input, which the task does not speak of: in a terminal it stands still. "+
-			"Find where it reads the standard input and take that out; everything else stays as it is.", s.ID), check, "model")
+		w.store.AddStep(last+1, fmt.Sprintf(waitsSays, s.ID), check, "model")
 		added := w.state.Steps[len(w.state.Steps)-1]
 		added.Added, added.Waits, added.Creates = true, true, slices.Clone(s.Creates)
 		w.save()
