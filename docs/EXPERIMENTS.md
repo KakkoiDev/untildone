@@ -3365,10 +3365,19 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 
 - **Question:** Why does the interpreter get no step done in an hour, when each of its files is written in seconds?
 - **Setup:** The journal of that night, project `lang`, step 1 "Write lexer.py …, tree.py …, runner.py …, and mini.py". Then the same project from zero with the repaired version `3114e27`.
-- **Result:** The harness asked straight for the first file only, and it came in 13 seconds. From then on the model could choose: 51 of 70 turns were commands, and 20 changed something. `mini.py`, which every check starts, was missing. It was written once, in step 2, and the fresh start took it away with a `tree.py` that did not compile. With the repairs all four files were there after 2.2 minutes, step 1 passed after 11.4 and step 2 after 14.5.
-- **Verdict:** worked for these two steps. One run; whether the project ends right is not known yet.
+- **Result:** The harness asked straight for the first file only, and it came in 13 seconds. From then on the model could choose: 51 of 70 turns were commands, and 20 changed something. `mini.py`, which every check starts, was missing. It was written once, in step 2, and the fresh start took it away with a `tree.py` that did not compile. With the repairs all four files were there after 2.2 minutes, step 1 passed after 11.4 and step 2 after 14.5. All eight steps were done after 58 minutes, and the whole run after 119, with the look at the rules of the task: **`SUCCESS`, and 9 of 9 hidden checks right** (`bench/history/lang-3114e27.jsonl`).
+- **Verdict:** worked. One run. It is the third of the four bigger projects that ends right from zero and says so.
 - **What it changed:** the rules `each-file` (P1143) and `several-stay` (P1144).
 - **Lesson:** What the harness can know, it should not ask. When a file is missing and has to be written, the next action has one answer.
+
+### Where 58 minutes of an interpreter went: the thought was right, and lost (2027-01-02)
+
+- **Question:** The owner: 80 percent thinking is far too much waste. Is it the thinking, and what can the harness do?
+- **Setup:** The records of that run, read turn by turn; `bench/overthinking.py` over this run, the night and ten older ones; what papers and others report.
+- **Result:** 83 of 108 turns changed nothing (35 of 57 minutes). The share of thinking is no sign: it is about 80 percent in good runs too. The signs are the same files looked at again (40 percent of the turns; 4 percent in the runs of the shop and the website builder that were right) and turns in a row without a change (27; 6 in those). In 24 of the 83 turns, 18 minutes, the thought already held the right repair and the action was one more look; 124 of 139 long thoughts left no trace in the next prompt. Of the program's 21,000 characters about 19,000 were shown, and nothing said what was left out.
+- **Verdict:** the cause is found; the repairs are not measured yet.
+- **What it changed:** `bench/overthinking.py`, and five rules: `all-in-sight`, `last-words`, `cut-at-quote`, `linux-cat`, `repair-is-no-add` (P1145 to P1149).
+- **Lesson:** "It thinks too much" was a symptom. It thought the same again, because what it had found out was thrown away.
 
 ## What is still open at the end of this part
 
