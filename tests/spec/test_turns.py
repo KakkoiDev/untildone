@@ -92,18 +92,21 @@ class Requests(Case):
         self.assertEqual(self.run_task(lambda n, body: WRITE, "--no-constrain", "--think", "1000"), 0, self.out)
         body = self.requests[0]
         self.assertFalse({"response_format", "chat_template_kwargs", "reasoning_effort"} & set(body))
-        self.assertEqual(body["reasoning_budget_tokens"], 200)
+        self.assertEqual((body["reasoning_budget_tokens"], body["reasoning_budget_message"]), (200, self.ENOUGH))
+
+    ENOUGH = "\n\nI have thought enough; time to act.\n"
 
     THINKING = {"reasoning_budget_tokens", "chat_template_kwargs", "reasoning_effort"}
 
     @proves("P27", "P24")
-    def test_thinking_can_be_left_to_the_model(self):
-        """Some models work better when they think. The request then says nothing about it, and an endless thought still ends."""
+    def test_a_model_may_think_up_to_a_limit(self):
+        """Some models work better when they think. With 1,000 tokens Flint was right three times of three in 6 to 10 minutes. A server without limits is cut off."""
         self.asks_first()
         self.env["UNTILDONE_WITHOUT"] = "act-now"
         self.assertEqual(self.run_task(lambda n, body: ("think", 200_000) if n < 2 else ("thinks", 17_000, WRITE, False), "--think", "on"), 0, self.out)
         for body in self.requests:
-            self.assertFalse(self.THINKING & set(body))
+            self.assertEqual({k: body.get(k) for k in self.THINKING}, {"reasoning_budget_tokens": 1000, "chat_template_kwargs": None, "reasoning_effort": None})
+            self.assertEqual(body["reasoning_budget_message"], self.ENOUGH)
         self.assertEqual([(r["cut"], 24000 < r["thinking"] <= 24100) for r in self.journal("no_action")], [("thinking", True)] * 2)   # a server that ends the thought at 4,000 tokens (17,000 here) comes first
 
     @proves("P151")
@@ -111,7 +114,7 @@ class Requests(Case):
         """A 40B model thought for minutes, turn after turn, and did nothing."""
         self.asks_first()
         self.assertEqual(self.run_task(lambda n, body: ("think", 200_000) if n < 1 else WRITE, "--think", "on"), 0, self.out)
-        self.assertEqual([("reasoning_budget_tokens" in b, b.get("reasoning_effort")) for b in self.requests[:2]], [(False, None), (True, "none")])
+        self.assertEqual([(b["reasoning_budget_tokens"], b.get("reasoning_effort")) for b in self.requests[:2]], [(1000, None), (0, "none")])
 
     @proves("P150")
     def test_a_form_is_filled_in_without_thinking(self):
@@ -124,8 +127,8 @@ class Requests(Case):
                 self.asks_first()
                 self.env["UNTILDONE_WITHOUT"] = off
                 self.run_task(script, "--think", "on", task="Write out.txt with ok in it. Then write a note.", check="")
-                asked = [("reasoning_budget_tokens" in b) for b in self.requests if kind(b) != "action"]
-                acted = [("reasoning_budget_tokens" in b) for b in self.requests if kind(b) == "action"]
+                asked = [b["reasoning_budget_tokens"] < 1000 for b in self.requests if kind(b) != "action"]
+                acted = [b["reasoning_budget_tokens"] < 1000 for b in self.requests if kind(b) == "action"]
                 self.assertEqual((set(asked), set(acted)), ({not off}, {False}), [kind(b) for b in self.requests])
 
     @proves("P168")
@@ -151,8 +154,8 @@ class Requests(Case):
                 acted = [b for b in self.requests if kind(b) == "action"]
                 wrote = [b for b in self.requests if wants_file(b)]
                 self.assertTrue(acted and wrote)
-                self.assertEqual({"reasoning_budget_tokens" in b for b in acted}, {False})
-                self.assertEqual({("reasoning_budget_tokens" in b, b["messages"][-1]["role"] == "assistant") for b in wrote}, {(not off, not off)})
+                self.assertEqual({b["reasoning_budget_tokens"] for b in acted}, {1000})
+                self.assertEqual({(b["reasoning_budget_tokens"] == 0, b["messages"][-1]["role"] == "assistant") for b in wrote}, {(not off, not off)})
 
     @proves("P154")
     def test_the_whole_disk_is_not_searched(self):

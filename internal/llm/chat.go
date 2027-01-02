@@ -54,9 +54,12 @@ func (c *Client) body(messages []Message, schema any, maxTokens int, temperature
 		think = 0
 	} else if c.Brief && (think == ThinkOn || think > briefThought) {
 		think = briefThought
+	} else if think == ThinkOn {
+		think = fullThought
 	}
-	if think >= 0 {
-		body.Set("reasoning_budget_tokens", think/5)
+	body.Set("reasoning_budget_tokens", think/5)
+	if think > 0 {
+		body.Set("reasoning_budget_message", enough)
 	}
 	if think == 0 { // each server reads the one it knows and ignores the other
 		body.Set("chat_template_kwargs", py.NewObject("enable_thinking", false))

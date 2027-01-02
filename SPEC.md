@@ -61,7 +61,7 @@ result with the example, or the last look found a reason to doubt (`UNPROVEN` in
 | `--turns`, `--stall-turns` | 8, 4 | turns of one attempt; turns in a row without anything new |
 | `--command-seconds`, `--check-seconds` | 120, 300 | with `--hours` less in a short run (P178) |
 | `--first-token-seconds`, `--idle-seconds`, `--turn-seconds` | 180, 45, 300 | the first and the last double when a slow server hits them |
-| `--think on\|off\|N` | off | `on`: thinking is left to the model and its server; `N`: characters of thought per turn; `off` is 0 |
+| `--think on\|off\|N` | off | `on`: the model thinks, up to 1,000 tokens where its server can end a thought; `N`: characters of thought per turn; `off` is 0 |
 | `--no-constrain` | off | send no schemas |
 | `--quiet` | off | print nothing, except why it could not run |
 | `--fresh` | off | begin the same task anew; needs TASK, not for `queue run` |
@@ -350,7 +350,8 @@ A chat request:
 ```
 {"model", "messages": [{"role", "content"}...], "stream": true, "stream_options": {"include_usage": true},
  "max_tokens": a quarter of the window, at most 8192 (with room to think at most half of it), "temperature", "seed",
- "reasoning_budget_tokens": THINK / 5,                                                                   not with --think on
+ "reasoning_budget_tokens": THINK / 5,                                                                   1000 with --think on
+ "reasoning_budget_message": "\n\nI have thought enough; time to act.\n",                                only when it may think
  "chat_template_kwargs": {"enable_thinking": false}, "reasoning_effort": "none",                          only without --think
  "response_format": {"type": "json_schema", "json_schema": {"name": "action", "strict": true, "schema"}}}  only where a form is wanted, never with --no-constrain
 ```

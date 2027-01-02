@@ -34,7 +34,7 @@ The name of the task file is looked for from the folder you are in, not from `--
 untildone run P/TASK.md --dir P --model flint-1.1 --url http://127.0.0.1:8099/v1 --ctx 16384 --think on
 ```
 
-- `--think on` is for Flint, whose server ends long thoughts itself. The default is off, and FrogNano needs it off.
+- `--think on` is for Flint. A thought ends at 1,000 tokens where the server can do that (llama.cpp); `--think 10000` allows 2,000. The default is off, and FrogNano needs it off.
 - Without `--hours` the run works until every step is done or given up, and it ends by itself then. Give a limit only when the machine is needed
   again at a certain time: correct comes before fast (decision of the owner, 1 January 2027). A bigger project needs a few hours.
 - Give `--ctx 16384` or more when the task has rules in sentences ("a member may have at most three books"). In a smaller window these sentences cannot be
