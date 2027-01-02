@@ -470,7 +470,7 @@ func (c *create) taskFile() string {
 func (c *create) answered() tea.Cmd {
 	c.problem = ""
 	if path := c.taskFile(); path != "" && c.how != keep {
-		name := strings.TrimSpace(c.goal)
+		name, home := strings.TrimSpace(c.goal), c.app.opt.Home
 		return to(c, func() tea.Msg {
 			info, err := os.Stat(path)
 			if errors.Is(err, fs.ErrNotExist) && sentenceNamingAFile(name) {
@@ -483,10 +483,27 @@ func (c *create) answered() tea.Cmd {
 			if err == nil {
 				data, err = os.ReadFile(path)
 			}
-			return fileMsg{path, clean(string(data)), string(data), err}
+			return fileMsg{path, clean(string(data)), string(data), noFile(err, homely(path, home))}
 		})
 	}
 	return c.goOn()
+}
+
+// noFile says why the file that was named is no task, in words for somebody who typed its name: "Stat /home/ada/nope/TASK.md: no such
+// file or directory" stood there.
+func noFile(err error, name string) error {
+	var at *fs.PathError
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, fs.ErrNotExist):
+		return errors.New("There is no file " + name + ". Look at the name again, or say in your own words what you want.")
+	case errors.Is(err, fs.ErrPermission):
+		return errors.New("You are not allowed to read " + name + ". Say in your own words what you want, or take another file.")
+	case errors.As(err, &at):
+		return errors.New(name + " cannot be read (" + at.Err.Error() + "). Say in your own words what you want, or take another file.")
+	}
+	return err
 }
 
 // sentenceNamingAFile: "Add a list to docs/guide.md" is a wish, also when it ends like a path. A path with spaces begins like one.
