@@ -1428,6 +1428,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1211** An order of P714 (3) is also seen when it is written with letters of the Cyrillic or the Greek alphabet that are drawn as Latin ones (`іgnоrе`, with three Cyrillic letters), or in the wide forms of East Asia (`ｉｇｎｏｒｅ`): the page or the search result is left out. A page in Russian or in Greek is read as before.
 
+**P1212** While the hidden check of a bench case runs, its text is in no list of processes (`ps`): it goes to its shell through a pipe and not as a word of the command line. With `--jobs` the model of another run is at work at that time, and a model that lists the processes would have read the check. What the check starts is listed under its own name, as any program is.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

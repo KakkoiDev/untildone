@@ -1,8 +1,10 @@
 """`untildone plan`, its search and its guard, and `untildone bench`, where a person, a page or a case is not as it should be."""
+import os
+import subprocess
 import unittest
 
 import test_plan
-from harness import Case, kind, proves
+from harness import WRITE, Case, kind, proves
 
 RESTATED = {"understanding": ["You have a file with one number per line.", "You want its sum on the screen."], "assumptions": [], "questions": []}
 
@@ -69,6 +71,26 @@ class Guarded(Case):
         code, out = self.cli(*plan, "--url", self.models[-1].url)
         self.assertEqual((code, "Ways to solve it" in out, web.paths), (130, True, searched), out)
         self.assertEqual([kind(r) for r in self.requests], ["options"])                         # the words to search for were not asked for again
+
+
+class Bench(Case):
+    @proves("P1212")
+    def test_the_text_of_a_hidden_check_is_in_no_list_of_processes(self):
+        """It was a word of the command line of its shell. With --jobs 2 the model of another run is at work then, and `ps aux` showed it the check."""
+        self.put("cases/word/TASK.md", "# Write a file\n\n## Steps\n- [ ] Write out.txt that says ok\n  check: `grep -q ok out.txt`\n")
+        word = f"word_{os.getpid()}_of_the_check"                                               # in no command line of anybody else, not even by its letters
+        self.put("cases/word/hidden-check.txt", f'grep -q ok out.txt && test -z "${word}" && sleep 4.217\n')
+        self.model(lambda n, body: WRITE)
+        bench = self.start("bench", "run", "cases", "--model", "bad", "--runs", "1", "--url", self.models[-1].url, "--", "--effort", "1", "--rework", "0")
+        lists = []
+
+        def at_work():
+            lists.append(subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout)
+            return bench.poll() is not None or [line for line in lists[-1].splitlines() if line.strip() == "sleep 4.217"]
+        self.wait_for(at_work, 90)                                                              # twice: before the work it is tried once
+        out = bench.communicate(timeout=90)[0].decode()
+        self.assertEqual((bench.returncode, "1/1" in out, any("sleep 4.217" in seen for seen in lists)), (0, True, True), out)
+        self.assertEqual([line for seen in lists for line in seen.splitlines() if word in line], [])
 
 
 if __name__ == "__main__":
