@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**307 experiments:** 128 worked, 70 failed or were refuted, 57 mixed, 31 inconclusive, 21 other.
+**308 experiments:** 128 worked, 70 failed or were refuted, 58 mixed, 31 inconclusive, 21 other.
 
 ## What failed or was refuted
 
@@ -485,3 +485,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [A pull on the token that ends a thought: shorter, and worse (2027-01-03)](EXPERIMENTS.md#a-pull-on-the-token-that-ends-a-thought-shorter-and-worse-2027-01-03) | **failed** The server adds the bonus before the temperature, so the same number pulls twice as hard at 0.2 as at 0.4. | shorter is not the aim. The hard step needs its 300 to 900 tokens; what has to go are the thoughts that nobody needed. |
 | [Six more ways on the recorded moments: a form is cheap, the rest does not help (2027-01-03)](EXPERIMENTS.md#six-more-ways-on-the-recorded-moments-a-form-is-cheap-the-rest-does-not-help-2027-01-03) | **failed** But for the form, which is not built. | the stuck moments of a project are stuck for every setting (0 of 212 replies got farther, as an analysis of the records found). What to change is how often the run gets there. |
 | [The library from zero with fewer thoughts: right as its task says it, and `SUCCESS` (2027-01-03)](EXPERIMENTS.md#the-library-from-zero-with-fewer-thoughts-right-as-its-task-says-it-and-success-2027-01-03) | **worked** One run. | the building is no longer what takes the time. Trying the rules takes five times as long, and there nearly every thought runs to the limit: that is the next place to look. |
+| [The merged version with every rule on: right after 3.6 minutes, `UNPROVEN` after 42.6 (2027-01-03)](EXPERIMENTS.md#the-merged-version-with-every-rule-on-right-after-36-minutes-unproven-after-426-2027-01-03) | **mixed** The building is four times as fast. The look at the rules found nothing true and took nine tenths of the run. | a made-up case that is wrong costs more than a rule that nobody tried. And since a rule without a case makes the run `UNPROVEN`, each sentence that is taken for a rule has to be one. |

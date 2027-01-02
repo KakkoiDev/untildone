@@ -3460,6 +3460,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** Nothing in the code. The results file says `passed: false`, and stays so until the owner decides about line 5.
 - **Lesson:** the building is no longer what takes the time. Trying the rules takes five times as long, and there nearly every thought runs to the limit: that is the next place to look.
 
+### The merged version with every rule on: right after 3.6 minutes, `UNPROVEN` after 42.6 (2027-01-03)
+
+- **Question:** What do the repairs of nine workers, the confined commands and the stricter verdict do to a real run?
+- **Setup:** `bench/cases-short/hours` from zero, every rule on, Flint 1.1, window 32,768, limit 1,000, one run (`8898ae4`), while all test suites ran on the same machine.
+- **Result:** All four steps were right after 3.6 minutes and 11 turns (2 January, every rule on: 13.6 minutes). No command was refused. Then the 12 rules of the task were tried: 22.8 minutes for the first round. The case for the first rule was taken for right and the program for wrong, and 32 turns in two attempts, 10.6 minutes, went into repairing a program that was right; its right version was kept. Three rules got no case that could be run, two of them sentences beside the lists. `UNPROVEN` after 42.6 minutes; the hidden check passes.
+- **Verdict:** mixed. The building is four times as fast. The look at the rules found nothing true and took nine tenths of the run.
+- **What it changed:** Nothing yet; it is the first point of HANDOFF.md, section 7, after the merge.
+- **Lesson:** a made-up case that is wrong costs more than a rule that nobody tried. And since a rule without a case makes the run `UNPROVEN`, each sentence that is taken for a rule has to be one.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

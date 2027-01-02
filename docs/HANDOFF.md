@@ -197,15 +197,21 @@ approval of the owner: its questions go to the owner (section 8).
 1. **Read GitHub's Ubuntu job for `blood`.** It is the first time that Landlock (`fable-confine`) and the merged whole run on Linux. `main` stays at `4505f5b2`
    until that is green and the owner says so.
 2. **`fable-loop`**: test it, repair it, merge it (section 6).
-3. **One whole run with Flint on the merged version** before anything else is believed: the short project (`bench/measure/rule-ab.sh` shows the command), then
-   the library: `caffeinate -i ~/.local/share/untildone-bench/untildone-VERSION bench run bench/cases-parts/library --model flint-1.1 --runs 1 --url
-   http://127.0.0.1:8099/v1 --out runs/library-VERSION.jsonl -- --ctx 32768 --think on`. No `--hours`. The verdict became stricter in three places and the
-   commands are confined now: look for right programs that end as `UNPROVEN`, and for commands that were refused.
-4. **The thoughts while the rules of the task are tried.** In the library 50 of 60 minutes went there, and 119 of 125 thoughts ran to the limit. None of the
-   new rules for thinking reach these requests. Look first at which of them need a thought at all. In the first run on the merged version the short
-   project was right after 3.6 minutes with every rule on, and after 26 the rules were still being tried: each command of a case that the two judges do
-   not agree on is asked about again, for half a minute (`left_open`), and a sentence like "Build a program that reports working hours." counts as a
-   rule since `fable-fix` (`beside-lists`) and took four minutes.
+3. **The library with Flint on the merged version:** `caffeinate -i ~/.local/share/untildone-bench/untildone-VERSION bench run bench/cases-parts/library --model flint-1.1 --runs 1 --url
+   http://127.0.0.1:8099/v1 --out runs/library-VERSION.jsonl -- --ctx 32768 --think on`. No `--hours`. The verdict became stricter in three places, so
+   look for right programs that end as `UNPROVEN`; point 4 may have to come first.
+4. **The look at the rules of the task: this is where the time and the verdicts go now.** First run on the merged version, short project, every rule on:
+   right after 3.6 minutes, `UNPROVEN` after 42.6 (EXPERIMENTS, "The merged version with every rule on"). In the library 50 of 60 minutes went there.
+   Four causes, each seen in the journal of that run (`runs/groups/hours-8898ae4-all-1.runs`):
+   - One made-up case was wrong and was believed: 32 turns of repair on a right program. What it demands (`rule-1.out` in
+     that folder) was added up in the head, and wrongly: 8 and 2 hours are `8:00`; and a line in it has a form that the task does not know. Ask how
+     that got past both judges.
+   - A rule for which no case could be run makes the run `UNPROVEN` (the owner's decision), so the cases have to be runnable: "When END is earlier than
+     START, the work went on past midnight" got none, twice.
+   - Since `fable-fix` a sentence beside the lists counts as a rule (`beside-lists`). "Build a program that reports working hours." is none and took four
+     minutes.
+   - Each command of a case on which the two judges do not agree is asked about again, half a minute each (`left_open`), and 119 of 125 thoughts there ran
+     to the limit. None of the new rules for thinking reach these requests.
 5. **The other candidates for the thinking** (3.5), one at a time.
 6. **A night with a queue**, and no false `SUCCESS` in it.
 7. **The 50 small apps, one fresh round on the version to be released** (`bench/cases-stars`; the bar is 40 of 50 and no false `SUCCESS`; the last
