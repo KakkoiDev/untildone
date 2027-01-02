@@ -52,9 +52,19 @@ def aside_from(*rules):
     return mark
 
 
+SHOWN = [m["content"] for m in json.loads((CLONE / "internal/worker/shown.json").read_text("utf-8"))]
+
+
+def work(body):
+    """The messages of the work itself: after the system message, and after the turns of other work that a model that thinks is shown before
+    its own (P1152). Those have a task, a step and results of their own, which are not the ones of the test."""
+    rest = body["messages"][1:]
+    return rest[len(SHOWN):] if [m["content"] for m in rest[:len(SHOWN)]] == SHOWN else rest
+
+
 def head(body):
     """The message that says what to do."""
-    return body["messages"][1]["content"]
+    return work(body)[0]["content"]
 
 
 def kind(body):

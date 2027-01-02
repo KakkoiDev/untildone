@@ -83,7 +83,7 @@ class FakeModel:
                     n = len(outer.requests)
                     outer.requests.append(body)
                     outer.headers.append(dict(self.headers))
-                size = sum(len(m["content"]) for m in body["messages"]) // 4
+                size = sum(len(m["content"]) + len(m.get("reasoning_content") or "") for m in body["messages"]) // 4     # a thought takes room too
                 if size > n_ctx:
                     return self.json({"error": {"message": f"request ({size} tokens) exceeds the available context size"}}, 400)
                 what = outer.script(n, body)

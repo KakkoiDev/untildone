@@ -68,7 +68,8 @@ both have, each as often on both sides). Otherwise it says about how many runs i
 - **Whether the work is good.** Only whether your commands accept it.
 - **That a model could not cheat.** The run works far from the cases, and nothing it is given names them. But there is no sandbox: a model that searches the
   whole disk can find them. Runs where the check, or its place, was in what the model read are reported and do not count as passed. To be sure, put
-  the runs in a container with `-- --shell-prefix`.
+  the runs in a container with `-- --shell-prefix`. With `--jobs` above 1 other runs are at work while a hidden check runs: its text is in no list of
+  processes, but the programs that it starts are, and the folders of the other runs lie beside the one of a run.
 - **Speed in general.** Times are about this machine, with what else it was doing. `--jobs` changes them, too.
 
 ## One rule at a time

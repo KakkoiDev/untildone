@@ -61,6 +61,11 @@ func (t *token) hidden() bool {
 	return false
 }
 
+// shown: a <dialog open> is a part of the page.
+func (t *token) shown() bool {
+	return t.name == "dialog" && slices.ContainsFunc(t.attrs, func(a [2]string) bool { return strings.EqualFold(a[0], "open") })
+}
+
 type scanner struct {
 	page    string
 	pos     int
@@ -284,8 +289,9 @@ func set(names string) map[string]bool {
 }
 
 var (
-	// not what the page is about
-	dropped = set("nav header footer svg noscript template button select")
+	// not what the page is about, and what no browser draws: the words in a <canvas>, a <video> or an <audio> are for a browser that cannot show
+	// the thing, a <datalist> is no part of the page, the <annotation> of a formula is its source, and a <dialog> is closed unless it says `open`
+	dropped = set("nav header footer svg noscript template button select canvas video audio datalist annotation dialog")
 	// these begin a line
 	lines = set(`p div br li ul ol dl dt dd tr table h1 h2 h3 h4 h5 h6 section article main aside figure figcaption pre blockquote hr
 		form fieldset details summary address option body`)
@@ -336,7 +342,7 @@ func pageText(page string) string {
 			if title == "" {
 				title = oneLine(html.UnescapeString(t.text))
 			}
-		case t.kind == '<' && (dropped[t.name] && !t.closed && !open[t.name] || t.hidden() && (!open[t.name] || closed[s.pos] > 0)):
+		case t.kind == '<' && (dropped[t.name] && !t.closed && !open[t.name] && !t.shown() || t.hidden() && (!open[t.name] || closed[s.pos] > 0)):
 			if closed == nil {
 				closed = ends(page)
 			}

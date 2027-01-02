@@ -203,17 +203,17 @@ func TestWhatFails(t *testing.T) {
 		answer string
 		error  string // "" for a whole reply
 	}{
-		"dropped at once":         {"", "EOF"},
-		"dropped in the headers":  {"HTTP/1.1 200 OK\r\nX", "broken"},
-		"dropped in the middle":   {headers + word("hello"), "the stream ended early"},
-		"a chunk that is cut":     {"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nfff\r\n" + word("hello"), "unexpected EOF"},
-		"cut when it was whole":   {"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nfff\r\n" + word("hello") + `data: {"choices":[{"delta":{},"finish_reason":"stop"}]}` + "\n\n", ""},
-		"not a stream":            {"HTTP/1.1 200 OK\r\n\r\n" + `{"choices":[{"message":{"content":"hi"}}]}`, "the stream ended early"},
-		"another program":         {"SSH-2.0-OpenSSH_9.6\r\n", "malformed HTTP"},
-		"a redirect":              {"HTTP/1.1 302 X\r\nLocation: http://127.0.0.1:1/\r\nContent-Length: 0\r\n\r\n", "HTTP 302"},
-		"an error in the stream":  {headers + `data: {"error":{"message":"Compute error"}}` + "\n\n", "Compute error"},
-		"loading":                 {"HTTP/1.1 503 X\r\nContent-Length: 7\r\n\r\nloading", "HTTP 503: loading"},
-		"bytes that are no UTF-8": {headers + "data: {\"choices\":[{\"delta\":{\"content\":\"\xff\"}}]}\n\n" + word("hello") + "data: [DONE]\n\n", ""},
+		"dropped at once":        {"", "EOF"},
+		"dropped in the headers": {"HTTP/1.1 200 OK\r\nX", "broken"},
+		"dropped in the middle":  {headers + word("hello"), "the stream ended early"},
+		"a chunk that is cut":    {"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nfff\r\n" + word("hello"), "unexpected EOF"},
+		"cut when it was whole":  {"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nfff\r\n" + word("hello") + `data: {"choices":[{"delta":{},"finish_reason":"stop"}]}` + "\n\n", ""},
+		"not a stream":           {"HTTP/1.1 200 OK\r\n\r\n" + `{"choices":[{"message":{"content":"hi"}}]}`, "the stream ended early"},
+		"another program":        {"SSH-2.0-OpenSSH_9.6\r\n", "malformed HTTP"},
+		"a redirect":             {"HTTP/1.1 302 X\r\nLocation: http://127.0.0.1:1/\r\nContent-Length: 0\r\n\r\n", "HTTP 302"},
+		"an error in the stream": {headers + `data: {"error":{"message":"Compute error"}}` + "\n\n", "Compute error"},
+		"loading":                {"HTTP/1.1 503 X\r\nContent-Length: 7\r\n\r\nloading", "HTTP 503: loading"},
+		// bytes that are no UTF-8: see TestARowWithHalfACharacterKeepsItsText. The row was left out here, and is read as far as it is now.
 	} {
 		t.Run(name, func(t *testing.T) {
 			client, _ := raw(t, func(conn net.Conn, gone <-chan struct{}) {

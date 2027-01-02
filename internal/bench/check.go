@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"regexp"
@@ -75,8 +76,19 @@ func shell(command, folder, caseDir string, limit seconds, stop <-chan struct{})
 		case <-ctx.Done():
 		}
 	}()
+	// The text comes to the shell through a pipe, and not as a word of its command line: every `ps` on the machine would show it there, and with
+	// --jobs 2 the model of another run is at work now.
+	from, to, err := os.Pipe()
+	if err != nil {
+		return err.Error(), 126, false
+	}
+	go func() {
+		io.WriteString(to, workspace.Whole+command) // the pipe of grep and head is read to its end, as in a run (SPEC.md P91)
+		to.Close()
+	}()
 	// No file larger than 5 GB, as in a run.
-	cmd := exec.CommandContext(ctx, "bash", "-c", `ulimit -f 5242880 2>/dev/null; exec bash -o pipefail -c "$1" hidden-check`, "hidden-check", workspace.Whole+command) // the pipe of grep and head is read to its end, as in a run (SPEC.md P91)
+	cmd := exec.CommandContext(ctx, "bash", "-c", `ulimit -f 5242880 2>/dev/null; exec bash -o pipefail -c '__check=$(cat <&3); exec 3<&-; eval "$__check"' hidden-check`)
+	cmd.ExtraFiles = []*os.File{from} // number 3 there
 	cmd.Dir = folder
 	cmd.Env = checkEnv(caseDir, folder)
 	said := &lastBytes{}
@@ -86,7 +98,8 @@ func shell(command, folder, caseDir string, limit seconds, stop <-chan struct{})
 	cmd.WaitDelay = 2 * time.Second // for what a program in the background still holds
 	own, away := proc.FromNow(folder), ""
 	cmd.Env = append(cmd.Env, own.Env())
-	err := cmd.Start()
+	err = cmd.Start()
+	from.Close()
 	if err == nil {
 		ended, watched := make(chan struct{}), make(chan struct{})
 		go func() {

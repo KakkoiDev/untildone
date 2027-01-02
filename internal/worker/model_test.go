@@ -73,6 +73,10 @@ func serve(window int, script func(int, *asked) answer) *badModel {
 			fmt.Fprint(out, `{"data": [{"id": "bad"}]}`)
 			return
 		}
+		if !strings.HasSuffix(in.URL.Path, "/chat/completions") { // a question about the server that this one does not know
+			http.NotFound(out, in)
+			return
+		}
 		raw, err := io.ReadAll(in.Body)
 		if err != nil {
 			return
