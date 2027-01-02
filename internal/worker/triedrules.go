@@ -198,7 +198,7 @@ func (w *Worker) tryRound() bool {
 	}
 	step, command := w.provenRun()
 	all := len(rules)
-	again := w.state.RulesTried && len(w.state.RulesLeft) > 0 && w.state.RulesBegan <= 2 && !ruleOff("rest-of-rules")
+	again := w.state.RulesTried && len(w.state.RulesLeft) > 0 && (w.state.RulesBegan <= 2 || w.state.RulesAnew) && !ruleOff("rest-of-rules")
 	if again {
 		rules = w.state.RulesLeft
 	}
@@ -238,6 +238,9 @@ func (w *Worker) tryRound() bool {
 	w.forgetCases(r.checks...)
 	if r.farther() { // what gets farther each time comes to its end
 		w.state.RulesBegan = min(w.state.RulesBegan, 1)
+	}
+	if w.state.RulesAnew {
+		w.state.RulesBegan, w.state.RulesAnew = 0, false
 	}
 	if w.state.RulesBegan++; w.state.RulesBegan > 2 && again {
 		w.forgetCases()

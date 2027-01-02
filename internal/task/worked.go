@@ -20,6 +20,7 @@ func (s *Store) BeginRun() {
 	state.Worked += max(0, ended-began)
 	state.RunBegan = Now()
 	// A look at the rules that was interrupted twice is given up, as the worker may die of it. A person who stopped the run twice was told to run it
-	// again for that look, and it was never taken again. One is left: what the last worker left behind is still to be taken away.
-	state.RulesBegan = min(state.RulesBegan, 1)
+	// again for that look, and it was never taken again. So each run counts from the beginning. rules_began itself stays until the look goes on: it
+	// says that the last worker has left something behind that is still to be taken away.
+	state.RulesAnew = state.RulesBegan > 0
 }

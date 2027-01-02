@@ -48,6 +48,7 @@ type State struct {
 	Unrun       []Place  `json:"unrun,omitempty"`          // where the finished program says something that no check made it say
 	RulesTried  bool     `json:"rules_tried,omitempty"`    // the rules of the task were tried once
 	RulesBegan  int      `json:"rules_began,omitempty"`    // how often that was begun: a worker can be killed in the middle
+	RulesAnew   bool     `json:"rules_anew,omitempty"`     // another run began since: what was interrupted before it does not count in rules_began
 	RulesLeft   []string `json:"rules_left,omitempty"`     // rules of the task whose turn did not come
 	Unsure      string   `json:"unsure,omitempty"`         // why nobody can be sure of a run whose checks all pass: rules that were not tried
 	Reworks     int      `json:"reworks,omitempty"`        // rounds of --rework so far

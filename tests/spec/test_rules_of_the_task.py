@@ -1026,6 +1026,28 @@ class Rules(Case):
                 self.assertEqual(self.text("show.py"), program, self.out)
                 self.assertEqual("NOT TRIED to the end" in self.out, bool(off), self.out)
 
+    @proves("P291")
+    def test_a_stop_by_a_person_does_not_count_in_the_next_run(self):
+        """Real, in a line: `queue stop` during the look, `queue run`, and one worker killed in it. The report said "interrupted there twice", and a right
+        program of a night stayed UNPROVEN."""
+        here, go = threading.Event(), threading.Event()
+        plain = self.writer(lambda rule: TWICE)
+
+        def script(n, body):
+            if RULE in body["messages"][-1]["content"]:
+                here.set()
+                go.wait(30)
+            return plain(n, body)
+        self.model(script)
+        proc = self.start("run", TASK, *self.options(*OPTIONS, "--first-token-seconds", "60", "--turn-seconds", "90"))
+        self.wait_for(here.is_set, 40, "the rules were not tried")
+        proc.send_signal(signal.SIGINT)
+        go.set()
+        self.assertEqual(self.ended(proc, 30), 130)
+        self.assertEqual(self.killed_there(1, self.worker_pid, "run", TASK), 0, self.out)
+        self.assertNotIn("NOT tried", self.out)
+        self.assertEqual(self.text("show.py"), ONCE, self.out)
+
     @proves("P718")
     def test_who_cannot_be_sure_says_unproven(self):
         """The rules were not tried, for want of room: every check passed, the program broke one of them, and it was a SUCCESS."""
