@@ -561,6 +561,9 @@ func (p *taskPage) resultLines(w int) []line {
 		b.gap()
 		b.add("   ", plain, "Report", bold)
 		report := p.report
+		if strings.Contains(report, "untildone r") { // "take that line out of TASK.md, then: untildone run --dir ..." is the way of the command line
+			b.add("   ", plain, forCommandLine, dim)
+		}
 		if first, rest, _ := strings.Cut(report, "\n"); pr.Verdict != "" && strings.HasPrefix(first, pr.Verdict+": ") {
 			report = strings.TrimLeft(rest, "\n") // the verdict stands above already
 		}
@@ -579,6 +582,8 @@ func (p *taskPage) resultLines(w int) []line {
 	}
 	return b.out
 }
+
+const forCommandLine = "It is written for the command line. Where it names a command, the keys r and a do the same here."
 
 const lineSize = 100 // of a line on the screen, besides its text
 

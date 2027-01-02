@@ -78,3 +78,27 @@ func TestTheResultSaysFirstWhatThePersonCanDo(t *testing.T) {
 		t.Errorf("what to press is not in the upper half:\n%s", page)
 	}
 }
+
+// The report is the one of the command line, and ends with commands to type ("take that line out of TASK.md, then: untildone run --dir
+// ..."). Somebody who has only ever seen this screen is told that the keys do the same. A report without commands has no such line.
+func TestTheReportSaysThatItsCommandsAreKeysHere(t *testing.T) {
+	const dir = "/home/ada/my-first-task"
+	for report, said := range map[string]bool{
+		"SUCCESS: every check passes.\ndone: 1/1 steps, 1 turn\n": false,
+		"FAILED: step 1 does not pass its check.\nfinished: 0/1 steps\n\nWHAT YOU CAN DO\n  To have it repaired:            untildone rework --dir " + dir + "\n": true,
+	} {
+		verdict, why, _ := strings.Cut(strings.SplitN(report, "\n", 2)[0], ": ")
+		f := emptyFake()
+		f.TaskList = []engine.Task{{ID: 1, Goal: "Write hello.txt", Dir: dir, Status: engine.Finished}}
+		f.Projects = map[string]engine.Project{dir: {Exists: true, Status: "finished", Verdict: verdict, Why: why,
+			Steps: []engine.Step{{ID: 1, Text: "Write hello.txt", Check: "grep -q hello hello.txt", CheckFrom: "user", Status: "done"}}}}
+		f.Reports = map[string]string{dir: report}
+		s := newSim(t, f, 100, 40)
+		s.see(verdict)
+		s.press("enter", "4")
+		s.see("[Result]", "Report", "1 steps")
+		if got := strings.Contains(s.text(), forCommandLine); got != said {
+			t.Errorf("said %v, want %v:\n%s", got, said, ansi.Strip(s.a.compose()))
+		}
+	}
+}
