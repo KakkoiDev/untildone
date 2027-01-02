@@ -203,6 +203,10 @@ WITH_RULES = {
                      [("When B is 0, it prints `error: division by zero`.", {}, ["python3 div.py 4 0"]), ("When B is 0, it ends with exit code 2.", {}, ["python3 div.py 5 0"]),
                       ("R is printed also when it is 0.", {}, ["python3 div.py 6 3"])],
                      "div.py", DIVIDES, [("sys.exit(2)", "sys.exit(1)"), ("    sys.exit(2)\n", "    sys.exit()\n"), ("division by", "divided by")]),
+    "a_message_to_standard_error": ({}, "python3 div.py 17 5", "`python3 div.py A B` divides two whole numbers and prints `Q rest R`.",
+                                    [("When B is 0, it prints `error: division by zero` to standard error and ends with exit code 2.", {}, ["python3 div.py 4 0", "python3 div.py 9 2"]),
+                                     ("R is printed also when it is 0.", {}, ["python3 div.py 6 3"]), ("A and B may be very large.", {}, ["python3 div.py 99999999999999999999 7"])],
+                                    "div.py", DIVIDES, [(", file=sys.stderr", ""), ("sys.exit(2)", "sys.exit(1)")]),
     "an_exit_code_of_a_check": ({"in.txt": "a;b;c\n"}, "python3 valid.py in.txt", "`python3 valid.py FILE` looks whether each line has three parts with `;` between them, and prints `all good`.",
                                 [("For each line that has not three parts it prints `line N is bad`.", {"one.txt": "a\nb;c;d\ne\n"}, ["python3 valid.py one.txt"]),
                                  ("The exit code is 1 when a line is bad, else 0.", {"two.txt": "a\n"}, ["python3 valid.py two.txt"]),
@@ -248,7 +252,9 @@ class VerdictsWithRules(Case):
             if RULE in text:
                 rule = text.split(RULE)[1].split("\n")[0]
                 _, more, commands = next((r for r in rules if r[0] in rule), rules[0])
-                shown = [c + '; echo "exit code $?"' for c in commands] if "its exit code is printed" in text else commands
+                ends = '; echo "exit code $?"' if "its exit code is printed" in text else ""
+                errors = (' 2> errors', "; sed 's/^/standard error: /' errors; rm errors") if "that it wrote to standard error" in text else ("", "")
+                shown = [c + errors[0] + ends + errors[1] if c.startswith("python3") else c for c in commands]
                 return {"case": "a case of this rule", "files": [{"name": n, "content": c} for n, c in more.items()], "commands": [shlex.split(c) for c in commands],
                         "must_print": sum(self.printed({**files, **more}, file, right, shown), [])}
             if "What does each command print" in text:
@@ -285,6 +291,15 @@ class VerdictsWithRules(Case):
         """The right one found the output of the example in every copy and refused, as it must: "the program prints the same whatever is in in.txt"."""
         self.both_ways("a_file_that_is_there_already")
         self.assertIn("variations of what goes in", self.out)
+
+    @proves("P1120")
+    def test_a_message_to_standard_error(self):
+        self.both_ways("a_message_to_standard_error")
+
+    @proves("P1120")
+    def test_without_the_rule_nobody_sees_where_a_message_goes(self):
+        _, _, _, _, _, right, wrong = WITH_RULES["a_message_to_standard_error"]
+        self.assertEqual(self.verdict("a_message_to_standard_error", right.replace(*wrong[0]), without="errors-seen"), 0, self.out)
 
     @proves("P1119")
     def test_without_the_rule_nobody_sees_the_exit_code(self):

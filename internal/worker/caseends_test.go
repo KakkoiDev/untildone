@@ -42,3 +42,19 @@ func TestACaseShowsHowTheProgramEnded(t *testing.T) {
 		}
 	}
 }
+
+func TestACaseShowsWhatGoesToStandardError(t *testing.T) {
+	start := []string{"python3", "a.py"}
+	for rule, want := range map[string]string{
+		"It prints `no` to standard error.":                   "python3 a.py 0" + setsAway + showsThem,
+		"It prints `no` to stderr and ends with exit code 2.": "python3 a.py 0" + setsAway + showsEnd + showsThem,
+		"It prints `no`.": "python3 a.py 0 2>&1",
+	} {
+		if got := withEnds(rule, []string{"python3 a.py 0 2>&1"}, start); got[0] != want {
+			t.Errorf("%s\n%q\n%q", rule, got[0], want)
+		}
+	}
+	if got := crashIn(inOne("3\nstandard error: ValueError: no")); got != "ValueError: no" {
+		t.Errorf("the crash is %q", got)
+	}
+}

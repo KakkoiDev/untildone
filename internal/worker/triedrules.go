@@ -536,17 +536,13 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 			// "All is in small letters without punctuation", and the case was a question with a full stop: a repair that nobody asked for.
 			"What goes in is as the TASK says that it is: when it says that something does not occur, the case does not have it. "
 	}
-	ends := ""
-	if aboutEnd(rule) {
-		ends = endsTold
-	}
 	hardest := "When you find no such case, take the hardest case of the rule."
 	if !ruleOff("plain-input") {
 		hardest = "When you find no such case, take one in which everything that the rule says counts." + plainInput
 	}
 	prompt := about + "The program is right for this example. It may still break this rule of the task:\n" + rule +
 		"\n\nGo through the rule word by word and look in the code for a case that it gets wrong. Then write the case down so that it can be tried: " + commandsHow + "`must_print` is every line that all these commands together print, one after the other, when the program does what the TASK says, not " +
-		"what this code does." + ends + " " + hardest + refused
+		"what this code does." + endsAreTold(rule) + " " + hardest + refused
 	cases := w.forms(request{}, prompt, shape, 1)
 	if given != nil {
 		cases = slices.Values([]*py.Object{given})
@@ -632,10 +628,11 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		code, _ := w.space.Prove(check, limit, false)
 		ended, printed := w.runCase(script, limit)
 		asItWas := commands
-		if made := w.selfMade(found, startOf(blind), printed, must, func(other []string) (int, string) {
+		if made := w.selfMade(found, startOf(blind), inOne(printed), must, func(other []string) (int, string) {
 			commands = strings.Join(withEnds(rule, other, startOf(blind)), "\n")
 			put()
-			return w.runCase(script, limit)
+			code, printed := w.runCase(script, limit)
+			return code, inOne(printed)
 		}); made != nil {
 			w.log("case_self_made", "rule", py.Head(rule, 120), "script", script, "said", py.Head(printed[strings.LastIndex("\n"+strings.TrimRight(printed, "\n"), "\n"):], 200))
 			found, steps = made, withEnds(rule, w.caseSteps(made, startOf(blind)), startOf(blind))
@@ -1196,7 +1193,7 @@ func (w *Worker) casesAgain(step *task.Step) (corrected bool) {
 		}
 		code, printed := w.runCase(script, min(caseSeconds, w.cfg.CheckTimeout))
 		wanted, printed = strings.TrimRight(wanted, "\n"), strings.TrimRight(printed, "\n")
-		if code != 0 || py.Strip(printed) == "" || printed == wanted || printed == first || crashIn(printed) != "" {
+		if code != 0 || py.Strip(printed) == "" || printed == wanted || printed == first || crashIn(inOne(printed)) != "" {
 			continue
 		}
 		_, commands, _ := strings.Cut(text, "|| exit 1\n\n")
