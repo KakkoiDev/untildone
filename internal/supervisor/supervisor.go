@@ -790,14 +790,19 @@ func (s *Supervisor) watch() (int, error) {
 		}
 		crashes++
 		s.Store.Log("worker_restart", "why", why, "n", s.restarts)
-		s.Say("started again after a problem: " + why)
 		noDisk := full(s.Store.Dir)
+		alive := now.steps > 0 && integer(beat.Get("pid")) != 0 // it did start, so it is something in the work
+		givenUp, over := crashes > s.Config.MaxCrashes && (!alive || crashes > 2*s.Config.MaxCrashes), s.Config.Over(10)
+		if givenUp || over { // the run ends here: it said "started again" of a worker that was the last one
+			s.Say("not started again after a problem: " + why)
+		} else {
+			s.Say("started again after a problem: " + why)
+		}
 		if noDisk && !toldDisk {
 			s.Say(s.noDisk() + ". Make some room, and the work goes on by itself; stop with Ctrl-C.")
 		}
 		toldDisk = noDisk
-		alive := now.steps > 0 && integer(beat.Get("pid")) != 0 // it did start, so it is something in the work
-		if crashes > s.Config.MaxCrashes && (!alive || crashes > 2*s.Config.MaxCrashes) {
+		if givenUp {
 			// it cannot work here (a broken setup, a full disk), which waiting does not repair
 			s.Store.Log("gave_up", "why", fmt.Sprintf("%d crashes in a row without one turn", crashes))
 			if noDisk {
@@ -812,7 +817,7 @@ func (s *Supervisor) watch() (int, error) {
 		if crashes == s.Config.MaxCrashes && alive && !noDisk { // perhaps it is this step: leave it, go on with the next
 			s.skip = os.WriteFile(filepath.Join(s.Store.Dir, "skip"), nil, 0o666) == nil
 		}
-		if s.Config.Over(10) { // the worker keeps the time, unless it cannot start
+		if over { // the worker keeps the time, unless it cannot start
 			s.outOfTime("while the worker kept crashing")
 			return Incomplete, nil
 		}

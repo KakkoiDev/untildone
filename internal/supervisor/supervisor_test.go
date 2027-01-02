@@ -265,6 +265,28 @@ func TestAWorkerThatNeverStartsIsGivenUp(t *testing.T) {
 	}
 }
 
+// "started again after a problem" was also said of the last worker, after which the run ended.
+func TestOnlyAWorkerThatIsStartedAgainIsSaidToBe(t *testing.T) {
+	for script, want := range map[string]int{"exit=1": CannotRun, "freeze": Incomplete} {
+		r := prepare(t, script)
+		if want == Incomplete {
+			r.keeper.Config.EndIn(-11)
+		}
+		r.ends(want)
+		again, not := 0, 0
+		for _, text := range r.said {
+			if strings.HasPrefix(text, "started again after a problem: ") {
+				again++
+			} else if strings.HasPrefix(text, "not started again after a problem: ") {
+				not++
+			}
+		}
+		if again != r.starts()-1 || not != 1 {
+			t.Errorf("%s: %d starts, it said %q", script, r.starts(), r.said)
+		}
+	}
+}
+
 func TestAStepThatCrashesItIsLeftAndThenItIsGivenUp(t *testing.T) {
 	r := prepare(t, "crash crash crash exit=0")
 	r.ends(Done)
