@@ -3397,6 +3397,60 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** The files of P213 stay. The started thought and the stop at code are not built.
 - **Lesson:** four moments are few. What a stuck model has before it, a long conversation of failed turns, is tested next.
 
+### Words do not shorten a thought, shown turns do, on single files (2027-01-02)
+
+- **Question:** Which prompt makes Flint think short and sure? The owner wants no retraining.
+- **Setup:** 8 small tasks of one file that are in no bench (and 8 more later), a thought limit of 2,000 tokens, one seed. Twenty prompts: words ("be brief", "you are a confident programmer", "three sentences", the first person, its own advice), the token "We" held back, and earlier turns shown with short thoughts in them (sent as `reasoning_content`). Then the best ones in a loop of write, check and repair, with a limit of 1,000.
+- **Result:** Every prompt of words: thoughts of 1,950 to 2,000 tokens, as without. Three shown turns: a median of 80 tokens, 6 of 8 right at the first try. In the loop, 16 tasks: limit alone 15 right, thoughts 1,010 tokens, 26.5 seconds for each working program; with shown turns 15 and 16 right, 84 to 101 tokens, 12.3 to 13.1 seconds; shown turns without a system text 13 right. Of all kept thoughts that begin "We need", 78 % ran to the limit; "I need" 34 %, "The issue" 16 %.
+- **Verdict:** worked, on single files.
+- **What it changed:** The rule `shown-thoughts` (P1152): three finished turns of other work before each attempt.
+- **Lesson:** a model copies the shape of what stands in its own turns and ignores what it is told about thinking.
+
+### The shown turns in a project: as many right programs, thoughts as long (2027-01-02)
+
+- **Question:** Do the shown turns shorten the thoughts in a project of four steps and four files too?
+- **Setup:** `bench/cases-short/hours` from zero, core and the group act, limit 1,000, by turns with and without `shown-thoughts`. The first examples were about cents, sums and clock times, like the project: those three pairs do not count. Three pairs with examples about other things (`ca96848`).
+- **Result:** Shown: 2.5, 4.1 and 5.7 minutes, 3 of 3 right. Without: 2.5, 6.4 and 4.8 minutes, 2 of 3 right, and the wrong one was a `SUCCESS` (the group that tries the rules of the task was off). Thoughts: medians of 631 and 664 tokens with, 715 and 899 without, most at the limit both ways. On 16 recorded moments of projects, shown turns were not better than the limit alone (67 % useful against 83 %).
+- **Verdict:** inconclusive. Three pairs; the thoughts are not shorter.
+- **What it changed:** The rule stays on and is to be measured again beside `thinks-when-stuck`. An example must not be about what a bench case is about.
+- **Lesson:** in a project the thought feeds on the project: the numbers of the examples and how the files fit together. A shown turn cannot take that away.
+
+### The thought moved to the writing of the file: worse (2027-01-03)
+
+- **Question:** Six runs showed 35,664 thought tokens before choosing actions of one line and 393 before 19,106 tokens of files. Is the thought better spent where the file is written?
+- **Setup:** The rule `thinks-to-write`: the file is asked for with a thought and three examples of that, the action with a short thought (256 tokens). Short project, core and act, one pair (`fff2442`).
+- **Result:** With: 5.2 minutes, 10 turns, 15 thoughts of which 13 at the limit, 9,994 thought tokens. Without: 2.1 minutes, 7 turns, 3 thoughts, 2,611 tokens. Both right. The thoughts at the file designed again how the files fit together, in every request.
+- **Verdict:** failed.
+- **What it changed:** The rule was taken out again (`f5e4ad5`).
+- **Lesson:** the quickest run was the one that was asked for the fewest thoughts. That led to the next entry.
+
+### A thought only when the work does not get on, and again after a miss (2027-01-03)
+
+- **Question:** Does Flint need a thought to choose its next action while the work gets on?
+- **Setup:** The rule `thinks-when-stuck`: a choice has no thought unless the turn before brought nothing new. Short project from zero, core and act, limit 1,000, three pairs (`f5e4ad5`). Then `thinks-after-a-miss`: after a change that left the check failing it thinks again, also when the failure is a new one (`646cd5a`, two runs each, with the pull of the next entry switched off).
+- **Result:** Thought only when stuck: 3.2, 3.6 and 3.4 minutes, 2,005 thought tokens a run, 37 % of what the model wrote. Thought at every choice: 4.2, 4.4 and 11.9 minutes, 8,434 tokens, 60 %. Right in 3 of 3 both ways. Step 1 took 0.6 to 0.7 minutes instead of 1.3 to 2.8, but the hard step took 2.3 to 2.8 instead of 1.3 to 2.3, and lost an attempt in each run: the files were written five times in a row without a thought, each with another failure, which counted as getting on. With a thought after every miss: 2.9 and 2.9 minutes, 9 and 7 turns, right. With a thought only when nothing is new, in the same two rounds: 5.7 minutes and 21 turns, and one run that was still going after ten minutes.
+- **Verdict:** worked. Few runs, one project, and only the core with one group of rules.
+- **What it changed:** Both rules are on (P1240, P1242). Yesterday morning the same project took 12 to 30 minutes with 76 to 93 % thinking.
+- **Lesson:** a thought pays after a failure and costs before one. The records of 73 projects say the same: after a failed write, 44 % of the turns without a thought passed and 7 % of those with a thought at the limit.
+
+### A pull on the token that ends a thought: shorter, and worse (2027-01-03)
+
+- **Question:** A thought has no price for the model. Does a bonus on `</think>` at every token (`logit_bias`, as in ThinkBrake) end the thoughts that have their answer?
+- **Setup:** On 16 recorded moments at temperature 0.4, limit 1,000: a pull of 4, 6 and 8, six stuck moments each. Then the rule `thought-pull` with 8 in the short project, where a step starts at temperature 0.2, two runs against two without.
+- **Result:** Moments: the limit alone 83 % useful with thoughts of 894 tokens; pull 8: 50 % and 460 tokens; 6: 50 % and 763; 4: 67 % and 870. Pulled thoughts ended on a decision ("Let me rewrite the assignment part of parse_statement."). In 1 of 4 answers the token came again inside a string of the answer. Project: with the pull the thoughts had a median of about 20 tokens; one run was wrong, the other took 7.1 minutes and 26 turns and lost two attempts at the hard step. Without: 2.9 and 2.9 minutes, right.
+- **Verdict:** failed. The server adds the bonus before the temperature, so the same number pulls twice as hard at 0.2 as at 0.4.
+- **What it changed:** The rule was taken out again (`5a19cd0a`). A weaker pull was not tried in a project.
+- **Lesson:** shorter is not the aim. The hard step needs its 300 to 900 tokens; what has to go are the thoughts that nobody needed.
+
+### Six more ways on the recorded moments: a form is cheap, the rest does not help (2027-01-03)
+
+- **Question:** Do a first sentence of ours in the thought, a penalty on repetition, only writing tools after a thought, or leaving out the data of the examples help a stuck model? They came from papers, from the server's code and from the records of 73 projects.
+- **Setup:** The 16 moments, one seed, limit 1,000 and the right files; stopped at six stuck moments each when the answer was plain. Baseline: 83 % useful, 20.8 seconds, thoughts of 894 tokens.
+- **Result:** Thought begun with "The check fails because": 17 % useful. Penalty on repetition (DRY): 33 %. Writing tools only: 50 %, and 2 of 6 broke a file. Example data left out of the prompt: 67 %, thoughts as long (812). No thought, and two short fields in the answer in its place ("shows", "cause"): 67 % in 7.3 seconds, against 33 % for no thought at all.
+- **Verdict:** failed, but for the form, which is not built.
+- **What it changed:** Nothing. The form is a candidate for the choices that are asked without a thought.
+- **Lesson:** the stuck moments of a project are stuck for every setting (0 of 212 replies got farther, as an analysis of the records found). What to change is how often the run gets there.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.
