@@ -53,3 +53,27 @@ class WhoWroteWhat(Case):
         self.assertEqual(self.run_task(own("python3 add.py 2 3 | grep -qx 5"), "--rework", "0", task=TASK, check=""), 4, self.out)
         self.assertIn("attempts 1, turns 1 (the model wrote this check)\n", self.out)
         self.assertNotIn("your", self.out.replace("yourself", ""))
+
+
+class NotTried(Case):
+    @proves("P1181")
+    @aside_from("to-the-end")
+    def test_a_program_that_only_a_command_checks_is_said_not_to_be_tried_with_other_input(self):
+        """Shown in the second design review: the same wrong program was SUCCESS with a command and UNPROVEN with an example, and nothing said why."""
+        self.put("n.txt", "4\n9\n2\n")
+        self.put("n.out", "15\n")
+        line = "\n  The program was NOT tried with other input: no check compares what it prints with an example\n  Nothing else was tried."
+        task = "Write add.py: `python3 add.py FILE` prints the sum of the numbers in FILE."
+        self.assertEqual(self.run_task(writes("add.py", ALL), "--rework", "0", "--effort", "1", "--hours", "0.1", task=task, check="python3 add.py n.txt | grep -qx 15"), 0, self.out)
+        self.assertIn("SUCCESS: every check passes.\n", self.out)
+        self.assertIn(line, self.out)
+        self.again()
+        (self.root / "add.py").unlink()
+        self.assertEqual(self.run_task(writes("add.py", ALL), "--rework", "0", "--effort", "1", "--hours", "0.1", task=SUM, check=""), 0, self.out)
+        self.assertIn("the example 5 times more", self.out)
+        self.assertNotIn("NOT tried with other input", self.out)
+
+    @proves("P1181")
+    def test_a_file_that_is_no_program_is_not_said_to_be_a_program(self):
+        self.assertEqual(self.run_task(lambda n, body: WRITE), 0, self.out)
+        self.assertNotIn("NOT tried with other input", self.out)

@@ -1426,6 +1426,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1180** Beside a step the report says who wrote what. A check that the model put together and that compares the result with a file of the person (it was there before the work, and no step made it) ends in ` (this check compares the result with your <file>)`; one that runs tests of the person ends in ` (the model chose this check; the tests that it runs are yours)`; only a check that rests on nothing of the person ends in ` (the model wrote this check)`, as section 2 says. `check_from` is `model` for all three, and the verdict is as before: it counted the first two as proof of the person already (P711).
 
+**P1181** The report says so when a finished program was not tried beyond its check: when all is done, a command checks a step that made a program, and no check compares what a program prints with an example, the part `WHAT WAS TESTED` has the line `The program was NOT tried with other input: no check compares what it prints with an example`. Then nothing ran the program again, varied what goes in or tried the rules of the task (P190, P191, P201), as happens for an example. It is a line of the report; verdict and exit code are as before.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

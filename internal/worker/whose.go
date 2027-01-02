@@ -27,3 +27,20 @@ func OfPerson(store *task.Store, space *workspace.Space, step *task.Step) (files
 	}
 	return files, len(files) == 0 && w.runsTestsOfPerson(step)
 }
+
+// NotVaried: all is done, a command checks a program, and no check compares what a program prints with an example. Then the look at the finished
+// program had nothing to run again and to vary (finalLook), and no rule of the task was tried (provenRun): the check ran, and that was all. The
+// report ended in the same "Nothing else was tried" as that of a program that was run six times, varied and asked about its rules.
+func NotVaried(state *task.State) bool {
+	program := false
+	for _, s := range state.Steps {
+		if s.Status != "done" || s.Check == "" || s.CheckFrom != "user" && s.CheckFrom != "model" {
+			continue
+		}
+		if len(comparedIn(s)) > 0 {
+			return false
+		}
+		program = program || !Unproven(s) && slices.ContainsFunc(slices.Concat(s.Creates, s.Touched), isProgramName)
+	}
+	return state.Status == "done" && program
+}

@@ -313,6 +313,9 @@ func whatWasTested(root string, state *task.State, same string) (out []string) {
 	if len(read) > 0 {
 		out = append(out, "  NOT TESTED, please read it yourself: "+strings.Join(read, ", "))
 	}
+	if worker.NotVaried(state) {
+		out = append(out, "  The program was NOT tried with other input: no check compares what it prints with an example")
+	}
 	return append(out, "  Nothing else was tried. If something that matters to you is missing here, say it: untildone rework \"...\""+same)
 }
 
