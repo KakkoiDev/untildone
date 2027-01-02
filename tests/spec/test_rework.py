@@ -402,6 +402,13 @@ class Rework(Case):
         self.assertEqual((self.there("old.txt"), self.text("calc.py"), self.there("test_rework_2.py")), ([False], RIGHT, [False]), out)
         self.assertIn(code, (0, 4), out)            # that a file is gone counts as not tested
 
+    @proves("P1150")
+    def test_that_the_file_is_gone_proves_words_that_only_delete_it(self):
+        """It was deleted, and the run was UNPROVEN: "Step 2: NOT TESTED", with the advice to say what proves it. Nothing proves it better."""
+        code, out = self.only_a_file_to_delete()
+        self.assertEqual((code, self.there("old.txt")), (0, [False]), out)
+        self.assertNotIn("NOT TESTED", out)
+
     @proves("P1062")
     @aside_from("only-gone")
     def test_without_the_rule_a_test_is_written_for_it(self):

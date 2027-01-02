@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/KakkoiDev/untildone/internal/py"
 	"github.com/KakkoiDev/untildone/internal/task"
 	"github.com/KakkoiDev/untildone/internal/workspace"
 )
@@ -108,7 +109,24 @@ func (w *Worker) worksOn(step *task.Step, name string) bool {
 
 // Unproven: finished, and nobody looked at more than that a file is there, or that a program can be started (onlySeen).
 func Unproven(step *task.Step) bool {
-	return step.Status == "done" && step.NoWork == "" && !step.Away && (step.CheckFrom == "none" || step.CheckFrom == "file" || onlySeen(step))
+	return step.Status == "done" && step.NoWork == "" && !step.Away && !goneProves(step) && (step.CheckFrom == "none" || step.CheckFrom == "file" || onlySeen(step))
+}
+
+// goneProves: the step says to delete files and nothing else (the rule only-gone), and its check is the look that each of them is gone. That proves it,
+// as it does for the step of a plan that only deletes (Away). "Delete old.txt." said with rework was done, old.txt was gone, and the run was UNPROVEN
+// with the advice to say what proves it.
+func goneProves(step *task.Step) bool {
+	if step.CheckFrom != "file" || !onlyGone(step.Text) {
+		return false
+	}
+	var looks []string
+	for _, name := range unique(toDelete(step.Text)) {
+		looks = append(looks, "test ! -e "+py.Quote(name))
+	}
+	parts := strings.Split(step.Check, " && ")
+	slices.Sort(looks)
+	slices.Sort(parts)
+	return slices.Equal(looks, parts)
 }
 
 // ProveIt takes up a step that is finished but unproven, to have a test written for it. Its files may well be right as they are.

@@ -117,3 +117,33 @@ func TestWhatACommandPrintsIsNotTakenApartInTheMiddleOfALine(t *testing.T) {
 		t.Errorf("%q, want %q", each, want)
 	}
 }
+
+// With a stand-in for the model: the case repeats its command above what the program prints, and the third answer had that line in it. It agreed with
+// neither of the two then, nobody decided, and the run was UNPROVEN.
+func TestTheLineOfTheCaseIsTakenOffTheThirdAnswerToo(t *testing.T) {
+	const command, printed, expected = "show c c", "c\nc", "c"
+	for _, c := range []struct {
+		off, third string
+		at         int
+		right      string
+	}{
+		{"", `["> c c", "c"]`, 2, "c"},     // with one of the two against the program: it is wrong
+		{"", `["> c c", "c", "c"]`, 0, ""}, // with the program: it is right
+		{"", `["c"]`, 2, "c"},              // as ever
+		{"any-two-answers", `["> c c", "c"]`, 0, ""},
+	} {
+		t.Setenv("UNTILDONE_WITHOUT", c.off)
+		questions := 0
+		w, _ := idle(t, nil, func(n int, q *asked) answer {
+			if strings.Contains(q.last, "Two readers of the TASK do not agree") {
+				return answer{text: `{"because": "each word once", "decided": "yes", "prints": ` + c.third + `}`}
+			}
+			questions++
+			return answer{text: `{"because": "so it is", "decided": "yes", "prints": ` + []string{`["c", "c"]`, `["c"]`}[questions%2] + `}`}
+		})
+		at, right := w.decided("TASK\nIt prints each word once.\n", command, 2, expected, printed)
+		if at != c.at || right != c.right || c.at == 0 && w.parted != nil && c.off == "" {
+			t.Errorf("without %q, the third says %s: command %d must print %q, left open %v", c.off, c.third, at, right, w.parted)
+		}
+	}
+}

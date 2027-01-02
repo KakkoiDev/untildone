@@ -1472,6 +1472,34 @@ class Rules(Case):
                 self.assertEqual(len(asked), 0 if off else 1, self.out)
                 self.assertEqual(bool(self.journal("case_open")), code == 4, self.out)
 
+    @proves("P1151")
+    def test_the_third_answer_may_repeat_the_line_of_the_case_as_well(self):
+        """The case prints its command (`> c c`) above what the program says. That line is taken off the two answers; it was not taken off the third, which
+        then agreed with nobody: the program was neither repaired nor right, and the run UNPROVEN."""
+        call = 'show() { echo "> $*"; python3 show.py "$@"; }; show d'
+        echo = {"case": "a word twice", "files": [], "commands": [call, "show c c"], "must_print": ["d", "c"]}
+        for name, third, left in (("against the program", ["> c c", "c"], ONCE), ("for the program", ["> c c", "c", "c"], PLAIN)):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = "broken-again"
+                whole, asked, said = self.writer(lambda rule: echo if "once" in rule else UNREADABLE), [], []
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if "Two readers of the TASK do not agree" in text:
+                        asked.append(text)
+                        return {"because": "it prints each word once", "prints": third}
+                    if "What must command" in text:
+                        said.append(text)
+                        return {"because": "so it is", "prints": (["c"], ["c", "c"])[(len(said) - 1) % 2]}
+                    if "What does each command print" in text:
+                        return {"1": {"command": "x", "because": "it is so", "prints": ["> d", "d"]}, "2": {"command": "x", "because": "it is so", "prints": ["> c c", "c"]}}
+                    return whole(n, body)
+                self.assertEqual(self.run_task(script, *OPTIONS, task=TASK, check=""), 0, self.out)
+                self.assertEqual((self.text("show.py"), len(asked)), (left, 1), self.out)
+                self.assertFalse(self.journal("case_open"), self.out)
+
     @proves("P1072", "P1117")
     def test_one_who_says_that_the_task_leaves_it_open_does_not_make_a_program_right(self):
         """One of two said what is wrong, the other that the task does not decide it: the wrong program was a SUCCESS. Now the third decides."""
