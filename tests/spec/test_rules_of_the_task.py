@@ -364,6 +364,33 @@ class Rules(Case):
             return plain(n, body)
         return script
 
+    @proves("P1101")
+    def test_when_two_answers_do_not_agree_the_program_is_not_right_for_that(self):
+        """Real: `return` by somebody who is no member had to print "error: not lent". One answer said so, the other said what the program printed.
+        That counted as right, and the library with that mistake was a SUCCESS."""
+        for name, off, third, code, left in (("the third finds the mistake", "", ["c"], 0, ONCE), ("the third finds the program right", "", ["c", "c"], 0, PLAIN),
+                                             ("the third says something else", "", ["c c c"], 4, PLAIN), ("without the rule", "third-judge", None, 0, PLAIN)):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                self.env["UNTILDONE_WITHOUT"] = off
+                whole, asked = self.writer(lambda rule: TWICE if "once" in rule else UNREADABLE), []
+
+                def script(n, body):
+                    text = body["messages"][-1]["content"]
+                    if "Two readers of the TASK do not agree" in text:
+                        asked.append(text)
+                        return {"because": "it prints each word once", "prints": third}
+                    if "What must command" in text:                   # each time what A prints
+                        return {"because": "what A says", "prints": text.split("A prints:\n")[1].split("\n\nB prints:")[0].split("\n")}
+                    return whole(n, body)
+                self.assertEqual(self.run_task(script, *OPTIONS, task=TASK, check=""), code, self.out)
+                self.assertEqual((self.text("show.py"), len(asked)), (left, 0 if off else 1), self.out)
+                self.assertEqual("it is not clear from the task what must be printed there" in self.out, code == 4, self.out)
+                self.assertEqual(bool(self.journal("case_open")), code == 4)
+                if code == 4:
+                    self.assertEqual(self.text("rule-1.out").strip(), "c")
+
     @proves("P754")
     def test_what_the_program_itself_calls_an_error_is_not_ruled_out(self):
         """Real: `return` with a bad date said "error: bad date" and entered it. The case that found this was doubted, and the mistake stayed."""

@@ -220,7 +220,7 @@ func (w *Worker) tryRound() bool {
 	blind := fmt.Sprintf("TASK\n%s\n\nHOW IT IS USED\n%s\n\n", w.goalNow(), used)
 	until := time.Now().Add(time.Duration(min(rulesMinutes*60, w.cfg.Left()/2) * float64(time.Second)))
 	if w.casesUntil = until; r.done == 0 {
-		w.untried, w.doubted = nil, nil
+		w.untried, w.doubted, w.unclear = nil, nil, nil
 	}
 	if !again && !r.places {
 		r.checks, r.told = w.tryPlaces(about, blind, until)
@@ -326,9 +326,11 @@ func (w *Worker) tryRound() bool {
 	for _, script := range ruleCase.FindAllString(strings.Join(checks, " "), -1) { // only now: what a killed worker leaves is no part of a check
 		w.guardCase(script, strings.TrimSuffix(script, ".sh")+".out")
 	}
-	var sure, doubted, sureTold, doubtedTold []string
+	var sure, doubted, open, sureTold, doubtedTold, openTold []string
 	for i, check := range checks {
-		if slices.Contains(w.doubted, check) {
+		if slices.Contains(w.unclear, check) {
+			open, openTold = append(open, check), append(openTold, told[i])
+		} else if slices.Contains(w.doubted, check) {
 			doubted, doubtedTold = append(doubted, check), append(doubtedTold, told[i])
 		} else {
 			sure, sureTold = append(sure, check), append(sureTold, told[i])
@@ -350,12 +352,16 @@ func (w *Worker) tryRound() bool {
 	}
 	// A case with what the task seems to rule out is no reason to change the program, and none to forget the case: two of 25 good ones were
 	// doubted as well. It stays, nobody works on it, and the person decides. With such a case a run is never a SUCCESS.
-	if len(doubted) > 0 {
-		step := add(doubted, doubtedTold)
-		w.check(step)
-		step.Final = true
-		w.settle(step, doubtedWhy)
+	leave := func(checks, told []string, why string) {
+		if len(checks) > 0 {
+			step := add(checks, told)
+			w.check(step)
+			step.Final = true
+			w.settle(step, why)
+		}
 	}
+	leave(doubted, doubtedTold, doubtedWhy)
+	leave(open, openTold, openWhy) // the same for one about which the answers do not agree
 	w.save()
 	return true
 }
@@ -601,6 +607,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		// Who has not seen the program says what it must print (the rule unseen-program); the old way is for a case whose parts differ from run to run.
 		var each []string
 		alone := false
+		w.torn = false
 		if !ruleOff("unseen-program") && ended == 0 && !missesFile.MatchString(printed) {
 			whole := commands
 			each, alone = eachPrints(len(steps), func(n int) (string, bool) {
@@ -712,7 +719,10 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		case w.othersAgree(blind, commands, printed, limit):
 			why = "other programs for this task print the same"
 		}
-		if why == "" {
+		if why == "" && w.torn {
+			w.unclear = append(w.unclear, check)
+			w.log("case_open", "rule", py.Head(rule, 120), "script", script)
+		} else if why == "" {
 			if sentence, value := w.ruledOut(commands); sentence != "" && !refusesIt(printed, must, value) && !w.hasAnswer(sentence, printed, must) {
 				w.doubted = append(w.doubted, check)
 				w.log("case_doubted", "rule", py.Head(rule, 120), "script", script, "value", value, "says", sentence)

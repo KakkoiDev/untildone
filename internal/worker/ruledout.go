@@ -10,6 +10,9 @@ import (
 	"github.com/KakkoiDev/untildone/internal/py"
 )
 
+// openWhy is said of a case when three answers to what it must print were no majority.
+const openWhy = "it is not clear from the task what must be printed there, so the program was not changed for it"
+
 const doubtedWhy = "the task seems to rule out what goes in there, so the program was not changed for it"
 
 // ruledOut says which sentence of the task the input of a case breaks, and with what; empty: none. Of the cases that stood against programs

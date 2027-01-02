@@ -53,6 +53,9 @@ type Worker struct {
 	aimed       map[string]int    // output of a check: how often the line that it names was rewritten
 	found       map[int][]string  // step: what was answered to the question of what is wrong
 	doubted     []string          // checks of cases with what the task seems to rule out, see ruledOut
+	unclear     []string          // checks of cases about which the answers do not agree, see firstWrong
+	torn        bool              // the case that was judged last is one of them
+	parted      *parted           // the first command of it about which they do not agree
 	untried     []string          // the rules of the task for which no case could be run, see tryRules
 	noLook      bool              // the rules of the task were not tried at all
 	seconds     []string          // other programs for the same task, see othersAgree

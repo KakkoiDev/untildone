@@ -37,7 +37,30 @@ func onlyPrepares(command, about string) bool {
 }
 
 // firstWrong gives the number of the first command that prints something wrong, and what it must print. 0: none was found.
+//
+// The rule third-judge: of a return by somebody who is no member, one of the two answers was "error: not lent", as the task says, and the other what the
+// program printed. Two that did not agree counted as "the program is right", and a library with that mistake was a SUCCESS. In saved runs 15 of 324
+// pairs parted like this. Now a third answer decides; when it says something else again, w.torn is set, and the case is left to the person.
 func (w *Worker) firstWrong(about string, steps, printed, hint []string, fails func(int) bool) (int, string) {
+	w.torn, w.parted = false, nil
+	at, right := w.firstFound(about, steps, printed, hint, fails)
+	if at > 0 || w.parted == nil {
+		return at, right
+	}
+	at = w.parted.at
+	shown, _ := echoed(steps[at-1], withoutEmpty(printed[at-1]))
+	_, right = echoed(steps[at-1], w.parted.expected)
+	w.torn = true
+	return at, below(shown, right)
+}
+
+// parted is a command about which the answers do not agree, and what the program did not print there.
+type parted struct {
+	at       int
+	expected string
+}
+
+func (w *Worker) firstFound(about string, steps, printed, hint []string, fails func(int) bool) (int, string) {
 	printed = slices.Clone(printed)
 	for i := range printed {
 		printed[i] = withoutEmpty(printed[i])
@@ -142,7 +165,7 @@ func (w *Worker) decided(about, command string, number int, expected, printed st
 		return clip(out, mostPrinted)
 	}
 	many, longest := answerRoom(asSpelled(expected), asSpelled(printed))
-	var answers []string
+	var answers, reasons []string
 	for _, pair := range [][2]string{{expected, printed}, {printed, expected}} {
 		prompt := about + fmt.Sprintf("\nTwo programs were written for this TASK. They print the same up to command %d. For command %d, `%s`,\n\nA prints:\n%s\n\nB prints:\n%s\n\n"+
 			"One of them may be right, or none. What must command %d print by the TASK? First say in `because` what the commands before it have done to what this one works with, "+
@@ -161,8 +184,35 @@ func (w *Worker) decided(about, command string, number int, expected, printed st
 			if right == nothingShown && (expected == "" || printed == "") && !strings.Contains(w.state.Goal, nothingShown) && !ruleOff("nothing-said") {
 				right = ""
 			}
-			answers = append(answers, right)
+			answers, reasons = append(answers, right), append(reasons, answer.String("because"))
 		}
+	}
+	one := func(s string) bool { return s == expected || s == printed }
+	if len(answers) == 2 && answers[0] != answers[1] && one(answers[0]) && one(answers[1]) && !ruleOff("third-judge") {
+		if answers[0] == expected { // what the program printed comes first
+			slices.Reverse(answers)
+			slices.Reverse(reasons)
+		}
+		third := ""
+		prompt := about + fmt.Sprintf("\nTwo readers of the TASK do not agree what command %d, `%s`, must print.\n\nOne says:\n%s\nbecause: %s\n\nThe other says:\n%s\nbecause: %s\n\n"+
+			"Look for the sentence of the TASK that is about this command and decides it, and write it down in `because`. `prints` are the lines that command %d must print by that sentence, exactly, "+
+			"and an empty list for nothing.", number, command, show(answers[0]), reasons[0], show(answers[1]), reasons[1], number)
+		for answer := range w.judged(request{}, prompt, object(py.NewObject("because", text(5, 400), "prints", lines(0, longest, 0, many))), 1) {
+			third = withoutEmpty(strings.Join(stringsOf(answer.Get("prints")), "\n"))
+			if third == nothingShown && !one(third) {
+				third = ""
+			}
+			w.log("third_judge", "command", command, "one", printed, "other", expected, "says", third)
+			if third == expected {
+				return number, expected
+			} else if third == printed {
+				return 0, ""
+			}
+		}
+		if w.parted == nil && !w.cfg.Over(0) {
+			w.parted = &parted{number, expected}
+		}
+		return 0, ""
 	}
 	if len(answers) != 2 || answers[0] != answers[1] || answers[0] == printed {
 		return 0, ""

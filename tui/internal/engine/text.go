@@ -307,6 +307,10 @@ func sentence(r row) (string, bool) {
 		return fmt.Sprintf("%d other programs for the same task tried the case: %d of them print the same.", r.count("programs"), r.count("same")), false
 	case "case_doubted":
 		return fmt.Sprintf("The case %s may ask for something that the task rules out (%s): it stays, and the program is not changed for it.", r.str("script"), r.str("value")), true
+	case "case_open":
+		return fmt.Sprintf("It is not clear from the task what must be printed in the case %s: it stays, and the program is not changed for it.", r.str("script")), true
+	case "third_judge":
+		return fmt.Sprintf("Two answers to what `%s` must print did not agree, so a third one decided.", r.str("command")), false
 	case "case_self_made":
 		return fmt.Sprintf("The case %s gave the program a file that it makes itself. It is tried without that file.", r.str("script")), false
 	case "case_again_written":
