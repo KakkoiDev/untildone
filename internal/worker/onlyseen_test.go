@@ -154,9 +154,9 @@ func TestWordsInTheTextOfAProgramProveNothing(t *testing.T) {
 		t.Error("the same look by the model never was a proof")
 	}
 	t.Setenv("UNTILDONE_WITHOUT", "")
-	for name, typed := range map[string]*task.Step{"--step N --check": {OwnCheck: true}, "words and --check": {Added: true}} {
+	for name, typed := range map[string]*task.Step{"--step N --check": {OwnCheck: true}, "words and --check": {Added: true}, "the --check of run": {Typed: true}} {
 		if typed.Check, typed.CheckFrom, typed.Status = step.Check, "user", "done"; onlySeen(typed) {
-			t.Errorf("a check given to rework with %s is known to be the person's, and what they look for is their decision", name)
+			t.Errorf("a check given with %s is known to be typed by somebody, and what they look for is their decision", name)
 		}
 	}
 }

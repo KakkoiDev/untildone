@@ -128,6 +128,7 @@ type Step struct {
 	Replaced       string   `json:"replaced,omitempty"`  // the check of the TASK.md in whose place OwnCheck is
 	PartOf         string   `json:"part_of,omitempty"`   // the program that puts this part together with others
 	Apart          bool     `json:"apart,omitempty"`     // a part that its program does not use, so that the program proves nothing of it
+	Typed          bool     `json:"typed,omitempty"`     // its check came with --check of `run`: somebody typed it, no plan wrote it into a task file
 	Unused         bool     `json:"unused,omitempty"`    // its check only looks whether its program is there, and no later check that tests something runs or loads that program
 	Away           bool     `json:"away,omitempty"`      // a step of a plan that only deletes a file: that it is gone proves it
 	OnlyEnd        bool     `json:"only_end,omitempty"`  // what its check compares is right; it fails because a command in front of its | ended with an error

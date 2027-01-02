@@ -155,8 +155,8 @@ func onlySeen(step *task.Step) bool {
 	// there already, and says in PLAN.md that nothing is checked but the word. In the TASK.md it was a check of the person, and a number.py with the
 	// word in a remark was a SUCCESS. Nobody can tell there who typed it: a look for words in the text of a program, with nothing run, proves as
 	// little as the look whether it is there, whoever wrote it. Only in these shapes, `grep WORDS PROGRAM` alone or beside `test -s FILE`, and not
-	// when the person gave the check to `rework`: then it is known who typed it, and what they look for is their decision.
-	words := !there && !more && !step.OwnCheck && !step.Added && !ruleOff("words-in-source")
+	// when the check came with --check of `run` or `rework`: then it is known that somebody typed it, and what they look for is their decision.
+	words := !there && !more && !step.OwnCheck && !step.Added && !step.Typed && !ruleOff("words-in-source")
 	return len(programs) > 0 && !slices.ContainsFunc(programs, isTest) && (there || words || step.CheckFrom == "model")
 }
 

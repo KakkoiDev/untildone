@@ -9,7 +9,7 @@ WORD = "grep -qF -- enumerate number.py"
 
 
 class WordsInSource(Case):
-    def writes(self, files, *extra):
+    def writes(self, files, *extra, task="TASK.md", check=None):
         """The model writes these files, one after the other. Returns the exit code."""
         def script(n, body):
             for name, text in files.items():
@@ -23,7 +23,7 @@ class WordsInSource(Case):
             return "?"
         self.put("names.txt", "ann\nbob\n")
         self.put("names.out", "1 ann\n2 bob\n")
-        return self.run_task(script, "--hours", "0.2", "--effort", "4", "--rework", "0", *extra, task="TASK.md", check=None)
+        return self.run_task(script, "--hours", "0.2", "--effort", "4", "--rework", "0", *extra, task=task, check=check)
 
     @proves("P1171", "P340", "P160")
     def test_a_word_in_the_text_of_a_program_proves_nothing_of_it(self):
@@ -69,6 +69,13 @@ class WordsInSource(Case):
                 self.steps(steps)
                 self.assertEqual(self.writes(files), 0, self.out)
                 self.assertTrue(self.out.startswith("SUCCESS"), self.out)
+
+    @proves("P1171")
+    def test_a_look_that_came_with_the_option_is_known_to_be_typed(self):
+        """Nobody can tell who wrote the check of a task file; `--check` is typed, and what the person looks for there is their decision."""
+        self.assertEqual(self.writes({"number.py": RIGHT}, task="Write number.py", check=WORD), 0, self.out)
+        self.assertTrue(self.state()["steps"][0]["typed"])
+        self.assertEqual(self.run_task(lambda n, body: "?", task=None), 0, self.out)                  # and stays so when the run goes on
 
     @proves("P1171")
     def test_without_the_rule_the_look_of_the_person_is_a_proof(self):

@@ -774,6 +774,9 @@ func run(a *Args, root string) int {
 				if before != nil && !a.Fresh && before.Goal == goal {
 					carryOver(store.State, before, kept, asked)
 				}
+				for _, s := range store.State.Steps { // what the person looks for with --check is their decision; a task file may be the work of `plan` (P1171)
+					s.Typed = a.Check != "" && !s.Added && s.CheckFrom == "user" && s.Check == a.Check
+				}
 				err = store.Save()
 			}
 			if err != nil {
