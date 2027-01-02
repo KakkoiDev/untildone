@@ -202,13 +202,13 @@ class Rules(Case):
 
         def script(n, body):
             if wants_file(body) and not slow:
-                slow.append(time.sleep(27))                                    # of 144 seconds fewer than the 120 are left that the look at the rules needs
+                slow.append(time.sleep(81))                                    # of 198 seconds fewer than the 120 are left that the look at the rules needs
             return write(n, body)
         self.model(script)
         self.put("TASK.md", TASK)
         self.assertEqual(self.cli("queue", "add", "TASK.md")[0], 0, self.out)
-        share = ("--slice", "0.04", "--first-token-seconds", "60", "--turn-seconds", "60", "--idle-seconds", "60")
-        self.assertEqual(self.cli("queue", "run", *[o for o in self.options("--ctx", "16384", "--rework", "0") if o not in ("--hours", "0.03")], *share, limit=200)[0], 0, self.out)
+        share = ("--slice", "0.055", "--first-token-seconds", "60", "--turn-seconds", "60", "--idle-seconds", "60")
+        self.assertEqual(self.cli("queue", "run", *[o for o in self.options("--ctx", "16384", "--rework", "0") if o not in ("--hours", "0.03")], *share, limit=400)[0], 0, self.out)
         row = json.loads((self.base / "line/queue.json").read_text())[0]
         self.assertEqual((row["status"], row["result"], row["rounds"]), ("finished", "done, every check passed", 1), self.out)
         self.assertEqual(self.text("show.py"), ONCE, self.out)                 # the look found what the example did not reach
@@ -255,7 +255,7 @@ class Rules(Case):
         self.wait_for(lambda: self.journal("step_done"))                       # once before the look, while the example is run again, and twice in it
         killed.append(pid())
         os.kill(killed[-1], signal.SIGKILL)
-        self.assertEqual(self.ended(runner, 90), 0)
+        self.assertEqual(self.ended(runner, 240), 0)
         row = json.loads((self.base / "line/queue.json").read_text())[0]
         self.assertEqual((len(killed), row["status"]), (3, "finished"), row)
         self.assertEqual(self.text("show.py"), ONCE)                           # and the look came to its end

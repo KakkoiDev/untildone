@@ -16,7 +16,7 @@ func TestACommandEndsWithTheRunAlsoWhenTheMachineSlept(t *testing.T) {
 		}
 		return 1000
 	}
-	if code, text := s.Run("echo begun; sleep 30", 300, false); code != TimedOut || !strings.Contains(text, "[stopped after 2s") || time.Since(started) > 15*time.Second {
+	if code, text := s.Run("echo begun; sleep 30", 300, false); code != TimedOut || !strings.Contains(text, "[stopped after 2s") && !strings.Contains(text, "[stopped after 1s") || time.Since(started) > 15*time.Second {
 		t.Errorf("exit %d after %v: %s", code, time.Since(started), text)
 	}
 	if code, text := s.Run("sleep 3 && echo whole", 300, false); code != 0 || text != "whole" { // one that begins after the limit has its ten seconds

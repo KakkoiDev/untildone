@@ -47,12 +47,12 @@ class Night(Case):
             if name == "good" and turn == 1:
                 go.wait(60)
             if name == "slow" and turn == 1:
-                time.sleep(6.5)                                                                       # more than its share of the time
+                time.sleep(23)                                                                        # more than its share of the time
             return WRITE
         self.model_by_project(act)
         for name, check in ("good", OK), ("wrong", GOOD), ("unproven", ""), ("slow", OK), ("unwanted", OK):
             self.project(name, check)
-        runner = self.start("queue", "run", "--slice", "0.0015", "--url", self.models[-1].url, "--quiet", "--effort", "2", "--rework", "0", "--first-token-seconds", "30")
+        runner = self.start("queue", "run", "--slice", "0.006", "--url", self.models[-1].url, "--quiet", "--effort", "2", "--rework", "0", "--first-token-seconds", "30")
         self.wait_for(lambda: self.asked)
         self.project("late")
         self.assertEqual(self.cli("queue", "remove", "5")[0], 0, self.out)
