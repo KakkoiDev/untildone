@@ -517,11 +517,14 @@ func TestAServerCommandThatNeverWorks(t *testing.T) {
 func TestAServerCommandThatEndsLateOrLeavesNothingIsGivenUp(t *testing.T) {
 	missPause = time.Millisecond
 	defer func() { missPause = time.Second }()
-	for command, starts := range map[string]int{"bash -c 'sleep 0.65; exit 1'": mostMisses, "true": mostHangs} {
+	for command, starts := range map[string]int{"bash -c 'sleep 0.9; exit 1'": mostMisses, "true": mostHangs} {
 		t.Run(command, func(t *testing.T) {
 			r := prepare(t, "live")
 			r.keeper.Patient = true
 			r.keeper.Config.ServerCmd, r.keeper.Config.ServerWait = command, 0.4
+			if starts == mostMisses { // it ends 0.3 s after the wait, and 0.3 s before it hangs: with 0.65 and 0.4 a busy machine took one start in two runs for a hang
+				r.keeper.Config.ServerWait = 0.6
+			}
 			r.ends(CannotRun)
 			if got := len(r.events("server_start")); got != starts {
 				t.Errorf("%d starts, %q", got, r.said)
