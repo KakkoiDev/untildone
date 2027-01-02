@@ -59,6 +59,10 @@ func newHelp(a *App, back screen) *helpPage {
 		}
 	case *setup:
 		p.at = helpServer
+	case *home:
+		if a.known() && (!a.server.Up || a.emptyServer()) { // nothing can work: that is what somebody asks about now
+			p.at = helpServer
+		}
 	}
 	return p
 }
@@ -288,6 +292,11 @@ func serverHelp(b *painter) {
 		{"Web", "while you plan with the model, it can look things up. It needs no account, and No switches it off"},
 		{"Hours", "after this time without an answer, the next task has its turn"},
 		{"Command", "starts the server by itself, and again when it dies. Leave it empty when you start it yourself"},
+	})
+	b.part("You have no server yet?", [][2]string{
+		{"1. Ollama", "get it from ollama.com and start it. It is free, and the model stays on your machine"},
+		{"2. A model", "in a terminal, once: ollama pull qwen3:1.7b"},
+		{"3. Here", "the line at the top says “Server up” a few seconds later. If not, press o and look at the address"},
 	})
 	b.say("When the server goes away in the middle of the work, untildone waits for it and goes on.")
 }

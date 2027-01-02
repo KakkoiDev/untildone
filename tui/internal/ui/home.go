@@ -330,7 +330,11 @@ func (h *home) note() note {
 	case len(a.tasks) == 0 && a.unsaved(): // the page says "No tasks yet", and the head says what the server does
 		return note{plain, unsavedTask}
 	case a.known() && !a.server.Up && (a.settings.ServerCmd == "" || a.running):
-		return note{warn, noServer(a.settings.URL, a.server, fromList)}
+		text := noServer(a.settings.URL, a.server, fromList)
+		if len(a.tasks) == 0 && !a.server.WantsKey { // with tasks in the list, somebody has had a server before
+			text += noServerYet
+		}
+		return note{warn, text}
 	case a.emptyServer():
 		return note{warn, noModel}
 	case a.lacksModel():
