@@ -2,7 +2,7 @@
 import signal
 
 import test_projects
-from harness import LOOK, WRITE, Case, kind, proves, shell, wants_file
+from harness import LOOK, WRITE, Case, aside_from, kind, proves, shell, wants_file
 from test_projects import MAIN, MONEY, STOCK
 
 TOTAL = MAIN + "print('total 2.50')\n"
@@ -194,6 +194,7 @@ class ReworkDoubtedCase(Case):
         self.assertIn("SUCCESS", out)
 
     @proves("P320", "P715")
+    @aside_from("beside-lists")
     def test_words_typed_again_do_not_take_the_doubted_case_as_right(self):
         """No server answered the first time. Typed again, the same words were put on the case that the model thought up, as if the
         person had said that it is right."""

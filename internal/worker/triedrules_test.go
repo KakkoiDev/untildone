@@ -26,6 +26,27 @@ func TestTheSentencesAreTheRulesOfATaskWithoutAList(t *testing.T) {
 	}
 }
 
+func TestTheSentencesBesideTheListsAreRulesToo(t *testing.T) {
+	goal := "# Books\n\nBuild it in Python. `b.py DIR`\nprints the books of DIR.\n\nThe files:\n- a.csv: one\n  goes on here for some words\n\n  and here for some more\n\nA wrong order; it counts\nnowhere at all. Duplicates count once. The commands:\n- x\n- y\n" +
+		"The sums have two decimals, for example 1.50.\n\n```\na b c d e f\n```\n\n| a | b | c | d | e |\n\nThe folder data is an example. It has all the files in it.\n"
+	want := []string{"`b.py DIR` prints the books of DIR.", "A wrong order; it counts nowhere at all.", "The sums have two decimals, for example 1.50.", "It has all the files in it."}
+	if got := besidesOf(goal); !slices.Equal(got, want) {
+		t.Errorf("%q", got)
+	}
+	w := &Worker{state: &task.State{Goal: goal}}
+	if got := w.allRules(); !slices.Equal(got, append([]string{"a.csv: one goes on here for some words", "x", "y"}, want...)) {
+		t.Errorf("the points come first: %q", got)
+	}
+	t.Setenv("UNTILDONE_WITHOUT", "beside-lists")
+	if got := w.allRules(); len(got) != 3 {
+		t.Errorf("without the rule: %q", got)
+	}
+	w.state.Goal = "Build it. It prints the books of a folder.\n\n- x\n- y\n"
+	if got := w.allRules(); !slices.Equal(got, []string{"It prints the books of a folder."}) { // as ever: a list of two is no list (P228)
+		t.Errorf("%q", got)
+	}
+}
+
 func TestACaseStandsOnlyWhenNoAnswerIsAgainstIt(t *testing.T) {
 	for votes, want := range map[string]bool{"A B": true, "A neither": true, "neither B": true, "neither neither": false, "A A": false, "B B": false, "B A": false} {
 		say, n := strings.Fields(votes), 0
@@ -175,5 +196,37 @@ func TestTheWordsOfTheHarnessAreNotThoseOfThePerson(t *testing.T) {
 		if got := w.goalNow(); strings.Contains(got, text[:20]) || !strings.Contains(got, "the sum in euros") {
 			t.Errorf("%s", got)
 		}
+	}
+}
+
+// P718: "NOT TRIED: no case could be run for 1 of the 3 rules", and the run was a SUCCESS.
+func TestARuleWithoutACaseThatCouldBeRunMakesTheRunUnsure(t *testing.T) {
+	for _, c := range []struct{ off, unsure string }{{"", "no case could be run for 3 rules of the task"}, {"untried-counts", ""}, {"to-the-end", ""}} {
+		t.Setenv("UNTILDONE_WITHOUT", c.off)
+		w, _ := idle(t, nil, func(_ int, q *asked) answer { // no case of it starts the program
+			return answer{text: `{"case": "a file", "files": [], "commands": [["cat", "gone.txt"]], "must_print": ["c"]}`}
+		})
+		w.cfg.Ctx = 16384
+		w.state.Goal = "Show the words.\n\n- It prints each word once.\n- The words are sorted.\n- Each word is on a line of its own."
+		write(under(w.space.Root, "show.py"), "import sys\nprint(*sorted(sys.argv[1:]), sep='\\n')\n")
+		write(under(w.space.Root, "example.out"), "a\nb\n")
+		w.state.Steps = []*task.Step{{ID: 1, Status: "done", Check: "python3 show.py a b | diff - example.out", CheckFrom: "user", Creates: []string{"show.py"}}}
+		if w.tryRules() {
+			t.Errorf("without %q: a repair, and no case was run", c.off)
+		}
+		if said := "NOT TRIED: no case could be run for 3 of the 3 rules in the task: "; w.state.Unsure != c.unsure || !slices.ContainsFunc(w.state.Looked, func(line string) bool { return strings.HasPrefix(line, said) }) {
+			t.Errorf("without %q: unsure %q, %q", c.off, w.state.Unsure, w.state.Looked)
+		}
+		if NoCaseOnly(w.state) != (c.unsure != "") {
+			t.Errorf("without %q: %v", c.off, NoCaseOnly(w.state))
+		}
+	}
+	state := &task.State{Looked: []string{"2 of the 4 rules in the task, each with a case that the model thought up: none was found broken", "NOT TRIED: no case could be run for 1 of the 4 rules in the task: a", "Once more", "NOT TRIED: no case could be run for 1 of the 4 rules in the task: b"}}
+	if n := rulesWithoutCase(state); n != 2 {
+		t.Errorf("%d", n)
+	}
+	state.Unsure = "no case could be run for 2 rules of the task"
+	if !YesToNoCase(state) || state.Unsure != "" || rulesWithoutCase(state) != 0 || state.Looked[1] != "You said that the result is right, so this does not count: no case could be run for 1 of the 4 rules in the task: a" || YesToNoCase(state) {
+		t.Errorf("after the yes: %q, %q", state.Unsure, state.Looked)
 	}
 }

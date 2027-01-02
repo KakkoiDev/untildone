@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -57,12 +58,46 @@ func rulesOf(goal string) (rules []string) {
 	return rules
 }
 
+var sentenceStops = regexp.MustCompile(`([.!?])\s+`) // and not at a `;`: what a task says of a program is full of them
+
+// besidesOf are the sentences of a task that stand outside of its lists. The rule beside-lists: a task with a list says rules in sentences too.
+// "When END is earlier than START, the work went on past midnight" stood between two lists, only the points of the lists had a case, and a
+// program that added one hour and not 24 was a SUCCESS with "6 of the 6 rules in the task". They are rules as in a task without a list
+// (sentencesOf), and come after the points. What leads to a list (it ends with `:`), a heading, a table and what stands between ``` are none.
+func besidesOf(goal string) (rules []string) {
+	var rows []string
+	fenced, listed := false, false
+	for _, line := range append(strings.Split(goal, "\n"), "") {
+		item := itemBegins.MatchString(line) || listed && strings.HasPrefix(line, " ")
+		if strings.HasPrefix(line, "```") {
+			fenced = !fenced
+		} else if !fenced && !item && py.Strip(line) != "" && !strings.ContainsAny(line[:1], "#|") {
+			rows, listed = append(rows, line), false
+			continue
+		}
+		listed = item || listed && py.Strip(line) == ""
+		for _, sentence := range strings.Split(sentenceStops.ReplaceAllString(flat(strings.Join(rows, " ")), "$1\n"), "\n") { // the paragraph ends here
+			if saysARule(sentence) && !strings.HasSuffix(sentence, ":") {
+				rules = append(rules, sentence)
+			}
+		}
+		rows = nil
+	}
+	return rules
+}
+
+// saysARule: a sentence says something that can be tried. One of under five words mostly does not ("Write div.py."), and
+// "a.txt is an example, and a.out is what is printed for it" says where things are.
+func saysARule(sentence string) bool {
+	return len(py.Split(sentence)) >= 5 && !tellsOfExample.MatchString(sentence)
+}
+
 // sentencesOf are the rules of a task without a list. The rule prose-rules: "a small task says everything in its example" was wrong. Of 50
 // small apps the two that ended with a false SUCCESS each broke a sentence that the example does not reach ("each line that is exactly OLD",
 // "how many different ones"), and the rules were never tried, because the task had no list.
 func sentencesOf(goal string) (rules []string) {
 	for _, sentence := range split(sentenceEnd, flat(goal)) {
-		if sentence = py.Strip(sentence); len(py.Split(sentence)) >= 5 && !tellsOfExample.MatchString(sentence) {
+		if sentence = py.Strip(sentence); saysARule(sentence) {
 			rules = append(rules, sentence)
 		}
 	}
@@ -159,11 +194,52 @@ func (w *Worker) tryRules() bool {
 		w.state.Unsure = fmt.Sprintf("%d %s of the task %s not tried to the end", n, map[bool]string{true: "rule", false: "rules"}[n == 1], map[bool]string{true: "was", false: "were"}[n == 1])
 	} else if w.noLook || slices.ContainsFunc(w.state.Looked, func(line string) bool { return strings.HasPrefix(line, notTried) }) {
 		w.state.Unsure = "the rules of the task were not tried"
+	} else if n := rulesWithoutCase(w.state); n > 0 && !ruleOff("untried-counts") {
+		w.state.Unsure = fmt.Sprintf("%s%d %s of the task", noCaseUnsure, n, map[bool]string{true: "rule", false: "rules"}[n == 1])
 	} else {
 		w.state.Unsure = ""
 	}
 	w.save()
 	return false
+}
+
+// The rule untried-counts. A rule for which the model wrote no case, or none that could be run, was named in the report, and the run was a SUCCESS:
+// "A and B may be very large" had its case refused twice, and a program that divided as floats was called right. Nobody has tried such a rule, as
+// nobody has tried one whose turn did not come, so the verdict is the same: UNPROVEN, and the first line says for how many.
+const (
+	noCaseSays   = "NOT TRIED: no case could be run for " // in Looked: N of the M rules in the task, and their words
+	noCaseUnsure = "no case could be run for "            // in Unsure: N rules of the task
+	noCaseYes    = "You said that the result is right, so this does not count: no case could be run for "
+)
+
+// rulesWithoutCase is how many rules of the task had no case that could be run, by what the report says of them.
+func rulesWithoutCase(state *task.State) (n int) {
+	for _, line := range state.Looked {
+		if rest, is := strings.CutPrefix(line, noCaseSays); is {
+			count, _, _ := strings.Cut(rest, " ")
+			one, _ := strconv.Atoi(count)
+			n += one
+		}
+	}
+	return n
+}
+
+// NoCaseOnly: nobody can be sure of the run only because rules had no case that could be run. Another run does not try these again.
+func NoCaseOnly(state *task.State) bool { return strings.HasPrefix(state.Unsure, noCaseUnsure) }
+
+// YesToNoCase: the person has looked at the result and says that it is right (`queue rework ID --accept`). Then the rules for which no case could be
+// run do not make it unproven any more, as the cases of the model that it does not pass do not (yes-counts). The report still names them. It says
+// whether there were any.
+func YesToNoCase(state *task.State) (any bool) {
+	for i, line := range state.Looked {
+		if rest, is := strings.CutPrefix(line, noCaseSays); is {
+			state.Looked[i], any = noCaseYes+rest, true
+		}
+	}
+	if any && NoCaseOnly(state) {
+		state.Unsure = ""
+	}
+	return any
 }
 
 // brokenAgain puts the rules in line once more that a case found broken and that were repaired since. The rule broken-again: one point of a task
@@ -192,13 +268,16 @@ func (w *Worker) brokenAgain() {
 	}
 }
 
-// allRules are the points of the task, or its sentences when it has no list.
+// allRules are the points of the task and the sentences beside its lists, or all its sentences when it has no list.
 func (w *Worker) allRules() []string {
 	rules := rulesOf(w.state.Goal)
 	if len(rules) < fewestRules && !ruleOff("prose-rules") {
 		return sentencesOf(w.state.Goal)
 	} else if len(rules) < fewestRules {
 		return nil
+	}
+	if !ruleOff("beside-lists") {
+		rules = append(rules, besidesOf(w.state.Goal)...)
 	}
 	return rules
 }
@@ -420,7 +499,7 @@ func (w *Worker) tryRound() bool {
 		w.state.Looked = append(w.state.Looked, fmt.Sprintf("%s%s%s", of, ThoughtUpCases, cmp.Or(strings.Join(told, "; "), "none was found broken")))
 	}
 	if len(w.untried) > 0 {
-		w.state.Looked = append(w.state.Looked, fmt.Sprintf("NOT TRIED: no case could be run for %d of the %d rules in the task: %s", len(w.untried), all, strings.Join(w.untried, "; ")))
+		w.state.Looked = append(w.state.Looked, fmt.Sprintf("%s%d of the %d rules in the task: %s", noCaseSays, len(w.untried), all, strings.Join(w.untried, "; ")))
 	}
 	w.noTurn(left, all, why)
 	w.state.RulesTried = true
@@ -599,6 +678,9 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 	hardest := "When you find no such case, take the hardest case of the rule."
 	if !ruleOff("plain-input") {
 		hardest = "When you find no such case, take one in which everything that the rule says counts." + plainInput
+		if aboutSize(rule) {
+			hardest += sizeAsked
+		}
 	}
 	prompt := about + "The program is right for this example. It may still break this rule of the task:\n" + rule +
 		"\n\nGo through the rule word by word and look in the code for a case that it gets wrong. Then write the case down so that it can be tried: " + commandsHow + "`must_print` is every line that all these commands together print, one after the other, when the program does what the TASK says, not " +
@@ -634,7 +716,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 			w.untried = append(w.untried, py.Head(rule, 120))
 			return "", ""
 		}
-		if odd := oddInput(commands, w.state.Goal+"\n"+blind); odd != "" && given == nil {
+		if odd := oddInput(commands, w.state.Goal+"\n"+blind, rule); odd != "" && given == nil {
 			if refused == "" && !ruleOff("second-case") && !w.cfg.Over(0) && time.Now().Before(w.casesUntil) {
 				w.log("case_again_written", "rule", py.Head(rule, 120), "case", found.Get("case"), "commands", commands, "why", "goes in: "+odd)
 				return w.tryCase(about, blind, rule, fmt.Sprintf("\n\nYou wrote this case before: %s\nBut %s goes in there, and nobody would type that. Write a case for this rule with what a person who uses the "+

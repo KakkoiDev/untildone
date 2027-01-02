@@ -68,7 +68,7 @@ untildone run P/TASK.md --dir P --model flint-1.1 --url http://127.0.0.1:8099/v1
   (point 2 above). When a command is the only check (`--check COMMAND`), that command is all that was tried, and the report does not say more than
   `Nothing else was tried`.
 - `NOT TESTED, no check makes the program say this` names a message of the program that nobody has seen. Look whether the task asks for it.
-- `NOT TRIED: no case could be run for N of the M rules in the task` names rules that only your own check can prove.
+- `NOT TRIED: no case could be run for N of the M rules in the task` names rules that only your own check can prove. The run is then `UNPROVEN` (P718): nobody has tried them. Another run does not try them again; look at these rules yourself, and for a task of the line say so with `queue rework ID --accept`.
 - `rule-1.sh` with `rule-1.out` is a case that the model thought up and that the program did not pass. Read it: the model can be wrong.
 - A check "the model thought up" is weaker than an example of the person. Say so when it is all there is.
 - Try the program yourself on another input before you call it good.
