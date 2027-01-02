@@ -385,8 +385,11 @@ func (c *create) update(msg tea.Msg) tea.Cmd {
 			c.ask()
 			return c.form.Init()
 		}
-		if c.dir == c.proposed { // else the person has said where: the work went on in the folder of the file, without a word
-			c.dir = homely(filepath.Dir(msg.path), a.opt.Home)
+		// The folder of the file, unless the person has said where: the work went on in the folder of the file, without a word. A file that
+		// lies in the home folder itself keeps the folder that was proposed: no task can work in all of the home folder, and that was
+		// said only at the very end, as "It is not in line".
+		if folder := filepath.Dir(msg.path); c.dir == c.proposed && folder != a.opt.Home && folder != "/" {
+			c.dir = homely(folder, a.opt.Home)
 			c.proposed = c.dir
 		}
 		text, draft := engine.Read(msg.text)
