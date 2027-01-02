@@ -168,7 +168,8 @@ func (c *Client) Chat(messages []Message, schema any, maxTokens int, temperature
 			isNew = isNew || !without[part]
 			without[part] = true
 		}
-		if !isNew || schema == nil && slices.Equal(more, []string{"schema"}) {
+		// what is not in the request cannot be what the server refuses
+		if !isNew || schema == nil && slices.Equal(more, []string{"schema"}) || (!thoughtful(messages) || c.without["switches"]) && slices.Equal(more, []string{"thoughts"}) {
 			continue
 		}
 		reply, err := c.stream(simpler(body, without), stops, soFar, keep)
@@ -333,10 +334,8 @@ func (s *stream) take(got row) error {
 		s.ended = true
 		return nil
 	}
-	if !utf8.Valid(got.text) {
-		return nil
-	}
-	value, err := py.LoadsHalves(string(got.text))
+	// A row that is no UTF-8 is read as far as it is: a server cut a character in two, and the rest of both rows is still the reply.
+	value, err := py.LoadsHalves(py.Decode(got.text))
 	if err != nil {
 		return nil
 	}
