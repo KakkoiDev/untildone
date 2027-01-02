@@ -314,6 +314,17 @@ func put(field reflect.Value, value any) {
 		for i, item := range list {
 			put(field.Index(i), item)
 		}
+	case reflect.Map: // with words as keys, as `wrote` of a step: it was never read, and the next save took it out of the file
+		o, ok := value.(*py.Object)
+		if !ok || field.Type().Key().Kind() != reflect.String {
+			return
+		}
+		field.Set(reflect.MakeMap(field.Type()))
+		for _, key := range o.Keys() {
+			item := reflect.New(field.Type().Elem()).Elem()
+			put(item, o.Get(key))
+			field.SetMapIndex(reflect.ValueOf(key).Convert(field.Type().Key()), item)
+		}
 	case reflect.Pointer:
 		if value != nil {
 			field.Set(reflect.New(field.Type().Elem()))

@@ -1,6 +1,7 @@
 """What happens to the files of the project, and what a command may do."""
 import json
 import os
+import signal
 import time
 import unittest
 
@@ -340,6 +341,41 @@ class Kept(Case):
         self.assertEqual(self.run_task(script), 0, self.out)
         self.assertEqual((self.text("a.txt"), self.there("junk.txt"), len(self.journal("turn"))), ("a\n", [False], 17))
         self.assertTrue(list((self.root / ".untildone/set-aside").glob("*/junk.txt")))
+
+
+class AfterANewStart(Case):
+    """What a worker noted in the state is there for the next one."""
+    not_about = ("to-the-end",)   # not about the rules of a task, for which the window of these runs is too small
+
+    @proves("P925")
+    def test_what_a_check_wrote_is_known_to_the_next_worker(self):
+        """The first version wrote the index, and the worker was killed. The next worker got a version that writes the page and forgets the index:
+        the check found the old index, and it was a SUCCESS."""
+        start = "import os, sys\nos.makedirs(sys.argv[2], exist_ok=True)\ntext = open(sys.argv[1] + '/a.txt').read().strip()\n"
+        page = "open(sys.argv[2] + '/page.html', 'w').write(f'<p>{text}</p>\\n')\n"
+        index = "open(sys.argv[2] + '/index.html', 'w').write(f'<ul>{text}</ul>\\n')\n"
+        for name, text in {"one/a.txt": "hello\n", "post.sh": "python3 pages.py one out\ncat out/page.html\n", "post.out": "<p>hello</p>\n",
+                           "index.sh": "python3 pages.py one out\ncat out/index.html\n", "index.out": "<ul>hello</ul>\n"}.items():
+            self.put(name, text)
+        self.steps("Write pages.py, which writes page.html | bash post.sh | diff - post.out\nWrite out.txt, which says ok | grep -q ok out.txt\n"
+                   "Add index.html to pages.py | bash index.sh | diff - index.out", "Write pages.py as the steps say.")
+        killed = []
+
+        def script(n, body):
+            if kind(body) != "action" and not wants_file(body):
+                return {"command": "none"}
+            if step_of(body) == 2 and not killed:
+                killed.append(self.state()["steps"][0].get("wrote"))
+                os.kill(self.worker_pid(), signal.SIGKILL)
+                return ("drop",)
+            if step_of(body) == 2:
+                return WRITE
+            return {**WRITE, "path": "pages.py", "content": start + (page if self.journal("turn") else index)}
+        code = self.run_task(script, "--rework", "0", "--effort", "3", "--hours", "0.1", task="TASK.md")
+        self.assertEqual(killed, [{"bash post.sh | diff - post.out": ["out/index.html", "out/page.html"]}], self.out)
+        self.assertEqual((code, self.text("pages.py")), (5, start + page), self.out)
+        self.assertIn("The program does not write out/index.html", self.out)
+        self.assertTrue(self.journal("old_output"))
 
 
 if __name__ == "__main__":
