@@ -1,0 +1,12 @@
+{
+ "01-37-blobs": "/home/user/untildone/bench/haiku/cases/37-blobs",
+ "02-site": "/home/user/untildone/bench/cases-projects/site",
+ "03-44-bench": "/home/user/untildone/bench/haiku/cases/44-bench",
+ "04-lang": "/home/user/untildone/bench/cases-parts/lang",
+ "05-01-agent": "/home/user/untildone/bench/haiku/cases/01-agent",
+ "06-08-colors": "/home/user/untildone/bench/haiku/cases/08-colors",
+ "07-library": "/home/user/untildone/bench/cases-projects/library",
+ "08-15-proxy": "/home/user/untildone/bench/haiku/cases/15-proxy",
+ "09-shop": "/home/user/untildone/bench/cases-parts/shop",
+ "10-22-config": "/home/user/untildone/bench/haiku/cases/22-config"
+}

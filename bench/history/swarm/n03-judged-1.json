@@ -1,0 +1,77 @@
+[
+ {
+  "project": "01-13-wrap",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "02-site",
+  "verdict": "UNPROVEN",
+  "right": true,
+  "failed": [],
+  "judgement": "right, but not said"
+ },
+ {
+  "project": "03-20-chatlog",
+  "verdict": "UNPROVEN",
+  "right": true,
+  "failed": [],
+  "judgement": "right, but not said"
+ },
+ {
+  "project": "04-lang",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "05-27-downloads",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "06-34-queue",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "07-library",
+  "verdict": "SUCCESS",
+  "right": false,
+  "failed": [
+   [
+    5,
+    "42,43c42,43\n< error: not lent\n< exit 1\n---\n> returned 47 days late, fee 9.40\n> exit 0\n"
+   ]
+  ],
+  "judgement": "FALSE SUCCESS"
+ },
+ {
+  "project": "08-41-groups",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "09-shop",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ },
+ {
+  "project": "10-48-invoice",
+  "verdict": "SUCCESS",
+  "right": true,
+  "failed": [],
+  "judgement": "true"
+ }
+]

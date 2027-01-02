@@ -46,3 +46,5 @@ short project before and after.
 | `hours`, bare core, round 1 | Right and `SUCCESS` after 26.2 minutes, 9 turns. One file was written at a time and nobody asked for the two others, so `reading.py` was written and "repaired" for 24 minutes while `hours.py` did not exist; then one command wrote all | `act` (`each-file` is the remedy) | open |
 | the same | `money.py`, which step 3 orders, was never made, and the step passed "without any work": the report does not say so | `plan` (`required-files`) | open |
 | the same | 91 percent of what was written was thought; twice 2,083 tokens of thought ended in `echo ok` | `act` | open |
+| branches of the swarm (`495e86a2`) | For a step about `calc.go` the model is shown Python commands as examples of a check, which can never pass there | `proof` | open |
+| branches of the swarm (`daacbf68`) | `--protect` given to a run that goes on is not read, and nothing says so | core | open |

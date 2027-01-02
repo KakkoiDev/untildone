@@ -1,0 +1,17 @@
+{"app": "01-agent", "tag": "vague", "words": "the number is wrong", "exit": 0, "verdict": "SUCCESS", "changed": true, "probe": "right", "hidden": "hidden: ok ok", "turns": 1, "s": 29}
+{"app": "04-routes", "tag": "vague", "words": "it picks the wrong handler", "exit": 0, "verdict": "SUCCESS", "changed": true, "probe": "right", "hidden": "hidden: ok ok", "turns": 1, "s": 34}
+{"app": "07-skills", "tag": "vague", "words": "it chooses the wrong skill", "exit": 0, "verdict": "SUCCESS", "changed": true, "probe": "right", "hidden": "hidden: ok ok", "turns": 1, "s": 25}
+{"app": "10-history", "tag": "vague", "words": "the count is too low", "exit": 0, "verdict": "SUCCESS", "changed": true, "probe": "right", "hidden": "hidden: ok ok", "turns": 2, "s": 29}
+{"app": "13-wrap", "tag": "vague", "words": "the lines are broken wrong", "exit": 0, "verdict": "SUCCESS", "changed": true, "probe": "right", "hidden": "hidden: ok ok", "turns": 1, "s": 14}
+{"app": "16-changelog", "tag": "vague", "words": "the list is in the wrong order", "exit": 0, "verdict": "SUCCESS", "changed": true, "probe": "right", "hidden": "hidden: ok ok", "turns": 1, "s": 15}
+{"app": "19-pages", "tag": "vague", "words": "the page numbers are not right", "exit": 0, "verdict": "SUCCESS", "changed": true, "probe": "right", "hidden": "hidden: ok ok", "turns": 2, "s": 30}
+{"app": "22-config", "tag": "vague", "words": "the sorting is wrong", "exit": 0, "verdict": "SUCCESS", "changed": true, "probe": "right", "hidden": "hidden: ok ok", "turns": 5, "s": 152}
+{"app": "25-logins", "tag": "vague", "words": "the order is wrong", "exit": 0, "verdict": "SUCCESS", "changed": true, "probe": "right", "hidden": "hidden: ok ok", "turns": 1, "s": 17}
+{"app": "28-notes", "tag": "vague", "words": "the list is in the wrong order", "exit": 0, "verdict": "SUCCESS", "changed": true, "probe": "right", "hidden": "hidden: ok ok", "turns": 1, "s": 22}
+{"app": "31-workflow", "tag": "vague", "words": "the times are wrong", "exit": 0, "verdict": "SUCCESS", "changed": true, "probe": "right", "hidden": "hidden: ok ok", "turns": 1, "s": 15}
+{"app": "34-queue", "tag": "vague", "words": "sometimes nothing is printed", "exit": 0, "verdict": "SUCCESS", "changed": true, "probe": "right", "hidden": "hidden: ok ok", "turns": 1, "s": 19}
+{"app": "37-blobs", "tag": "vague", "words": "it counts the objects wrong", "exit": 0, "verdict": "SUCCESS", "changed": true, "probe": "right", "hidden": "hidden: ok ok", "turns": 1, "s": 14}
+{"app": "40-ask", "tag": "vague", "words": "the number is too high", "exit": 0, "verdict": "SUCCESS", "changed": true, "probe": "right", "hidden": "hidden: ok ok", "turns": 1, "s": 19}
+{"app": "43-index", "tag": "vague", "words": "the files are in the wrong order", "exit": 4, "verdict": "UNPROVEN", "changed": true, "probe": "right", "hidden": "hidden: ok ok", "turns": 1, "s": 20}
+END
+{"app": "22-config", "tag": "after-fix", "words": "the sorting is wrong", "exit": 0, "verdict": "SUCCESS", "changed": true, "probe": "right", "hidden": "hidden: ok ok", "turns": 1, "s": 15}
