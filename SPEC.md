@@ -1426,6 +1426,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1190** A promise in `heartbeat.json` counts until the limit of `--hours` and not beyond it: at the limit a worker ends what it does and says so. After the limit no promise counts for more than 20 s, in which a worker that looks at the checks once more has said so again. So a worker that froze is replaced, or the run ended, 20 s after the limit at the latest (P14), whatever it had promised. One that froze while it waited for a server that failed held a run of 5 seconds for 43, and with the usual settings for up to four minutes and a half.
 
+**P1191** The model server that `--server-cmd` started is not left for ever when its run was killed with its supervisor, which alone could stop it (P20). The next run in that folder ends it: one with a `--server-cmd` before it starts its own, and one without, which works with the server that answers (`untildone run` goes on and takes no `--server-cmd` from the project folder), when it ends, and it says so. Only the process that `server.json` names is ended, and only when it is still the one that was started then. The server of a killed run stayed in memory after the run that went on had ended, and no later run knew of it.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

@@ -350,6 +350,31 @@ func TestWhatAnotherSupervisorLeftIsEnded(t *testing.T) {
 	}
 }
 
+// A run that goes on without --server-cmd works with the model server that a killed run left, and nobody ended it: it stayed for ever.
+func TestTheServerThatAKilledSupervisorLeftIsEndedAtTheEnd(t *testing.T) {
+	r := prepare(t, "exit=0")
+	var left [2]*exec.Cmd
+	for i := range left {
+		cmd, err := proc.Start(func() *exec.Cmd { return proc.Command("", "sleep", "300") }, 1, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		go cmd.Wait()
+		defer cmd.Process.Kill()
+		left[i] = cmd
+	}
+	server, other := left[0].Process.Pid, left[1].Process.Pid
+	task.WriteJSON(r.keeper.serverPath(), [][]any{{server, proc.Born(server)}, {other, "1"}})
+	if r.keeper.Clear(); gone(server) {
+		t.Fatal("it is ended before the run could work with it")
+	}
+	r.ends(Done)
+	r.until(func() bool { return gone(server) })
+	if gone(other) || len(r.said) != 1 || !strings.Contains(r.said[0], "--server-cmd") {
+		t.Errorf("a stranger was killed: %v; it said %q", gone(other), r.said)
+	}
+}
+
 func TestAnInterruptStopsEverything(t *testing.T) {
 	r := prepare(t, "live")
 	beat := func() int { return integer(task.ReadObject(r.keeper.beatPath()).Get("pid")) }

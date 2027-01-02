@@ -411,16 +411,26 @@ func (s *Supervisor) serverPath() string { return filepath.Join(s.Store.Dir, "se
 func (s *Supervisor) Clear() (found bool) {
 	defer proc.InFolder(filepath.Dir(s.Store.Dir)).End()
 	left, _ := task.ReadObject(s.beatPath()).Get("alive").([]any)
-	workers := len(left)
+	found = endAll(left)
 	if s.Config.ServerCmd != "" {
-		servers, _ := task.ReadJSON(s.serverPath()).([]any)
-		left = append(left, servers...)
+		s.endServer()
 	}
-	for i, one := range left {
+	return found
+}
+
+// endServer ends the model server that a run in this folder started and could not stop, because it was killed. It says whether one was there.
+func (s *Supervisor) endServer() bool {
+	servers, _ := task.ReadJSON(s.serverPath()).([]any)
+	return endAll(servers)
+}
+
+// endAll ends the process groups [number, when it started] that are still there, and says whether one was.
+func endAll(left []any) (found bool) {
+	for _, one := range left {
 		if row, _ := one.([]any); len(row) == 2 {
 			if born, _ := row[1].(string); born != "" && proc.Born(integer(row[0])) == born {
 				proc.KillGroup(integer(row[0]))
-				found = found || i < workers
+				found = true
 			}
 		}
 	}
@@ -636,6 +646,8 @@ func (s *Supervisor) Run(stop <-chan os.Signal) (code int) {
 		s.safe.Close()
 		if s.server != nil {
 			s.server.kill()
+		} else if s.endServer() { // of a run that was killed. A run without --server-cmd works with it, and no later one would know of it
+			s.Say("the model server that an earlier run here had started (--server-cmd) and could not stop is stopped now")
 		}
 		if problem != nil {
 			panic(problem)
