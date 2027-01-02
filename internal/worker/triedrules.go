@@ -311,7 +311,12 @@ func (w *Worker) tryRound() bool {
 		same := func(o caseLater) bool {
 			return o.spare == 0 && o.rule == c.rule && fmt.Sprint(o.found.Get("commands")) == fmt.Sprint(c.found.Get("commands"))
 		}
-		if c.spare > 0 && (broken[c.rule] || slices.ContainsFunc(waiting, same) || len(checks) >= mostCases || time.Now().After(until) || w.cfg.Over(0)) {
+		// The first case of a rule whose second one was judged, or is the same. When the second could not even be run, the first is all there is of the
+		// rule: passed over at the limit, the rule was no longer among those that nobody had come to, and a program that broke it was a SUCCESS.
+		if c.spare > 0 && (broken[c.rule] || slices.ContainsFunc(waiting, same)) {
+			continue
+		}
+		if c.spare > 0 && (judged[py.Head(c.rule, 120)] || slices.Contains(left, c.rule)) && (len(checks) >= mostCases || time.Now().After(until) || w.cfg.Over(0)) {
 			continue
 		}
 		if len(checks) >= mostCases || time.Now().After(until) || w.cfg.Over(0) {
@@ -337,7 +342,10 @@ func (w *Worker) tryRound() bool {
 		r.checks, r.told, r.judged = checks, told, n+1
 		w.further(r)
 	}
-	w.untried = slices.DeleteFunc(unique(w.untried), func(rule string) bool { return judged[rule] })
+	w.untried = slices.DeleteFunc(unique(w.untried), func(rule string) bool {
+		named := func(of string) bool { return py.Head(of, 120) == rule }
+		return judged[rule] || slices.ContainsFunc(left, named) || slices.ContainsFunc(rules, func(of string) bool { return broken[of] && named(of) }) // these have a case
+	})
 	if why == "" && len(checks) >= mostCases {
 		why = fmt.Sprintf("%d others were found broken before", mostCases)
 	} else if why == "" {

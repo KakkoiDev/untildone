@@ -391,6 +391,31 @@ class Rules(Case):
                 if code == 4:
                     self.assertEqual(self.text("rule-1.out").strip(), "c")
 
+    @proves("P725")
+    def test_a_first_case_that_nobody_judged_is_not_forgotten_for_the_second(self):
+        """The first case of a rule showed nothing and was to be judged later, the second could not be run, and three other rules were broken: then the
+        look was over. The rule was called one without a case, nobody came back to it, and the program that broke it was a SUCCESS."""
+        task = TASK.split("- ")[0] + "- Each word is shown once.\n- The word one is gone.\n- The word two is gone.\n- The word three is gone.\n"
+        gone = "import sys\nprint(*sorted(w for w in sys.argv[1:] if w not in ('one', 'two', 'three')), sep='\\n')\n"
+        right = gone.replace("sorted(", "sorted({").replace("))", ")})")
+        asked = []
+
+        def case(rule):
+            if "once" not in rule:
+                return {"case": "a word", "files": [], "commands": [["python3", "show.py", rule.split()[2], "c"]], "must_print": ["c"]}
+            asked.append(rule)
+            return {**TWICE, "must_print": ["c", "c"]} if len(asked) % 2 else UNREADABLE
+        plain = self.writer(case, repair=gone)
+
+        def script(n, body):
+            said = str(body["messages"])
+            if RULE not in said and "do not hold yet" in said and "Each word is shown once. (rule-" in said and (kind(body) == "action" or wants_file(body)):
+                return {**WRITE, "path": "show.py", "content": right}
+            return plain(n, body)
+        self.assertEqual(self.run_task(script, *OPTIONS, task=task, check=""), 0, self.out)
+        self.assertEqual(self.text("show.py"), right, (self.out, self.journal("rule_tried")))
+        self.assertNotIn("NOT TRIED", self.out)
+
     @proves("P754")
     def test_what_the_program_itself_calls_an_error_is_not_ruled_out(self):
         """Real: `return` with a bad date said "error: bad date" and entered it. The case that found this was doubted, and the mistake stayed."""
