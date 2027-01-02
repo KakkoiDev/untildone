@@ -252,7 +252,7 @@ func onlyApproves(said string) bool {
 // onlyYesMissing: the work is UNPROVEN because only the model stands behind its checks, and for no other reason.
 func onlyYesMissing(state *task.State) bool {
 	untested, _ := worker.Untested(state)
-	return state.Status == "done" && state.OnlyOwn && state.Unsure == "" && len(state.NotCompared)+len(state.SameAlways)+len(state.EmptyBreaks)+len(untested) == 0
+	return state.Status == "done" && (state.OnlyOwn || len(state.OwnSteps) > 0) && state.Unsure == "" && len(state.NotCompared)+len(state.SameAlways)+len(state.EmptyBreaks)+len(untested) == 0
 }
 
 // sayYes is how a person takes over the checks of the model, or "" when the command is too long to be typed.

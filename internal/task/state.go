@@ -42,6 +42,7 @@ type State struct {
 	Ruined      []string `json:"ruined,omitempty"`         // files of the person that the model itself changed, not a program (the rule data-afresh)
 	EmptyBreaks []string `json:"empty_breaks,omitempty"`   // files of the example: the task speaks of an empty one, and the program breaks off on it
 	OnlyOwn     bool     `json:"only_own_tests,omitempty"` // only tests of the model prove the work
+	OwnSteps    []int    `json:"only_own_steps,omitempty"` // the steps that made a program which only a test of the model proves
 	Drafted     bool     `json:"drafted,omitempty"`        // the checks of the TASK.md are from `untildone draft`, and nobody said that they are right
 	LookSkipped bool     `json:"look_skipped,omitempty"`   // a compared program could not be tried on other input before the run ended
 	Agreed      string   `json:"agreed,omitempty"`         // what the parts of the program have for each other

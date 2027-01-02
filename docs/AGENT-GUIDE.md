@@ -60,8 +60,10 @@ untildone run P/TASK.md --dir P --model flint-1.1 --url http://127.0.0.1:8099/v1
 - The report is `P/.untildone/report.txt`. Read it before you say anything about the result.
 - `SUCCESS` says that the checks pass, not that the program is right. It was false for 1 or 2 of 50 small apps in each round and for each finished run of one
   bigger project, always over a rule that the example did not reach.
-- `SUCCESS` is said of the whole run, and proof belongs to each step. A step whose line under `WHAT WAS TESTED` says `(the model thought this up)` has
-  no proof of the person, also when another step has one: name it as unproven. A step with `WEAK CHECK` would also pass with an empty result.
+- Proof belongs to each step. A step that made a program, and that only a test of the model proves, makes the run `UNPROVEN`, and the first line names
+  the step, unless a later check of the person runs that program. What can still be `SUCCESS` with `(the model thought this up)` under
+  `WHAT WAS TESTED`: a step that made no program, a step that `rework` made of your words, and a step whose program a later check of the person
+  starts without reaching what that step made: name these as unproven. A step with `WEAK CHECK` would also pass with an empty result.
 - The finished program is run again, tried with other input and against the rules of the task only where a check compares it with an example
   (point 2 above). When a command is the only check (`--check COMMAND`), that command is all that was tried, and the report does not say more than
   `Nothing else was tried`.

@@ -158,17 +158,20 @@ func provenElsewhere(state *task.State, step *task.Step) bool {
 	}
 	programs, _ := seen(step.Check)
 	return slices.ContainsFunc(state.Steps, func(s *task.Step) bool {
-		if s.ID <= step.ID || s.Status != "done" || s.Check == "" || Unproven(s) || s.CheckFrom != "user" && s.CheckFrom != "model" {
-			return false
-		}
-		if _, there := seen(s.Check); there { // `test -s README.md`, `true`: it is passed by any content
-			return false
-		}
-		return step.CheckFrom == "user" || slices.ContainsFunc(programs, func(name string) bool {
+		return testsLater(step, s) && (step.CheckFrom == "user" || slices.ContainsFunc(programs, func(name string) bool {
 			stem := strings.TrimSuffix(filepath.Base(name), filepath.Ext(name))
 			return regexp.MustCompile(`(?:^|[^a-zA-Z0-9])` + py.Literal(stem) + `(?:$|[^a-zA-Z0-9])`).MatchString(s.Text + "\n" + s.Check)
-		})
+		}))
 	})
+}
+
+// testsLater: this step comes after the other one, is done, and its check tests something.
+func testsLater(step, later *task.Step) bool {
+	if later.ID <= step.ID || later.Status != "done" || later.Check == "" || Unproven(later) || later.CheckFrom != "user" && later.CheckFrom != "model" {
+		return false
+	}
+	_, there := seen(later.Check) // `test -s README.md`, `true`: it is passed by any content
+	return !there
 }
 
 // Provable: a test can be written for a step that nothing tested. The check of the person stays as it is; they say themselves what proves it.

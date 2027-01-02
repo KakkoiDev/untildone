@@ -126,6 +126,8 @@ character that the program prints in a line counts, also a space at its end. A s
 
 **Something of yours has to prove the work.** A check, an example (`orders.csv` and `orders.out`: this goes in, that comes out) or tests of your own.
 When only the tests that the model thought up pass, the run ends as `UNPROVEN`, because who understood the task wrongly writes the wrong test for it too.
+So it does when that is true of one step that made a program, while other steps have a check of yours: the first line names the step. A later check of
+yours that runs this program proves it too.
 The report shows the test, and a command that makes it yours when it is right. In a file from `untildone draft` the checks are the model's until you
 have read them and taken out the line that says so.
 
