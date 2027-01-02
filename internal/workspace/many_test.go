@@ -65,6 +65,9 @@ func TestWorkBehindThousandsOfFilesComesBack(t *testing.T) {
 // What a person changes between two runs is theirs also behind the first 4000 files: else the next run puts the version of the model back.
 func TestBetweenBehindThousandsOfFiles(t *testing.T) {
 	s := manyFiles(t)
+	if err := s.SaveOriginal(s.at(".untildone/original")); err != nil {
+		t.Fatal(err)
+	}
 	write(t, s, "src/app.py", "of the model")
 	if err := s.Leave(); err != nil {
 		t.Fatal(err)
@@ -72,9 +75,10 @@ func TestBetweenBehindThousandsOfFiles(t *testing.T) {
 	if got := s.Between(false); len(got) > 0 {
 		t.Fatalf("nothing changed: %q", got)
 	}
+	write(t, s, "data/04005.txt", "mine as well") // as in the originals until now: such a file is not read, its size and time do
 	write(t, s, "src/app.py", "mine")
 	write(t, s, "zz/new.txt", "new")
-	if got, want := s.Between(false), []string{"src/app.py", "zz/new.txt"}; !slices.Equal(got, want) {
+	if got, want := s.Between(false), []string{"data/04005.txt", "src/app.py", "zz/new.txt"}; !slices.Equal(got, want) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
