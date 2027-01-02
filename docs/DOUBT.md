@@ -158,3 +158,18 @@ with different limits and decides it. Files that were written are not in the tab
 | Train on short right thoughts (SFT), then on pairs short/long (DPO) | SFT alone loses accuracy, DPO after it brings it back | arXiv 2509.05226; also 2505.18440, 2508.10164 |
 
 Common to all: a limit that depends on the state beats one fixed number, and training shortens most but costs most.
+
+## A talk with Flint (2 January 2027)
+
+The owner asked for a conversation: what makes it think on when it could act? It said: "I treat thinking as the task", "I do not have a stopping rule", and it wrote a message to itself
+("Act now. The check decides. ..."). Then the first two questions were asked again, three times with that message at the end and three times without (one of them the first talk):
+
+| | Thoughts at the limit of 2,000 tokens | Of the thought, copied from the prompt |
+|---|---|---|
+| without the message | 6 of 6 | 11 to 25 % |
+| with the message | 6 of 6 | 38 to 64 % |
+
+**The message made nothing shorter.** Flint quoted it again and again and asked itself what it meant here. With it, the last, easy question took 22.7 seconds and not 13.0 (once each).
+In these thoughts much is no doubt about the answer but reading the prompt again: "Let me parse this", who is speaking, the whole question quoted, the conditions as a list. If that holds in real
+work too, each further rule in the prompt makes the thought longer. A conversation has no check and no file, so this message was not made for it: the 16 moments of the replay test decide about it.
+Records: `bench/history/flint-talk`.
