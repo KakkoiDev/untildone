@@ -94,8 +94,11 @@ func rework(store *task.Store, a *Args) (problem string) {
 			unproven = append(unproven, s)
 		}
 	}
+	still := ""
 	if len(again) == 0 && said == "" && a.Check != "" && about != nil {
-		again = append(again, about) // done, and the person knows a better proof
+		if still = worker.StillToCompare(state, about, a.Check); still == "" {
+			again = append(again, about) // done, and the person knows a better proof
+		}
 	}
 	for _, s := range unproven {
 		worker.ProveIt(s)
@@ -119,6 +122,7 @@ func rework(store *task.Store, a *Args) (problem string) {
 		}
 		worker.RulesOfBefore(state)
 	}
+	said += still // only one of them is not empty
 	// The words of the person as a step of their own, at the end. Its test is written from them.
 	add := func() int {
 		text, last := said, 0

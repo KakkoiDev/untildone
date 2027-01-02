@@ -1,5 +1,6 @@
 """What happens after the last check has passed, and the way from there to SUCCESS."""
 import json
+import json
 import os
 import signal
 
@@ -420,6 +421,35 @@ class LastLooks(Case):
                 self.assertEqual(self.cli("queue", "rework", "1", "--accept")[0], 0, self.out)
                 self.put("calc.py", changed)
                 self.assertEqual(self.cli("run", *self.options(*LOOKS))[0], code, self.out)
+
+    @proves("P1069")
+    def test_a_check_for_the_example_that_was_missing_does_not_throw_away_the_others(self):
+        """The report named the example that nothing was compared with. The person gave a check for it, and the next report named the one that had been compared
+        before: so it went on for ever, and a right program was never a SUCCESS."""
+        folder = ("`python3 calc.py FILE WORD` prints the sum or the largest of the numbers in FILE. The folder expected has what is printed for in.txt: expected/sum.txt is what is "
+                  "printed for `python3 calc.py in.txt sum`, and for largest it is largest.txt.")
+        pairs = "Write calc.py: `python3 calc.py FILE` prints the sum of the numbers in FILE. " + " ".join(f"{c}.in and {c}.out are an example." for c in "abcde")
+        calc = "import sys\nn = [int(l) for l in open(sys.argv[1]) if l.strip()]\nprint({'sum': sum(n), 'largest': max(n)}[(sys.argv + ['sum'])[2]])\n"
+        cases = [(folder, {"in.txt": "4\n9\n", "expected/sum.txt": "13\n", "expected/largest.txt": "9\n"}, "expected/largest.txt", "python3 calc.py in.txt largest | diff - expected/largest.txt"),
+                 (pairs, {f"{c}.{end}": text for n, c in enumerate("abcde", 3) for end, text in (("in", f"{n}\n1\n"), ("out", f"{n + 1}\n"))}, "e.out",
+                  "python3 calc.py d.in | diff - d.out && python3 calc.py e.in | diff - e.out")]
+        which = lambda text, body: {"command": "python3 calc.py a.in"} if "belong together" in text else None                          # noqa: E731
+        for goal, files, missing, check in cases:
+            for without, wrong, code in (("", False, 0), ("proof-stays", False, 4), ("", True, 5)):
+                with self.subTest(missing=missing, without=without, wrong=wrong):
+                    self.tearDown()
+                    self.setUp()
+                    self.env["UNTILDONE_WITHOUT"] = ",".join(filter(None, ("tried-rules", without)))
+                    for name, text in files.items():
+                        self.put(name, text)
+                    program = calc.replace("max(n)", "min(n)").replace("sum(n)", "sum(n) + (n[0] == 7)") if wrong else calc       # only the last example shows it
+                    self.assertEqual(self.run_task(self.writer("calc.py", lambda text: program, which, what="Print the sum"), *LOOKS, task=goal, check=""), 4, self.out)
+                    self.assertIn(missing, self.out.split("\n")[0], self.out)
+                    again = self.cli("rework", "--step", "1", "--check", check, *self.options(*LOOKS, "--effort", "2"))
+                    self.assertEqual(again[0], code, self.out)
+                    self.assertEqual("none compares" in self.out, code == 4, self.out)
+                    steps = json.loads((self.root / ".untildone/state.json").read_text())["steps"]
+                    self.assertEqual([s["check_from"] for s in steps], ["user"] if without else ["model", "user"])
 
     def show_second(self):
         script = self.show()

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/KakkoiDev/untildone/internal/py"
+	"github.com/KakkoiDev/untildone/internal/task"
 )
 
 // The rule shown-pair: "page.md and page.html are an example" is a fact about two files of the person, and the task often says in the
@@ -158,6 +159,20 @@ func (w *Worker) leftBeside(known []string) (missing []string) {
 		}
 	}
 	return missing
+}
+
+// StillToCompare is the rule proof-stays. The report named examples that nothing was compared with, the person gave a check for them, and it took the place
+// of the one that compared the others: the next report named those, and a right program was UNPROVEN for ever. When the finished step compares with
+// files that the new check does not name, the new one is a step of its own, which says these words. "": it takes the place of the old one, as ever.
+func StillToCompare(state *task.State, step *task.Step, check string) string {
+	named := func(name string) bool {
+		return regexp.MustCompile(`(?:^|[^\w.-])` + py.Literal(name) + `(?:[^\w.-]|$)`).MatchString(check)
+	}
+	if ruleOff("proof-stays") || step.Status != "done" || len(state.NotCompared) == 0 ||
+		!slices.ContainsFunc(comparedIn(step), func(c compared) bool { return !named(fileOf(c.answer)) }) {
+		return ""
+	}
+	return "These examples have to come out right, too: " + strings.Join(state.NotCompared, ", ")
 }
 
 // ownComparison: a check of the person that names both files of an example and compares, in whatever form people write that.
