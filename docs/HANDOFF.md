@@ -26,8 +26,8 @@ Read in this order: [AGENTS.md](../AGENTS.md), this page, [STATUS.md](STATUS.md)
 | Branch | Commit | What is on it | Pushed |
 |---|---|---|---|
 | `main` | `4505f5b2` | the state of 2 January | yes |
-| `blood` | `cd74fe31` | `main`, the limit of 1,000 tokens for a thought as the default (`--think on`), the screen work of 3 January (7 bugs, 8 changes, all under `tui/`) | yes. Ubuntu was green on `9741eed5`, the commit before the screen work; the run for `cd74fe31` had not ended when this was written: look |
-| `short-thoughts` | see `git log -1 short-thoughts` | `blood` and 48 commits: everything of section 3, the second design review, the repairs of the client worker and of the plan worker, this page | **no**: it is to go into `blood` when every suite passed (section 7, step 1) |
+| `blood` | `cd74fe31` | `main`, the limit of 1,000 tokens for a thought as the default (`--think on`), the screen work of 3 January (7 bugs, 8 changes, all under `tui/`) | yes. **GitHub's Ubuntu job is green on `cd74fe31`**; the macOS job was cut off at 45 minutes, as always (section 8, point 3) |
+| `short-thoughts` | see `git log -1 origin/short-thoughts` | `blood` and about 50 commits: everything of section 3, the second design review, the repairs of the client worker and of the plan worker, this page | yes, as a branch of its own. It is to go into `blood` when every suite passed (section 7, step 1). **Two of its tests fail on purpose** (`f41073f3`, `ff71faf0`: two false `SUCCESS` that `fable-fix` repairs), so it is red on GitHub until that branch is in |
 | `fable-fix`, `fable-confine`, `fable-witness`, `fable-polish-tui`, `fable-polish-cli`, `fable-sup`, `fable-files`, `fable-loop` | | one worker each, not finished when this was written (section 6) | no |
 | `fable-llm`, `fable-plan`, `fable-design`, `fable-tui` | | finished and merged (into `short-thoughts`; `fable-tui` into `blood`) | no |
 | `fable-review` | | the first reviewer's tests, which fail on purpose; four were taken over | no |
