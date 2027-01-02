@@ -143,3 +143,16 @@ func TestThePlanInLineIsFoundThroughALink(t *testing.T) {
 	s.see("Your plan is in line as task 6.")
 	s.not("Put it in line now?")
 }
+
+// Back from a talk that was left, the choice was still "We talk it through first", and the cursor stood two fields above it, in the wish:
+// "the same choice goes on with it" was three keys away. The person comes back to the field they left.
+func TestALeftTalkGoesOnWithOneKey(t *testing.T) {
+	f := fakeAt()
+	s, _ := toTheTalk(t, f)
+	s.press("enter")
+	s.until("the talk begins", func() bool { return f.Count("Plan") == 1 })
+	s.back("130")
+	s.see("You are back from the talk. The plan is not finished", "› We talk it through first", "enter go on")
+	s.press("enter")
+	s.until("the talk goes on", func() bool { return f.Count("Plan") == 2 })
+}

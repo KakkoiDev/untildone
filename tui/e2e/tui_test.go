@@ -1023,8 +1023,7 @@ func TestTheTalkOfAPlanLeavesTheScreenAndComesBack(t *testing.T) {
 		t.Fatalf("a talk that was left put something in line: %+v", rows)
 	}
 
-	p.Press("enter", "enter") // the goal and the folder are still there, and so is the choice
-	p.See("› We talk it through first", "enter go on")
+	p.See("› We talk it through first", "enter go on") // the goal and the folder are still there, and the cursor is on the choice
 	p.Press("enter")
 	answer("Did I understand correctly?", "yes")
 	answer("Which one?", "1")

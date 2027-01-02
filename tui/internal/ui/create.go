@@ -569,12 +569,14 @@ func (c *create) goOn() tea.Cmd {
 		e, goal, dir := c.app.engine, strings.TrimSpace(clean(c.goal)), c.path()
 		cmd, err := e.Plan(goal, dir)
 		c.ask()
+		// The person comes back to the field they left, the choice: from the first field, "the same choice goes on" was three keys away.
+		here := tea.Batch(c.form.Init(), c.form.NextField(), c.form.NextField())
 		if err != nil {
 			c.problem = sentence(err)
-			return c.form.Init()
+			return here
 		}
 		c.before = c.app.numbers()
-		return tea.Batch(c.form.Init(), tea.ExecProcess(cmd, func(err error) tea.Msg { return pageMsg{c, talkedMsg{err}} }))
+		return tea.Batch(here, tea.ExecProcess(cmd, func(err error) tea.Msg { return pageMsg{c, talkedMsg{err}} }))
 	case byHand:
 		c.drafted = nil
 		title, rest, _ := strings.Cut(strings.TrimSpace(clean(c.goal)), "\n")
