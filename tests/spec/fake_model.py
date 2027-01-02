@@ -27,9 +27,10 @@ class Quick(ThreadingHTTPServer):
 
 
 class FakeModel:
-    def __init__(self, script, n_ctx=8192, port=0, models=("bad",), unknown=(), props=True, loaded=None, key=""):
+    def __init__(self, script, n_ctx=8192, port=0, models=("bad",), unknown=(), props=True, loaded=None, key="", tokenize=None):
         """`unknown`: models it answers 404 for. `props`: like llama-server; without it `loaded` is what Ollama says in /api/ps.
-        `key`: without it every answer is 401."""
+        `key`: without it every answer is 401. `tokenize`: what it says to POST /tokenize, as llama-server `{"tokens": [N]}`; "hang" is
+        silence, a number that status; without it there is no such question, as at other servers."""
         self.script, self.requests, self.headers, self.paths, self.lock, outer = script, [], [], [], threading.Lock(), self
         self.sick = False                                        # True: every request is an error, /models too
         self.failing = False                                     # True or a status: the smallest request is an error
@@ -73,6 +74,10 @@ class FakeModel:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 if self.locked():
                     return None
+                if self.path == "/tokenize" and tokenize is not None:
+                    if tokenize == "hang":
+                        return time.sleep(3600)
+                    return self.json({"error": "Loading model"}, tokenize) if isinstance(tokenize, int) else self.json(tokenize)
                 if self.path != "/v1/chat/completions":
                     return self.json({}, 200 if loaded else 404)
                 if outer.failing and self.path == "/v1/chat/completions" and body.get("max_tokens") == 1:
