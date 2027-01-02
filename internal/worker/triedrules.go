@@ -256,7 +256,7 @@ func (w *Worker) tryRound() bool {
 	about := fmt.Sprintf("TASK\n%s\n\nTHE PROGRAM\n%s\nHOW IT IS USED\n%s\n\n", w.goalNow(), code, used)
 	until := time.Now().Add(time.Duration(min(rulesMinutes*60, w.cfg.Left()/2) * float64(time.Second)))
 	if w.casesUntil = until; r.done == 0 {
-		w.untried, w.doubted, w.unclear = nil, nil, nil
+		w.untried, w.doubted, w.unclear, w.unjudged = nil, nil, nil, nil
 	}
 	if !again && !r.places {
 		r.checks, r.told = w.tryPlaces(about, blind, until)
@@ -282,7 +282,7 @@ func (w *Worker) tryRound() bool {
 		if !ruleOff("suspects-first") {
 			later = &waiting
 		}
-		untried, others := len(w.untried), len(waiting)
+		untried, others, unjudged := len(w.untried), len(waiting), len(w.unjudged)
 		check, tale := w.tryCase(about, blind, rule, "", nil, later, w.freeCase())
 		if check != "" {
 			checks, told, broken[rule] = append(checks, check), append(told, tale), true
@@ -290,7 +290,7 @@ func (w *Worker) tryRound() bool {
 			tried--
 			break
 		}
-		judged[py.Head(rule, 120)] = len(w.untried) == untried && len(waiting) == others
+		judged[py.Head(rule, 120)] = len(w.untried) == untried && len(waiting) == others && len(w.unjudged) == unjudged
 		r.checks, r.told, r.waiting, r.tried = checks, told, waiting, tried
 		w.further(r)
 	}
@@ -330,17 +330,26 @@ func (w *Worker) tryRound() bool {
 			}
 			continue
 		}
-		untried := len(w.untried)
+		untried, unjudged := len(w.untried), len(w.unjudged)
 		check, tale := w.tryCase(about, blind, c.rule, "", c.found, nil, w.freeCase())
 		if check != "" {
 			checks, told, broken[c.rule] = append(checks, check), append(told, tale), true
 		} else if c.spare == 0 && cutOff(check, untried) {
 			left, tried = append(slices.Clone(left), c.rule), tried-1
 		} else if check != "" || !w.cfg.Over(0) { // else the limit of the run cut its judges off
-			judged[py.Head(c.rule, 120)] = judged[py.Head(c.rule, 120)] || len(w.untried) == untried
+			judged[py.Head(c.rule, 120)] = judged[py.Head(c.rule, 120)] || len(w.untried) == untried && len(w.unjudged) == unjudged
 		}
 		r.checks, r.told, r.judged = checks, told, n+1
 		w.further(r)
+	}
+	if silent := keepIf(rules, func(rule string) bool { // no answer came about its case, and no other case of it was judged
+		name := py.Head(rule, 120)
+		return slices.Contains(w.unjudged, name) && !judged[name] && !broken[rule] && !slices.Contains(left, rule)
+	}); len(silent) > 0 {
+		if len(left) == 0 {
+			why = "no answer came to what the program must print"
+		}
+		left, tried = slices.Concat(left, silent), tried-len(silent)
 	}
 	w.untried = slices.DeleteFunc(unique(w.untried), func(rule string) bool {
 		named := func(of string) bool { return py.Head(of, 120) == rule }
@@ -665,7 +674,7 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		// Who has not seen the program says what it must print (the rule unseen-program); the old way is for a case whose parts differ from run to run.
 		var each []string
 		alone := false
-		w.torn = false
+		w.torn, w.silent = false, false
 		if !ruleOff("unseen-program") && ended == 0 && !missesFile.MatchString(printed) {
 			whole := commands
 			each, alone = eachPrints(len(steps), func(n int) (string, bool) {
@@ -762,6 +771,9 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		switch {
 		case code == 0 && slices.ContainsFunc(each, notJudged):
 			why = "cannot be tried"
+		case code == 0 && w.silent:
+			why = "not judged"
+			w.unjudged = append(w.unjudged, py.Head(rule, 120))
 		case code == 0 && w.cfg.Over(0): // perhaps nobody could say what it must print any more
 			why = "not judged"
 		case code == 0:
@@ -773,7 +785,10 @@ func (w *Worker) tryCase(about, blind, rule, refused string, given *py.Object, l
 		case notItsKind.MatchString(printed) && !notItsKind.MatchString(must) && !ruleOff("real-data"): // it typed a text and called it a database
 			why = "cannot be tried"
 		case !alone && !w.wants(commands, must, strings.TrimRight(printed, "\n")):
-			why = "is not what the task says"
+			if why = "is not what the task says"; w.silent {
+				why = "not judged"
+				w.unjudged = append(w.unjudged, py.Head(rule, 120))
+			}
 		case w.othersAgree(blind, commands, printed, limit):
 			why = "other programs for this task print the same"
 		}
@@ -1019,7 +1034,12 @@ func (w *Worker) votes(commands, must, got, question string) int {
 		prompt := fmt.Sprintf("TASK\n%s\n\nTwo programs were written for this task. These commands were run with each:\n%s\n\nA printed:\n%s\n\nB printed:\n%s\n\n%s "+
 			"Work out each line that is not the same from the words of the task, step by step. `neither` when both are wrong or the task does not decide it.",
 			w.goalNow(), commands, clip(a, 2500), clip(b, 2500), question)
-		for said := range w.judged(request{}, prompt, shape, 1) {
+		came, tries := false, 2
+		if ruleOff("no-answer") {
+			tries = 1
+		}
+		for said := range w.judged(request{}, prompt, shape, tries) {
+			came = true
 			switch said.Get("right") {
 			case mine:
 				votes++
@@ -1027,6 +1047,10 @@ func (w *Worker) votes(commands, must, got, question string) int {
 			default:
 				return 0
 			}
+			break
+		}
+		if !came {
+			w.noAnswer(commands)
 		}
 	}
 	return votes

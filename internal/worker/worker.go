@@ -55,6 +55,8 @@ type Worker struct {
 	doubted     []string          // checks of cases with what the task seems to rule out, see ruledOut
 	unclear     []string          // checks of cases about which the answers do not agree, see firstWrong
 	torn        bool              // the case that was judged last is one of them
+	silent      bool              // no answer came to what a command of it must print, see noAnswer
+	unjudged    []string          // the rules whose case nobody judged for that reason
 	parted      *parted           // the first command of it about which they do not agree
 	untried     []string          // the rules of the task for which no case could be run, see tryRules
 	noLook      bool              // the rules of the task were not tried at all

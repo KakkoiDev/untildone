@@ -42,7 +42,7 @@ func onlyPrepares(command, about string) bool {
 // program printed. Two that did not agree counted as "the program is right", and a library with that mistake was a SUCCESS. In saved runs 15 of 324
 // pairs parted like this. Now a third answer decides; when it says something else again, w.torn is set, and the case is left to the person.
 func (w *Worker) firstWrong(about string, steps, printed, hint []string, fails func(int) bool) (int, string) {
-	w.torn, w.parted = false, nil
+	w.torn, w.parted, w.silent = false, nil, false
 	at, right := w.firstFound(about, steps, printed, hint, fails)
 	if at > 0 || w.parted == nil {
 		return at, right
@@ -119,6 +119,9 @@ func (w *Worker) firstFound(about string, steps, printed, hint []string, fails f
 	}
 	asked := 0
 	for i, votes := range said {
+		if len(votes) == 0 && !(printed[i] == "" && onlyPrepares(steps[i], about)) {
+			w.noAnswer(steps[i])
+		}
 		shown, own := echoed(steps[i], printed[i])
 		if own == "" && onlyPrepares(steps[i], about) {
 			continue
@@ -156,6 +159,16 @@ func (w *Worker) firstFound(about string, steps, printed, hint []string, fails f
 	return 0, ""
 }
 
+// noAnswer, the rule no-answer: nobody has said what this command must print. An answer was cut in its middle, had no form, or filled all the room that it
+// had, and when nothing else spoke against the program it was taken to be right. So each question is asked once more, and when that brings nothing
+// either, the case is not judged: the look goes on with its rule, and what nobody can judge even then makes the run UNPROVEN.
+func (w *Worker) noAnswer(command string) {
+	if !ruleOff("no-answer") && !w.cfg.Over(0) {
+		w.silent = true
+		w.log("no_answer", "command", command)
+	}
+}
+
 // decided asks twice what one command must print.
 func (w *Worker) decided(about, command string, number int, expected, printed string) (int, string) {
 	show := func(out string) string {
@@ -166,14 +179,24 @@ func (w *Worker) decided(about, command string, number int, expected, printed st
 	}
 	many, longest := answerRoom(asSpelled(expected), asSpelled(printed))
 	var answers, reasons []string
+	tries := 2
+	if ruleOff("no-answer") {
+		tries = 1
+	}
 	for _, pair := range [][2]string{{expected, printed}, {printed, expected}} {
 		prompt := about + fmt.Sprintf("\nTwo programs were written for this TASK. They print the same up to command %d. For command %d, `%s`,\n\nA prints:\n%s\n\nB prints:\n%s\n\n"+
 			"One of them may be right, or none. What must command %d print by the TASK? First say in `because` what the commands before it have done to what this one works with, "+
 			"and which rule of the TASK decides it. `prints` are the lines that command %d must print, exactly, and an empty list for nothing.",
 			number, number, command, show(pair[0]), show(pair[1]), number, number)
-		for answer := range w.judged(request{}, prompt, object(py.NewObject("because", text(5, 400), "prints", lines(0, longest, 0, many))), 1) {
+		for answer := range w.judged(request{}, prompt, object(py.NewObject("because", text(5, 400), "prints", lines(0, longest, 0, many))), tries) {
 			said := stringsOf(answer.Get("prints"))
+			if !answer.Has("prints") && tries > 1 {
+				continue
+			}
 			if !wholeAnswer(said, many, longest, expected, printed) {
+				if tries > 1 {
+					continue
+				}
 				return 0, ""
 			}
 			right := withoutEmpty(strings.Join(said, "\n"))
@@ -185,7 +208,12 @@ func (w *Worker) decided(about, command string, number int, expected, printed st
 				right = ""
 			}
 			answers, reasons = append(answers, right), append(reasons, answer.String("because"))
+			break
 		}
+	}
+	if len(answers) < 2 {
+		w.noAnswer(command)
+		return 0, ""
 	}
 	one := func(s string) bool { return s == expected || s == printed }
 	if len(answers) == 2 && answers[0] != answers[1] && one(answers[0]) && one(answers[1]) && !ruleOff("third-judge") {

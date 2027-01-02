@@ -391,6 +391,54 @@ class Rules(Case):
                 if code == 4:
                     self.assertEqual(self.text("rule-1.out").strip(), "c")
 
+    def said_of(self, first, case, decided, blind, third=None, off="", task=TASK, repair=ONCE):
+        """One run. decided(number, times): what is said of this command for so many times; blind(times): of each command without the program;
+        third: what the third reader says. A text is an answer that is none. Gives the exit code."""
+        self.tearDown()
+        self.setUp()
+        self.env["UNTILDONE_WITHOUT"] = off
+        whole, times = self.writer(case if callable(case) else lambda rule: case if "once" in rule else UNREADABLE, first=first, repair=repair), {}
+        answer = lambda said: said if isinstance(said, str) else {"because": "the task says so", "prints": said}
+
+        def script(n, body):
+            text = body["messages"][-1]["content"]
+            if "Two readers of the TASK do not agree" in text:
+                times["third"] = times.get("third", 0) + 1
+                return answer(third)
+            number = re.search(r"What must command (\d+)", text)
+            if number:
+                times[number[1]] = times.get(number[1], 0) + 1
+                return answer(decided(int(number[1]), times[number[1]]))
+            if "What does each command print" in text:
+                times["blind"] = times.get("blind", 0) + 1
+                said = blind(times["blind"])
+                return said if isinstance(said, str) else {k: {"command": "x", "because": "it is so", "prints": v} for k, v in said.items()}
+            return whole(n, body)
+        code = self.run_task(script, *OPTIONS, "--effort", "3", task=task, check="")
+        self.times = times
+        return code
+
+    @proves("P1116")
+    def test_an_answer_that_did_not_come_does_not_make_a_program_right(self):
+        """One of the two answers was cut off in its middle. One answer alone was not two that agree, and that counted as "the program is right"."""
+        cut, seen = '{"because": "each word is shown on', {**TWICE, "must_print": ["c", "c"]}
+        full = ["c"] * 200                                                     # it fills the room that an answer has: nobody knows how it goes on
+        one = lambda *said: lambda number, times: said[(times - 1) % len(said)]
+        blind, nobody = lambda times: {"1": ["c"]}, lambda times: cut
+        for name, first, case, decided, without, off, code, left in (
+                ("one of two never comes", PLAIN, TWICE, lambda number, times: ["c"] if times == 1 else cut, blind, "", 4, PLAIN),
+                ("it comes when asked again", PLAIN, TWICE, one(["c"], cut), blind, "", 0, ONCE),
+                ("none comes", PLAIN, TWICE, one(cut), blind, "", 4, PLAIN),
+                ("each goes on and on", PLAIN, TWICE, one(full), blind, "", 4, PLAIN),
+                ("nobody says what is printed", PLAIN, seen, one(["c"]), nobody, "", 4, PLAIN),
+                ("a right program, asked again", ONCE, {**TWICE, "must_print": ["c", "c"]}, one(cut, ["c"]), blind, "", 0, ONCE),
+                ("without the rule", PLAIN, TWICE, one(["c"], cut), blind, "no-answer", 0, PLAIN)):
+            with self.subTest(name):
+                self.assertEqual(self.said_of(first, case, decided, without, off=off), code, self.out)
+                self.assertEqual(self.text("show.py"), left, self.out)
+                self.assertEqual("1 rule of the task was not tried to the end" in self.out, code == 4, self.out)
+                self.assertEqual("NOT TRIED to the end (no answer came to what the program must print): 1 of the 3 rules in the task: It prints each word once." in self.out, code == 4, self.out)
+
     @proves("P725")
     def test_a_first_case_that_nobody_judged_is_not_forgotten_for_the_second(self):
         """The first case of a rule showed nothing and was to be judged later, the second could not be run, and three other rules were broken: then the

@@ -46,7 +46,7 @@ func (w *Worker) goneOn(rules []string) *round {
 	}
 	r.path = w.roundPath()
 	old := task.ReadObject(r.path)
-	w.untried, w.doubted, w.unclear = nil, nil, nil
+	w.untried, w.doubted, w.unclear, w.unjudged = nil, nil, nil, nil
 	if w.state.RulesBegan == 0 || old.String("program") != r.program || !slices.Equal(stringsOf(old.Get("rules")), rules) {
 		return r
 	}
@@ -75,7 +75,7 @@ func (w *Worker) goneOn(rules []string) *round {
 		r.known[rule] = true
 	}
 	w.untried, w.doubted = stringsOf(old.Get("untried")), stringsOf(old.Get("doubted"))
-	w.unclear = stringsOf(old.Get("open"))
+	w.unclear, w.unjudged = stringsOf(old.Get("open")), stringsOf(old.Get("unjudged"))
 	rows, _ := old.Get("waiting").([]any)
 	for _, one := range rows {
 		row, _ := one.(*py.Object)
@@ -142,7 +142,7 @@ func (w *Worker) keepRound(r *round) {
 	}
 	list := func(of []string) []string { return append([]string{}, of...) }
 	_ = task.WriteJSON(r.path, py.NewObject("program", r.program, "rules", list(r.rules), "checks", list(r.checks), "files", files, "told", list(r.told), "broken", list(broken), "known", list(known),
-		"untried", list(w.untried), "doubted", list(w.doubted), "open", list(w.unclear), "waiting", waiting, "tried", r.tried, "judged", r.judged, "places", r.places, "done", r.done, "seen", r.seen))
+		"untried", list(w.untried), "doubted", list(w.doubted), "open", list(w.unclear), "unjudged", list(w.unjudged), "waiting", waiting, "tried", r.tried, "judged", r.judged, "places", r.places, "done", r.done, "seen", r.seen))
 }
 
 // further writes down that something had its turn. Not when the time is over: then it was perhaps cut off.

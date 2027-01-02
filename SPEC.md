@@ -250,6 +250,7 @@ Every line has `t` and `event`. `?`: not always there. All of it may be read; th
 | `case_again` | `step`, `script`, `must`, `got`, `right` | the program prints something new for a case and still fails it, so the case was judged again; `right` when the program is, and the case was corrected (P233) |
 | `second_programs` | `programs`, `same` | how many other programs for the same task were written, and how many of them print for a case what the finished one prints (P710) |
 | `case_open` | `rule`, `script` | three answers to what the program must print in this case were no majority: it stays, and the program is not changed for it (P1101) |
+| `no_answer` | `command` | no answer that could be used came to what this command of a case must print, also when it was asked for again (P1116) |
 | `third_judge` | `command`, `one`, `other`, `says` | two answers did not agree whether the program printed the right thing (`one`) or must print `other`; a third one says this (P1101) |
 | `case_doubted` | `rule`, `script`, `value`, `says` | the task seems to rule out what goes into the case: it stays, and the program is not changed for it (P715) |
 | `case_self_made` | `rule`, `script`, `said` | a case gave the program a file that it makes itself; it is tried without that file |
@@ -1202,6 +1203,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 **P1119** When a rule of the task speaks of an exit code ("When B is 0, it ends with exit code 2"), the case for it (P201) shows it (the rule `ends-seen`): each command that starts the program by itself, without a pipe, is run as `COMMAND; echo "exit code $?"`, the model is told that `must_print` has this line too, and it is judged like every other line. Only what a program prints was compared before, so one that printed the right message and ended with 0 passed the case for that very rule, and the run was a `SUCCESS`. An example of the person does not show the exit code, so a case is held against it (P733) without these lines.
 
 **P1120** When a rule of the task speaks of the standard error, the case for it (P201) shows what the program wrote there: after the normal output of each command that starts the program by itself (and after the exit code, P1119) come these lines with `standard error: ` in front (the rule `errors-seen`). The model is told that `must_print` has them so. Both outputs were compared as one, so a program that printed its error message as if it were the answer was a `SUCCESS`.
+
+**P1116** An answer about a case (P201, P212, P222) that does not come does not make the program right: one that was cut off in its middle, that has not the form, or that filled all the room it had (P793). The same question is asked once more. When one of the two answers is missing even then, or none of the three without the program says anything of a command, and the case does not stand for another command, it was not judged (`rule_tried`: `not judged`): its rule is one that was not tried to the end (P725), the look goes on with it, and what is left of these at the end makes the run `UNPROVEN` (P718). Another case of the same rule that was judged is enough (the rule `no-answer`).
 
 **P719** When the case that the model writes for a rule has nothing that must be printed, or no command, it is asked once more and told why (the rule `asks-for-answer`; event `case_again_written`).
 
