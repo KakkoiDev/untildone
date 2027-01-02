@@ -100,7 +100,11 @@ func Tried(root string, step *task.Step) (out []string) {
 				names = append(names, m[1]+m[2]+m[3])
 			}
 			if err == nil && len(names) > 0 {
-				return append(out, "the tests in "+name+" pass: "+strings.Join(names, ", "))
+				from := ""
+				if WrittenFromWords(step) {
+					from = " (the model wrote this test from your words. If it is not what you meant, say one input and the output that you want)"
+				}
+				return append(out, "the tests in "+name+" pass: "+strings.Join(names, ", ")+from)
 			}
 		}
 	}

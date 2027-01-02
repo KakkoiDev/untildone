@@ -1219,6 +1219,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1138** The test that is to show what a person said with `rework` (or that a step is done) is taken, as far as its names go, also when it calls no function of the program but starts the program file with `subprocess`, `runpy` or `os.system` (the rule `starting-test`). It still has to fail first.
 
+**P1139** Where the check of what a person said with `rework` is a test that the model wrote from those words, the report says so, both where it passed (`WHAT WAS TESTED`) and where it did not (`WHAT WENT WRONG`), and asks for one input and the output that is wanted in case it is not what was meant.
+
 **P719** When the case that the model writes for a rule has nothing that must be printed, or no command, it is asked once more and told why (the rule `asks-for-answer`; event `case_again_written`).
 
 **P782** What the task says to the letter about its example (P198) counts in the other forms too in which people show a command (the rule `said-commands`): what goes in comes through `cat FILE | COMMAND`, which is run as `COMMAND < FILE`; `python` stands for `python3`; the program is started as `./order.sh` or as `python3 -m words`; an argument in quotes has signs of the shell in it, such as `';'`; the name of the answer stands in backticks or quotes; ` 2>&1` behind the command, which is then a part of the check. A program in a language that the harness does not start itself, such as C or Go, is compared when a script of the person, `bash try.sh`, names it and builds and starts it.

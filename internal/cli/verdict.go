@@ -227,6 +227,10 @@ func wentWrong(state *task.State, ended map[string]string) (out []string) { // e
 		if s.Check != "" && (s.Suspected || worker.ThoughtUp(s)) {
 			out = append(out, "    The model thought up this check, so the check itself may be wrong.")
 		}
+		if worker.WrittenFromWords(s) {
+			out = append(out, "    The model wrote this test from your words, so the test may be wrong, or show something else than you meant. If so, say "+
+				"one input and the output that you want for it.")
+		}
 		if strings.Contains(s.LastCheck, worker.OnlyExit) && !s.OnlyEnd { // only a person can change their check
 			out = append(out, "    If the program is meant to end with an error there, it is right and this check cannot pass. Write the check so that the "+
 				"error is allowed: `{ COMMAND || true; } | ...`")

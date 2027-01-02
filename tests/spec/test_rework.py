@@ -556,6 +556,30 @@ class WhatProvesTheWords(Case):
                 code, out = self.cli("rework", "it must print 5", *self.options("--effort", "4"))
                 self.assertEqual("test_rework_2.py" in (self.state()["steps"][-1].get("check") or ""), taken, out)
 
+    @proves("P1139")
+    def test_the_report_says_that_a_test_of_the_words_is_the_model_s(self):
+        """Of a right program somebody said "the messages come out in the wrong order". The model wrote a test about a carriage return inside a
+        message, and the report showed it as the check, with no word that the model had made it up."""
+        def script(right):
+            def said(n, body):
+                if "with ONE test that shows this mistake" in body["messages"][-1]["content"]:
+                    return "```\n" + STARTS + "```"
+                return "```\n" + right + "```" if kind(body) != "action" else {**WRITE, "path": "calc.py", "content": right}
+            return said
+        for name, right, code, line in (("passed", TOPPED_RIGHT, 0, "the model wrote this test from your words"),
+                                        ("not passed", TOPPED + "#\n", 5, "The model wrote this test from your words, so the test may be wrong")):
+            with self.subTest(name):
+                self.again()
+                (self.root / "test_rework_2.py").unlink(missing_ok=True)
+                self.put("calc.py", TOPPED)
+                self.steps("make out.txt | grep -q ok out.txt")
+                self.assertEqual(self.run_task(lambda n, body: WRITE, task="TASK.md"), 0, self.out)
+                self.model(script(right))
+                got, out = self.cli("rework", "it must print 5", *self.options("--effort", "2", "--rework", "0"))
+                self.assertEqual(got, code, out)
+                self.assertIn(line, out)
+
+
 if __name__ == "__main__":
     import unittest
     unittest.main()

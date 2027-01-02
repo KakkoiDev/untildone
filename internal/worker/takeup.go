@@ -122,6 +122,13 @@ func ThoughtUp(step *task.Step) bool {
 	return step.CheckFrom == "model" && len(comparisons(step.Check)) == 0 && runsPython.Search(step.Check) == nil
 }
 
+// WrittenFromWords: the check is a test that the model wrote from what a person said. It failed before the repair, which says that it can
+// see something, not that this is what the person meant: to "the messages come out in the wrong order", said of a right program, a model
+// wrote a test about a carriage return inside a message.
+func WrittenFromWords(step *task.Step) bool {
+	return step.Added && step.CheckFrom == "model" && strings.Contains(step.Check, "rework_")
+}
+
 // givenUpForItsCheck is the rule another-check: the step ended because a check that the model thought up never passed. In a run of an hour,
 // a 40B model wanted a line that no right program prints, and the step was left after 165 seconds. It gets one more round, with another check.
 func givenUpForItsCheck(step *task.Step) bool {
