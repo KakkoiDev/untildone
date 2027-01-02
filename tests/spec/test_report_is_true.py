@@ -216,7 +216,6 @@ class Words(Case):
         self.assertNotIn("Look at these", self.out)
 
     @proves("P673", "P226")
-    @unittest.skipIf(sys.version_info < (3, 12), "the lines that a check runs are noted with Python 3.12 or later")
     @aside_from("to-the-end")
     def test_one_message_more_than_are_shown_is_not_called_messages(self):
         self.put("try.sh", "python3 show.py a\n")

@@ -2,7 +2,6 @@ package worker
 
 import (
 	"os"
-	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -12,9 +11,6 @@ import (
 )
 
 func TestWhatNoCheckMadeTheProgramSayIsKnown(t *testing.T) {
-	if exec.Command("python3", "-c", "import sys; sys.monitoring").Run() != nil {
-		t.Skip("this Python cannot note lines")
-	}
 	w, _ := idle(t, nil, func(int, *asked) answer { return answer{} })
 	put := func(name, text string) { write(under(w.space.Root, name), text) }
 	put("say.py", "import sys\n\ndef fail(text):\n    print(text)\n    sys.exit(1)\n\ndef quiet(db):\n    db.execute('no words for anybody')\n")
@@ -153,9 +149,6 @@ func TestACaseIsFilesAndListsOfWords(t *testing.T) {
 // A file that Python runs is read as Python reads it: one saved with a BOM was left out without a word, and after a form feed the report
 // quoted another line than the one it named.
 func TestWhatNoCheckMadeTheProgramSayIsReadAsPythonReadsIt(t *testing.T) {
-	if exec.Command("python3", "-c", "import sys; sys.monitoring").Run() != nil {
-		t.Skip("this Python cannot note lines")
-	}
 	w, _ := idle(t, nil, func(int, *asked) answer { return answer{} })
 	putFiles(t, w, map[string]string{
 		"main.py": "import sys\nimport say\nX = \"\"\"\f\"\"\"\nif sys.argv[1:] == ['x']:\n    print('no x')\n",

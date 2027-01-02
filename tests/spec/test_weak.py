@@ -88,8 +88,6 @@ class Weak(Case):
     @proves("P113")
     def test_a_file_of_tests_that_starts_none_of_them(self):
         """`python3 test_calc.py` with nothing but functions in it ends with 0 whatever the program does. It was a SUCCESS, and nobody was told."""
-        if sys.version_info < (3, 12):
-            self.skipTest("only Python 3.12 and later say which lines were run")
         one = "from calc import add\ndef test_add():\n    assert add(2, 3) == 5\n"
         case = "import unittest\nfrom calc import add\nclass T(unittest.TestCase):\n    def test_add(self):\n\n        self.assertEqual(add(2, 3), 5)\n"
         for tests, body, check, weak in ((one, "a - b", "python3 test_calc.py", True), (case, "a - b", "python3 test_calc.py", True), (one + "test_add()\n", "a + b", "python3 test_calc.py", False),

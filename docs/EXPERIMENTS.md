@@ -3270,6 +3270,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** Nothing. The repairs for old output (P925) and for parts that nobody uses (`part-is-used`) came with the swarm after this run began.
 - **Lesson:** A right SUCCESS of a bigger project with this model is possible; how often, one run does not say.
 
+### The contract with the Python of a Mac
+
+- **Question:** Do the promises hold for a person who has only the Python that Apple gives (3.9)? All runs so far had Python 3.12 or later.
+- **Setup:** All contract tests and Go tests on the owner's Mac with `/usr/bin` first on the path, so that `python3` in the projects is 3.9.6.
+- **Result:** 1193 passed, 6 failed, 7 skipped. One was a wrong SUCCESS: `python3 -m unittest` without a single test ends with 0 there. In the others the lines that a check runs were not noted, without a word, because that used a part of Python that came with 3.12: files of tests that start none of them, and messages that no check ever saw, were not reported. A missing `import` was not named either. After the repairs these tests pass with both Pythons.
+- **Verdict:** worked. The gaps are closed, but for one hint: what an error said that a program caught and returned is known from 3.12 on only.
+- **What it changed:** `no-tests-ran` (P1007) knows unittest; lines are noted with the trace of a debugger before 3.12 (a loop of 3 million rounds took 0.9 s in place of 0.06 s); the name in a `NameError` is read from its message.
+- **Lesson:** A help that switches itself off without a word must be tried where it is off.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

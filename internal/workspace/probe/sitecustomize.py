@@ -487,25 +487,86 @@ def _imported():
             setattr(builtins, name, ends(getattr(builtins, name)))
 
 
+def _older(theirs, write):
+    """The lines that are run, before Python 3.12 (a Mac has 3.9): with the trace of a debugger. A function of which each line was run is not
+    traced any more, so that a loop that runs for long does not become slow."""
+    import _thread
+    left, names = {}, {}
+
+    def lines(code):
+        """The lines of this code, from the table that Python has of them."""
+        if hasattr(code, "co_lines"):
+            return {line for _, _, line in code.co_lines() if line}
+        line, found = code.co_firstlineno, set()
+        for step, more in zip(code.co_lnotab[::2], code.co_lnotab[1::2]):
+            if step:
+                found.add(line)
+            line += more - 256 if more > 127 else more
+        return found | {line}
+
+    def called(frame, event, value):
+        code = frame.f_code
+        if code not in left:
+            name = code.co_filename
+            if name not in names:
+                names[name] = theirs(name)
+            left[code] = lines(code) if names[name] else set()
+        return inside if left[code] else None
+
+    def inside(frame, event, value):
+        code = frame.f_code
+        if event == "line" and frame.f_lineno in left[code]:
+            left[code].discard(frame.f_lineno)
+            write(names[code.co_filename], frame.f_lineno)
+            if not left[code]:
+                frame.f_trace = None
+                return None
+        return inside
+
+    start = _thread.start_new_thread
+
+    def traced(function, *more):
+        def run(*args, **named):
+            sys.settrace(called)
+            return function(*args, **named)
+        return start(run, *more)
+
+    _thread.start_new_thread = traced          # `threading` takes it from there
+    sys.settrace(called)
+
+
 def _lines():
-    """Notes each line of the project the first time that it is run, for the harness only. From Python 3.12 on; an older one notes nothing."""
+    """Notes each line of the project the first time that it is run, for the harness only."""
     import os
     path = os.environ.get("UNTILDONE_LINES")
-    if not path or not hasattr(sys, "monitoring"):
+    if not path:
         return
-    watch, homes = sys.monitoring, tuple({os.path.realpath(p) + os.sep for p in (sys.prefix, sys.base_prefix, os.path.dirname(os.__file__))})
+    homes = tuple({os.path.realpath(p) + os.sep for p in (sys.prefix, sys.base_prefix, os.path.dirname(os.__file__))})
     out = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)      # written at once: a program may be killed or leave with os._exit
+
+    def theirs(name):
+        """The whole name of a file of the project; "" for any other."""
+        if name[:1] == "<":
+            return ""
+        name = os.path.realpath(name)
+        return "" if name.startswith(homes) or "site-packages" in name or name == __file__ else name
+
+    def write(name, line):
+        try:
+            os.write(out, f"{name}\t{line}\n".encode("utf-8", "surrogateescape"))
+        except OSError:
+            pass                               # the program closed it
+
+    if not hasattr(sys, "monitoring"):
+        _older(theirs, write)
+        return
+    watch = sys.monitoring
     watch.use_tool_id(3, "untildone lines")
 
     def note(code, line):
-        name = code.co_filename
-        if name[:1] != "<":
-            name = os.path.realpath(name)
-            if not name.startswith(homes) and "site-packages" not in name and name != __file__:
-                try:
-                    os.write(out, f"{name}\t{line}\n".encode("utf-8", "surrogateescape"))
-                except OSError:
-                    pass                       # the program closed it
+        name = theirs(code.co_filename)
+        if name:
+            write(name, line)
         return watch.DISABLE
 
     watch.register_callback(3, watch.events.LINE, note)

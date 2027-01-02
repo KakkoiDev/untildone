@@ -1136,7 +1136,7 @@ class Tasks(Case):
         self.assertEqual(self.run_task(script, task="write out.py", check="python3 out.py | grep -q ok"), 0, self.out)
         for line in ("which it caught and did not show: ValueError: expected ;", "parse.py line 7, in want: raise ValueError('expected ' + kind)", "token = Token(kind='number')"):
             self.assertIn(line, seen[1])
-        if sys.version_info >= (3, 12):                     # given back as a value, and the program ends itself later
+        if not subprocess.run(["python3", "-c", "import sys; sys.monitoring"], capture_output=True).returncode:  # given back as a value, and the program ends itself later
             self.put("later.py", "import sys, parse\ndef read():\n    try:\n        parse.want(parse.Token('number'), ';')\n    except Exception as error:\n        return error\nif read():\n    print('no')\n    sys.exit(1)\n")
             self.assertNotEqual(self.run_task(lambda n, body: {**LOOK}, "--effort", "2", "--rework", "0", task="repair later.py", check="python3 later.py | grep -q ok"), 0)
             self.assertIn("The last error that it caught before that: ValueError: expected ;", json.dumps([r["messages"] for r in self.requests]))
@@ -2130,7 +2130,6 @@ class Tasks(Case):
                 self.assertEqual((len(self.journal("rule_tried")), self.journal("rules_tried")[0]["tried"]), (3, 3))
 
     @proves("P226")
-    @unittest.skipUnless(hasattr(sys, "monitoring"), "this Python cannot note lines")
     def test_the_report_names_what_no_check_made_the_program_say(self):
         """Real: four false SUCCESS for one project, each over a message that no example shows."""
         for off in ("", "unrun-lines"):
@@ -2154,7 +2153,6 @@ class Tasks(Case):
                 self.assertEqual((said in self.out, [e["places"] for e in self.journal("unrun")]), (False, []) if off else (True, [1]), self.out)
 
     @proves("P227")
-    @unittest.skipUnless(hasattr(sys, "monitoring"), "this Python cannot note lines")
     def test_a_message_that_no_check_has_seen_is_tried_and_repaired(self):
         """Real: `return` by somebody who is no member said "no member", and the task says "not lent"."""
         rule = "When nothing is lent it prints error: not lent."
