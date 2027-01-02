@@ -327,6 +327,8 @@ func (h *home) note() note {
 		return note{}
 	case h.trouble() != "":
 		return note{bad, h.trouble()}
+	case len(a.tasks) == 0 && a.unsaved(): // the page says "No tasks yet", and the head says what the server does
+		return note{plain, unsavedTask}
 	case a.known() && !a.server.Up && (a.settings.ServerCmd == "" || a.running):
 		return note{warn, noServer(a.settings.URL, a.server, fromList)}
 	case a.emptyServer():
@@ -348,7 +350,7 @@ func (h *home) note() note {
 	case !a.running && slices.ContainsFunc(a.tasks, engine.Task.Orphan):
 		return note{warn, "The queue was killed, and its task works on alone. Press s to stop it."}
 	case a.unsaved():
-		return note{plain, "Your new task is not in line yet. Press n to go on with it."}
+		return note{plain, unsavedTask}
 	case !a.running && waiting > 0:
 		return note{plain, "The queue is stopped, and " + engine.Plural(waiting, "task") + " wait" + map[bool]string{true: "s"}[waiting == 1] + ". Press s to start."}
 	case a.running:
@@ -367,6 +369,8 @@ func (h *home) trouble() string {
 	}
 	return ""
 }
+
+const unsavedTask = "Your new task is not in line yet. Press n to go on with it."
 
 const welcome = `Hand in a task, and a small model on your own machine works on it until it is finished. That can take minutes or a whole night; you can leave.
 
