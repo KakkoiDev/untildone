@@ -1,0 +1,29 @@
+[
+ {
+  "role": "user",
+  "content": "TASK\nWrite recipe.py and scale.py. recipe.py has the reading of a recipe for 4 people: each line is an ingredient and its grams. `python3 scale.py FILE PEOPLE` uses it and prints each ingredient with the grams for so many people, rounded to whole grams, half a gram up.\n\nFILES\n--- cases/1.txt\nflour 250\nsugar 90\nbutter 125\n\n--- try.sh\necho '> python3 scale.py cases/1.txt 6'\npython3 scale.py cases/1.txt 6 2> /dev/null\necho \"[exit $?]\"\necho '> python3 scale.py cases/1.txt 1'\npython3 scale.py cases/1.txt 1 2> /dev/null\necho \"[exit $?]\"\n\n--- try.out\n> python3 scale.py cases/1.txt 6\nflour 375\nsugar 135\nbutter 188\n[exit 0]\n> python3 scale.py cases/1.txt 1\nflour 63\nsugar 23\nbutter 31\n[exit 0]\n\n\nWHAT TO DO\nWrite recipe.py and scale.py.\n\nIt is right when this command succeeds: bash try.sh | diff - try.out\nNow it fails:\nexit 1\npython3: can't open file 'scale.py': [Errno 2] No such file or directory\n\nWrite the complete content of recipe.py."
+ },
+ {
+  "role": "assistant",
+  "thinking": "recipe.py is the reading and nothing else: read(path) gives pairs of ingredient and grams, the grams as a number. scale.py will call it and do the sums, so no sums here. I write it.",
+  "content": "```python\ndef read(path):\n    with open(path) as f:\n        pairs = [line.split() for line in f]\n    return [(name, int(grams)) for name, grams in pairs]\n```"
+ },
+ {
+  "role": "user",
+  "content": "TASK\nWrite recipe.py and scale.py. recipe.py has the reading of a recipe for 4 people: each line is an ingredient and its grams. `python3 scale.py FILE PEOPLE` uses it and prints each ingredient with the grams for so many people, rounded to whole grams, half a gram up.\n\nFILES\n--- recipe.py\ndef read(path):\n    with open(path) as f:\n        pairs = [line.split() for line in f]\n    return [(name, int(grams)) for name, grams in pairs]\n\n--- cases/1.txt\nflour 250\nsugar 90\nbutter 125\n\n--- try.sh\necho '> python3 scale.py cases/1.txt 6'\npython3 scale.py cases/1.txt 6 2> /dev/null\necho \"[exit $?]\"\necho '> python3 scale.py cases/1.txt 1'\npython3 scale.py cases/1.txt 1 2> /dev/null\necho \"[exit $?]\"\n\n--- try.out\n> python3 scale.py cases/1.txt 6\nflour 375\nsugar 135\nbutter 188\n[exit 0]\n> python3 scale.py cases/1.txt 1\nflour 63\nsugar 23\nbutter 31\n[exit 0]\n\n\nWHAT TO DO\nWrite recipe.py and scale.py.\n\nIt is right when this command succeeds: bash try.sh | diff - try.out\nNow it fails:\nexit 1\npython3: can't open file 'scale.py': [Errno 2] No such file or directory\n\nWrite the complete content of scale.py."
+ },
+ {
+  "role": "assistant",
+  "thinking": "recipe.py is there: read(path) gives pairs of ingredient and grams. I use it and do not read the file again. The rule is grams times PEOPLE over 4, half a gram up, in whole numbers: (grams * people * 2 + 4) // 8. The numbers in try.out are the person's, and the check compares them with mine in a second: I do not work them out. I write it.",
+  "content": "```python\nimport sys\n\nfrom recipe import read\n\npeople = int(sys.argv[2])\nfor name, grams in read(sys.argv[1]):\n    print(name, (grams * people * 2 + 4) // 8)\n```"
+ },
+ {
+  "role": "user",
+  "content": "TASK\nWrite mask.py: `python3 mask.py WORD` prints WORD with a star in the place of each letter between the first and the last. No WORD gives a message on standard error and exit code 1.\n\nFILES\n--- mask.py\nimport sys\n\nif len(sys.argv) != 2:\n    sys.exit('usage: mask.py WORD')\nword = sys.argv[1]\nprint(word[0] + '*' * len(word) + word[-1])\n\n--- try.sh\necho '> python3 mask.py hello'\npython3 mask.py hello 2> /dev/null\necho \"[exit $?]\"\necho '> python3 mask.py at'\npython3 mask.py at 2> /dev/null\necho \"[exit $?]\"\necho '> python3 mask.py'\npython3 mask.py 2> /dev/null\necho \"[exit $?]\"\n\n--- try.out\n> python3 mask.py hello\nh***o\n[exit 0]\n> python3 mask.py at\nat\n[exit 0]\n> python3 mask.py\n[exit 1]\n\n\nWHAT TO DO\nWrite mask.py.\n\nIt is right when this command succeeds: bash try.sh | diff - try.out\nNow it fails:\nexit 1\n2c2\n< h*****o\n---\n> h***o\n5c5\n< a**t\n---\n> at\n\nWrite the complete content of mask.py."
+ },
+ {
+  "role": "assistant",
+  "thinking": "The check got h*****o and wants h***o: a star for every letter, also for the first and the last. I take two fewer in that one line. Every other line stays as it is. I write it.",
+  "content": "```python\nimport sys\n\nif len(sys.argv) != 2:\n    sys.exit('usage: mask.py WORD')\nword = sys.argv[1]\nprint(word[0] + '*' * (len(word) - 2) + word[-1])\n```"
+ }
+]
