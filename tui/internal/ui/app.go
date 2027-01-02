@@ -818,7 +818,10 @@ const (
 // offerStart says that something is in line, and asks whether the queue is to start when it is stopped. "Press s to start" was one more key
 // to find, and after "it is right" nothing seemed to happen. Whoever says no reads on the page how to start later.
 func (a *App) offerStart(said string) {
-	if a.running || a.missing != "" {
+	_, onTask := a.current.(*taskPage)
+	// The answer of the engine can come late, when the person is at something else: over a field the question took the keys that were
+	// typed, and a "y" or an "s" of a sentence started the queue. It is asked only where s is the key of the queue.
+	if here := (onTask || a.current == screen(a.home)) && !a.current.typing(); a.running || a.missing != "" || !here {
 		a.say(good, said)
 		return
 	}

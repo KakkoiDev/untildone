@@ -113,3 +113,26 @@ func TestAYesToStartNeverStops(t *testing.T) {
 		t.Fatal("a yes to “start it now” stopped the queue")
 	}
 }
+
+// The answer of the engine can take a while (the checks of a big task run once more), and the person goes on meanwhile. A question that
+// came up over a field took the keys that were meant for the field, and a "y" or an "s" in a sentence started the queue.
+func TestTheQuestionToStartDoesNotComeOverWhatIsTyped(t *testing.T) {
+	f := unproven()
+	f.SetDelay("Accept", 300*time.Millisecond)
+	s := newSim(t, f, 100, 30)
+	s.openTask("three lang")
+	s.press("a", "y")
+	s.press("esc", "n")
+	s.see("What do you want?")
+	s.write("a page, ")
+	s.until("the engine has answered", func() bool { return s.a.doing == "" })
+	s.write("yes, in six colours")
+	s.settle(50 * time.Millisecond)
+	s.see("a page, yes, in six colours", "Thank you. The checks run once more.")
+	s.not("Start it now?")
+	if f.Count("StartQueue") != 0 {
+		t.Fatal("a letter of a sentence started the queue")
+	}
+	s.press("esc")
+	s.see("Tasks", "Queue stopped", "s start") // where nothing is typed, s starts as ever
+}
