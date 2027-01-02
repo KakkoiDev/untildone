@@ -2046,6 +2046,26 @@ class Tasks(Case):
                 self.assertEqual([("ALPHA" in texts[1], "BETA" in texts[1], "GAMMA" in texts[1]), "BETA" in texts[2]], [(True, bool(off), True), True])
                 self.assertEqual("Only for later steps, not needed now: two.out\n" in texts[1], not off)
 
+    @proves("P213")
+    def test_the_input_that_only_the_script_of_the_check_names_is_shown(self):
+        """Real: names.sh ran small/names.mini. Seven times the model saw 17 inputs of later steps and not that one, and looked for it."""
+        for n in range(8):
+            self.put(f"small/b{n}.txt", f"LATER{n}\n")
+        self.put("small/long.txt", "NEEDED " + "x" * 60 + "\n")
+        self.put("one.sh", "cat small/long.txt one.txt\n")
+        self.put("one.out", "NEEDED " + "x" * 60 + "\nA\n")
+        self.put("two.sh", "cat " + " ".join(f"small/b{n}.txt" for n in range(8)) + " two.txt\n")
+        self.put("two.out", "".join(f"LATER{n}\n" for n in range(8)) + "B\n")
+        self.put("TASK.md", "# Two files.\n## Steps\n- [ ] Write one.txt\n  check: `bash one.sh | diff - one.out`\n- [ ] Write two.txt\n  check: `bash two.sh | diff - two.out`\n")
+        texts = {}
+
+        def script(n, body):
+            step = step_of(body)
+            texts.setdefault(step, body["messages"][-1]["content"])
+            return {**WRITE, "path": ("one", "two")[step - 1] + ".txt", "content": "AB"[step - 1] + "\n"}
+        self.assertEqual(self.run_task(script, task="TASK.md"), 0, self.out)
+        self.assertEqual([("--- small/long.txt" in t, "--- small/b3.txt" in t) for t in (texts[1], texts[2])], [(True, False), (True, True)])
+
     @proves("P212", "P219", "P220", "P221", "P222")
     def test_who_says_what_a_case_must_print_has_not_seen_the_program(self):
         """Real: the model named a mistake in words, and copied it from the program into what must be printed. The run was a false SUCCESS."""

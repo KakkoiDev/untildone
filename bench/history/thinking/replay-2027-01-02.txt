@@ -1,0 +1,31 @@
+
+STUCK MOMENTS (steps 3 and 8)
+server / setting               n  USEFUL  changes  new look  again  strict    sec  s/useful  thought  limit  farther  passes  broke  bad   moments against as-now
+as-now                        12     67%        3         5      4     92%   32.4      48.5     1348      4        0       0      0    0   
+limit-1000                    12     83%        1         9      2     67%   17.7      21.3      766      6        0       0      1    0   
+limit-500                     12     58%        2         5      4     50%   12.8      21.9      487      9        0       0      0    0   
+no-thinking                   12     33%        0         4      7     33%    6.4      19.1        9     12        0       0      0    0   
+doubt-words                   12     67%        1         7      4     67%   30.5      45.8     1369      3        0       0      1    0   
+act-line                      12     58%        1         6      5     67%   24.1      41.3     1048      3        0       0      0    0   
+flints-words                  12     75%        3         6      3     67%   26.5      35.4     1142      5        0       0      1    0   
+try-it                        12     67%        4         4      4     83%   29.6      44.4     1102      2        0       0      2    0   
+thoughts-kept                 12     75%        1         8      2     75%   34.8      46.4     1383      4        0       0      0    0   
+budget-by-state               12     67%        3         5      3     50%   19.2      28.8      767      9        0       0      0    0   
+kept+budget                   12     67%        1         7      2     58%   22.2      33.4      748      9        0       0      0    1   
+
+CONTROL (the model did the right thing there)
+server / setting               n  USEFUL  changes  new look  again  strict    sec  s/useful  thought  limit  farther  passes  broke  bad   moments against as-now
+as-now                         4     75%        3         0      1     75%   15.1      20.2      433      0        1       1      1    0   
+limit-1000                     4    100%        3         1      0     75%   14.1      14.1      436      1        2       1      0    0   
+limit-500                      4    100%        4         0      0    100%   11.4      11.4      331      1        2       2      1    0   
+no-thinking                    4    100%        3         1      0    100%    8.0       8.0        9      4        1       1      0    0   
+doubt-words                    4    100%        3         1      0     75%   24.6      24.6      771      0        3       2      0    0   
+act-line                       4     75%        3         0      1     75%   35.8      47.7     1190      1        2       2      0    0   
+flints-words                   4    100%        3         1      0    100%   12.5      12.5      279      0        3       3      0    0   
+try-it                         4     50%        1         1      1     75%   37.2      74.5     1375      2        1       1      0    0   
+thoughts-kept                  4     75%        2         1      1     75%   19.3      25.8      725      1        1       1      0    0   
+budget-by-state                4     75%        3         0      1     75%   15.1      20.2      433      0        1       1      1    0   
+kept+budget                    4    100%        3         1      0     75%   19.2      19.2      693      1        2       1      0    0   
+
+USEFUL: changes a file, or looks at a file that was not shown since its last change (Count of bench/overthinking.py). strict: the look must also print lines that are
+not in the conversation. sec: from the first word on, with the writing of a file. farther/passes: the check of the step, run on the changed files. broke: a finished step.

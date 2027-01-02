@@ -3379,6 +3379,15 @@ Causes found: after its file was complete the model wrote on for 27,000 characte
 - **What it changed:** `bench/overthinking.py`, and five rules: `all-in-sight`, `last-words`, `cut-at-quote`, `linux-cat`, `repair-is-no-add` (P1145 to P1149).
 - **Lesson:** "It thinks too much" was a symptom. It thought the same again, because what it had found out was thrown away.
 
+### Eleven ways to shorten a thought, on 16 recorded moments
+
+- **Question:** What makes Flint think less and act more, without doing worse?
+- **Setup:** 16 moments of an interpreter that Flint built: 12 in which it was stuck, 4 in which it did the right thing. Each was sent again in 11 settings, once each, thoughts limited to 2,000 tokens. Useful: a file changed, or a file looked at that was not shown.
+- **Result:** Stuck moments, useful and seconds for each useful action: as it is 67 %, 48.5; limit 1,000: 83 %, 21.3; limit 500: 58 %, 21.9; no thinking 33 %, 19.1; limit by the situation 67 %, 28.8; its own words 75 %, 35.4; earlier thoughts handed on 75 %, 46.4; both 67 %, 33.4; "a wrong attempt costs nothing" 67 %, 44.4; doubt words held back 67 %, 45.8; "change a file now" 58 %, 41.3. In no setting did one of the 12 pass its check or come closer to it. In the 4 good moments nothing was clearly worse, with its own words 3 passed and as it is 1.
+- **Verdict:** partly worked. A limit of 1,000 halves the cost of a useful action; the differences in what is useful are one or two moments of 12.
+- **What it changed:** The limit of 1,000 is measured in whole projects. Reading the moments showed a fault of the harness: in all 7 stuck moments of step 3 the input of the check was not in the prompt, because only the script `names.sh` names it, and 17 examples of later steps were (P213).
+- **Lesson:** read what the model was shown before you ask why it thinks so long. A dozen settings could not help it out of a moment in which the thing it needed was missing.
+
 ## What is still open at the end of this part
 
 - **Correctness.** The best model in the harness passes 5 of 12 runs on the six apps in the latest bench. False "done" is down to 2 of 12.

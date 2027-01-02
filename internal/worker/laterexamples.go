@@ -21,9 +21,14 @@ func (w *Worker) laterExamples(step *task.Step) []string {
 	now, later := pathWord.FindAll(w.state.Goal+" "+step.Text+" "+step.Check), []string{}
 	for _, s := range w.state.Steps {
 		if s.ID <= step.ID {
+			now = append(now, w.namedByScripts(s.Check)...)
+		}
+	}
+	for _, s := range w.state.Steps {
+		if s.ID <= step.ID {
 			continue
 		}
-		for _, word := range pathWord.FindAll(s.Check) {
+		for _, word := range append(pathWord.FindAll(s.Check), w.namedByScripts(s.Check)...) {
 			word = strings.TrimPrefix(word, "./")
 			named := slices.ContainsFunc(now, func(other string) bool { return strings.TrimRight(strings.TrimPrefix(other, "./"), ".") == word })
 			if !named && w.space.IsProtected(word) && !slices.Contains(later, word) {
@@ -32,4 +37,14 @@ func (w *Worker) laterExamples(step *task.Step) []string {
 		}
 	}
 	return later
+}
+
+// namedByScripts are the words for files in the scripts that a check runs. `bash names.sh | diff - names.out` compares what the program makes of
+// small/names.mini, which only names.sh names: a 40B model saw 17 examples of later steps and not that one, looked for it, and wrote the program
+// in its head, in all seven stuck moments of a step.
+func (w *Worker) namedByScripts(check string) (words []string) {
+	for _, text := range w.scriptsOf(check) {
+		words = append(words, pathWord.FindAll(text)...)
+	}
+	return words
 }

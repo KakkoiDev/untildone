@@ -3,7 +3,7 @@
 Made by `python3 docs/ledger.py` from [EXPERIMENTS.md](EXPERIMENTS.md); do not edit by hand. Each line links to the full entry
 with its setup and numbers.
 
-**298 experiments:** 125 worked, 67 failed or were refuted, 56 mixed, 30 inconclusive, 20 other.
+**299 experiments:** 125 worked, 67 failed or were refuted, 56 mixed, 30 inconclusive, 21 other.
 
 ## What failed or was refuted
 
@@ -473,3 +473,4 @@ Read this before proposing something: it may be here. A failure is no ban; it sa
 | [The first whole night of Flint on the Mac: ten projects with trouble (2027-01-02)](EXPERIMENTS.md#the-first-whole-night-of-flint-on-the-mac-ten-projects-with-trouble-2027-01-02) | **other** Partly worked. The queue does what it should; a false `SUCCESS` is the worst end there is, and two projects were lost to mistakes of the harness. | A night shows what single runs hide: the mistakes were in how steps, examples and files of a person are treated, not in the queue. |
 | [A step that names four files, and the model that only read (2027-01-02)](EXPERIMENTS.md#a-step-that-names-four-files-and-the-model-that-only-read-2027-01-02) | **worked** One run. It is the third of the four bigger projects that ends right from zero and says so. | What the harness can know, it should not ask. When a file is missing and has to be written, the next action has one answer. |
 | [Where 58 minutes of an interpreter went: the thought was right, and lost (2027-01-02)](EXPERIMENTS.md#where-58-minutes-of-an-interpreter-went-the-thought-was-right-and-lost-2027-01-02) | **other** The cause is found; the repairs are not measured yet. | "It thinks too much" was a symptom. It thought the same again, because what it had found out was thrown away. |
+| [Eleven ways to shorten a thought, on 16 recorded moments](EXPERIMENTS.md#eleven-ways-to-shorten-a-thought-on-16-recorded-moments) | **other** Partly worked. A limit of 1,000 halves the cost of a useful action; the differences in what is useful are one or two moments of 12. | read what the model was shown before you ask why it thinks so long. A dozen settings could not help it out of a moment in which the thing it needed was missing. |

@@ -373,6 +373,9 @@ func (w *Worker) sourcesAndLeft(step *task.Step, room int, written ...string) (o
 	for _, word := range pathWord.FindAll(step.Text + " " + step.Check) {
 		words[word] = true
 	}
+	for _, word := range w.namedByScripts(step.Check) {
+		words[strings.TrimPrefix(word, "./")] = true
+	}
 	kept := "" // the file that is to be written: it may take up to 7/5 of the room, and the others have what it leaves
 	for _, name := range written {
 		if full, err := w.space.Resolve(name); name != "" && name != w.unseen && err == nil && isFile(full) && !longerThan(full, writerShows(room)) {
