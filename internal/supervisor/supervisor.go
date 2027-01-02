@@ -339,6 +339,10 @@ func (s *Supervisor) hung() error {
 
 const mostMisses = 8 // about two minutes
 
+// lastLook is the longest promise that counts after the time limit, in seconds: a worker only looks at the checks once more then, and
+// says every 15 that it does. A command that runs at the limit is promised for 20.
+var lastLook = 20.0
+
 var oneStart = time.Minute // not more often is a server started again that fails
 
 var missPause = time.Second
@@ -386,8 +390,14 @@ func end(path string, most int64) []byte {
 	return text
 }
 
+// within is how long a promise of that many seconds counts: not for longer after the time limit than a worker needs there to say that it lives.
+// At the limit it ends what it does. One that froze before a wait for the server held the run for four minutes and a half.
+func (s *Supervisor) within(promised float64) time.Duration {
+	return seconds(min(promised, max(s.Config.Left(), 0)+lastLook))
+}
+
 func (s *Supervisor) expectWorker() {
-	s.promise, s.beat = time.Now().Add(time.Minute), py.NewObject()
+	s.promise, s.beat = time.Now().Add(s.within(60)), py.NewObject()
 	task.WriteJSON(s.beatPath(), py.NewObject("due", task.Now()+60, "in", 60, "note", "start", "child", nil))
 }
 
@@ -398,16 +408,26 @@ func (s *Supervisor) serverPath() string { return filepath.Join(s.Store.Dir, "se
 func (s *Supervisor) Clear() (found bool) {
 	defer proc.InFolder(filepath.Dir(s.Store.Dir)).End()
 	left, _ := task.ReadObject(s.beatPath()).Get("alive").([]any)
-	workers := len(left)
+	found = endAll(left)
 	if s.Config.ServerCmd != "" {
-		servers, _ := task.ReadJSON(s.serverPath()).([]any)
-		left = append(left, servers...)
+		s.endServer()
 	}
-	for i, one := range left {
+	return found
+}
+
+// endServer ends the model server that a run in this folder started and could not stop, because it was killed. It says whether one was there.
+func (s *Supervisor) endServer() bool {
+	servers, _ := task.ReadJSON(s.serverPath()).([]any)
+	return endAll(servers)
+}
+
+// endAll ends the process groups [number, when it started] that are still there, and says whether one was.
+func endAll(left []any) (found bool) {
+	for _, one := range left {
 		if row, _ := one.([]any); len(row) == 2 {
 			if born, _ := row[1].(string); born != "" && proc.Born(integer(row[0])) == born {
 				proc.KillGroup(integer(row[0]))
-				found = found || i < workers
+				found = true
 			}
 		}
 	}
@@ -556,7 +576,7 @@ func (s *Supervisor) look() {
 		return
 	}
 	if news := beat.Get("due") != s.beat.Get("due"); news && s.worker != nil && integer(beat.Get("pid")) == s.worker.cmd.Process.Pid {
-		s.promise = time.Now().Add(seconds(Float(beat.Get("in"))))
+		s.promise = time.Now().Add(s.within(Float(beat.Get("in"))))
 	}
 	s.beat = beat
 }
@@ -623,6 +643,8 @@ func (s *Supervisor) Run(stop <-chan os.Signal) (code int) {
 		s.safe.Close()
 		if s.server != nil {
 			s.server.kill()
+		} else if s.endServer() { // of a run that was killed. A run without --server-cmd works with it, and no later one would know of it
+			s.Say("the model server that an earlier run here had started (--server-cmd) and could not stop is stopped now")
 		}
 		if problem != nil {
 			panic(problem)
@@ -765,14 +787,19 @@ func (s *Supervisor) watch() (int, error) {
 		}
 		crashes++
 		s.Store.Log("worker_restart", "why", why, "n", s.restarts)
-		s.Say("started again after a problem: " + why)
 		noDisk := full(s.Store.Dir)
+		alive := now.steps > 0 && integer(beat.Get("pid")) != 0 // it did start, so it is something in the work
+		givenUp, over := crashes > s.Config.MaxCrashes && (!alive || crashes > 2*s.Config.MaxCrashes), s.Config.Over(10)
+		if givenUp || over { // the run ends here: it said "started again" of a worker that was the last one
+			s.Say("not started again after a problem: " + why)
+		} else {
+			s.Say("started again after a problem: " + why)
+		}
 		if noDisk && !toldDisk {
 			s.Say(s.noDisk() + ". Make some room, and the work goes on by itself; stop with Ctrl-C.")
 		}
 		toldDisk = noDisk
-		alive := now.steps > 0 && integer(beat.Get("pid")) != 0 // it did start, so it is something in the work
-		if crashes > s.Config.MaxCrashes && (!alive || crashes > 2*s.Config.MaxCrashes) {
+		if givenUp {
 			// it cannot work here (a broken setup, a full disk), which waiting does not repair
 			s.Store.Log("gave_up", "why", fmt.Sprintf("%d crashes in a row without one turn", crashes))
 			if noDisk {
@@ -787,7 +814,7 @@ func (s *Supervisor) watch() (int, error) {
 		if crashes == s.Config.MaxCrashes && alive && !noDisk { // perhaps it is this step: leave it, go on with the next
 			s.skip = os.WriteFile(filepath.Join(s.Store.Dir, "skip"), nil, 0o666) == nil
 		}
-		if s.Config.Over(10) { // the worker keeps the time, unless it cannot start
+		if over { // the worker keeps the time, unless it cannot start
 			s.outOfTime("while the worker kept crashing")
 			return Incomplete, nil
 		}

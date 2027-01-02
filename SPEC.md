@@ -1456,6 +1456,10 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1212** While the hidden check of a bench case runs, its text is in no list of processes (`ps`): it goes to its shell through a pipe and not as a word of the command line. With `--jobs` the model of another run is at work at that time, and a model that lists the processes would have read the check. What the check starts is listed under its own name, as any program is.
 
+**P1190** A promise in `heartbeat.json` counts for 20 s after the limit of `--hours` at most, whenever it was given: at the limit a worker ends what it does, and while it looks at the checks once more it says every 15 s that it lives. So a worker that froze is replaced, or the run ended, 40 s after the limit at the latest (the 20 s of P14 after the promise), whatever it had promised. One that froze before it asked whether the server works held a run of 4 seconds for three minutes, and with the usual settings for up to four minutes and a half.
+
+**P1191** The model server that `--server-cmd` started is not left for ever when its run was killed with its supervisor, which alone could stop it (P20). The next run in that folder ends it: one with a `--server-cmd` before it starts its own, and one without, which works with the server that answers (`untildone run` goes on and takes no `--server-cmd` from the project folder), when it ends, and it says so. Only the process that `server.json` names is ended, and only when it is still the one that was started then. The server of a killed run stayed in memory after the run that went on had ended, and no later run knew of it.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

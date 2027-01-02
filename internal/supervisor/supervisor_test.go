@@ -101,6 +101,9 @@ func standIn(script []string, folder, supervisor string) {
 			time.Sleep(50 * time.Millisecond)
 		}
 		os.Exit(0)
+	case "promise": // a long one, as before a wait for the server, and then nothing: frozen
+		heart.Beat(300, "wait")
+		time.Sleep(5 * time.Minute)
 	case "command": // it runs until somebody ends it
 		heart.Running(map[string]string{"": "pkill untildone; sleep 300", "check": "sleep 300", "other": "killall untildone"}[arg])
 		child, _ := proc.Start(func() *exec.Cmd { return proc.Command("", "sleep", "300") }, 1, nil)
@@ -227,11 +230,62 @@ func TestAFrozenWorkerIsReplacedWithItsCommand(t *testing.T) {
 	r.until(func() bool { return gone(child) })
 }
 
+// A worker that froze held the run for all of its promise, also past the time limit: four minutes and a half with the usual settings.
+func TestAFrozenWorkerDoesNotHoldTheRunPastItsLimit(t *testing.T) {
+	defer func(was float64) { lastLook = was }(lastLook)
+	lastLook = 0.5
+	r := prepare(t, "promise exit=12") // the next worker ends the run as every worker does at the limit
+	r.keeper.Config.EndIn(1)
+	began := time.Now()
+	r.ends(Incomplete)
+	if took, restarts := time.Since(began), r.events("worker_restart"); took > 20*time.Second || len(restarts) != 1 || restarts[0].String("why") != "no sign of life (last: wait)" {
+		t.Errorf("%v, %v", took, restarts)
+	}
+}
+
+// Nor does one that freezes after the limit, whatever it promised: then a worker only looks at the checks once more.
+func TestAWorkerThatFreezesAfterTheLimitIsNotWaitedForLong(t *testing.T) {
+	defer func(was float64) { lastLook = was }(lastLook)
+	lastLook = 0.5
+	r := prepare(t, "promise")
+	r.keeper.Config.EndIn(-9)
+	began := time.Now()
+	r.ends(Incomplete)
+	if took := time.Since(began); took > 20*time.Second {
+		t.Error(took)
+	}
+	if store, _ := task.Open(filepath.Dir(r.keeper.Store.Dir)); store.State.Status != "incomplete" {
+		t.Errorf("%+v", store.State)
+	}
+}
+
 func TestAWorkerThatNeverStartsIsGivenUp(t *testing.T) {
 	r := prepare(t, "exit=1")
 	r.ends(CannotRun)
 	if r.starts() != 4 || !strings.Contains(r.said[len(r.said)-1], "giving up") {
 		t.Errorf("%d starts, %q", r.starts(), r.said)
+	}
+}
+
+// "started again after a problem" was also said of the last worker, after which the run ended.
+func TestOnlyAWorkerThatIsStartedAgainIsSaidToBe(t *testing.T) {
+	for script, want := range map[string]int{"exit=1": CannotRun, "freeze": Incomplete} {
+		r := prepare(t, script)
+		if want == Incomplete {
+			r.keeper.Config.EndIn(-11)
+		}
+		r.ends(want)
+		again, not := 0, 0
+		for _, text := range r.said {
+			if strings.HasPrefix(text, "started again after a problem: ") {
+				again++
+			} else if strings.HasPrefix(text, "not started again after a problem: ") {
+				not++
+			}
+		}
+		if again != r.starts()-1 || not != 1 {
+			t.Errorf("%s: %d starts, it said %q", script, r.starts(), r.said)
+		}
 	}
 }
 
@@ -317,6 +371,31 @@ func TestWhatAnotherSupervisorLeftIsEnded(t *testing.T) {
 	r.until(func() bool { return gone(old) })
 	if gone(other) {
 		t.Error("a stranger was killed")
+	}
+}
+
+// A run that goes on without --server-cmd works with the model server that a killed run left, and nobody ended it: it stayed for ever.
+func TestTheServerThatAKilledSupervisorLeftIsEndedAtTheEnd(t *testing.T) {
+	r := prepare(t, "exit=0")
+	var left [2]*exec.Cmd
+	for i := range left {
+		cmd, err := proc.Start(func() *exec.Cmd { return proc.Command("", "sleep", "300") }, 1, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		go cmd.Wait()
+		defer cmd.Process.Kill()
+		left[i] = cmd
+	}
+	server, other := left[0].Process.Pid, left[1].Process.Pid
+	task.WriteJSON(r.keeper.serverPath(), [][]any{{server, proc.Born(server)}, {other, "1"}})
+	if r.keeper.Clear(); gone(server) {
+		t.Fatal("it is ended before the run could work with it")
+	}
+	r.ends(Done)
+	r.until(func() bool { return gone(server) })
+	if gone(other) || len(r.said) != 1 || !strings.Contains(r.said[0], "--server-cmd") {
+		t.Errorf("a stranger was killed: %v; it said %q", gone(other), r.said)
 	}
 }
 
@@ -487,11 +566,14 @@ func TestAServerCommandThatNeverWorks(t *testing.T) {
 func TestAServerCommandThatEndsLateOrLeavesNothingIsGivenUp(t *testing.T) {
 	missPause = time.Millisecond
 	defer func() { missPause = time.Second }()
-	for command, starts := range map[string]int{"bash -c 'sleep 0.65; exit 1'": mostMisses, "true": mostHangs} {
+	for command, starts := range map[string]int{"bash -c 'sleep 0.9; exit 1'": mostMisses, "true": mostHangs} {
 		t.Run(command, func(t *testing.T) {
 			r := prepare(t, "live")
 			r.keeper.Patient = true
 			r.keeper.Config.ServerCmd, r.keeper.Config.ServerWait = command, 0.4
+			if starts == mostMisses { // it ends 0.3 s after the wait, and 0.3 s before it hangs: with 0.65 and 0.4 a busy machine took one start in two runs for a hang
+				r.keeper.Config.ServerWait = 0.6
+			}
 			r.ends(CannotRun)
 			if got := len(r.events("server_start")); got != starts {
 				t.Errorf("%d starts, %q", got, r.said)
