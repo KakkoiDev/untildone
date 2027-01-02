@@ -202,7 +202,7 @@ func (c *create) resize(w, h int) {
 		return
 	}
 	c.w, c.h = w, h
-	hints(h >= 7, c.where)
+	hints(h >= 7, w, c.where)
 	least := 1
 	if h >= 7 {
 		least = 2 // with one line, the text is out of sight as soon as it goes on to the next
@@ -213,6 +213,11 @@ func (c *create) resize(w, h int) {
 	}
 	c.what.Description(about).Lines(max(least, min(6, h-13)))
 	c.who.Height(1 + map[bool]int{true: 2, false: c.ways}[h < 14]) // the list scrolls in a low window: what is typed needs the room
+	who := "Who writes the steps?"
+	if h < 14 { // one or two of them are in sight there, and nothing said that there are more
+		who += fmt.Sprintf(" (%d ways: ↑↓)", c.ways)
+	}
+	c.who.Title(who)
 	c.form.WithWidth(w - 2).WithHeight(h)
 	if c.form.GetFocusedField().GetKey() != "dir" {
 		c.where.field.Value(&c.dir) // else it goes on showing the end that a narrower window had room for
@@ -385,8 +390,11 @@ func (c *create) update(msg tea.Msg) tea.Cmd {
 			c.ask()
 			return c.form.Init()
 		}
-		if c.dir == c.proposed { // else the person has said where: the work went on in the folder of the file, without a word
-			c.dir = homely(filepath.Dir(msg.path), a.opt.Home)
+		// The folder of the file, unless the person has said where: the work went on in the folder of the file, without a word. A file that
+		// lies in the home folder itself keeps the folder that was proposed: no task can work in all of the home folder, and that was
+		// said only at the very end, as "It is not in line".
+		if folder := filepath.Dir(msg.path); c.dir == c.proposed && folder != a.opt.Home && folder != "/" {
+			c.dir = homely(folder, a.opt.Home)
 			c.proposed = c.dir
 		}
 		text, draft := engine.Read(msg.text)
@@ -470,7 +478,7 @@ func (c *create) taskFile() string {
 func (c *create) answered() tea.Cmd {
 	c.problem = ""
 	if path := c.taskFile(); path != "" && c.how != keep {
-		name := strings.TrimSpace(c.goal)
+		name, home := strings.TrimSpace(c.goal), c.app.opt.Home
 		return to(c, func() tea.Msg {
 			info, err := os.Stat(path)
 			if errors.Is(err, fs.ErrNotExist) && sentenceNamingAFile(name) {
@@ -483,10 +491,27 @@ func (c *create) answered() tea.Cmd {
 			if err == nil {
 				data, err = os.ReadFile(path)
 			}
-			return fileMsg{path, clean(string(data)), string(data), err}
+			return fileMsg{path, clean(string(data)), string(data), noFile(err, homely(path, home))}
 		})
 	}
 	return c.goOn()
+}
+
+// noFile says why the file that was named is no task, in words for somebody who typed its name: "Stat /home/ada/nope/TASK.md: no such
+// file or directory" stood there.
+func noFile(err error, name string) error {
+	var at *fs.PathError
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, fs.ErrNotExist):
+		return errors.New("There is no file " + name + ". Look at the name again, or say in your own words what you want.")
+	case errors.Is(err, fs.ErrPermission):
+		return errors.New("You are not allowed to read " + name + ". Say in your own words what you want, or take another file.")
+	case errors.As(err, &at):
+		return errors.New(name + " cannot be read (" + at.Err.Error() + "). Say in your own words what you want, or take another file.")
+	}
+	return err
 }
 
 // sentenceNamingAFile: "Add a list to docs/guide.md" is a wish, also when it ends like a path. A path with spaces begins like one.
@@ -607,8 +632,15 @@ func (c *create) key(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 func (c *create) keys() []key.Binding {
 	switch c.stage {
 	case asking:
-		return []key.Binding{bind("enter", "next", "enter"), bind("esc", "leave", "esc"), bind("ctrl+o", "folders", "ctrl+o"),
-			bind("ctrl+j", "new line", "ctrl+j"), bind("shift+tab", "back", "shift+tab"), bind("f1", "help", "f1")}
+		// The keys of the field one is in: "ctrl+j new line" stood under a list of three choices, and nothing said that the arrows choose.
+		leave, folders, back, help := bind("esc", "leave", "esc"), bind("ctrl+o", "folders", "ctrl+o"), bind("shift+tab", "back", "shift+tab"), bind("f1", "help", "f1")
+		switch c.form.GetFocusedField().GetKey() {
+		case "dir":
+			return []key.Binding{bind("enter", "next", "enter"), leave, folders, back, help}
+		case "how":
+			return []key.Binding{bind("↑↓", "choose", "up", "down"), bind("enter", "go on", "enter"), leave, back, help}
+		}
+		return []key.Binding{bind("enter", "next", "enter"), leave, folders, bind("ctrl+j", "new line", "ctrl+j"), help}
 	case drafting:
 		return []key.Binding{bind("esc", "cancel", "esc")}
 	case editing:

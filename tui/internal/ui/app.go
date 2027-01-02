@@ -717,6 +717,9 @@ const (
 	fromOther = "press esc, then o"
 )
 
+// noServerYet is for somebody who has never started one; the help opens at that topic then.
+const noServerYet = " No server yet? Press ? for how to get one."
+
 const noModel = "The server answers, but it has no model yet. With Ollama: ollama pull qwen3:1.7b"
 
 // how says the keys that lead to the settings from where the person is: o is a key of the list of tasks alone.

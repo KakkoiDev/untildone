@@ -3,6 +3,8 @@ package ui
 import (
 	"testing"
 	"time"
+
+	"github.com/KakkoiDev/untildone/tui/internal/engine"
 )
 
 // Quitting asks first wherever something is written that is not kept, also from the help in front of it. q in the help closed the whole
@@ -66,4 +68,22 @@ func TestTheQuestionEndsWithItsReason(t *testing.T) {
 	s.until("the task in the list", func() bool { return len(s.a.tasks) == 1 })
 	s.not("is not in line yet")
 	s.see("Your task is in line.")
+}
+
+// Found by using it: somebody writes their first task, leaves the page with esc, and the list says "No tasks yet" and nothing else, or
+// only that no server answers. What they wrote was kept, and nothing said so.
+func TestAFirstTaskThatWasLeftIsNotForgotten(t *testing.T) {
+	for name, f := range map[string]*engine.Fake{"server up": emptyFake(), "no server": with(func(f *engine.Fake) { f.TaskList, f.Running, f.Servers = nil, false, nil })()} {
+		s := newSim(t, f, 80, 24)
+		s.see("No tasks yet")
+		s.press("n")
+		s.see("What do you want?")
+		s.write("Sum sales.csv by month")
+		s.press("esc")
+		s.see("No tasks yet", "Your new task is not in line yet. Press n to go on with it.")
+		s.press("n")
+		if s.see("Sum sales.csv by month"); t.Failed() {
+			t.Fatal(name)
+		}
+	}
 }

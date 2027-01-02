@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -42,23 +43,25 @@ func taskState(t *engine.Task) state {
 		}
 		return state{"!", bad, words + "; to try again, press r"}
 	}
-	var fails, empty, open int
+	var fails, empty, open, unsaid int
 	for _, s := range p.Steps {
 		if s.Status == "todo" || s.Status == "active" {
 			open++
 		} else if s.Status == "settled" && s.Empty {
 			empty++
+		} else if s.Status == "settled" && strings.TrimSpace(s.Check) == "" {
+			unsaid++
 		} else if s.Status == "settled" {
 			fails++
 		}
 	}
 	// How it ended is said in the words of the report. What the queue keeps is from its own run, and a rework since then is not in it.
 	if p.Verdict != "" {
-		words := p.Verdict + ": " + oneLine(p.Why)
+		words := p.Verdict + ": " + inScreenWords(oneLine(p.Why))
 		switch {
 		case p.Verdict == "SUCCESS":
 			return state{"✓", good, words}
-		case fails > 0 && empty == 0:
+		case fails+unsaid > 0 && empty == 0:
 			return state{"~", warn, words}
 		case p.Verdict == "UNPROVEN":
 			return state{"?", warn, words}
@@ -73,14 +76,17 @@ func taskState(t *engine.Task) state {
 		}
 		parts = append(parts, engine.Plural(fails, "check")+does)
 	}
+	if unsaid > 0 { // as the report says it: a step without a check has none that does not pass
+		parts = append(parts, engine.Plural(unsaid, "step")+" without a check not finished")
+	}
 	if empty > 0 {
 		parts = append(parts, engine.Plural(empty, "step")+" given up")
 	}
 	switch {
 	case empty > 0:
 		return state{"!", bad, "finished: " + strings.Join(parts, ", ")}
-	case fails > 0:
-		return state{"~", warn, "finished: " + parts[0]}
+	case fails+unsaid > 0:
+		return state{"~", warn, "finished: " + strings.Join(parts, ", ")}
 	case open > 0: // a repair since then ended without a report
 		return state{"~", warn, "stopped before it was done; to go on, press r"}
 	case strings.HasPrefix(t.Result, "done"):
@@ -91,6 +97,20 @@ func taskState(t *engine.Task) state {
 		return state{"?", warn, t.Result}
 	}
 	return state{"~", warn, or(t.Result, "finished")}
+}
+
+// The report is written for the command line. Where its reason names a command or an option for something that has a key here, the
+// screen says it in its own words: somebody who has never seen a terminal read "(`untildone draft`), and TASK.md still has the line
+// that says so" under their first task. The verdict itself is never touched, and a reason that is not known stays as it is.
+const (
+	draftedForCLI    = "the model thought them up itself (`untildone draft`), and TASK.md still has the line that says so"
+	draftedForScreen = "the model thought them up itself, and you have not said yet that they are right"
+)
+
+var optionHint = regexp.MustCompile(" \\((?:--[a-z-]+(?: \\d+)?|`untildone [a-z ]+`)\\)")
+
+func inScreenWords(why string) string {
+	return optionHint.ReplaceAllString(strings.Replace(why, draftedForCLI, draftedForScreen, 1), "")
 }
 
 // atWork is a task with a run on it. One that waits for the model server does not work, and that is not said of it.
@@ -160,6 +180,9 @@ func stepState(s engine.Step) state {
 		}
 		if s.Suspected {
 			return state{"~", warn, "the model's own case still does not come out right; the case may be what is wrong"}
+		}
+		if strings.TrimSpace(s.Check) == "" { // nothing failed: there was nothing that could tell
+			return state{"~", warn, "worked on, but never said to be done, and it has no check to tell; the best version was kept"}
 		}
 		return state{"~", warn, "finished, but its check does not pass; the best version was kept"}
 	case "active":

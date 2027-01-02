@@ -9,16 +9,16 @@
    took 47 min, 61 turns of the model qwen2.5-coder:1.5b, untildone stepped in
    9 times
 
+   Something is wrong or missing?
+   Press r and say what: the model repairs it.
    Your folder
    ~/projects/recipes
    Your files as they were before
    ~/projects/recipes/.untildone/original/files
    Every prompt, answer and action
    ~/projects/recipes/.untildone
-   Something is wrong or missing?
-   Press r and say what: the model repairs it.
 
    Report
 
 
- tab next tab  r repair  esc back  ↑↓ scroll  s stop the queue  f files …
+ tab next tab  r repair  esc back  f files  ? help  ↑↓ scroll  s stop the queue

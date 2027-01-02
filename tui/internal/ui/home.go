@@ -327,8 +327,14 @@ func (h *home) note() note {
 		return note{}
 	case h.trouble() != "":
 		return note{bad, h.trouble()}
+	case len(a.tasks) == 0 && a.unsaved(): // the page says "No tasks yet", and the head says what the server does
+		return note{plain, unsavedTask}
 	case a.known() && !a.server.Up && (a.settings.ServerCmd == "" || a.running):
-		return note{warn, noServer(a.settings.URL, a.server, fromList)}
+		text := noServer(a.settings.URL, a.server, fromList)
+		if len(a.tasks) == 0 && !a.server.WantsKey { // with tasks in the list, somebody has had a server before
+			text += noServerYet
+		}
+		return note{warn, text}
 	case a.emptyServer():
 		return note{warn, noModel}
 	case a.lacksModel():
@@ -348,11 +354,25 @@ func (h *home) note() note {
 	case !a.running && slices.ContainsFunc(a.tasks, engine.Task.Orphan):
 		return note{warn, "The queue was killed, and its task works on alone. Press s to stop it."}
 	case a.unsaved():
-		return note{plain, "Your new task is not in line yet. Press n to go on with it."}
+		return note{plain, unsavedTask}
 	case !a.running && waiting > 0:
 		return note{plain, "The queue is stopped, and " + engine.Plural(waiting, "task") + " wait" + map[bool]string{true: "s"}[waiting == 1] + ". Press s to start."}
 	case a.running:
 		return note{dim, "You may close this screen (q): the work goes on without it."}
+	}
+	// A task with the mark ? is through, and the list said only "All work is over": that it waits for the word of the person stood on its
+	// own page alone.
+	unproven := 0
+	for i := range a.tasks {
+		if canAccept(&a.tasks[i]) {
+			unproven++
+		}
+	}
+	switch {
+	case unproven == 1:
+		return note{plain, "All work is over. One task (?) is finished but not proven: only you can say whether it is right. Press enter to look at it."}
+	case unproven > 1:
+		return note{plain, fmt.Sprintf("All work is over. %d tasks (?) are finished but not proven: only you can say whether they are right. Press enter to look at one.", unproven)}
 	}
 	return note{dim, "All work is over. Press enter to see how a task went, or n for a new one."}
 }
@@ -367,6 +387,8 @@ func (h *home) trouble() string {
 	}
 	return ""
 }
+
+const unsavedTask = "Your new task is not in line yet. Press n to go on with it."
 
 const welcome = `Hand in a task, and a small model on your own machine works on it until it is finished. That can take minutes or a whole night; you can leave.
 
