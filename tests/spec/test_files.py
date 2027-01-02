@@ -1,6 +1,7 @@
 """What happens to the files of the project, and what a command may do."""
 import json
 import os
+import signal
 import time
 import unittest
 
@@ -270,6 +271,18 @@ class Kept(Case):
                                        "--effort", "8", check="python3 test_x.py", task="make the file right"), 5, self.out)
         self.assertEqual(self.text("out.txt"), "one two\n")
 
+    @proves("P48", "P1200")
+    def test_the_best_version_is_kept_behind_thousands_of_files(self):
+        """A folder of data came before the program. The snapshot of a step took the first 4000 files, so the program was in none: the report
+        said that the best version was kept, and the last one was there."""
+        for n in range(4100):
+            self.put(f"data/{n}.txt", "")
+        self.put("test_x.py", "t = open('src/out.txt').read()\nassert 'one' in t\nassert 'two' in t\nassert 'three' in t\n")
+        write = {**WRITE, "path": "src/out.txt"}
+        self.assertEqual(self.run_task(lambda n, body: {**write, "content": "one two\n" if n == 1 else f"nothing {n}\n"} if kind(body) == "action" else "```\nzero\n```",
+                                       "--effort", "2", "--rework", "0", "--hours", "0.1", check="python3 test_x.py", task="make the file right", limit=400), 5, self.out)
+        self.assertEqual(self.text("src/out.txt"), "one two\n")
+
     @proves("P164")
     def test_the_model_reads_what_the_broken_check_said(self):
         """Real: "this BROKE finished work", and not that the compiler had named the line. Five minutes of guessing."""
@@ -340,6 +353,57 @@ class Kept(Case):
         self.assertEqual(self.run_task(script), 0, self.out)
         self.assertEqual((self.text("a.txt"), self.there("junk.txt"), len(self.journal("turn"))), ("a\n", [False], 17))
         self.assertTrue(list((self.root / ".untildone/set-aside").glob("*/junk.txt")))
+
+
+class AfterANewStart(Case):
+    """What a worker noted in the state is there for the next one."""
+    not_about = ("to-the-end",)   # not about the rules of a task, for which the window of these runs is too small
+
+    @proves("P925")
+    def test_what_a_check_wrote_is_known_to_the_next_worker(self):
+        """The first version wrote the index, and the worker was killed. The next worker got a version that writes the page and forgets the index:
+        the check found the old index, and it was a SUCCESS."""
+        start = "import os, sys\nos.makedirs(sys.argv[2], exist_ok=True)\ntext = open(sys.argv[1] + '/a.txt').read().strip()\n"
+        page = "open(sys.argv[2] + '/page.html', 'w').write(f'<p>{text}</p>\\n')\n"
+        index = "open(sys.argv[2] + '/index.html', 'w').write(f'<ul>{text}</ul>\\n')\n"
+        for name, text in {"one/a.txt": "hello\n", "post.sh": "python3 pages.py one out\ncat out/page.html\n", "post.out": "<p>hello</p>\n",
+                           "index.sh": "python3 pages.py one out\ncat out/index.html\n", "index.out": "<ul>hello</ul>\n"}.items():
+            self.put(name, text)
+        self.steps("Write pages.py, which writes page.html | bash post.sh | diff - post.out\nWrite out.txt, which says ok | grep -q ok out.txt\n"
+                   "Add index.html to pages.py | bash index.sh | diff - index.out", "Write pages.py as the steps say.")
+        killed = []
+
+        def script(n, body):
+            if kind(body) != "action" and not wants_file(body):
+                return {"command": "none"}
+            if step_of(body) == 2 and not killed:
+                killed.append(self.state()["steps"][0].get("wrote"))
+                os.kill(self.worker_pid(), signal.SIGKILL)
+                return ("drop",)
+            if step_of(body) == 2:
+                return WRITE
+            return {**WRITE, "path": "pages.py", "content": start + (page if self.journal("turn") else index)}
+        code = self.run_task(script, "--rework", "0", "--effort", "3", "--hours", "0.1", task="TASK.md")
+        self.assertEqual(killed, [{"bash post.sh | diff - post.out": ["out/index.html", "out/page.html"]}], self.out)
+        self.assertEqual((code, self.text("pages.py")), (5, start + page), self.out)
+        self.assertIn("The program does not write out/index.html", self.out)
+        self.assertTrue(self.journal("old_output"))
+
+
+class TheHistory(Case):
+    @proves("P1201")
+    def test_a_git_folder_that_the_model_deleted_is_named(self):
+        """.git is in no copy, and the report said nothing when it was gone."""
+        for command, told in (("rm -rf .git; echo ok > out.txt", True), ("echo more > .git/index; echo ok > out.txt", False)):
+            with self.subTest(command):
+                self.again()
+                (self.root / ".git/objects").mkdir(parents=True, exist_ok=True)
+                self.put(".git/HEAD", "ref: refs/heads/main\n")
+                self.asks_first()
+                self.assertEqual(self.run_task(lambda n, body: shell(command)), 0, self.out)
+                self.assertEqual("there is NO copy (too large, or not readable): .git" in self.out, told, self.out)
+                code, out = self.cli("status", "--json")
+                self.assertEqual(json.loads(out)["no_copy"], [".git"] if told else [], out)
 
 
 if __name__ == "__main__":

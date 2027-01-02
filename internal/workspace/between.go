@@ -20,8 +20,8 @@ const ended = ".untildone/ended.json"
 // Leave writes down how the files are when a run has ended, so that the next one can tell what a person changed in between. See Between.
 func (s *Space) Leave() error {
 	rows := py.NewObject()
-	for _, path := range union(s.Files(), s.likeFolders()) {
-		rows.Set(bytesToText(s.Rel(path)), content(path))
+	for n, path := range union(s.FilesN(copyMany), s.likeFolders()) { // as many as a snapshot knows: what it knows, it puts back
+		rows.Set(bytesToText(s.Rel(path)), s.contentAt(n, path))
 	}
 	return writeWhole(s.at(ended), []byte(toJSON(rows)))
 }
@@ -36,6 +36,15 @@ func content(path string) string {
 		return fmt.Sprint(stamp(info)...)
 	}
 	return digestOf(path)
+}
+
+// contentAt is content for the files of the project in their order. Behind the first 4000, one that is as in the copy of the originals is not
+// read, and its size and time do: it is the person's from the beginning, and ten thousand photos would take minutes at the end of every run.
+func (s *Space) contentAt(n int, path string) string {
+	if info, err := os.Lstat(path); n >= mostFiles && err == nil && s.asBegan(s.Rel(path), info) {
+		return fmt.Sprint(stamp(info)...)
+	}
+	return content(path)
 }
 
 func digestOf(path string) string {
@@ -54,7 +63,7 @@ func digestOf(path string) string {
 // Between names the files that a person changed, made or deleted since the last run ended: they are not as Leave wrote them down. When everything
 // was killed at once nothing was written down; then it is what changed after the last sign of life, as in GiveBack, and nothing when that is not known.
 func (s *Space) Between(killed bool) []string {
-	names, now := []string{}, union(s.Files(), s.likeFolders())
+	names, now := []string{}, union(s.FilesN(copyMany), s.likeFolders())
 	data, err := os.ReadFile(s.at(ended))
 	read, _ := fromJSON(data)
 	rows, _ := read.(*py.Object)
@@ -68,10 +77,10 @@ func (s *Space) Between(killed bool) []string {
 		return names
 	}
 	there := map[string]bool{}
-	for _, path := range now {
+	for n, path := range now {
 		rel := s.Rel(path)
 		there[rel] = true
-		if key := bytesToText(rel); !rows.Has(key) && rows.Len() < mostFiles || rows.Has(key) && rows.Get(key) != any(content(path)) {
+		if key := bytesToText(rel); !rows.Has(key) && rows.Len() < copyMany || rows.Has(key) && rows.Get(key) != any(s.contentAt(n, path)) {
 			names = append(names, rel)
 		}
 	}

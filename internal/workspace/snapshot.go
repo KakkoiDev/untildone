@@ -27,12 +27,38 @@ const (
 )
 
 // Save copies the files as they are, taken when a step starts. Covers what shell commands change, too.
-func (s *Space) Save(where string) error { return s.save(where, copyFile, mostFiles, mostFiles) }
+//
+// It knows as many files as the originals copy. It took the first 4000 and knew nothing of the rest: behind a folder of data the program of the
+// model was in no snapshot, "the best version was kept" left the last one, and finished work that a later step broke did not come back. Of
+// what comes after the first 4000 it copies what is not as in the originals, which is the work of the model; the rest comes back from there.
+func (s *Space) Save(where string) error { return s.save(where, copyFile, mostFiles, copyMany, true) }
 
 // SaveOriginal is for the copy that stays: whatever the model does to a file of the user can be undone, or is at least told.
-func (s *Space) SaveOriginal(where string) error { return s.save(where, copyAll, copyMany, knownMany) }
+func (s *Space) SaveOriginal(where string) error {
+	return s.save(where, copyAll, copyMany, knownMany, false)
+}
 
-func (s *Space) save(where string, largest int64, many, known int) error {
+// alive gives a sign of life after every 20 MB or 2000 files that it is told of, as Try does: a snapshot of thousands of files, on a slow
+// disk, takes longer than a worker may be silent.
+func (s *Space) alive() func(size int64) {
+	unsaid := int64(0)
+	return func(size int64) {
+		if unsaid += size + 10_000; unsaid > 20_000_000 {
+			s.Beat(15, "tool")
+			unsaid = 0
+		}
+	}
+}
+
+// asBegan: the copy of the originals has this file as it is now, by size and time.
+func (s *Space) asBegan(rel string, info fs.FileInfo) bool {
+	was, err := os.Lstat(s.at(filepath.Join(".untildone/original/files", rel)))
+	return err == nil && was.Mode().IsRegular() && slices.Equal(stamp(was), stamp(info))
+}
+
+// step: of the files after the first `many`, up to as many again are copied when they are not as in the originals, and it gives signs of
+// life. The copy of the originals is made under the promise of a worker that begins, which is longer.
+func (s *Space) save(where string, largest int64, many, known int, step bool) error {
 	// The list goes first: files without a list are no snapshot, a list without files would be a wrong one.
 	if err := os.Remove(filepath.Join(where, "list.json")); err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission) {
 		return err
@@ -43,15 +69,22 @@ func (s *Space) save(where string, largest int64, many, known int) error {
 		return err // files that were not seen would later pass for new ones
 	}
 	files = union(files, s.likeFolders())
-	rows, without, total := py.NewObject(), py.NewObject(), int64(0)
+	rows, without, total, more, alive := py.NewObject(), py.NewObject(), int64(0), 0, s.alive()
 	for n, path := range files {
 		info, err := os.Stat(path)
 		if err != nil {
 			continue
 		}
 		rel := s.Rel(path)
+		if step {
+			alive(info.Size())
+		}
+		wanted := n < many || step && more < many && !s.asBegan(rel, info)
 		// It can be gone meanwhile, not readable, or there is no room: then it is never brought back, and named when it changes.
-		kept := n < many && info.Size() <= largest && total+info.Size() <= copyAll && copy2(path, filepath.Join(where, "files", rel)) == nil
+		kept := wanted && info.Size() <= largest && total+info.Size() <= copyAll && copy2(path, filepath.Join(where, "files", rel)) == nil
+		if kept && n >= many {
+			more++
+		}
 		if kept {
 			total += info.Size()
 		} else if exists(path) {
@@ -70,6 +103,9 @@ func (s *Space) save(where string, largest int64, many, known int) error {
 	}
 	if len(s.wanted) > 0 {
 		list.Set("wanted", namesToText(s.wanted))
+	}
+	if _, err := os.Lstat(s.at(".git")); err == nil { // no copy is made of it, but that it is gone can be told, see ChangedSince
+		list.Set("git", true)
 	}
 	return writeWhole(filepath.Join(where, "list.json"), []byte(toJSON(list))) // written last: no list, no snapshot
 }
@@ -164,6 +200,7 @@ type snapshot struct {
 	folders []string
 	closed  []string // folders that could not be read
 	wanted  []string // see LookAt
+	git     bool     // there was a .git
 }
 
 // readSnapshot takes no list that names something outside of the project: we wrote no such list, the folder came from somebody else or a
@@ -180,6 +217,7 @@ func readSnapshot(where string) (*snapshot, bool) {
 		return nil, false
 	}
 	out := &snapshot{kept: map[string]bool{}, without: map[string][]any{}}
+	out.git, _ = list.Get("git").(bool)
 	for _, name := range rows.Keys() {
 		kept, _ := rows.Get(name).(bool)
 		out.kept[textToBytes(name)] = kept
@@ -257,6 +295,10 @@ func (s *Space) ChangedSince(where string) (changed, lost []string) {
 			lost = append(lost, rel)
 		}
 	}
+	// The history of the project. It is in no copy, and `rm -rf .git` by the model went unnoticed: the report said nothing.
+	if _, err := os.Lstat(s.at(".git")); saved.git && err != nil {
+		lost = append(lost, ".git")
+	}
 	slices.Sort(changed)
 	slices.Sort(lost)
 	return changed, lost
@@ -324,8 +366,9 @@ func (s *Space) BackTo(where, aside string, newFiles bool) ([]string, error) {
 		undone, problems = append(undone, moved...), append(problems, wrong...)
 	}
 	slices.Sort(names)
-	began, texts := Began{s: s, where: where, saved: saved}, []string{}
+	began, texts, alive := Began{s: s, where: where, saved: saved}, []string{}, s.alive()
 	for _, rel := range names {
+		alive(0)
 		path, copied := s.at(rel), filepath.Join(where, "files", rel)
 		kept, old := saved.kept[rel]
 		if old && !kept {
