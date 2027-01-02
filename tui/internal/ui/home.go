@@ -372,11 +372,23 @@ func (h *home) note() note {
 			unproven++
 		}
 	}
+	// "Press enter to look at it" stood there also while the cursor was on another task, and enter opened that one.
+	way, at := "", h.list.Index()
+	if t := h.selected(); t == nil || !canAccept(t) {
+		way = "Go to %s and press enter."
+		for i, item := range h.list.VisibleItems() {
+			if r := item.(row); canAccept(&r.Task) {
+				way = "Go to %s with " + map[bool]string{true: "↑", false: "↓"}[i < at] + " and press enter."
+				break
+			}
+		}
+	}
 	switch {
 	case unproven == 1:
-		return note{plain, "All work is over. One task (?) is finished but not proven: only you can say whether it is right. Press enter to look at it."}
+		return note{plain, "All work is over. One task (?) is finished but not proven: only you can say whether it is right. " + fmt.Sprintf(or(way, "Press enter to look at %s."), "it")}
 	case unproven > 1:
-		return note{plain, fmt.Sprintf("All work is over. %d tasks (?) are finished but not proven: only you can say whether they are right. Press enter to look at one.", unproven)}
+		return note{plain, fmt.Sprintf("All work is over. %d tasks (?) are finished but not proven: only you can say whether they are right. ", unproven) +
+			fmt.Sprintf(or(way, "Press enter to look at this %s."), "one")}
 	}
 	return note{dim, "All work is over. Press enter to see how a task went, or n for a new one."}
 }
