@@ -80,6 +80,27 @@ var (
 	whatItTakes = regexp.MustCompile(`(?i)\s(?:to|into|as|in|inside|from|out|of|but|except|with|without|so|that|which)\b`)
 )
 
+// butTaken, the rule taken-away, is the check of the harness that the files of a step are there, without those that a later step, which has begun, was
+// told to take away, and that are gone. A person said "Delete b.txt" of a file that an earlier step had made. It was deleted, "test -s b.txt" failed, so
+// finished work was broken, the file was put back, and that went round until the order was given up: FAILED, whatever the model did.
+func (w *Worker) butTaken(step *task.Step) string {
+	if ruleOff("taken-away") {
+		return step.Check
+	}
+	later := keepIf(unique(slices.Concat(step.Creates, w.spoken(step.Text))), func(name string) bool {
+		return !w.exists(name) && slices.ContainsFunc(w.state.Steps, func(s *task.Step) bool { return s.ID > step.ID && s.Status != "todo" }) && w.takenLater(step, name)
+	})
+	parts := slices.DeleteFunc(strings.Split(step.Check, " && "), func(part string) bool {
+		return slices.ContainsFunc(later, func(name string) bool {
+			return part == "test -e "+py.Quote(name) || part == "test -s "+py.Quote(name) || strings.Contains(" && "+itReads(name)+" && ", " && "+part+" && ")
+		})
+	})
+	if len(parts) == 0 {
+		return "true"
+	}
+	return strings.Join(parts, " && ")
+}
+
 // stillThere is the last look at a step without a check: nothing measures it but the files that must be there.
 func (w *Worker) stillThere(step *task.Step) bool {
 	missing := unique(slices.Concat(w.notStarted(step), w.goneSince(step)))

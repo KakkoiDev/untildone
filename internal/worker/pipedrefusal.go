@@ -22,6 +22,9 @@ func inPipes() []*py.Regexp { return personForms().runs[:2] }
 // answer. In a loop that counts for the answers that end so, and for no other.
 func (w *Worker) asRun(step *task.Step) string {
 	check := step.Check
+	if step.CheckFrom == "file" {
+		return w.butTaken(step)
+	}
 	if step.CheckFrom != "user" || ruleOff("piped-refusal") || ruleOff("shown-refusal") || ruleOff("plain-diff") {
 		return check
 	}

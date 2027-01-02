@@ -1379,6 +1379,8 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P1078** A step that orders several programs and says of each what it does (`Write a.py, which reads the file, b.py, which cuts it, and c.py`) is not done while one of them is not there, as in P7 (the rule `listed-files`). Not when another step makes it, when the step takes something away, or when the name belongs to what another file does (`which uses b.py, c.py`).
 
+**P1061** A file that a step made, and that a later step, or the person with `rework`, orders to be deleted, moved or renamed by its name, is not missed when it is gone and that later step has begun (the rule `taken-away`): the check of the harness that the file is there (`test -s b.txt`) is then no broken work, and the file is not put back. Any other file that is gone is.
+
 ## Appendix: the texts of the prompts
 
 The headings in capitals, `YOUR STEP NOW (<id>)`, `RESULT: `, `Write that one line`, `Line <n> is wrong` and `Reply with that one line only` MUST be as they are here: the tests know a request by them. The rest may be

@@ -322,3 +322,56 @@ class StandsForOthers(Case):
         self.again()
         self.work("README.md", "NOTES.md", task="Write site.py and README.md. `python3 site.py README FOLDER` writes a page into the folder FOLDER. Say in NOTES.md what it does.")
         self.assertEqual([s["text"].split()[1].rstrip(".:") for s in self.state()["steps"]], ["site.py", "README.md", "NOTES.md"], self.out)
+
+
+class TakenAway(Case):
+    """A file that one step made, and that the person wants gone, or under another name, afterwards."""
+
+    def does(self, command):
+        """Each file is written as its step says; the step that takes b.txt away runs the command, once, and looks after that."""
+        def script(n, body):
+            if wants_file(body):
+                return "```\nx\n```"
+            if kind(body) != "action":
+                return "no test" if kind(body) == "text" else {"command": "none", "check": "none"}
+            may = [p for p in offered(body).get("write_file", {}).get("path", {}).get("enum", []) if p in ("b.txt", "c.txt") and not (self.root / p).exists()]
+            if step_of(body) < 3 and may:
+                return {**WRITE, "path": may[0], "content": "x\n"}
+            return shell(command) if (self.root / "b.txt").exists() else LOOK_AGAIN
+        return script
+
+    @proves("P161", "P1061")
+    def test_what_the_person_wants_gone_stays_gone(self):
+        """Real: two files that nobody wanted. They were deleted as told, that "broke" the steps that had made them, they came back, FAILED."""
+        self.steps("make c.txt\nmake b.txt")
+        self.assertEqual(self.run_task(self.does("true"), "--rework", "0", task="TASK.md"), 4, self.out)
+        self.model(self.does("rm b.txt"))
+        self.assertEqual(self.cli("rework", "Delete b.txt.", *self.options("--effort", "2", "--rework", "0"))[0], 4, self.out)
+        self.assertEqual((self.there("b.txt", "c.txt"), self.journal("broke")), ([False, True], []), self.out)
+        self.assertEqual([s["status"] for s in self.state()["steps"]], ["done"] * 3, self.out)
+
+    @proves("P1061")
+    def test_a_later_step_may_take_away_what_an_earlier_one_made(self):
+        for last, command, there in (("Delete b.txt", "rm b.txt", [False, False]), ("Rename b.txt to d.txt", "mv b.txt d.txt", [False, True])):
+            with self.subTest(last):
+                self.again()
+                for name in ("b.txt", "c.txt", "d.txt"):
+                    (self.root / name).unlink(missing_ok=True)
+                self.steps(f"make c.txt\nmake b.txt\n{last}")
+                self.assertEqual(self.run_task(self.does(command), "--rework", "0", "--effort", "2", task="TASK.md"), 4, self.out)
+                self.assertEqual((self.there("b.txt", "d.txt"), self.journal("broke") + self.journal("regressed")), (there, []), self.out)
+
+    @proves("P1061")
+    def test_a_file_that_nobody_wanted_gone_comes_back(self):
+        self.steps("make c.txt\nmake b.txt")
+        self.assertEqual(self.run_task(self.does("true"), "--rework", "0", task="TASK.md"), 4, self.out)
+        self.model(self.does("rm b.txt c.txt"))
+        self.cli("rework", "Delete b.txt.", *self.options("--effort", "2", "--rework", "0"))
+        self.assertEqual(self.there("c.txt"), [True], self.out)
+        self.assertTrue(self.journal("broke"), self.out)
+
+    @proves("P1061")
+    @aside_from("taken-away")
+    def test_without_the_rule_it_is_put_back(self):
+        self.steps("make c.txt\nmake b.txt\nDelete b.txt")
+        self.assertEqual(self.run_task(self.does("rm b.txt"), "--rework", "0", "--effort", "2", task="TASK.md"), 5, self.out)
