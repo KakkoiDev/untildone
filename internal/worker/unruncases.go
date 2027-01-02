@@ -235,6 +235,29 @@ func shellWords(words, start []string) (before string, rest []string) {
 	return before, rest
 }
 
+// signsJoined, the rule sign-joined: a command that begins with a sign of the shell belongs to the one before it. A 40B model gave one line as
+// ["printf", "%s", TEXT] and [">", "rules.txt"]. Taken for the values of a start of the program, that became `python3 proxy.py > rules.txt`:
+// it emptied the input, and a right program was UNPROVEN.
+func signsJoined(commands []any, start []string) (joined []any) {
+	if ruleOff("sign-joined") {
+		return commands
+	}
+	for _, one := range commands {
+		words, list := one.([]any)
+		if list && len(words) > 0 && len(joined) > 0 {
+			first, _ := words[0].(string)
+			before, list := joined[len(joined)-1].([]any)
+			ownProgram := list && len(start) > 0 && len(before) > 0 && before[0] == any(start[0])
+			if list && len(before) > 0 && (len(words) > 1 && slices.Contains(signs, first) && !(first == "|" && ownProgram) || signAndFile.MatchString(first)) {
+				joined[len(joined)-1] = slices.Concat(before, words)
+				continue
+			}
+		}
+		joined = append(joined, one)
+	}
+	return joined
+}
+
 // wholeCommand is a whole command that starts the program, given as one word; "" when it is none, or asks a shell for more than to take it apart.
 func wholeCommand(words, start []string) string {
 	if len(words) != 1 || len(start) == 0 {
@@ -289,6 +312,7 @@ func (w *Worker) caseSteps(found *py.Object, start []string) (steps []string) {
 		made += fmt.Sprintf("printf '%%s' %s > %s; ", py.Quote(content), py.Quote(name))
 	}
 	commands, _ := found.Get("commands").([]any)
+	commands = signsJoined(commands, start)
 	brought := map[string]string{}
 	for _, one := range files {
 		if f, ok := one.(*py.Object); ok {

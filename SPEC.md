@@ -1276,6 +1276,10 @@ Each is tried by the tests in `tests/spec/` with its number.
 
 **P757** When the command of a case starts a shell script that came along with the case, the lines of that script are the commands of the case, and each is judged by what it prints (the rule `case-script`). A text of several lines that the case only prints, with `printf` or `echo` and into no file and no program, is left out; when it starts the program and no command of the case does, its lines are the commands. A script that would do something else line by line (`exit`, `set`, `$0`, a text with `<<`) stays as it is.
 
+**P1140** A command of a case that begins with a sign of the shell (`>`, `>>`, `<`, `|`) and comes after another command belongs to that one (the rule `sign-joined`): `["printf", "%s", TEXT]` and `[">", "rules.txt"]` write the file. It was taken for the values of a start of the program, which emptied the input of the case, and a right program was `UNPROVEN`.
+
+**P1141** When the share of a task of the queue is over and its work is not, the report says that the share ran out and that the queue goes on with it, and not that the person allowed too little with `--hours`, which they never gave.
+
 **P758** When the program crashes on a case that gave it an empty file, or a text in place of a file of a fixed kind, and works when that file is left out, then it makes the file itself: the case is tried without it (the rule `self-made`, event `case_self_made`). A file that the program needs stays in the case.
 
 **P883** A file that was there when the step began, is longer than 5000 characters and does not fit in the request for its content is not written whole with `write_file`, nor with a `change_file` that names it from a server without a format, and no content is asked for it: the model is told to change lines of it with `edit_lines` or to add to it with `append_file` (the rule `blind-write`).

@@ -114,6 +114,8 @@ func notPassing(state *task.State) string {
 func limit(state *task.State, missing string) string {
 	why := "it ran out of time or tries before " + missing
 	switch {
+	case state.RanOut() && state.Config.Share:
+		why = "its share of the time in the queue ran out before " + missing + "; the queue goes on with it when it is its turn again"
 	case state.RanOut():
 		why = "the time you allowed (--hours) ran out before " + missing
 	case state.Config.MaxAttempts > 0:

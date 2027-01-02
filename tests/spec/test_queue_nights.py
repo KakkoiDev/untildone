@@ -78,6 +78,19 @@ class Night(Case):
         self.cli("queue", "run", *self.options("--quiet"))
         self.assertEqual((self.rows(), len(self.asked)), (before, asked), self.out)
 
+    @proves("P1141", "P58")
+    def test_a_task_whose_share_is_over_is_not_told_that_the_person_allowed_too_little(self):
+        def act(name, turn):
+            if turn == 1:
+                time.sleep(6.5)                                                                       # more than its share of the time
+            return WRITE
+        self.model_by_project(act)
+        self.project("slow", OK)
+        code, out = self.cli("queue", "run", "--slice", "0.0015", "--url", self.models[-1].url, "--effort", "2", "--rework", "0", "--first-token-seconds", "30")
+        self.assertEqual(code, 0, out)                                                                # it went on, and is done
+        self.assertRegex(out, r"its share of the time in the queue ran out before .*the queue goes on with it")
+        self.assertNotIn("you allowed (--hours)", out)
+
     @proves("P59", "P500", "P640", "P712")
     def test_a_night_with_a_killed_runner_and_a_server_that_comes_back(self):
         """Six tasks of six ends. The runner is killed during the third, the model server is gone during the fourth."""
