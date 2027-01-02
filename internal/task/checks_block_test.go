@@ -73,3 +73,26 @@ func TestSeveralChecksInBackquotesOnOneLineAllCount(t *testing.T) {
 		}
 	}
 }
+
+// "check: ```bash" gave the check `bash`, which ends with 0 and does nothing: SUCCESS whatever the work was.
+func TestTheFirstLineOfACodeBlockIsNoCheck(t *testing.T) {
+	for _, md := range []string{
+		"  check: ```bash\n  test -f x\n  ```\n",
+		"  check: ```\n  test -f x\n  ```\n",
+		"  check:\n  ```bash\n  test -f x\n  ````\n",
+		"  check: ```sh\n  test -f x\n", // not closed: the line below is meant
+	} {
+		_, steps := ParseMarkdown("## Steps\n- a\n" + md + "- b\n")
+		if len(steps) != 2 || steps[0].Check != "test -f x" || steps[0].Text != "a" {
+			t.Errorf("%q: %+v", md, steps)
+		}
+	}
+	for _, md := range []string{ // not closed: there is no command
+		"  check:\n  ```bash\n  test -f x\n", "  check:\n  ~~~sh\n  test -f x\n  ```\n",
+	} {
+		_, steps := ParseMarkdown("## Steps\n- a\n" + md)
+		if len(steps) != 1 || steps[0].Check != "" || !steps[0].NoCommand {
+			t.Errorf("%q: %+v", md, steps)
+		}
+	}
+}
